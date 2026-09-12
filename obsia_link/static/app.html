@@ -112,13 +112,10 @@ function echapper(texte) {
   return d.innerHTML;
 }
 
-function rendreTache(etat) {
-  const zone = document.getElementById("tache");
-  if (!etat.tours || etat.tours.length === 0) {
-    zone.innerHTML = `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
-    return;
-  }
-  const tour = etat.tours[etat.tours.length - 1];
+function rendreTour(tour, index) {
+  // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
+  // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
+  // seul le nombre de fois qu'on l'appelle change.
   let html = `<div class="panel"><div class="panel-head">Tâche</div>`;
 
   if (tour.raisonnement) {
@@ -138,8 +135,8 @@ function rendreTache(etat) {
       html += `<div class="action-card">
         <div>Action en attente — écrire dans <span class="path">${echapper(tour.action.chemin)}</span></div>
         <div>
-          <button id="bouton-refuser">Refuser</button>
-          <button class="accent" id="bouton-valider">Valider</button>
+          <button data-action="refuser" data-tour="${index}">Refuser</button>
+          <button class="accent" data-action="valider" data-tour="${index}">Valider</button>
         </div>
       </div>`;
     } else if (tour.action.statut === "hors_zone") {
@@ -149,13 +146,29 @@ function rendreTache(etat) {
     }
   }
 
-  zone.innerHTML = html;
-
-  const bV = document.getElementById("bouton-valider");
-  const bR = document.getElementById("bouton-refuser");
-  if (bV) bV.onclick = () => appel("POST", `/sessions/${idSessionCourante}/valider`, {}).then(rafraichir);
-  if (bR) bR.onclick = () => appel("POST", `/sessions/${idSessionCourante}/refuser`, {}).then(rafraichir);
+  return html;
 }
+
+function rendreTache(etat) {
+  const zone = document.getElementById("tache");
+  if (!etat.tours || etat.tours.length === 0) {
+    zone.innerHTML = `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
+    return;
+  }
+  // tous les tours, dans l'ordre (US-9) — une session à un seul tour
+  // produit exactement le même rendu qu'avant (une seule itération)
+  zone.innerHTML = etat.tours.map((tour, index) => rendreTour(tour, index)).join("");
+}
+
+// délégation d'évènements : les boutons Valider/Refuser se recréent à
+// chaque rendu (potentiellement plusieurs par écran, un par tour), donc
+// un seul écouteur ici plutôt que d'en reposer un par bouton à chaque fois
+document.getElementById("tache").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-action]");
+  if (!bouton) return;
+  const chemin = bouton.dataset.action === "valider" ? "valider" : "refuser";
+  appel("POST", `/sessions/${idSessionCourante}/${chemin}`, { tour: Number(bouton.dataset.tour) }).then(rafraichir);
+});
 
 async function rafraichir() {
   if (!idSessionCourante) return;

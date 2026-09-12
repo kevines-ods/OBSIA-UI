@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Vérification de la Phase 3 (docs/PLAN.md) : le fil des tours précédents
+d'une session longue. Uniquement l'écran change — le modèle de données
+existe depuis la Phase 1 (session.py, liste ordonnée de tours) ; ce test
+vérifie que rien n'a bougé côté données, et qu'une session à un seul tour
+se comporte encore exactement comme en Phase 1 (US-9, critère de
+non-régression).
+
+Usage : python3 tests/test_phase3_fil_des_tours.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+
+import fake_ollama  # noqa: E402
+
+ECHECS = []
+
+
+def verifier(nom: str, condition: bool, detail: str = "") -> None:
+    marque = "OK " if condition else "ÉCHEC"
+    print(f"[{marque}] {nom}" + (f" — {detail}" if detail else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+def requete(methode: str, url: str, jeton: str, corps: dict | None = None):
+    data = json.dumps(corps).encode("utf-8") if corps is not None else None
+    req = urllib.request.Request(
+        url, data=data, method=methode,
+        headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as rep:
+            return rep.status, json.loads(rep.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def attendre_n_tours_termines(base, id_session, jeton, n, delai=3.0):
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if len(etat["tours"]) >= n and all(t["termine"] for t in etat["tours"]):
+            return etat
+        time.sleep(0.1)
+    raise TimeoutError(f"moins de {n} tours terminés après {delai}s")
+
+
+AGENT_MD = """---
+schema: 1
+kind: agent
+name: assistant
+description: Agent de test pour la Phase 3.
+skills:
+  - obsidian-manager
+read_only: false
+---
+
+# assistant de test
+"""
+
+
+def main() -> int:
+    dossier_temp = tempfile.mkdtemp(prefix="obsia-link-test-phase3-")
+    dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
+    os.makedirs(dossier_agents)
+    with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
+        f.write(AGENT_MD)
+
+    serveur_ollama, port_ollama = fake_ollama.demarrer()
+
+    os.environ["OBSIA_LINK_TOKEN"] = "jeton-de-test"
+    os.environ["OBSIA_VAULT_PATH"] = dossier_temp
+    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
+    os.environ["OBSIA_LINK_HOST"] = "127.0.0.1"
+    os.environ["OBSIA_LINK_PORT"] = "0"
+    os.environ["OBSIA_LINK_DATA"] = os.path.join(dossier_temp, "data")
+
+    from obsia_link import config, server
+
+    jeton = "jeton-de-test"
+    cfg = config.charger()
+    srv = server.construire_serveur(cfg)
+    port = srv.server_address[1]
+    base = f"http://127.0.0.1:{port}"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    time.sleep(0.2)
+    print(f"serveur de test à l'écoute sur {base}\n")
+
+    # --- non-régression : une session à un seul tour, comme en Phase 1 ----
+    _, session_simple = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
+    )
+    requete("POST", f"{base}/sessions/{session_simple['id']}/tours", jeton, {"instruction": "une seule question"})
+    etat_simple = attendre_n_tours_termines(base, session_simple["id"], jeton, 1)
+    verifier(
+        "une session à un seul tour se comporte exactement comme en Phase 1",
+        len(etat_simple["tours"]) == 1
+        and etat_simple["tours"][0]["reponse"] == "J'ai trouvé la note et je la complète.",
+        etat_simple["tours"],
+    )
+
+    # --- le fil : plusieurs tours, dans l'ordre, sur la même session ------
+    _, session_longue = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-ok"},
+    )
+    id_longue = session_longue["id"]
+    requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "première étape"})
+    attendre_n_tours_termines(base, id_longue, jeton, 1)
+    requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "seconde étape"})
+    etat_longue = attendre_n_tours_termines(base, id_longue, jeton, 2)
+
+    verifier(
+        "les deux tours coexistent, dans l'ordre de lancement",
+        len(etat_longue["tours"]) == 2
+        and etat_longue["tours"][0]["instruction"] == "première étape"
+        and etat_longue["tours"][1]["instruction"] == "seconde étape",
+        [t["instruction"] for t in etat_longue["tours"]],
+    )
+    verifier(
+        "chaque tour porte sa propre action, indépendamment de l'autre",
+        etat_longue["tours"][0]["action"]["statut"] == "en_attente"
+        and etat_longue["tours"][1]["action"]["statut"] == "en_attente",
+        [t["action"] for t in etat_longue["tours"]],
+    )
+
+    # --- valider l'action du PREMIER tour ne touche pas celle du second ---
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_longue}/valider", jeton, {"tour": 0}
+    )
+    verifier("la validation ciblée sur le tour 0 réussit (200)", code == 200, f"reçu {code}")
+
+    _, etat_apres = requete("GET", f"{base}/sessions/{id_longue}", jeton)
+    verifier(
+        "le tour 0 est validé, le tour 1 reste en attente — aucune interférence entre tours",
+        etat_apres["tours"][0]["action"]["statut"] == "validee"
+        and etat_apres["tours"][1]["action"]["statut"] == "en_attente",
+        [t["action"]["statut"] for t in etat_apres["tours"]],
+    )
+
+    chemin_ecrit = os.path.join(dossier_temp, "OBSIA", "mémoire", "assistant", "note-de-test.md")
+    verifier(
+        "le fichier du tour validé a bien été écrit (le second, non validé, n'a rien écrit en double)",
+        os.path.isfile(chemin_ecrit),
+    )
+
+    # --- persistance : le fil complet survit à un redémarrage -------------
+    srv.shutdown()
+    srv.server_close()
+    time.sleep(0.2)
+    srv2 = server.construire_serveur(config.charger())
+    port2 = srv2.server_address[1]
+    base2 = f"http://127.0.0.1:{port2}"
+    threading.Thread(target=srv2.serve_forever, daemon=True).start()
+    time.sleep(0.2)
+
+    code, etat_relu = requete("GET", f"{base2}/sessions/{id_longue}", jeton)
+    verifier(
+        "le fil complet (2 tours, statuts d'action compris) survit au redémarrage",
+        code == 200
+        and len(etat_relu["tours"]) == 2
+        and etat_relu["tours"][0]["action"]["statut"] == "validee"
+        and etat_relu["tours"][1]["action"]["statut"] == "en_attente",
+        etat_relu["tours"] if code == 200 else code,
+    )
+
+    srv2.shutdown()
+    srv2.server_close()
+    serveur_ollama.shutdown()
+
+    print()
+    if ECHECS:
+        print(f"{len(ECHECS)} vérification(s) en échec : {ECHECS}")
+        return 1
+    print("Toutes les vérifications passent.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
