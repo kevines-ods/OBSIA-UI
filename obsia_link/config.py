@@ -18,6 +18,7 @@ class Config:
     chemin_coffre: str
     ollama_host: str
     dossier_donnees: str
+    hote_public: str
 
 
 def charger() -> Config:
@@ -46,4 +47,12 @@ def charger() -> Config:
         chemin_coffre=chemin_coffre,
         ollama_host=os.environ.get("OLLAMA_HOST", "http://localhost:11434"),
         dossier_donnees=os.environ.get("OBSIA_LINK_DATA", "data"),
+        # l'adresse à laquelle le TÉLÉPHONE peut joindre ce service — pas
+        # forcément la même que OBSIA_LINK_HOST (0.0.0.0 n'est pas une
+        # adresse qu'un autre appareil peut composer). À défaut, on
+        # retombe sur OBSIA_LINK_HOST : correct en local, à corriger dans
+        # .env pour un vrai appairage depuis le téléphone (README).
+        hote_public=os.environ.get(
+            "OBSIA_LINK_PUBLIC_HOST", os.environ.get("OBSIA_LINK_HOST", "127.0.0.1")
+        ),
     )

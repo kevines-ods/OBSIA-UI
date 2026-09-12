@@ -32,6 +32,8 @@ Raison principale : c'est le patron déjà éprouvé par un projet précédent (
 
 **Hébergement.** Développement et premiers tests sur le poste de travail (CachyOS, Docker déjà installé). L'hébergement visé à terme est la **VM Fedora** dédiée à l'IA sur l'hôte Proxmox — séparée de la VM Debian, qui reste réservée aux conteneurs personnels et divers. Le service se conteneurise avec Docker, cohérent avec l'infrastructure Traefik déjà en place, sans la mélanger à d'autres usages.
 
+**Exception à « aucune dépendance » : la génération du QR code d'appairage** (tranche 1c). Deux options pesées à ce moment précis : écrire un encodeur QR à la main (correction Reed-Solomon comprise), ou ajouter `segno` — bibliothèque Python pure, sans sous-dépendance, déjà validée par l'usage qu'AIo en avait fait (porte 1, « à reprendre »). Un encodeur écrit à la main serait plus fragile et plus difficile à vérifier soi-même qu'une bibliothèque éprouvée — contraire au critère « reprise en main » qui pèse le plus lourd dans ce projet. `segno` est retenu, listé dans `requirements.txt`, pour cette seule fonctionnalité.
+
 ## Ce que ça coûte
 
 Pas de composants tout faits façon framework : le petit serveur HTTP/SSE s'écrit à la main plutôt que de s'appuyer sur un cadriciel qui masquerait ce qu'il fait. C'est un choix délibéré — moins de dépendance, plus de lignes à comprendre soi-même — mais ça veut dire qu'aucune commodité de framework (routage déclaratif, ORM, etc.) n'est disponible d'office.

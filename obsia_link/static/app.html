@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>obsia-link</title>
+<style>
+  @font-face { font-family: "Space Grotesk"; src: url("./fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("./fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("./fonts/jetbrains-mono-latin-variable.woff2") format("woff2"); font-weight: 400 500; font-display: swap; }
+
+  :root {
+    --bg: #0B0E14; --surface: #131720; --surface-2: #1A1F2B; --border: #232838;
+    --text: #E6E8EC; --text-muted: #8B93A7; --accent: #6C8EFF; --accent-text-on: #0B0E14;
+    --ok: #34D399; --warn: #FBBF24; --error: #F87171;
+    --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; padding: var(--space-4) var(--space-3); }
+  h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-4); }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+  select, input, button {
+    font-family: "Inter"; font-size: .88rem; background: var(--surface-2);
+    color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button.accent { background: var(--accent); color: var(--accent-text-on); border-color: transparent; }
+
+  .panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .panel-head { padding: var(--space-2) var(--space-3); background: var(--surface-2); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  .panel-body { padding: var(--space-3); font-size: .92rem; white-space: pre-wrap; }
+
+  .reasoning-fold { margin: var(--space-3); border: 1px dashed var(--border); border-radius: 6px; background: var(--surface-2); }
+  .reasoning-fold summary { padding: 8px var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); cursor: pointer; list-style: none; }
+  .reasoning-fold summary::-webkit-details-marker { display: none; }
+  .reasoning-fold summary::before { content: "▸ "; }
+  .reasoning-fold[open] summary::before { content: "▾ "; }
+  .reasoning-fold .reasoning-body { padding: 0 var(--space-3) var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .8rem; color: var(--text-muted); white-space: pre-wrap; }
+  .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
+
+  .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
+  .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  .action-decidee { padding: var(--space-3); font-size: .84rem; color: var(--text-muted); }
+  .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
+
+  .erreur { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.08); font-size: .9rem; }
+  .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
+
+  .lancer-row { display: flex; gap: var(--space-2); }
+  .lancer-row input { flex: 1; }
+
+  #appairage { display: none; padding: var(--space-3); text-align: center; }
+  #appairage img { max-width: 220px; background: white; padding: var(--space-2); border-radius: 6px; }
+  #appairage code { display: block; margin-top: var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <h1>obsia-link</h1>
+    <div style="display:flex; gap: var(--space-2); align-items:center;">
+      <select id="selecteur-sessions"></select>
+      <button id="bouton-nouvelle">+ session</button>
+      <button id="bouton-appairer">Appairer</button>
+    </div>
+  </div>
+
+  <div id="appairage" class="panel"></div>
+
+  <div id="nouvelle-session" class="panel" style="display:none;">
+    <div class="panel-head">Nouvelle session</div>
+    <div class="panel-body" style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
+      <select id="nouveau-agent"></select>
+      <input id="nouveau-modele" placeholder="modèle (ex. llama3)" value="llama3">
+      <button class="accent" id="bouton-creer">Créer</button>
+    </div>
+  </div>
+
+  <div class="lancer-row">
+    <input id="instruction" placeholder="Lancer une tâche…" disabled>
+    <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
+  </div>
+
+  <div id="tache"></div>
+</main>
+
+<script>
+const params = new URLSearchParams(location.search);
+let jeton = params.get("token") || localStorage.getItem("obsia_link_token") || "";
+if (jeton) localStorage.setItem("obsia_link_token", jeton);
+let idSessionCourante = null;
+let source = null;
+
+async function appel(methode, chemin, corps) {
+  const rep = await fetch(chemin, {
+    method: methode,
+    headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
+    body: corps ? JSON.stringify(corps) : undefined,
+  });
+  return rep.json();
+}
+
+function echapper(texte) {
+  const d = document.createElement("div");
+  d.textContent = texte;
+  return d.innerHTML;
+}
+
+function rendreTache(etat) {
+  const zone = document.getElementById("tache");
+  if (!etat.tours || etat.tours.length === 0) {
+    zone.innerHTML = `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
+    return;
+  }
+  const tour = etat.tours[etat.tours.length - 1];
+  let html = `<div class="panel"><div class="panel-head">Tâche</div>`;
+
+  if (tour.raisonnement) {
+    html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
+  } else if (tour.termine) {
+    html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
+  }
+
+  html += `<div class="panel-body">${echapper(tour.reponse) || "…"}</div></div>`;
+
+  if (tour.erreur) {
+    html += `<div class="erreur">${echapper(tour.erreur)}</div>`;
+  }
+
+  if (tour.action) {
+    if (tour.action.statut === "en_attente") {
+      html += `<div class="action-card">
+        <div>Action en attente — écrire dans <span class="path">${echapper(tour.action.chemin)}</span></div>
+        <div>
+          <button id="bouton-refuser">Refuser</button>
+          <button class="accent" id="bouton-valider">Valider</button>
+        </div>
+      </div>`;
+    } else if (tour.action.statut === "hors_zone") {
+      html += `<div class="action-hors-zone">Action refusée d'office — « ${echapper(tour.action.chemin)} » sort des zones autorisées pour cet agent.</div>`;
+    } else {
+      html += `<div class="action-decidee">Action ${tour.action.statut === "validee" ? "validée" : "refusée"}.</div>`;
+    }
+  }
+
+  zone.innerHTML = html;
+
+  const bV = document.getElementById("bouton-valider");
+  const bR = document.getElementById("bouton-refuser");
+  if (bV) bV.onclick = () => appel("POST", `/sessions/${idSessionCourante}/valider`, {}).then(rafraichir);
+  if (bR) bR.onclick = () => appel("POST", `/sessions/${idSessionCourante}/refuser`, {}).then(rafraichir);
+}
+
+async function rafraichir() {
+  if (!idSessionCourante) return;
+  const etat = await appel("GET", `/sessions/${idSessionCourante}`);
+  rendreTache(etat);
+}
+
+function choisirSession(id) {
+  idSessionCourante = id;
+  document.getElementById("instruction").disabled = false;
+  document.getElementById("bouton-lancer").disabled = false;
+  if (source) source.close();
+  source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
+  source.onmessage = rafraichir;
+  rafraichir();
+}
+
+async function chargerSessions() {
+  const { sessions } = await appel("GET", "/sessions");
+  const sel = document.getElementById("selecteur-sessions");
+  sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.agent)} · ${echapper(s.modele)}</option>`).join("");
+  if (sessions.length && !idSessionCourante) {
+    choisirSession(sessions[0].id);
+  } else if (!sessions.length) {
+    rendreTache({ tours: [] });  // US-6 : aucune session du tout, pas seulement « pas de tour »
+  }
+}
+
+document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e.target.value);
+
+document.getElementById("bouton-nouvelle").onclick = async () => {
+  const bloc = document.getElementById("nouvelle-session");
+  bloc.style.display = bloc.style.display === "none" ? "block" : "none";
+  if (bloc.style.display === "block") {
+    const { agents } = await appel("GET", "/agents");
+    document.getElementById("nouveau-agent").innerHTML =
+      agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
+  }
+};
+
+document.getElementById("bouton-creer").onclick = async () => {
+  const agent = document.getElementById("nouveau-agent").value;
+  const modele = document.getElementById("nouveau-modele").value || "llama3";
+  const session = await appel("POST", "/sessions", { agent, fournisseur: "ollama", modele });
+  document.getElementById("nouvelle-session").style.display = "none";
+  await chargerSessions();
+  choisirSession(session.id);
+};
+
+document.getElementById("bouton-lancer").onclick = async () => {
+  const champ = document.getElementById("instruction");
+  if (!champ.value.trim()) return;
+  await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
+  champ.value = "";
+};
+
+document.getElementById("bouton-appairer").onclick = async () => {
+  const bloc = document.getElementById("appairage");
+  if (bloc.style.display === "block") { bloc.style.display = "none"; return; }
+  const { url, qr_data_uri } = await appel("GET", "/appairage");
+  bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
+  bloc.style.display = "block";
+};
+
+chargerSessions();
+</script>
+</body>
+</html>

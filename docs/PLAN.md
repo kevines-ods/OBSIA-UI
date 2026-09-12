@@ -22,26 +22,28 @@
 Démarrer une ou plusieurs sessions avec l'agent `assistant` sur un modèle Ollama local. Chaque session affiche sa tâche en cours : raisonnement replié par défaut, réponse, action en attente à valider ou refuser. Un sélecteur liste les sessions actives et permet d'y basculer. Le téléphone rejoint une session par un code QR (adresse + jeton). L'état de chaque session survit à la fermeture et à la réouverture de l'interface, sur n'importe quel appareil.
 
 ### Critères d'acceptation
-- [ ] Une session lancée sur un appareil est visible et pilotable depuis un second appareil, appairé par QR code, sans reconnexion manuelle.
-- [ ] Fermer puis rouvrir l'interface restitue l'état exact de chaque session active.
-- [ ] Deux sessions actives en parallèle ne partagent jamais leurs droits d'écriture ni leur état — agir sur l'une n'affecte pas l'autre.
-- [ ] Une action en attente reste affichée et actionnable jusqu'à décision, quel que soit l'appareil qui la traite.
-- [ ] Une action qui sortirait des zones autorisées par le §2 du contrat est refusée automatiquement, avant même d'atteindre l'étape de validation par l'utilisateur.
-- [ ] Le raisonnement, quand il existe, est replié par défaut et consultable à la demande ; son absence est signalée explicitement.
-- [ ] Un modèle injoignable produit un message distinct nommant le modèle en cause.
-- [ ] L'absence de session active affiche l'état vide prévu, plutôt qu'un espace sans explication.
-- [ ] La liste des agents proposés correspond exactement au contenu courant de `IA/system/agents-index.md`.
+- [x] Une session lancée sur un appareil est visible et pilotable depuis un second appareil, appairé par QR code, sans reconnexion manuelle.
+- [x] Fermer puis rouvrir l'interface restitue l'état exact de chaque session active.
+- [x] Deux sessions actives en parallèle ne partagent jamais leurs droits d'écriture ni leur état — agir sur l'une n'affecte pas l'autre.
+- [x] Une action en attente reste affichée et actionnable jusqu'à décision, quel que soit l'appareil qui la traite.
+- [x] Une action qui sortirait des zones autorisées par le §2 du contrat est refusée automatiquement, avant même d'atteindre l'étape de validation par l'utilisateur.
+- [x] Le raisonnement, quand il existe, est replié par défaut et consultable à la demande ; son absence est signalée explicitement.
+- [x] Un modèle injoignable produit un message distinct nommant le modèle en cause.
+- [x] L'absence de session active affiche l'état vide prévu, plutôt qu'un espace sans explication.
+- [x] La liste des agents proposés correspond exactement aux agents déclarés dans `IA/agents/` du coffre (le frontmatter fait foi — VAULT-CONTRACT.md §11).
 
 ### Bloquée par
 Aucune — c'est le chemin le plus risqué du projet, donc le premier.
 
-### Construction en trois sous-tranches
+### Construction en trois sous-tranches — les trois livrées
 
-Neuf critères d'acceptation pour une seule PR : trop épais pour une revue (cf. `construction-dune-tranche`, *« beaucoup de tranches fines valent mieux que peu de tranches épaisses »*). Le jalon ne change pas ; il se livre en trois branches/PR successives, le plus risqué d'abord :
+Neuf critères d'acceptation pour une seule PR : trop épais pour une revue (cf. `construction-dune-tranche`, *« beaucoup de tranches fines valent mieux que peu de tranches épaisses »*). Le jalon ne change pas ; il s'est livré en trois branches/PR successives, le plus risqué d'abord :
 
-- **1a** — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture. Pas de validation, pas de multi-sessions, pas de QR.
-- **1b** — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo).
-- **1c** — sélecteur de sessions multiples, appairage par QR code, état vide, message distinct si le modèle est injoignable.
+- **1a** ([#1](https://github.com/kevines-ods/obsia-link/pull/1)) — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture.
+- **1b** ([#2](https://github.com/kevines-ods/obsia-link/pull/2)) — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo). Vérifié en rejouant directement ce scénario avec deux sessions concurrentes.
+- **1c** — sélecteur de sessions multiples, appairage par QR code (exception documentée à « aucune dépendance », `segno` — docs/STACK.md), état vide, interface fonctionnelle selon `docs/DESIGN.md`. Vérifié par un vrai parcours en navigateur (Chromium headless), pas seulement par l'API.
+
+**Phase 1 complète.**
 
 La Phase 1 n'est cochée ci-dessus qu'une fois les trois livrées.
 

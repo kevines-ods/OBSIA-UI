@@ -5,15 +5,16 @@ Un harness léger pour piloter les agents du coffre [OBSIA](https://github.com/k
 ## Lancer
 
 ```bash
-cp .env.example .env      # puis remplir OBSIA_LINK_TOKEN et OBSIA_VAULT_PATH
+cp .env.example .env      # puis remplir OBSIA_LINK_TOKEN, OBSIA_VAULT_PATH, OBSIA_LINK_PUBLIC_HOST
+pip install -r requirements.txt     # une seule dépendance : segno, pour le QR (docs/STACK.md)
 python3 -m obsia_link
 ```
 
-Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>` (ou l'en-tête `Authorization: Bearer <jeton>`).
+Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone : bouton **Appairer** dans l'interface, ou directement `GET /appairage` (jeton requis) pour l'URL et le QR.
 
 ## État actuel
 
-Tranches 1a et 1b de la Phase 1 (voir [`docs/PLAN.md`](docs/PLAN.md)) : une session, l'agent `assistant`, un fournisseur Ollama, l'état (raisonnement séparé de la réponse) suivi en direct par plusieurs appareils à la fois, persistant après un redémarrage du service — et une action proposée par l'agent (`\`\`\`action` dans sa réponse) vérifiée **côté serveur** contre les zones du §2 (`brouillon/`, `mémoire/<agent>/`), en attente jusqu'à validation explicite, jamais écrite d'office. Pas encore : sélecteur multi-sessions ni appairage QR (tranche 1c), second fournisseur (Phase 2), interface stylée (`docs/DESIGN.md` arrive avec 1c). Le cadrage complet est dans [`docs/CADRAGE.md`](docs/CADRAGE.md), la stack dans [`docs/STACK.md`](docs/STACK.md).
+Phase 1 complète (voir [`docs/PLAN.md`](docs/PLAN.md)) : plusieurs sessions actives en parallèle, listées et sélectionnables (US-11) ; l'agent choisi parmi ceux du coffre (US-5) ; un fournisseur Ollama, raisonnement replié séparé de la réponse ; une action proposée (`\`\`\`action` dans la réponse) vérifiée **côté serveur** contre les zones du §2, jamais écrite sans validation explicite ; appairage du téléphone par QR code ; état vide et messages d'erreur explicites. Interface fonctionnelle selon `docs/DESIGN.md` (`obsia_link/static/app.html`, sobre, sombre, polices auto-hébergées). Pas encore : second fournisseur (Phase 2), fil des tours précédents (Phase 3), délégation entre agents (Phase 4). Le cadrage complet est dans [`docs/CADRAGE.md`](docs/CADRAGE.md), la stack dans [`docs/STACK.md`](docs/STACK.md).
 
 ## Vérifier
 
@@ -21,9 +22,10 @@ Tranches 1a et 1b de la Phase 1 (voir [`docs/PLAN.md`](docs/PLAN.md)) : une sess
 python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
 python3 tests/test_tranche_1a.py
 python3 tests/test_tranche_1b.py
+python3 tests/test_tranche_1c.py
 ```
 
-Aucune dépendance externe (bibliothèque standard uniquement, voir `docs/STACK.md`) : ces commandes n'exigent rien d'installé au préalable — les scripts simulent Ollama eux-mêmes (`tests/fake_ollama.py`), aucun modèle réel n'est requis pour vérifier.
+`pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent Ollama eux-mêmes (`tests/fake_ollama.py`), aucun modèle réel n'est requis pour vérifier.
 
 ## Licence
 
