@@ -86,6 +86,19 @@
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .app-body { padding: var(--space-4); display: grid; gap: var(--space-4); }
 
+  /* réponse (principale) + raisonnement (secondaire) : côte à côte sur large
+     écran, empilés — raisonnement en dessous — sous 640px (même appareil,
+     même disposition logique, PC comme téléphone). */
+  .main-row {
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: var(--space-3);
+    align-items: start;
+  }
+  @media (max-width: 640px) {
+    .main-row { grid-template-columns: 1fr; }
+  }
+
   .panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
   .panel-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -93,14 +106,39 @@
     background: var(--surface-2);
     font-family: "JetBrains Mono", monospace; font-size: .72rem;
     color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
+    cursor: default;
   }
   .panel-body { padding: var(--space-3); font-size: .92rem; }
 
+  .reasoning {
+    border-style: dashed;
+    background: var(--surface-2);
+  }
+  .reasoning .panel-head { cursor: pointer; }
+  .reasoning .panel-head .chevron { font-family: "JetBrains Mono", monospace; }
   .reasoning .panel-body {
     font-family: "JetBrains Mono", monospace;
-    font-size: .82rem; color: var(--text-muted);
-    background: repeating-linear-gradient(135deg, transparent, transparent 8px, rgba(255,255,255,.015) 8px, rgba(255,255,255,.015) 16px);
+    font-size: .8rem; color: var(--text-muted);
+    max-height: 220px; overflow-y: auto;
   }
+
+  .chat-row {
+    display: flex; gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+  .chat-row input {
+    flex: 1;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: var(--text);
+    font-family: "Inter";
+    font-size: .9rem;
+  }
+  .chat-row input::placeholder { color: var(--text-muted); }
+  .chat-row button { background: var(--accent); color: var(--accent-text-on); }
 
   .action-card {
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
@@ -167,14 +205,16 @@
     </div>
     <div class="app-body">
 
-      <div class="panel reasoning">
-        <div class="panel-head">Raisonnement</div>
-        <div class="panel-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
-      </div>
+      <div class="main-row">
+        <div class="panel">
+          <div class="panel-head">Réponse</div>
+          <div class="panel-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
+        </div>
 
-      <div class="panel">
-        <div class="panel-head">Réponse</div>
-        <div class="panel-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
+        <div class="panel reasoning">
+          <div class="panel-head">Raisonnement <span class="chevron">▾</span></div>
+          <div class="panel-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
+        </div>
       </div>
 
       <div class="action-card">
@@ -185,8 +225,14 @@
         </div>
       </div>
 
+      <div class="chat-row">
+        <input type="text" placeholder="Envoyer une instruction à l'agent…" disabled>
+        <button>Envoyer</button>
+      </div>
+
     </div>
   </div>
+  <p class="risk-note">Le raisonnement se replie (▾) — visible sans s'imposer. En dessous de 640px, il descend sous la réponse au lieu d'être à côté : même écran logique, disposition adaptée à l'appareil.</p>
 </section>
 
 <section>
