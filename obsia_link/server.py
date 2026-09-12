@@ -1,21 +1,20 @@
-"""Le serveur HTTP — bibliothèque standard uniquement (cf. docs/STACK.md).
+"""Le serveur HTTP — bibliothèque standard uniquement, sauf `segno` pour le
+QR d'appairage (exception documentée dans docs/STACK.md).
 
-Routes de cette tranche (1a) :
-  GET  /                      page minimale (pas encore stylée : DESIGN.md
-                               arrive avec la tranche 1c, « le confort »)
-  GET  /sessions               liste des sessions actives
-  POST /sessions               en crée une : {"agent", "fournisseur", "modele"}
-  GET  /sessions/<id>           état courant (tous les tours, US-9 en germe)
-  POST /sessions/<id>/tours     lance un tour : {"instruction"}
-  GET  /sessions/<id>/events    flux SSE de l'état en direct (US-2, US-4)
+Routes :
+  GET  /                        l'interface (obsia_link/static/app.html)
+  GET  /fonts/<nom>              les trois polices auto-hébergées de l'interface
+  GET  /agents                   liste des agents du coffre (US-5)
+  GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
+  GET  /sessions                 liste des sessions actives (US-11)
+  POST /sessions                  en crée une : {"agent", "fournisseur", "modele"}
+  GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
+  POST /sessions/<id>/tours        lance un tour : {"instruction"}
+  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
+  POST /sessions/<id>/valider      valide l'action en attente du dernier tour
+  POST /sessions/<id>/refuser      la refuse
 
-Pas de validation d'action ni de zones du §2 ici (tranche 1b) ; pas de
-sélecteur multi-sessions ni de QR (tranche 1c) ; pas de second fournisseur
-(Phase 2). Un agent ('assistant') et un fournisseur ('ollama') sont câblés
-en dur pour cette tranche — les rendre configurables par requête est déjà
-le cas dans l'API (POST /sessions prend agent/fournisseur/modele), la
-limite de cette tranche est qu'un seul agent existe vraiment dans le coffre
-de test.
+Pas de second fournisseur ici (Phase 2 du plan).
 """
 
 from __future__ import annotations
@@ -27,32 +26,23 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import segno
+
 from . import actions, permissions, vault
 from .config import Config
 from .providers.base import FournisseurInjoignable
 from .providers.ollama import OllamaProvider
 from .session import MagasinDeSessions
 
-PAGE_INDEX = """<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>obsia-link</title></head>
-<body>
-<p><em>Squelette fonctionnel — pas encore stylé (docs/DESIGN.md arrive avec
-la tranche 1c). Utilise l'API pour l'instant : voir docs/PLAN.md.</em></p>
-<pre id="etat">en attente…</pre>
-<script>
-  const params = new URLSearchParams(location.search);
-  const jeton = params.get("token") || "";
-  const idSession = params.get("session");
-  if (idSession) {
-    const source = new EventSource(
-      `/sessions/${idSession}/events?token=${encodeURIComponent(jeton)}`
-    );
-    source.onmessage = (e) => {
-      document.getElementById("etat").textContent = e.data;
-    };
-  }
-</script>
-</body></html>"""
+DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
+
+# whitelist explicite : jamais de chemin de fichier construit depuis la
+# requête sans passer par cette liste (pas de traversée de répertoire possible)
+POLICES = {
+    "space-grotesk-latin-variable.woff2",
+    "inter-latin-variable.woff2",
+    "jetbrains-mono-latin-variable.woff2",
+}
 
 
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
@@ -82,20 +72,55 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         # ------------------------------------------------------------ GET
 
         def do_GET(self):
+            chemin = urlparse(self.path).path
+            morceaux = [p for p in chemin.split("/") if p]
+
+            if chemin == "/favicon.ico":
+                # demandé automatiquement par tout navigateur, sans jeton
+                # possible — répondre vide plutôt que de laisser un 401
+                # muet polluer la console
+                self.send_response(204)
+                self.end_headers()
+                return
+
+            # exemptées du jeton : ce sont des fichiers de police, rien de
+            # sensible — et le navigateur les charge via @font-face, sans
+            # en-tête ni requête qui porterait le jeton
+            if len(morceaux) == 2 and morceaux[0] == "fonts" and morceaux[1] in POLICES:
+                with open(os.path.join(DOSSIER_STATIQUE, "fonts", morceaux[1]), "rb") as f:
+                    corps = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "font/woff2")
+                self.send_header("Content-Length", str(len(corps)))
+                self.end_headers()
+                self.wfile.write(corps)
+                return
+
             if not self._autorise():
                 self._json(401, {"erreur": "jeton manquant ou invalide"})
                 return
 
-            chemin = urlparse(self.path).path
-            morceaux = [p for p in chemin.split("/") if p]
-
             if chemin == "/":
-                corps = PAGE_INDEX.encode("utf-8")
+                with open(os.path.join(DOSSIER_STATIQUE, "app.html"), "rb") as f:
+                    corps = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
                 self.end_headers()
                 self.wfile.write(corps)
+                return
+
+            if morceaux == ["agents"]:
+                self._json(
+                    200,
+                    {"agents": [{"nom": a.nom, "description": a.description} for a in vault.lister_agents(config.chemin_coffre)]},
+                )
+                return
+
+            if morceaux == ["appairage"]:
+                url = f"http://{config.hote_public}:{config.port}/?token={config.jeton}"
+                qr = segno.make(url)
+                self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
                 return
 
             if morceaux == ["sessions"]:

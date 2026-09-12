@@ -25,7 +25,7 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 ## Critères de succès
 - Une session démarrée sur un appareil est consultable et pilotable depuis un second appareil, sans ressaisie ni reconnexion manuelle du contexte.
 - Fermer puis rouvrir l'interface sur un appareil restitue le même état de session qu'avant la fermeture.
-- La liste des agents affichés correspond, à l'identique, au contenu courant de `IA/system/agents-index.md` du coffre.
+- La liste des agents affichés correspond, à l'identique, aux agents déclarés dans `IA/agents/` du coffre (le frontmatter fait foi — VAULT-CONTRACT.md §11).
 - Une action en attente de validation reste visible et actionnable tant qu'elle n'a pas été traitée, quel que soit l'appareil qui la traite.
 - Quand le modèle en cours produit une trace de raisonnement, elle est consultable dans un espace distinct de la réponse finale, sans avoir à la chercher dans le fil de conversation.
 - Une session de plusieurs tours reste consultable tour par tour, dans l'ordre, même après qu'elle ait avancé.
@@ -46,7 +46,7 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - Quand aucune session n'est active, l'interface affiche explicitement l'absence d'activité plutôt qu'un espace vide.
 - Quand le modèle configuré pour une session ne répond pas, l'interface affiche un message distinct de toute autre erreur, nommant le modèle en cause.
 - Une action en attente de validation reste signalée comme telle jusqu'à ce que l'utilisateur choisisse explicitement de la valider ou de la refuser — jamais de délai après lequel elle expire silencieusement.
-- La liste des agents proposés se limite à ceux présents dans l'index généré du coffre au moment de l'affichage ; un agent retiré du coffre disparaît de la liste sans action manuelle supplémentaire.
+- La liste des agents proposés se limite à ceux déclarés dans `IA/agents/` du coffre au moment de l'affichage ; un agent retiré du coffre disparaît de la liste sans action manuelle supplémentaire.
 - Le raisonnement d'un modèle, quand il existe, s'affiche dans un espace séparé de la réponse — jamais mélangé au fil de discussion, pour rester consultable sans s'imposer à qui ne veut pas le lire.
 - Quand le modèle en cours ne produit aucune trace de raisonnement, cet espace le dit explicitement plutôt que de rester vide sans explication — pour ne jamais laisser croire qu'un raisonnement invisible existe alors qu'il n'y en a simplement pas.
 - Le téléphone rejoint une session existante par un code QR affichant l'adresse et le jeton, plutôt que par une saisie manuelle.

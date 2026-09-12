@@ -1,0 +1,5 @@
+# Une seule dépendance, pour une seule fonctionnalité : le QR code
+# d'appairage (tranche 1c). Voir docs/STACK.md, section « Exception à
+# aucune dépendance » — le reste du projet n'utilise que la bibliothèque
+# standard de Python.
+segno==1.6.6
