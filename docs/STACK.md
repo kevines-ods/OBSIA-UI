@@ -24,7 +24,9 @@
 
 ## Décision
 
-**Python**, servi en HTTP avec un flux SSE (Server-Sent Events) pour l'état en direct, HTML/CSS/JS servis tels quels — aucun framework front, aucune étape de build. Aucune base de données : l'état d'une session vit en mémoire côté serveur, avec une sauvegarde légère en fichier JSON pour survivre à un redémarrage du service.
+**Python**, servi en HTTP avec un flux SSE (Server-Sent Events) pour l'état en direct, HTML/CSS/JS servis tels quels — aucun framework front, aucune étape de build. Aucune base de données : une session est modélisée comme une **suite ordonnée de tours** (instruction, raisonnement, réponse), tenue en mémoire côté serveur, avec une sauvegarde légère en fichier JSON pour survivre à un redémarrage du service.
+
+Ce modèle en suite de tours — plutôt qu'un état unique qui s'écraserait à chaque nouvelle tâche — est décidé maintenant volontairement : une tâche courte n'a qu'un tour, une tâche longue (construction via le bâtisseur, dépannage à plusieurs étapes) en accumule plusieurs. Le coût est le même à écrire dans les deux cas ; le reporter aurait forcé une réécriture du modèle le jour où une tâche longue se présente, au lieu d'un simple ajout d'écran (le défilement des tours précédents, prévu dans le plan de livraison).
 
 Raison principale : c'est le patron déjà éprouvé par un projet précédent (AIo), qui fonctionnait — la leçon retenue n'était pas que Python ait échoué, mais que trop de fonctionnalités avaient été empilées sans cadrage. En gardant le périmètre resserré validé au cadrage (une session, un agent, un modèle, un état visible), cette pile reste petite et lisible par une personne aux connaissances de codage modestes.
 
@@ -40,4 +42,4 @@ Signe qu'il faudrait revenir sur ce choix : si le projet grossit au point qu'un 
 
 - **Rust + Tauri** : repris de l'expérience `ObsiaUi`. Écarté parce qu'il produit un binaire desktop natif, qui ne répond pas nativement au besoin central du projet (un accès identique depuis le PC et le téléphone) sans construire malgré tout un serveur séparé pour le mobile — et parce que la courbe d'apprentissage de Rust va à l'encontre du critère « reprise en main ».
 - **Node.js/TypeScript** : écarté faute d'avantage net sur Python pour cet usage, et parce que l'écosystème npm introduit plus de dépendances transitives à surveiller dans la durée.
-- **Une base de données (SQLite, comme dans AIo)** : écartée parce que le cadrage a volontairement exclu de rejouer un historique complet — seul l'état courant d'une session compte, ce qu'un fichier JSON suffit à sauvegarder sans le poids d'un SGBD.
+- **Une base de données (SQLite, comme dans AIo)** : écartée parce que le cadrage exclut un historique **persistant, rejouable entre sessions** — pas la suite des tours d'une session **en cours**, qui reste un objet léger. Un fichier JSON par session suffit ; aucun besoin d'un SGBD pour une donnée qui ne survit pas à la fermeture de la session.
