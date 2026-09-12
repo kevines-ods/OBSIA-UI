@@ -13,4 +13,6 @@ jobs:
         with:
           python-version: "3.11"
       - name: Vérification (la même que le README)
-        run: python3 -m py_compile obsia_link/__init__.py obsia_link/__main__.py
+        run: |
+          python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
+          python3 tests/test_tranche_1a.py

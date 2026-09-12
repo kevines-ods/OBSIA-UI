@@ -1,0 +1,153 @@
+"""Le modèle de session — décidé à la porte 6 (docs/PLAN.md) : une session
+est une suite ORDONNÉE de tours, jamais un état unique qui s'écraserait.
+Cette tranche (1a) n'affiche que le dernier tour, mais le stocke déjà en
+liste : la tranche 3 du plan (le fil des tours précédents) n'aura qu'un
+écran à ajouter, pas ce modèle à réécrire.
+
+Persistance : un fichier JSON par session (pas de base de données, cf.
+docs/STACK.md), écrit après chaque tour terminé — suffisant pour survivre à
+un redémarrage du service, pas conçu pour rejouer un historique entre
+sessions différentes (hors périmètre du cadrage).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+
+
+@dataclass
+class Tour:
+    instruction: str
+    reponse: str = ""
+    raisonnement: str | None = None  # None = ce modèle n'en fournit pas (US-8)
+    horodatage: float = field(default_factory=time.time)
+    termine: bool = False
+    erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+
+
+@dataclass
+class Session:
+    id: str
+    agent: str
+    fournisseur: str
+    modele: str
+    tours: list[Tour] = field(default_factory=list)
+
+    def vers_dict(self) -> dict:
+        d = asdict(self)
+        return d
+
+    @staticmethod
+    def depuis_dict(d: dict) -> "Session":
+        tours = [Tour(**t) for t in d.get("tours", [])]
+        return Session(
+            id=d["id"],
+            agent=d["agent"],
+            fournisseur=d["fournisseur"],
+            modele=d["modele"],
+            tours=tours,
+        )
+
+
+class MagasinDeSessions:
+    """Garde les sessions en mémoire (accès concurrent depuis plusieurs
+    appareils, US-2/US-11) et les persiste sur disque après chaque tour.
+    """
+
+    def __init__(self, dossier_donnees: str):
+        self.dossier_donnees = dossier_donnees
+        os.makedirs(dossier_donnees, exist_ok=True)
+        self._sessions: dict[str, Session] = {}
+        self._abonnes: dict[str, list[queue.Queue]] = {}
+        self._verrou = threading.Lock()
+
+    def _chemin(self, id_session: str) -> str:
+        return os.path.join(self.dossier_donnees, f"{id_session}.json")
+
+    def creer(self, agent: str, fournisseur: str, modele: str) -> Session:
+        session = Session(
+            id=uuid.uuid4().hex, agent=agent, fournisseur=fournisseur, modele=modele
+        )
+        with self._verrou:
+            self._sessions[session.id] = session
+        self._sauvegarder(session)
+        return session
+
+    def obtenir(self, id_session: str) -> Session | None:
+        with self._verrou:
+            if id_session in self._sessions:
+                return self._sessions[id_session]
+        # pas encore en mémoire : tenter de la relire (survit à un redémarrage)
+        chemin = self._chemin(id_session)
+        if not os.path.isfile(chemin):
+            return None
+        with open(chemin, "r", encoding="utf-8") as f:
+            session = Session.depuis_dict(json.load(f))
+        with self._verrou:
+            self._sessions[session.id] = session
+        return session
+
+    def lister(self) -> list[Session]:
+        with self._verrou:
+            return list(self._sessions.values())
+
+    def _sauvegarder(self, session: Session) -> None:
+        chemin = self._chemin(session.id)
+        tmp = chemin + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
+        os.replace(tmp, chemin)  # écriture atomique : jamais de fichier à moitié écrit
+
+    def demarrer_tour(self, session: Session, instruction: str) -> Tour:
+        tour = Tour(instruction=instruction)
+        with self._verrou:
+            session.tours.append(tour)
+        self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
+        return tour
+
+    def ajouter_raisonnement(self, session: Session, tour: Tour, morceau: str) -> None:
+        with self._verrou:
+            tour.raisonnement = (tour.raisonnement or "") + morceau
+        self._publier(
+            session.id, {"type": "raisonnement", "morceau": morceau}
+        )
+
+    def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:
+        with self._verrou:
+            tour.reponse += morceau
+        self._publier(session.id, {"type": "reponse", "morceau": morceau})
+
+    def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None) -> None:
+        with self._verrou:
+            tour.termine = True
+            tour.erreur = erreur
+        self._sauvegarder(session)
+        self._publier(
+            session.id, {"type": "tour_termine", "erreur": erreur}
+        )
+
+    # --- diffusion en direct (SSE) ---------------------------------------
+
+    def abonner(self, id_session: str) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self._verrou:
+            self._abonnes.setdefault(id_session, []).append(q)
+        return q
+
+    def desabonner(self, id_session: str, q: queue.Queue) -> None:
+        with self._verrou:
+            abonnes = self._abonnes.get(id_session, [])
+            if q in abonnes:
+                abonnes.remove(q)
+
+    def _publier(self, id_session: str, evenement: dict) -> None:
+        with self._verrou:
+            abonnes = list(self._abonnes.get(id_session, []))
+        for q in abonnes:
+            q.put(evenement)

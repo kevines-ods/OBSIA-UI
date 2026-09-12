@@ -1,0 +1,222 @@
+"""Le serveur HTTP — bibliothèque standard uniquement (cf. docs/STACK.md).
+
+Routes de cette tranche (1a) :
+  GET  /                      page minimale (pas encore stylée : DESIGN.md
+                               arrive avec la tranche 1c, « le confort »)
+  GET  /sessions               liste des sessions actives
+  POST /sessions               en crée une : {"agent", "fournisseur", "modele"}
+  GET  /sessions/<id>           état courant (tous les tours, US-9 en germe)
+  POST /sessions/<id>/tours     lance un tour : {"instruction"}
+  GET  /sessions/<id>/events    flux SSE de l'état en direct (US-2, US-4)
+
+Pas de validation d'action ni de zones du §2 ici (tranche 1b) ; pas de
+sélecteur multi-sessions ni de QR (tranche 1c) ; pas de second fournisseur
+(Phase 2). Un agent ('assistant') et un fournisseur ('ollama') sont câblés
+en dur pour cette tranche — les rendre configurables par requête est déjà
+le cas dans l'API (POST /sessions prend agent/fournisseur/modele), la
+limite de cette tranche est qu'un seul agent existe vraiment dans le coffre
+de test.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import vault
+from .config import Config
+from .providers.base import FournisseurInjoignable
+from .providers.ollama import OllamaProvider
+from .session import MagasinDeSessions
+
+PAGE_INDEX = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>obsia-link</title></head>
+<body>
+<p><em>Squelette fonctionnel — pas encore stylé (docs/DESIGN.md arrive avec
+la tranche 1c). Utilise l'API pour l'instant : voir docs/PLAN.md.</em></p>
+<pre id="etat">en attente…</pre>
+<script>
+  const params = new URLSearchParams(location.search);
+  const jeton = params.get("token") || "";
+  const idSession = params.get("session");
+  if (idSession) {
+    const source = new EventSource(
+      `/sessions/${idSession}/events?token=${encodeURIComponent(jeton)}`
+    );
+    source.onmessage = (e) => {
+      document.getElementById("etat").textContent = e.data;
+    };
+  }
+</script>
+</body></html>"""
+
+
+def construire_serveur(config: Config) -> ThreadingHTTPServer:
+    magasin = MagasinDeSessions(config.dossier_donnees)
+
+    class Gestionnaire(BaseHTTPRequestHandler):
+        def _autorise(self) -> bool:
+            recu = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            if not recu:
+                recu = parse_qs(urlparse(self.path).query).get("token", [""])[0]
+            return recu == config.jeton
+
+        def _json(self, code: int, contenu: dict) -> None:
+            corps = json.dumps(contenu, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def _corps_json(self) -> dict:
+            longueur = int(self.headers.get("Content-Length", "0"))
+            if longueur == 0:
+                return {}
+            return json.loads(self.rfile.read(longueur))
+
+        # ------------------------------------------------------------ GET
+
+        def do_GET(self):
+            if not self._autorise():
+                self._json(401, {"erreur": "jeton manquant ou invalide"})
+                return
+
+            chemin = urlparse(self.path).path
+            morceaux = [p for p in chemin.split("/") if p]
+
+            if chemin == "/":
+                corps = PAGE_INDEX.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(corps)))
+                self.end_headers()
+                self.wfile.write(corps)
+                return
+
+            if morceaux == ["sessions"]:
+                self._json(
+                    200,
+                    {
+                        "sessions": [
+                            {"id": s.id, "agent": s.agent, "modele": s.modele}
+                            for s in magasin.lister()
+                        ]
+                    },
+                )
+                return
+
+            if len(morceaux) == 2 and morceaux[0] == "sessions":
+                session = magasin.obtenir(morceaux[1])
+                if session is None:
+                    self._json(404, {"erreur": "session introuvable"})
+                    return
+                self._json(200, session.vers_dict())
+                return
+
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
+                self._flux_sse(magasin, morceaux[1])
+                return
+
+            self._json(404, {"erreur": "route inconnue"})
+
+        def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")  # cf. AIo — traverse un proxy sans tampon
+            self.end_headers()
+
+            # snapshot immédiat : un appareil qui rejoint en cours de route
+            # voit l'état déjà là, pas seulement les prochains morceaux (US-4)
+            self._envoyer_evenement(session.vers_dict())
+
+            q = magasin.abonner(id_session)
+            try:
+                while True:
+                    try:
+                        evenement = q.get(timeout=15)
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")  # garde la connexion vivante
+                        self.wfile.flush()
+                        continue
+                    self._envoyer_evenement(evenement)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                magasin.desabonner(id_session, q)
+
+        def _envoyer_evenement(self, contenu: dict) -> None:
+            donnee = json.dumps(contenu, ensure_ascii=False)
+            self.wfile.write(f"data: {donnee}\n\n".encode("utf-8"))
+            self.wfile.flush()
+
+        # ----------------------------------------------------------- POST
+
+        def do_POST(self):
+            if not self._autorise():
+                self._json(401, {"erreur": "jeton manquant ou invalide"})
+                return
+
+            chemin = urlparse(self.path).path
+            morceaux = [p for p in chemin.split("/") if p]
+            corps = self._corps_json()
+
+            if morceaux == ["sessions"]:
+                agent = corps.get("agent", "assistant")
+                fournisseur = corps.get("fournisseur", "ollama")
+                modele = corps.get("modele", "llama3")
+                try:
+                    vault.lire_agent(config.chemin_coffre, agent)
+                except vault.AgentIntrouvable as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                session = magasin.creer(agent, fournisseur, modele)
+                self._json(201, session.vers_dict())
+                return
+
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "tours":
+                self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
+                return
+
+            self._json(404, {"erreur": "route inconnue"})
+
+        def _demarrer_tour(self, id_session: str, instruction: str) -> None:
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            if not instruction.strip():
+                self._json(400, {"erreur": "instruction vide"})
+                return
+
+            agent = vault.lire_agent(config.chemin_coffre, session.agent)
+            tour = magasin.demarrer_tour(session, instruction)
+            self._json(202, {"tour": {"instruction": instruction}})
+
+            def travailler():
+                fournisseur = OllamaProvider(config.ollama_host, session.modele)
+                try:
+                    for morceau in fournisseur.repondre(agent.corps, instruction):
+                        if morceau.type == "raisonnement":
+                            magasin.ajouter_raisonnement(session, tour, morceau.texte)
+                        else:
+                            magasin.ajouter_reponse(session, tour, morceau.texte)
+                    magasin.terminer_tour(session, tour)
+                except FournisseurInjoignable as exc:
+                    magasin.terminer_tour(session, tour, erreur=str(exc))
+
+            threading.Thread(target=travailler, daemon=True).start()
+
+        def log_message(self, format, *args):
+            pass
+
+    return ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
