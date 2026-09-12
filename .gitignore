@@ -1,0 +1,19 @@
+# Secrets et configuration locale — jamais versionnés
+.env
+*.local
+
+# État des sessions — données d'exécution, pas du code
+data/
+*.session.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Éditeurs / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
