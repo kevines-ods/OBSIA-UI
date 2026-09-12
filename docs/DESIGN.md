@@ -48,6 +48,9 @@ Le premier jalon n'affiche jamais plusieurs tours simultanément : une ligne de 
 
 Ce choix visuel reste valable au-delà du premier jalon : une tranche ultérieure ajoutera le défilement des tours précédents d'une même session (nécessaire aux tâches longues — construction via le bâtisseur, dépannage à plusieurs étapes), en réutilisant le même motif de repli par tour plutôt qu'un panneau de raisonnement global. Le modèle de données le permet déjà (`docs/STACK.md`) ; seul l'écran s'enrichit.
 
+## Sélecteur de sessions (US-11)
+Plusieurs sessions actives se listent sobrement dans la barre du haut — à côté du nom de l'agent et du badge de modèle déjà présents sur la maquette — sans ouvrir un second écran ni dupliquer la structure « une tâche à la fois » : choisir une session dans la liste affiche sa dernière tâche, exactement comme le montre la maquette actuelle. Aucune session active ne se ferme ni ne perd son état parce qu'une autre est consultée.
+
 ## État vide (US-6)
 Quand aucune tâche n'est en cours, l'écran l'indique explicitement (« Aucune session en cours. Démarrez-en une pour voir son état ici. ») plutôt que de laisser un espace vide sans explication.
 

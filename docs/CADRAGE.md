@@ -20,6 +20,7 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - US-8 : En tant qu'utilisateur, je veux voir si l'agent est en train de réfléchir et pouvoir consulter ce raisonnement séparément de sa réponse, afin de savoir ce qu'il fait même quand le modèle le permet mais que l'interface ne le montre pas.
 - US-9 : En tant qu'utilisateur, je veux consulter les tours précédents d'une session longue (plusieurs échanges), afin de suivre une tâche complexe — une construction menée par le bâtisseur, un dépannage à plusieurs étapes — sans perdre le fil.
 - US-10 : En tant qu'utilisateur, je veux qu'un agent du coffre puisse déléguer une sous-tâche à un autre agent du coffre exécuté sur un modèle différent, afin de répartir le coût et la charge entre plusieurs modèles.
+- US-11 : En tant qu'utilisateur, je veux pouvoir avoir plusieurs sessions actives en parallèle et basculer de l'une à l'autre, afin de ne pas être bloqué sur une seule tâche à la fois.
 
 ## Critères de succès
 - Une session démarrée sur un appareil est consultable et pilotable depuis un second appareil, sans ressaisie ni reconnexion manuelle du contexte.
@@ -29,6 +30,7 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - Quand le modèle en cours produit une trace de raisonnement, elle est consultable dans un espace distinct de la réponse finale, sans avoir à la chercher dans le fil de conversation.
 - Une session de plusieurs tours reste consultable tour par tour, dans l'ordre, même après qu'elle ait avancé.
 - Un agent qui délègue une sous-tâche à un autre agent du coffre le fait sur un modèle distinct de celui de l'agent délégant, sans que l'utilisateur ait à le configurer manuellement à chaque délégation.
+- Plusieurs sessions actives peuvent coexister, chacune consultable et pilotable indépendamment, sans qu'agir sur l'une affecte l'état ou les droits d'une autre.
 
 ## Hors périmètre
 - Rejouer un historique complet de conversation façon messagerie — seul l'état courant d'une session est montré, pas son déroulé mot à mot.
@@ -47,9 +49,10 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - La liste des agents proposés se limite à ceux présents dans l'index généré du coffre au moment de l'affichage ; un agent retiré du coffre disparaît de la liste sans action manuelle supplémentaire.
 - Le raisonnement d'un modèle, quand il existe, s'affiche dans un espace séparé de la réponse — jamais mélangé au fil de discussion, pour rester consultable sans s'imposer à qui ne veut pas le lire.
 - Quand le modèle en cours ne produit aucune trace de raisonnement, cet espace le dit explicitement plutôt que de rester vide sans explication — pour ne jamais laisser croire qu'un raisonnement invisible existe alors qu'il n'y en a simplement pas.
+- Le téléphone rejoint une session existante par un code QR affichant l'adresse et le jeton, plutôt que par une saisie manuelle.
 
 ## Notes
 - Risque : le coffre OBSIA (`Mon coffre/`) n'est pas accessible depuis toutes les sessions de travail (par exemple une session cloud) — l'outil doit fonctionner depuis un poste qui, lui, a cet accès (le PC de l'utilisateur, à terme le serveur personnel).
 - Dépendance : le serveur personnel visé pour l'hébergement final n'est pas encore opérationnel ; la première version tourne depuis le poste de travail.
 - Hypothèse : un modèle exécuté localement (via Ollama) est déjà disponible ou installable sans effort sur le poste de travail de l'utilisateur.
-- Hypothèse : le coffre reste accessible en lecture au minimum depuis l'endroit où l'outil s'exécute, pour lire agents, skills, MCP et tâches.
+- Hypothèse : le coffre reste accessible en lecture (agents, skills, MCP, tâches) **et en écriture** (zones du §2 du contrat — `brouillon/`, `mémoire/<agent>/`) depuis l'endroit où l'outil s'exécute.
