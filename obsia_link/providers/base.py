@@ -16,6 +16,13 @@ class FournisseurInjoignable(Exception):
     """
 
 
+class FournisseurMalConfigure(Exception):
+    """Une information nécessaire (clé, URL) manque — levée AVANT toute
+    tentative de connexion (Phase 2, docs/PLAN.md) : ne jamais confondre
+    « je n'ai pas essayé » avec « j'ai essayé et ça a échoué ».
+    """
+
+
 @dataclass(frozen=True)
 class Morceau:
     type: Literal["raisonnement", "reponse"]

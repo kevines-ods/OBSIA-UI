@@ -57,12 +57,16 @@ La Phase 1 n'est cochée ci-dessus qu'une fois les trois livrées.
 Un deuxième fournisseur (une API compatible OpenAI ou Anthropic) sélectionnable au même titre qu'Ollama pour démarrer une nouvelle session, sans modifier le noyau de la Phase 1.
 
 ### Critères d'acceptation
-- [ ] Basculer d'un fournisseur à l'autre pour une nouvelle session ne demande aucune modification de code, seulement un choix à la création de la session.
-- [ ] La clé du second fournisseur est lue depuis une variable d'environnement ; elle n'apparaît nulle part dans le dépôt.
-- [ ] Un fournisseur mal configuré (clé absente) produit un message distinct, avant même de tenter la connexion.
+- [x] Basculer d'un fournisseur à l'autre pour une nouvelle session ne demande aucune modification de code, seulement un choix à la création de la session.
+- [x] La clé du second fournisseur est lue depuis une variable d'environnement ; elle n'apparaît nulle part dans le dépôt.
+- [x] Un fournisseur mal configuré (clé absente) produit un message distinct, avant même de tenter la connexion.
 
 ### Bloquée par
 Phase 1.
+
+### Livrée
+
+Fournisseur générique pour toute API compatible OpenAI (OpenAI, OpenRouter, un serveur llama.cpp/vLLM en mode compatible…), pas seulement un fournisseur nommé — plus utile qu'un candidat unique, et rien de plus coûteux à écrire. Vérifié par `tests/test_phase2_fournisseur_openai.py` (deux fournisseurs répondant en parallèle sans changement de code, clé absente jamais confondue avec une panne réseau, clé absente du dépôt vérifiée par recherche automatisée) et par un vrai parcours en navigateur sur le sélecteur de fournisseur.
 
 ---
 
