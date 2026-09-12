@@ -16,3 +16,4 @@ jobs:
         run: |
           python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
           python3 tests/test_tranche_1a.py
+          python3 tests/test_tranche_1b.py

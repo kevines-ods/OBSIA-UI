@@ -29,6 +29,9 @@ class Tour:
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    action: dict | None = None
+    # statut de l'action : "en_attente" | "validee" | "refusee" | "hors_zone"
+    # posée par le SERVEUR (permissions.py), jamais par simple confiance au modèle
 
 
 @dataclass
@@ -123,6 +126,14 @@ class MagasinDeSessions:
             tour.reponse += morceau
         self._publier(session.id, {"type": "reponse", "morceau": morceau})
 
+    def finaliser_reponse(self, session: Session, tour: Tour, texte_final: str) -> None:
+        """Remplace la réponse accumulée par sa version nettoyée du bloc
+        ```action (obsia_link/actions.py) — appelé une fois le tour terminé,
+        jamais pendant le direct (cf. commentaire dans server.py).
+        """
+        with self._verrou:
+            tour.reponse = texte_final
+
     def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None) -> None:
         with self._verrou:
             tour.termine = True
@@ -131,6 +142,25 @@ class MagasinDeSessions:
         self._publier(
             session.id, {"type": "tour_termine", "erreur": erreur}
         )
+
+    def proposer_action(self, session: Session, tour: Tour, action: dict, statut: str) -> None:
+        """`statut` est déjà tranché par l'appelant (permissions.py) avant
+        d'arriver ici : "en_attente" (dans les zones) ou "hors_zone" (refusée
+        d'office, jamais montrée comme validable — cf. décision produit du
+        cadrage).
+        """
+        with self._verrou:
+            tour.action = {**action, "statut": statut}
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "action_proposee", "action": tour.action})
+
+    def decider_action(self, session: Session, tour: Tour, validee: bool) -> None:
+        with self._verrou:
+            if tour.action is None or tour.action.get("statut") != "en_attente":
+                raise ValueError("aucune action en attente sur ce tour")
+            tour.action["statut"] = "validee" if validee else "refusee"
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "action_decidee", "action": tour.action})
 
     # --- diffusion en direct (SSE) ---------------------------------------
 

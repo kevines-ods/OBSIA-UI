@@ -21,12 +21,13 @@ de test.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import vault
+from . import actions, permissions, vault
 from .config import Config
 from .providers.base import FournisseurInjoignable
 from .providers.ollama import OllamaProvider
@@ -187,7 +188,52 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
                 return
 
+            if (
+                len(morceaux) == 3
+                and morceaux[0] == "sessions"
+                and morceaux[2] in ("valider", "refuser")
+            ):
+                self._decider_action(morceaux[1], validee=(morceaux[2] == "valider"), corps=corps)
+                return
+
             self._json(404, {"erreur": "route inconnue"})
+
+        def _decider_action(self, id_session: str, validee: bool, corps: dict) -> None:
+            """Agit sur le dernier tour de la session — c'est le seul que
+            l'écran affiche pour l'instant (une tâche à la fois, DESIGN.md).
+            Un index explicite ({"tour": n}) reste possible pour plus tard.
+            """
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            index = corps.get("tour", -1)
+            try:
+                tour = session.tours[index]
+            except IndexError:
+                self._json(404, {"erreur": "tour introuvable"})
+                return
+            if tour.action is None or tour.action.get("statut") != "en_attente":
+                self._json(409, {"erreur": "aucune action en attente sur ce tour"})
+                return
+
+            if validee:
+                try:
+                    chemin_absolu = permissions.resoudre_chemin_ecriture(
+                        config.chemin_coffre, session.agent, tour.action["chemin"]
+                    )
+                except permissions.HorsZone as exc:
+                    # re-vérifié ici, pas seulement à la proposition : défense
+                    # en profondeur si le coffre a changé entretemps
+                    magasin.decider_action(session, tour, validee=False)
+                    self._json(403, {"erreur": str(exc)})
+                    return
+                os.makedirs(os.path.dirname(chemin_absolu), exist_ok=True)
+                with open(chemin_absolu, "w", encoding="utf-8") as f:
+                    f.write(tour.action.get("contenu", ""))
+
+            magasin.decider_action(session, tour, validee=validee)
+            self._json(200, {"tour": {"action": tour.action}})
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:
             session = magasin.obtenir(id_session)
@@ -210,6 +256,24 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         else:
                             magasin.ajouter_reponse(session, tour, morceau.texte)
+
+                    # le bloc ```action ne peut être reconnu qu'une fois la
+                    # réponse entière assemblée — un modèle en streaming peut
+                    # le couper en plein milieu d'un morceau. Simplification
+                    # connue : il reste visible tel quel pendant le direct,
+                    # et disparaît du texte seulement à cette relecture finale.
+                    texte_propre, action = actions.extraire_action(tour.reponse)
+                    magasin.finaliser_reponse(session, tour, texte_propre)
+                    if action is not None:
+                        try:
+                            permissions.resoudre_chemin_ecriture(
+                                config.chemin_coffre, session.agent, action["chemin"]
+                            )
+                            statut = "en_attente"
+                        except permissions.HorsZone:
+                            statut = "hors_zone"
+                        magasin.proposer_action(session, tour, action, statut)
+
                     magasin.terminer_tour(session, tour)
                 except FournisseurInjoignable as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))

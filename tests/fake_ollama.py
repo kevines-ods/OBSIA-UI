@@ -11,10 +11,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
-class GestionnaireFauxOllama(BaseHTTPRequestHandler):
-    # Séquence rejouée pour toute requête — suffisant pour vérifier que le
-    # client sait distinguer raisonnement et réponse, et détecter la fin.
-    SEQUENCE = [
+def _sequence_simple():
+    return [
         {"message": {"role": "assistant", "thinking": "Je vérifie la note existante… "}},
         {"message": {"role": "assistant", "thinking": "aucune entrée, je poursuis."}},
         {"message": {"role": "assistant", "content": "J'ai trouvé la note "}},
@@ -22,14 +20,45 @@ class GestionnaireFauxOllama(BaseHTTPRequestHandler):
         {"message": {"role": "assistant", "content": ""}, "done": True},
     ]
 
+
+def _sequence_avec_action(chemin: str, contenu: str):
+    bloc = (
+        "Je propose d'écrire une note.\n"
+        "```action\n"
+        + json.dumps({"type": "ecrire_fichier", "chemin": chemin, "contenu": contenu})
+        + "\n```"
+    )
+    return [
+        {"message": {"role": "assistant", "content": bloc[: len(bloc) // 2]}},
+        {"message": {"role": "assistant", "content": bloc[len(bloc) // 2 :]}},
+        {"message": {"role": "assistant", "content": ""}, "done": True},
+    ]
+
+
+# Le nom du modèle choisit le scénario rejoué — pas de vrai modèle
+# disponible dans cet environnement (cf. docs/PLAN.md, limite déjà notée).
+SCENARIOS = {
+    "test-model": _sequence_simple,
+    "test-model-action-ok": lambda: _sequence_avec_action(
+        "mémoire/assistant/note-de-test.md", "contenu écrit par le test"
+    ),
+    "test-model-action-hors-zone": lambda: _sequence_avec_action(
+        "mémoire/batisseur/vol.md", "ne devrait jamais s'écrire"
+    ),
+}
+
+
+class GestionnaireFauxOllama(BaseHTTPRequestHandler):
     def do_POST(self):
         longueur = int(self.headers.get("Content-Length", "0"))
-        self.rfile.read(longueur)  # corps ignoré : réponse fixe rejouée
+        corps = json.loads(self.rfile.read(longueur) or b"{}")
+        modele = corps.get("model", "test-model")
+        sequence = SCENARIOS.get(modele, _sequence_simple)()
 
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()
-        for objet in self.SEQUENCE:
+        for objet in sequence:
             self.wfile.write((json.dumps(objet) + "\n").encode("utf-8"))
             self.wfile.flush()
 
