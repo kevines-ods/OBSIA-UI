@@ -14,7 +14,8 @@ Routes :
   POST /sessions/<id>/valider      valide l'action en attente du dernier tour
   POST /sessions/<id>/refuser      la refuse
 
-Pas de second fournisseur ici (Phase 2 du plan).
+Deux fournisseurs : `ollama` (local) et `openai_compat` (toute API
+compatible OpenAI — Phase 2 du plan), choisis à la création d'une session.
 """
 
 from __future__ import annotations
@@ -30,8 +31,9 @@ import segno
 
 from . import actions, permissions, vault
 from .config import Config
-from .providers.base import FournisseurInjoignable
+from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from .providers.ollama import OllamaProvider
+from .providers.openai_compat import OpenAICompatProvider
 from .session import MagasinDeSessions
 
 DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
@@ -43,6 +45,19 @@ POLICES = {
     "inter-latin-variable.woff2",
     "jetbrains-mono-latin-variable.woff2",
 }
+
+
+def _construire_fournisseur(config: Config, session):
+    """Le seul endroit qui sait quel fournisseur correspond à quel nom —
+    ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
+    Une erreur de configuration (clé absente, fournisseur inconnu) est
+    levée ici, donc AVANT toute tentative de connexion (Phase 2).
+    """
+    if session.fournisseur == "ollama":
+        return OllamaProvider(config.ollama_host, session.modele)
+    if session.fournisseur == "openai_compat":
+        return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, session.modele)
+    raise FournisseurMalConfigure(f"Fournisseur inconnu : « {session.fournisseur} ».")
 
 
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
@@ -274,7 +289,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self._json(202, {"tour": {"instruction": instruction}})
 
             def travailler():
-                fournisseur = OllamaProvider(config.ollama_host, session.modele)
+                try:
+                    fournisseur = _construire_fournisseur(config, session)
+                except FournisseurMalConfigure as exc:
+                    magasin.terminer_tour(session, tour, erreur=str(exc))
+                    return
                 try:
                     for morceau in fournisseur.repondre(agent.corps, instruction):
                         if morceau.type == "raisonnement":

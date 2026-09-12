@@ -73,6 +73,10 @@
     <div class="panel-head">Nouvelle session</div>
     <div class="panel-body" style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
       <select id="nouveau-agent"></select>
+      <select id="nouveau-fournisseur">
+        <option value="ollama">Ollama (local)</option>
+        <option value="openai_compat">API compatible OpenAI</option>
+      </select>
       <input id="nouveau-modele" placeholder="modèle (ex. llama3)" value="llama3">
       <button class="accent" id="bouton-creer">Créer</button>
     </div>
@@ -194,8 +198,9 @@ document.getElementById("bouton-nouvelle").onclick = async () => {
 
 document.getElementById("bouton-creer").onclick = async () => {
   const agent = document.getElementById("nouveau-agent").value;
+  const fournisseur = document.getElementById("nouveau-fournisseur").value;
   const modele = document.getElementById("nouveau-modele").value || "llama3";
-  const session = await appel("POST", "/sessions", { agent, fournisseur: "ollama", modele });
+  const session = await appel("POST", "/sessions", { agent, fournisseur, modele });
   document.getElementById("nouvelle-session").style.display = "none";
   await chargerSessions();
   choisirSession(session.id);

@@ -20,3 +20,4 @@ jobs:
           python3 tests/test_tranche_1a.py
           python3 tests/test_tranche_1b.py
           python3 tests/test_tranche_1c.py
+          python3 tests/test_phase2_fournisseur_openai.py
