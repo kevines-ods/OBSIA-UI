@@ -18,6 +18,8 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - US-6 : En tant qu'utilisateur, si aucune session n'est en cours, je veux une page qui le dit clairement plutôt qu'un écran vide sans explication, afin de savoir que l'absence d'activité est normale.
 - US-7 : En tant qu'utilisateur, si le modèle choisi ne répond pas (arrêté, injoignable), je veux un message qui l'indique clairement, afin de ne pas confondre une panne de modèle avec une panne de l'outil.
 - US-8 : En tant qu'utilisateur, je veux voir si l'agent est en train de réfléchir et pouvoir consulter ce raisonnement séparément de sa réponse, afin de savoir ce qu'il fait même quand le modèle le permet mais que l'interface ne le montre pas.
+- US-9 : En tant qu'utilisateur, je veux consulter les tours précédents d'une session longue (plusieurs échanges), afin de suivre une tâche complexe — une construction menée par le bâtisseur, un dépannage à plusieurs étapes — sans perdre le fil.
+- US-10 : En tant qu'utilisateur, je veux qu'un agent du coffre puisse déléguer une sous-tâche à un autre agent du coffre exécuté sur un modèle différent, afin de répartir le coût et la charge entre plusieurs modèles.
 
 ## Critères de succès
 - Une session démarrée sur un appareil est consultable et pilotable depuis un second appareil, sans ressaisie ni reconnexion manuelle du contexte.
@@ -25,6 +27,8 @@ Un outil qui donne accès aux agents déjà décrits dans le coffre OBSIA, perme
 - La liste des agents affichés correspond, à l'identique, au contenu courant de `IA/system/agents-index.md` du coffre.
 - Une action en attente de validation reste visible et actionnable tant qu'elle n'a pas été traitée, quel que soit l'appareil qui la traite.
 - Quand le modèle en cours produit une trace de raisonnement, elle est consultable dans un espace distinct de la réponse finale, sans avoir à la chercher dans le fil de conversation.
+- Une session de plusieurs tours reste consultable tour par tour, dans l'ordre, même après qu'elle ait avancé.
+- Un agent qui délègue une sous-tâche à un autre agent du coffre le fait sur un modèle distinct de celui de l'agent délégant, sans que l'utilisateur ait à le configurer manuellement à chaque délégation.
 
 ## Hors périmètre
 - Rejouer un historique complet de conversation façon messagerie — seul l'état courant d'une session est montré, pas son déroulé mot à mot.
