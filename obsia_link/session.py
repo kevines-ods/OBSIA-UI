@@ -24,6 +24,11 @@ from dataclasses import asdict, dataclass, field
 @dataclass
 class Tour:
     instruction: str
+    agent: str = ""  # agent qui EXÉCUTE ce tour — le sien pour un tour normal,
+    # celui du délégataire pour un tour né d'une délégation (Phase 4, US-10) ;
+    # jamais mis en cache ailleurs que sur le tour lui-même, pour la même
+    # raison qu'au §2 (permissions.py) : la zone d'écriture se recalcule
+    # toujours à partir de CE champ, jamais de celui de la session.
     reponse: str = ""
     raisonnement: str | None = None  # None = ce modèle n'en fournit pas (US-8)
     horodatage: float = field(default_factory=time.time)
@@ -32,6 +37,10 @@ class Tour:
     action: dict | None = None
     # statut de l'action : "en_attente" | "validee" | "refusee" | "hors_zone"
     # posée par le SERVEUR (permissions.py), jamais par simple confiance au modèle
+    delegation: dict | None = None
+    # statut de la délégation : "acceptee" (l'agent existe, un tour a été
+    # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
+    # aucun rôle n'est inventé, VAULT-CONTRACT.md §1)
 
 
 @dataclass
@@ -107,8 +116,13 @@ class MagasinDeSessions:
             json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
         os.replace(tmp, chemin)  # écriture atomique : jamais de fichier à moitié écrit
 
-    def demarrer_tour(self, session: Session, instruction: str) -> Tour:
-        tour = Tour(instruction=instruction)
+    def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None) -> Tour:
+        """`agent` par défaut à celui de la session (un tour lancé par
+        l'utilisateur) ; explicite pour un tour né d'une délégation (Phase 4)
+        — c'est ce champ, jamais celui de la session, qui décide ensuite des
+        zones d'écriture et du prompt de base utilisés pour CE tour.
+        """
+        tour = Tour(instruction=instruction, agent=agent or session.agent)
         with self._verrou:
             session.tours.append(tour)
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
@@ -153,6 +167,16 @@ class MagasinDeSessions:
             tour.action = {**action, "statut": statut}
         self._sauvegarder(session)
         self._publier(session.id, {"type": "action_proposee", "action": tour.action})
+
+    def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
+        """`statut` est déjà tranché par l'appelant (server.py) avant
+        d'arriver ici : "acceptee" (l'agent visé existe dans le coffre) ou
+        "agent_inconnu" (refusée d'office — aucun tour n'est créé pour elle).
+        """
+        with self._verrou:
+            tour.delegation = {**delegation, "statut": statut}
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "delegation_proposee", "delegation": tour.delegation})
 
     def decider_action(self, session: Session, tour: Tour, validee: bool) -> None:
         with self._verrou:

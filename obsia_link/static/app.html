@@ -46,6 +46,9 @@
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
 
   .erreur { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.08); font-size: .9rem; }
+
+  .delegation-info { margin: 0 var(--space-3) var(--space-3); font-size: .82rem; color: var(--accent); }
+  .delegation-refusee { margin: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); padding: var(--space-3); font-size: .88rem; }
   .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
 
   .lancer-row { display: flex; gap: var(--space-2); }
@@ -112,11 +115,16 @@ function echapper(texte) {
   return d.innerHTML;
 }
 
-function rendreTour(tour, index) {
+function rendreTour(tour, index, agentSession) {
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
-  // seul le nombre de fois qu'on l'appelle change.
-  let html = `<div class="panel"><div class="panel-head">Tâche</div>`;
+  // seul le nombre de fois qu'on l'appelle change. `agentSession` permet de
+  // signaler un tour délégué (Phase 4, US-10) : son propre agent diffère de
+  // celui de la session qui le contient.
+  const entete = tour.agent && tour.agent !== agentSession
+    ? `Tâche — délégué à ${echapper(tour.agent)}`
+    : "Tâche";
+  let html = `<div class="panel"><div class="panel-head">${entete}</div>`;
 
   if (tour.raisonnement) {
     html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
@@ -146,6 +154,14 @@ function rendreTour(tour, index) {
     }
   }
 
+  if (tour.delegation) {
+    if (tour.delegation.statut === "acceptee") {
+      html += `<div class="delegation-info">→ a délégué à <strong>${echapper(tour.delegation.agent)}</strong> (${echapper(tour.delegation.fournisseur)}/${echapper(tour.delegation.modele)})</div>`;
+    } else {
+      html += `<div class="delegation-refusee">Délégation refusée — l'agent « ${echapper(tour.delegation.agent)} » n'existe pas dans le coffre.</div>`;
+    }
+  }
+
   return html;
 }
 
@@ -157,7 +173,7 @@ function rendreTache(etat) {
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
   // produit exactement le même rendu qu'avant (une seule itération)
-  zone.innerHTML = etat.tours.map((tour, index) => rendreTour(tour, index)).join("");
+  zone.innerHTML = etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
 // délégation d'évènements : les boutons Valider/Refuser se recréent à
