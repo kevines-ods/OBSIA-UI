@@ -78,11 +78,15 @@ Fournisseur générique pour toute API compatible OpenAI (OpenAI, OpenRouter, un
 La possibilité de consulter, dans l'ordre, les tours précédents d'une même session — utile aux tâches longues (une construction menée par le bâtisseur, un dépannage à plusieurs étapes). Le modèle de données existe déjà depuis la Phase 1 ; cette phase n'ajoute que l'écran.
 
 ### Critères d'acceptation
-- [ ] Une session ayant plusieurs tours les affiche tous, dans l'ordre, chacun avec son propre repli de raisonnement.
-- [ ] Une session à un seul tour se comporte exactement comme en Phase 1 — rien ne régresse pour l'usage courant (recherche, note, admin courte).
+- [x] Une session ayant plusieurs tours les affiche tous, dans l'ordre, chacun avec son propre repli de raisonnement.
+- [x] Une session à un seul tour se comporte exactement comme en Phase 1 — rien ne régresse pour l'usage courant (recherche, note, admin courte).
 
 ### Bloquée par
 Phase 1.
+
+### Livrée
+
+Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `rendreTache()` boucle sur tous les tours de la session au lieu de n'afficher que le dernier. Chaque action (valider/refuser) cible désormais explicitement son tour (`{"tour": index}`), déjà supporté côté serveur depuis la tranche 1b. Vérifié par `tests/test_phase3_fil_des_tours.py` (deux tours indépendants, chacun sa propre action, valider l'un n'affecte pas l'autre, le fil complet survit à un redémarrage) et par un vrai parcours en navigateur : déplier le raisonnement du premier tour ne déplie pas celui du second.
 
 ---
 
