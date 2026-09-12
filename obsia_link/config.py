@@ -19,6 +19,8 @@ class Config:
     ollama_host: str
     dossier_donnees: str
     hote_public: str
+    openai_base_url: str
+    openai_cle_api: str
 
 
 def charger() -> Config:
@@ -55,4 +57,10 @@ def charger() -> Config:
         hote_public=os.environ.get(
             "OBSIA_LINK_PUBLIC_HOST", os.environ.get("OBSIA_LINK_HOST", "127.0.0.1")
         ),
+        # second fournisseur (Phase 2) — optionnels au démarrage : l'absence
+        # de clé ne bloque que la CRÉATION d'une session sur ce fournisseur,
+        # jamais le démarrage du service (FournisseurMalConfigure, levée à
+        # ce moment-là seulement, providers/openai_compat.py).
+        openai_base_url=os.environ.get("OBSIA_LINK_OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        openai_cle_api=os.environ.get("OBSIA_LINK_OPENAI_API_KEY", ""),
     )
