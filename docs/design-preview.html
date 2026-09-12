@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>obsia-link — aperçu du système de design</title>
+<style>
+  @font-face {
+    font-family: "Space Grotesk";
+    src: url("./assets/fonts/space-grotesk-latin-variable.woff2") format("woff2");
+    font-weight: 500 700;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Inter";
+    src: url("./assets/fonts/inter-latin-variable.woff2") format("woff2");
+    font-weight: 400 600;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    src: url("./assets/fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
+    font-weight: 400 500;
+    font-display: swap;
+  }
+
+  :root {
+    --bg: #0B0E14;
+    --surface: #131720;
+    --surface-2: #1A1F2B;
+    --border: #232838;
+    --text: #E6E8EC;
+    --text-muted: #8B93A7;
+    --accent: #6C8EFF;
+    --accent-text-on: #0B0E14;
+    --ok: #34D399;
+    --warn: #FBBF24;
+    --error: #F87171;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 16px;
+    --space-4: 24px;
+    --space-5: 32px;
+    --radius: 8px;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", sans-serif;
+    padding: var(--space-5) var(--space-3);
+    line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: "Space Grotesk", sans-serif; font-weight: 700; margin: 0 0 var(--space-2); }
+  h1 { font-size: 1.1rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 500; }
+  section { max-width: 780px; margin: 0 auto var(--space-5); }
+  .swatches { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .swatch { width: 140px; }
+  .swatch .box { height: 64px; border-radius: var(--radius); border: 1px solid var(--border); }
+  .swatch code { display: block; margin-top: var(--space-1); font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
+  .swatch .label { font-size: .8rem; color: var(--text); }
+  .specimen { display: grid; gap: var(--space-4); }
+  .specimen .row { display: flex; align-items: baseline; gap: var(--space-3); }
+  .specimen .tag { width: 130px; flex-shrink: 0; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+
+  /* ---- maquette d'écran réel ---- */
+  .app {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .app-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .app-topbar .agent { font-family: "Space Grotesk"; font-weight: 700; font-size: 1rem; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: "JetBrains Mono", monospace; font-size: .74rem;
+    padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .app-body { padding: var(--space-4); display: grid; gap: var(--space-4); }
+
+  .panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-2);
+    font-family: "JetBrains Mono", monospace; font-size: .72rem;
+    color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
+  }
+  .panel-body { padding: var(--space-3); font-size: .92rem; }
+
+  .reasoning .panel-body {
+    font-family: "JetBrains Mono", monospace;
+    font-size: .82rem; color: var(--text-muted);
+    background: repeating-linear-gradient(135deg, transparent, transparent 8px, rgba(255,255,255,.015) 8px, rgba(255,255,255,.015) 16px);
+  }
+
+  .action-card {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius);
+    background: rgba(251,191,36,.06);
+  }
+  .action-card .what { font-size: .9rem; }
+  .action-card .what .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  .actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
+  button {
+    font-family: "Inter"; font-weight: 600; font-size: .84rem;
+    padding: 8px 14px; border-radius: 6px; border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .btn-validate { background: var(--accent); color: var(--accent-text-on); }
+  .btn-refuse { background: transparent; color: var(--text-muted); border-color: var(--border); }
+
+  .empty-state {
+    text-align: center; padding: var(--space-5) var(--space-3);
+    color: var(--text-muted); font-size: .9rem;
+  }
+
+  .risk-note { font-size: .85rem; color: var(--text-muted); margin-top: var(--space-2); }
+</style>
+</head>
+<body>
+
+<section>
+  <h1>Direction</h1>
+  <p style="font-size:1.3rem; max-width:34ch;">Sobre, épuré, sombre — un tableau de bord technique, pas une application grand public.</p>
+</section>
+
+<section>
+  <h1>Typographie</h1>
+  <div class="specimen">
+    <div class="row"><div class="tag">titrage</div><div style="font-family:'Space Grotesk'; font-weight:700; font-size:1.6rem;">obsia-link</div></div>
+    <div class="row"><div class="tag">texte</div><div style="font-family:'Inter'; font-size:1rem;">Session assistant — modèle llama3 (Ollama, local)</div></div>
+    <div class="row"><div class="tag">données</div><div style="font-family:'JetBrains Mono'; font-size:.92rem; color:var(--text-muted);">écrit dans mémoire/assistant/2026-09-12-notes.md</div></div>
+  </div>
+</section>
+
+<section>
+  <h1>Couleur</h1>
+  <div class="swatches">
+    <div class="swatch"><div class="box" style="background:var(--bg)"></div><div class="label">Fond</div><code>#0B0E14</code></div>
+    <div class="swatch"><div class="box" style="background:var(--surface)"></div><div class="label">Surface</div><code>#131720</code></div>
+    <div class="swatch"><div class="box" style="background:var(--text)"></div><div class="label">Texte</div><code>#E6E8EC</code></div>
+    <div class="swatch"><div class="box" style="background:var(--accent)"></div><div class="label">Accent</div><code>#6C8EFF</code></div>
+    <div class="swatch"><div class="box" style="background:var(--ok)"></div><div class="label">OK</div><code>#34D399</code></div>
+    <div class="swatch"><div class="box" style="background:var(--warn)"></div><div class="label">Attente</div><code>#FBBF24</code></div>
+    <div class="swatch"><div class="box" style="background:var(--error)"></div><div class="label">Erreur</div><code>#F87171</code></div>
+  </div>
+  <p class="risk-note">Contraste vérifié : texte principal sur fond ≈ 15.7:1, texte atténué ≈ 6.3:1, accent sur fond ≈ 6.4:1 — tous au-dessus du minimum AA (4.5:1).</p>
+</section>
+
+<section>
+  <h1>Maquette — écran réel : une session en cours</h1>
+  <div class="app">
+    <div class="app-topbar">
+      <span class="agent">assistant</span>
+      <span class="badge"><span class="dot"></span>llama3 · Ollama · en cours</span>
+    </div>
+    <div class="app-body">
+
+      <div class="panel reasoning">
+        <div class="panel-head">Raisonnement</div>
+        <div class="panel-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Réponse</div>
+        <div class="panel-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
+      </div>
+
+      <div class="action-card">
+        <div class="what">Action en attente — écrire dans <span class="path">mémoire/assistant/expériences/</span></div>
+        <div class="actions">
+          <button class="btn-refuse">Refuser</button>
+          <button class="btn-validate">Valider</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section>
+  <h1>État vide (US-6)</h1>
+  <div class="app">
+    <div class="empty-state">Aucune session en cours. Démarrez-en une pour voir son état ici.</div>
+  </div>
+</section>
+
+</body>
+</html>
