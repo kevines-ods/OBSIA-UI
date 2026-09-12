@@ -98,9 +98,32 @@ Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `
 Un agent confie une sous-tâche à un autre agent déjà déclaré dans le coffre, exécuté sur un modèle distinct. Le résultat de la sous-tâche revient comme un tour de plus dans la session d'origine, attribuable à l'agent qui l'a exécutée.
 
 ### Critères d'acceptation
-- [ ] Une délégation observable apparaît comme un tour distinct, attribuable à l'agent délégataire.
-- [ ] Aucun rôle n'est inventé par l'outil : seuls des agents déjà déclarés dans `IA/agents/` peuvent être délégataires.
-- [ ] Une délégation respecte les mêmes règles d'écriture (§2) que l'agent délégant — aucun contournement des zones autorisées via une délégation.
+- [x] Une délégation observable apparaît comme un tour distinct, attribuable à l'agent délégataire.
+- [x] Aucun rôle n'est inventé par l'outil : seuls des agents déjà déclarés dans `IA/agents/` peuvent être délégataires.
+- [x] Une délégation respecte les mêmes règles d'écriture (§2) que l'agent délégant — aucun contournement des zones autorisées via une délégation.
 
 ### Bloquée par
 Phase 3 — sans le fil des tours, une délégation serait invisible ou confuse dans l'affichage d'une seule tâche.
+
+### Livrée
+
+Un bloc balisé ```` ```delegation ```` dans la réponse de l'agent (symétrique
+au bloc ```` ```action ```` existant), portant agent + fournisseur + modèle +
+instruction — c'est le modèle qui choisit la répartition, pas l'outil. Le
+serveur vérifie que l'agent visé existe déjà dans `IA/agents/` avant de
+lancer quoi que ce soit (`vault.AgentIntrouvable` → délégation marquée
+`agent_inconnu`, aucun tour créé) ; sinon, un nouveau tour est ajouté à la
+MÊME session, avec son propre champ `agent` — jamais celui de la session —
+qui décide ensuite, pour CE tour, du prompt de base et des zones d'écriture.
+Un délégataire ne peut donc écrire que dans sa propre zone, jamais dans
+celle de l'agent qui délègue, exactement comme deux sessions distinctes
+depuis la tranche 1b. Une seule sous-tâche par délégation (pas de chaîne) :
+hors du périmètre du cadrage, et ça évite d'emblée toute boucle. Vérifié par
+`tests/test_phase4_delegation.py` (tour distinct attribuable, écriture dans
+la propre zone du délégataire acceptée, tentative dans la zone du délégant
+rejetée, délégation vers un agent inconnu refusée sans tour fantôme,
+persistance après redémarrage) et par un vrai parcours en navigateur : le
+tour délégué affiche l'agent délégataire dans son en-tête, la délégation
+refusée s'affiche explicitement.
+
+**Le plan est complet — les quatre phases sont livrées.**

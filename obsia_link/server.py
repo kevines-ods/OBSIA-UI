@@ -16,6 +16,11 @@ Routes :
 
 Deux fournisseurs : `ollama` (local) et `openai_compat` (toute API
 compatible OpenAI — Phase 2 du plan), choisis à la création d'une session.
+
+Aucune route propre à la délégation (Phase 4, US-10) : un agent la propose
+dans sa réponse (bloc ```delegation, cf. delegation.py), le serveur la
+vérifie et ajoute le tour délégué à LA MÊME session — visible par les mêmes
+routes que n'importe quel autre tour.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import actions, permissions, vault
+from . import actions, delegation as delegation_module, permissions, vault
 from .config import Config
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from .providers.ollama import OllamaProvider
@@ -47,17 +52,22 @@ POLICES = {
 }
 
 
-def _construire_fournisseur(config: Config, session):
+def _construire_fournisseur(config: Config, fournisseur: str, modele: str):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
     Une erreur de configuration (clé absente, fournisseur inconnu) est
     levée ici, donc AVANT toute tentative de connexion (Phase 2).
+
+    Reçoit `fournisseur`/`modele` explicitement plutôt qu'une session
+    entière : un tour né d'une délégation (Phase 4) porte les siens,
+    potentiellement différents de ceux de la session qui l'a lancé — c'est
+    tout le sens d'US-10 (« exécuté sur un modèle distinct »).
     """
-    if session.fournisseur == "ollama":
-        return OllamaProvider(config.ollama_host, session.modele)
-    if session.fournisseur == "openai_compat":
-        return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, session.modele)
-    raise FournisseurMalConfigure(f"Fournisseur inconnu : « {session.fournisseur} ».")
+    if fournisseur == "ollama":
+        return OllamaProvider(config.ollama_host, modele)
+    if fournisseur == "openai_compat":
+        return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
+    raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
 
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
@@ -260,7 +270,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if validee:
                 try:
                     chemin_absolu = permissions.resoudre_chemin_ecriture(
-                        config.chemin_coffre, session.agent, tour.action["chemin"]
+                        config.chemin_coffre, tour.agent or session.agent, tour.action["chemin"]
                     )
                 except permissions.HorsZone as exc:
                     # re-vérifié ici, pas seulement à la proposition : défense
@@ -284,45 +294,111 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(400, {"erreur": "instruction vide"})
                 return
 
-            agent = vault.lire_agent(config.chemin_coffre, session.agent)
             tour = magasin.demarrer_tour(session, instruction)
+            # résolu AVANT la réponse 202, comme avant cette tranche : un
+            # agent disparu du coffre entre la création de la session et ce
+            # tour doit se voir ici, pas après coup dans le thread de fond.
+            agent = vault.lire_agent(config.chemin_coffre, tour.agent)
             self._json(202, {"tour": {"instruction": instruction}})
+            self._executer_tour(
+                session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True
+            )
+
+        def _executer_tour(
+            self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool
+        ) -> None:
+            """Fait vraiment tourner un tour — sur son propre thread, pour
+            l'appel direct (un tour lancé par l'utilisateur) comme pour un
+            tour né d'une délégation (Phase 4, US-10) : même code, seul
+            change ce qui l'a déclenché. `tour.agent` (jamais session.agent)
+            décide des zones d'écriture — c'est ce qui permet à un
+            délégataire de n'écrire que dans SA propre zone, même si la
+            session appartient à un autre agent. `agent` (déjà résolu par
+            l'appelant, cf. vault.AgentIntrouvable) porte le prompt de base.
+
+            `autoriser_delegation=False` pour un tour déjà né d'une
+            délégation : une seule sous-tâche par délégation, jamais de
+            chaîne — hors du périmètre décrit par le cadrage (US-10 parle
+            d'UN agent confiant une sous-tâche à UN autre), et ça évite
+            d'emblée toute boucle A délègue à B qui délègue à A.
+            """
 
             def travailler():
                 try:
-                    fournisseur = _construire_fournisseur(config, session)
+                    fournisseur_obj = _construire_fournisseur(config, fournisseur, modele)
                 except FournisseurMalConfigure as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
                 try:
-                    for morceau in fournisseur.repondre(agent.corps, instruction):
+                    for morceau in fournisseur_obj.repondre(agent.corps, tour.instruction):
                         if morceau.type == "raisonnement":
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         else:
                             magasin.ajouter_reponse(session, tour, morceau.texte)
 
-                    # le bloc ```action ne peut être reconnu qu'une fois la
-                    # réponse entière assemblée — un modèle en streaming peut
-                    # le couper en plein milieu d'un morceau. Simplification
-                    # connue : il reste visible tel quel pendant le direct,
-                    # et disparaît du texte seulement à cette relecture finale.
+                    # les blocs ```action et ```delegation ne peuvent être
+                    # reconnus qu'une fois la réponse entière assemblée — un
+                    # modèle en streaming peut les couper en plein milieu
+                    # d'un morceau. Simplification connue : ils restent
+                    # visibles tels quels pendant le direct, et disparaissent
+                    # du texte seulement à cette relecture finale.
                     texte_propre, action = actions.extraire_action(tour.reponse)
+                    texte_propre, delegation_brute = delegation_module.extraire_delegation(
+                        texte_propre
+                    )
                     magasin.finaliser_reponse(session, tour, texte_propre)
                     if action is not None:
                         try:
                             permissions.resoudre_chemin_ecriture(
-                                config.chemin_coffre, session.agent, action["chemin"]
+                                config.chemin_coffre, tour.agent, action["chemin"]
                             )
                             statut = "en_attente"
                         except permissions.HorsZone:
                             statut = "hors_zone"
                         magasin.proposer_action(session, tour, action, statut)
 
+                    if delegation_brute is not None and autoriser_delegation:
+                        self._traiter_delegation(session, tour, delegation_brute)
+
                     magasin.terminer_tour(session, tour)
                 except FournisseurInjoignable as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
 
             threading.Thread(target=travailler, daemon=True).start()
+
+        def _traiter_delegation(self, session, tour_delegant, delegation_brute: dict) -> None:
+            """Vérifie que l'agent visé existe déjà dans le coffre (aucun
+            rôle n'est inventé, VAULT-CONTRACT.md §1) avant de lancer quoi
+            que ce soit pour lui. Le tour délégué est ajouté à LA MÊME
+            session — il y apparaît comme un tour distinct, attribuable à
+            l'agent délégataire (US-10) — pas dans une session séparée.
+
+            `tour_delegant` est passé explicitement, jamais déduit de
+            `session.tours[-1]` : plusieurs tours peuvent tourner en
+            parallèle sur une même session (Phase 3), et le dernier de la
+            liste au moment de l'appel n'est pas forcément celui qui délègue.
+            """
+            try:
+                agent_delegue = vault.lire_agent(config.chemin_coffre, delegation_brute["agent"])
+            except vault.AgentIntrouvable:
+                # aucun tour créé pour un agent qui n'existe pas — seule la
+                # délégation elle-même est marquée refusée, sur le tour qui
+                # l'a proposée.
+                magasin.proposer_delegation(session, tour_delegant, delegation_brute, "agent_inconnu")
+                return
+
+            magasin.proposer_delegation(session, tour_delegant, delegation_brute, "acceptee")
+            tour_delegue = magasin.demarrer_tour(
+                session, delegation_brute["instruction"], agent=delegation_brute["agent"]
+            )
+            self._executer_tour(
+                session,
+                tour_delegue,
+                agent_delegue,
+                delegation_brute["fournisseur"],
+                delegation_brute["modele"],
+                autoriser_delegation=False,
+            )
 
         def log_message(self, format, *args):
             pass
