@@ -35,6 +35,16 @@ Démarrer une ou plusieurs sessions avec l'agent `assistant` sur un modèle Olla
 ### Bloquée par
 Aucune — c'est le chemin le plus risqué du projet, donc le premier.
 
+### Construction en trois sous-tranches
+
+Neuf critères d'acceptation pour une seule PR : trop épais pour une revue (cf. `construction-dune-tranche`, *« beaucoup de tranches fines valent mieux que peu de tranches épaisses »*). Le jalon ne change pas ; il se livre en trois branches/PR successives, le plus risqué d'abord :
+
+- **1a** — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture. Pas de validation, pas de multi-sessions, pas de QR.
+- **1b** — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo).
+- **1c** — sélecteur de sessions multiples, appairage par QR code, état vide, message distinct si le modèle est injoignable.
+
+La Phase 1 n'est cochée ci-dessus qu'une fois les trois livrées.
+
 ---
 
 ## Phase 2 — Un second fournisseur, pour prouver que le choix n'est pas câblé en dur sur Ollama
