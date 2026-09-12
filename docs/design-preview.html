@@ -86,17 +86,40 @@
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   .app-body { padding: var(--space-4); display: grid; gap: var(--space-4); }
 
-  /* réponse (principale) + raisonnement (secondaire) : côte à côte sur large
-     écran, empilés — raisonnement en dessous — sous 640px (même appareil,
-     même disposition logique, PC comme téléphone). */
-  .main-row {
-    display: grid;
-    grid-template-columns: 1fr 260px;
-    gap: var(--space-3);
-    align-items: start;
+  /* une seule tâche à la fois (périmètre du premier jalon) : pas de fil à
+     plusieurs tours. Le raisonnement s'attache directement à sa tâche,
+     replié par défaut (<details> natif) — jamais un panneau à part qui
+     vivrait indépendamment et créerait une ambiguïté sur "de quel moment
+     il parle". */
+  .task-panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .task-head {
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-2);
+    font-family: "JetBrains Mono", monospace; font-size: .72rem;
+    color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
   }
-  @media (max-width: 640px) {
-    .main-row { grid-template-columns: 1fr; }
+  .task-body { padding: var(--space-3); font-size: .92rem; }
+
+  .reasoning-fold {
+    margin: 0 var(--space-3) var(--space-3);
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+  .reasoning-fold summary {
+    padding: 8px var(--space-3);
+    font-family: "JetBrains Mono", monospace; font-size: .74rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    list-style: none;
+  }
+  .reasoning-fold summary::-webkit-details-marker { display: none; }
+  .reasoning-fold summary::before { content: "▸ "; }
+  .reasoning-fold[open] summary::before { content: "▾ "; }
+  .reasoning-fold .reasoning-body {
+    padding: 0 var(--space-3) var(--space-2);
+    font-family: "JetBrains Mono", monospace; font-size: .8rem;
+    color: var(--text-muted);
   }
 
   .panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
@@ -106,21 +129,8 @@
     background: var(--surface-2);
     font-family: "JetBrains Mono", monospace; font-size: .72rem;
     color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
-    cursor: default;
   }
   .panel-body { padding: var(--space-3); font-size: .92rem; }
-
-  .reasoning {
-    border-style: dashed;
-    background: var(--surface-2);
-  }
-  .reasoning .panel-head { cursor: pointer; }
-  .reasoning .panel-head .chevron { font-family: "JetBrains Mono", monospace; }
-  .reasoning .panel-body {
-    font-family: "JetBrains Mono", monospace;
-    font-size: .8rem; color: var(--text-muted);
-    max-height: 220px; overflow-y: auto;
-  }
 
   .chat-row {
     display: flex; gap: var(--space-2);
@@ -197,7 +207,8 @@
 </section>
 
 <section>
-  <h1>Maquette — écran réel : une session en cours</h1>
+  <h1>Maquette — écran réel : une tâche en cours</h1>
+  <p class="risk-note" style="margin-top:0 0 var(--space-3)">Premier jalon : une seule tâche à la fois, pas un fil de conversation. Lancer une nouvelle tâche remplace l'affichage de la précédente.</p>
   <div class="app">
     <div class="app-topbar">
       <span class="agent">assistant</span>
@@ -205,16 +216,18 @@
     </div>
     <div class="app-body">
 
-      <div class="main-row">
-        <div class="panel">
-          <div class="panel-head">Réponse</div>
-          <div class="panel-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
-        </div>
+      <div class="chat-row">
+        <input type="text" placeholder="Lancer une tâche…" disabled>
+        <button>Envoyer</button>
+      </div>
 
-        <div class="panel reasoning">
-          <div class="panel-head">Raisonnement <span class="chevron">▾</span></div>
-          <div class="panel-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
-        </div>
+      <div class="task-panel">
+        <div class="task-head">Tâche — compléter une note de SAVOIRS/</div>
+        <details class="reasoning-fold">
+          <summary>Raisonnement</summary>
+          <div class="reasoning-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
+        </details>
+        <div class="task-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
       </div>
 
       <div class="action-card">
@@ -223,11 +236,6 @@
           <button class="btn-refuse">Refuser</button>
           <button class="btn-validate">Valider</button>
         </div>
-      </div>
-
-      <div class="chat-row">
-        <input type="text" placeholder="Envoyer une instruction à l'agent…" disabled>
-        <button>Envoyer</button>
       </div>
 
     </div>
