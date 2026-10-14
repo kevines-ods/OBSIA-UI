@@ -4,6 +4,15 @@ Décision prise le **2026-10-14**, après le cadrage (`docs/CADRAGE.md`). Elle n
 rejoue pas à chaque tranche : les signes qui diraient qu'il faut y revenir sont
 rassemblés en fin de document.
 
+> **Note de branche — les renvois `US-n` pointent vers un cadrage pas encore fusionné.**
+> Ce document a été écrit sur `batisseur/obsia-ui-stack`, coupée d'`origin/main`.
+> Le nouveau `docs/CADRAGE.md` (US-1 … US-19) vit sur la branche
+> `batisseur/obsia-ui-cadrage`, commit `55ac104` ; `main` porte encore l'ancien
+> cadrage, dont la numérotation diffère. **Ordre de livraison : fusionner d'abord
+> le cadrage, puis rebaser cette branche.** Les commentaires du code qui citent
+> d'anciens numéros d'US (`obsia_link/`, `tests/`, `static/`) seront réalignés à
+> ce moment-là — rien dans ce document n'en dépend.
+
 ## Critères retenus et leur poids
 
 Écrits **avant** de regarder les candidats, pondérés d'après le profil de
@@ -13,13 +22,14 @@ l'utilisateur (`0-PERSONNELS/profil-utilisateur.md`).
 | --- | --- | --- |
 | **Reprise en main** | Très fort | connaissances en codage modestes, de son propre aveu : le code doit rester lisible et modifiable sans l'agent |
 | **Entretien** | Très fort | leçon du projet `AIo` — moins de pièces, moins de dérive ; et l'utilisateur travaille souvent depuis son téléphone, donc rarement disponible pour réparer |
-| **Infrastructure** | Fort | l'infrastructure existe déjà (VM Fedora dédiée à l'IA, VM Debian + Traefik, Docker sur le poste, tailnet) : une pile qui s'y insère sans ajouter de brique part avec un avantage réel |
+| **Infrastructure** | Fort | l'infrastructure existe déjà (VM Fedora dédiée à l'IA — services en **systemd**, **sans** moteur de conteneurs ; VM Debian avec Docker + Traefik ; Docker sur le poste CachyOS ; tailnet headscale) : une pile qui s'y insère sans ajouter de brique part avec un avantage réel |
 | **Licence** | Fort, peu discriminant | orientation open source assumée ; non négociable, mais tous les candidats sérieux sont libres |
 | **Dépendances** | Moyen-fort | volonté explicite d'alléger l'interface ; une dépendance abandonnée coûte cher à qui ne code pas |
 | **Sortie de secours** | Moyen | projet de taille réduite : un mauvais choix coûte peu à défaire |
 
 **Trois exigences éliminatoires**, vérifiées avant le tableau et non notées
-dedans : atteindre OBSIA et le coffre **à travers le réseau** (US-5) ; **ne pas
+dedans : que l'interface atteigne OBSIA et le coffre **où qu'ils tournent**, à
+travers le réseau (US-5) ; **ne pas
 refermer la porte Q7** (application de bureau et application mobile liées,
 atteignables plus tard) ; **n'exiger aucune brique en ligne** pour l'usage solo.
 
@@ -30,12 +40,12 @@ Faits de licence et de version **vérifiés aux sources le 2026-10-14**
 
 | Critère | **A — Reprendre Python + client web sans build** *(retenu)* | **B — Réécrire en Rust** (+ client web) | **C — Réécrire en Node.js/TypeScript** |
 | --- | --- | --- | --- |
-| **Licence** | CPython : PSF-2.0, permissive | Rust : MIT **et** Apache-2.0 | Node.js : MIT (chaque paquet npm ajouté a la sienne) |
-| **Version suivie** | Python 3.14.7 déjà présent sur le poste | Rust 1.99.0 (2026-10-01) | Node.js 26.12.0 (2026-10-14) |
+| **Licence** | CPython : PSF-2.0 (permissive) ; `segno` : BSD ; **le dépôt repris est sous AGPL-3.0** (`LICENSE`) — le reprendre, c'est garder cette licence | Rust : MIT **et** Apache-2.0 | Node.js : MIT (chaque paquet npm ajouté a la sienne) |
+| **Version suivie** | Python 3.14.7 déjà présent (vérifié sur la VM IA) | Rust 1.99.0 (2026-10-01) | Node.js 26.12.0 (2026-10-14) |
 | **Entretien** | Une dépendance (`segno`) et **aucune étape de build** : presque rien à tenir à jour | Deux écosystèmes à suivre (cargo + client), et un arbre de dépendances à surveiller | npm tire des dizaines de paquets transitifs ; sobre sans cadriciel, lourd avec |
 | **Reprise en main** | **Le plus lisible** : ~1 200 lignes de Python déjà écrites et testées | Le plus raide : le borrow-checker reste un obstacle réel pour qui ne code pas | Lisible, mais l'écosystème bouge vite et déroute qui n'y baigne pas |
-| **Infrastructure** | Conteneur Docker trivial sur la VM Fedora ; rien à ajouter | Binaire à compiler par architecture, **et** un serveur à maintenir malgré tout pour l'accès distant | Conteneurisable aussi simplement que Python |
-| **Dépendances** | **Une seule** (`segno`) pour tout le projet | Cargo tire un arbre à surveiller ; beaucoup de paquets tenus par peu de gens | Des dizaines de paquets, souvent tenus par une seule personne |
+| **Infrastructure** | **Rien à ajouter** : un processus Python supervisé par **systemd** sur la VM Fedora, comme `llama-swap` déjà en place — pas de moteur de conteneurs à y installer | Binaire à compiler par architecture, **et** un serveur à maintenir malgré tout pour l'accès distant | Conteneurisable, mais suppose un moteur de conteneurs sur la VM Fedora — **absent** |
+| **Dépendances** | **Une seule** (`segno`) pour tout le projet — hors terminal, qui rouvrirait cette ligne (voir plus bas) | Cargo tire un arbre à surveiller ; beaucoup de paquets tenus par peu de gens | Des dizaines de paquets, souvent tenus par une seule personne |
 | **Sortie de secours** | Un serveur Python se jette ou se reprend sans reste | **Le plus coûteux** : ~1 200 lignes + ~1 270 lignes de tests éprouvées à réécrire, puis le contrôle d'écriture et l'isolation des droits à re-verrouiller | Intermédiaire, mais dette npm à trier en chemin |
 
 **Ce que le tableau ne dit pas** : le goulot de performance de cette interface
@@ -55,26 +65,53 @@ survivre à un redémarrage du service.
 
 Raison principale, en une phrase : **le serveur est déjà écrit, déjà testé,
 presque sans dépendance, et c'est le plus lisible par quelqu'un qui ne fait pas
-de code son métier** — et rien dans le cadrage ne demande ce qu'il ne sait pas
-déjà faire.
+de code son métier**. Il couvre déjà le socle du cadrage (sessions, tours, agents
+du coffre, délégation entre agents) ; **le seul point qu'il ne sait pas encore
+faire — le terminal (US-16) — ne lui est pas propre et ne décide pas de la pile**
+(voir « Le terminal (US-16) » plus bas).
 
 **Le serveur est le moyen, pas la finalité.** La vision a rejeté le **web comme
 finalité** (« une interface joignable de partout »), pas un serveur. Ici le
-serveur porte la logique et parle à OBSIA et au coffre par le réseau, et un
+serveur porte la logique et atteint OBSIA et le coffre — **par chemin local**
+quand il tourne sur la machine qui les héberge, par le réseau sinon — et un
 **client léger** s'y branche : c'est précisément ce qui garde **Q7** ouverte —
 le même serveur pourra plus tard servir une application mobile, et le même
 client être empaqueté dans une coquille de bureau. On choisit un moyen, on ne
 fige pas un support.
 
-**Hébergement.** Développement et premiers tests sur le poste (CachyOS, Docker
-déjà installé). L'hébergement visé à terme est la **VM Fedora** dédiée à l'IA sur
-l'hôte Proxmox — séparée de la VM Debian, réservée aux conteneurs personnels. Le
-service se conteneurise avec Docker, cohérent avec le Traefik déjà en place.
+**Hébergement.** Développement et premiers tests sur le poste (CachyOS, où
+Docker est installé). L'hébergement visé à terme est la **VM Fedora** dédiée à
+l'IA sur l'hôte Proxmox — séparée de la VM Debian, réservée aux conteneurs
+personnels.
 
-**Accès distant.** OBSIA et le coffre sont sur une autre machine que l'interface
-(US-5). Le chemin passe par le **tailnet de l'utilisateur, qui est un headscale
-auto-hébergé** — pas un service en ligne : aucun tiers n'est dans le chemin, ce
-qui conforte le refus « aucune brique en ligne exigée pour l'usage solo ».
+Cette VM **n'a aucun moteur de conteneurs** — `docker`, `podman`, `compose`,
+`nerdctl` : absents (vérifié le 2026-10-14). Elle héberge déjà ses services IA en
+**systemd** : c'est ainsi que `llama-swap` y tourne. Le serveur y suivra la même
+forme — un **processus Python supervisé par systemd**, sans rien ajouter à la
+machine. C'est un **point en faveur de Python** : un interpréteur et la
+bibliothèque standard suffisent, là où chacun des autres candidats devrait, lui
+aussi, trouver sa façon de tourner sur cette VM. Vouloir un conteneur sur la VM
+Fedora plus tard supposerait d'**y installer un moteur** — une brique à ajouter,
+à décider explicitement et non à supposer.
+
+Le **Traefik en place** appartient à la VM Debian, avec ses conteneurs :
+héberger sur la VM Fedora ne place donc **pas** l'interface derrière lui. La
+rendre joignable (MagicDNS du tailnet, ou un proxy dédié) relève de la porte
+`mise-en-ligne`, pas de ce document.
+
+**Accès distant.** OBSIA (les agents, les modèles) et le coffre
+(`/srv/mon-coffre`) tournent sur la **même** machine — la VM Fedora `ia`. Le
+serveur les atteint donc **par chemin local** (`OBSIA_VAULT_PATH`), ce qui est
+déjà la façon dont le code lit le coffre. Ce qui traverse le réseau, c'est le
+**client** : le navigateur du poste ou du téléphone joint le serveur via le
+**tailnet de l'utilisateur, un headscale auto-hébergé** — pas un service en
+ligne : aucun tiers n'est dans le chemin, ce qui conforte le refus « aucune
+brique en ligne exigée pour l'usage solo ». **US-5 porte sur le client → le
+serveur, pas sur un coffre lu à distance.**
+
+*Point laissé à la porte `plan-de-livraison`* : **où tourne le serveur** pendant
+le développement (poste CachyOS ou VM Fedora). Il compte, car le **terminal
+(US-16) s'exécute là où tourne le serveur**.
 
 **Le modèle en suite de tours** — plutôt qu'un état unique qui s'écraserait à
 chaque tâche — reste décidé volontairement : une tâche courte n'a qu'un tour,
@@ -92,6 +129,25 @@ serait plus fragile et plus difficile à vérifier soi-même qu'une bibliothèqu
 éprouvée — contraire au critère « reprise en main », qui pèse le plus lourd.
 `segno==1.6.6`, bibliothèque Python pure sans sous-dépendance, est listée dans
 `requirements.txt` pour cette seule fonctionnalité.
+
+**Le terminal (US-16) — portable, mais pas gratuit.** Le cadrage le garde dans le
+périmètre sous la règle « jamais nécessaire ». Il **ne rentre pas dans la pile
+retenue telle quelle** : `ThreadingHTTPServer` et le flux SSE sont **à sens
+unique**, et la bibliothèque standard de CPython **n'a pas de WebSocket** — un
+PTY interactif en a besoin. Trois issues, chacune avec son coût, à trancher le
+jour de cette tranche :
+
+- **ajouter une bibliothèque WebSocket** → la ligne « une seule dépendance » et
+  l'exception `segno` ci-dessus doivent être **rouvertes**, pas contournées ;
+- **écrire le tramage RFC 6455 à la main** → exactement le risque invoqué pour
+  écarter Rust (reprise en main) — à écarter par cohérence ;
+- **déléguer à un composant tiers** (`ttyd`, `gotty`) derrière le même proxy →
+  une brique à ajouter, plus, côté client, un émulateur ANSI (`xterm.js`) à
+  servir comme fichier statique.
+
+**Le terminal gêne les trois candidats de la même façon** : il n'argumente donc
+pas pour Rust. Il est **reporté** hors des premières tranches et **ne bloque pas
+cette décision** ; à rouvrir le jour venu, porte ouverte assumée.
 
 ## Ce que ça coûte
 
@@ -131,4 +187,5 @@ signe de ce genre : ils n'ajoutent pas de pièces à la pile.
   sauvegarder.
 - **Un cadriciel front** — écarté pour cette étape : il ajouterait une chaîne de
   compilation et des mises à jour majeures à suivre, contre le critère
-  « entretien », pour un écran qui se dessine à la main sans peine.
+  « entretien », pour un écran qui se dessine à la main sans peine (le terminal,
+  à part — voir « Le terminal (US-16) »).
