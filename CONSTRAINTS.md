@@ -126,6 +126,13 @@ ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui porterai
 son nom — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
 plancher qu'on ne sait pas lire ne protège rien.
 
+Le seuil peut aussi être donné à la main (`--seuil 84`). Cette porte reste ouverte,
+mais elle n'est **pas muette** : la commande imprime alors les **deux** chiffres dès
+qu'ils diffèrent — « le tableau porte 87,0 % : celui-ci est 3,0 point(s) plus bas ».
+C'est la seule baisse qui n'apparaîtrait dans aucun *diff*, le garde ne regardant
+que les lignes du tableau : un écart tu serait un desserrement dont personne ne
+parle.
+
 ## Ce qu'il ne faut pas faire pour « passer au vert »
 
 Le garde attrape les gestes mécaniques. Ceux-ci, non : ils demandent un jugement,

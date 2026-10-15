@@ -33,6 +33,11 @@ import tempfile
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MESUREUR = os.path.join(RACINE, "tests", "mesurer_couverture.py")
 
+# La commande elle-même, importée : le contrôle de lisibilité du tableau doit lire
+# le **vrai** `CONSTRAINTS.md` avec le **vrai** lecteur, pas une copie.
+sys.path.insert(0, os.path.join(RACINE, "tests"))
+import mesurer_couverture  # noqa: E402  (après RACINE, exprès)
+
 ECHECS: list[str] = []
 
 # Le tableau du dépôt jetable : même forme que `CONSTRAINTS.md`, et la ligne de la
@@ -43,6 +48,22 @@ TABLEAU = """# Plancher de qualité — dépôt jetable
 | --- | --- | --- | --- |
 | Couverture | **≥ {seuil} %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Dépendances | **≤ 1** paquet tiers | `requirements.txt`, lu en revue | chaque revue |
+"""
+
+# Un second tableau qui nomme la commande **deux fois** : sans refus, c'est la
+# première ligne du fichier qui déciderait du seuil, en silence.
+TABLEAU_DEUXIEME_LIGNE = (
+    "| Couverture (doublon) | **≥ 90 %** des instructions "
+    "| `python3 tests/mesurer_couverture.py` | fin de tranche |\n"
+)
+
+# Un tableau bien formé, mais dont aucune ligne ne nomme la commande.
+TABLEAU_SANS_LA_LIGNE = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≥ 80 %** des instructions | le script de couverture | fin de tranche |
+| Dépendances | **≤ 1** paquet tiers | `requirements.txt` | chaque revue |
 """
 
 
@@ -116,11 +137,24 @@ def monter_depot_vide() -> str:
     return depot
 
 
+def scripts_du_texte(texte: str) -> set[str]:
+    """Les scripts de test cités par des lignes **actives** d'un workflow.
+
+    Une ligne commentée garde le nom du script : la lire comme une invocation
+    ferait dire « la CI les lance » alors qu'elle ne les lance plus — exactement
+    la forme du défaut que ce contrôle existe pour empêcher.
+    """
+    actives = [
+        ligne for ligne in texte.splitlines() if not ligne.lstrip().startswith("#")
+    ]
+    return set(re.findall(r"(test_[A-Za-z0-9_]+\.py)", "\n".join(actives)))
+
+
 def scripts_du_workflow() -> set[str]:
-    """Les scripts de test que la CI lance, lus dans le workflow."""
+    """Les scripts de test que la CI lance **vraiment**, lus dans le workflow."""
     chemin = os.path.join(RACINE, ".github", "workflows", "verifier.yml")
     with open(chemin, encoding="utf-8") as fichier:
-        return set(re.findall(r"(test_[A-Za-z0-9_]+\.py)", fichier.read()))
+        return scripts_du_texte(fichier.read())
 
 
 def lancer(depot: str, *options: str) -> subprocess.CompletedProcess:
@@ -179,14 +213,41 @@ def main() -> int:
         sans_tableau.returncode == 1 and "introuvable" in sans_tableau.stdout,
         sans_tableau.returncode,
     )
+
+    # --- 3 bis. deux lignes porteraient le nom de la commande : laquelle décide ?
+    with open(os.path.join(depot, "CONSTRAINTS.md"), "w", encoding="utf-8") as f:
+        f.write(TABLEAU.format(seuil=80) + TABLEAU_DEUXIEME_LIGNE)
+    double = lancer(depot)
+    verifier(
+        "deux lignes porteraient le nom de la commande : elle refuse, plutôt que de "
+        "laisser la première venue décider du seuil",
+        double.returncode == 1 and "laquelle porte le seuil" in double.stdout,
+        double.returncode,
+    )
+
+    # --- 3 ter. plus aucune ligne au nom de la commande
+    with open(os.path.join(depot, "CONSTRAINTS.md"), "w", encoding="utf-8") as f:
+        f.write(TABLEAU_SANS_LA_LIGNE)
+    orpheline = lancer(depot)
+    verifier(
+        "aucune ligne du tableau ne nomme la commande : elle refuse aussi",
+        orpheline.returncode == 1 and "ne porte" in orpheline.stdout,
+        orpheline.returncode,
+    )
     ecrire_constraints(depot, 80)
 
-    # --- 4. un seuil donné à la main reste une décision explicite
+    # --- 4. un seuil donné à la main reste une décision explicite, et bruyante
     seuil = lancer(depot, "--seuil", "95")
     verifier(
         "un seuil non tenu fait sortir en 1 en nommant l'exception",
         seuil.returncode == 1 and "ÉCHEC" in seuil.stdout and "exception" in seuil.stdout,
         seuil.returncode,
+    )
+    verifier(
+        "et l'écart avec le tableau est imprimé : c'est la seule baisse qu'aucun diff "
+        "ne montre, elle ne peut pas être muette",
+        "le tableau porte 80,0 %" in seuil.stdout and "15,0 point" in seuil.stdout,
+        next((l for l in seuil.stdout.splitlines() if "tableau porte" in l), "absent"),
     )
 
     # --- 5. la régression : une suite ROUGE ne doit jamais rendre un vert
@@ -233,6 +294,33 @@ def main() -> int:
         du_glob == du_workflow,
         f"CI seule : {sorted(du_workflow - du_glob)} ; "
         f"couverture seule : {sorted(du_glob - du_workflow)}",
+    )
+    verifier(
+        "et un script commenté dans le workflow ne compte pas comme lancé",
+        scripts_du_texte(
+            "      python3 tests/test_actif.py\n"
+            "      # python3 tests/test_desactive.py   # instable, à réactiver\n"
+            "# python3 tests/test_desactive_aussi.py\n"
+        )
+        == {"test_actif.py"},
+        "ligne commentée = non lancé",
+    )
+
+    # --- 8. le tableau RÉEL reste lisible par le lecteur de la commande
+    try:
+        reelle = mesurer_couverture.seuil_du_tableau(
+            mesurer_couverture.CONSTRAINTS,
+            os.path.basename(mesurer_couverture.__file__),
+        )
+        lisible = f"{mesurer_couverture.nombre(reelle)} %"
+    except mesurer_couverture.SeuilIntrouvable as erreur:
+        reelle = None
+        lisible = str(erreur)
+    verifier(
+        "le vrai CONSTRAINTS.md reste lisible par la commande — la valeur n'est pas "
+        "écrite ici, on vérifie seulement qu'elle se lit",
+        reelle is not None and 0 < reelle <= 100,
+        lisible,
     )
 
     shutil.rmtree(depot, ignore_errors=True)

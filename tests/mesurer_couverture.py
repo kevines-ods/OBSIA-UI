@@ -208,15 +208,33 @@ def main() -> int:
                   "mesurer sans lui plutôt que d'en inventer un.")
             return 1
         origine = os.path.relpath(CONSTRAINTS, RACINE)
+        du_tableau = seuil
+        tableau_illisible = None
     else:
         seuil = options.seuil
         origine = "donné par --seuil"
+        try:
+            du_tableau = seuil_du_tableau(CONSTRAINTS, os.path.basename(__file__))
+            tableau_illisible = None
+        except SeuilIntrouvable as erreur:
+            du_tableau = None
+            tableau_illisible = str(erreur)
 
     scripts, executees, sorties, en_echec = executer_la_suite()
 
     print(f"Couverture — {os.path.relpath(CIBLE, RACINE)}/")
     print(f"(suite : {len(scripts)} scripts, lancés comme le README le demande)")
     print(f"Seuil : {nombre(seuil)} %  ({origine})")
+    # Un seuil donné à la main peut légitimement contredire le tableau — mais il ne
+    # le fait jamais en silence : c'est la seule baisse qui n'apparaîtrait dans
+    # aucun diff, le garde ne regardant que les lignes de `CONSTRAINTS.md`.
+    if du_tableau is not None and du_tableau != seuil:
+        ecart = seuil - du_tableau
+        print(f"        le tableau porte {nombre(du_tableau)} % : celui-ci est "
+              f"{nombre(abs(ecart))} point(s) "
+              f"{'plus bas' if ecart < 0 else 'plus haut'}.")
+    elif tableau_illisible is not None:
+        print(f"        et le tableau n'est pas lisible pour comparer — {tableau_illisible}.")
     print()
 
     total_couvertes = 0
