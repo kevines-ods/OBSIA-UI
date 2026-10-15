@@ -40,7 +40,9 @@ Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a 
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
 
-Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne.
+Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session**.
+
+Les serveurs MCP que son coffre déclare, elle les montre et les pilote : lesquels existent, lesquels sont actifs pour elle, lequel ne répond plus. Elle n'en déclare aucun — ce qui existe se décide dans le coffre.
 
 Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en ligne, ni base de données pour l'usage d'aujourd'hui. Rien de ce qu'elle contient n'est indispensable au-delà d'elle-même — si on la retire, le coffre reste complet et lisible à la main. Elle ne redéfinit jamais ce que le coffre décrit déjà : elle l'affiche et le pilote.
 
@@ -83,6 +85,25 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-18** — En tant qu'utilisateur, si le modèle d'un agent ne répond pas (arrêté, injoignable), je veux un message qui le nomme clairement, afin de ne pas confondre une panne de modèle avec une panne de l'interface.
 - **US-19** — En tant qu'utilisateur, si un agent d'une équipe enregistrée a été retiré du coffre, je veux que l'interface me le signale au lieu de lancer une équipe incomplète, afin de ne pas travailler avec une composition qui n'existe plus.
 
+**Écrire et copier**
+
+- **US-20** — En tant qu'utilisateur, je veux coller un texte de plusieurs lignes dans la zone de saisie, afin de ne pas le retaper ligne à ligne.
+- **US-21** — En tant qu'utilisateur, je veux sélectionner et copier le texte affiché dans le fil, afin de le réutiliser ailleurs sans repasser par une autre interface.
+
+**Les serveurs MCP que le coffre déclare**
+
+- **US-22** — En tant qu'utilisateur, je veux voir dans l'interface les serveurs MCP que mon coffre déclare, afin de savoir lesquels existent sans ouvrir les fichiers du dépôt.
+- **US-23** — En tant qu'utilisateur, je veux activer ou désactiver un serveur MCP pour cette interface, afin de n'embarquer que ceux dont j'ai besoin, sans rien changer dans le coffre.
+- **US-24** — En tant qu'utilisateur, je veux qu'un serveur MCP activé soit éprouvé et, s'il ne répond pas, nommé, afin de distinguer un outil manquant d'une panne de l'interface ou du modèle.
+
+**Le contexte d'une session**
+
+- **US-25** — En tant qu'utilisateur, je veux fixer moi-même le seuil d'usage du contexte à partir duquel être prévenu, afin de choisir le moment où je réagis au lieu de le subir.
+- **US-26** — En tant qu'utilisateur, je veux être prévenu quand le contexte d'une session approche de ce seuil, afin de ne pas découvrir trop tard que le modèle a perdu le fil.
+- **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro en gardant la session et son fil lisibles.
+
+*Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
+
 ## Critères de succès
 
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
@@ -90,10 +111,12 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 3. **Ouverture directement sur le bon chantier.** À chaque lancement, l'interface rouvre le chantier en cours — ou propose ses chantiers en cours — sans qu'il ait à le chercher.
 4. **Équipe rappelée en un geste.** L'utilisateur rappelle une équipe enregistrée en **un** geste ; en comparant à ce qu'il avait enregistré, les agents, leurs modèles, leurs rôles, leur ordre et le chantier visé sont **identiques**.
 5. **Les équipes survivent à l'interface.** En supprimant l'interface, puis en la réinstallant, les équipes enregistrées se retrouvent intactes — elles étaient dans le coffre, pas dans l'interface.
-6. **Le retour à la ligne fonctionne.** Dans la zone de message, appuyer sur Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen. Observable en tapant un message de plusieurs lignes.
+6. **La saisie et la copie se comportent normalement.** Dans la zone de message, appuyer sur Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen ; **coller** un texte de plusieurs lignes en conserve les retours à la ligne. Le texte affiché dans le fil se sélectionne et se copie comme n'importe quel autre texte. Observable en tapant, en collant, puis en copiant.
 7. **Rien de lourd n'est exigé.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
 9. **Le travail se suit et se tranche dans l'interface.** Un agent qui propose une action attend visiblement une décision, et l'utilisateur la valide ou la refuse depuis l'interface — observable sans regarder ailleurs.
+10. **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ».
+11. **Le contexte alerte avant la panne, et repart à zéro sans perte.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro **sans fermer la session**, et le fil reste lisible — observable en réinitialisant en pleine session. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 
 ## Hors périmètre
 
@@ -118,6 +141,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
 - Le choix des fournisseurs de modèles pris en charge en premier.
+- **Déclarer, installer ou réécrire une fiche MCP depuis l'interface** — la déclaration reste le fait du coffre (`IA/MCP/`), écrite à la main ou par un agent. L'interface gère ce qui est déclaré, elle ne le déclare pas.
 
 ## Décisions produit
 
@@ -131,6 +155,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - L'agent proposé d'office est celui que le coffre désigne pour le chantier en cours ; l'utilisateur peut en désigner un autre à tout moment.
 - La liste des agents proposés correspond, à l'identique, à ceux déclarés dans le coffre ; un agent retiré disparaît sans action manuelle.
+
+**Serveurs MCP**
+
+- La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle.
+- Activer ou désactiver un serveur est un réglage **local à l'interface** : il ne modifie aucune fiche du coffre et ne se propage à personne d'autre.
+- L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre.
+- Un serveur activé dont les outils ne répondent pas est **nommé**, distinct du cas « modèle injoignable » (US-18) — c'est un outil manquant, pas une panne de l'interface ni du modèle.
+- L'interface reste **entièrement utilisable sans** aucun serveur MCP : sa présence est un confort, jamais une condition.
 
 **Équipes**
 
@@ -147,6 +179,13 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Plusieurs sessions peuvent être actives en même temps ; chacune garde son propre état, et agir sur l'une ne change rien aux autres.
 - S'il n'y a aucune session active, l'interface le dit explicitement.
 
+**Contexte d'une session**
+
+- Aucun seuil n'est imposé : l'utilisateur fixe le sien. Tant qu'aucun seuil n'est fixé, **aucune alerte n'a lieu** — pas de valeur par défaut glissée sous ses pieds.
+- Le seuil est un réglage **local à l'interface**, utile à elle seule : sa perte ne coûte rien du coffre.
+- L'alerte se déclenche **avant** la limite, quand l'usage du contexte de la session s'en approche — pas après, quand le modèle a déjà perdu le fil.
+- Réinitialiser le contexte **ne ferme pas la session** et **n'efface pas le fil** : le fil reste lisible comme avant. L'endroit où le modèle a cessé de se souvenir y est **marqué visiblement**, pour qu'on sache ce qu'il sait encore.
+
 **Actions**
 
 - Une action proposée par un agent reste marquée « en attente » jusqu'à ce que l'utilisateur la valide ou la refuse explicitement ; elle **n'expire jamais** d'elle-même, sans délai silencieux.
@@ -155,6 +194,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 **Zone de message**
 
 - Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen, indiqué à l'écran.
+- Coller un texte de plusieurs lignes y conserve ses retours à la ligne, et ce qui est collé est traité comme du **texte**, jamais comme du balisage.
+- Le fil affiché n'empêche ni la sélection ni la copie : on y copie une réponse, un extrait de raisonnement quand il est visible, un bloc de code — comme dans n'importe quelle page.
 
 **Terminal**
 
@@ -177,6 +218,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - Le coffre OBSIA, qui décrit projets, chantiers, agents et compétences : l'interface le lit, elle ne le remplace pas.
 - Le réseau privé de l'utilisateur et sa machine de serveur : ils existent déjà et ne sont pas fournis par ce chantier.
+- Les serveurs MCP que le coffre déclare : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun.
 - Une interface généraliste (AionUi) reste utilisée tant que ce chantier n'est pas fini — c'est la référence dont on veut sortir.
 
 **Hypothèses**
@@ -184,6 +226,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le coffre est joignable depuis l'endroit où l'interface tourne (le poste ou la machine de serveur), et l'écriture s'y limite aux zones que son contrat autorise.
 - Au moins un modèle, local ou distant, est disponible pour un agent ; l'interface n'en fournit aucun.
 - Les équipes enregistrées n'ont pas à être partagées avec une autre personne dans ce chantier — le multi-utilisateur est hors périmètre.
+- L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. L'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
 
 **Architecture (constat, pas choix)**
 
