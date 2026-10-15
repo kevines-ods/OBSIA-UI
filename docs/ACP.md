@@ -206,10 +206,82 @@ pour que la phase 11 n'ait pas à les redécouvrir.
 ## Ce que ça change dans le plan
 
 - **Phase 5** n'a besoin que des trois appels et des deux premiers flux.
-- **Phase 6** (l'écriture appartient à l'agent) touchera `session/request_permission`,
-  non observé à ce stade : un agent qui veut écrire **demande**, et le fil
-  transmet l'accord ou le refus. À relever le moment venu, pas à supposer.
+- **Phase 6** (l'écriture appartient à l'agent) touche `session/request_permission`,
+  **relevé depuis** — voir la section suivante.
 - **Phase 11** prendra `usage_update` pour la jauge plutôt que de la calculer.
+
+## `session/request_permission` — relevé le 2026-10-15
+
+Cette section n'existait pas : la demande de permission était le seul appel du
+protocole que le client **devinait**. Ici on ne devine plus, on a mesuré — deux
+tours dans un bac à sable jetable, contre un vrai agent (le repli `claude` sous
+sa version épinglée), dont les deux issues ont été observées de bout en bout.
+Rien n'est repris d'une spécification : ce qui suit est ce que l'agent a envoyé.
+
+**La demande** est une requête JSON-RPC ordinaire — elle porte `method` **et**
+`id`, donc elle **attend une réponse** :
+
+```json
+{"jsonrpc": "2.0", "id": 0, "method": "session/request_permission",
+ "params": {
+   "sessionId": "…",
+   "toolCall": {
+     "toolCallId": "toolu_…", "name": "Write", "status": "pending",
+     "title": "Write cible.txt", "kind": "edit",
+     "rawInput": {"file_path": "/tmp/…/cible.txt", "content": "bonjour"},
+     "content": [{"type": "diff", "path": "/tmp/…/cible.txt",
+                  "oldText": null, "newText": "bonjour"}],
+     "locations": [{"path": "/tmp/…/cible.txt"}]},
+   "options": [
+     {"optionId": "allow-once",         "name": "Yes",                              "kind": "allow_once"},
+     {"optionId": "allow-with-updates", "name": "Yes, allow all edits during this session", "kind": "allow_always"},
+     {"optionId": "reject",             "name": "No",                               "kind": "reject_once"}]}}
+```
+
+Trois choses à retenir, et l'ordre compte :
+
+1. **Le chemin est dans `toolCall`**, pas dans les `options` — et il y en a
+   **deux** sources : `locations[].path` (la bonne) et `rawInput.file_path` (celle
+   que cet agent-là a réellement remplie). `kind: "edit"` dit qu'il s'agit d'une
+   écriture. C'est là que le serveur applique la règle des zones : la demande
+   est une **prétention** du modèle, pas un droit (`permissions.chemin_autorise`).
+2. **Les options sont offertes par l'agent** — on ne fabrique pas d'`optionId`.
+   L'agent en propose trois, dont un accord **large** (`allow_always`, « toute la
+   session ») : le client choisit l'accord le **plus étroit**, une écriture à la
+   fois.
+3. **`content` porte le diff** de ce qui sera écrit : de quoi montrer sur pièces
+   avant d'accorder, sans jamais écrire soi-même.
+
+**La réponse** est un résultat, et les deux issues ont été mesurées :
+
+| Ce qu'on répond | Ce que l'agent fait |
+| --- | --- |
+| `{"outcome": {"outcome": "selected", "optionId": "allow-once"}}` | il **écrit lui-même** le fichier, puis continue son tour |
+| `{"outcome": {"outcome": "selected", "optionId": "reject"}}` | l'outil passe à `failed`, `rawOutput` = *« User refused permission to run tool »* ; **rien n'est écrit**, le tour continue |
+| `{"outcome": {"outcome": "cancelled"}}` | l'outil passe à `failed` (*« Tool use aborted »*), **rien n'est écrit**, le tour continue |
+
+Le troisième cas est le repli : il sert quand l'agent n'offre aucune option du
+genre demandé, ou quand personne n'a tranché. Les trois ont été vus, aucun n'est
+supposé.
+
+**Ce que ça a appris au-delà du protocole.** *(1)* L'écriture est bien celle de
+l'agent : après l'accord, le fichier apparaît dans le bac à sable **sans que le
+client ait ouvert quoi que ce soit** — c'est la démonstration d'US-14, et c'est
+pourquoi la vérification du projet fait écrire le faux agent lui-même : une
+épreuve où l'écriture viendrait du serveur passerait sans rien prouver. *(2)* La
+demande arrive **pendant** le tour, sur le même fil : le client doit donc
+répondre depuis un autre fil que celui qui lit — sinon il s'attend lui-même.
+*(3)* Un agent en **mode lecture seule** (l'autre pont installé, par défaut) n'a
+jamais rien demandé : il a refusé d'écrire sans même poser la question. La
+permission n'est pas un chemin qu'on peut supposer exister parce que l'outil
+existe.
+
+**Limite connue, écrite pour ne pas être découverte en production.** La règle des
+zones porte sur les **chemins de fichiers annoncés**. Un agent peut demander à
+*exécuter* un programme (`kind` d'exécution) : il n'annonce alors aucun chemin,
+et rien n'est vérifié. Ce que cette porte contrôle, c'est l'écriture de fichier,
+pas l'exécution. Le combler demanderait une autre règle que celles du contrat —
+ce n'est pas le sujet de la phase 6, et le dire vaut mieux que le laisser croire.
 
 ## Les sondes
 
@@ -237,6 +309,16 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
    trois que le défaut a été localisé : le pont répondait en 5,8 s, le
    fournisseur en 6,2 s, et l'interface **jamais** — l'écart désignait le fil
    du tour, pas le protocole.
+8. `probe_permission.py` — écrite pour la **phase 6**, et la première à ne pas
+   s'arrêter à la poignée de main : `initialize` + `session/new` +
+   `session/prompt`, mais l'invite demande à l'agent d'**écrire un fichier** dans
+   un bac à sable jetable. C'est ce qui a fait apparaître
+   `session/request_permission`, et la sonde rejoue l'issue qu'on lui demande
+   (`selected`/`reject`/`cancelled`/erreur/silence) pour observer la suite. Trois
+   exécutions ont suffi : l'accord, le refus, et — pour rien laisser supposer —
+   l'état du fichier après chaque issue. Un agent **en mode lecture seule** a
+   aussi été essayé le premier : il n'a rien demandé du tout, ce qui est une
+   leçon en soi (cf. ci-dessus).
 
 ## Ce que la phase 5 en a fait
 
@@ -293,10 +375,16 @@ d'agent réel et le coffre comme dossier de travail.
 - **`claude`, par l'interface vivante** : 10,0 s pour un tour, réponse reçue —
   et sa réponse dit pourquoi elle est brève : *« la commande a été bloquée : le
   client ne prend pas encore en charge le type de question
-  `RequestPermission` »*. C'est **exactement** le sujet de la phase 6, et la
-  phase 5 se comporte comme prévu : elle ne laisse pas l'agent sans réponse, son
-  tour revient, et rien ne se perd — l'interface se contente de ne pas savoir
-  encore ce que la question demande.
+  `RequestPermission` »*. C'était **exactement** le sujet de la phase 6 : la
+  phase 5 se comportait comme prévu (elle ne laissait pas l'agent sans réponse,
+  son tour revenait, rien ne se perdait), mais l'interface ne savait pas encore
+  ce que la question demandait. Depuis la phase 6, elle le sait : la question
+  part à l'écran, l'utilisateur tranche, et la décision revient à l'agent dans
+  **son** vocabulaire (`optionId`).
+- **`opencode`, pourtant installé, n'a jamais rien demandé** : en mode lecture
+  seule par défaut, il a refusé d'écrire *sans poser la question*. Deux ponts,
+  deux comportements — c'est pourquoi la phase 6 a été relevée sur celui qui
+  demande, et pourquoi le comportement de l'autre est écrit ici.
 - **Avant la correction de `content` en liste, ce même tour ne revenait
   jamais** : plus de 300 s, aucune erreur, une attente sans fin. C'est la
   différence entre « ça n'a pas marché » et « personne ne saura jamais ce qui

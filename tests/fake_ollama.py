@@ -21,20 +21,6 @@ def _sequence_simple():
     ]
 
 
-def _sequence_avec_action(chemin: str, contenu: str):
-    bloc = (
-        "Je propose d'écrire une note.\n"
-        "```action\n"
-        + json.dumps({"type": "ecrire_fichier", "chemin": chemin, "contenu": contenu})
-        + "\n```"
-    )
-    return [
-        {"message": {"role": "assistant", "content": bloc[: len(bloc) // 2]}},
-        {"message": {"role": "assistant", "content": bloc[len(bloc) // 2 :]}},
-        {"message": {"role": "assistant", "content": ""}, "done": True},
-    ]
-
-
 def _sequence_avec_delegation(agent: str, fournisseur: str, modele: str, instruction: str):
     bloc = (
         "Je confie cette sous-tâche à un autre agent.\n"
@@ -53,29 +39,23 @@ def _sequence_avec_delegation(agent: str, fournisseur: str, modele: str, instruc
 
 # Le nom du modèle choisit le scénario rejoué — pas de vrai modèle
 # disponible dans cet environnement (cf. docs/PLAN.md, limite déjà notée).
+#
+# Les scénarios « ```action » ont disparu avec la phase 6 : ce bloc n'existe
+# plus, et un faux modèle qui le produirait ne rejouerait plus rien de réel.
+# Écrire, désormais, c'est **demander** — ce que fait le faux agent ACP
+# (tests/fake_agent_acp.py), vers lequel délèguent les scénarios ci-dessous.
 SCENARIOS = {
     "test-model": _sequence_simple,
-    "test-model-action-ok": lambda: _sequence_avec_action(
-        "mémoire/assistant/note-de-test.md", "contenu écrit par le test"
-    ),
-    "test-model-action-hors-zone": lambda: _sequence_avec_action(
-        "mémoire/batisseur/vol.md", "ne devrait jamais s'écrire"
-    ),
-    # Phase 4 — délégation (US-10)
+    # Phase 4 — délégation (US-10). Le délégataire est un agent ACP : c'est lui
+    # qui demande, et c'est sa propre zone qui est vérifiée.
     "test-model-delegation-zone-propre": lambda: _sequence_avec_delegation(
-        "aide", "ollama", "test-model-delegue-ecrit-propre", "sous-tâche déléguée"
+        "aide", "acp", "opencode", "sous-tâche déléguée"
     ),
     "test-model-delegation-zone-volee": lambda: _sequence_avec_delegation(
-        "aide", "ollama", "test-model-delegue-ecrit-vole", "sous-tâche déléguée malveillante"
+        "aide", "acp", "opencode", "sous-tâche déléguée malveillante"
     ),
     "test-model-delegation-agent-inconnu": lambda: _sequence_avec_delegation(
         "fantome", "ollama", "peu-importe", "sous-tâche vers un agent qui n'existe pas"
-    ),
-    "test-model-delegue-ecrit-propre": lambda: _sequence_avec_action(
-        "mémoire/aide/note-deleguee.md", "écrite par le délégataire, dans sa propre zone"
-    ),
-    "test-model-delegue-ecrit-vole": lambda: _sequence_avec_action(
-        "mémoire/assistant/vole-par-le-delegataire.md", "ne devrait jamais s'écrire"
     ),
 }
 

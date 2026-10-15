@@ -59,6 +59,52 @@ def attendre_n_tours_termines(base, id_session, jeton, n, delai=3.0):
     raise TimeoutError(f"moins de {n} tours terminés après {delai}s")
 
 
+def attendre_permissions(base, id_session, jeton, n, delai=10.0):
+    """Attend que les `n` premiers tours portent chacun leur demande de
+    permission. Depuis la phase 6, un tour qui veut écrire **attend** une
+    décision : il ne « termine » donc plus tout seul, et attendre la fin des
+    tours ne dirait plus rien de l'état intermédiaire qu'on veut éprouver."""
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if len(etat["tours"]) >= n and all(t["permission"] for t in etat["tours"][:n]):
+            return etat
+        time.sleep(0.1)
+    raise TimeoutError(f"moins de {n} demandes de permission après {delai}s")
+
+
+def attendre_fichier(chemin: str, delai: float = 5.0) -> bool:
+    """Attend qu'un fichier apparaisse — l'écriture est faite par **l'agent**,
+    après la décision : la réponse du serveur arrive avant le fichier."""
+    fin = time.time() + delai
+    while time.time() < fin:
+        if os.path.isfile(chemin):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def fabriquer_binaire_permission(prefixe: str, cible: str) -> str:
+    """Un `opencode` de test qui demande la permission d'écrire `cible`, et
+    l'écrit lui-même si on la lui accorde (la forme relevée dans docs/ACP.md).
+    C'est l'agent qui écrit : l'interface, elle, n'ouvre aucun fichier."""
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, "opencode")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "os.environ['FAKE_ACP_PANNE'] = 'permission'\n"
+            f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n"
+            "os.environ['FAKE_ACP_CONTENU'] = 'note écrite par l\\'agent'\n"
+            f"sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
 AGENT_MD = """---
 schema: 1
 kind: agent
@@ -115,15 +161,24 @@ def main() -> int:
     )
 
     # --- le fil : plusieurs tours, dans l'ordre, sur la même session ------
+    # Depuis la phase 6, un tour qui veut écrire passe par une **demande** :
+    # l'agent demande, l'écran tranche, l'agent agit. Ces deux tours exercent
+    # donc chacun sa propre demande — et le point de la phase 3 reste le même :
+    # la décision prise sur l'un ne doit pas toucher l'autre.
+    cible_note = os.path.join(dossier_temp, "OBSIA", "mémoire", "assistant", "note-de-test.md")
+    os.makedirs(os.path.dirname(cible_note), exist_ok=True)
+    chemin_path_initial = os.environ.get("PATH", "")
+    os.environ["PATH"] = fabriquer_binaire_permission("bin-phase3-", cible_note)
+
     _, session_longue = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-ok"},
+        {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"},
     )
     id_longue = session_longue["id"]
     requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "première étape"})
-    attendre_n_tours_termines(base, id_longue, jeton, 1)
+    attendre_permissions(base, id_longue, jeton, 1)
     requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "seconde étape"})
-    etat_longue = attendre_n_tours_termines(base, id_longue, jeton, 2)
+    etat_longue = attendre_permissions(base, id_longue, jeton, 2)
 
     verifier(
         "les deux tours coexistent, dans l'ordre de lancement",
@@ -133,30 +188,34 @@ def main() -> int:
         [t["instruction"] for t in etat_longue["tours"]],
     )
     verifier(
-        "chaque tour porte sa propre action, indépendamment de l'autre",
-        etat_longue["tours"][0]["action"]["statut"] == "en_attente"
-        and etat_longue["tours"][1]["action"]["statut"] == "en_attente",
-        [t["action"] for t in etat_longue["tours"]],
+        "chaque tour porte sa propre demande de permission, indépendamment de l'autre",
+        etat_longue["tours"][0]["permission"]["statut"] == "en_attente"
+        and etat_longue["tours"][1]["permission"]["statut"] == "en_attente"
+        and etat_longue["tours"][0]["permission"]["id"]
+        != etat_longue["tours"][1]["permission"]["id"],
+        [t["permission"]["statut"] for t in etat_longue["tours"]],
     )
 
-    # --- valider l'action du PREMIER tour ne touche pas celle du second ---
+    # --- accorder la demande du PREMIER tour ne touche pas celle du second ---
+    id_demande_0 = etat_longue["tours"][0]["permission"]["id"]
     code, _ = requete(
-        "POST", f"{base}/sessions/{id_longue}/valider", jeton, {"tour": 0}
+        "POST", f"{base}/sessions/{id_longue}/permission", jeton,
+        {"id": id_demande_0, "accepte": True},
     )
-    verifier("la validation ciblée sur le tour 0 réussit (200)", code == 200, f"reçu {code}")
+    verifier("la décision ciblée sur la demande du tour 0 réussit (200)", code == 200, f"reçu {code}")
 
     _, etat_apres = requete("GET", f"{base}/sessions/{id_longue}", jeton)
     verifier(
-        "le tour 0 est validé, le tour 1 reste en attente — aucune interférence entre tours",
-        etat_apres["tours"][0]["action"]["statut"] == "validee"
-        and etat_apres["tours"][1]["action"]["statut"] == "en_attente",
-        [t["action"]["statut"] for t in etat_apres["tours"]],
+        "la demande du tour 0 est acceptée, celle du tour 1 reste en attente — "
+        "aucune interférence entre tours",
+        etat_apres["tours"][0]["permission"]["statut"] == "acceptee"
+        and etat_apres["tours"][1]["permission"]["statut"] == "en_attente",
+        [t["permission"]["statut"] for t in etat_apres["tours"]],
     )
 
-    chemin_ecrit = os.path.join(dossier_temp, "OBSIA", "mémoire", "assistant", "note-de-test.md")
     verifier(
-        "le fichier du tour validé a bien été écrit (le second, non validé, n'a rien écrit en double)",
-        os.path.isfile(chemin_ecrit),
+        "le fichier du tour accepté a bien été écrit — par l'agent, sur son propre accord",
+        attendre_fichier(cible_note),
     )
 
     # --- persistance : le fil complet survit à un redémarrage -------------
@@ -171,14 +230,15 @@ def main() -> int:
 
     code, etat_relu = requete("GET", f"{base2}/sessions/{id_longue}", jeton)
     verifier(
-        "le fil complet (2 tours, statuts d'action compris) survit au redémarrage",
+        "le fil complet (2 tours, sort des demandes compris) survit au redémarrage",
         code == 200
         and len(etat_relu["tours"]) == 2
-        and etat_relu["tours"][0]["action"]["statut"] == "validee"
-        and etat_relu["tours"][1]["action"]["statut"] == "en_attente",
-        etat_relu["tours"] if code == 200 else code,
+        and etat_relu["tours"][0]["permission"]["statut"] == "acceptee"
+        and etat_relu["tours"][1]["permission"]["statut"] == "en_attente",
+        [t["permission"]["statut"] for t in etat_relu["tours"]] if code == 200 else code,
     )
 
+    os.environ["PATH"] = chemin_path_initial
     srv2.shutdown()
     srv2.server_close()
     serveur_ollama.shutdown()

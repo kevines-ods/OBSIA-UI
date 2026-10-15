@@ -93,7 +93,7 @@ Phase 1.
 
 ### Livrée
 
-Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `rendreTache()` boucle sur tous les tours de la session au lieu de n'afficher que le dernier. Chaque action (valider/refuser) cible désormais explicitement son tour (`{"tour": index}`), déjà supporté côté serveur depuis la tranche 1b. Vérifié par `tests/test_phase3_fil_des_tours.py` (deux tours indépendants, chacun sa propre action, valider l'un n'affecte pas l'autre, le fil complet survit à un redémarrage) et par un vrai parcours en navigateur : déplier le raisonnement du premier tour ne déplie pas celui du second.
+Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `rendreTache()` boucle sur tous les tours de la session au lieu de n'afficher que le dernier. Chaque action (valider/refuser) cible désormais explicitement son tour (`{"tour": index}`), déjà supporté côté serveur depuis la tranche 1b. Vérifié par `tests/test_phase3_fil_des_tours.py` (deux tours indépendants, chacun sa propre action, valider l'un n'affecte pas l'autre, le fil complet survit à un redémarrage) et par un vrai parcours en navigateur : déplier le raisonnement du premier tour ne déplie pas celui du second. *(La phase 6 a remplacé « valider/refuser une action » par « trancher une demande de permission » : le test éprouve aujourd'hui chacune des deux demandes, et la décision se désigne par l'identifiant de la demande — plus solide encore qu'un index de tour, qui aurait désigné le mauvais tour dès qu'un autre se termine.)*
 
 ---
 
@@ -168,11 +168,22 @@ La première tranche qui **déplace** l'écriture — elle n'est pas la premièr
 
 ### Critères d'acceptation
 
-- [ ] Valider ou refuser une action depuis l'interface : l'interface ne transmet que la décision et **n'écrit rien** (**critère 16**).
-- [ ] C'est l'agent qui agit, avec ses propres outils, dans les règles du coffre.
-- [ ] La vérification des zones reste **côté serveur** et **attachée à la session** (critère 9, leçon d'AIo).
-- [ ] Aucune écriture de l'interface n'est atteignable, même en forgeant la requête à la main.
-- [ ] Le chemin d'écriture livré en phase 1 **n'est plus atteignable** : une action proposée par un agent ne peut plus être appliquée par l'interface, l'ancien chemin ayant été retiré et non laissé à côté du neuf.
+- [x] Valider ou refuser une action depuis l'interface : l'interface ne transmet que la décision et **n'écrit rien** (**critère 16**).
+- [x] C'est l'agent qui agit, avec ses propres outils, dans les règles du coffre.
+- [x] La vérification des zones reste **côté serveur** et **attachée à la session** (critère 9, leçon d'AIo).
+- [x] Aucune écriture de l'interface n'est atteignable, même en forgeant la requête à la main.
+- [x] Le chemin d'écriture livré en phase 1 **n'est plus atteignable** : une action proposée par un agent ne peut plus être appliquée par l'interface, l'ancien chemin ayant été retiré et non laissé à côté du neuf.
+
+**Ce que la phase a appris, et qui n'était pas dans son plan.** La demande d'agir
+n'était pas décrite : `session/request_permission` a été **relevé** sur un vrai
+agent avant d'écrire une ligne, et non déduit d'une spécification
+(`docs/ACP.md`). Trois faits en sont sortis, chacun contre une supposition
+raisonnable : le chemin visé est dans `toolCall` et non dans les options ; l'agent
+offre lui-même ses options, dont un accord **large** (« toute la session ») qu'on
+refuse au profit du plus étroit ; et un agent en mode lecture seule **ne demande
+rien du tout**, il refuse d'écrire sans poser la question. Relever plutôt que
+supposer a coûté trois exécutions et évité une interface écrite pour un protocole
+imaginé.
 
 ### Bloquée par
 

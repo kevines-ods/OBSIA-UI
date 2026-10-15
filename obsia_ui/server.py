@@ -12,8 +12,14 @@ Routes :
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
-  POST /sessions/<id>/valider      valide l'action en attente du dernier tour
-  POST /sessions/<id>/refuser      la refuse
+  POST /sessions/<id>/permission   transmet la décision sur une demande
+                                    d'agir : {"id", "accepte": bool} (US-14)
+
+**Il n'y a plus de route qui écrive.** Jusqu'à la phase 5, l'interface validait
+le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
+retiré, pas doublé (phase 6, US-14, critère 16) : une demande d'agir est
+désormais *transmise* à l'agent, qui écrit lui-même, avec ses propres outils —
+la seule chose que cette interface transmette est un accord ou un refus.
 
 Trois fournisseurs, choisis à la création d'une session : `ollama` (local),
 `openai_compat` (toute API compatible OpenAI — Phase 2 du plan) et `acp`
@@ -35,11 +41,12 @@ import os
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import actions, agents_cli, delegation as delegation_module, permissions, vault
+from . import agents_cli, delegation as delegation_module, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -48,6 +55,14 @@ from .providers.openai_compat import OpenAICompatProvider
 from .session import MagasinDeSessions
 
 DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
+
+#: Les genres (`toolCall.kind`) dont une demande ACP annonce une écriture. Relevé
+#: du 2026-10-15 (docs/ACP.md) : `edit` pour un outil d'écriture de fichier. La
+#: liste sert à une seule chose : refuser une écriture **qui ne nomme aucun
+#: fichier** (il n'y aurait alors rien à vérifier contre les zones). Elle n'est
+#: pas une liste blanche des genres acceptés — un genre inconnu passe, mais s'il
+#: annonce un chemin, ce chemin est vérifié.
+_GENRES_QUI_ECRIVENT = ("edit", "write")
 
 # whitelist explicite : jamais de chemin de fichier construit depuis la
 # requête sans passer par cette liste (pas de traversée de répertoire possible)
@@ -58,7 +73,12 @@ POLICES = {
 }
 
 
-def _construire_fournisseur(config: Config, fournisseur: str, modele: str):
+def _construire_fournisseur(
+    config: Config,
+    fournisseur: str,
+    modele: str,
+    demander_permission: Callable[[dict], bool | None] | None = None,
+):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
     Une erreur de configuration (clé absente, fournisseur inconnu) est
@@ -68,6 +88,11 @@ def _construire_fournisseur(config: Config, fournisseur: str, modele: str):
     entière : un tour né d'une délégation (Phase 4) porte les siens,
     potentiellement différents de ceux de la session qui l'a lancé — c'est
     tout le sens d'US-10 (« exécuté sur un modèle distinct »).
+
+    `demander_permission` n'a de sens que pour ACP, le seul fournisseur dont
+    l'agent agit de lui-même (Phase 6, US-14) : on le lui passe, et on ne le
+    passe pas aux autres — plutôt que de leur donner un rappel qu'ils ne
+    sauraient pas appeler.
     """
     if fournisseur == "ollama":
         return OllamaProvider(config.ollama_host, modele)
@@ -77,7 +102,11 @@ def _construire_fournisseur(config: Config, fournisseur: str, modele: str):
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le
         # dossier de travail est la racine du coffre : c'est lui qui décide ce
         # que l'agent voit, et la phase 7 l'affinera par chantier.
-        return AcpProvider(modele, dossier_travail=config.chemin_coffre)
+        return AcpProvider(
+            modele,
+            dossier_travail=config.chemin_coffre,
+            demander_permission=demander_permission,
+        )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
 
@@ -261,49 +290,115 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if (
                 len(morceaux) == 3
                 and morceaux[0] == "sessions"
-                and morceaux[2] in ("valider", "refuser")
+                and morceaux[2] == "permission"
             ):
-                self._decider_action(morceaux[1], validee=(morceaux[2] == "valider"), corps=corps)
+                self._decider_permission(morceaux[1], corps=corps)
                 return
 
             self._json(404, {"erreur": "route inconnue"})
 
-        def _decider_action(self, id_session: str, validee: bool, corps: dict) -> None:
-            """Agit sur le dernier tour de la session — c'est le seul que
-            l'écran affiche pour l'instant (une tâche à la fois, DESIGN.md).
-            Un index explicite ({"tour": n}) reste possible pour plus tard.
+        def _decider_permission(self, id_session: str, corps: dict) -> None:
+            """Transmet la décision de l'utilisateur à l'agent qui l'attend.
+
+            **Cette route n'écrit rien**, et c'est tout le point de la phase 6
+            (US-14, critère 16) : l'interface transmet un accord ou un refus, et
+            c'est l'agent qui agit ensuite, avec ses propres outils. Il n'y a
+            donc plus ici ni chemin, ni contenu, ni `open()` : la seule chose
+            qui entre est `accepte`, la seule qui sorte est l'accusé.
+
+            La demande est désignée par son **identifiant** (`{"id": …}`) et non
+            par la position du tour : dès que deux tours vivent en parallèle
+            (US-16), un index désignerait le mauvais tour à la première
+            rotation d'un autre.
             """
             session = magasin.obtenir(id_session)
             if session is None:
                 self._json(404, {"erreur": "session introuvable"})
                 return
-            index = corps.get("tour", -1)
+            identifiant = corps.get("id")
+            if not isinstance(identifiant, str) or not identifiant:
+                self._json(400, {"erreur": "identifiant de demande manquant"})
+                return
+            accepte = corps.get("accepte")
+            if not isinstance(accepte, bool):
+                self._json(400, {"erreur": "« accepte » doit être un booléen"})
+                return
             try:
-                tour = session.tours[index]
-            except IndexError:
-                self._json(404, {"erreur": "tour introuvable"})
+                magasin.decider_permission(session, identifiant, accepte)
+            except ValueError as exc:
+                self._json(409, {"erreur": str(exc)})
                 return
-            if tour.action is None or tour.action.get("statut") != "en_attente":
-                self._json(409, {"erreur": "aucune action en attente sur ce tour"})
-                return
+            self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
 
-            if validee:
-                try:
-                    chemin_absolu = permissions.resoudre_chemin_ecriture(
-                        config.chemin_coffre, tour.agent or session.agent, tour.action["chemin"]
-                    )
-                except permissions.HorsZone as exc:
-                    # re-vérifié ici, pas seulement à la proposition : défense
-                    # en profondeur si le coffre a changé entretemps
-                    magasin.decider_action(session, tour, validee=False)
-                    self._json(403, {"erreur": str(exc)})
-                    return
-                os.makedirs(os.path.dirname(chemin_absolu), exist_ok=True)
-                with open(chemin_absolu, "w", encoding="utf-8") as f:
-                    f.write(tour.action.get("contenu", ""))
+        def _demander_permission(self, session, tour, demande: dict) -> bool | None:
+            """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
-            magasin.decider_action(session, tour, validee=validee)
-            self._json(200, {"tour": {"action": tour.action}})
+            Trois responsabilités, dans cet ordre, et pas une de plus :
+
+            1. **Juger les chemins, ici et nulle part ailleurs.** La demande
+               vient d'un modèle : c'est une *prétention*, et un modèle n'a
+               aucune autorité sur les zones. On vérifie donc chaque chemin
+               demandé contre les zones de `tour.agent` — de **son** agent,
+               jamais de celui de la session : c'est la leçon d'AIo reprise en
+               phase 4, un délégataire n'écrit que chez lui. Un seul chemin hors
+               zone, et la demande est refusée d'office : elle s'affiche comme
+               telle, jamais comme acceptable.
+            2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
+               titre, genre, chemins, et le texte que l'agent se propose
+               d'écrire — puis on attend la décision, jusqu'à `DELAI_PERMISSION`.
+            3. **Rendre un verdict net.** `True` accordé, `False` refusé, `None`
+               personne n'a tranché — et `None` vaut refus, parce qu'une écriture
+               sans réponse n'est pas une écriture autorisée.
+
+            **Aucun fichier n'est ouvert ici**, et c'est tout le point : l'écriture
+            appartient à l'agent. Cette méthode ne fait que juger, montrer et
+            attendre.
+
+            Limite connue, écrite ici pour ne pas être découverte en production :
+            un agent peut demander à *exécuter* un programme plutôt qu'à écrire
+            un fichier. On ne vérifie alors que les chemins qu'il annonce — et il
+            n'en annonce aucun. La règle des zones ne s'applique pas à du code
+            qui tourne : ce que le coffre contrôle à cette porte, c'est
+            l'écriture de fichier, pas l'exécution (docs/ACP.md).
+            """
+            outil = demande.get("toolCall")
+            outil = outil if isinstance(outil, dict) else {}
+            genre = str(outil.get("kind") or "")
+            chemins = permissions.chemins_demandes(demande)
+            raison = ""
+            if chemins:
+                for chemin in chemins:
+                    try:
+                        permissions.chemin_autorise(
+                            config.chemin_coffre, tour.agent, chemin
+                        )
+                    except permissions.HorsZone as exc:
+                        raison = str(exc)
+                        break
+            elif genre in _GENRES_QUI_ECRIVENT:
+                # Refus par précaution : la demande *dit* qu'elle écrit mais ne
+                # nomme aucun fichier — il n'y a donc rien à vérifier, et
+                # accorder serait accorder à l'aveugle.
+                raison = (
+                    "la demande annonce une écriture sans nommer de fichier, "
+                    "et rien d'invérifiable ne s'accorde."
+                )
+            titre = outil.get("title")
+            permission = {
+                "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",
+                "genre": genre,
+                "chemins": chemins,
+                "apercu": permissions.apercu_de_la_demande(demande),
+                "options": [
+                    option
+                    for option in (demande.get("options") or [])
+                    if isinstance(option, dict)
+                ],
+                "raison": raison,
+            }
+            return magasin.demander_permission(
+                session, tour, permission, "hors_zone" if raison else "en_attente"
+            )
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:
             session = magasin.obtenir(id_session)
@@ -343,9 +438,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             d'emblée toute boucle A délègue à B qui délègue à A.
             """
 
+            def demander_permission(demande: dict) -> bool | None:
+                # Passé au fournisseur ACP : c'est par ici, et par ici
+                # seulement, qu'un agent obtient le droit d'agir. Ça bloque le
+                # tour — l'agent attend vraiment sa réponse.
+                return self._demander_permission(session, tour, demande)
+
             def travailler():
                 try:
-                    fournisseur_obj = _construire_fournisseur(config, fournisseur, modele)
+                    fournisseur_obj = _construire_fournisseur(
+                        config,
+                        fournisseur,
+                        modele,
+                        demander_permission=demander_permission,
+                    )
                 except FournisseurMalConfigure as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
@@ -356,26 +462,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         else:
                             magasin.ajouter_reponse(session, tour, morceau.texte)
 
-                    # les blocs ```action et ```delegation ne peuvent être
-                    # reconnus qu'une fois la réponse entière assemblée — un
-                    # modèle en streaming peut les couper en plein milieu
-                    # d'un morceau. Simplification connue : ils restent
-                    # visibles tels quels pendant le direct, et disparaissent
-                    # du texte seulement à cette relecture finale.
-                    texte_propre, action = actions.extraire_action(tour.reponse)
+                    # Le bloc ```delegation ne peut être reconnu qu'une fois la
+                    # réponse entière assemblée — un modèle en streaming peut le
+                    # couper en plein milieu d'un morceau. Simplification
+                    # connue : il reste visible tel quel pendant le direct, et
+                    # disparaît du texte seulement à cette relecture finale.
+                    # (Le bloc ```action, lui, a disparu avec la phase 6 : ce
+                    # n'est plus à l'interface d'écrire, et il n'y a plus rien
+                    # à extraire — cf. docs/ACP.md, relevé du 2026-10-15.)
                     texte_propre, delegation_brute = delegation_module.extraire_delegation(
-                        texte_propre
+                        tour.reponse
                     )
                     magasin.finaliser_reponse(session, tour, texte_propre)
-                    if action is not None:
-                        try:
-                            permissions.resoudre_chemin_ecriture(
-                                config.chemin_coffre, tour.agent, action["chemin"]
-                            )
-                            statut = "en_attente"
-                        except permissions.HorsZone:
-                            statut = "hors_zone"
-                        magasin.proposer_action(session, tour, action, statut)
 
                     if delegation_brute is not None and autoriser_delegation:
                         self._traiter_delegation(session, tour, delegation_brute)

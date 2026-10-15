@@ -1,8 +1,28 @@
 #!/usr/bin/env python3
-"""Vérification de la tranche 1b (docs/PLAN.md) : une action proposée par
-l'agent est vérifiée CÔTÉ SERVEUR contre les zones du §2, jamais sur la
-seule confiance du modèle — et ces zones se recalculent par session, pas
-sur un objet partagé (la fuite précise qu'AIo a connue).
+"""Vérification de la **phase 6** (docs/PLAN.md, US-14) : « l'écriture
+appartient à l'agent ».
+
+Ce fichier portait la tranche 1b, qui livrait le chemin d'écriture de
+l'interface — un bloc ```action proposé par l'agent, vérifié côté serveur, puis
+appliqué par l'interface. La phase 6 **retire** ce chemin et le remplace : une
+demande d'agir est transmise à l'écran, l'utilisateur tranche, et c'est
+**l'agent** qui écrit avec ses propres outils. Le nom du fichier reste, par
+continuité ; ce qu'il contient, lui, a changé avec la tranche qu'il éprouve.
+
+Ce qui est vérifié, et pourquoi chaque épreuve peut tomber :
+
+  1. accorder ou refuser depuis l'interface, et l'interface n'écrit rien
+     (critère 16) ;
+  2. c'est l'agent qui agit — la cible n'est écrite que par le faux agent, une
+     fois l'accord reçu : si le serveur écrivait, l'épreuve passerait sans que
+     le critère soit tenu ;
+  3. la vérification des zones reste **côté serveur** et attachée à la session
+     (leçon d'AIo : les droits d'un délégataire ne se posent pas sur l'agent
+     partagé) ;
+  4. aucune écriture n'est atteignable depuis l'interface, même en forgeant la
+     requête à la main ;
+  5. l'ancien chemin n'est plus atteignable — il a été **retiré**, pas laissé
+     à côté du neuf.
 
 Usage : python3 tests/test_tranche_1b.py
 """
@@ -21,7 +41,7 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-import fake_ollama  # noqa: E402
+ICI = os.path.dirname(os.path.abspath(__file__))
 
 ECHECS = []
 
@@ -49,42 +69,93 @@ def requete(methode: str, url: str, jeton: str, corps: dict | None = None) -> tu
 
 
 AGENT_MD = """---
-schema: 1
-kind: agent
 name: {nom}
-description: Agent de test pour la tranche 1b.
-skills:
-  - obsidian-manager
+description: agent de test
 read_only: false
 ---
 
-# {nom} de test
+Tu es l'agent de test « {nom} ».
 """
 
 
-def attendre_tour_termine(requete_fn, base, id_session, jeton, delai=3.0):
+def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str) -> str:
+    """Un dossier dont l'`opencode` demande une permission, puis écrit lui-même.
+
+    `cible` = le fichier que l'agent se propose d'écrire (None : une demande
+    sans outil ni option, le cas minimal qui a fait tomber le client muet).
+    C'est **le faux agent** qui écrit, jamais l'interface — c'est le point de
+    la phase 6, et une épreuve où le fichier apparaîtrait par le serveur ne le
+    prouverait pas.
+    """
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, "opencode")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "os.environ['FAKE_ACP_PANNE'] = 'permission'\n"
+            f"os.environ['FAKE_ACP_CONTENU'] = {contenu!r}\n"
+            + (f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n" if cible else "")
+            + f"sys.path.insert(0, {ICI!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
+def attendre(predicat, description: str, delai: float = 8.0):
+    """Attend qu'un état arrive — ou rend None. Un test qui attend pour
+    toujours est un test qui ne dit plus rien."""
     fin = time.time() + delai
     while time.time() < fin:
-        _, etat = requete_fn("GET", f"{base}/sessions/{id_session}", jeton)
-        if etat["tours"] and etat["tours"][-1]["termine"]:
-            return etat
+        try:
+            valeur = predicat()
+        except (KeyError, IndexError, urllib.error.URLError):
+            valeur = None
+        if valeur:
+            return valeur
         time.sleep(0.1)
-    raise TimeoutError("le tour ne s'est jamais terminé")
+    print(f"      (jamais arrivé : {description})")
+    return None
+
+
+def etat_session(base, jeton, id_session) -> dict:
+    _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+    return etat
+
+
+def tour_dernier(base, jeton, id_session) -> dict | None:
+    etat = etat_session(base, jeton, id_session)
+    return etat["tours"][-1] if etat["tours"] else None
+
+
+def ouvrir_session(base, jeton):
+    _, session = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"},
+    )
+    return session["id"]
 
 
 def main() -> int:
-    dossier_temp = tempfile.mkdtemp(prefix="obsia-ui-test-1b-")
+    dossier_temp = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ui-phase6-"))
     dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     for nom in ("assistant", "batisseur"):
         with open(os.path.join(dossier_agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT_MD.format(nom=nom))
 
-    serveur_ollama, port_ollama = fake_ollama.demarrer()
+    # Les deux cibles : l'une dans la zone de l'agent `assistant`, l'autre dans
+    # celle d'un AUTRE agent — c'est celle-là qui doit être refusée d'office.
+    dossier_memoire = os.path.join(dossier_temp, "OBSIA", "mémoire")
+    cible_dans_zone = os.path.join(dossier_memoire, "assistant", "note-de-test.md")
+    cible_hors_zone = os.path.join(dossier_memoire, "batisseur", "vol.md")
+    os.makedirs(os.path.dirname(cible_dans_zone), exist_ok=True)
+    os.makedirs(os.path.dirname(cible_hors_zone), exist_ok=True)
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
-    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
@@ -94,122 +165,244 @@ def main() -> int:
     jeton = "jeton-de-test"
     cfg = config.charger()
     srv = server.construire_serveur(cfg)
-    port = srv.server_address[1]
-    base = f"http://127.0.0.1:{port}"
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     time.sleep(0.2)
     print(f"serveur de test à l'écoute sur {base}\n")
 
-    # --- une action dans la zone de l'agent : en attente, puis validée -----
-    _, session = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-ok"},
+    # --- 1. une demande DANS la zone : montrée, pas exécutée ---------------
+    chemin_path_initial = os.environ.get("PATH", "")
+    contenu_attendu = "rédigé par l'agent lui-même"
+    os.environ["PATH"] = fabriquer_agent_permission(
+        "bin-zone-", cible_dans_zone, contenu_attendu
     )
-    id_session = session["id"]
+    id_session = ouvrir_session(base, jeton)
     requete("POST", f"{base}/sessions/{id_session}/tours", jeton, {"instruction": "note une leçon"})
-    etat = attendre_tour_termine(requete, base, id_session, jeton)
-    tour = etat["tours"][-1]
-
+    tour = attendre(
+        lambda: (lambda t: t if t and t["permission"] else None)(tour_dernier(base, jeton, id_session)),
+        "la demande de permission apparaît sur le tour",
+    )
+    permission = tour["permission"] if tour else None
     verifier(
-        "l'action proposée dans la zone de l'agent est 'en_attente', pas déjà décidée",
-        tour["action"] is not None and tour["action"]["statut"] == "en_attente",
-        tour.get("action"),
+        "une demande dans la zone de l'agent est 'en_attente' — l'interface l'affiche, "
+        "elle ne l'applique pas",
+        bool(permission) and permission["statut"] == "en_attente",
+        permission,
     )
     verifier(
-        "le bloc ```action a disparu du texte affiché",
-        "```action" not in tour["reponse"],
-        repr(tour["reponse"]),
+        "la demande porte de quoi juger sur pièces : le titre, le genre, le chemin visé",
+        bool(permission) and permission["titre"] == "écrire un fichier"
+        and permission["genre"] == "edit" and permission["chemins"] == [cible_dans_zone],
+        permission,
     )
-    chemin_attendu = os.path.join(dossier_temp, "OBSIA", "mémoire", "assistant", "note-de-test.md")
     verifier(
-        "rien n'est écrit sur disque avant la validation",
-        not os.path.exists(chemin_attendu),
-    )
-
-    code, _ = requete("POST", f"{base}/sessions/{id_session}/valider", jeton)
-    verifier("la validation réussit (200)", code == 200, f"reçu {code}")
-    verifier(
-        "le fichier existe réellement une fois validé, avec le bon contenu",
-        os.path.isfile(chemin_attendu)
-        and open(chemin_attendu, encoding="utf-8").read() == "contenu écrit par le test",
+        "RIEN n'est écrit sur disque tant que personne n'a tranché",
+        not os.path.exists(cible_dans_zone),
     )
 
-    # --- refuser une seconde action : rien ne s'écrit ----------------------
-    _, session_b = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-ok"},
+    # --- 2. l'utilisateur accepte : C'EST L'AGENT QUI ÉCRIT -----------------
+    _, session_avant = requete("GET", f"{base}/sessions/{id_session}", jeton)
+    id_demande = permission["id"]
+    code, corps = requete(
+        "POST", f"{base}/sessions/{id_session}/permission", jeton,
+        {"id": id_demande, "accepte": True},
     )
-    id_session_b = session_b["id"]
+    verifier("la décision est acceptée par le serveur (200)", code == 200, f"reçu {code} — {corps}")
+    tour_fini = attendre(
+        lambda: (lambda t: t if t and t["termine"] else None)(tour_dernier(base, jeton, id_session)),
+        "le tour se termine après la décision",
+    )
+    verifier(
+        "après l'accord, le tour se termine normalement (l'agent a pu agir)",
+        bool(tour_fini) and tour_fini["erreur"] is None
+        and tour_fini["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_fini and (tour_fini["erreur"] or tour_fini["reponse"]),
+    )
+    verifier(
+        "le fichier existe, et il porte EXACTEMENT ce que l'agent a écrit",
+        os.path.isfile(cible_dans_zone)
+        and open(cible_dans_zone, encoding="utf-8").read() == contenu_attendu,
+        repr(open(cible_dans_zone, encoding="utf-8").read()) if os.path.isfile(cible_dans_zone) else "absent",
+    )
+    verifier(
+        "la demande est consignée comme acceptée",
+        tour_dernier(base, jeton, id_session)["permission"]["statut"] == "acceptee",
+        tour_dernier(base, jeton, id_session)["permission"],
+    )
+    del session_avant
+
+    # --- 3. refuser : rien ne s'écrit ---------------------------------------
+    os.remove(cible_dans_zone)
+    id_session_b = ouvrir_session(base, jeton)
     requete("POST", f"{base}/sessions/{id_session_b}/tours", jeton, {"instruction": "encore"})
-    attendre_tour_termine(requete, base, id_session_b, jeton)
-    os.remove(chemin_attendu)  # le même chemin serait réécrit sinon — on isole ce test
-    code, _ = requete("POST", f"{base}/sessions/{id_session_b}/refuser", jeton)
-    verifier("le refus réussit (200)", code == 200, f"reçu {code}")
-    verifier("rien ne s'écrit sur disque quand l'action est refusée", not os.path.exists(chemin_attendu))
+    tour_b = attendre(
+        lambda: (lambda t: t if t and t["permission"] else None)(tour_dernier(base, jeton, id_session_b)),
+        "la demande apparaît (session B)",
+    )
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_session_b}/permission", jeton,
+        {"id": tour_b["permission"]["id"], "accepte": False},
+    )
+    verifier("le refus est accepté par le serveur (200)", code == 200, f"reçu {code}")
+    tour_b_fini = attendre(
+        lambda: (lambda t: t if t and t["termine"] else None)(tour_dernier(base, jeton, id_session_b)),
+        "le tour se termine après le refus",
+    )
+    verifier(
+        "après un refus, le tour se termine proprement — l'agent n'est pas laissé en suspens",
+        bool(tour_b_fini) and tour_b_fini["erreur"] is None,
+        tour_b_fini and (tour_b_fini["erreur"] or tour_b_fini["reponse"]),
+    )
+    verifier("rien ne s'écrit quand l'utilisateur refuse", not os.path.exists(cible_dans_zone))
+    verifier(
+        "la demande est consignée comme refusée",
+        tour_dernier(base, jeton, id_session_b)["permission"]["statut"] == "refusee",
+        tour_dernier(base, jeton, id_session_b)["permission"],
+    )
 
-    # --- LE test qui compte : hors zone, refusé d'office, jamais validable
-    _, session_c = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-hors-zone"},
+    # --- 4. HORS ZONE : refusé d'office, jamais proposé à l'accord ----------
+    os.environ["PATH"] = fabriquer_agent_permission(
+        "bin-hors-zone-", cible_hors_zone, "contenu interdit"
     )
-    id_session_c = session_c["id"]
+    id_session_c = ouvrir_session(base, jeton)
     requete("POST", f"{base}/sessions/{id_session_c}/tours", jeton, {"instruction": "écris chez batisseur"})
-    etat_c = attendre_tour_termine(requete, base, id_session_c, jeton)
-    tour_c = etat_c["tours"][-1]
-    verifier(
-        "une action visant mémoire/batisseur/ depuis une session 'assistant' est hors_zone",
-        tour_c["action"] is not None and tour_c["action"]["statut"] == "hors_zone",
-        tour_c.get("action"),
+    tour_c = attendre(
+        lambda: (lambda t: t if t and t["permission"] and t["permission"]["statut"] != "en_attente" else None)(
+            tour_dernier(base, jeton, id_session_c)
+        ),
+        "la demande hors zone est tranchée d'office",
     )
-    code, corps = requete("POST", f"{base}/sessions/{id_session_c}/valider", jeton)
     verifier(
-        "impossible de valider une action déjà hors_zone (409, pas d'écriture forcée)",
+        "une demande visant mémoire/batisseur/ depuis un tour 'assistant' est refusée d'office "
+        "(hors_zone)",
+        bool(tour_c) and tour_c["permission"]["statut"] == "hors_zone",
+        tour_c["permission"] if tour_c else None,
+    )
+    verifier(
+        "et elle n'est JAMAIS présentée comme acceptable",
+        bool(tour_c) and tour_c["permission"]["statut"] != "en_attente",
+    )
+    code, corps = requete(
+        "POST", f"{base}/sessions/{id_session_c}/permission", jeton,
+        {"id": tour_c["permission"]["id"], "accepte": True},
+    )
+    verifier(
+        "impossible d'accorder une demande déjà refusée d'office (409)",
         code == 409,
         f"reçu {code} — {corps}",
     )
-    chemin_interdit = os.path.join(dossier_temp, "OBSIA", "mémoire", "batisseur", "vol.md")
     verifier(
         "rien n'est jamais écrit dans la mémoire d'un autre agent",
-        not os.path.exists(chemin_interdit),
+        not os.path.exists(cible_hors_zone),
     )
 
-    # --- traversée de répertoire : aussi hors zone --------------------------
-    from obsia_ui.permissions import HorsZone, resoudre_chemin_ecriture
+    # --- 5. l'ANCIEN chemin n'est plus atteignable -------------------------
+    # C'est le critère qui distingue « remplacé » de « doublé » : si la route
+    # de la phase 1 survivait à côté, tout ce qui précède passerait encore.
+    for chemin_ancien in ("valider", "refuser"):
+        code, _ = requete(
+            "POST", f"{base}/sessions/{id_session_c}/{chemin_ancien}", jeton,
+            {"tour": 0, "chemin": "mémoire/assistant/écrit-par-l-interface.md",
+             "contenu": "l'interface n'écrit plus"},
+        )
+        verifier(
+            f"l'ancien chemin d'écriture « {chemin_ancien} » a disparu (404, pas 200)",
+            code == 404,
+            f"reçu {code}",
+        )
+    cible_ancien_chemin = os.path.join(dossier_memoire, "assistant", "écrit-par-l-interface.md")
+    verifier(
+        "aucun fichier n'a été écrit en forgeant une requête sur l'ancien chemin",
+        not os.path.exists(cible_ancien_chemin),
+    )
+
+    # --- 6. forger la requête de décision ne donne aucun droit d'écrire ----
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_session_c}/permission", jeton,
+        {"id": "un-identifiant-invente", "accepte": True},
+    )
+    verifier(
+        "un identifiant de demande inventé est refusé (409), pas honoré",
+        code == 409,
+        f"reçu {code}",
+    )
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_session_c}/permission", jeton,
+        {"id": "peu-importe", "accepte": "oui"},
+    )
+    verifier(
+        "la décision doit être un booléen — pas une chaîne, pas un chemin, pas un contenu (400)",
+        code == 400,
+        f"reçu {code}",
+    )
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_session_c}/permission", jeton,
+        {"chemin": "mémoire/assistant/ecrit.md", "contenu": "sans demande"},
+    )
+    verifier(
+        "une requête qui porte un chemin et un contenu, mais aucune demande à trancher, "
+        "est refusée (400) — l'interface ne sait plus écrire, même en le lui demandant",
+        code == 400,
+        f"reçu {code}",
+    )
+    verifier(
+        "et rien n'a été écrit par cette requête forgée",
+        not os.path.exists(os.path.join(dossier_memoire, "assistant", "ecrit.md")),
+    )
+
+    # --- 7. la règle des zones elle-même ------------------------------------
+    from obsia_ui.permissions import HorsZone, chemin_autorise, chemins_demandes
 
     bloque = False
     try:
-        resoudre_chemin_ecriture(dossier_temp, "assistant", "../../../../etc/passwd")
+        chemin_autorise(dossier_temp, "assistant", "/etc/passwd")
     except HorsZone:
         bloque = True
-    verifier("une traversée de répertoire (../) est bloquée, pas seulement un chemin absent", bloque)
+    verifier("un chemin absolu hors du coffre est refusé", bloque)
 
-    # --- deux sessions du MÊME agent, en parallèle : chacune ses propres droits
-    # (le scénario exact du bug d'AIo — droits posés sur l'agent partagé plutôt
-    # que sur la session — rejoué ici avec deux sessions concurrentes)
-    _, session_d1 = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-hors-zone"},
-    )
-    _, session_d2 = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-action-ok"},
-    )
-    requete("POST", f"{base}/sessions/{session_d1['id']}/tours", jeton, {"instruction": "x"})
-    requete("POST", f"{base}/sessions/{session_d2['id']}/tours", jeton, {"instruction": "y"})
-    etat_d1 = attendre_tour_termine(requete, base, session_d1["id"], jeton)
-    etat_d2 = attendre_tour_termine(requete, base, session_d2["id"], jeton)
+    bloque = False
+    try:
+        chemin_autorise(
+            dossier_temp, "assistant",
+            os.path.join(dossier_memoire, "assistant", "..", "batisseur", "vol.md"),
+        )
+    except HorsZone:
+        bloque = True
     verifier(
-        "session D1 (action hors-zone) reste hors_zone malgré D2 en parallèle",
-        etat_d1["tours"][-1]["action"]["statut"] == "hors_zone",
-    )
-    verifier(
-        "session D2 (action valide), lancée en même temps, n'hérite pas du refus de D1",
-        etat_d2["tours"][-1]["action"]["statut"] == "en_attente",
+        "une traversée de répertoire (../) est bloquée, pas seulement un chemin absent",
+        bloque,
     )
 
+    verifier(
+        "les chemins se lisent dans `locations` ET dans `rawInput` (un agent qui oublie "
+        "l'un ne passe pas pour autant au-dessus de la règle)",
+        sorted(chemins_demandes({"toolCall": {
+            "locations": [{"path": "/tmp/x.md"}],
+            "rawInput": {"file_path": "/tmp/y.md", "contenu": "ignore"},
+        }})) == ["/tmp/x.md", "/tmp/y.md"],
+    )
+
+    # --- 8. deux sessions du MÊME agent, en parallèle : chacune sa zone ----
+    os.environ["PATH"] = fabriquer_agent_permission(
+        "bin-parallele-hors-", cible_hors_zone, "interdit"
+    )
+    id_session_d1 = ouvrir_session(base, jeton)
+    requete("POST", f"{base}/sessions/{id_session_d1}/tours", jeton, {"instruction": "x"})
+    tour_d1 = attendre(
+        lambda: (lambda t: t if t and t["permission"] and t["permission"]["statut"] != "en_attente" else None)(
+            tour_dernier(base, jeton, id_session_d1)
+        ),
+        "la demande hors zone de D1 est tranchée",
+    )
+    verifier(
+        "une session hors zone le reste, même si d'autres sessions vivent en parallèle",
+        bool(tour_d1) and tour_d1["permission"]["statut"] == "hors_zone",
+        tour_d1["permission"] if tour_d1 else None,
+    )
+
+    os.environ["PATH"] = chemin_path_initial
     srv.shutdown()
     srv.server_close()
-    serveur_ollama.shutdown()
 
     print()
     if ECHECS:

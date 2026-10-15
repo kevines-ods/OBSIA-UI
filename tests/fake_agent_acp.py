@@ -29,7 +29,14 @@ une question** au client (`session/request_permission`, une demande qui porte
 client se tait, le tour ne finit jamais, et un test qui se contenterait de
 « ça n'a pas planté » ne verrait rien.
 
-Il ne touche à rien — il répond, c'est tout.
+Avec `FAKE_ACP_CIBLE` (phase 6), la demande prend la forme complète relevée le
+même jour — outil `edit`, chemins dans `locations` et `rawInput`, options
+`allow_once`/`reject_once` — et l'agent **écrit lui-même** la cible si la
+réponse accorde. C'est indispensable pour que l'épreuve prouve ce qu'elle
+prétend : si l'écriture venait du serveur, le fichier apparaîtrait tout autant,
+et le critère « c'est l'agent qui agit » passerait sans être tenu.
+
+Hors de ce mode, il ne touche à rien : il répond, c'est tout.
 """
 import json
 import os
@@ -51,17 +58,23 @@ def envoyer(objet: dict) -> None:
     sys.stdout.flush()
 
 
-def attendre_reponse_a(identifiant: int) -> bool:
-    """Lit l'entrée **jusqu'à** la réponse à `identifiant`. Rend `False` si le
-    client ferme l'entrée sans avoir répondu.
+def attendre_reponse_a(identifiant: int):
+    """Lit l'entrée **jusqu'à** la réponse à `identifiant`, et la rend.
+    Rend `None` si le client ferme l'entrée sans avoir répondu.
 
     C'est la seule chose qui rende l'épreuve falsifiable : un agent qui a posé
     une question n'agit plus avant qu'on lui réponde. Tout ce qui n'est pas la
-    réponse attendue est ignoré — on ne parle pas par-dessus la question."""
+    réponse attendue est ignoré — on ne parle pas par-dessus la question.
+
+    Rend la **réponse entière** et non un simple oui/non (phase 6) : l'agent
+    doit regarder ce qu'on lui a répondu pour décider s'il agit, exactement
+    comme le fait un vrai agent. Un booléen suffisait tant que la seule chose
+    vérifiée était « le client n'a pas laissé l'agent sans réponse ».
+    """
     while True:
         ligne = sys.stdin.readline()
         if ligne == "":
-            return False
+            return None
         ligne = ligne.strip()
         if not ligne:
             continue
@@ -70,7 +83,22 @@ def attendre_reponse_a(identifiant: int) -> bool:
         except json.JSONDecodeError:
             continue
         if message.get("id") == identifiant:
-            return True
+            return message
+
+
+def accordee(reponse: dict) -> bool:
+    """Vrai si la réponse du client **accorde** la permission.
+
+    C'est la lecture du protocole relevé (docs/ACP.md, 2026-10-15) :
+    `{"outcome": {"outcome": "selected", "optionId": "allow-once"}}` accorde,
+    `{"outcome": {"outcome": "cancelled"}}` ou une option `reject*` refuse.
+    """
+    if not isinstance(reponse, dict):
+        return False
+    issue = (reponse.get("result") or {}).get("outcome") or {}
+    return issue.get("outcome") == "selected" and str(
+        issue.get("optionId", "")
+    ).startswith("allow")
 
 
 def traiter(message: dict) -> None:
@@ -124,12 +152,53 @@ def traiter(message: dict) -> None:
             # **et sans** le correctif du client, c'est-à-dire qu'il ne prouvait
             # rien. Une épreuve qui ne peut pas tomber est pire qu'une épreuve
             # absente : elle ressemble à une preuve.
+            #
+            # Depuis la phase 6, une demande porte aussi de quoi **juger** :
+            # l'outil visé (son genre, ses chemins) et les options offertes —
+            # la forme exacte relevée dans docs/ACP.md. `FAKE_ACP_CIBLE` active
+            # cette forme complète ; sans elle, la demande reste celle du cas
+            # minimal (un titre, aucune option), qui est celui qui a fait
+            # tomber le client muet.
+            outil = {"title": "écrire un fichier"}
+            cible = os.environ.get("FAKE_ACP_CIBLE")
+            if cible:
+                contenu = os.environ.get("FAKE_ACP_CONTENU", "écrit par l'agent")
+                outil.update({
+                    "toolCallId": "outil-1",
+                    "name": "Write",
+                    "kind": "edit",
+                    "status": "pending",
+                    "rawInput": {"file_path": cible, "content": contenu},
+                    "content": [{
+                        "type": "diff", "path": cible,
+                        "oldText": None, "newText": contenu,
+                    }],
+                    "locations": [{"path": cible}],
+                })
+            options = (
+                [
+                    {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
+                    {"optionId": "reject", "name": "No", "kind": "reject_once"},
+                ]
+                if cible
+                else []
+            )
             envoyer({
                 "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
-                "params": {"sessionId": session, "toolCall": {"title": "écrire un fichier"}},
+                "params": {
+                    "sessionId": session, "toolCall": outil, "options": options,
+                },
             })
-            if not attendre_reponse_a(99):
+            reponse = attendre_reponse_a(99)
+            if reponse is None:
                 return  # le client a fermé sans répondre : plus personne à qui parler
+            if cible and accordee(reponse):
+                # C'est **l'agent** qui écrit, avec son propre outil : le client
+                # ne touche à aucun fichier. Une épreuve où l'écriture
+                # viendrait du serveur passerait sans que ce critère soit tenu —
+                # d'où la cible écrite ici, et nulle part ailleurs.
+                with open(cible, "w", encoding="utf-8") as f:
+                    f.write(contenu)
         if PANNE == "octet":
             # un octet non-UTF-8 dans une ligne : ça ne doit pas ressembler à
             # un agent qui s'est arrêté
