@@ -241,7 +241,7 @@
   <h1>Typographie</h1>
   <div class="specimen">
     <div class="row"><div class="tag">titrage — Space Grotesk</div><div style="font-family:'Space Grotesk'; font-weight:700; font-size:1.5rem;">OBSIA-UI</div></div>
-    <div class="row"><div class="tag">texte — Inter</div><div style="font-size:.95rem;">Le fil s'ouvre sur l'assistant, au niveau du coffre : aucun chantier n'est présélectionné.</div></div>
+    <div class="row"><div class="tag">texte — Inter</div><div style="font-size:.95rem;">Au premier fil, le mode simple part du coffre, sur l'assistant : aucun chantier n'est présélectionné.</div></div>
     <div class="row"><div class="tag">données — JetBrains Mono</div><div class="mono muted" style="font-size:.86rem;">batisseur · claude-sonnet · 14:02 — écrit dans docs/DESIGN.md</div></div>
   </div>
   <table style="margin-top:var(--space-3)">
@@ -417,11 +417,11 @@
 </section>
 
 <section>
-  <h1>Maquette — le même travail, en mode simple</h1>
-  <p class="note">À l'ouverture, ce fil <strong>ne s'ouvre pas dans un projet</strong> : il s'ouvre sur <code>assistant</code>, <strong>au niveau du coffre</strong>, et c'est la demande qui amène l'agent qui convient — aucun chantier n'est présélectionné. Et <strong>basculer ne perd rien</strong> : en venant du mode complet, on retrouve le même fil, la même session, le même agent, au même endroit (critère 15). Ce qui disparaît : les chantiers, les sessions, les équipes, les serveurs, l'accès aux fichiers du coffre, le terminal. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
+  <h1>Maquette — le mode simple</h1>
+  <p class="note"><strong>Un premier fil part du coffre</strong>, sur <code>assistant</code>, sans chantier : aucun chantier n'est présélectionné, et c'est la demande qui amène l'agent qui convient. Le mode simple ne <strong>nomme</strong> jamais le chantier de la session — ni pour l'annoncer, ni pour le nier : la barre haute dit <code>coffre</code>, un <strong>fil du coffre</strong>, et rien de plus. <strong>Ce qu'une réouverture rend</strong> : le fil où l'on était, donc la session et le chantier s'il y en avait un, tels quels (US-36) — basculer ne change pas de session, il change ce qui est montré, et rien ne se perd (critère 15). Ce qui disparaît : les chantiers, les sessions, les équipes, les serveurs, l'accès aux fichiers du coffre, le terminal. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
   <div class="app">
     <div class="topbar">
-      <div class="where"><span class="chantier">coffre</span><span class="kind">aucun chantier</span></div>
+      <div class="where"><span class="chantier">coffre</span><span class="kind">fil du coffre</span></div>
       <div class="who"><span class="chip"><span class="dot"></span>prêt</span></div>
     </div>
     <div class="cols simple">
@@ -440,9 +440,9 @@
           </div>
           <div class="tour">
             <div class="tour-head"><span class="author">assistant</span><span>·</span><span>claude-sonnet</span><span>·</span><span>14:03</span></div>
-            <div class="tour-body"><p>Voulez-vous que je le note dans le projet ?</p></div>
+            <div class="tour-body"><p>Voulez-vous que je passe ça à <code>batisseur</code>, sur le chantier OBSIA-UI ?</p></div>
             <div class="decide">
-              <div class="what">Écrire dans <span class="path">docs/DESIGN.md</span></div>
+              <div class="what">Confier à <span class="path">batisseur</span> · chantier OBSIA-UI</div>
               <div class="btns"><button class="ghost">Refuser</button><button class="primary">Valider</button></div>
             </div>
           </div>
@@ -672,7 +672,7 @@
     <p class="minus">Payé : pour savoir ce que deux agents ont dit <strong>au même moment</strong>, il faut lire l'ordre du fil — le fil dit <span class="mono">2 agents travaillent</span> et nomme, mais ne dessine pas deux colonnes.</p>
   </div>
   <div class="risk" style="margin-top:var(--space-4)">
-    <h3>5. Un contrôle libellé ne montre son cadre qu'au survol</h3>
+    <h3>5. Un contrôle libellé ne montre son cadre qu'au survol ou au clavier</h3>
     <p class="note">Le trait franc (3,62:1) est réservé à ce que <strong>rien d'autre ne désigne</strong> : la zone de saisie, la bascule de mode. Les boutons qui portent un libellé — <span class="mono">☰ Chantiers</span>, <span class="mono">Serveurs</span>, <span class="mono">›_ Terminal</span>, <span class="mono">Refuser</span> — gardent le filet à 1,74:1 au repos et ne prennent le trait franc qu'au survol ou au clavier.</p>
     <p class="plus">Gagné : la barre reste une ligne de texte, pas une grille de boîtes — c'est ce qui donne à l'écran son calme.</p>
     <p class="minus">Payé : sur un écran médiocre, au repos, ces boutons se lisent comme du texte ; et <strong>au doigt il n'y a pas de survol</strong>, donc le pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; à rouvrir avant toute utilisation tactile.</p>

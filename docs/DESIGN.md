@@ -301,13 +301,17 @@ se rouvre dans le dernier mode utilisé.
 - **Mode simple** — un fil et un fil seulement. Il **retire des colonnes, pas des
   capacités** : la colonne des chantiers, les équipes, le panneau des serveurs MCP, la liste
   des sessions, l'accès aux fichiers du coffre et le terminal ne sont plus affichés.
-  **Il ne s'ouvre jamais dans un projet** : le fil s'ouvre sur `assistant`, **au niveau du
-  coffre**, sans chantier attaché (US-35). Aucun agent de chantier n'est présélectionné —
+  **Il ne choisit jamais de chantier** : le fil part du coffre, sur `assistant`, sans chantier
+  attaché (US-35). Aucun agent de chantier n'est présélectionné —
   c'est la demande qui amène l'agent qui convient, et `assistant` est déjà, dans le coffre,
   l'interlocuteur par défaut qui oriente vers le bon agent. **C'est le même fil d'une
   ouverture à l'autre** : en ouvrir un neuf à chaque fois remplirait la liste des sessions —
   celle du mode complet — de fils que personne n'a demandés. Ce qu'il ne montre pas, il ne le
-  refuse pas : on le demande dans le fil.
+  refuse pas : on le demande dans le fil. **Ce qu'une ouverture rend, en clair** — parce que
+  « le même fil » ne dit pas tout : un **premier fil** part du coffre, sur `assistant`, sans
+  chantier ; une **réouverture** (US-36) rend le fil où l'on était, donc la session et le
+  chantier s'il y en avait un, tels quels. Le mode simple ne le **nomme** jamais — ni pour
+  l'annoncer, ni pour le nier — et c'est tout ce que « jamais dans un projet » veut dire.
 - **Mode complet** — tout le reste : c'est le geste d'ouvrir un chantier qui choisit l'agent,
   et l'ouverture remet sur le chantier où l'on s'était arrêté (US-1, US-2).
 
@@ -315,8 +319,8 @@ Ce qui **reste dû dans les deux modes** : tout ce qui attend une décision. Sin
 cacherait à l'utilisateur la seule chose qu'il doit faire.
 
 Basculer ne perd rien : fil, session, agent et chantier sont intacts ; on retrouve son fil
-au même endroit (voir §4). *C'est la bascule qui préserve — l'ouverture, elle, ne se fait pas
-dans un projet : les deux règles ne se contredisent pas* (critère 15). Le mode est rangé **sur
+au même endroit (voir §4). *C'est la bascule qui préserve — le premier fil, lui, ne choisit pas
+de chantier : les deux règles ne se contredisent pas* (critère 15). Le mode est rangé **sur
 l'appareil**, pas dans le coffre.
 
 ---
@@ -464,7 +468,7 @@ les agents. **Gagné** : un seul fil à suivre, et un état par agent toujours a
 **payé** : pour savoir ce que deux agents ont dit **au même moment**, il faut lire l'ordre du
 fil — le fil dit `2 agents travaillent` et nomme, mais ne dessine pas deux colonnes.
 
-### 5. Un contrôle libellé ne montre son cadre qu'au survol
+### 5. Un contrôle libellé ne montre son cadre qu'au survol ou au clavier
 
 Le trait franc (3,62:1) est réservé à ce que **rien d'autre ne désigne** : la zone de saisie,
 la bascule de mode. Les boutons qui portent un libellé — `☰ Chantiers`, `Serveurs`,
@@ -495,7 +499,16 @@ jauge retirée en mode simple, création par le fil, accès fichiers en lecture 
 suivi d'une équipe à deux agents et la divulgation du raisonnement et des actions — sont
 intégrés au §7, §8, §9, §10, §11 et §12.
 
-**Puis, le même jour**, la décision de Kev sur le mode simple : *il ne s'ouvre jamais dans un
-projet — il s'ouvre sur `assistant`, au niveau du coffre, et c'est la demande qui amène l'agent
-qui convient*. C'est ce qui a déplacé le §9 et la maquette du mode simple : le « chantier tenu
-en coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas à l'**ouverture**.
+**Puis, le même jour**, la décision de Kev sur le mode simple : *il ne **choisit jamais de
+chantier** — le fil part du coffre, sur `assistant`, et c'est la demande qui amène l'agent qui
+convient*. C'est ce qui a déplacé le §9 et la maquette du mode simple : le « chantier tenu en
+coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas au **premier fil**.
+
+**Et une dernière relecture, le même jour encore**, sur ce qu'une **réouverture** rend dans ce
+mode. Le cas — travailler dans un chantier, basculer, fermer, rouvrir en mode simple — n'était
+couvert par aucune des trois règles, et les deux lectures se payaient : soit on se rouvre dans un
+chantier (contre US-35), soit on perd le fil qu'on venait de tenir, dans un mode qui n'offre
+aucun chemin pour aller le rechercher. Or la bascule **ne change pas de session** — elle change
+ce qui est montré. C'est donc **le fil où l'on était** qu'une réouverture rend, chantier compris,
+et le mode simple ne le **nomme** jamais, ni pour l'annoncer ni pour le nier. Le §9, US-1, US-3,
+US-35, US-36 et les critères 3 et 15 le disent maintenant de la même façon.
