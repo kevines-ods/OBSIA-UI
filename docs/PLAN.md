@@ -3,6 +3,8 @@
 > Cadrage source : docs/CADRAGE.md — **37 user stories, 16 critères de succès**.
 >
 > **Révision du 2026-10-15.** Les quatre phases livrées portaient les numéros du cadrage d'avant la vision ; elles sont **re-mappées** ci-dessous sur le cadrage actuel. Les phases **5 à 17** sont ajoutées : leur découpage, leurs intitulés et leurs dépendances sont ceux **validés par Kev le 2026-10-15**, leurs critères d'acceptation sont dérivés ici du cadrage. Trois corrections d'exactitude au passage : le premier fournisseur n'est pas Ollama en local, le serveur a une adresse, et le chemin d'écriture suit le critère 16 révisé.
+>
+> **Deux conventions de lecture.** (1) **Toutes les phases 5 à 17 s'exercent dans le noyau déjà livré** (phases 1 à 4) : la colonne « Bloquée par » ne cite donc que les dépendances *entre tranches qui restent à construire*, et « aucune » veut dire « rien d'autre que le noyau ». (2) Les phases **1 à 4 décrivent l'état livré tel qu'il était**, y compris là où une phase ultérieure le remplace — c'est le cas du chemin d'écriture (phase 6).
 
 ## Décisions structurantes
 
@@ -12,9 +14,9 @@
 - **Authentification** : un jeton exigé sur chaque requête, écoute réseau locale par défaut, liste d'adresses autorisées en option. Appairage du téléphone par QR code (adresse + jeton), plutôt qu'une saisie manuelle.
 - **Accès au coffre** : un chemin configuré vers la racine du coffre parent, lu au démarrage. Agents chargés depuis `IA/agents/*.md` (frontmatter pour la liste, corps pour le prompt de base). Skills chargés à la demande via un appel d'outil du modèle, jamais tous d'un coup — le chargement paresseux du coffre, reproduit ici.
 - **Écriture dans le coffre** : toute action proposée par un modèle est vérifiée **côté serveur**, jamais fait confiance au modèle seul, contre les zones autorisées par le §2 du contrat (`brouillon/`, `mémoire/<agent>/`). Cette vérification est **attachée à la session**, jamais à l'agent partagé entre sessions — le scénario exact de la fuite de droits déjà rencontrée dans un projet précédent (AIo) ne doit pas se reproduire ici.
-  **L'interface, elle, n'écrit rien.** Le seul chemin d'écriture est le fil : on demande à un agent d'agir, et c'est **l'agent qui agit**, avec ses propres outils, dans les règles du coffre. L'interface **ne transmet qu'un accord ou un refus** (critère 16 révisé). La phase 6 est la première tranche qui touche l'écriture, et c'est elle qui porte cette révision.
+  **L'interface, elle, n'écrit rien.** Le seul chemin d'écriture est le fil : on demande à un agent d'agir, et c'est **l'agent qui agit**, avec ses propres outils, dans les règles du coffre. L'interface **ne transmet qu'un accord ou un refus** (critère 16 révisé). La phase 6 n'est donc pas la première tranche qui touche l'écriture : c'est la première qui la **déplace**. Le chemin livré en phase 1 — où l'interface appliquait l'action validée, le serveur vérifiant les zones *avant même la validation* — **est remplacé par la phase 6**, et les critères des phases 1 à 4 qui le décrivent restent cochés comme trace de ce qui a été livré. Deux chemins d'écriture neufs et anciens ne doivent pas coexister : c'est la phase 6 qui referme le premier.
 - **Où tourne le serveur** : sur **`ia`** — la VM du réseau privé, `100.64.0.6` —, pas sur le poste de travail. C'est là que s'exécutent les agents en ligne de commande (phase 5) et le terminal (phase 15) ; l'interface se rejoint depuis n'importe quel appareil du réseau privé. La porte 6 avait laissé ce point ouvert ; il est tranché.
-- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt.
+- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. **Ce que désigne le mot « Ollama » dans ce document** : ce qui a été construit en septembre — un fournisseur `ollama` et une variable `OLLAMA_HOST`, qui, eux, existent et fonctionnent —, jamais un service qui tournerait ici ; la bascule vers llama-swap date du 2026-10-05. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt.
 
 ---
 
@@ -24,7 +26,7 @@
 *Ces numéros sont ceux du cadrage actuel ; ceux du plan d'origine dataient de la tentative précédente.*
 
 ### Ce qu'on livre
-Démarrer une ou plusieurs sessions avec l'agent `assistant` sur un modèle Ollama local. Chaque session affiche sa tâche en cours : raisonnement replié par défaut, réponse, action en attente à valider ou refuser. Un sélecteur liste les sessions actives et permet d'y basculer. Le téléphone rejoint une session par un code QR (adresse + jeton). L'état de chaque session survit à la fermeture et à la réouverture de l'interface, sur n'importe quel appareil.
+Démarrer une ou plusieurs sessions avec l'agent `assistant` sur un modèle Ollama local — tel que construit en septembre, avant la bascule vers llama-swap. Chaque session affiche sa tâche en cours : raisonnement replié par défaut, réponse, action en attente à valider ou refuser. Un sélecteur liste les sessions actives et permet d'y basculer. Le téléphone rejoint une session par un code QR (adresse + jeton). L'état de chaque session survit à la fermeture et à la réouverture de l'interface, sur n'importe quel appareil.
 
 ### Critères d'acceptation
 - [x] Une session lancée sur un appareil est visible et pilotable depuis un second appareil, appairé par QR code, sans reconnexion manuelle.
@@ -44,7 +46,7 @@ Aucune — c'est le chemin le plus risqué du projet, donc le premier.
 
 Neuf critères d'acceptation pour une seule PR : trop épais pour une revue (cf. `construction-dune-tranche`, *« beaucoup de tranches fines valent mieux que peu de tranches épaisses »*). Le jalon ne change pas ; il s'est livré en trois branches/PR successives, le plus risqué d'abord :
 
-- **1a** ([#1](https://github.com/kevines-ods/OBSIA-UI/pull/1)) — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture.
+- **1a** ([#1](https://github.com/kevines-ods/OBSIA-UI/pull/1)) — une session, l'agent `assistant`, Ollama réel (l'état d'alors, avant la bascule vers llama-swap), l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture.
 - **1b** ([#2](https://github.com/kevines-ods/OBSIA-UI/pull/2)) — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo). Vérifié en rejouant directement ce scénario avec deux sessions concurrentes.
 - **1c** — sélecteur de sessions multiples, appairage par QR code (exception documentée à « aucune dépendance », `segno` — docs/STACK.md), état vide, interface fonctionnelle selon `docs/DESIGN.md`. Vérifié par un vrai parcours en navigateur (Chromium headless), pas seulement par l'API.
 
@@ -150,17 +152,17 @@ Détecter `claude`, `opencode` et `vibe` sur le `PATH`, nommer ceux qui manquent
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
 ## Phase 6 — L'écriture appartient à l'agent
 
-**User stories** : porte la révision du **critère 16**
+**User stories** : **US-14** — c'est elle que cette phase réincarne. La liste validée porte ici « critère 16 » ; le critère est ce que la phase **déplace**, l'US est ce qu'elle sert, et le plan suit la règle des autres phases (phase 2 : « aucune US propre »).
 
 ### Ce qu'on livre
 
-La première tranche qui touche l'écriture : le fil transmet un accord ou un refus, et **c'est l'agent qui agit**, avec ses propres outils. Elle porte la révision du critère 16 et la remplace.
+La première tranche qui **déplace** l'écriture — elle n'est pas la première à la toucher : le chemin livré en phase 1 existe, et cette phase **le remplace**. Désormais le fil transmet un accord ou un refus, et **c'est l'agent qui agit**, avec ses propres outils. Après cette phase, l'ancien chemin n'est plus atteignable.
 
 ### Critères d'acceptation
 
@@ -168,6 +170,7 @@ La première tranche qui touche l'écriture : le fil transmet un accord ou un re
 - [ ] C'est l'agent qui agit, avec ses propres outils, dans les règles du coffre.
 - [ ] La vérification des zones reste **côté serveur** et **attachée à la session** (critère 9, leçon d'AIo).
 - [ ] Aucune écriture de l'interface n'est atteignable, même en forgeant la requête à la main.
+- [ ] Le chemin d'écriture livré en phase 1 **n'est plus atteignable** : une action proposée par un agent ne peut plus être appliquée par l'interface, l'ancien chemin ayant été retiré et non laissé à côté du neuf.
 
 ### Bloquée par
 
@@ -193,7 +196,7 @@ Ouvrir sur le chantier en cours, présenter les chantiers, charger l'agent qui c
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -253,7 +256,7 @@ La zone de message se comporte normalement : Entrée insère une ligne, l'envoi 
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -273,7 +276,7 @@ L'usage du contexte visible en permanence **hors du fil**, un seuil fixé à la 
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -312,7 +315,7 @@ Lister les serveurs MCP que **le coffre déclare**, les activer ou les désactiv
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -333,7 +336,7 @@ Parcourir le coffre, ouvrir une note, copier son chemin — **lecture seule**, b
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -352,7 +355,7 @@ Un terminal dans l'interface — celui de Kev, sur `ia`. Il n'est **jamais requi
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -372,7 +375,7 @@ Dicter et écouter, via deux services du réseau privé. **Rien n'est ajouté au
 
 ### Bloquée par
 
-Aucune.
+Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ---
 
@@ -397,3 +400,5 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 ---
 
 **Les phases 1 à 4 sont livrées. Les phases 5 à 17 restent à construire.** Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
+
+*Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et à deux endroits hors des phases : le cadrage source, en en-tête, et le plancher de qualité, à la phrase précédente.*
