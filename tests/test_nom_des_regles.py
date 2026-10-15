@@ -64,8 +64,10 @@ LETTRE = "a-zà-öø-ÿ"
 JETON = re.compile(rf"[{LETTRE}][{LETTRE}0-9]*(?:-[{LETTRE}0-9]+)+")
 
 # Ce qui sépare une faute d'un mot ordinaire, mesuré le 2026-10-15 en confrontant la
-# table entière aux 299 mots composés distincts (hors les dix noms) de cet arbre,
-# puis au coffre : les fautes d'une seule édition sur les dix noms vont de **0,9091**
+# table entière aux 299 mots composés distincts (hors les dix noms) que cet arbre
+# portait alors — 300 depuis, ce commentaire ayant lui-même ajouté un mot à l'arbre
+# qu'il décrit : un compte d'arbre vieillit dès le commit qui le cite. Puis au coffre :
+# les fautes d'une seule édition sur les dix noms vont de **0,9091**
 # à **0,9787**, et **une seule** passe sous le seuil — une transposition de
 # `seuil-desserre`, à **0,8571**, donc muette (résidu connu, non corrigé ici). Le mot non
 # fautif le plus ressemblant est à **0,6667** ici (`text-align`, `seuil-comparateur`),
@@ -228,7 +230,7 @@ def main() -> int:
     # Et l'autre bord : ce qui n'est pas une faute de nom ne doit pas être relevé.
     # Ces quatre-là sont mesurés — `seuil-comparateur` et `seuil-collision` dans le
     # coffre, `text-align` et `plancher-qualite` dans cet arbre — et le plus proche
-    # d'un nom est à 0,667 : sous le seuil, à bonne distance.
+    # d'un nom est à 0,6667 : sous le seuil, à bonne distance.
     verifier(
         "un mot composé qui n'est pas une faute de nom n'est pas relevé",
         constats(
