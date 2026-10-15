@@ -42,7 +42,7 @@ Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a 
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
 
-Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session** — le carnet du chantier étant tenu, ce qui était à garder est déjà ailleurs.
+Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session** — le carnet du chantier étant tenu, ce qui était à garder est déjà ailleurs. Où en est ce contexte, il le voit **en permanence**, hors du fil des échanges, sans avoir à le chercher dans le fil.
 
 Les serveurs MCP que son coffre déclare, elle les montre et les pilote : lesquels existent, lesquels sont actifs pour elle, lequel ne répond plus. Elle n'en déclare aucun — ce qui existe se décide dans le coffre.
 
@@ -103,6 +103,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-25** — En tant qu'utilisateur, je veux fixer moi-même le seuil d'usage du contexte à partir duquel être prévenu, afin de choisir le moment où je réagis au lieu de le subir.
 - **US-26** — En tant qu'utilisateur, je veux être prévenu quand le contexte d'une session approche de ce seuil, afin de ne pas découvrir trop tard que le modèle a perdu le fil.
 - **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro sans perdre la session — son agent, son chantier et ses droits restent ; le fil, lui, repart à vide.
+- **US-34** — En tant qu'utilisateur, je veux voir en permanence, hors du fil des échanges, où en est l'usage du contexte de la session, afin de savoir où j'en suis sans avoir à le chercher dans le fil.
 
 **La voix — dicter et écouter**
 
@@ -133,6 +134,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 13. **Aucun harness ne lui est nécessaire.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
+14. **L'usage du contexte se voit en permanence, hors du fil.** En pleine session, l'interface affiche à tout moment où en est l'usage du contexte de la session courante, dans une zone **distincte du fil des échanges**, et ce repère suit quand la session grandit — observable en échangeant quelques messages : le repère bouge sans qu'on ait à ouvrir ni parcourir le fil. Il existe **sans** que l'utilisateur ait fixé de seuil, et n'avertit de rien : l'alerte, elle, reste liée au seuil (critère 11).
 
 ## Hors périmètre
 
@@ -154,6 +156,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Voir et piloter une session depuis un autre appareil. *(horizon)*
 - Les extensions ou modules greffés — c'est-à-dire charger du code tiers **dans** l'interface. *Se raccorder à un service existant n'est pas un greffon* : la dictée et la lecture s'y raccordent comme elles se raccordent à un modèle.
 - L'aperçu enrichi des documents produits.
+- **Une barre d'avancement du travail de l'agent** — « où en est la tâche en cours ». *Le pilotage des agents donne un état, pas une progression chiffrée : l'afficher demanderait qu'un agent déclare son avancement.* À ne pas confondre avec la **jauge d'usage du contexte** (US-34), qui, elle, est retenue.
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
 - Le choix des fournisseurs de modèles pris en charge en premier.
@@ -212,6 +215,9 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'alerte se déclenche **avant** la limite, quand l'usage du contexte de la session s'en approche — pas après, quand le modèle a déjà perdu le fil.
 - Réinitialiser le contexte **ne ferme pas la session** : ses droits, son agent et son chantier restent, et elle reste joignable d'un geste.
 - Le **fil repart à vide** : rien n'en est conservé à l'écran, et aucune marque n'y est posée. C'est le geste le plus proche de « fermer puis rouvrir », sans en avoir le coût — la session, elle, ne se perd pas.
+- **L'usage du contexte se voit en permanence, hors du fil** (US-34, critère 14) : c'est le même comptage que celui de l'alerte — l'interface compte ce qu'elle envoie au modèle —, affiché en continu au lieu d'apparaître seulement au seuil. Il **n'ajoute donc aucune brique** et vit **hors du fil**, ce qui le laisse compatible avec le refus d'y poser une marque.
+- Cette jauge **ne remplace pas le seuil** et n'alerte pas : tant que l'utilisateur n'a rien fixé, elle montre sans rien prévenir. Voir le repère ne dispense pas de régler le seuil ; régler le seuil ne dispense pas de voir le repère.
+- **Pas de barre d'avancement du travail** de l'agent dans ce chantier : elle suppose une progression que le protocole des agents ne donne pas — il donne un état, pas un pourcentage. Écartée pour l'instant, et tenue à part de la jauge ci-dessus.
 - Ce choix **suppose le carnet tenu avant** : l'utilisateur réinitialise après avoir consigné ce qu'il veut garder. L'interface ne détient pas ce que le carnet doit retenir — c'est le sens de Q2, et c'est pourquoi repartir à vide ne coûte rien.
 
 **Actions**
@@ -266,7 +272,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le coffre est joignable depuis l'endroit où l'interface tourne (le poste ou la machine de serveur), et l'écriture s'y limite aux zones que son contrat autorise.
 - Au moins un modèle, local ou distant, est disponible pour un agent ; l'interface n'en fournit aucun.
 - Les équipes enregistrées n'ont pas à être partagées avec une autre personne dans ce chantier — le multi-utilisateur est hors périmètre.
-- L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. L'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
+- L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. La jauge permanente (US-34), l'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
 - Les deux services vocaux sont joignables depuis là où tourne l'interface, comme les modèles. Rien n'est attendu d'un service en ligne, ni pour la reconnaissance ni pour la synthèse.
 - Les agents en ligne de commande installés parlent **ACP** par un pont fourni avec eux : l'interface n'embarque aucun pont et n'adapte aucun agent. Un même protocole doit suffire à les piloter — `claude`, `opencode` et `vibe` — sans code propre à chacun.
 - **Un modèle local finira peut-être par tenir le rôle d'assistant.** Le chantier `modeles-locaux` d'OBSIA n'en connaît encore aucun d'apte — le meilleur essayé, `gpt-oss-20b`, reste classé « sous-traitant avec réserves ». Si cela change, ce modèle devra pouvoir se servir des serveurs MCP que le coffre déclare, comme le font les agents pilotés. **Porte ouverte, rien à construire aujourd'hui** : par quelle voie — un agent piloté, ou une autre — reste à trancher le moment venu.
