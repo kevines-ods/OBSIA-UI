@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import fake_ollama  # noqa: E402
+from obsia_ui.session import MagasinDeSessions  # noqa: E402
 
 ECHECS = []
 
@@ -181,6 +182,69 @@ def main() -> int:
     srv2.shutdown()
     srv2.server_close()
     serveur_ollama.shutdown()
+
+    # --- la fin du tour part même quand l'enregistrement échoue -----------
+    # `terminer_tour` écrivait le document sur le disque **avant** de publier
+    # `tour_termine`. Une écriture qui échoue — dossier de données plein,
+    # montage qui hoquette, chemin remplacé par autre chose — faisait donc
+    # sauter la publication : l'abonné SSE attendait sans fin, et l'exception
+    # mourait dans un fil de travail qui est un démon, donc sans témoin. C'est
+    # le symptôme même que cette tranche ferme ; il ne doit pas rentrer par la
+    # porte de l'écriture.
+    #
+    # L'échec est provoqué **pour de vrai**, sans toucher au code éprouvé : le
+    # document attendu est remplacé par un **dossier**, et `os.replace` refuse
+    # d'écraser un dossier par un fichier. Un dossier de données en lecture
+    # seule aurait suffi sur un poste ordinaire, mais pas sous `root` : ce
+    # montage-là ne dépend pas de qui exécute la suite.
+    dossier_magasin = tempfile.mkdtemp(prefix="obsia-fin-de-tour-")
+    magasin = MagasinDeSessions(dossier_magasin)
+    session_magasin = magasin.creer("assistant", "ollama", "test-model")
+    tour_magasin = magasin.demarrer_tour(session_magasin, "une question")
+    file_fin = magasin.abonner(session_magasin.id)
+    chemin_document = magasin._chemin(session_magasin.id)
+    os.remove(chemin_document)
+    os.mkdir(chemin_document)
+
+    levee = None
+    try:
+        magasin.terminer_tour(
+            session_magasin, tour_magasin,
+            erreur="L'agent de test a répondu une erreur.",
+        )
+    except Exception as exc:  # noqa: BLE001 — c'est précisément ce qu'on interdit
+        levee = exc
+    verifier(
+        "un enregistrement impossible ne fait pas lever la fin du tour",
+        levee is None,
+        repr(levee),
+    )
+
+    evenements = []
+    while not file_fin.empty():
+        evenements.append(file_fin.get_nowait())
+    fins = [e for e in evenements if e.get("type") == "tour_termine"]
+    erreur_publiee = fins[0].get("erreur") if len(fins) == 1 else None
+    verifier(
+        "l'événement tour_termine part quand même, et dit ce qui n'a pas pu être écrit",
+        len(fins) == 1
+        and isinstance(erreur_publiee, str)
+        and "enregistré" in erreur_publiee,
+        evenements,
+    )
+    verifier(
+        "les deux erreurs sont dites, celle de l'agent d'abord, celle de l'écriture ensuite",
+        isinstance(erreur_publiee, str)
+        and "L'agent de test a répondu une erreur." in erreur_publiee
+        and erreur_publiee.index("L'agent de test") < erreur_publiee.index("pas pu être enregistré"),
+        erreur_publiee,
+    )
+    erreur_relue = magasin.obtenir(session_magasin.id).tours[0].erreur
+    verifier(
+        "le tour gardé en mémoire porte la même erreur que l'événement publié",
+        erreur_relue == erreur_publiee,
+        erreur_relue,
+    )
 
     print()
     if ECHECS:

@@ -612,6 +612,51 @@ def main() -> int:
         tour_casse and (tour_casse["erreur"] or tour_casse["reponse"]),
     )
 
+    # --- 15quater. un `params` qui n'est pas un objet ne casse rien --------
+    # Le garde `isinstance` était posé sur `update`, pas sur `params`. Un
+    # message dont `params` est une **liste** — forme que rien n'interdit, et
+    # qu'aucun faux agent ne produisait — levait donc un `AttributeError`
+    # **avant** le garde. Le filet du tour rattrapait bien la panne, mais il
+    # rendait « le tour s'est interrompu côté interface » au lieu de lire ce
+    # qui était lisible : la docstring promettait plus que le code ne faisait.
+    # Même famille que 15bis, un étage au-dessus.
+    params_tordus = [["pas un objet", "du tout"], "une chaîne", 7, None]
+    surprises = []
+    for tordu in params_tordus:
+        try:
+            morceau_tordu = AcpProvider._morceau({"method": "session/update", "params": tordu})
+        except Exception as exc:  # noqa: BLE001 — c'est précisément ce qu'on interdit
+            surprises.append(f"{tordu!r} → {type(exc).__name__}")
+            continue
+        if morceau_tordu is not None:
+            surprises.append(f"{tordu!r} → {morceau_tordu!r}")
+    verifier(
+        "un `params` qui n'est pas un objet se laisse de côté comme les autres "
+        "formes inconnues, au lieu de lever et d'emporter le tour",
+        surprises == [],
+        surprises,
+    )
+    morceau_valide = AcpProvider._morceau(
+        {
+            "method": "session/update",
+            "params": {
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": [
+                        {"type": "text", "text": "Bonjour"},
+                        {"type": "image", "data": "…"},
+                    ],
+                }
+            },
+        }
+    )
+    verifier(
+        "et le garde ne mange pas la forme normale : un `params` objet rend "
+        "toujours son morceau, contenu en liste compris",
+        morceau_valide is not None and morceau_valide.texte == "Bonjour",
+        morceau_valide and (morceau_valide.texte, morceau_valide.type),
+    )
+
     # --- 16. le pont installé gagne sur le repli ---------------------------
     # `claude-agent-acp` est là et `npx` est empoisonné : si le repli était
     # pris, le tour échouerait. Le succès est la preuve de la priorité.

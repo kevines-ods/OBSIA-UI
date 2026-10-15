@@ -398,7 +398,17 @@ class AcpProvider(Fournisseur):
             return None
         if message.get("method") != "session/update":
             return None
-        mise_a_jour = (message.get("params") or {}).get("update") or {}
+        params = message.get("params")
+        # Le garde est posé **sur `params` lui-même**, et pas seulement sur
+        # `update`. Rien n'interdit à un agent d'envoyer `params` sous une autre
+        # forme qu'un objet — une **liste** suffit — et l'appel `.get` levait
+        # alors un `AttributeError` **avant** le garde qui suit. Le filet du
+        # tour rattrapait bien la panne, mais il rendait « le tour s'est
+        # interrompu côté interface » au lieu de lire ce qui était lisible :
+        # la docstring ci-dessus promettait plus que le code ne faisait.
+        if not isinstance(params, dict):
+            return None
+        mise_a_jour = params.get("update") or {}
         if not isinstance(mise_a_jour, dict):
             return None
         genre = mise_a_jour.get("sessionUpdate")
