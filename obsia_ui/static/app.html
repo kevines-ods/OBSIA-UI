@@ -51,6 +51,10 @@
   .delegation-refusee { margin: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); padding: var(--space-3); font-size: .88rem; }
   .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
 
+  .agents-cli { padding: 0 var(--space-3) var(--space-3); display: flex; gap: var(--space-3); flex-wrap: wrap; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  .agents-cli .pilotable { color: var(--ok); }
+  .agents-cli .sans-pont { color: var(--warn); }
+
   .lancer-row { display: flex; gap: var(--space-2); }
   .lancer-row input { flex: 1; }
 
@@ -79,10 +83,13 @@
       <select id="nouveau-fournisseur">
         <option value="ollama">Ollama (local)</option>
         <option value="openai_compat">API compatible OpenAI</option>
+        <option value="acp">Agent en ligne de commande (ACP)</option>
       </select>
-      <input id="nouveau-modele" placeholder="modèle (ex. llama3)" value="llama3">
+      <input id="nouveau-modele" list="agents-cli-liste" placeholder="modèle (ex. llama3)" value="llama3">
+      <datalist id="agents-cli-liste"></datalist>
       <button class="accent" id="bouton-creer">Créer</button>
     </div>
+    <div id="agents-cli" class="agents-cli"></div>
   </div>
 
   <div class="lancer-row">
@@ -215,6 +222,25 @@ async function chargerSessions() {
 
 document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e.target.value);
 
+// Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
+// chaque ouverture du panneau : un agent installé — ou retiré — pendant que la
+// page est ouverte se voit sans rien recharger. Trois états, pas deux, parce
+// qu'un binaire présent qui ne sait pas parler ACP n'est pas un binaire
+// manquant. Seuls les pilotables garnissent la liste du champ « modele ».
+async function chargerAgentsCli() {
+  const { agents } = await appel("GET", "/agents-cli");
+  document.getElementById("agents-cli-liste").innerHTML = agents
+    .filter(a => a.pilotable)
+    .map(a => `<option value="${echapper(a.nom)}"></option>`).join("");
+  document.getElementById("agents-cli").innerHTML = agents
+    .map(a => {
+      const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
+      const dit = a.pilotable ? "pilotable" : (a.present ? "installé, sans pont ACP" : "manquant");
+      const ou = a.chemin ? ` (${echapper(a.chemin)})` : "";
+      return `<span class="${classe}">${echapper(a.nom)}${ou} · ${dit}</span>`;
+    }).join("");
+}
+
 document.getElementById("bouton-nouvelle").onclick = async () => {
   const bloc = document.getElementById("nouvelle-session");
   bloc.style.display = bloc.style.display === "none" ? "block" : "none";
@@ -222,6 +248,7 @@ document.getElementById("bouton-nouvelle").onclick = async () => {
     const { agents } = await appel("GET", "/agents");
     document.getElementById("nouveau-agent").innerHTML =
       agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
+    await chargerAgentsCli();
   }
 };
 

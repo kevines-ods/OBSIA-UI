@@ -5,6 +5,7 @@ Routes :
   GET  /                        l'interface (obsia_ui/static/app.html)
   GET  /fonts/<nom>              les trois polices auto-hébergées de l'interface
   GET  /agents                   liste des agents du coffre (US-5)
+  GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"agent", "fournisseur", "modele"}
@@ -14,8 +15,12 @@ Routes :
   POST /sessions/<id>/valider      valide l'action en attente du dernier tour
   POST /sessions/<id>/refuser      la refuse
 
-Deux fournisseurs : `ollama` (local) et `openai_compat` (toute API
-compatible OpenAI — Phase 2 du plan), choisis à la création d'une session.
+Trois fournisseurs, choisis à la création d'une session : `ollama` (local),
+`openai_compat` (toute API compatible OpenAI — Phase 2 du plan) et `acp`
+(un agent en ligne de commande piloté par le protocole ACP — Phase 5, voir
+docs/ACP.md). Pour `acp`, le champ `modele` porte le **nom de l'agent à
+lancer** (`claude`, `opencode`, `vibe`) : ces agents n'ont pas de nom de
+modèle à nous, c'est leur propre configuration qui le choisit.
 
 Aucune route propre à la délégation (Phase 4, US-10) : un agent la propose
 dans sa réponse (bloc ```delegation, cf. delegation.py), le serveur la
@@ -34,8 +39,9 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import actions, delegation as delegation_module, permissions, vault
+from . import actions, agents_cli, delegation as delegation_module, permissions, vault
 from .config import Config
+from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
@@ -67,6 +73,11 @@ def _construire_fournisseur(config: Config, fournisseur: str, modele: str):
         return OllamaProvider(config.ollama_host, modele)
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
+    if fournisseur == "acp":
+        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le
+        # dossier de travail est la racine du coffre : c'est lui qui décide ce
+        # que l'agent voit, et la phase 7 l'affinera par chantier.
+        return AcpProvider(modele, dossier_travail=config.chemin_coffre)
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
 
@@ -139,6 +150,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(
                     200,
                     {"agents": [{"nom": a.nom, "description": a.description} for a in vault.lister_agents(config.chemin_coffre)]},
+                )
+                return
+
+            if morceaux == ["agents-cli"]:
+                # relu à chaque appel : un agent installé ou retiré pendant que
+                # le service tourne doit se voir sans rien relancer (US-32)
+                self._json(
+                    200,
+                    {"agents": [a.vers_dict() for a in agents_cli.detecter()]},
                 )
                 return
 

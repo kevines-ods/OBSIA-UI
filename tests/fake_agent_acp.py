@@ -15,13 +15,28 @@ Il parle le protocole **relevé sur `opencode acp` le 2026-10-15** (sondes
 Lancé comme `opencode acp`, il ignore ses arguments : c'est le binaire qui
 compte, pas ce qu'on lui passe.
 
+**Il sait aussi se comporter mal**, sur demande : la variable d'environnement
+`FAKE_ACP_PANNE` choisit la panne (`poignee`, `sans_session`, `erreur_tour`,
+`crash`, `silence`, `bruit`). C'est ce qui permet de vérifier qu'un agent qui
+échoue échoue **proprement** — un tour marqué en erreur, nommant l'agent, au
+lieu d'une session qui attend pour toujours. Le mode nominal ne change pas :
+ce qui passe sans `FAKE_ACP_PANNE` est le protocole relevé, rien d'autre.
+
 Il ne touche à rien — il répond, c'est tout.
 """
 import json
+import os
 import sys
 
 REPONSE = "Bonjour, c'est le faux agent."
 RAISONNEMENT = "Je réfléchis à la demande."
+
+#: La panne demandée, ou la chaîne vide (comportement normal).
+PANNE = os.environ.get("FAKE_ACP_PANNE", "")
+
+
+def erreur(identifiant, code: int, message: str) -> None:
+    envoyer({"jsonrpc": "2.0", "id": identifiant, "error": {"code": code, "message": message}})
 
 
 def envoyer(objet: dict) -> None:
@@ -34,6 +49,9 @@ def traiter(message: dict) -> None:
     identifiant = message.get("id")
 
     if methode == "initialize":
+        if PANNE == "poignee":
+            erreur(identifiant, -32603, "échec simulé de la poignée de main")
+            return
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
             "result": {
@@ -44,17 +62,37 @@ def traiter(message: dict) -> None:
             },
         })
     elif methode == "session/new":
+        if PANNE == "sans_session":
+            envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": []}})
+            return
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
             "result": {"sessionId": "faux-session-1", "configOptions": []},
         })
     elif methode == "session/prompt":
+        if PANNE == "erreur_tour":
+            erreur(identifiant, -32000, "tour refusé (simulé)")
+            return
         session = message["params"]["sessionId"]
+        envoyer({
+            "jsonrpc": "2.0", "method": "session/update",
+            "params": {"sessionId": session, "update": {
+                "sessionUpdate": "available_commands_update",
+                "availableCommands": []}},
+        })
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
             "params": {"sessionId": session, "update": {
                 "sessionUpdate": "agent_thought_chunk", "messageId": "m1",
                 "content": {"type": "text", "text": RAISONNEMENT}}},
+        })
+        # l'usage du contexte est bien émis, comme le fait le vrai agent : ce qui
+        # est vérifié, c'est que l'interface ne le prend PAS pour une réponse
+        envoyer({
+            "jsonrpc": "2.0", "method": "session/update",
+            "params": {"sessionId": session, "update": {
+                "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
+                "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
@@ -71,6 +109,18 @@ def traiter(message: dict) -> None:
 
 
 def main() -> None:
+    if PANNE == "crash":
+        sys.exit(3)  # meurt sans avoir rien dit
+    if PANNE == "bruit":
+        # une ligne qui n'est pas du JSON-RPC : elle ne doit pas casser le tour
+        sys.stdout.write("démarrage du faux agent…\n")
+        sys.stdout.flush()
+    if PANNE == "silence":
+        # boit l'entrée et ne répond jamais : c'est le délai qui doit trancher
+        for _ in sys.stdin:
+            pass
+        return
+
     for ligne in sys.stdin:
         ligne = ligne.strip()
         if not ligne:

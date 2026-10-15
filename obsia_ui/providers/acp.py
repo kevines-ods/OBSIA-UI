@@ -1,0 +1,276 @@
+"""Fournisseur ACP — piloter un agent en ligne de commande (Phase 5, US-31).
+
+L'interface est **cliente** ACP : elle lance l'agent en sous-processus, lui
+parle le protocole relevé dans `docs/ACP.md` (JSON-RPC 2.0, un objet JSON par
+ligne sur stdin/stdout), et rend ce qu'il dit.
+
+Elle n'annonce **aucune** capacité de système de fichiers, ni en lecture ni en
+écriture : les clés `readTextFile`/`writeTextFile` de `clientCapabilities`
+sont à `False`. C'est l'agent qui agit, avec ses propres outils — l'interface
+n'écrit rien et ne demande rien à écrire. L'accord et le refus d'une écriture
+sont le sujet de la phase 6, pas de celle-ci.
+
+Trois points que le relevé ne fixait pas, donc **choisis** et dits ici :
+
+  - `prompt_systeme` et `instruction` partent dans **un seul** bloc de texte,
+    corps de l'agent d'abord : ACP n'expose pas de champ « système » distinct
+    à cette version, et un tableau de plusieurs blocs n'a pas été observé ;
+  - **un tour = un sous-processus**, arrêté à la fin du tour. Garder l'agent
+    vivant d'un tour à l'autre suppose de tenir sa session ACP et son cycle
+    de vie — et surtout de décider qui l'arrête. Ce n'est pas nécessaire pour
+    rendre un résultat, et ce n'est pas le sujet de la phase 5 ;
+  - les morceaux de type `usage_update` (l'usage du contexte, qui nourrira la
+    jauge de la phase 11) sont **ignorés** pour l'instant : ils sont lus, pas
+    traduits. `available_commands_update` l'est aussi.
+
+Bibliothèque standard uniquement, comme les deux autres fournisseurs.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import subprocess
+import threading
+from typing import Iterator, Optional
+
+from .. import agents_cli
+from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
+
+#: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
+#: minute de silence y serait déjà un blocage.
+DELAI_POIGNEE_DE_MAIN = 15.0
+
+#: Un tour, lui, travaille : il lit, il écrit, il appelle des outils. On lui
+#: laisse du temps, mais pas l'éternité — un agent figé ne doit pas immobiliser
+#: la session pour toujours.
+DELAI_REPONSE = 300.0
+
+
+class AcpProvider(Fournisseur):
+    """Lance `nom_agent` et lui fait tenir un tour par ACP."""
+
+    def __init__(self, nom_agent: str, dossier_travail: Optional[str] = None):
+        try:
+            agent = agents_cli.trouver(nom_agent)
+        except agents_cli.AgentInconnu as exc:
+            # levée AVANT toute tentative de lancement (Phase 2) : on refuse de
+            # lancer un binaire dont on ne sait rien
+            raise FournisseurMalConfigure(str(exc)) from exc
+
+        if not agent.present:
+            raise FournisseurMalConfigure(
+                f"L'agent « {nom_agent} » n'est pas installé sur cette machine : "
+                f"rien de ce nom sur le PATH. GET /agents-cli dit lesquels le sont."
+            )
+        if not agent.pilotable:
+            raise FournisseurMalConfigure(
+                f"L'agent « {nom_agent} » est installé, mais aucun pont ACP "
+                f"n'est connu pour lui : il ne se pilote pas par ce chemin. "
+                f"GET /agents-cli dit lesquels se pilotent."
+            )
+
+        self.nom = nom_agent
+        self.chemin = agent.chemin
+        self.arguments = list(agent.pont or ())
+        #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
+        #: voit de la machine. La phase 7 l'affinera par chantier.
+        self.dossier_travail = dossier_travail or os.getcwd()
+
+    # ------------------------------------------------------------- protocole
+
+    def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
+        try:
+            processus = subprocess.Popen(
+                [self.chemin, *self.arguments],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
+                # elle ne doit pas se retrouver mêlée aux lignes JSON-RPC
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                bufsize=1,
+                cwd=self.dossier_travail,
+            )
+        except OSError as exc:
+            raise FournisseurInjoignable(
+                f"L'agent « {self.nom} » ({self.chemin}) n'a pas pu être lancé : {exc}"
+            ) from exc
+
+        lignes: "queue.Queue[Optional[str]]" = queue.Queue()
+
+        def lire() -> None:
+            # lecture sur un fil à part : le générateur rend la main au fur et à
+            # mesure, et un agent qui parle avant qu'on lui demande ne remplit
+            # jamais le tuyau
+            try:
+                for ligne in processus.stdout:  # type: ignore[union-attr]
+                    lignes.put(ligne)
+            except (OSError, ValueError):
+                pass
+            finally:
+                lignes.put(None)  # la sortie s'est fermée — plus rien ne viendra
+
+        threading.Thread(target=lire, daemon=True).start()
+
+        def envoyer(message: dict) -> None:
+            try:
+                processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
+                processus.stdin.flush()  # type: ignore[union-attr]
+            except (OSError, ValueError) as exc:
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
+                ) from exc
+
+        def prendre(delai: float) -> Optional[str]:
+            try:
+                return lignes.get(timeout=delai)
+            except queue.Empty:
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
+                ) from None
+
+        def message_valide(ligne: str) -> Optional[dict]:
+            try:
+                message = json.loads(ligne)
+            except json.JSONDecodeError:
+                return None  # une ligne parasite ne casse pas le tour
+            return message if isinstance(message, dict) else None
+
+        def attendre_reponse(identifiant: int, delai: float) -> dict:
+            while True:
+                ligne = prendre(delai)
+                if ligne is None:
+                    raise FournisseurInjoignable(
+                        f"L'agent « {self.nom} » s'est arrêté avant de répondre "
+                        f"à « {identifiant} »."
+                    )
+                message = message_valide(ligne)
+                if message is None or message.get("id") != identifiant:
+                    continue  # notification de mise en route : pas encore la réponse
+                if "error" in message:
+                    detail = (message["error"] or {}).get("message", "sans détail")
+                    raise FournisseurInjoignable(
+                        f"L'agent « {self.nom} » a répondu une erreur : {detail}"
+                    )
+                resultat = message.get("result")
+                return resultat if isinstance(resultat, dict) else {}
+
+        try:
+            envoyer(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": 1,
+                        # aucune capacité : l'interface ne lit ni n'écrit de
+                        # fichier pour l'agent — il a les siens
+                        "clientCapabilities": {
+                            "fs": {"readTextFile": False, "writeTextFile": False}
+                        },
+                    },
+                }
+            )
+            attendre_reponse(1, DELAI_POIGNEE_DE_MAIN)
+
+            envoyer(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "session/new",
+                    "params": {"cwd": self.dossier_travail, "mcpServers": []},
+                }
+            )
+            ouverture = attendre_reponse(2, DELAI_POIGNEE_DE_MAIN)
+            id_session_acp = ouverture.get("sessionId")
+            if not id_session_acp:
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » a ouvert une session sans identifiant."
+                )
+
+            texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
+            envoyer(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "session/prompt",
+                    "params": {
+                        "sessionId": id_session_acp,
+                        "prompt": [{"type": "text", "text": texte}],
+                    },
+                }
+            )
+
+            while True:
+                ligne = prendre(DELAI_REPONSE)
+                if ligne is None:
+                    raise FournisseurInjoignable(
+                        f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."
+                    )
+                message = message_valide(ligne)
+                if message is None:
+                    continue
+
+                if message.get("id") == 3:
+                    if "error" in message:
+                        detail = (message["error"] or {}).get("message", "sans détail")
+                        raise FournisseurInjoignable(
+                            f"L'agent « {self.nom} » n'a pas tenu le tour : {detail}"
+                        )
+                    return  # `stopReason: end_turn` — le tour est fini
+
+                morceau = self._morceau(message)
+                if morceau is not None:
+                    yield morceau
+        finally:
+            self._arreter(processus)
+
+    @staticmethod
+    def _morceau(message: dict) -> Optional[Morceau]:
+        """Traduit une notification `session/update` en morceau, ou rien.
+
+        Rien n'est deviné : seuls le raisonnement et la réponse ont un morceau
+        ici. Tout le reste (usage du contexte, commandes disponibles, plan) est
+        lu puis laissé de côté — il aura sa phase.
+        """
+        if message.get("method") != "session/update":
+            return None
+        mise_a_jour = (message.get("params") or {}).get("update") or {}
+        contenu = mise_a_jour.get("content") or {}
+        if contenu.get("type") != "text":
+            return None
+        texte = contenu.get("text") or ""
+        if not texte:
+            return None
+        genre = mise_a_jour.get("sessionUpdate")
+        if genre == "agent_thought_chunk":
+            return Morceau(type="raisonnement", texte=texte)
+        if genre == "agent_message_chunk":
+            return Morceau(type="reponse", texte=texte)
+        return None
+
+    @staticmethod
+    def _arreter(processus: subprocess.Popen) -> None:
+        """Referme l'agent, quoi qu'il soit arrivé au tour."""
+        try:
+            if processus.stdin and not processus.stdin.closed:
+                processus.stdin.close()  # un agent ACP s'arrête sur fin d'entrée
+        except (OSError, ValueError):
+            pass
+        try:
+            processus.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            processus.kill()
+            try:
+                processus.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        for flux in (processus.stdout, processus.stderr):
+            if flux:
+                try:
+                    flux.close()
+                except (OSError, ValueError):
+                    pass

@@ -69,8 +69,8 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts mesurés le même jour, trois fois chacun : compilation **≈ 0,1 s**, la suite
-**≈ 15 s**, la couverture **≈ 16 s** — les scripts tournent une seconde fois, sous
+Coûts remesurés le 2026-10-15, trois fois chacun, après la phase 5 : compilation
+**≈ 0,1 s**, la suite **≈ 17 s**, la couverture **≈ 18 s** — les scripts tournent une seconde fois, sous
 traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
 rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
 temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par

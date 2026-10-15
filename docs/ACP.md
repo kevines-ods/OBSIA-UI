@@ -87,5 +87,36 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
 3. `probe_acp3.py` — le même tour en gardant tout le flux, pour relever les
    variantes de `session/update`.
 
+## Ce que la phase 5 en a fait
+
+`obsia_ui/agents_cli.py` constate, `obsia_ui/providers/acp.py` lance. Deux
+modules, jamais de mélange : `agents_cli` ne démarre aucun processus.
+
+**Trois points que le relevé ne fixait pas**, donc choisis ici et dit dans le
+module :
+
+1. `prompt_systeme` et `instruction` partent dans **un seul bloc de texte**,
+   le corps de l'agent d'abord. ACP n'expose pas de champ « système » distinct
+   à cette version, et un envoi de plusieurs blocs n'a pas été observé : on
+   n'invente pas une forme qu'on n'a pas vue.
+2. **Un tour = un sous-processus**, arrêté à la fin du tour (entrée fermée,
+   puis `kill` si l'agent s'attarde). Le garder vivant d'un tour à l'autre
+   suppose de tenir sa session ACP et de décider qui l'arrête — ce n'est pas
+   nécessaire pour rendre un résultat, et la phase 6 est le bon endroit pour
+   trancher.
+3. `usage_update` et `available_commands_update` sont **lus et ignorés** :
+   ils ne deviennent pas des morceaux. La jauge est la phase 11.
+
+**Les trois états de `GET /agents-cli`**, dans l'ordre `claude`, `opencode`,
+`vibe` : `present` (le binaire est sur le `PATH`), `chemin`, et `pilotable`
+(présent **et** pont ACP connu). Un agent présent sans pont ACP n'est ni
+« manquant » ni « pilotable » — c'est la colonne du tableau plus haut qui
+décide, pas une supposition sur le nom.
+
+Le `cwd` transmis à `session/new` est **la racine du coffre** ([`Config.chemin_coffre`]).
+
+[`Config.chemin_coffre`]: ../obsia_ui/config.py
+
 Le faux agent de `tests/fake_agent_acp.py` parle **exactement** ce protocole :
 ce qui passe contre lui est ce qui a été observé contre un vrai agent.
+

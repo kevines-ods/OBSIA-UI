@@ -98,6 +98,53 @@ def fabriquer_binaire(prefixe: str, noms: list[str]) -> str:
     return dossier
 
 
+def fabriquer_binaire_panne(prefixe: str, panne: str) -> str:
+    """Un dossier dont l'`opencode` échoue de la façon demandée.
+
+    Le lanceur pose `FAKE_ACP_PANNE` pour lui-même : l'interface n'a pas à
+    connaître ce réglage, il n'existe que pour éprouver les échecs."""
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, "opencode")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            f"os.environ['FAKE_ACP_PANNE'] = {panne!r}\n"
+            f"sys.path.insert(0, {ICI!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
+def fabriquer_binaire_brise(prefixe: str, nom: str) -> str:
+    """Un binaire qui existe et qui est exécutable, mais qui ne démarre pas :
+    son interpréteur n'existe pas. `shutil.which` le trouve — c'est tout
+    l'intérêt : le défaut n'apparaît qu'au lancement."""
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, nom)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("#!/nexiste/pas/interprete\n")
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
+def confier_et_attendre(base, jeton, modele, instruction="dis bonjour"):
+    """Confie un tour à un agent et rend ce tour — ou `None` s'il n'a jamais
+    fini. Un tour qui s'éternise est un échec, pas une trace d'exécution."""
+    _, session = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "acp", "modele": modele},
+    )
+    requete("POST", f"{base}/sessions/{session['id']}/tours", jeton,
+            {"instruction": instruction})
+    try:
+        return attendre_n_tours_termines(base, session["id"], jeton, 1, delai=6.0)["tours"][0]
+    except TimeoutError:
+        return None
+
+
 def main() -> int:
     dossier = tempfile.mkdtemp(prefix="obsia-ui-phase5-")
 
@@ -218,8 +265,128 @@ def main() -> int:
         etat_directe["tours"][0]["erreur"],
     )
 
+    # --- 5. trois états, pas deux : présent, pilotable, manquant (US-32) --
+    os.environ["PATH"] = chemin_avec  # on revient aux agents installés
+    _, corps_etats = requete("GET", f"{base}/agents-cli", jeton)
+    etats = {a["nom"]: a for a in corps_etats.get("agents", [])}
+    verifier(
+        "un agent installé qui ne parle pas ACP est dit installé — pas « manquant » — "
+        "et n'est jamais dit pilotable (US-32)",
+        etats["claude"]["present"] is True and etats["claude"]["pilotable"] is False
+        and etats["opencode"]["pilotable"] is True
+        and etats["vibe"]["present"] is False and etats["vibe"]["pilotable"] is False,
+        {n: (a["present"], a["pilotable"]) for n, a in etats.items()},
+    )
+
+    tour_sans_pont = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "demander un agent installé sans pont ACP échoue proprement, en le nommant, "
+        "sans le confondre avec un agent manquant",
+        tour_sans_pont is not None and tour_sans_pont["termine"]
+        and tour_sans_pont["erreur"] is not None
+        and "claude" in tour_sans_pont["erreur"]
+        and "installé" in tour_sans_pont["erreur"],
+        tour_sans_pont and tour_sans_pont["erreur"],
+    )
+
+    # --- 6. un nom qui n'est pas des trois est refusé, en le disant ------
+    tour_inconnu = confier_et_attendre(base, jeton, "gemini")
+    verifier(
+        "demander un agent hors des trois est refusé en le nommant, et dit lesquels existent",
+        tour_inconnu is not None and tour_inconnu["termine"]
+        and tour_inconnu["erreur"] is not None
+        and "gemini" in tour_inconnu["erreur"] and "opencode" in tour_inconnu["erreur"],
+        tour_inconnu and tour_inconnu["erreur"],
+    )
+
+    # --- 7. un agent qui meurt sans rien dire ----------------------------
+    chemin_crash = fabriquer_binaire_panne("bin-crash-", "crash")
+    os.environ["PATH"] = chemin_crash
+    tour_crash = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "un agent qui meurt avant de répondre fait échouer le tour proprement, en le nommant, "
+        "au lieu de laisser la session attendre",
+        tour_crash is not None and tour_crash["termine"]
+        and tour_crash["erreur"] is not None and "opencode" in tour_crash["erreur"],
+        tour_crash and tour_crash["erreur"],
+    )
+
+    # --- 8. un agent qui se tait : c'est le délai qui tranche ------------
+    chemin_silence = fabriquer_binaire_panne("bin-silence-", "silence")
+    os.environ["PATH"] = chemin_silence
+    from obsia_ui.providers import acp as module_acp  # noqa: E402
+
+    delai_ordinaire = module_acp.DELAI_POIGNEE_DE_MAIN
+    # on racourcit le délai pour cette épreuve seule : attendre la vraie valeur
+    # (15 s) ne dirait rien de plus, et laisserait la suite tourner pour rien
+    module_acp.DELAI_POIGNEE_DE_MAIN = 0.3
+    tour_silence = confier_et_attendre(base, jeton, "opencode")
+    module_acp.DELAI_POIGNEE_DE_MAIN = delai_ordinaire
+    verifier(
+        "un agent qui ne dit rien ne bloque pas la session : le délai est dit, l'agent est nommé",
+        tour_silence is not None and tour_silence["termine"]
+        and tour_silence["erreur"] is not None and "opencode" in tour_silence["erreur"],
+        tour_silence and tour_silence["erreur"],
+    )
+
+    # --- 9. un agent qui répond une erreur JSON-RPC ----------------------
+    dossiers_panne = []
+    for panne, ou in (("poignee", "à la poignée de main"), ("erreur_tour", "au tour")):
+        chemin_panne = fabriquer_binaire_panne(f"bin-{panne}-", panne)
+        dossiers_panne.append(chemin_panne)
+        os.environ["PATH"] = chemin_panne
+        tour_panne = confier_et_attendre(base, jeton, "opencode")
+        verifier(
+            f"un agent qui répond une erreur {ou} échoue proprement, en le nommant",
+            tour_panne is not None and tour_panne["termine"]
+            and tour_panne["erreur"] is not None and "opencode" in tour_panne["erreur"],
+            tour_panne and tour_panne["erreur"],
+        )
+
+    # --- 10. un agent qui rend une session sans identifiant --------------
+    chemin_sans_session = fabriquer_binaire_panne("bin-sans-session-", "sans_session")
+    os.environ["PATH"] = chemin_sans_session
+    tour_sans_session = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "un agent qui ouvre une session sans identifiant est refusé proprement",
+        tour_sans_session is not None and tour_sans_session["termine"]
+        and tour_sans_session["erreur"] is not None,
+        tour_sans_session and tour_sans_session["erreur"],
+    )
+
+    # --- 11. une ligne parasite ne casse pas le tour ---------------------
+    chemin_bruit = fabriquer_binaire_panne("bin-bruit-", "bruit")
+    os.environ["PATH"] = chemin_bruit
+    tour_bruit = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "une ligne non JSON sur la sortie de l'agent ne casse pas le tour : la réponse arrive",
+        tour_bruit is not None and tour_bruit["termine"] and tour_bruit["erreur"] is None
+        and tour_bruit["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_bruit and (tour_bruit["erreur"] or tour_bruit["reponse"]),
+    )
+
+    # --- 12. un binaire présent qui ne démarre pas -----------------------
+    chemin_brise = fabriquer_binaire_brise("bin-brise-", "opencode")
+    os.environ["PATH"] = chemin_brise
+    from obsia_ui.providers.acp import AcpProvider  # noqa: E402
+    from obsia_ui.providers.base import FournisseurInjoignable  # noqa: E402
+
+    souci_brise = None
+    try:
+        list(AcpProvider("opencode").repondre("tu es un test", "dis bonjour"))
+    except Exception as exc:  # noqa: BLE001 — toute exception ici est l'objet du critère
+        souci_brise = exc
+    verifier(
+        "un binaire que le PATH donne mais qui ne démarre pas devient un « injoignable » "
+        "nommant l'agent, jamais un OSError brut",
+        isinstance(souci_brise, FournisseurInjoignable) and "opencode" in str(souci_brise),
+        f"{type(souci_brise).__name__}: {souci_brise}",
+    )
+    os.environ["PATH"] = chemin_avec
+
     serveur_ollama.shutdown()
-    for d in (dossier, chemin_avec, chemin_sans):
+    for d in (dossier, chemin_avec, chemin_sans, chemin_crash, chemin_silence,
+              chemin_sans_session, chemin_bruit, chemin_brise, *dossiers_panne):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

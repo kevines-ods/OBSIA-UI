@@ -145,10 +145,10 @@ Détecter `claude`, `opencode` et `vibe` sur le `PATH`, nommer ceux qui manquent
 
 ### Critères d'acceptation
 
-- [ ] L'interface dit lesquels sont installés et lesquels manquent — observable en retirant l'un d'eux du `PATH`.
-- [ ] Un agent lancé travaille, et son résultat revient comme un tour attribuable à lui.
-- [ ] Les trois retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct (**critère 13**).
-- [ ] Aucun de ces agents n'est nécessaire : l'interface reste le programme qu'on lance, et les convoque comme des invités.
+- [x] L'interface dit lesquels sont installés et lesquels manquent — observable en retirant l'un d'eux du `PATH`.
+- [x] Un agent lancé travaille, et son résultat revient comme un tour attribuable à lui.
+- [x] Les trois retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct (**critère 13**).
+- [x] Aucun de ces agents n'est nécessaire : l'interface reste le programme qu'on lance, et les convoque comme des invités.
 
 ### Bloquée par
 
