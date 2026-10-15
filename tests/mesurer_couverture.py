@@ -45,7 +45,15 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # consiste à le baisser pour passer au vert : le tableau continuait d'annoncer 87,
 # la commande acceptait 84, et rien ne comparait les deux. Ce que le garde
 # protège, c'est la ligne du tableau ; c'est donc elle qu'il faut lire.
-_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+#
+# Et on la lit par son **comparateur**, pas par sa position. Chercher le premier
+# chiffre de la ligne faisait dépendre le seuil de l'ordre des mots : écrire
+# « **≤ 3** zones encore sans test et **≥ 87 %** des instructions » dans la même
+# cellule faisait tomber le seuil tenu de 87 % à 3 %, la commande annonçant
+# « OK : au-dessus du seuil ». Le « 3 » de `python3`, dans la colonne « Vérifié
+# par », ne porte rien : seul un nombre annoncé par un « ≥ » ou un « ≤ » porte la
+# règle. La discipline « premier chiffre », elle, n'était écrite nulle part.
+_COMPARATEUR = re.compile(r"[≥≤]\s*(\d+(?:[.,]\d+)?)")
 
 
 class SeuilIntrouvable(Exception):
@@ -57,9 +65,10 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
 
     La ligne est reconnue par le nom de cette commande — ce que la colonne
     « Vérifié par » du tableau écrit déjà. C'est la même ligne que le garde
-    protège, et le nombre qui porte la règle est le **premier** de la ligne,
-    comme là-bas : les lignes du tableau contiennent d'autres nombres (le « 3 »
-    de `python3`), toujours après le seuil.
+    protège. Le nombre qui porte la règle est celui qu'annonce un comparateur
+    (« ≥ 87 % »), quel que soit son rang dans la ligne : celle-ci en porte
+    d'autres — le « 3 » de `python3` — qui ne portent rien. Une ligne qui annonce
+    deux seuils est refusée : on ne devine pas lequel gouverne.
     """
     if not os.path.isfile(chemin):
         raise SeuilIntrouvable(f"{os.path.relpath(chemin, RACINE)} est absent")
@@ -80,10 +89,17 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
             "laquelle porte le seuil ?"
         )
 
-    chiffres = _NOMBRE.findall(lignes[0])
-    if not chiffres:
-        raise SeuilIntrouvable(f"la ligne de « {commande} » ne porte aucun chiffre")
-    return float(chiffres[0].replace(",", "."))
+    seuils = _COMPARATEUR.findall(lignes[0])
+    if not seuils:
+        raise SeuilIntrouvable(
+            f"la ligne de « {commande} » n'annonce aucun seuil après un « ≥ » ou un « ≤ »"
+        )
+    if len(seuils) > 1:
+        raise SeuilIntrouvable(
+            f"{len(seuils)} seuils (« {' », « '.join(seuils)} ») sur la ligne de "
+            f"« {commande} » : lequel porte la règle ?"
+        )
+    return float(seuils[0].replace(",", "."))
 
 
 def lignes_instructions(chemin: str) -> set[int]:

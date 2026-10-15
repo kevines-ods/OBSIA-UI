@@ -30,3 +30,68 @@ jobs:
           # et ne mesurait pas ce que le README mesure. Vérifié sous le 3.11
           # de la CI le 2026-10-15 avant de l'écrire ici.
           python3 tests/mesurer_couverture.py
+
+  # Le plancher du *diff* : `garde_plancher.py` refuse un changement qui desserre
+  # la barre — faire taire un vérificateur, alléger un test, laisser du travail
+  # inachevé, desserrer un seuil. Les suites ci-dessus mesurent l'arbre ; ce
+  # contrôle-ci juge le **diff** contre la base. Rien ne le remplaçait ici : la
+  # ligne de seuil de `CONSTRAINTS.md` n'était tenue que par la discipline, et
+  # aucun vert ne la protégeait.
+  #
+  # Deux choses qui ne se voient pas dans ces lignes-ci :
+  #
+  # 1. Le garde vit dans le dépôt OBSIA (`IA/skills/plancher-qualite/`), pas ici :
+  #    on ne le recopie pas — une copie se désynchronise de la règle, et c'est la
+  #    règle qui juge. Il se lit donc à sa source, avec un jeton en lecture seule
+  #    sur ce dépôt-là (secret `OBSIA_LECTURE`). Tant qu'il manque, ce travail est
+  #    rouge, et c'est voulu : un contrôle qui ne tourne pas n'est pas un contrôle,
+  #    et un contrôle qui se saute se lit comme un vert.
+  # 2. C'est un demi-verrou : la *définition* de ce workflow, GitHub la lit dans la
+  #    tête de la PR, qui peut donc réécrire ces lignes-ci. Et la règle est lue sur
+  #    la `main` d'OBSIA, pas sur une base de ce dépôt : là-bas, un changement de
+  #    règle s'applique ici sans pull request ici. La relecture humaine reste la
+  #    dernière marche.
+  plancher:
+    # Sans diff, il n'a rien à dire : une poussée sur `main` ne laisse aucun diff
+    # à juger, et le reste de la vérification tourne déjà à chaque poussée.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Le jeton de lecture sur OBSIA
+        env:
+          JETON: ${{ secrets.OBSIA_LECTURE }}
+        run: |
+          if [ -z "$JETON" ]; then
+            echo "::error::Le secret OBSIA_LECTURE manque : la règle du plancher ne peut pas être lue à sa source, et un contrôle qui ne tourne pas n'est pas un contrôle. Un jeton fin, en lecture seule et sur le seul dépôt kevines-ods/OBSIA-atelier, puis : gh secret set OBSIA_LECTURE -R kevines-ods/OBSIA-UI"
+            exit 1
+          fi
+
+      # `fetch-depth: 0` : le garde cherche la base commune et compare deux points
+      # de l'historique — un clone superficiel ne les a pas.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # La règle, lue à sa source. Le jeton sert à cette lecture et ne reste pas
+      # dans le dossier (`persist-credentials: false`).
+      - uses: actions/checkout@v4
+        with:
+          repository: kevines-ods/OBSIA-atelier
+          ref: main
+          token: ${{ secrets.OBSIA_LECTURE }}
+          path: .regle
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Le plancher du diff ne se desserre pas
+        env:
+          # Par l'environnement, jamais interpolée dans le script : un nom de
+          # branche de PR est une donnée de l'auteur, pas du code.
+          BASE: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          # La base peut manquer selon la façon dont la référence a été
+          # récupérée : on la demande, plutôt que de laisser le garde sortir en
+          # 2 (n'a pas pu tourner) et se lire comme un 0.
+          git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          python3 .regle/IA/skills/plancher-qualite/scripts/garde_plancher.py \
+            --depot . --base "origin/$BASE"

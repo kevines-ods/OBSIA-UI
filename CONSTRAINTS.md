@@ -8,9 +8,11 @@ en cours. Il couvre `obsia_ui/` (le serveur, son paquet et ses fournisseurs) et
 Un plancher qui ne tourne pas n'existe pas : chaque chiffre ci-dessous a un
 contrôle qui le mesure, et les règles d'un *diff* sont tenues par le garde
 `garde_plancher.py` du dépôt OBSIA
-(`OBSIA/IA/skills/plancher-qualite/scripts/garde_plancher.py`), lancé à la
-relecture de la branche. **On ne baisse pas un chiffre pour passer au vert** : on
-corrige le code, ou on écrit l'exception ici, avec sa raison et son échéance.
+(`OBSIA/IA/skills/plancher-qualite/scripts/garde_plancher.py`), lu à sa source par
+le travail `plancher` de `.github/workflows/verifier.yml` à chaque pull request —
+et, en dernier ressort, à la relecture de la branche. **On ne baisse pas un
+chiffre pour passer au vert** : on corrige le code, ou on écrit l'exception ici,
+avec sa raison et son échéance.
 
 *Corrigé le 2026-10-15, après une relecture adverse.* La phrase ci-dessus était
 vraie pour le garde, **fausse pour la couverture** : la CI lançait les huit
@@ -141,7 +143,9 @@ moins, il **refuse d'apparier** et rend un constat à **direction indéterminée
 deux nombres d'une même ligne ne mesurent pas forcément la même chose (« 87
 lignes » et « 80 % »), et il ne devine pas ce que le chiffre nouveau mesure.
 Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
-premier**. Ce que le garde ne manque jamais, c'est un vrai changement — il compare
+premier** — et c'est vrai des **deux** lecteurs, le garde et la commande, qui
+lisent l'un comme l'autre le nombre annoncé par un comparateur, jamais un rang.
+Ce que le garde ne manque jamais, c'est un vrai changement — il compare
 les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
 nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
 toutes colonnes confondues, donc retirer le `3` de `python3` dans la colonne
@@ -173,10 +177,35 @@ l'ancien, et ce paragraphe décrit un état qui n'est pas encore le sien.)*
 seuil à lui : il **lit** celui du tableau, sur la ligne qui le nomme — celle dont
 la colonne « Vérifié par » dit `python3 tests/mesurer_couverture.py` — et il écrit
 dans sa sortie d'où il le tient. Il n'y a donc pas de copie à baisser en douce :
-le chiffre qui décide et le chiffre que le garde protège sont le même. Et quand il
-ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui porteraient
-son nom — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
+le chiffre qui décide et le chiffre que le garde protège sont le même. Ce qu'il
+lit, c'est le nombre qu'annonce un **comparateur** (`≥`, `≤`), pas le premier de
+la ligne : celle-ci en porte d'autres — le `3` de `python3` — qui ne portent rien.
+Et quand il ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui
+porteraient son nom, deux comparateurs sur la même ligne, un comparateur sans
+nombre — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
 plancher qu'on ne sait pas lire ne protège rien.
+
+*(2026-10-15, troisième passe — un second lecteur, et un garde qui ne tournait
+pas. La phrase « le seuil n'a plus besoin de venir en premier » était vraie du
+garde et **fausse de la commande** : `mesurer_couverture.py` prenait le premier
+chiffre de la ligne, et sa docstring revendiquait ce rang. Écrire « **≤ 3** zones
+encore sans test et **≥ 87 %** des instructions » dans la même cellule faisait
+donc tomber le seuil tenu de 87 % à 3 %, la commande annonçant « OK : au-dessus du
+seuil » — le garde, lui, ne voyait qu'une ligne changée. La commande lit
+maintenant le nombre qu'annonce un comparateur, refuse une ligne qui en annonce
+deux, et **trois critères neufs tombent sur l'ancien lecteur**. Le second trou
+était plus grave : `garde_plancher.py` **ne tournait pas du tout** sur ce dépôt —
+aucun pas de `verifier.yml` ne l'appelait, seul le dépôt OBSIA le lançait chez
+lui, sur lui. Le paragraphe ci-dessus décrivait donc une protection qui n'existait
+que sur invocation manuelle. Un travail `plancher` de
+`.github/workflows/verifier.yml` l'appelle désormais à chaque pull request, en
+lisant la règle **à sa source** (dépôt OBSIA, jeton en lecture seule) : il est
+**rouge** tant que ce jeton n'existe pas, et c'est voulu, parce qu'un contrôle qui
+se saute se lit comme un vert. La condition de la note plus haut est remplie — le
+correctif de la PR n° 184 est sur `main` du dépôt OBSIA — donc « le garde qui
+tourne ici » se lit désormais au sens propre. Deux demi-verrous restent, et le
+workflow les écrit : sa propre définition est lue dans la tête de la PR, et la
+règle est lue sur la `main` d'OBSIA, pas sur une base de ce dépôt.)*
 
 Le seuil peut aussi être donné à la main (`--seuil 84`). Cette porte reste ouverte,
 mais elle n'est **pas muette** : la commande imprime alors les **deux** chiffres dès

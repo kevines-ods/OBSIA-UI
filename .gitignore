@@ -17,3 +17,7 @@ venv/
 .idea/
 *.swp
 .DS_Store
+
+# La règle du plancher, lue par la CI à sa source et en lecture seule — un
+# dossier de travail, pas du code de ce dépôt (voir `verifier.yml`, « plancher »).
+.regle/
