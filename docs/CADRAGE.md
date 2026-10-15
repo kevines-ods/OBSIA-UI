@@ -36,6 +36,8 @@ OBSIA-UI est une interface qui **connaît le coffre**. Elle le lit, et s'en sert
 
 Quand il travaille, elle reconnaît d'elle-même le projet et le chantier en cours, et charge l'agent qui convient sans qu'il ait à le désigner.
 
+Pour faire travailler ses agents, elle **pilote les agents en ligne de commande qu'il a déjà installés** — `claude`, `opencode`, `vibe` — en leur parlant le protocole commun **ACP** : elle les convoque, ils travaillent avec leurs propres outils, et c'est le harness qui agit sur le système, pas elle. Un modèle appelé **en direct** (local ou par API) reste un chemin **complet** : ce qu'elle sait faire avec un agent piloté, elle doit pouvoir le faire sans lui.
+
 Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a l'habitude d'associer, le modèle de chacun, leur rôle, leur ordre et le chantier visé ; ensuite il les rappelle d'un geste, et l'équipe revient telle qu'il l'a pensée. Ces équipes vivent dans son coffre sous forme de fichiers : il peut les relire et les corriger lui-même, et elles survivent à l'interface.
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
@@ -108,6 +110,12 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-29** — En tant qu'utilisateur, je veux écouter une réponse en audio, afin de suivre le travail sans rester devant l'écran.
 - **US-30** — En tant qu'utilisateur, je veux que l'interface reste entièrement utilisable quand aucun service vocal ne répond, afin de ne jamais dépendre d'une brique pour travailler.
 
+**Piloter les agents**
+
+- **US-31** — En tant qu'utilisateur, je veux que l'interface pilote les agents en ligne de commande que j'ai déjà installés (`claude`, `opencode`, `vibe`) par leur protocole commun, afin de travailler avec les mêmes agents que dans mon terminal, sans en sortir.
+- **US-32** — En tant qu'utilisateur, je veux voir lesquels de ces agents sont installés sur la machine et lesquels manquent, afin de ne pas lancer un agent absent.
+- **US-33** — En tant qu'utilisateur, je veux que, même sans aucun agent en ligne de commande installé, l'interface reste utilisable et qu'un message parte par le chemin direct, afin de ne jamais dépendre d'un harness.
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès
@@ -124,12 +132,13 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 10. **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ».
 11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
+13. **Elle tient sans aucun harness.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
 
 ## Hors périmètre
 
 **Refusés pour de bon — portes de la vision (quelle que soit la suite)**
 
-- **Toute dépendance à AionUi ou à un autre harness** : l'interface vit à côté d'eux, jamais dedans.
+- **Toute dépendance à AionUi ou à un autre harness** : l'interface vit à côté d'eux, jamais dedans. **Les piloter n'est pas en dépendre** : elle les convoque comme des invités, elle ne s'y installe pas, et elle reste entièrement utilisable sans aucun d'eux (critère 13).
 - **Détenir la mémoire** : ni note, ni décision, ni chantier, ni historique ne vivent uniquement dans l'interface.
 - **Faire entrer l'orchestration dans le cœur d'OBSIA** : compositions d'équipes, chefs, ordonnanceurs restent dans l'interface ; le cœur n'en connaît pas le format.
 - **Inventer** des rôles, des agents ou des compétences : l'interface compose à partir de ce que le coffre déclare.
@@ -163,6 +172,15 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'agent proposé d'office est celui que le coffre désigne pour le chantier en cours ; l'utilisateur peut en désigner un autre à tout moment.
 - La liste des agents proposés correspond, à l'identique, à ceux déclarés dans le coffre ; un agent retiré disparaît sans action manuelle.
 
+**Piloter les agents**
+
+- La façon normale de mener un agent est de **piloter son harness en ligne de commande** par le protocole **ACP**. L'interface le convoque comme un **sous-processus** : elle le lance, il ne l'héberge pas — elle reste le programme qu'on lance.
+- L'interface est **cliente** ACP et n'annonce **aucune** capacité de système de fichiers ni de terminal : c'est l'agent qui agit sur la machine avec ses propres outils. L'interface pilote, elle n'exécute pas.
+- Ce qu'elle sait faire avec un agent piloté, elle doit pouvoir le faire **sans lui** : le chemin **direct** vers un modèle (local ou par API) reste **complet**, jamais une coquille. Une fois tous les harness retirés, l'interface démarre, une session se tient et un message part — c'est le **critère 13**.
+- Les agents en ligne de commande présents sur la machine sont **détectés** (une liste connue sondée sur le `PATH`), et un agent absent est **nommé** comme tel, jamais proposé en silence.
+- La **composition des équipes et leur mémoire restent dans l'interface**, jamais dans la configuration d'un harness — même si l'agent piloté a la sienne. C'est ce qui fait qu'elle sait ce qu'est OBSIA.
+- L'interface ne fournit, n'installe et ne configure **aucun** agent en ligne de commande : elle se raccorde à ceux qui sont là.
+
 **Serveurs MCP**
 
 - La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle.
@@ -170,6 +188,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre.
 - Un serveur activé dont les outils ne répondent pas est **nommé**, distinct du cas « modèle injoignable » (US-18) — c'est un outil manquant, pas une panne de l'interface ni du modèle.
 - L'interface reste **entièrement utilisable sans** aucun serveur MCP : sa présence est un confort, jamais une condition.
+- Le flux est toujours le même : **le coffre déclare → l'interface traduit → l'agent consomme**. L'interface ne fait pas elle-même le client MCP : elle traduit les fiches et les remet à l'agent qu'elle pilote. Jamais un agent qui découvrirait des serveurs de son côté, hors des fiches — c'est ce qui garde le coffre seule vérité.
 
 **Équipes**
 
@@ -217,6 +236,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 **Terminal**
 
 - Un terminal est **proposé** dans l'interface ; il n'est **jamais requis** — aucun parcours de l'interface ne renvoie l'utilisateur vers lui.
+- Ce terminal est celui de l'**utilisateur**, pas celui qu'on offrirait à un agent : en client ACP, l'interface n'annonce **aucune** capacité de terminal. Un agent qui exécute des commandes le fait avec ses propres outils, dans son harness.
 
 **Erreurs — deux cas distincts, jamais confondus**
 
@@ -230,12 +250,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **Le risque des deux interfaces.** Si OBSIA-UI ne couvre pas ce que l'utilisateur fait déjà dans AionUi, il rouvrira AionUi et l'interface s'ajoutera au lieu de remplacer. Le critère de fin (« une semaine sans AionUi ») est là pour le rendre visible tôt.
 - **Le risque de réécrire pour rien.** Une première version existe déjà et fonctionne : agents du coffre, choix des modèles, raisonnement séparé, délégation entre agents, accès depuis le téléphone. La reprendre est l'hypothèse de départ ; repartir de zéro serait un coût à justifier.
 - **Le risque des définitions divergentes.** Le coffre fait foi pour les agents, les compétences et les rôles. Si l'interface en tenait une copie, deux versions du même agent finiraient par se contredire.
+- **Le risque de la télécommande.** Depuis que l'interface pilote des harness en ligne de commande (US-31), la dérive possible est ailleurs : si la **composition des équipes** ou leur **mémoire** finissaient dans la configuration d'un harness — `opencode` y déclare déjà ses propres agents et ses serveurs MCP — l'interface deviendrait une télécommande et perdrait ce qui fait sa raison d'être : **elle sait ce qu'est OBSIA**. Les compositions d'équipes et leur mémoire restent dans l'interface. À surveiller au moment où les équipes sont construites.
 
 **Dépendances**
 
 - Le coffre OBSIA, qui décrit projets, chantiers, agents et compétences : l'interface le lit, elle ne le remplace pas.
 - Le réseau privé de l'utilisateur et sa machine de serveur : ils existent déjà et ne sont pas fournis par ce chantier.
-- Les serveurs MCP que le coffre déclare : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun.
+- Les serveurs MCP que le coffre déclare : l'interface **traduit** leurs fiches et les remet à l'agent qu'elle pilote — elle ne fait pas elle-même le client MCP, et n'en fournit, n'en installe ni n'en déclare aucun.
+- Les agents en ligne de commande installés sur la machine et leurs ponts ACP (`vibe-acp`, `opencode acp`, `claude-agent-acp`) : l'interface les pilote, elle n'en fournit, n'en installe et n'en configure aucun. **Facultatifs** : leur absence laisse l'interface entièrement utilisable par le chemin direct (critère 13).
 - Deux services vocaux — reconnaissance et synthèse — sur le réseau privé : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun. Facultatifs tous les deux.
 - Une interface généraliste (AionUi) reste utilisée tant que ce chantier n'est pas fini — c'est la référence dont on veut sortir.
 
@@ -246,6 +268,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Les équipes enregistrées n'ont pas à être partagées avec une autre personne dans ce chantier — le multi-utilisateur est hors périmètre.
 - L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. L'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
 - Les deux services vocaux sont joignables depuis là où tourne l'interface, comme les modèles. Rien n'est attendu d'un service en ligne, ni pour la reconnaissance ni pour la synthèse.
+- Les agents en ligne de commande installés parlent **ACP** par un pont fourni avec eux : l'interface n'embarque aucun pont et n'adapte aucun agent. Un même protocole doit suffire à les piloter — `claude`, `opencode` et `vibe` — sans code propre à chacun.
 - **Un modèle local finira peut-être par tenir le rôle d'assistant.** Le chantier `modeles-locaux` d'OBSIA n'en connaît encore aucun d'apte — le meilleur essayé, `gpt-oss-20b`, reste classé « sous-traitant avec réserves ». Si cela change, ce modèle devra pouvoir se servir des serveurs MCP que le coffre déclare, comme le font les agents pilotés. **Porte ouverte, rien à construire aujourd'hui** : par quelle voie — un agent piloté, ou une autre — reste à trancher le moment venu.
 
 **Architecture (constat, pas choix)**
