@@ -95,3 +95,13 @@ jobs:
           git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           python3 .regle/IA/skills/plancher-qualite/scripts/garde_plancher.py \
             --depot . --base "origin/$BASE"
+
+      # Le garde nomme ses constats ; les textes d'ici recopient ces noms pour
+      # dire quoi faire d'une exception, et l'endroit qui l'enseigne est celui que
+      # l'on copie. Une coquille dans une de ces copies n'est vue par rien : le
+      # garde ne dit pas « cette règle n'existe pas », et une exception mal nommée
+      # ne fait pas taire le constat visé. Le matériau est là-haut depuis la pose
+      # de la règle — ce contrôle-ci s'en sert, plutôt que de faire confiance à
+      # une relecture attentive.
+      - name: Le nom des règles, confronté à sa source
+        run: python3 tests/test_nom_des_regles.py

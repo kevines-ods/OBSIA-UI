@@ -146,8 +146,9 @@ Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
 premier** — pour la commande, pas pour le garde. Le garde apparie les lignes
 **rang par rang** (même nombre de valeurs, même position) : l'ordre **compte**
 pour lui, et insérer un nombre avant le seuil, même en gardant le nombre de
-valeurs, lui fait dire `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12` alors que
-le seuil n'a pas bougé — un **faux** constat, mesuré, et à **contester** plutôt
+valeurs, lui fait dire `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12` — le dernier nombre n'est **pas une constante** : c'est
+celui qu'on a inséré, 12 dans cet essai et 3 dans une autre sonde, la ligne de
+seuil n'y étant pour rien — alors que le seuil n'a pas bougé — un **faux** constat, mesuré, et à **contester** plutôt
 qu'à tracer en exception : l'exception apparie sur (règle, fichier-glob) et
 ferait taire **tous** les constats `seuil-desserre` de ce fichier. La
 contestation ne se fait pas ici, d'ailleurs : le garde vit dans OBSIA, et c'est
@@ -246,8 +247,8 @@ version de la phrase ci-dessus gardait une chute fausse : « aucun rang n'est
 protégé, chez l'un ni chez l'autre » — la clause ne serait vraie que si le garde
 appariait **par comparateur**, comme la commande ; il apparie **rang par rang**.
 Mesuré de première main : en insérant un nombre avant le seuil **sans changer le
-nombre de valeurs**, le garde rend `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12`
-alors que le seuil tenu n'a pas bougé, et rc=1. L'ordre compte donc pour le garde
+nombre de valeurs**, le garde rend `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12` — le 12, encore, est le nombre inséré, pas une
+constante — alors que le seuil tenu n'a pas bougé, et rc=1. L'ordre compte donc pour le garde
 — rang par rang — et pas pour la commande. L'écart joue aussi dans l'autre sens,
 également mesuré : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
 intacts) laisse le garde **muet** là où la commande **refuse**. Les deux
