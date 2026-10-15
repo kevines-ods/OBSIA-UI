@@ -175,10 +175,48 @@ class MagasinDeSessions:
         with self._verrou:
             tour.termine = True
             tour.erreur = erreur
-        self._sauvegarder(session)
+        try:
+            self._sauvegarder(session)
+        except Exception as exc:  # noqa: BLE001 — volontairement large, cf. ci-dessous
+            # L'enregistrement peut échouer sans que ce soit une panne de
+            # l'agent : dossier de données plein, montage qui hoquette, chemin
+            # remplacé par autre chose. Cet échec ne doit **pas** sauter la
+            # publication qui suit : un abonné SSE qui n'entend jamais
+            # `tour_termine` attend sans fin, et l'exception, levée ici dans un
+            # fil de travail qui est un démon, tuait ce fil **en silence** —
+            # exactement le symptôme que cette tranche vient de fermer. Il ne
+            # rentre pas par la porte de l'écriture.
+            #
+            # La publication a donc lieu quand même, et l'échec **voyage dans
+            # l'événement** : l'utilisateur lit ce qui n'a pas pu être gardé au
+            # lieu d'un silence, et le tour reste terminé côté interface — la
+            # prochaine écriture réussie remet le document d'aplomb.
+            #
+            # Seul `terminer_tour` est protégé de la sorte, et c'est
+            # délibéré : les autres écritures (proposer_action, decider_action,
+            # proposer_delegation) sont appelées dans le chemin d'une requête,
+            # où lever est la bonne réponse — il y a quelqu'un pour la lire.
+            # Ici, la seule chose qui compte est que la fin du tour **parvienne**
+            # à qui l'attend.
+            erreur = self._echec_d_enregistrement(erreur, exc)
+            with self._verrou:
+                tour.erreur = erreur
         self._publier(
             session.id, {"type": "tour_termine", "erreur": erreur}
         )
+
+    @staticmethod
+    def _echec_d_enregistrement(erreur: str | None, exc: Exception) -> str:
+        """Le message d'un tour terminé quand c'est **l'écriture** qui a échoué.
+        L'erreur de l'agent, quand il y en avait une, n'est pas écrasée : les
+        deux sont dites, dans l'ordre où elles sont arrivées.
+        """
+        detail = (
+            "Le document de la session n'a pas pu être enregistré après la fin "
+            f"du tour ({type(exc).__name__} : {exc}). Le tour est bien terminé "
+            "côté interface ; c'est l'écriture sur le disque qui a échoué."
+        )
+        return f"{erreur}\n{detail}" if erreur else detail
 
     def proposer_action(self, session: Session, tour: Tour, action: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (permissions.py) avant

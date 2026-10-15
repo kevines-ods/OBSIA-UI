@@ -237,13 +237,19 @@ class AcpProvider(Fournisseur):
                     f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
                 ) from exc
 
-        def prendre(delai: float) -> Optional[str]:
+        def prendre(delai: float, ou_regarder: str = "") -> Optional[str]:
             try:
                 return lignes.get(timeout=delai)
             except queue.Empty:
+                # `ou_regarder` est **fourni par l'appelant**, jamais décidé ici :
+                # cette fonction ne sait pas qui attend ni pourquoi — elle sert
+                # aussi bien une poignée de main qu'un tour en cours. Elle sait
+                # seulement dire « rien pendant N s. » et rapporter ce que le
+                # pont a écrit. Le mot se place **avant** ce rapport, comme sur
+                # les deux autres chemins d'échec de la poignée de main.
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
-                    f"{ce_que_le_pont_dit()}"
+                    f"{ou_regarder}{ce_que_le_pont_dit()}"
                 ) from None
 
         def message_valide(ligne: str) -> Optional[dict]:
@@ -281,7 +287,24 @@ class AcpProvider(Fournisseur):
 
         def attendre_reponse(identifiant: int, delai: float) -> dict:
             while True:
-                ligne = prendre(delai)
+                # **Le troisième visage du même échec, et le plus trompeur.**
+                # Les deux autres chemins de la poignée de main disent où
+                # regarder ; le délai ne le disait pas.
+                #
+                # Ce que ce chemin attrape n'est **pas** le binaire qui ne
+                # connaît pas sa sous-commande : celui-là **sort**, et il tombe
+                # déjà sur le chemin « s'est arrêté » ci-dessous, qui dit le mot
+                # depuis toujours. Le délai, lui, attrape le pont qui **démarre
+                # et se tait** — une attente d'authentification, une
+                # initialisation qui ne rend jamais la main. C'est là qu'on
+                # cherche le plus mal, parce que rien ne distingue encore un
+                # agent qui ne sait pas faire d'un agent qui n'est pas installé.
+                #
+                # Le mot est demandé **ici**, par le seul appelant qui sache
+                # qu'on attend une poignée de main : `prendre` sert aussi la
+                # lecture d'un tour en cours (`DELAI_REPONSE`), où l'agent a
+                # forcément parlé une fois et où « où regarder » serait **faux**.
+                ligne = prendre(delai, self._ou_regarder())
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant de répondre "
@@ -386,25 +409,60 @@ class AcpProvider(Fournisseur):
     def _morceau(message: dict) -> Optional[Morceau]:
         """Traduit une notification `session/update` en morceau, ou rien.
 
-        Rien n'est deviné : seuls le raisonnement et la réponse ont un morceau
-        ici. Tout le reste (usage du contexte, commandes disponibles, plan) est
-        lu puis laissé de côté — il aura sa phase.
+        Rien n'est deviné — mais **rien ne casse non plus**. Le protocole laisse
+        `content` tantôt **un** bloc, tantôt une **liste** de blocs, et c'est la
+        seconde forme qu'un vrai `claude` a produite le jour où on l'a lancé
+        pour de bon. Supposer la première faisait lever un `AttributeError` dans
+        le fil qui portait le tour : le tour ne revenait **jamais** et rien ne
+        le disait. Une forme qu'on ne connaît pas se laisse de côté — elle ne
+        tue pas un tour.
         """
+        if not isinstance(message, dict):
+            return None
         if message.get("method") != "session/update":
             return None
-        mise_a_jour = (message.get("params") or {}).get("update") or {}
-        contenu = mise_a_jour.get("content") or {}
-        if contenu.get("type") != "text":
+        params = message.get("params")
+        # Le garde est posé **sur `params` lui-même**, et pas seulement sur
+        # `update`. Rien n'interdit à un agent d'envoyer `params` sous une autre
+        # forme qu'un objet — une **liste** suffit — et l'appel `.get` levait
+        # alors un `AttributeError` **avant** le garde qui suit. Le filet du
+        # tour rattrapait bien la panne, mais il rendait « le tour s'est
+        # interrompu côté interface » au lieu de lire ce qui était lisible :
+        # la docstring ci-dessus promettait plus que le code ne faisait.
+        if not isinstance(params, dict):
             return None
-        texte = contenu.get("text") or ""
-        if not texte:
+        mise_a_jour = params.get("update") or {}
+        if not isinstance(mise_a_jour, dict):
             return None
         genre = mise_a_jour.get("sessionUpdate")
-        if genre == "agent_thought_chunk":
-            return Morceau(type="raisonnement", texte=texte)
-        if genre == "agent_message_chunk":
-            return Morceau(type="reponse", texte=texte)
-        return None
+        if genre not in ("agent_thought_chunk", "agent_message_chunk"):
+            return None
+        texte = "".join(AcpProvider._textes(mise_a_jour.get("content")))
+        if not texte:
+            return None
+        return Morceau(
+            type="raisonnement" if genre == "agent_thought_chunk" else "reponse",
+            texte=texte,
+        )
+
+    @staticmethod
+    def _textes(contenu) -> list:
+        """Le texte d'un contenu ACP, qu'il soit **un** bloc ou une **liste** de
+        blocs. Le protocole autorise les deux ; seul le premier avait été vu, et
+        c'est l'autre qu'un vrai agent a envoyé."""
+        if isinstance(contenu, dict):
+            blocs = [contenu]
+        elif isinstance(contenu, list):
+            blocs = contenu
+        else:
+            return []
+        dits = []
+        for bloc in blocs:
+            if isinstance(bloc, dict) and bloc.get("type") == "text":
+                texte = bloc.get("text")
+                if texte:
+                    dits.append(texte)
+        return dits
 
     @staticmethod
     def _arreter(processus: subprocess.Popen) -> None:

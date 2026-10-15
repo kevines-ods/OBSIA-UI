@@ -145,11 +145,26 @@ def traiter(message: dict) -> None:
                 "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
                 "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
+        # Un vrai `claude` a envoyé ce contenu en **liste** de blocs, mêlant un
+        # bloc qui n'est pas du texte et le texte de sa réponse. Le protocole
+        # l'autorise ; le client ne connaissait que le bloc unique, et
+        # l'`AttributeError` qui s'ensuivait tuait le fil du tour — le tour ne
+        # revenait **jamais** et rien ne le disait. Le mode `contenu_liste` fige
+        # cette forme-là, et la part non textuelle doit être laissée de côté
+        # sans emporter le tour.
+        contenu = (
+            [
+                {"type": "resource", "resource": {"uri": "file:///vault/note.md"}},
+                {"type": "text", "text": REPONSE},
+            ]
+            if PANNE == "contenu_liste"
+            else {"type": "text", "text": REPONSE}
+        )
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
             "params": {"sessionId": session, "update": {
                 "sessionUpdate": "agent_message_chunk", "messageId": "m2",
-                "content": {"type": "text", "text": REPONSE}}},
+                "content": contenu}},
         })
         envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"stopReason": "end_turn"}})
     elif identifiant is not None and methode is not None:

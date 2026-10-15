@@ -427,6 +427,29 @@ def main() -> int:
         tour_silence and tour_silence["erreur"],
     )
 
+    # --- 8bis. et il dit **où regarder** --------------------------------
+    # Le délai est le seul échec de la poignée de main qui **ressemble** à une
+    # absence d'installation : la détection a dit « pilotable » sur la seule
+    # présence du fichier, et pour `opencode` ce fichier est un binaire dont
+    # « acp » est une **sous-commande**.
+    #
+    # Ce n'est pas le binaire qui ne connaît pas sa sous-commande — celui-là
+    # **sort**, et le critère 8 le montre arrêté. C'est le pont qui **démarre et
+    # se tait** : attente d'authentification, initialisation sans fin. Rien n'y
+    # distingue encore un agent qui ne sait pas faire d'un agent qui n'est pas
+    # installé, et c'est donc là que le mot manquait.
+    #
+    # L'assertion porte sur **le mot exact**, pas sur « il y a bien un message » :
+    # c'est ce mot qui manquait, et c'est lui qui distingue ce critère du
+    # précédent — le critère 8 passe sur les deux codes, celui-ci non.
+    verifier(
+        "ce même échec dit **où regarder** : le pont d'`opencode` est une "
+        "sous-commande du binaire, ce que la détection ne peut pas voir",
+        tour_silence is not None and tour_silence["erreur"] is not None
+        and "sous-commande du même binaire" in tour_silence["erreur"],
+        tour_silence and tour_silence["erreur"],
+    )
+
     # --- 9. un agent qui répond une erreur JSON-RPC ----------------------
     dossiers_panne = []
     for panne, ou in (("poignee", "à la poignée de main"), ("erreur_tour", "au tour")):
@@ -559,6 +582,102 @@ def main() -> int:
         and tour_a_la_demande["erreur"] is None
         and tour_a_la_demande["reponse"] == "Bonjour, c'est le faux agent.",
         tour_a_la_demande and (tour_a_la_demande["erreur"] or tour_a_la_demande["reponse"]),
+    )
+
+    # --- 15bis. le contenu d'un morceau peut être une LISTE de blocs -------
+    # Forme **réelle** d'un vrai `claude`, et autorisée par le protocole : le
+    # client ne connaissait que le bloc unique, et l'`AttributeError` qui
+    # s'ensuivait mourait **dans le fil du tour** — le tour ne revenait jamais
+    # et rien ne le disait. C'est ce chemin-là qui a été trouvé en lançant
+    # l'agent pour de bon, pas en relisant le code.
+    chemin_liste = fabriquer_binaire_panne("bin-contenu-liste-", "contenu_liste")
+    os.rename(os.path.join(chemin_liste, "opencode"),
+              os.path.join(chemin_liste, "npx"))
+    empoisonner_binaire(chemin_liste, "claude")
+    os.environ["PATH"] = chemin_liste
+    tour_liste = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "un morceau dont le `content` est une **liste** de blocs ne fait pas "
+        "tomber le tour : le texte arrive, et le bloc qui n'est pas du texte est "
+        "laissé de côté au lieu d'emporter le tour",
+        tour_liste is not None and tour_liste["termine"]
+        and tour_liste["erreur"] is None
+        and tour_liste["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_liste and (tour_liste["erreur"] or tour_liste["reponse"]),
+    )
+
+    # --- 15ter. un tour revient TOUJOURS : le filet du fil de travail -------
+    # Le fil qui porte un tour est un démon : personne ne l'attend, et une
+    # exception qu'on ne rattrape pas le tue en silence. Le tour reste alors
+    # « en cours » pour toujours, sans erreur à montrer — c'est exactement ce
+    # qui est arrivé, et l'attente n'avait plus de fin. On éprouve le filet
+    # lui-même, avec une panne qui n'a rien d'un agent.
+    from obsia_ui.providers.base import Morceau  # noqa: E402
+
+    class FournisseurQuiCasse:
+        def repondre(self, prompt_systeme, instruction):
+            yield Morceau(type="reponse", texte="début de réponse")
+            raise ValueError("panne inattendue, qui n'est pas une panne d'agent")
+
+    construire_origine = server._construire_fournisseur
+    server._construire_fournisseur = lambda *a, **k: FournisseurQuiCasse()
+    try:
+        tour_casse = confier_et_attendre(base, jeton, "opencode")
+    finally:
+        server._construire_fournisseur = construire_origine
+    verifier(
+        "un tour dont le fil meurt d'une exception inattendue **revient** quand "
+        "même, avec une erreur qui dit d'où ça vient — jamais une attente sans fin "
+        "et sans explication",
+        tour_casse is not None and tour_casse["termine"]
+        and tour_casse["erreur"] is not None
+        and "ValueError" in tour_casse["erreur"],
+        tour_casse and (tour_casse["erreur"] or tour_casse["reponse"]),
+    )
+
+    # --- 15quater. un `params` qui n'est pas un objet ne casse rien --------
+    # Le garde `isinstance` était posé sur `update`, pas sur `params`. Un
+    # message dont `params` est une **liste** — forme que rien n'interdit, et
+    # qu'aucun faux agent ne produisait — levait donc un `AttributeError`
+    # **avant** le garde. Le filet du tour rattrapait bien la panne, mais il
+    # rendait « le tour s'est interrompu côté interface » au lieu de lire ce
+    # qui était lisible : la docstring promettait plus que le code ne faisait.
+    # Même famille que 15bis, un étage au-dessus.
+    params_tordus = [["pas un objet", "du tout"], "une chaîne", 7, None]
+    surprises = []
+    for tordu in params_tordus:
+        try:
+            morceau_tordu = AcpProvider._morceau({"method": "session/update", "params": tordu})
+        except Exception as exc:  # noqa: BLE001 — c'est précisément ce qu'on interdit
+            surprises.append(f"{tordu!r} → {type(exc).__name__}")
+            continue
+        if morceau_tordu is not None:
+            surprises.append(f"{tordu!r} → {morceau_tordu!r}")
+    verifier(
+        "un `params` qui n'est pas un objet se laisse de côté comme les autres "
+        "formes inconnues, au lieu de lever et d'emporter le tour",
+        surprises == [],
+        surprises,
+    )
+    morceau_valide = AcpProvider._morceau(
+        {
+            "method": "session/update",
+            "params": {
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": [
+                        {"type": "text", "text": "Bonjour"},
+                        {"type": "image", "data": "…"},
+                    ],
+                }
+            },
+        }
+    )
+    verifier(
+        "et le garde ne mange pas la forme normale : un `params` objet rend "
+        "toujours son morceau, contenu en liste compris",
+        morceau_valide is not None and morceau_valide.texte == "Bonjour",
+        morceau_valide and (morceau_valide.texte, morceau_valide.type),
     )
 
     # --- 16. le pont installé gagne sur le repli ---------------------------
@@ -705,7 +824,7 @@ def main() -> int:
               chemin_sans_session, chemin_bruit, chemin_brise,
               chemin_permission, chemin_octet, *dossiers_panne,
               chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec,
-              chemin_lent, chemin_sous_commande, chemin_bavard):
+              chemin_lent, chemin_sous_commande, chemin_bavard, chemin_liste):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

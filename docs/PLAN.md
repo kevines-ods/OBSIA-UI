@@ -150,6 +150,7 @@ Détecter `claude`, `opencode` et `vibe` sur le `PATH`, nommer ceux qui manquent
 - [x] Les trois retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct (**critère 13**).
 - [x] Aucun de ces agents n'est nécessaire : l'interface reste le programme qu'on lance, et les convoque comme des invités.
 - [x] Un agent dont le pont n'est pas installé mais dont l'interpréteur (`npx`) est là se pilote **sans rien installer** — au sens strict : rien n'entre dans le `PATH`, rien n'est déclaré, rien ne survit à un cache vidé, mais `npx` garde une copie du paquet dans son cache (`docs/ACP.md`) : le pont public se prend à la demande, le pont installé gardant la priorité. *(Ajouté au périmètre le 2026-10-15, à la demande de Kev, pour couvrir `claude` dans cette tranche.)*
+- [x] **Un tour revient toujours** : ce que l'agent renvoie peut n'avoir aucune des formes prévues — une forme inconnue est laissée de côté, jamais fatale —, et si le fil qui porte le tour meurt d'une exception inattendue, le tour se **termine** avec une erreur qui dit d'où elle vient. Jamais une attente sans fin, sans erreur et sans explication. *(Trouvé en lançant un vrai `claude` par l'interface : son `content` peut être une **liste** de blocs, et l'`AttributeError` mourait dans le fil du tour — le tour ne revenait pas, et rien ne le disait.)*
 
 ### Bloquée par
 
