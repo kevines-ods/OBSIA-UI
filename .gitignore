@@ -20,14 +20,21 @@ venv/
 
 # La règle du plancher, lue par la CI à sa source et en lecture seule — un
 # dossier de travail, pas du code de ce dépôt (voir `verifier.yml`, « plancher »).
-# Mesuré le 2026-10-15 : sans cette ligne, un `git add -A` propose 219 fichiers
-# (tout l'arbre OBSIA figé ici) ; avec le `.git` que laisse le second checkout, il
-# propose `.regle` en dépôt embarqué. Avec la ligne : 5 fichiers, les miens.
+# Mesuré le 2026-10-15, avec l'arbre de règle que la CI lit (`kevines-ods/
+# OBSIA-atelier`, garde au blob 47483643ce77ddf7aee9630d4718b48aa915c297). Sans
+# cette ligne, un `git add -A` propose les **214** fichiers de la règle **en plus**
+# de ceux de la branche — tout l'arbre OBSIA figé ici ; avec le `.git` que laisse
+# le second checkout, il en propose un seul, `.regle`, en dépôt embarqué. Avec la
+# ligne : les fichiers de la branche, et rien d'autre. Le compte des fichiers
+# ajoutés n'est pas écrit ici : il suit le diff, et un chiffre qui suit le diff
+# n'appartient à personne.
 # Ce n'est pas elle qui empêche le garde de se scanner lui-même : tant que le
 # second checkout laisse un `.git` dans `.regle/`, `git ls-files --others` ne
 # liste que `.regle/`, et la comparaison de ce dossier à /dev/null revient **vide**
 # (mesuré, git 2.55.0 : rc=1, zéro octet, « Could not access »), donc rien n'est
 # lu. Elle protège l'ajout accidentel — et le jour où la règle n'arrivera plus
-# sous forme de dépôt git, où le garde accuse son propre code : 12 constats et
-# 1 avertissement.
+# sous forme de dépôt git, où le garde accuse son propre code : **12 constats et
+# 1 avertissement** — cet avertissement étant `[exception-ajoutee]` sur le
+# `CONSTRAINTS.md` de la règle, donc un compte qui dépend, lui aussi, de ce qu'on
+# met dans `.regle/`.
 .regle/
