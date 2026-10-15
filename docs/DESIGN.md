@@ -86,16 +86,20 @@ Paires vérifiées (WCAG 2.1) :
 > fond** (1,22:1 sur les surfaces) et les surfaces à **1,08:1** — autrement dit, à l'écran,
 > *rien ne séparait rien*. Sur un écran médiocre ou en plein soleil, la page se dissolvait.
 > Je n'éclaircis pas le fond (on perdrait la profondeur) : je **renforce les filets** à
-> 1,74:1, visibles sans crier, et je donne un **trait franc** à ce qu'on peut toucher, à
-> 3,62:1, le seuil des éléments d'interface. La structure vient des lignes, comme sur un
-> registre.
+> 1,74:1, visibles sans crier, et je donne un **trait franc** à ce qu'on peut toucher **là où
+> ce trait est la seule chose qui le désigne** — à 3,62:1, le seuil des éléments d'interface.
+> La structure vient des lignes, comme sur un registre.
 
 **Le filet est sous le seuil, et c'est assumé — mais pas par confort.** Un filet à 1,74:1
 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler
 « décoratif » pour s'en dispenser. Ce n'est pas un ornement : ce filet porte la structure
 visuelle. Il est exempté pour une raison précise — **aucune information ne dépend de lui
 seul**. Ce qu'il sépare (un tour du suivant) l'est aussi par l'espace et par l'en-tête en
-monospace de chaque tour ; ce qui se touche garde son trait à 3,62:1. Si le filet
+monospace de chaque tour ; **ce qui se touche et que rien d'autre ne désigne** garde son trait
+à 3,62:1 — la zone de saisie, dont le cadre est le seul indice qu'on peut y écrire, et la
+bascule de mode, dont le cadre délimite les deux options. Les contrôles qui portent un
+**libellé** sont désignés par lui : leur cadre reste au filet au repos et **passe au trait
+franc dès qu'on les survole ou qu'on les atteint au clavier**. Si le filet
 disparaît — écran de mauvaise qualité, luminosité forte —, la page reste lisible et
 complète ; elle perd en netteté, pas en information. C'est la limite que je pose
 volontairement plutôt que d'éclaircir le fond, qui aurait coûté la profondeur sur écran
@@ -105,6 +109,13 @@ volontairement plutôt que d'éclaircir le fond, qui aurait coûté la profondeu
 > médiocre dans la vraie lumière : le raisonnement ci-dessus est arithmétique et
 > structural, pas expérimental. Le jour où l'interface existe, c'est le premier point à
 > regarder dehors, en plein jour.
+
+> **Une réserve que ce paragraphe doit dire lui-même.** Au repos, un contrôle **libellé** ne
+> porte qu'un filet à 1,74:1 : sur un écran médiocre, son cadre s'efface et il se lit comme du
+> texte jusqu'à ce qu'on l'approche. Je le tiens pour acceptable parce que son libellé, lui,
+> reste à 6,28:1 et le désigne — mais **c'est un pari sur le survol**, et il ne tient pas au
+> doigt, où le survol n'existe pas. Si l'interface est utilisée sur écran tactile, c'est ce
+> pari qu'il faut rouvrir avant tout le reste (§16, risque 5).
 
 Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que
 **ça marche**, **ça attend une décision**, **ça a échoué**.
@@ -326,9 +337,10 @@ les fichiers, ouvrir une note et copier son chemin**.
   absolus et les liens symboliques sont résolus **avant** le contrôle, et rien qui sorte de
   la racine n'est ni listé ni ouvert.
 - Le **seul chemin d'écriture reste le fil** : on le demande à un agent, qui **agit
-  lui-même** selon les règles du coffre — celles du **contrat** (`IA/system/VAULT-CONTRACT.md`,
-  §5 et §7.4), pas d'un chapitre de cette note. L'interface ne transmet qu'un accord ou un
-  refus : elle pilote, elle n'exécute pas.
+  lui-même** selon les règles du coffre — celles du **contrat** (`IA/system/VAULT-CONTRACT.md` :
+  §2, où l'on a le droit d'écrire ; §5, le frontmatter ; §7.3, les zones autorisées ; §7.4, le
+  preview et la traçabilité), pas d'un chapitre de cette note. L'interface ne transmet qu'un
+  accord ou un refus : elle pilote, elle n'exécute pas.
 
 ---
 
@@ -439,6 +451,18 @@ Il n'y a **pas** d'écran « vue d'ensemble » qui montrerait, côte à côte, l
 les agents. **Gagné** : un seul fil à suivre, et un état par agent toujours au même endroit ;
 **payé** : pour savoir ce que deux agents ont dit **au même moment**, il faut lire l'ordre du
 fil — le fil dit `2 agents travaillent` et nomme, mais ne dessine pas deux colonnes.
+
+### 5. Un contrôle libellé ne montre son cadre qu'au survol
+
+Le trait franc (3,62:1) est réservé à ce que **rien d'autre ne désigne** : la zone de saisie,
+la bascule de mode. Les boutons qui portent un libellé — `☰ Chantiers`, `Serveurs`,
+`›_ Terminal`, `Refuser` — gardent le filet à 1,74:1 au repos et ne prennent le trait franc
+qu'au survol ou au clavier. **Gagné** : la barre reste une ligne de texte, pas une grille de
+boîtes, et c'est ce qui donne à l'écran son calme. **Payé** : sur un écran médiocre, au
+repos, ces boutons se lisent comme du texte ; et **au doigt il n'y a pas de survol**, donc le
+pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; **à rouvrir
+avant toute utilisation tactile**, et c'est le premier point à revoir si Kev ouvre
+l'interface sur une tablette.
 
 ---
 

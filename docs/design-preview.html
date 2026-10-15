@@ -17,7 +17,7 @@
     --rule: #333B52;          /* filet de séparation — 1.74:1 sur le fond, sous le seuil
                                  des éléments d'interface : assumé, aucune information ne
                                  dépend de lui seul (voir §Couleur) */
-    --line-strong: #5E6A8F;   /* trait de ce qu'on peut toucher — 3.62:1 */
+    --line-strong: #5E6A8F;   /* trait de ce que rien d'autre ne désigne — 3.62:1 */
     --text: #E6E8EC;
     --text-muted: #8B93A7;
     --accent: #6C8EFF;
@@ -82,6 +82,8 @@
   .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
   .icon-btn { font-family: var(--mono); font-size: .72rem; color: var(--text-muted); background: none; border: 1px solid var(--rule);
               border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+  /* Un contrôle libellé est désigné par son libellé : son cadre ne se renforce qu'à l'approche. */
+  .icon-btn:hover, .icon-btn:focus-visible, .ghost:hover { border-color: var(--line-strong); color: var(--text); }
 
   .cols { display: grid; grid-template-columns: 196px 1fr 216px; min-height: 430px; }
   .cols.simple { grid-template-columns: 1fr; }
@@ -144,7 +146,7 @@
   .gauge { display: flex; align-items: center; gap: var(--space-2); }
   .gauge .track { width: 72px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
   .gauge .fill { height: 100%; background: var(--accent); }
-  .switch { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
   .switch button { height: 22px; padding: 0 9px; font-family: var(--mono); font-size: .7rem; font-weight: 400;
                    background: none; color: var(--text-muted); border-radius: 0; }
   .switch button.on { background: var(--surface-2); color: var(--text); }
@@ -276,8 +278,9 @@
     <tr><td>Trait à toucher sur le fond</td><td class="num">3,62:1</td><td class="pass">AA (élément d'interface) ✓</td></tr>
     <tr><td>Filet sur le fond</td><td class="num">1,74:1</td><td class="muted">sous le seuil, assumé — voir ci-dessous</td></tr>
   </table>
-  <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à <strong>1,32:1 du fond</strong> (1,22:1 sur les surfaces) et les surfaces à 1,08:1 — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
-  <p class="note"><strong>Le filet est sous le seuil, et c'est assumé — mais pas par confort.</strong> Un filet à 1,74:1 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler « décoratif » pour s'en dispenser. Ce n'est pas un ornement : il porte la structure. Il est exempté pour une raison précise — <strong>aucune information ne dépend de lui seul</strong>. Ce qu'il sépare l'est aussi par l'espace et par l'en-tête en monospace de chaque tour ; ce qui se touche garde son trait à 3,62:1. Qu'il disparaisse, et la page reste lisible et complète : elle perd en netteté, pas en information. <em>Limite connue, non vérifiée :</em> ce raisonnement est arithmétique et structural, pas expérimental — il n'a pas été mesuré dehors, en plein jour, sur un écran médiocre.</p>
+  <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à <strong>1,32:1 du fond</strong> (1,22:1 sur les surfaces) et les surfaces à 1,08:1 — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher <strong>là où ce trait est la seule chose qui le désigne</strong> (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
+  <p class="note"><strong>Le filet est sous le seuil, et c'est assumé — mais pas par confort.</strong> Un filet à 1,74:1 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler « décoratif » pour s'en dispenser. Ce n'est pas un ornement : il porte la structure. Il est exempté pour une raison précise — <strong>aucune information ne dépend de lui seul</strong>. Ce qu'il sépare l'est aussi par l'espace et par l'en-tête en monospace de chaque tour ; ce qui se touche <strong>et que rien d'autre ne désigne</strong> garde son trait à 3,62:1 — la <strong>zone de saisie</strong>, dont le cadre est le seul indice qu'on peut y écrire, et la <strong>bascule de mode</strong>, dont le cadre délimite les deux options. Un contrôle qui porte un <strong>libellé</strong> est désigné par lui : son cadre reste au filet au repos et <strong>passe au trait franc dès qu'on le survole ou qu'on l'atteint au clavier</strong>. Qu'il disparaisse, et la page reste lisible et complète : elle perd en netteté, pas en information. <em>Limite connue, non vérifiée :</em> ce raisonnement est arithmétique et structural, pas expérimental — il n'a pas été mesuré dehors, en plein jour, sur un écran médiocre.</p>
+  <p class="note"><strong>Une réserve que cette page doit dire elle-même.</strong> Au repos, un contrôle <strong>libellé</strong> ne porte qu'un filet à 1,74:1 : sur un écran médiocre son cadre s'efface, et il se lit comme du texte jusqu'à ce qu'on l'approche. Je le tiens pour acceptable parce que son libellé, lui, reste à 6,28:1 et le désigne — mais <strong>c'est un pari sur le survol, et il ne tient pas au doigt</strong>, où le survol n'existe pas. Si l'interface est utilisée sur écran tactile, c'est ce pari qu'il faut rouvrir avant tout le reste (voir « Ce qui est pris comme risque »).</p>
   <p class="note">Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que <strong>ça marche</strong>, <strong>ça attend une décision</strong>, <strong>ça a échoué</strong>.</p>
 </section>
 
@@ -659,6 +662,18 @@
     <p class="note">Space Grotesk pour le titrage, Inter pour le texte, JetBrains Mono pour les données.</p>
     <p class="plus">Gagné : une identité propre, et la distinction immédiate entre une donnée et une phrase.</p>
     <p class="minus">Payé : trois polices à garder cohérentes — atténué par l'auto-hébergement, qui évite toute dépendance réseau.</p>
+  </div>
+  <div class="risk" style="margin-top:var(--space-4)">
+    <h3>4. L'équipe se suit à deux endroits, pas dans une vue d'ensemble</h3>
+    <p class="note">Qui travaille se lit dans le <strong>panneau de l'équipe</strong> ; ce qui se dit se lit dans le <strong>fil</strong>. Il n'y a <strong>pas</strong> d'écran « vue d'ensemble » montrant côte à côte les tours de tous les agents.</p>
+    <p class="plus">Gagné : un seul fil à suivre, et un état par agent toujours au même endroit.</p>
+    <p class="minus">Payé : pour savoir ce que deux agents ont dit <strong>au même moment</strong>, il faut lire l'ordre du fil — le fil dit <span class="mono">2 agents travaillent</span> et nomme, mais ne dessine pas deux colonnes.</p>
+  </div>
+  <div class="risk" style="margin-top:var(--space-4)">
+    <h3>5. Un contrôle libellé ne montre son cadre qu'au survol</h3>
+    <p class="note">Le trait franc (3,62:1) est réservé à ce que <strong>rien d'autre ne désigne</strong> : la zone de saisie, la bascule de mode. Les boutons qui portent un libellé — <span class="mono">☰ Chantiers</span>, <span class="mono">Serveurs</span>, <span class="mono">›_ Terminal</span>, <span class="mono">Refuser</span> — gardent le filet à 1,74:1 au repos et ne prennent le trait franc qu'au survol ou au clavier.</p>
+    <p class="plus">Gagné : la barre reste une ligne de texte, pas une grille de boîtes — c'est ce qui donne à l'écran son calme.</p>
+    <p class="minus">Payé : sur un écran médiocre, au repos, ces boutons se lisent comme du texte ; et <strong>au doigt il n'y a pas de survol</strong>, donc le pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; à rouvrir avant toute utilisation tactile.</p>
   </div>
 </section>
 
