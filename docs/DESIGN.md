@@ -1,58 +1,484 @@
-# Design — obsia-link
+# Design — OBSIA-UI
 
-## Direction
-Sobre, épuré, sombre — un tableau de bord technique, pas une application grand public. L'attention va au contenu (l'état d'une tâche, ce qui attend une validation), jamais à la décoration.
+Système visuel de l'interface OBSIA-UI. Il réécrit la note précédente (2026-09-12,
+écrite pour `obsia-link`, « une tâche à la fois ») : la **peau ne bouge pas** — mêmes
+trois polices, même fond `#0B0E14`, même accent — mais le propos change. L'interface
+n'est plus un *tableau de bord technique*, c'est un **poste de travail** : un chantier,
+des agents, un fil qu'on relit.
 
-## Typographie
-- **Titrage** : Space Grotesk (500/700) — une identité propre, distincte d'un dashboard générique.
-- **Texte** : Inter (400/500/600) — lisible, standard, sans risque.
-- **Données** : JetBrains Mono (400/500) — pour le raisonnement, les chemins de fichiers, l'état technique ; marque visuellement la différence entre une donnée brute et une conversation.
+Aperçu vivant : `docs/design-preview.html` (et ses captures dans `docs/design/`).
 
-Les trois polices sont auto-hébergées dans `docs/assets/fonts/` (variables, sous-ensemble latin) — aucun appel à un service tiers au chargement.
+---
 
-## Couleur
-Mode sombre par défaut, une seule couleur d'accent, plus trois couleurs sémantiques.
+## 1. Direction
 
-| Rôle | Hexadécimal |
+> Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se
+> montre pas.
+
+Ce que ça engage, et que chaque décision ci-dessous doit servir :
+
+1. **Un seul accent** — il ne marque que ce sur quoi on peut agir. Jamais de couleur
+   pour décorer, jamais pour distinguer un agent.
+2. **Des filets, pas des cartes** — la page ressemble à un registre tenu à la main :
+   fond profond, séparations franches, rien d'empilé.
+3. **Le texte porte le contenu** — pas d'icône là où un mot suffit, pas d'illustration
+   qui remplace une phrase.
+4. **Rien ne bouge pour le plaisir** — un mouvement dit qu'il s'est passé quelque
+   chose, ou il n'existe pas.
+
+---
+
+## 2. Typographie
+
+Trois polices, toutes sous licence libre (OFL), **déjà dans le dépôt** — aucune n'appelle
+un service tiers au chargement. Ce sont des polices variables, sous-ensemble latin.
+
+| Rôle | Famille | Taille / interligne | Où |
+| --- | --- | --- | --- |
+| Phrase de direction | Space Grotesk 700 | 24 / 1.25 | titres d'écran |
+| Texte courant | Inter 400 | 15 / 1.5 | fil, formulaires, aide |
+| Second plan | Inter 400 | 13 / 1.5 | explications, états |
+| Étiquette | JetBrains Mono 400 | 11 / 1.4, majuscules | titres de panneau |
+| Donnée | JetBrains Mono 400 | 12 / 1.45 | chemins, modèles, heures, identifiants |
+
+Fichiers (`docs/assets/fonts/` et `obsia_link/static/fonts/`) :
+`space-grotesk-latin-variable.woff2`, `inter-latin-variable.woff2`,
+`jetbrains-mono-latin-variable.woff2`.
+
+Le monospace n'est **jamais décoratif** : il dit « ceci est une donnée, pas une phrase ».
+
+---
+
+## 3. Couleur
+
+Mode sombre. Une seule couleur d'accent, trois couleurs sémantiques, et deux gris de
+structure.
+
+| Rôle | Jeton | Hexadécimal | Contraste sur le fond |
+| --- | --- | --- | --- |
+| Fond | `--bg` | `#0B0E14` | — |
+| Surface (panneaux) | `--surface` | `#131720` | 1,08:1 (surface) |
+| Surface haute | `--surface-2` | `#1A1F2B` | — |
+| Filet (séparation, sous le seuil — voir ci-dessous) | `--rule` | `#333B52` | 1,74:1 |
+| Trait franc — ce que rien d'autre ne désigne | `--line-strong` | `#5E6A8F` | 3,62:1 — seuil des éléments d'interface |
+| Texte principal | `--text` | `#E6E8EC` | 15,75:1 |
+| Texte atténué | `--text-muted` | `#8B93A7` | 6,28:1 |
+| Accent | `--accent` | `#6C8EFF` | 6,39:1 |
+| Texte sur accent | `--accent-text-on` | `#0B0E14` | foncé sur clair |
+| Succès | `--ok` | `#34D399` | 10,05:1 |
+| Attente (décision à prendre) | `--warn` | `#FBBF24` | 11,57:1 |
+| Erreur | `--error` | `#F87171` | 6,98:1 |
+
+Paires vérifiées (WCAG 2.1) :
+
+| Paire | Rapport | Verdict |
+| --- | --- | --- |
+| Texte sur le fond | 15,75:1 | AA ✓ AAA ✓ |
+| Texte sur surface | 14,62:1 | AA ✓ AAA ✓ |
+| Texte atténué sur le fond | 6,28:1 | AA ✓ |
+| Accent sur le fond | 6,39:1 | AA ✓ |
+| Erreur sur le fond | 6,98:1 | AA ✓ |
+| Erreur sur surface | 6,48:1 | AA ✓ |
+| Trait franc sur le fond | 3,62:1 | AA (élément d'interface) ✓ |
+| Filet sur le fond | 1,74:1 | sous le seuil, assumé — voir ci-dessous |
+
+> **Défaut trouvé dans la note précédente, corrigé ici.** La bordure y était à **1,32:1 du
+> fond** (1,22:1 sur les surfaces) et les surfaces à **1,08:1** — autrement dit, à l'écran,
+> *rien ne séparait rien*. Sur un écran médiocre ou en plein soleil, la page se dissolvait.
+> Je n'éclaircis pas le fond (on perdrait la profondeur) : je **renforce les filets** à
+> 1,74:1, visibles sans crier, et je donne un **trait franc** à ce qu'on peut toucher **là où
+> ce trait est la seule chose qui le désigne** — à 3,62:1, le seuil des éléments d'interface.
+> La structure vient des lignes, comme sur un registre.
+
+**Le filet est sous le seuil, et c'est assumé — mais pas par confort.** Un filet à 1,74:1
+ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler
+« décoratif » pour s'en dispenser. Ce n'est pas un ornement : ce filet porte la structure
+visuelle. Il est exempté pour une raison précise — **aucune information ne dépend de lui
+seul**. Ce qu'il sépare (un tour du suivant) l'est aussi par l'espace et par l'en-tête en
+monospace de chaque tour ; **ce qui se touche et que rien d'autre ne désigne** garde son trait
+à 3,62:1 — la zone de saisie, dont le cadre est le seul indice qu'on peut y écrire, et la
+bascule de mode, dont le cadre délimite les deux options. Les contrôles qui portent un
+**libellé** sont désignés par lui : leur cadre reste au filet au repos et **passe au trait
+franc dès qu'on les survole ou qu'on les atteint au clavier**. Si le filet
+disparaît — écran de mauvaise qualité, luminosité forte —, la page reste lisible et
+complète ; elle perd en netteté, pas en information. C'est la limite que je pose
+volontairement plutôt que d'éclaircir le fond, qui aurait coûté la profondeur sur écran
+*correct*.
+
+> **Limite connue, non vérifiée.** Cette exemption n'a pas été mesurée sur un écran
+> médiocre dans la vraie lumière : le raisonnement ci-dessus est arithmétique et
+> structural, pas expérimental. Le jour où l'interface existe, c'est le premier point à
+> regarder dehors, en plein jour.
+
+> **Une réserve que ce paragraphe doit dire lui-même.** Au repos, un contrôle **libellé** ne
+> porte qu'un filet à 1,74:1 : sur un écran médiocre, son cadre s'efface et il se lit comme du
+> texte jusqu'à ce qu'on l'approche. Je le tiens pour acceptable parce que son libellé, lui,
+> reste à 6,28:1 et le désigne — mais **c'est un pari sur le survol**, et il ne tient pas au
+> doigt, où le survol n'existe pas. Si l'interface est utilisée sur écran tactile, c'est ce
+> pari qu'il faut rouvrir avant tout le reste (§16, risque 5).
+
+Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que
+**ça marche**, **ça attend une décision**, **ça a échoué**.
+
+---
+
+## 4. Densité
+
+Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien
+d'autre.
+
+| Pas | Valeur | Usage |
+| --- | --- | --- |
+| `--space-1` | 4 px | entre une icône et son mot |
+| `--space-2` | 8 px | dans une ligne, entre deux boutons |
+| `--space-3` | 16 px | entre deux blocs d'un même ensemble |
+| `--space-4` | 24 px | entre deux ensembles |
+| `--space-5` | 32 px | marges d'écran |
+
+| Mesure | Valeur |
 | --- | --- |
-| Fond | `#0B0E14` |
-| Surface (panneaux) | `#131720` |
-| Surface secondaire | `#1A1F2B` |
-| Bordure | `#232838` |
-| Texte principal | `#E6E8EC` |
-| Texte atténué | `#8B93A7` |
-| Accent | `#6C8EFF` |
-| Succès | `#34D399` |
-| Attente (action à valider) | `#FBBF24` |
-| Erreur | `#F87171` |
+| Hauteur d'un contrôle | 32 px (`--control-h`) |
+| Largeur de lecture du fil | 72 signes (`--thread-max`) |
+| Barre latérale (colonne de gauche) | 196 px — **176 px** quand la fenêtre passe sous 900 px |
+| Panneau de droite | 216 px — **masqué** sous 900 px |
+| Arrondi | 6–8 px (`--radius`) |
 
-Contraste vérifié (WCAG, ratio contre le fond `#0B0E14`) : texte principal ≈ 15.7:1, texte atténué ≈ 6.3:1, accent ≈ 6.4:1 — tous au-dessus du minimum AA (4.5:1) pour du texte normal. Sur un bouton d'accent, le texte est en `#0B0E14` (foncé sur clair) plutôt qu'en blanc, pour garder un contraste élevé.
+**Les colonnes ne se resserrent qu'en largeur de fenêtre, jamais en nombre.** Sous 900 px,
+le panneau de droite s'efface et la barre latérale tombe à **176 px** ; sous 700 px, la
+barre latérale s'efface à son tour. C'est pourquoi une entrée d'agent se conçoit pour
+176 px (§7), pas pour 196 : la largeur la plus contrainte est celle qui fait foi.
 
-## Densité
-Unité d'espacement de base : 8px (`--space-2`), déclinée en `4/8/16/24/32px`. Densité modérée, pas ultra-compacte : l'usage inclut le téléphone (US-2 à US-4), où des zones tactiles trop serrées deviennent difficiles à toucher.
+**Les deux modes ne changent pas la densité** — même rythme, mêmes hauteurs, même fil. Le
+mode simple **retire des colonnes**, il ne tasse rien et n'agrandit rien. C'est ce qui fait
+qu'on ne se perd pas en basculant : on retrouve son fil au même endroit, à la même place.
 
-## Mouvement
-Fonctionnel uniquement, jamais décoratif. Un repli (`<details>`) s'ouvre et se ferme sans animation superflue ; l'apparition d'une action en attente peut être signalée par une transition discrète, pour attirer l'œil sans exiger de son ni de popup — utile pour un coup d'œil rapide depuis le téléphone.
+---
 
-## Conventionnel
-- Fond sombre avec une seule couleur d'accent — le patron dominant des outils techniques, cohérent avec la direction.
-- Une police sans-serif généraliste (Inter) pour le texte courant.
-- Un espacement régulier sur une seule unité de base — facile à maintenir sans expertise front-end.
+## 5. Mouvement
 
-## Pris comme risque
-1. **Une police de titrage distincte** (Space Grotesk) plutôt que la même famille partout. Gagné : une identité propre. Coûté : une police de plus à garder cohérente — atténué par l'auto-hébergement, qui évite toute dépendance réseau.
-2. **Une police à chasse fixe dédiée** (JetBrains Mono) pour le raisonnement et les données techniques. Gagné : la distinction immédiate entre une donnée et une conversation, ce qui sert directement US-8. Coûté : une troisième police, possiblement superflue si une lecture plus uniforme est préférée à l'usage.
+| Quoi | Durée | Pourquoi |
+| --- | --- | --- |
+| Ouverture d'un panneau | 120 ms | dire d'où il vient |
+| Bascule de mode | 160 ms | le décor s'efface, **le fil ne bouge pas** |
+| Apparition d'un tour | 0 ms | ce qu'on lit ne doit pas arriver en glissant |
+| Signal « travail en cours » | 1,4 s | respire, ne saute pas |
 
-## Structure d'écran — une tâche à la fois
-Le premier jalon n'affiche jamais plusieurs tours simultanément : une ligne de saisie lance une tâche, la tâche s'affiche seule, son raisonnement (s'il existe) est replié par défaut (`<details>`, natif, sans script) directement sous elle — jamais dans un panneau séparé qui vivrait indépendamment. Une action en attente de validation se présente comme une carte distincte, encadrée en couleur d'attente, avec ses deux actions (Valider / Refuser) toujours visibles tant qu'elle n'est pas traitée (US-3, décision produit du cadrage).
+Si l'appareil demande moins de mouvement (`prefers-reduced-motion`), le signal de travail
+s'arrête et reste visible, doucement allumé. Rien d'autre ne dépend du mouvement pour être
+compris : **aucune information ne se lit uniquement dans une animation**.
 
-Ce choix visuel reste valable au-delà du premier jalon : une tranche ultérieure ajoutera le défilement des tours précédents d'une même session (nécessaire aux tâches longues — construction via le bâtisseur, dépannage à plusieurs étapes), en réutilisant le même motif de repli par tour plutôt qu'un panneau de raisonnement global. Le modèle de données le permet déjà (`docs/STACK.md`) ; seul l'écran s'enrichit.
+---
 
-## Sélecteur de sessions (US-11)
-Plusieurs sessions actives se listent sobrement dans la barre du haut — à côté du nom de l'agent et du badge de modèle déjà présents sur la maquette — sans ouvrir un second écran ni dupliquer la structure « une tâche à la fois » : choisir une session dans la liste affiche sa dernière tâche, exactement comme le montre la maquette actuelle. Aucune session active ne se ferme ni ne perd son état parce qu'une autre est consultée.
+## 6. La coque de l'écran
 
-## État vide (US-6)
-Quand aucune tâche n'est en cours, l'écran l'indique explicitement (« Aucune session en cours. Démarrez-en une pour voir son état ici. ») plutôt que de laisser un espace vide sans explication.
+Trois zones : à gauche le **coffre** (chantiers, sessions, équipes), au centre le **fil**,
+à droite les **serveurs**, et sous ceux-ci les **fichiers du coffre** (§11). En bas, une
+**barre d'état** qui ne bouge jamais de place — c'est elle qui porte la jauge de contexte et
+le geste de bascule.
 
-## Aperçu
-`docs/design-preview.html` — spécimen de typographie, nuancier, et une maquette de l'écran réel (tâche en cours, raisonnement replié, action en attente, état vide). Vu et validé par l'utilisateur le 2026-09-12, après deux itérations : séparation du raisonnement de la réponse, puis simplification à une tâche à la fois plutôt qu'un fil à plusieurs tours pour ce premier jalon.
+Le panneau des serveurs (US-22) tient en **une ligne par serveur**, avec **trois états** —
+actif, inactif, en échec. On **active ou désactive** ; on **n'écrit aucune fiche** (voir
+§12).
+
+- **Colonne de gauche** repliable sous 900 px, disparaît sous 700 px (un bouton la
+  rappelle dans la barre du haut).
+- **Panneau de droite** idem, avec son propre bouton.
+- **La barre d'état, elle, ne disparaît jamais** : c'est elle qui porte le geste de bascule,
+  et la jauge là où elle est due.
+
+Le fil s'écrit au clavier (Maj+Entrée pour un retour à la ligne, `Ctrl+V` colle tel quel,
+retours à la ligne compris) ; rien n'intercepte `Ctrl+C` (US-11, US-20, US-21).
+
+L'anneau de focus (2 px d'accent, décalé de 2 px) reste visible partout, y compris sur un
+bouton plein.
+
+---
+
+## 7. Deux agents d'une même équipe, en même temps (US-9)
+
+Une équipe a plusieurs agents, avec un ordre et des rôles ; **deux peuvent travailler en
+même temps**. Le design sépare deux choses que l'on confond vite :
+
+1. **Qui travaille, et où en est chacun** → dans le **panneau de l'équipe** (US-9). Une
+   **entrée de deux lignes** par agent : le **nom** et, à droite, un **mot d'état** — `en
+   cours`, `attend`, `fini`, `en échec`, jamais une couleur d'identité ; puis, en dessous,
+   le **modèle et le rôle** en gris, plus petits. Deux lignes, parce que `nom · modèle ·
+   rôle` et l'état ne tiennent pas dans la barre latérale réduite à **176 px** (elle fait
+   196 px au-dessus de 900 px, §4) — et cette colonne ne s'élargit pas pour ça.
+2. **Ce qui se dit** → **un seul fil, un seul registre**. Les tours de tous les agents s'y
+   succèdent, chacun ouvert par son en-tête monospace `nom · modèle · heure`. Un fil par
+   agent serait « plusieurs interfaces » — et US-9 dit justement « sans ouvrir plusieurs
+   interfaces ».
+
+Quand **deux agents tournent en même temps**, le fil ne les entrelace pas au hasard : il
+**empile** les tours finis, chacun acquis, et ne tient **qu'une seule ligne vivante**, en
+bas, au pluriel —
+
+```
+2 agents travaillent — batisseur · contradicteur
+```
+
+— chaque nom ouvrant le journal de son tour (§8). Le fil ne prétend donc jamais que deux
+choses se passent au même endroit : il dit **qui**, et c'est le panneau de l'équipe qui dit
+**où en est chacun**.
+
+**Sessions parallèles (US-15).** Deux agents peuvent aussi travailler sur **deux sessions
+différentes** : là, chacune est une entrée de la **liste des sessions**, avec sa propre
+marque d'activité ; basculer de l'une à l'autre ne change rien à l'autre.
+
+Ce qui **distingue** un agent, en un mot : **son nom**, écrit en monospace. Jamais une
+couleur, jamais une pastille (§16.2).
+
+---
+
+## 8. Le raisonnement et les actions se déplient (US-13)
+
+Deux textes du cadrage, à ne pas confondre — le premier dit *où*, le second dit *comment* :
+
+- les **Décisions produit** : « le raisonnement d'un agent s'affiche dans un espace
+  **distinct** de sa réponse ; quand il n'y en a pas, cet espace le dit explicitement plutôt
+  que de rester vide » ;
+- **US-13** : pouvoir « consulter le raisonnement d'un agent séparément de sa réponse, afin
+  de savoir ce qu'il fait **sans qu'il s'impose à ma lecture** ».
+
+Rien n'oblige à l'afficher : c'est US-13 qui tranche, et le design en tire une
+**divulgation fermée par défaut**.
+
+Chaque tour porte **une ligne dépliable**, fermée par défaut, dont le libellé annonce **ce
+qu'elle contient** :
+
+```
+> raisonnement · 6 actions
+```
+
+— et quand il n'y a rien à montrer, elle le dit au lieu de rester vide : `aucun
+raisonnement pour ce tour`.
+
+Ouverte, elle montre le **journal du tour**, dans l'ordre : les passages de raisonnement, et
+**entre eux les actions** — chacune en monospace, avec son résultat.
+
+```
+lit docs/CADRAGE.md                    ok
+exécute pytest tests/                  6 tests verts
+écrit docs/DESIGN.md                   ok
+```
+
+**Deux choses distinctes, donc** — et c'est la réponse à « est-ce que ça couvre aussi les
+actions en cours ? » :
+
+| | Ce que c'est | Où ça vit |
+| --- | --- | --- |
+| **Le raisonnement** | ce que l'agent a **pensé** (texte) | dans le journal du tour (voir ci-dessus) |
+| **Les actions** | ce qu'il a **fait** (outils) | dans le même journal, **et** en ligne vivante pendant le tour |
+
+Pendant que le tour tourne, la même ligne est **vivante** : son libellé nomme l'action du
+moment (`écrit docs/DESIGN.md…`) et le journal s'allonge. C'est le **seul** endroit où
+« travail en cours » (§14) et « raisonnement » se rejoignent : **un journal, à un endroit** —
+pas deux zones à surveiller.
+
+**Ce que l'utilisateur a ouvert reste ouvert.** Le fil se rafraîchit à chaque jeton reçu, et
+c'est exactement le piège : si l'état déplié vivait dans le rendu, le journal se refermerait
+tout seul au premier jeton suivant — l'utilisateur devrait rouvrir son journal en boucle, en
+plein travail. Donc l'état **ouvert/fermé appartient au tour**, pas au rendu : le tour le
+garde, et un rafraîchissement ne le touche pas. Deux conséquences, qui vont ensemble :
+un tour **fermé** le reste (rien ne s'ouvre tout seul sous les yeux), et un tour **ouvert**
+le reste (rien ne se referme tout seul pendant qu'on lit). Un tour dont on n'a jamais
+touché la ligne garde le défaut — fermé.
+
+Le focus clavier suit `<details>` **natif** : rien à câbler, ça marche au clavier et au
+lecteur d'écran sans une ligne de script.
+
+---
+
+## 9. Les deux modes (US-35, US-36, critère 15)
+
+Un seul geste dans la barre d'état bascule entre **simple** et **complet**, et l'interface
+se rouvre dans le dernier mode utilisé.
+
+- **Mode simple** — un fil et un fil seulement. Il **retire des colonnes, pas des
+  capacités** : les équipes, le panneau des serveurs MCP, la liste des sessions, l'accès aux
+  fichiers du coffre et le terminal ne sont plus affichés. Le **chantier, lui, reste tenu en
+  coulisse** : l'agent sait toujours où l'utilisateur travaille.
+- **Mode complet** — tout le reste.
+
+Ce qui **reste dû dans les deux modes** : tout ce qui attend une décision. Sinon on
+cacherait à l'utilisateur la seule chose qu'il doit faire.
+
+Basculer ne perd rien : fil, session, agent et chantier sont intacts ; on retrouve son fil
+au même endroit (voir §4). Le mode est rangé **sur l'appareil**, pas dans le coffre.
+
+---
+
+## 10. La jauge de contexte (US-34, US-25, US-26)
+
+Elle vit dans la **barre d'état en bas** — hors du fil par construction, et elle ne
+dispute pas l'en-tête au chantier et à l'agent. Le bouton de bascule y vit aussi : les
+deux répondent à « où je suis / comment je regarde ».
+
+- **En mode complet** : affichée en permanence, `contexte ▓▓▓░░ 34 %`.
+- **En mode simple** : **pas affichée du tout**. Ce mode sert aux petites interactions, où
+  un repère permanent n'apporte rien.
+- **L'alerte de seuil reste due dans les deux modes** : elle apparaît **dans le fil** quand
+  le contexte approche du seuil fixé — une petite interaction ne doit pas se terminer en
+  panne muette.
+
+---
+
+## 11. Les fichiers du coffre (US-37, critère 16)
+
+Sous le panneau des serveurs, en **mode complet seulement**, un panneau pour **parcourir
+les fichiers, ouvrir une note et copier son chemin**.
+
+- **Lecture seule.** Ce n'est pas un éditeur : aucun geste n'y modifie, ne renomme ni ne
+  supprime un fichier.
+- Il montre **ce à quoi l'utilisateur a droit, pas ce qui existe sur la machine** — la même
+  règle qui tient déjà pour un tiers (F3, Q3).
+- **La lecture s'arrête à la racine du coffre** (cadrage, US-37) : `..`, les chemins
+  absolus et les liens symboliques sont résolus **avant** le contrôle, et rien qui sorte de
+  la racine n'est ni listé ni ouvert.
+- Le **seul chemin d'écriture reste le fil** : on le demande à un agent, qui **agit
+  lui-même** selon les règles du coffre — celles du **contrat** (`IA/system/VAULT-CONTRACT.md` :
+  §2, où l'on a le droit d'écrire ; §5, le frontmatter ; §7.3, les zones autorisées ; §7.4, le
+  preview et la traçabilité), pas d'un chapitre de cette note. L'interface ne transmet qu'un
+  accord ou un refus : elle pilote, elle n'exécute pas.
+
+---
+
+## 12. La création passe par le fil
+
+Une **équipe**, un **skill**, une **fiche MCP** se créent en le **demandant à un agent** :
+l'agent écrit le fichier selon ses règles. **L'interface n'offre aucun formulaire de
+création et n'écrit rien.** C'est la règle déjà posée pour les MCP, étendue aux équipes.
+Ce qu'un agent vient d'écrire **se montre** (relire le coffre).
+
+Une équipe se lit comme une ligne par équipe, puis une **entrée de deux lignes** par agent —
+le nom et son état d'un côté, le modèle et le rôle en dessous (§7).
+
+---
+
+## 13. Le terminal (US-16)
+
+Un **tiroir** : un bouton discret dans la barre du haut, **absent du mode simple**,
+jamais dans un parcours. Rien ne renvoie jamais vers lui.
+
+---
+
+## 14. Les états, sans panique silencieuse (US-17/18/19, US-24)
+
+Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule chose à faire** :
+
+| État | Ce qu'il dit |
+| --- | --- |
+| **vide** | Rien à montrer — et ce qu'on peut faire ensuite, en une phrase. |
+| **attente d'une décision** | L'agent s'est arrêté avant d'agir. Le geste, et lui seul, est mis en avant : *Valider / Refuser* — jamais « continuer ». La carte reste encadrée tant qu'elle n'est pas traitée. |
+| **travail en cours** | Ce qui se passe, en mots : chercher, écrire, attendre. **Jamais un pourcentage inventé.** C'est la ligne vivante du §8. |
+| **échec** | Ce qui a échoué et la seule action utile ; le détail technique reste disponible, sans occuper la place. **Il nomme toujours ce qui ne répond pas** — voir le tableau ci-dessous. |
+
+Quand aucune tâche n'est en cours, l'écran l'indique explicitement plutôt que de laisser un
+espace vide sans explication.
+
+**Un échec nomme ce qui ne répond pas.** Le cadrage en distingue **quatre** — et les
+confondre enverrait réparer la mauvaise chose, ce qui est toute la raison d'être de US-18 :
+« afin de ne pas confondre une panne de modèle avec une panne de l'interface ».
+
+| Ce qui ne répond pas | Ce que l'écran dit | Ce que ce n'est **pas** |
+| --- | --- | --- |
+| le **modèle** d'un agent (US-18) | il le nomme, tel quel | une panne de l'interface |
+| **OBSIA ou le coffre** (US-18) | il nomme ce qu'il ne joint pas — le réseau privé | le cas « aucune session » |
+| un **serveur MCP** activé (US-24, critère 10) | il le nomme | une panne de l'interface, ou du modèle |
+| un **service vocal** (voix, brique externe) | il le nomme | un modèle injoignable |
+
+L'interface reste **entièrement utilisable sans** les deux derniers : un serveur muet ou une
+voix absente retirent un confort, jamais le travail. Seuls les deux premiers empêchent
+d'avancer — et aucun des quatre ne se présente comme « une erreur » sans nom.
+
+---
+
+## 15. Ce qui est conventionnel
+
+- **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :
+  c'est ce que fait tout poste de travail (éditeur, messagerie). On ne l'apprend pas.
+- Colonne de gauche repliable, contenu limité à une largeur de lecture, barre de saisie en
+  bas.
+- Un **bouton principal plein**, un **bouton secondaire en contour**. Le contour ne crie pas.
+- Le raisonnement se replie en `<details>` **natif** : accessible au clavier sans une ligne
+  de script.
+- Le **monospace** pour les chemins, les modèles, les heures, les identifiants — comme dans
+  un éditeur de code.
+- Barre latérale repliable sous 900 px, masquée sous 700 px ; la barre d'état ne disparaît
+  jamais.
+- L'**anneau de focus** visible partout.
+
+---
+
+## 16. Ce qui est pris comme risque
+
+### 1. Le fil n'est pas une conversation à bulles : c'est un registre
+
+Chaque échange est un bloc pleine largeur, ouvert par un en-tête en monospace —
+`qui · quel modèle · à quelle heure` — et séparé du précédent par un filet. On ne devine
+pas qui parle à la couleur ou à la position, on le lit.
+
+- **Gagné** : plusieurs agents dans un même fil restent lisibles ; le fil se relit comme un
+  carnet de chantier, ce que la mémoire du coffre fait déjà ; aucun arc-en-ciel de couleurs
+  d'agents à tenir.
+- **Payé** : qui n'a connu que des applications de messagerie peut être dérouté au premier
+  regard. Rien ne se met en gras tout seul, la hiérarchie demande un peu d'attention.
+
+### 2. Un seul accent, et jamais pour identifier un agent
+
+L'accent ne marque que ce sur quoi on peut agir : bouton principal, session active, anneau
+de focus. Les agents se distinguent par leur **nom en monospace**, pas par une couleur —
+aucune pastille colorée par agent.
+
+- **Gagné** : on sait toujours, d'un coup d'œil, ce qui est cliquable et ce qui est
+  information ; et le jour où le coffre comptera douze agents, rien à redessiner.
+- **Payé** : dans une équipe de cinq agents, ils se ressemblent au premier regard — il faut
+  lire les noms. C'est assumé : la reconnaissance par couleur ne passe pas l'épreuve du
+  daltonisme.
+
+### 3. Trois polices plutôt qu'une
+
+Space Grotesk pour le titrage, Inter pour le texte, JetBrains Mono pour les données.
+**Gagné** : une identité propre et la distinction immédiate entre une donnée et une phrase.
+**Payé** : trois polices à garder cohérentes — atténué par l'auto-hébergement, qui évite
+toute dépendance réseau.
+
+### 4. L'équipe se suit à deux endroits, pas dans une vue d'ensemble
+
+Qui travaille se lit dans le **panneau de l'équipe** ; ce qui se dit se lit dans le **fil**.
+Il n'y a **pas** d'écran « vue d'ensemble » qui montrerait, côte à côte, les tours de tous
+les agents. **Gagné** : un seul fil à suivre, et un état par agent toujours au même endroit ;
+**payé** : pour savoir ce que deux agents ont dit **au même moment**, il faut lire l'ordre du
+fil — le fil dit `2 agents travaillent` et nomme, mais ne dessine pas deux colonnes.
+
+### 5. Un contrôle libellé ne montre son cadre qu'au survol
+
+Le trait franc (3,62:1) est réservé à ce que **rien d'autre ne désigne** : la zone de saisie,
+la bascule de mode. Les boutons qui portent un libellé — `☰ Chantiers`, `Serveurs`,
+`›_ Terminal`, `Refuser` — gardent le filet à 1,74:1 au repos et ne prennent le trait franc
+qu'au survol ou au clavier. **Gagné** : la barre reste une ligne de texte, pas une grille de
+boîtes, et c'est ce qui donne à l'écran son calme. **Payé** : sur un écran médiocre, au
+repos, ces boutons se lisent comme du texte ; et **au doigt il n'y a pas de survol**, donc le
+pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; **à rouvrir
+avant toute utilisation tactile**, et c'est le premier point à revoir si Kev ouvre
+l'interface sur une tablette.
+
+---
+
+## 17. Aperçu
+
+`docs/design-preview.html` — spécimen de typographie, nuancier et ses contrastes mesurés,
+échelle de densité, barème de mouvement, **quatre maquettes** (mode complet, mode simple,
+deux agents d'une même équipe en même temps, le raisonnement déplié), les quatre états, et
+les sections de verdict ci-dessus.
+
+Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
+`apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
+`apercu-telephone.webp` — lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
+
+Origine : peau validée par l'utilisateur le 2026-09-12 (note précédente, `obsia-link`).
+Réécrit le 2026-10-15 pour OBSIA-UI ; les points tranchés par l'utilisateur ce jour-là —
+jauge retirée en mode simple, création par le fil, accès fichiers en lecture seule, puis le
+suivi d'une équipe à deux agents et la divulgation du raisonnement et des actions — sont
+intégrés au §7, §8, §9, §10, §11 et §12.
