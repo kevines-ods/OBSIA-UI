@@ -224,9 +224,11 @@ document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e
 
 // Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
 // chaque ouverture du panneau : un agent installé — ou retiré — pendant que la
-// page est ouverte se voit sans rien recharger. Trois états, pas deux, parce
+// page est ouverte se voit sans rien recharger. Quatre cas, pas deux, parce
 // qu'un agent installé dont le pont ACP manque n'est pas un agent manquant :
-// l'un s'installe, l'autre se complète. Seuls les pilotables garnissent la
+// l'un s'installe, l'autre se complète — et quand le pont manque mais que son
+// interpréteur est là, il se prend **à la demande**, sans rien installer du
+// tout (la route d'aioncore, docs/ACP.md). Seuls les pilotables garnissent la
 // liste du champ « modele ».
 async function chargerAgentsCli() {
   const { agents } = await appel("GET", "/agents-cli");
@@ -236,11 +238,15 @@ async function chargerAgentsCli() {
   document.getElementById("agents-cli").innerHTML = agents
     .map(a => {
       const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
-      const dit = a.pilotable ? "pilotable"
-        : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent`
-                     + (a.obtention ? ` — ${echapper(a.obtention)}` : "")
-          : "manquant");
-      return `<span class="${classe}">${echapper(a.nom)} · ${dit}</span>`;
+      const dit = a.mode_pont === "à la demande"
+          ? `pilotable, pont « ${echapper(a.commande_pont[0])} » pris à la demande`
+          : a.mode_pont === "installé" ? "pilotable"
+          : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent`
+                       + (a.obtention ? ` — ${echapper(a.obtention)}` : "")
+            : "manquant");
+      // l'argv exact en survol : ce qui serait lancé, sans avoir à le deviner
+      const titre = a.commande_lancee ? echapper(a.commande_lancee.join(" ")) : "";
+      return `<span class="${classe}" title="${titre}">${echapper(a.nom)} · ${dit}</span>`;
     }).join("");
 }
 

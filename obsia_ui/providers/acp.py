@@ -8,13 +8,20 @@ Le pont n'est pas toujours l'agent lui-même : `opencode acp` est une
 sous-commande, `vibe-acp` est un **autre binaire**. C'est la fiche de
 `obsia_ui/agents_cli.py` qui le dit, et ce module ne fait que la suivre.
 
+Il n'est pas toujours **installé** non plus : quand le pont manque mais que son
+interpréteur est là, l'interface le prend **à la demande** — `npx -y` sur le
+paquet que `docs/CADRAGE.md` nomme, version épinglée. C'est la route d'aioncore,
+relevée le 2026-10-15 : personne n'écrit d'adaptateur, on prend le pont public.
+Rien n'est embarqué — l'interface nomme une commande que la machine exécuterait
+de toute façon — et le pont **installé gagne toujours** sur ce repli.
+
 Elle n'annonce **aucune** capacité de système de fichiers, ni en lecture ni en
 écriture : les clés `readTextFile`/`writeTextFile` de `clientCapabilities`
 sont à `False`. C'est l'agent qui agit, avec ses propres outils — l'interface
 n'écrit rien et ne demande rien à écrire. L'accord et le refus d'une écriture
 sont le sujet de la phase 6, pas de celle-ci.
 
-Trois points que le relevé ne fixait pas, donc **choisis** et dits ici :
+Quatre points que le relevé ne fixait pas, donc **choisis** et dits ici :
 
   - `prompt_systeme` et `instruction` partent dans **un seul** bloc de texte,
     corps de l'agent d'abord : ACP n'expose pas de champ « système » distinct
@@ -25,7 +32,12 @@ Trois points que le relevé ne fixait pas, donc **choisis** et dits ici :
     rendre un résultat, et ce n'est pas le sujet de la phase 5 ;
   - les morceaux de type `usage_update` (l'usage du contexte, qui nourrira la
     jauge de la phase 11) sont **ignorés** pour l'instant : ils sont lus, pas
-    traduits. `available_commands_update` l'est aussi.
+    traduits. `available_commands_update` l'est aussi ;
+  - un pont pris **à la demande** a son propre délai de poignée de main
+    (`DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE`) : le premier lancement télécharge, et
+    un téléchargement de 9,6 s mesurés n'est pas un silence. Voir le message
+    comme un silence reviendrait à **accuser l'agent d'un retard qui n'est pas
+    le sien** — la même faute que celle corrigée sur les demandes de l'agent.
 
 Bibliothèque standard uniquement, comme les deux autres fournisseurs.
 """
@@ -45,6 +57,14 @@ from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
 #: minute de silence y serait déjà un blocage.
 DELAI_POIGNEE_DE_MAIN = 15.0
+
+#: Sauf quand le pont se prend **à la demande** : là, la première poignée de
+#: main télécharge le paquet. Mesuré le 2026-10-15 : 9,6 s au premier
+#: lancement, 1,4 s ensuite. Un téléchargement qui dure n'est pas un silence,
+#: et l'annoncer comme tel accuserait l'agent d'un retard qui n'est pas le
+#: sien. Le délai large ne coûte rien quand tout va bien : il ne se paie que
+#: si l'agent ne répond jamais.
+DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 
 #: Un tour, lui, travaille : il lit, il écrit, il appelle des outils. On lui
 #: laisse du temps, mais pas l'éternité — un agent figé ne doit pas immobiliser
@@ -70,20 +90,32 @@ class AcpProvider(Fournisseur):
             )
         if not agent.pilotable:
             raise FournisseurMalConfigure(
-                f"L'agent « {nom_agent} » est installé, mais son pont ACP "
-                f"« {agent.pont.commande} » n'est pas sur le PATH : il ne se "
-                f"pilote pas par ce chemin. GET /agents-cli dit lesquels se "
+                f"L'agent « {nom_agent} » est installé, mais rien ne peut le "
+                f"piloter : son pont ACP « {agent.pont.commande} » n'est pas sur "
+                f"le PATH, et aucun interpréteur à la demande (`npx`, `bun x`) "
+                f"n'est là pour le prendre. GET /agents-cli dit lesquels se "
                 f"pilotent."
             )
 
         self.nom = nom_agent
+        #: Le pont n'est pas toujours installé : quand l'interpréteur va le
+        #: chercher, la poignée de main inclut un téléchargement (docs/ACP.md).
+        self.a_la_demande = agent.mode_pont == "à la demande"
+        self.delai_poignee = (
+            DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE if self.a_la_demande else DELAI_POIGNEE_DE_MAIN
+        )
         #: Ce qu'on lance : **le pont**, qui n'est pas toujours l'agent. Pour
-        #: `vibe`, c'est `vibe-acp`, un autre binaire (docs/ACP.md).
-        self.commande = agent.chemin_pont
-        self.arguments = list(agent.pont.arguments)
+        #: `vibe`, c'est `vibe-acp`, un autre binaire ; pour `claude` sans son
+        #: pont, c'est l'interpréteur qui va le prendre (docs/ACP.md).
+        self.commande, *self.arguments = agent.commande_lancee
         #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
         #: voit de la machine. La phase 7 l'affinera par chantier.
         self.dossier_travail = dossier_travail or os.getcwd()
+
+    @property
+    def _argv(self) -> str:
+        """Ce qui sera lancé, lisible — pour les messages d'erreur."""
+        return " ".join([self.commande, *self.arguments])
 
     # ------------------------------------------------------------- protocole
 
@@ -106,7 +138,7 @@ class AcpProvider(Fournisseur):
             )
         except OSError as exc:
             raise FournisseurInjoignable(
-                f"L'agent « {self.nom} » ({self.commande}) n'a pas pu être lancé : {exc}"
+                f"L'agent « {self.nom} » ({self._argv}) n'a pas pu être lancé : {exc}"
             ) from exc
 
         lignes: "queue.Queue[Optional[str]]" = queue.Queue()
@@ -215,7 +247,7 @@ class AcpProvider(Fournisseur):
                     },
                 }
             )
-            attendre_reponse(1, DELAI_POIGNEE_DE_MAIN)
+            attendre_reponse(1, self.delai_poignee)
 
             envoyer(
                 {
@@ -225,7 +257,7 @@ class AcpProvider(Fournisseur):
                     "params": {"cwd": self.dossier_travail, "mcpServers": []},
                 }
             )
-            ouverture = attendre_reponse(2, DELAI_POIGNEE_DE_MAIN)
+            ouverture = attendre_reponse(2, self.delai_poignee)
             id_session_acp = ouverture.get("sessionId")
             if not id_session_acp:
                 raise FournisseurInjoignable(

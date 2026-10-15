@@ -154,6 +154,30 @@ def fabriquer_binaire_brise(prefixe: str, nom: str) -> str:
     return dossier
 
 
+def fabriquer_interpreteur_lent(
+    prefixe: str, agents: list[str], nom_interpreteur: str, retard: float
+) -> str:
+    """Un dossier où les `agents` sont des lanceurs ordinaires et où
+    `nom_interpreteur` **dort** avant de parler ACP.
+
+    C'est le premier lancement d'un pont pris à la demande : il télécharge
+    avant de dire un mot. La question que ce dossier pose est donc : ce temps
+    est-il pris pour un silence ?"""
+    dossier = fabriquer_binaire(prefixe, agents)
+    chemin = os.path.join(dossier, nom_interpreteur)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import sys, time\n"
+            f"time.sleep({retard!r})\n"
+            f"sys.path.insert(0, {ICI!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
 def confier_et_attendre(base, jeton, modele, instruction="dis bonjour"):
     """Confie un tour à un agent et rend ce tour — ou `None` s'il n'a jamais
     fini. Un tour qui s'éternise est un échec, pas une trace d'exécution."""
@@ -464,10 +488,144 @@ def main() -> int:
     )
     os.environ["PATH"] = chemin_avec
 
+    # --- 15. le pont de `claude` pris À LA DEMANDE par son interpréteur ----
+    # `claude-agent-acp` n'est pas là, mais `npx` oui : le pont vient au
+    # premier tour. C'est la route d'aioncore — personne n'écrit d'adaptateur.
+    from obsia_ui import agents_cli  # noqa: E402
+
+    chemin_a_la_demande = fabriquer_binaire("bin-a-la-demande-", ["claude", "npx"])
+    os.environ["PATH"] = chemin_a_la_demande
+    _, corps_demande = requete("GET", f"{base}/agents-cli", jeton)
+    claude_demande = {a["nom"]: a for a in corps_demande.get("agents", [])}["claude"]
+    verifier(
+        "un agent dont le pont n'est pas installé mais dont l'interpréteur est là "
+        "est dit PILOTABLE — le pont se prend à la demande, rien à installer (US-32)",
+        claude_demande["present"] is True and claude_demande["pilotable"] is True
+        and claude_demande["mode_pont"] == "à la demande"
+        and claude_demande["chemin_pont"] is None,
+        {k: claude_demande[k] for k in ("present", "pilotable", "mode_pont", "chemin_pont")},
+    )
+    verifier(
+        "la commande qui serait lancée est celle de l'interpréteur, le paquet nommé "
+        "et la version ÉPINGLÉE — jamais `latest`, qu'on ne choisirait pas",
+        claude_demande["commande_lancee"][0].endswith("npx")
+        and claude_demande["commande_lancee"][1:]
+        == ["-y", f"@agentclientprotocol/claude-agent-acp@{agents_cli.VERSION_PONT_CLAUDE}"]
+        and "latest" not in " ".join(claude_demande["commande_lancee"])
+        and agents_cli.VERSION_PONT_CLAUDE != "latest",
+        claude_demande["commande_lancee"],
+    )
+    verifier(
+        "quand le pont se prend à la demande, il n'y a plus rien à obtenir : "
+        "`obtention` se tait, puisqu'un « installe-le » serait un mensonge (US-32)",
+        claude_demande["obtention"] is None,
+        claude_demande["obtention"],
+    )
+    tour_a_la_demande = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "`claude` se pilote SANS QUE RIEN SOIT INSTALLÉ : le tour passe par "
+        "l'interpréteur, et `claude` lui-même n'est jamais lancé pour parler ACP",
+        tour_a_la_demande is not None and tour_a_la_demande["termine"]
+        and tour_a_la_demande["erreur"] is None
+        and tour_a_la_demande["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_a_la_demande and (tour_a_la_demande["erreur"] or tour_a_la_demande["reponse"]),
+    )
+
+    # --- 16. le pont installé gagne sur le repli ---------------------------
+    # `claude-agent-acp` est là et `npx` est empoisonné : si le repli était
+    # pris, le tour échouerait. Le succès est la preuve de la priorité.
+    chemin_local = fabriquer_binaire("bin-local-", ["claude", "claude-agent-acp"])
+    empoisonner_binaire(chemin_local, "npx")
+    os.environ["PATH"] = chemin_local
+    _, corps_local = requete("GET", f"{base}/agents-cli", jeton)
+    claude_local = {a["nom"]: a for a in corps_local.get("agents", [])}["claude"]
+    verifier(
+        "quand le pont est installé il est dit « installé », et c'est lui qui serait lancé — "
+        "le repli est un secours, jamais un détour",
+        claude_local["mode_pont"] == "installé"
+        and claude_local["chemin_pont"].endswith("claude-agent-acp")
+        and claude_local["commande_lancee"][0].endswith("claude-agent-acp"),
+        {k: claude_local[k] for k in ("mode_pont", "chemin_pont", "commande_lancee")},
+    )
+    tour_local = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "et le tour passe bien par lui : `npx` est empoisonné sur ce PATH, "
+        "donc un tour réussi exclut le repli",
+        tour_local is not None and tour_local["termine"] and tour_local["erreur"] is None,
+        tour_local and (tour_local["erreur"] or tour_local["reponse"]),
+    )
+
+    # --- 17. ni pont ni interpréteur : le cul-de-sac est dit comme tel -----
+    chemin_cul_de_sac = fabriquer_binaire("bin-cul-de-sac-", ["claude"])
+    os.environ["PATH"] = chemin_cul_de_sac
+    _, corps_cul = requete("GET", f"{base}/agents-cli", jeton)
+    etats_cul = {a["nom"]: a for a in corps_cul.get("agents", [])}
+    verifier(
+        "sans pont ET sans interpréteur : installé, non pilotable, mode nul, "
+        "et `obtention` dit comment l'installer — le cul-de-sac s'explique (US-32)",
+        etats_cul["claude"]["present"] is True and etats_cul["claude"]["pilotable"] is False
+        and etats_cul["claude"]["mode_pont"] is None
+        and etats_cul["claude"]["obtention"] is not None
+        and "claude-agent-acp" in etats_cul["claude"]["obtention"],
+        {k: etats_cul["claude"][k] for k in ("present", "pilotable", "mode_pont", "obtention")},
+    )
+    verifier(
+        "le repli ne fabrique pas un agent : `opencode` reste MANQUANT, sans pont à prendre",
+        etats_cul["opencode"]["present"] is False and etats_cul["opencode"]["pilotable"] is False
+        and etats_cul["opencode"]["mode_pont"] is None,
+        {k: etats_cul["opencode"][k] for k in ("present", "pilotable", "mode_pont")},
+    )
+
+    # --- 18. constater n'est pas lancer : la détection ne tire rien --------
+    # `npx` est empoisonné : s'il était lancé — même pour un `--version` — la
+    # détection échouerait au lieu de répondre. Elle répond, et c'est tout.
+    chemin_sec = fabriquer_binaire("bin-sec-", ["claude"])
+    empoisonner_binaire(chemin_sec, "npx")
+    os.environ["PATH"] = chemin_sec
+    _, corps_sec = requete("GET", f"{base}/agents-cli", jeton)
+    claude_sec = {a["nom"]: a for a in corps_sec.get("agents", [])}["claude"]
+    verifier(
+        "la détection ne lance jamais l'interpréteur : `npx` empoisonné et la réponse "
+        "est la même — pilotable à la demande, aucun effet de bord, rien de téléchargé",
+        claude_sec["mode_pont"] == "à la demande" and claude_sec["pilotable"] is True,
+        {k: claude_sec[k] for k in ("mode_pont", "pilotable")},
+    )
+
+    # --- 19. la poignée de main d'un pont à la demande n'est pas un silence -
+    # Le premier lancement télécharge : 9,6 s mesurés le 2026-10-15. Ici le
+    # faux interpréteur dort 1,2 s, alors que le délai ORDINAIRE est réduit à
+    # 0,3 s pour cette épreuve seule : le tour ne peut passer que si le pont
+    # pris à la demande a droit à son propre délai.
+    chemin_lent = fabriquer_interpreteur_lent("bin-lent-", ["claude"], "npx", retard=1.2)
+    os.environ["PATH"] = chemin_lent
+    delai_ordinaire_pont = module_acp.DELAI_POIGNEE_DE_MAIN
+    module_acp.DELAI_POIGNEE_DE_MAIN = 0.3
+    tour_lent = confier_et_attendre(base, jeton, "claude")
+    module_acp.DELAI_POIGNEE_DE_MAIN = delai_ordinaire_pont
+    verifier(
+        "un pont pris à la demande a le droit d'être lent : le temps du "
+        "téléchargement n'est pas un silence, et l'erreur ne doit pas accuser l'agent",
+        tour_lent is not None and tour_lent["termine"] and tour_lent["erreur"] is None,
+        tour_lent and (tour_lent["erreur"] or tour_lent["reponse"]),
+    )
+
+    # --- 20. le repli ne déborde pas sur les autres agents -----------------
+    verifier(
+        "seuls les ponts qui ne sont pas là ont un repli : `opencode` (sous-commande) "
+        "et `vibe` (autre binaire, installé) n'en déclarent aucun",
+        agents_cli.PONT_ACP["opencode"].replis == ()
+        and agents_cli.PONT_ACP["vibe"].replis == ()
+        and len(agents_cli.PONT_ACP["claude"].replis) > 0,
+        {n: len(p.replis) for n, p in agents_cli.PONT_ACP.items()},
+    )
+
+    os.environ["PATH"] = chemin_avec
+
     serveur_ollama.shutdown()
     for d in (dossier, chemin_avec, chemin_sans, chemin_crash, chemin_silence,
               chemin_sans_session, chemin_bruit, chemin_brise,
-              chemin_permission, chemin_octet, *dossiers_panne):
+              chemin_permission, chemin_octet, *dossiers_panne,
+              chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec, chemin_lent):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

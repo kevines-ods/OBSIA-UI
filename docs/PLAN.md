@@ -149,6 +149,7 @@ Détecter `claude`, `opencode` et `vibe` sur le `PATH`, nommer ceux qui manquent
 - [x] Un agent lancé travaille, et son résultat revient comme un tour attribuable à lui.
 - [x] Les trois retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct (**critère 13**).
 - [x] Aucun de ces agents n'est nécessaire : l'interface reste le programme qu'on lance, et les convoque comme des invités.
+- [x] Un agent dont le pont n'est pas installé mais dont l'interpréteur (`npx`) est là se pilote **sans rien installer** : le pont public se prend à la demande, le pont installé gardant la priorité. *(Ajouté au périmètre le 2026-10-15, à la demande de Kev, pour couvrir `claude` dans cette tranche.)*
 
 ### Bloquée par
 
