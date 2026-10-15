@@ -60,7 +60,7 @@ structure.
 | Surface (panneaux) | `--surface` | `#131720` | 1,08:1 (surface) |
 | Surface haute | `--surface-2` | `#1A1F2B` | — |
 | Filet (séparation, sous le seuil — voir ci-dessous) | `--rule` | `#333B52` | 1,74:1 |
-| Trait de ce qu'on peut toucher | `--line-strong` | `#5E6A8F` | 3,62:1 — seuil des éléments d'interface |
+| Trait franc — ce que rien d'autre ne désigne | `--line-strong` | `#5E6A8F` | 3,62:1 — seuil des éléments d'interface |
 | Texte principal | `--text` | `#E6E8EC` | 15,75:1 |
 | Texte atténué | `--text-muted` | `#8B93A7` | 6,28:1 |
 | Accent | `--accent` | `#6C8EFF` | 6,39:1 |
@@ -79,7 +79,7 @@ Paires vérifiées (WCAG 2.1) :
 | Accent sur le fond | 6,39:1 | AA ✓ |
 | Erreur sur le fond | 6,98:1 | AA ✓ |
 | Erreur sur surface | 6,48:1 | AA ✓ |
-| Trait à toucher sur le fond | 3,62:1 | AA (élément d'interface) ✓ |
+| Trait franc sur le fond | 3,62:1 | AA (élément d'interface) ✓ |
 | Filet sur le fond | 1,74:1 | sous le seuil, assumé — voir ci-dessous |
 
 > **Défaut trouvé dans la note précédente, corrigé ici.** La bordure y était à **1,32:1 du
