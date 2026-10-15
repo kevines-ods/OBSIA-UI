@@ -46,6 +46,8 @@ Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : su
 
 Les serveurs MCP que son coffre déclare, elle les montre et les pilote : lesquels existent, lesquels sont actifs pour elle, lequel ne répond plus. Elle n'en déclare aucun — ce qui existe se décide dans le coffre.
 
+Et si ce vocabulaire — chantier, équipe, session, serveur, terminal — n'est pas le sien, elle sait s'en passer : un **mode simple** n'ouvre que le fil, avec l'agent `assistant`, et un seul geste rend tout le reste. Ce mode ne retire rien du travail — même session, même agent, même chantier — il en retire le décor ; et l'interface se rouvre dans le mode où on l'a laissée.
+
 Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en ligne, ni base de données pour l'usage d'aujourd'hui. Rien de ce qu'elle contient n'est indispensable au-delà d'elle-même — si on la retire, le coffre reste complet et lisible à la main. Elle ne redéfinit jamais ce que le coffre décrit déjà : elle l'affiche et le pilote.
 
 ## User stories
@@ -117,6 +119,11 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-32** — En tant qu'utilisateur, je veux voir lesquels de ces agents sont installés sur la machine et lesquels manquent, afin de ne pas lancer un agent absent.
 - **US-33** — En tant qu'utilisateur, je veux que, même sans aucun agent en ligne de commande installé, l'interface reste utilisable et qu'un message parte par le chemin direct, afin de ne jamais dépendre d'un harness.
 
+**Deux modes — simple et complet**
+
+- **US-35** — En tant qu'utilisateur, je veux passer d'un mode simple — le fil, et l'agent `assistant`, rien d'autre — à un mode complet — équipes, chantier, sessions, MCP, terminal — par un seul geste, afin de me servir de l'interface sans apprendre tout son vocabulaire.
+- **US-36** — En tant qu'utilisateur, je veux que l'interface se rouvre dans le mode où je l'ai laissée, afin de ne pas rebasculer à chaque ouverture.
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès
@@ -135,6 +142,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 13. **Aucun harness ne lui est nécessaire.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
 14. **L'usage du contexte se voit en permanence, hors du fil.** En pleine session, l'interface affiche à tout moment où en est l'usage du contexte de la session courante, dans une zone **distincte du fil des échanges**, et ce repère suit quand la session grandit — observable en échangeant quelques messages : le repère bouge sans qu'on ait à ouvrir ni parcourir le fil. Il existe **sans** que l'utilisateur ait fixé de seuil, et n'avertit de rien : l'alerte, elle, reste liée au seuil (critère 11).
+15. **Basculer de mode ne perd rien.** Passer du mode simple au mode complet, et l'inverse, laisse le **fil, la session, l'agent et le chantier intacts** : on retrouve son travail tel quel, seul le décor a changé — observable en basculant en pleine session, sans rien relancer. Refermer l'interface et la rouvrir rend le mode où on l'avait laissée — observable en basculant, puis en fermant et rouvrant.
 
 ## Hors périmètre
 
@@ -157,6 +165,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Les extensions ou modules greffés — c'est-à-dire charger du code tiers **dans** l'interface. *Se raccorder à un service existant n'est pas un greffon* : la dictée et la lecture s'y raccordent comme elles se raccordent à un modèle.
 - L'aperçu enrichi des documents produits.
 - **Une barre d'avancement du travail de l'agent** — « où en est la tâche en cours ». *Le pilotage des agents donne un état, pas une progression chiffrée : l'afficher demanderait qu'un agent déclare son avancement.* À ne pas confondre avec la **jauge d'usage du contexte** (US-34), qui, elle, est retenue.
+- **Un mode simple coupé du chantier** — un fil nu avec `assistant`, sans projet attaché. *Le chantier reste tenu en coulisse* : l'agent sait toujours où l'utilisateur travaille, et le retour au mode complet retrouve son travail (critère 15). À ne pas confondre avec le **décor** du mode simple, qui, lui, disparaît bel et bien.
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
 - Le choix des fournisseurs de modèles pris en charge en premier.
@@ -169,6 +178,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'interface rouvre le chantier sur lequel l'utilisateur travaillait en dernier ; s'il n'y en a aucun, elle affiche la liste de ses chantiers en cours — jamais un espace vide.
 - Elle n'affiche **aucun** sélecteur de dossier de travail, à aucun moment.
 - La liste des chantiers reflète le coffre au moment de l'affichage ; un chantier clos disparaît sans action manuelle.
+
+**Deux modes — simple et complet**
+
+- **Le mode simple réduit le décor, pas les capacités.** Même session, même agent, même chantier : ce qui disparaît de l'écran reste en place et continue de valoir. *Le mode simple n'est pas un autre produit et ne promet pas moins* — l'agent sait toujours où l'utilisateur travaille, et il n'y a rien à recharger en basculant (US-1 à US-4, critère 15).
+- Le mode simple existe **pour tenir « légère »** et pour quelqu'un qui n'a jamais appris le vocabulaire d'OBSIA ; le mode complet ne cache rien à qui veut tout voir. Le geste qui bascule vit **au même endroit dans les deux modes**, et chaque mode se suffit : aucun ne renvoie à l'autre pour finir un travail.
+- Ce que le mode simple **ne montre pas** : les équipes, le panneau des serveurs MCP, la liste des sessions, le terminal (US-16, déjà jamais requis). Ce qu'il **garde** : le fil, la zone de message, et **toute action qui attend une décision** (US-14) — ce qui doit être tranché ne se cache jamais derrière un mode.
+- La **jauge d'usage du contexte** (US-34, critère 14) n'est pas dans cette liste : ce critère ne dépend pas du mode. En mode simple, sa **forme** se fait discrète, mais elle n'est pas absente — la forme exacte se règle au **système de design**.
+- Le mode retenu est une **préférence d'usage rangée sur l'appareil**, jamais dans le coffre : ce n'est pas une mémoire du projet, et la perdre ne perd rien (Q2).
 
 **Agents**
 
