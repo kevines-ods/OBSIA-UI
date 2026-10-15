@@ -52,6 +52,11 @@ TABLEAU = """# Plancher de qualité — dépôt jetable
 
 # Un second tableau qui nomme la commande **deux fois** : sans refus, c'est la
 # première ligne du fichier qui déciderait du seuil, en silence.
+#
+# La ligne est ajoutée **après** le tableau, pas dedans : le lecteur ne retient que
+# les lignes préfixées d'un `|`, l'emplacement du doublon lui est donc indifférent,
+# et ce contrôle éprouve le refus, pas la mise en page. Il faudrait la déplacer
+# dans le tableau le jour où la lecture exigerait d'être sous un en-tête.
 TABLEAU_DEUXIEME_LIGNE = (
     "| Couverture (doublon) | **≥ 90 %** des instructions "
     "| `python3 tests/mesurer_couverture.py` | fin de tranche |\n"
@@ -138,16 +143,24 @@ def monter_depot_vide() -> str:
 
 
 def scripts_du_texte(texte: str) -> set[str]:
-    """Les scripts de test cités par des lignes **actives** d'un workflow.
+    """Les scripts de test qu'un workflow **lance**.
 
-    Une ligne commentée garde le nom du script : la lire comme une invocation
-    ferait dire « la CI les lance » alors qu'elle ne les lance plus — exactement
-    la forme du défaut que ce contrôle existe pour empêcher.
+    Deux pièges, tous deux éprouvés sur un texte synthétique : une ligne
+    commentée garde le nom du script — « la CI les lance » serait alors faux
+    alors qu'elle ne les lance plus, la forme même du défaut que ce contrôle
+    existe pour empêcher — et une simple **mention** n'est pas un lancement :
+    `py_compile`, `echo`, ou un nom cité après un `#` de fin de ligne
+    compteraient à tort. On n'accepte donc qu'un appel `python3 tests/test_….py`.
     """
     actives = [
         ligne for ligne in texte.splitlines() if not ligne.lstrip().startswith("#")
     ]
-    return set(re.findall(r"(test_[A-Za-z0-9_]+\.py)", "\n".join(actives)))
+    return {
+        os.path.basename(chemin)
+        for chemin in re.findall(
+            r"python3\s+(tests/test_[A-Za-z0-9_]+\.py)", "\n".join(actives)
+        )
+    }
 
 
 def scripts_du_workflow() -> set[str]:
@@ -296,7 +309,9 @@ def main() -> int:
         f"couverture seule : {sorted(du_glob - du_workflow)}",
     )
     verifier(
-        "et un script commenté dans le workflow ne compte pas comme lancé",
+        "et un script commenté dans le workflow ne compte pas comme lancé : il garde son "
+        "nom alors que la CI ne le lance plus — la forme même du défaut que ce contrôle "
+        "existe pour empêcher",
         scripts_du_texte(
             "      python3 tests/test_actif.py\n"
             "      # python3 tests/test_desactive.py   # instable, à réactiver\n"
@@ -305,8 +320,28 @@ def main() -> int:
         == {"test_actif.py"},
         "ligne commentée = non lancé",
     )
+    verifier(
+        "et une simple mention n'est pas un lancement : `py_compile`, `echo`, ou un nom "
+        "cité après un `#` de fin de ligne compteraient à tort si l'on cherchait le nom "
+        "au lieu de l'appel",
+        scripts_du_texte(
+            "      python3 tests/test_actif.py\n"
+            "      python3 -m py_compile tests/test_compile.py\n"
+            "      echo tests/test_cite.py\n"
+            "      python3 tests/test_actif.py  # et pas tests/test_apres_diese.py\n"
+        )
+        == {"test_actif.py"},
+        "mention ≠ lancement",
+    )
 
     # --- 8. le tableau RÉEL reste lisible par le lecteur de la commande
+    #
+    # Limite, écrite ici pour qu'on ne la lise pas comme un cliquet : cette
+    # vérification borne « illisible » et « absurde » — aucune ligne au nom de la
+    # commande, plusieurs lignes, valeur hors de 0–100 — elle ne borne **pas**
+    # « baissé ». Un tableau bien formé à 1 % la passe comme il passe la commande :
+    # le seuil n'a pas de cliquet, seule la revue le voit descendre. Ce contrôle
+    # supprime la découverte *tardive* d'un tableau cassé, pas la valeur basse.
     try:
         reelle = mesurer_couverture.seuil_du_tableau(
             mesurer_couverture.CONSTRAINTS,
