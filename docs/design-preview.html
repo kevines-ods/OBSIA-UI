@@ -2,32 +2,20 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>obsia-link — aperçu du système de design</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OBSIA-UI — aperçu du système de design</title>
 <style>
-  @font-face {
-    font-family: "Space Grotesk";
-    src: url("./assets/fonts/space-grotesk-latin-variable.woff2") format("woff2");
-    font-weight: 500 700;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: "Inter";
-    src: url("./assets/fonts/inter-latin-variable.woff2") format("woff2");
-    font-weight: 400 600;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: "JetBrains Mono";
-    src: url("./assets/fonts/jetbrains-mono-latin-variable.woff2") format("woff2");
-    font-weight: 400 500;
-    font-display: swap;
-  }
+  @font-face { font-family: "Space Grotesk"; src: url("./assets/fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("./assets/fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("./assets/fonts/jetbrains-mono-latin-variable.woff2") format("woff2"); font-weight: 400 500; font-display: swap; }
 
   :root {
+    /* ---- couleur : profondeur gardée, structure par les filets ---- */
     --bg: #0B0E14;
     --surface: #131720;
     --surface-2: #1A1F2B;
-    --border: #232838;
+    --rule: #333B52;          /* filet décoratif — 1.74:1 sur le fond */
+    --line-strong: #5E6A8F;   /* trait de ce qu'on peut toucher — 3.62:1 */
     --text: #E6E8EC;
     --text-muted: #8B93A7;
     --accent: #6C8EFF;
@@ -35,161 +23,193 @@
     --ok: #34D399;
     --warn: #FBBF24;
     --error: #F87171;
-    --space-1: 4px;
-    --space-2: 8px;
-    --space-3: 16px;
-    --space-4: 24px;
-    --space-5: 32px;
+    /* ---- densité ---- */
+    --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 32px;
     --radius: 8px;
+    --control-h: 32px;
+    --thread-max: 72ch;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
   }
 
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: "Inter", sans-serif;
-    padding: var(--space-5) var(--space-3);
-    line-height: 1.5;
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Inter", sans-serif; font-size: 15px; line-height: 1.5;
+    padding: var(--space-5) var(--space-3) 96px;
   }
   h1, h2, h3 { font-family: "Space Grotesk", sans-serif; font-weight: 700; margin: 0 0 var(--space-2); }
-  h1 { font-size: 1.1rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 500; }
-  section { max-width: 780px; margin: 0 auto var(--space-5); }
-  .swatches { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-  .swatch { width: 140px; }
-  .swatch .box { height: 64px; border-radius: var(--radius); border: 1px solid var(--border); }
-  .swatch code { display: block; margin-top: var(--space-1); font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
-  .swatch .label { font-size: .8rem; color: var(--text); }
-  .specimen { display: grid; gap: var(--space-4); }
+  h1 { font-size: .78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .1em; font-weight: 500;
+       padding-bottom: var(--space-2); border-bottom: 1px solid var(--rule); margin-bottom: var(--space-3); }
+  section { max-width: 860px; margin: 0 auto var(--space-5); }
+  p { margin: 0 0 var(--space-3); }
+  code, .mono { font-family: var(--mono); font-size: .88em; }
+  .muted { color: var(--text-muted); }
+  .lede { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 1.5rem; line-height: 1.25; max-width: 30ch; margin-bottom: var(--space-3); }
+  .note { font-size: .86rem; color: var(--text-muted); }
+  ul { margin: 0 0 var(--space-3); padding-left: 1.15em; }
+  li { margin-bottom: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* ---------- typographie ---------- */
+  .specimen { display: grid; gap: var(--space-3); }
   .specimen .row { display: flex; align-items: baseline; gap: var(--space-3); }
-  .specimen .tag { width: 130px; flex-shrink: 0; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  .specimen .tag { width: 150px; flex-shrink: 0; font-family: var(--mono); font-size: .72rem; color: var(--text-muted); }
 
-  /* ---- maquette d'écran réel ---- */
-  .app {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    overflow: hidden;
-  }
-  .app-topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--border);
-  }
-  .app-topbar .agent { font-family: "Space Grotesk"; font-weight: 700; font-size: 1rem; }
-  .badge {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-family: "JetBrains Mono", monospace; font-size: .74rem;
-    padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
-    color: var(--text-muted);
-  }
-  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-  .app-body { padding: var(--space-4); display: grid; gap: var(--space-4); }
+  /* ---------- couleur ---------- */
+  .swatches { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .swatch { width: 132px; }
+  .swatch .box { height: 56px; border-radius: var(--radius); border: 1px solid var(--rule); }
+  .swatch code { display: block; margin-top: var(--space-1); font-family: var(--mono); font-size: .76rem; color: var(--text-muted); }
+  .swatch .label { font-size: .8rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+  th, td { text-align: left; padding: 6px var(--space-2); border-bottom: 1px solid var(--rule); }
+  th { font-family: var(--mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 400; }
+  td.num { font-family: var(--mono); text-align: right; }
+  td.pass { color: var(--ok); font-family: var(--mono); text-align: right; }
 
-  /* une seule tâche à la fois (périmètre du premier jalon) : pas de fil à
-     plusieurs tours. Le raisonnement s'attache directement à sa tâche,
-     replié par défaut (<details> natif) — jamais un panneau à part qui
-     vivrait indépendamment et créerait une ambiguïté sur "de quel moment
-     il parle". */
-  .task-panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-  .task-head {
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-2);
-    font-family: "JetBrains Mono", monospace; font-size: .72rem;
-    color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
-  }
-  .task-body { padding: var(--space-3); font-size: .92rem; }
+  /* ---------- maquette ---------- */
+  .app { background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule); }
+  .topbar .where { display: flex; align-items: baseline; gap: var(--space-2); }
+  .topbar .chantier { font-family: "Space Grotesk"; font-weight: 700; }
+  .topbar .kind { font-family: var(--mono); font-size: .72rem; color: var(--text-muted); }
+  .topbar .who { display: flex; align-items: center; gap: var(--space-2); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: .72rem; color: var(--text-muted);
+          border: 1px solid var(--rule); border-radius: 999px; padding: 3px 9px; }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .icon-btn { font-family: var(--mono); font-size: .72rem; color: var(--text-muted); background: none; border: 1px solid var(--rule);
+              border-radius: 6px; padding: 5px 8px; cursor: pointer; }
 
-  .reasoning-fold {
-    margin: 0 var(--space-3) var(--space-3);
-    border: 1px dashed var(--border);
-    border-radius: 6px;
-    background: var(--surface-2);
-  }
-  .reasoning-fold summary {
-    padding: 8px var(--space-3);
-    font-family: "JetBrains Mono", monospace; font-size: .74rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    list-style: none;
-  }
-  .reasoning-fold summary::-webkit-details-marker { display: none; }
-  .reasoning-fold summary::before { content: "▸ "; }
-  .reasoning-fold[open] summary::before { content: "▾ "; }
-  .reasoning-fold .reasoning-body {
-    padding: 0 var(--space-3) var(--space-2);
-    font-family: "JetBrains Mono", monospace; font-size: .8rem;
-    color: var(--text-muted);
-  }
+  .cols { display: grid; grid-template-columns: 196px 1fr 216px; min-height: 430px; }
+  .cols.simple { grid-template-columns: 1fr; }
+  .rail { border-right: 1px solid var(--rule); padding: var(--space-3) var(--space-2); }
+  .aside { border-left: 1px solid var(--rule); padding: var(--space-3) var(--space-2); }
+  .btn-rail, .btn-aside { display: none; }
+  .rail h2, .aside h2 { font-family: var(--mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em;
+                        color: var(--text-muted); font-weight: 400; margin: var(--space-3) 0 var(--space-1); }
+  .rail h2:first-child, .aside h2:first-child { margin-top: 0; }
+  .row-item { padding: 6px var(--space-2); border-radius: 6px; font-size: .88rem; display: flex; justify-content: space-between; gap: var(--space-2); }
+  .row-item.active { background: var(--surface); box-shadow: inset 2px 0 0 var(--accent); }
+  .row-item .meta { font-family: var(--mono); font-size: .7rem; color: var(--text-muted); }
+  .team-line { font-family: var(--mono); font-size: .74rem; color: var(--text-muted); padding: 2px 0 2px var(--space-2); }
+  .team-line b { color: var(--text); font-weight: 500; }
 
-  .panel { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-  .panel-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: var(--space-2) var(--space-3);
-    background: var(--surface-2);
-    font-family: "JetBrains Mono", monospace; font-size: .72rem;
-    color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em;
-  }
-  .panel-body { padding: var(--space-3); font-size: .92rem; }
+  .thread { padding: var(--space-3) 0; }
+  .thread-inner { max-width: var(--thread-max); margin: 0 auto; padding: 0 var(--space-3); }
+  .tour { padding: var(--space-3) 0; border-top: 1px solid var(--rule); }
+  .tour:first-child { border-top: none; }
+  .tour-head { display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--mono); font-size: .72rem; color: var(--text-muted); margin-bottom: 6px; }
+  .tour-head .author { color: var(--text); font-weight: 500; }
+  .tour-body { font-size: .93rem; }
+  .tour-body p:last-child { margin-bottom: 0; }
+  details.fold { margin-top: var(--space-2); border-left: 2px solid var(--rule); }
+  details.fold summary { cursor: pointer; list-style: none; font-family: var(--mono); font-size: .74rem; color: var(--text-muted); padding: 2px 0 2px var(--space-2); }
+  details.fold summary::-webkit-details-marker { display: none; }
+  details.fold summary::before { content: "▸ "; }
+  details.fold[open] summary::before { content: "▾ "; }
+  details.fold .fold-body { font-family: var(--mono); font-size: .78rem; color: var(--text-muted); padding: var(--space-1) 0 var(--space-2) var(--space-2); }
 
-  .chat-row {
-    display: flex; gap: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--border);
-  }
-  .chat-row input {
-    flex: 1;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 10px 12px;
-    color: var(--text);
-    font-family: "Inter";
-    font-size: .9rem;
-  }
-  .chat-row input::placeholder { color: var(--text-muted); }
-  .chat-row button { background: var(--accent); color: var(--accent-text-on); }
+  .working { display: flex; align-items: center; gap: var(--space-2); font-family: var(--mono); font-size: .74rem; color: var(--text-muted); padding: var(--space-2) 0 0; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: .35; animation: pulse 1.4s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .18s; }
+  .dots i:nth-child(3) { animation-delay: .36s; }
+  @keyframes pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7 } }
 
-  .action-card {
-    display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--warn);
-    border-radius: var(--radius);
-    background: rgba(251,191,36,.06);
-  }
-  .action-card .what { font-size: .9rem; }
-  .action-card .what .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
-  .actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
-  button {
-    font-family: "Inter"; font-weight: 600; font-size: .84rem;
-    padding: 8px 14px; border-radius: 6px; border: 1px solid transparent;
-    cursor: pointer;
-  }
-  .btn-validate { background: var(--accent); color: var(--accent-text-on); }
-  .btn-refuse { background: transparent; color: var(--text-muted); border-color: var(--border); }
+  .decide { margin-top: var(--space-2); border: 1px solid var(--warn); border-radius: var(--radius); padding: var(--space-2) var(--space-3);
+            display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); background: rgba(251,191,36,.05); }
+  .decide .what { font-size: .88rem; }
+  .decide .what .path { font-family: var(--mono); color: var(--warn); }
+  .btns { display: flex; gap: var(--space-2); flex-shrink: 0; }
+  button { font-family: "Inter"; font-weight: 600; font-size: .82rem; height: var(--control-h); padding: 0 12px; border-radius: 6px;
+           border: 1px solid transparent; cursor: pointer; }
+  .primary { background: var(--accent); color: var(--accent-text-on); }
+  .ghost { background: none; color: var(--text-muted); border-color: var(--rule); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .empty-state {
-    text-align: center; padding: var(--space-5) var(--space-3);
-    color: var(--text-muted); font-size: .9rem;
-  }
+  .composer { border-top: 1px solid var(--rule); padding: var(--space-2) var(--space-3); display: flex; gap: var(--space-2); align-items: flex-end; }
+  .composer .field { flex: 1; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px;
+                     color: var(--text-muted); font-size: .9rem; min-height: 38px; }
 
-  .risk-note { font-size: .85rem; color: var(--text-muted); margin-top: var(--space-2); }
+  .statusbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 6px var(--space-3);
+               border-top: 1px solid var(--rule); background: var(--surface); font-family: var(--mono); font-size: .72rem; color: var(--text-muted); }
+  .statusbar .left { display: flex; gap: var(--space-3); }
+  .statusbar .right { display: flex; align-items: center; gap: var(--space-3); }
+  .gauge { display: flex; align-items: center; gap: var(--space-2); }
+  .gauge .track { width: 72px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+  .gauge .fill { height: 100%; background: var(--accent); }
+  .switch { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .switch button { height: 22px; padding: 0 9px; font-family: var(--mono); font-size: .7rem; font-weight: 400;
+                   background: none; color: var(--text-muted); border-radius: 0; }
+  .switch button.on { background: var(--surface-2); color: var(--text); }
+
+  .state-card { border: 1px solid var(--rule); border-radius: var(--radius); padding: var(--space-3); }
+  .state-card h3 { font-size: .88rem; margin-bottom: 6px; }
+  .state-card .why { font-size: .86rem; color: var(--text-muted); }
+  .state-card.error { border-color: var(--error); }
+  .state-card.waiting { border-color: var(--warn); }
+  .badge-ok { color: var(--ok); font-family: var(--mono); font-size: .72rem; }
+  .badge-err { color: var(--error); font-family: var(--mono); font-size: .72rem; }
+  .badge-wait { color: var(--warn); font-family: var(--mono); font-size: .72rem; }
+
+  .risk { border-left: 2px solid var(--accent); padding-left: var(--space-3); }
+  .risk h3 { font-size: .95rem; }
+  .plus { color: var(--ok); font-family: var(--mono); font-size: .78rem; }
+  .minus { color: var(--warn); font-family: var(--mono); font-size: .78rem; }
+
+  /* ---- repli des colonnes — en fin de feuille, pour gagner la cascade ----
+     Sous 900 px la colonne de détail se replie derrière un bouton ; sous
+     700 px c'est la colonne de contexte. La barre d'état, elle, ne disparaît
+     jamais : c'est elle qui porte le repère permanent. */
+  @media (max-width: 900px) {
+    .cols { grid-template-columns: 176px 1fr; }
+    .aside { display: none; }
+    .btn-aside { display: inline-flex; }
+  }
+  @media (max-width: 700px) {
+    .cols, .cols.simple { grid-template-columns: 1fr; }
+    .rail { display: none; }
+    .btn-rail { display: inline-flex; }
+    .topbar { flex-wrap: wrap; row-gap: var(--space-2); }
+    .topbar .kind { display: none; }
+    .icon-btn { font-size: .68rem; padding: 5px 7px; }
+    .statusbar .left { display: none; }
+  }
 </style>
 </head>
 <body>
 
 <section>
   <h1>Direction</h1>
-  <p style="font-size:1.3rem; max-width:34ch;">Sobre, épuré, sombre — un tableau de bord technique, pas une application grand public.</p>
+  <p class="lede">Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se montre pas.</p>
+  <p class="note">Ce que ça engage, et que chaque décision ci-dessous doit servir :</p>
+  <ul class="note">
+    <li><strong>Un seul accent</strong> — il ne marque que ce sur quoi on peut agir. Jamais de couleur pour décorer, jamais pour distinguer un agent.</li>
+    <li><strong>Des filets, pas des cartes</strong> — la page ressemble à un registre tenu à la main : fond profond, séparations franches, rien d'empilé.</li>
+    <li><strong>Le texte porte le contenu</strong> — pas d'icône là où un mot suffit, pas d'illustration qui remplace une phrase.</li>
+    <li><strong>Rien ne bouge pour le plaisir</strong> — un mouvement dit qu'il s'est passé quelque chose, ou il n'existe pas.</li>
+  </ul>
+  <p class="note"><strong>Ce qui change par rapport à la note précédente :</strong> le mot « tableau de bord technique » disparaît. L'interface n'est plus un tableau de bord, c'est un <em>poste de travail</em> — un chantier, des agents, un fil qu'on relit. La peau, elle, ne bouge pas : mêmes trois polices, même fond, même accent.</p>
 </section>
 
 <section>
   <h1>Typographie</h1>
   <div class="specimen">
-    <div class="row"><div class="tag">titrage</div><div style="font-family:'Space Grotesk'; font-weight:700; font-size:1.6rem;">obsia-link</div></div>
-    <div class="row"><div class="tag">texte</div><div style="font-family:'Inter'; font-size:1rem;">Session assistant — modèle llama3 (Ollama, local)</div></div>
-    <div class="row"><div class="tag">données</div><div style="font-family:'JetBrains Mono'; font-size:.92rem; color:var(--text-muted);">écrit dans mémoire/assistant/2026-09-12-notes.md</div></div>
+    <div class="row"><div class="tag">titrage — Space Grotesk</div><div style="font-family:'Space Grotesk'; font-weight:700; font-size:1.5rem;">OBSIA-UI</div></div>
+    <div class="row"><div class="tag">texte — Inter</div><div style="font-size:.95rem;">Le chantier est gardé en coulisse : même session, même agent, même dossier.</div></div>
+    <div class="row"><div class="tag">données — JetBrains Mono</div><div class="mono muted" style="font-size:.86rem;">batisseur · claude-sonnet · 14:02 — écrit dans docs/DESIGN.md</div></div>
   </div>
+  <table style="margin-top:var(--space-3)">
+    <tr><th>Rôle</th><th>Famille</th><th>Taille / interligne</th><th>Où</th></tr>
+    <tr><td>Phrase de direction</td><td>Space Grotesk 700</td><td class="num">24 / 1.25</td><td class="muted">titres d'écran</td></tr>
+    <tr><td>Texte courant</td><td>Inter 400</td><td class="num">15 / 1.5</td><td class="muted">fil, formulaires, aide</td></tr>
+    <tr><td>Second plan</td><td>Inter 400</td><td class="num">13 / 1.5</td><td class="muted">explications, états</td></tr>
+    <tr><td>Étiquette</td><td>JetBrains Mono 400</td><td class="num">11 / 1.4, majuscules</td><td class="muted">titres de panneau</td></tr>
+    <tr><td>Donnée</td><td>JetBrains Mono 400</td><td class="num">12 / 1.45</td><td class="muted">chemins, modèles, heures, identifiants</td></tr>
+  </table>
+  <p class="note">Trois polices suffisent et elles sont déjà dans le dépôt — aucune n'interroge un service tiers. Le monospace n'est jamais décoratif : il dit « ceci est une donnée, pas une phrase ».</p>
 </section>
 
 <section>
@@ -197,56 +217,269 @@
   <div class="swatches">
     <div class="swatch"><div class="box" style="background:var(--bg)"></div><div class="label">Fond</div><code>#0B0E14</code></div>
     <div class="swatch"><div class="box" style="background:var(--surface)"></div><div class="label">Surface</div><code>#131720</code></div>
+    <div class="swatch"><div class="box" style="background:var(--surface-2)"></div><div class="label">Surface haute</div><code>#1A1F2B</code></div>
+    <div class="swatch"><div class="box" style="background:var(--rule)"></div><div class="label">Filet</div><code>#333B52</code></div>
+    <div class="swatch"><div class="box" style="background:var(--line-strong)"></div><div class="label">Trait à toucher</div><code>#5E6A8F</code></div>
     <div class="swatch"><div class="box" style="background:var(--text)"></div><div class="label">Texte</div><code>#E6E8EC</code></div>
     <div class="swatch"><div class="box" style="background:var(--accent)"></div><div class="label">Accent</div><code>#6C8EFF</code></div>
     <div class="swatch"><div class="box" style="background:var(--ok)"></div><div class="label">OK</div><code>#34D399</code></div>
     <div class="swatch"><div class="box" style="background:var(--warn)"></div><div class="label">Attente</div><code>#FBBF24</code></div>
     <div class="swatch"><div class="box" style="background:var(--error)"></div><div class="label">Erreur</div><code>#F87171</code></div>
   </div>
-  <p class="risk-note">Contraste vérifié : texte principal sur fond ≈ 15.7:1, texte atténué ≈ 6.3:1, accent sur fond ≈ 6.4:1 — tous au-dessus du minimum AA (4.5:1).</p>
+  <table>
+    <tr><th>Paire</th><th>Rapport</th><th>Seuil</th></tr>
+    <tr><td>Texte sur le fond</td><td class="num">15,75:1</td><td class="pass">AA ✓ AAA ✓</td></tr>
+    <tr><td>Texte sur surface</td><td class="num">14,62:1</td><td class="pass">AA ✓ AAA ✓</td></tr>
+    <tr><td>Texte atténué sur le fond</td><td class="num">6,28:1</td><td class="pass">AA ✓</td></tr>
+    <tr><td>Accent sur le fond</td><td class="num">6,39:1</td><td class="pass">AA ✓</td></tr>
+    <tr><td>Erreur sur surface</td><td class="num">6,48:1</td><td class="pass">AA ✓</td></tr>
+    <tr><td>Trait à toucher sur le fond</td><td class="num">3,62:1</td><td class="pass">AA (élément d'interface) ✓</td></tr>
+    <tr><td>Filet sur le fond</td><td class="num">1,74:1</td><td class="muted">décoratif, non soumis au seuil</td></tr>
+  </table>
+  <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à 1,22:1 et les surfaces à 1,08:1 du fond — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
+  <p class="note">Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que <strong>ça marche</strong>, <strong>ça attend une décision</strong>, <strong>ça a échoué</strong>.</p>
 </section>
 
 <section>
-  <h1>Maquette — écran réel : une tâche en cours</h1>
-  <p class="risk-note" style="margin-top:0 0 var(--space-3)">Premier jalon : une seule tâche à la fois, pas un fil de conversation. Lancer une nouvelle tâche remplace l'affichage de la précédente.</p>
-  <div class="app">
-    <div class="app-topbar">
-      <span class="agent">assistant</span>
-      <span class="badge"><span class="dot"></span>llama3 · Ollama · en cours</span>
+  <h1>Densité</h1>
+  <p class="note">Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien d'autre.</p>
+  <div class="grid2">
+    <div>
+      <table>
+        <tr><th>Pas</th><th>Valeur</th><th>Usage</th></tr>
+        <tr><td class="mono">space-1</td><td class="num">4 px</td><td class="muted">entre une icône et son mot</td></tr>
+        <tr><td class="mono">space-2</td><td class="num">8 px</td><td class="muted">dans une ligne, entre deux boutons</td></tr>
+        <tr><td class="mono">space-3</td><td class="num">16 px</td><td class="muted">entre deux blocs d'un même ensemble</td></tr>
+        <tr><td class="mono">space-4</td><td class="num">24 px</td><td class="muted">entre deux ensembles</td></tr>
+        <tr><td class="mono">space-5</td><td class="num">32 px</td><td class="muted">marges d'écran</td></tr>
+      </table>
     </div>
-    <div class="app-body">
+    <div>
+      <table>
+        <tr><th>Mesure</th><th>Valeur</th></tr>
+        <tr><td>Hauteur d'un contrôle</td><td class="num">32 px</td></tr>
+        <tr><td>Largeur de lecture du fil</td><td class="num">72 signes</td></tr>
+        <tr><td>Barre latérale</td><td class="num">196 px</td></tr>
+        <tr><td>Panneau de droite</td><td class="num">216 px</td></tr>
+        <tr><td>Arrondi</td><td class="num">6–8 px</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="note"><strong>Les deux modes ne changent pas la densité</strong> — même rythme, mêmes hauteurs, même fil : le mode simple <em>retire des colonnes</em>, il ne tasse rien et n'agrandit rien. C'est ce qui fait qu'on ne se perd pas en basculant : on retrouve son fil au même endroit, à la même place.</p>
+</section>
 
-      <div class="chat-row">
-        <input type="text" placeholder="Lancer une tâche…" disabled>
-        <button>Envoyer</button>
+<section>
+  <h1>Mouvement</h1>
+  <table>
+    <tr><th>Quoi</th><th>Durée</th><th>Pourquoi</th></tr>
+    <tr><td>Ouverture d'un panneau</td><td class="num">120 ms</td><td class="muted">dire d'où il vient</td></tr>
+    <tr><td>Bascule de mode</td><td class="num">160 ms</td><td class="muted">le décor s'efface, <strong>le fil ne bouge pas</strong></td></tr>
+    <tr><td>Apparition d'un tour</td><td class="num">0 ms</td><td class="muted">ce qu'on lit ne doit pas arriver en glissant</td></tr>
+    <tr><td>Signal « travail en cours »</td><td class="num">1,4 s</td><td class="muted">respire, ne saute pas</td></tr>
+  </table>
+  <p class="note">Si l'appareil demande moins de mouvement (<code>prefers-reduced-motion</code>), le signal de travail s'arrête et reste visible, doucement allumé. Rien d'autre ne dépend du mouvement pour être compris : <strong>aucune information ne se lit uniquement dans une animation</strong>.</p>
+</section>
+
+<section>
+  <h1>Maquette — mode complet</h1>
+  <p class="note">Une session, un chantier, une équipe, un fil d'échanges. À gauche le coffre (chantiers, sessions, équipes), au centre le fil, à droite les serveurs. En bas, une barre qui ne bouge jamais de place : c'est elle qui porte la jauge de contexte et le geste de bascule.</p>
+  <div class="app">
+    <div class="topbar">
+      <div class="where">
+        <span class="chantier">OBSIA-UI</span>
+        <span class="kind">chantier · coffre personnel</span>
+      </div>
+      <div class="who">
+        <button class="icon-btn btn-rail">☰ Chantiers</button>
+        <span class="chip"><span class="dot"></span>assistant · claude-sonnet</span>
+        <button class="icon-btn btn-aside">Serveurs</button>
+        <button class="icon-btn">›_ Terminal</button>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="rail">
+        <h2>Chantiers</h2>
+        <div class="row-item active"><span>OBSIA-UI</span><span class="meta">en cours</span></div>
+        <div class="row-item"><span>Homelab</span><span class="meta">en cours</span></div>
+        <h2>Sessions</h2>
+        <div class="row-item active"><span>session 2</span><span class="meta">active</span></div>
+        <div class="row-item"><span>session 1</span><span class="meta">31 %</span></div>
+        <h2>Équipes</h2>
+        <div class="row-item"><span>Construction application</span></div>
+        <div class="team-line"><b>batisseur</b> · claude · construit</div>
+        <div class="team-line"><b>contradicteur</b> · claude · relit</div>
+        <div class="team-line"><b>visionnaire</b> · local · garde le cap</div>
       </div>
 
-      <div class="task-panel">
-        <div class="task-head">Tâche — compléter une note de SAVOIRS/</div>
-        <details class="reasoning-fold">
-          <summary>Raisonnement</summary>
-          <div class="reasoning-body">Vérification de mémoire/assistant/profil-utilisateur.md avant écriture — aucune entrée existante sur ce sujet, poursuite…</div>
-        </details>
-        <div class="task-body">J'ai trouvé la note correspondante dans SAVOIRS/. Je propose de la compléter avec la source manquante avant de la classer.</div>
-      </div>
-
-      <div class="action-card">
-        <div class="what">Action en attente — écrire dans <span class="path">mémoire/assistant/expériences/</span></div>
-        <div class="actions">
-          <button class="btn-refuse">Refuser</button>
-          <button class="btn-validate">Valider</button>
+      <div class="thread">
+        <div class="thread-inner">
+          <div class="tour">
+            <div class="tour-head"><span class="author">vous</span><span>14:02</span></div>
+            <div class="tour-body"><p>Il faudrait une visibilité hors du fil de discussion pour l'usage du contexte.</p></div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">assistant</span><span>·</span><span>claude-sonnet</span><span>·</span><span>14:02</span></div>
+            <div class="tour-body">
+              <p>C'est le comptage que l'interface fait déjà pour l'alerte de seuil. Affiché en continu au lieu d'apparaître au seuil, il n'ajoute rien :</p>
+              <details class="fold"><summary>raisonnement</summary><div class="fold-body">même donnée, deux usages ; aucun service supplémentaire ; la place revient au système de design…</div></details>
+            </div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">batisseur</span><span>·</span><span>claude-opus</span><span>·</span><span>14:03</span></div>
+            <div class="tour-body">
+              <p>L'aperçu est écrit. Je vérifie le rendu avant de l'annoncer.</p>
+              <div class="working"><span class="dots"><i></i><i></i><i></i></span>écrit dans <span class="mono">docs/design-preview.html</span></div>
+            </div>
+            <div class="decide">
+              <div class="what">Écrire dans <span class="path">docs/DESIGN.md</span> — 1 fichier, 6 sections</div>
+              <div class="btns"><button class="ghost">Refuser</button><button class="primary">Valider</button></div>
+            </div>
+          </div>
         </div>
       </div>
 
+      <div class="aside">
+        <h2>Serveurs</h2>
+        <div class="row-item"><span>searxng</span><span class="badge-ok">actif</span></div>
+        <div class="row-item"><span>coffre-parent</span><span class="badge-ok">actif</span></div>
+        <div class="row-item"><span>obsidian</span><span class="badge-ok">actif</span></div>
+        <div class="row-item"><span>ecrivain-du-coffre</span><span class="badge-wait">inactif</span></div>
+        <div class="row-item"><span>git-hub</span><span class="badge-err">ne répond pas</span></div>
+        <p class="note" style="margin-top:var(--space-2); font-size:.74rem;">Le coffre déclare, l'interface affiche et active. Ici, rien ne s'écrit.</p>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="field">Écrire…  (Maj+Entrée pour un retour à la ligne, Ctrl+V colle tel quel)</div>
+      <button class="primary">Envoyer</button>
+    </div>
+
+    <div class="statusbar">
+      <div class="left"><span>chantier OBSIA-UI</span><span>session 2</span><span>batisseur travaille</span></div>
+      <div class="right">
+        <span class="gauge">contexte <span class="track"><span class="fill" style="width:34%"></span></span> 34 %</span>
+        <span class="switch"><button class="on">Complet</button><button>Simple</button></span>
+      </div>
     </div>
   </div>
-  <p class="risk-note">Le raisonnement se replie (▾) — visible sans s'imposer. En dessous de 640px, il descend sous la réponse au lieu d'être à côté : même écran logique, disposition adaptée à l'appareil.</p>
 </section>
 
 <section>
-  <h1>État vide (US-6)</h1>
+  <h1>Maquette — le même travail, en mode simple</h1>
+  <p class="note">Même session, même agent, même chantier, même fil au même endroit. Ce qui disparaît : les chantiers, les sessions, les équipes, les serveurs, le terminal. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
   <div class="app">
-    <div class="empty-state">Aucune session en cours. Démarrez-en une pour voir son état ici.</div>
+    <div class="topbar">
+      <div class="where"><span class="chantier">assistant</span><span class="kind">claude-sonnet</span></div>
+      <div class="who"><span class="chip"><span class="dot"></span>prêt</span></div>
+    </div>
+    <div class="cols simple">
+      <div class="thread">
+        <div class="thread-inner" style="max-width:64ch;">
+          <div class="tour">
+            <div class="tour-head"><span class="author">vous</span><span>14:02</span></div>
+            <div class="tour-body"><p>Il faudrait une visibilité hors du fil de discussion pour l'usage du contexte.</p></div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">assistant</span><span>·</span><span>claude-sonnet</span><span>·</span><span>14:02</span></div>
+            <div class="tour-body">
+              <p>C'est le comptage que l'interface fait déjà pour l'alerte de seuil. Affiché en continu au lieu d'apparaître au seuil, il n'ajoute rien :</p>
+              <details class="fold"><summary>raisonnement</summary><div class="fold-body">même donnée, deux usages ; aucun service supplémentaire…</div></details>
+            </div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">assistant</span><span>·</span><span>claude-sonnet</span><span>·</span><span>14:03</span></div>
+            <div class="tour-body"><p>Voulez-vous que je le note dans le projet ?</p></div>
+            <div class="decide">
+              <div class="what">Écrire dans <span class="path">docs/DESIGN.md</span></div>
+              <div class="btns"><button class="ghost">Refuser</button><button class="primary">Valider</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="field">Écrire…</div>
+      <button class="primary">Envoyer</button>
+    </div>
+    <div class="statusbar">
+      <div class="left"><span>assistant</span><span>prêt</span></div>
+      <div class="right">
+        <span class="gauge"><span class="track"><span class="fill" style="width:34%"></span></span> 34 %</span>
+        <span class="switch"><button>Complet</button><button class="on">Simple</button></span>
+      </div>
+    </div>
+  </div>
+  <p class="note">En mode simple, la jauge perd le mot « contexte » : la barre et son pourcentage suffisent à qui ne veut pas de vocabulaire — et le critère 14 (« visible en permanence ») reste tenu, sans mot technique.</p>
+</section>
+
+<section>
+  <h1>Les états, sans panique silencieuse</h1>
+  <div class="grid2">
+    <div class="state-card">
+      <h3 class="muted">vide</h3>
+      <p class="why">Rien à montrer — et ce qu'on peut faire ensuite, en une phrase.</p>
+      <p class="mono muted" style="font-size:.8rem; margin:0;">Le coffre ne déclare aucun chantier ouvert.</p>
+    </div>
+    <div class="state-card waiting">
+      <h3 class="badge-wait">attente d'une décision</h3>
+      <p class="why">L'agent s'est arrêté avant d'agir. Le geste, et lui seul, est mis en avant.</p>
+      <p class="mono muted" style="font-size:.8rem; margin:0;">Valider / Refuser — jamais « continuer ».</p>
+    </div>
+    <div class="state-card">
+      <h3 class="muted">travail en cours</h3>
+      <p class="why">Ce qui se passe, en mots : chercher, écrire, attendre. Jamais un pourcentage inventé.</p>
+      <div class="working" style="padding-top:0;"><span class="dots"><i></i><i></i><i></i></span>cherche dans le coffre…</div>
+    </div>
+    <div class="state-card error">
+      <h3 class="badge-err">échec</h3>
+      <p class="why">Ce qui a échoué, et la seule action utile. Le détail technique reste disponible, sans occuper la place.</p>
+      <p class="mono" style="font-size:.8rem; margin:0; color:var(--error);">searxng ne répond pas</p>
+      <p class="mono muted" style="font-size:.74rem; margin:4px 0 0;">Réessayer · la recherche est indisponible, le reste fonctionne</p>
+    </div>
+  </div>
+  <p class="note">Le terminal (US-16) est un tiroir : un bouton dans la barre du haut, jamais dans un parcours, et il n'existe pas en mode simple. Rien ne renvoie jamais vers lui.</p>
+</section>
+
+<section>
+  <h1>Ce que le cadrage demandait de trancher</h1>
+  <table>
+    <tr><th>Point</th><th>Réglé par</th></tr>
+    <tr><td>Place de la jauge de contexte (US-34)</td><td class="muted">la <strong>barre d'état en bas</strong> — hors du fil par construction, ne dispute pas l'en-tête au chantier et à l'agent. Le bouton de bascule y vit aussi : les deux répondent à « où je suis / comment je regarde ».</td></tr>
+    <tr><td>Terminal (US-16)</td><td class="muted">un tiroir, bouton discret dans la barre du haut, <strong>absent du mode simple</strong>, jamais dans un parcours.</td></tr>
+    <tr><td>Panneau des serveurs MCP (US-22)</td><td class="muted">colonne de droite, une ligne par serveur, trois états. On <strong>active ou désactive</strong>, on n'écrit aucune fiche.</td></tr>
+    <tr><td>Équipes (US-6 à US-10)</td><td class="muted">une ligne par équipe, puis un agent par ligne : <span class="mono">nom · modèle · rôle</span>. Rappel d'un geste, sans cérémonie.</td></tr>
+    <tr><td>Copier/coller (US-11/US-20/US-21)</td><td class="muted">natif partout : le collage arrive tel quel dans la zone de saisie, retours à la ligne compris, et rien n'intercepte Ctrl+C.</td></tr>
+    <tr><td>États vides et erreurs (US-17/18/19)</td><td class="muted">quatre états distincts, chacun disant <strong>ce qui s'est passé</strong> et <strong>la seule chose à faire</strong> ; jamais un silence.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h1>Ce qui est conventionnel</h1>
+  <ul class="note">
+    <li>Trois zones — une colonne de contexte, le contenu au centre, une colonne de détail — c'est ce que fait tout poste de travail (éditeur, messagerie) : on ne l'apprend pas.</li>
+    <li>Colonne de gauche repliable, contenu limité à une largeur de lecture, barre de saisie en bas.</li>
+    <li>Un bouton principal plein, un bouton secondaire en contour. Le contour ne crie pas.</li>
+    <li>Le raisonnement se replie en <code>&lt;details&gt;</code> natif : accessible au clavier sans une ligne de script.</li>
+    <li>Le monospace pour les chemins, les modèles, les heures et les identifiants — comme dans un éditeur de code.</li>
+    <li>Barre latérale qui se replie sous 900 px et disparaît sous 700 px ; la barre d'état, elle, ne disparaît jamais — c'est elle qui porte le seul repère permanent.</li>
+    <li>L'anneau de focus (2 px d'accent, décalé de 2 px) reste visible partout, y compris sur un bouton plein.</li>
+  </ul>
+</section>
+
+<section>
+  <h1>Ce qui est pris comme risque</h1>
+  <div class="risk">
+    <h3>1. Le fil n'est pas une conversation à bulles : c'est un registre</h3>
+    <p class="note">Chaque échange est un bloc pleine largeur, ouvert par un en-tête en monospace — <span class="mono">qui · quel modèle · à quelle heure</span> — et séparé du précédent par un filet. On ne devine pas qui parle à la couleur ou à la position, on le lit.</p>
+    <p class="plus">Gagné : plusieurs agents dans un même fil restent lisibles ; le fil se relit comme un carnet de chantier, ce que la mémoire du coffre fait déjà ; aucun arc-en-ciel de couleurs d'agents à tenir.</p>
+    <p class="minus">Payé : qui n'a connu que des applications de messagerie peut être dérouté au premier regard. Rien ne se met en gras tout seul, la hiérarchie demande un peu d'attention.</p>
+  </div>
+  <div class="risk" style="margin-top:var(--space-4)">
+    <h3>2. Un seul accent, et jamais pour identifier un agent</h3>
+    <p class="note">L'accent ne marque que ce sur quoi on peut agir : le bouton principal, la session active, l'anneau de focus. Les agents se distinguent par leur nom en monospace, pas par une couleur — aucune pastille colorée par agent.</p>
+    <p class="plus">Gagné : on sait toujours, d'un coup d'œil, ce qui est cliquable et ce qui est information ; et le jour où le coffre comptera douze agents, rien à redessiner.</p>
+    <p class="minus">Payé : dans une équipe de cinq agents, ils se ressemblent au premier regard — il faut lire les noms. C'est assumé : la reconnaissance par couleur ne passe pas l'épreuve du daltonisme.</p>
   </div>
 </section>
 
