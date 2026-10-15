@@ -1,0 +1,177 @@
+# Plancher de qualité — OBSIA-UI
+
+Ce que ce projet tient **en permanence**, et à quoi on le mesure. Écrit le
+**2026-10-15**, à la porte `plancher-qualite`, avant la première tranche du plan
+en cours. Il couvre `obsia_link/` (le serveur, son paquet et ses fournisseurs) et
+`tests/`.
+
+Un plancher qui ne tourne pas n'existe pas : chaque chiffre ci-dessous a un
+contrôle qui le mesure, et les règles d'un *diff* sont tenues par le garde
+`garde_plancher.py` du dépôt OBSIA
+(`OBSIA/IA/skills/plancher-qualite/scripts/garde_plancher.py`), lancé à la
+relecture de la branche. **On ne baisse pas un chiffre pour passer au vert** : on
+corrige le code, ou on écrit l'exception ici, avec sa raison et son échéance.
+
+**Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
+avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
+écart assumé, et le garde les signale sans échouer. Le sursis de deux semaines que
+le skill propose par défaut a été écarté, et c'est une décision : le plancher est
+posé **avant** la première tranche, sur des chiffres déjà verts, donc un sursis ne
+protégerait rien — il retarderait seulement la discipline.
+
+Le détail des motifs surveillés (neutralisation, allègement, inachèvement, seuil)
+vit dans `garde_plancher.py`. On ne le recopie pas ici : une copie se
+désynchronise de la règle, et c'est la règle qui juge.
+
+## Le plancher — tenu à chaque *diff*
+
+Ces règles n'ont pas de chiffre : elles sont vraies ou fausses à chaque
+changement.
+
+- **Aucun vérificateur fait taire.** Pas de motif de neutralisation ajouté — type
+  ignoré, analyse désactivée, contrôle désarmé. Si un contrôle gêne, il se discute
+  et se corrige à la règle, il ne s'éteint pas dans le code.
+- **Aucun test allégé.** Pas de script de test désactivé, pas d'assertion retirée,
+  pas de fichier de test supprimé pour faire passer un changement.
+- **Aucun travail inachevé laissé** dans le code livré : pas de marqueur de
+  reste-à-faire, pas de raccourci avoué, pas de méthode annoncée et jamais écrite.
+- **Aucun secret dans le dépôt.** Le jeton et le chemin du coffre vivent dans
+  l'environnement — `.env.example` dit lesquels —, et `.gitignore` couvre `.env`
+  et `*.local`. Un secret rencontré dans une sortie se **masque** ; il ne se
+  recopie ni dans une note, ni dans un journal, ni dans une réponse.
+- **Aucun seuil desserré en silence.** Baisser un chiffre du tableau ci-dessous se
+  voit : c'est une décision, elle se dit. *La limite du garde est écrite sous le
+  tableau : c'est le premier chiffre de la ligne qui est protégé.*
+- **Le droit d'écrire se vérifie au serveur, jamais à l'écran.** Le refus d'une
+  action ne dépend ni de l'agent, ni de ce que l'interface a bien voulu montrer.
+  C'est la leçon du projet AIo, et elle vaut pour toute tranche qui touche à
+  l'écriture.
+
+Les sauts **conditionnels** portant sur l'environnement (le système d'exploitation,
+la présence de `segno`) ne sont pas des allègements : ils contournent une absence,
+pas un échec. Ce qui est interdit, c'est d'en ajouter un pour éviter d'affronter
+un échec.
+
+## Tenu avec des chiffres
+
+| Dimension | Règle | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Compilation | **0 erreur** | `python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py` | chaque poussée |
+| Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
+| Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
+| Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
+| Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
+
+État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
+3.14.7) : compilation propre, la suite passe, couverture des instructions de
+`obsia_link/` **87,5 %** (502 / 574). Le seuil du tableau est ce relevé arrondi au
+point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le
+refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
+bon, il ne se contente pas d'exister.
+
+Coûts mesurés le même jour, trois fois chacun : compilation **≈ 0,1 s**, la suite
+**≈ 15 s**, la couverture **≈ 16 s** — les scripts tournent une seconde fois, sous
+traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
+rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
+temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par
+sauter.
+
+Trois précisions sur ce que le tableau mesure, plutôt que de les laisser croire :
+
+- **La couverture porte sur le paquet entier, pas sur les lignes changées.** Sans
+  dépendance ajoutée, on ne mesure pas par *diff* — le modèle du skill le prévoit,
+  ce projet ne le peut pas. Et ce qui est protégé est le **ratio**, pas la masse :
+  la masse de référence est écrite juste au-dessus (574 instructions) pour la
+  relecture, mais rien ne l'automatise. La limite se dit : **déplacer** du code peu
+  couvert hors du paquet — une extraction, un paquet frère — fait monter le ratio
+  sans une ligne de test ajoutée, et le tableau s'en réjouirait. Ce qui est tenu est
+  que le ratio ne descende pas ; ce qui est demandé à la relecture est de regarder
+  aussi la masse.
+- **Le dénominateur est recoupé, le numérateur ne l'est pas.** Les 574 instructions
+  de `obsia_link/` ont été recomptées une seconde fois, indépendamment de cette
+  commande, par un parcours `ast` du même paquet (docstrings exclues, même règle) :
+  même total, et même répartition fichier par fichier. Les 502 instructions
+  exécutées, elles, ne sortent que de cette commande : ses deux modes passés
+  partageaient le comptage des instructions et le prédicat de trace, donc leur
+  accord portait sur la plomberie, pas sur la règle de comptage. Il n'existe pas de
+  deuxième mesure pour contredire le 502, et le dire vaut mieux que de laisser
+  croire à deux méthodes.
+- **La couverture n'est pas encore branchée en CI**, parce qu'elle est mesurée sous
+  Python 3.14 (celui de la VM qui porte le projet) alors que la CI tourne en 3.11 :
+  relever le ratio en 3.11 d'abord, sinon on risquerait un rouge de version, pas de
+  couverture. Le jour où ce relevé existe, la ligne s'ajoute à
+  `.github/workflows/verifier.yml`.
+
+**Ce que ce fichier ne tient pas**, et qui n'est donc la promesse de personne : le
+**temps de réponse** — aucun budget n'est posé — et l'**accessibilité** : les
+contrastes AA annoncés dans `docs/DESIGN.md` §3 ne sont mesurés par aucun contrôle,
+et le §16 le dit déjà. Le jour où l'un des deux deviendra une promesse, il
+descendra dans le tableau ci-dessus.
+
+**Le chiffre qui porte la règle est le premier de la ligne.** Le garde apparie
+les nombres de position en position et s'arrête au premier écart : c'est donc le
+**premier** nombre qui est protégé, et rien ne doit s'insérer avant lui — un
+chiffre glissé plus tôt dans la ligne décale l'appariement, et le vrai
+desserrement passe alors sans constat ni avertissement. Les lignes ci-dessus s'y
+tiennent : le seuil vient en premier, et ce qui suit ne bouge pas — le `3` de
+`python3`, par exemple, est un nombre pour le garde, mais il vient après. C'est
+cette discipline qui rend vraie la règle « aucun seuil desserré en silence ».
+
+**Ce nombre n'existe qu'une fois.** `tests/mesurer_couverture.py` ne garde pas de
+seuil à lui : il **lit** celui du tableau, sur la ligne qui le nomme — celle dont
+la colonne « Vérifié par » dit `python3 tests/mesurer_couverture.py` — et il écrit
+dans sa sortie d'où il le tient. Il n'y a donc pas de copie à baisser en douce :
+le chiffre qui décide et le chiffre que le garde protège sont le même. Et quand il
+ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui porteraient
+son nom — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
+plancher qu'on ne sait pas lire ne protège rien.
+
+Le seuil peut aussi être donné à la main (`--seuil 84`). Cette porte reste ouverte,
+mais elle n'est **pas muette** : la commande imprime alors les **deux** chiffres dès
+qu'ils diffèrent — « le tableau porte 87,0 % : celui-ci est 3,0 point(s) plus bas ».
+C'est la seule baisse qui n'apparaîtrait dans aucun *diff*, le garde ne regardant
+que les lignes du tableau : un écart tu serait un desserrement dont personne ne
+parle.
+
+## Ce qu'il ne faut pas faire pour « passer au vert »
+
+Le garde attrape les gestes mécaniques. Ceux-ci, non : ils demandent un jugement,
+et c'est la relecture qui les porte.
+
+- Écrire le refus d'une écriture dans l'écran parce que c'est plus court, au lieu
+  de le tenir côté serveur.
+- Faire autoriser tout à un harnais pour que la démonstration passe — c'est
+  précisément ce que l'outil remplacé faisait, et ce que le projet refuse.
+- Faire porter à l'agent la décision d'écrire : il **propose**, l'interface
+  n'exécute qu'après validation.
+- Ajouter un paquet tiers pour s'épargner trente lignes, alors que le peu de
+  dépendances est un choix écrit de la pile.
+- Régénérer une capture d'aperçu sans relire la maquette qu'elle montre, ou
+  décrire un contraste, une couverture ou un temps **de mémoire** au lieu de le
+  mesurer.
+- Déclarer une tranche finie alors que ses critères d'acceptation passent mais
+  qu'un chiffre de ce tableau a reculé.
+
+## Exceptions tracées
+
+Une exception s'ajoute **ici, et seulement ici** ; sa forme est une ligne de
+tableau, quatre colonnes dans cet ordre :
+
+    | E<n> | règle | fichier | raison |
+
+- **E** suivi d'un numéro : l'identifiant de l'exception, stable entre les revues.
+- **règle** : le nom exact du constat visé (`seuil-desserre`, `test-supprime`…),
+  ou `*` pour tous.
+- **fichier** : un glob de chemin, comme dans `.plancherignore`, ou `*`.
+- **raison** : pourquoi, et la date à laquelle l'exception se révise.
+
+Le garde **annonce** chaque exception nouvelle en avertissement — visible dans le
+journal et dans le résumé — et **n'échoue pas** pour autant. C'est voulu : une
+exception est une décision assumée, pas une faute ; ce qui serait une faute, c'est
+qu'elle passe inaperçue. Une phrase d'exception écrite hors de ce tableau ne
+compte pas : le garde ne lit que le tableau, il ne devine pas une intention.
+
+| Id | règle | fichier | raison |
+| --- | --- | --- | --- |
+
+*Aucune exception au 2026-10-15.*

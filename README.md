@@ -21,6 +21,7 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 | [`docs/STACK.md`](docs/STACK.md) | La pile retenue, et pourquoi — la décision ne se rejoue pas à chaque tranche |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | La direction visuelle (aperçu ouvrable : `docs/design-preview.html`) |
 | [`docs/PLAN.md`](docs/PLAN.md) | Les phases de livraison, en tranches verticales |
+| [`CONSTRAINTS.md`](CONSTRAINTS.md) | Le plancher de qualité : ce qui se refuse à chaque changement, et les chiffres tenus |
 
 ## Lancer
 
@@ -42,9 +43,15 @@ python3 tests/test_tranche_1c.py
 python3 tests/test_phase2_fournisseur_openai.py
 python3 tests/test_phase3_fil_des_tours.py
 python3 tests/test_phase4_delegation.py
+python3 tests/test_plancher_couverture.py
+python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent Ollama et l'API compatible OpenAI eux-mêmes (`tests/fake_ollama.py`, `tests/fake_openai.py`) : aucun modèle réel n'est requis pour vérifier.
+
+Les sept scripts `tests/test_*.py` font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée, et les sept tournent en CI. Le dernier, `test_plancher_couverture.py`, éprouve la commande de couverture **elle-même**, sur des dépôts jetables — suite rouge refusée, suite verte acceptée, seuil non tenu refusé — et surtout les deux façons de perdre le plancher **sans que le plancher le dise** : un seuil recopié dans la commande (on baisse la copie, le tableau continue d'annoncer 87 %) et une mesure sur du vide (le paquet change de nom, la masse nulle vaut 100 %). Il vérifie aussi que les scripts lancés par la CI sont exactement ceux que la couverture prend : la liste n'est plus écrite deux fois.
+
+La dernière ligne mesure la couverture — **87,5 % des instructions** de `obsia_link/` au 2026-10-15 (502/574), **plancher à 87 %** (le dernier relevé, pas un objectif). Son seuil n'est pas écrit dans le script : elle **lit** celui du tableau de `CONSTRAINTS.md`, sur la ligne qui la nomme, et dit dans sa sortie d'où elle le tient ; si elle ne peut pas le lire, elle refuse de mesurer au lieu d'en inventer un. Un seuil donné à la main (`--seuil 84`) reste possible, mais la commande imprime alors **les deux chiffres** dès qu'ils diffèrent — c'est la seule baisse qu'aucun diff ne montrerait. Elle sort en erreur sous le seuil, si la suite est rouge, **et** si elle n'a rien à mesurer. Coûts mesurés le 2026-10-15 sur la VM `ia`, trois fois : compilation ≈ 0,1 s, les sept scripts ≈ 15 s, la couverture ≈ 16 s.
 
 ## État
 

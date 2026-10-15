@@ -23,3 +23,4 @@ jobs:
           python3 tests/test_phase2_fournisseur_openai.py
           python3 tests/test_phase3_fil_des_tours.py
           python3 tests/test_phase4_delegation.py
+          python3 tests/test_plancher_couverture.py
