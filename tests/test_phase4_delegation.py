@@ -53,6 +53,59 @@ def requete(methode: str, url: str, jeton: str, corps: dict | None = None):
         return exc.code, json.loads(exc.read().decode("utf-8"))
 
 
+def attendre_fichier(chemin: str, delai: float = 5.0) -> bool:
+    """Attend qu'un fichier apparaisse.
+
+    L'écriture est faite par **l'agent**, après que le serveur a rendu la
+    décision : la réponse HTTP arrive donc *avant* le fichier. Le supposer
+    présent à cet instant serait une course, pas une vérification.
+    """
+    fin = time.time() + delai
+    while time.time() < fin:
+        if os.path.isfile(chemin):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def attendre_permission_du_tour(base, id_session, jeton, index, statut=None, delai=10.0):
+    """Attend qu'un tour précis porte sa demande de permission (phase 6).
+
+    Depuis que l'écriture appartient à l'agent, un tour qui veut écrire attend
+    une décision : attendre la « fin des tours » ne dirait plus rien de l'état
+    intermédiaire qu'on veut éprouver.
+    """
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if len(etat["tours"]) > index:
+            permission = etat["tours"][index]["permission"]
+            if permission and (statut is None or permission["statut"] == statut):
+                return etat
+        time.sleep(0.1)
+    raise TimeoutError(f"le tour {index} n'a pas de demande ({statut}) après {delai}s")
+
+
+def fabriquer_binaire_permission(prefixe: str, cible: str) -> str:
+    """Un `opencode` de test qui demande la permission d'écrire `cible`, et
+    l'écrit lui-même si on la lui accorde (forme relevée dans docs/ACP.md)."""
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, "opencode")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "os.environ['FAKE_ACP_PANNE'] = 'permission'\n"
+            f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n"
+            "os.environ['FAKE_ACP_CONTENU'] = 'écrit par le délégataire'\n"
+            f"sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
 def attendre_n_tours_termines(base, id_session, jeton, n, delai=3.0):
     fin = time.time() + delai
     while time.time() < fin:
@@ -120,13 +173,24 @@ def main() -> int:
     print(f"serveur de test à l'écoute sur {base}\n")
 
     # --- 1. délégation observable, tour distinct attribuable au délégataire
+    # Depuis la phase 6, un délégataire qui veut écrire **demande** (ACP), au
+    # lieu de proposer un bloc ```action que l'interface appliquait. Son tour
+    # ne « termine » donc plus seul : on attend sa DEMANDE, puis on tranche.
+    chemin_delegue = os.path.join(dossier_temp, "OBSIA", "mémoire", "aide", "note-deleguee.md")
+    chemin_vole = os.path.join(
+        dossier_temp, "OBSIA", "mémoire", "assistant", "vole-par-le-delegataire.md"
+    )
+    os.makedirs(os.path.dirname(chemin_delegue), exist_ok=True)
+    chemin_path_initial = os.environ.get("PATH", "")
+    os.environ["PATH"] = fabriquer_binaire_permission("bin-phase4-propre-", chemin_delegue)
+
     _, session_ok = requete(
         "POST", f"{base}/sessions", jeton,
         {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-delegation-zone-propre"},
     )
     id_ok = session_ok["id"]
     requete("POST", f"{base}/sessions/{id_ok}/tours", jeton, {"instruction": "délègue ceci"})
-    etat_ok = attendre_n_tours_termines(base, id_ok, jeton, 2)
+    etat_ok = attendre_permission_du_tour(base, id_ok, jeton, 1)
 
     verifier(
         "la délégation produit un DEUXIÈME tour dans la même session",
@@ -152,32 +216,53 @@ def main() -> int:
 
     # --- 2. le délégataire écrit dans SA PROPRE zone : accepté -------------
     verifier(
-        "l'action du délégataire dans SA propre zone (mémoire/aide/) est en attente, pas hors zone",
-        etat_ok["tours"][1]["action"] is not None
-        and etat_ok["tours"][1]["action"]["statut"] == "en_attente",
-        etat_ok["tours"][1]["action"],
+        "la demande du délégataire dans SA propre zone (mémoire/aide/) est en attente, pas hors zone",
+        etat_ok["tours"][1]["permission"] is not None
+        and etat_ok["tours"][1]["permission"]["statut"] == "en_attente",
+        etat_ok["tours"][1]["permission"],
     )
-    code, _ = requete("POST", f"{base}/sessions/{id_ok}/valider", jeton, {"tour": 1})
-    verifier("valider l'action du délégataire dans sa propre zone réussit (200)", code == 200, code)
-    chemin_ecrit = os.path.join(dossier_temp, "OBSIA", "mémoire", "aide", "note-deleguee.md")
-    verifier("le fichier écrit par le délégataire existe bien dans SA zone", os.path.isfile(chemin_ecrit))
+    verifier(
+        "la zone vérifiée est celle du DÉLÉGATAIRE (« aide »), pas celle de « assistant » : "
+        "mémoire/aide/ est dans ses droits",
+        etat_ok["tours"][1]["permission"]["chemins"] == [chemin_delegue],
+        etat_ok["tours"][1]["permission"]["chemins"],
+    )
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_ok}/permission", jeton,
+        {"id": etat_ok["tours"][1]["permission"]["id"], "accepte": True},
+    )
+    verifier("accorder la demande du délégataire dans sa propre zone réussit (200)", code == 200, code)
+    verifier(
+        "le fichier écrit par le délégataire existe bien dans SA zone",
+        attendre_fichier(chemin_delegue),
+    )
 
     # --- 3. le délégataire tente d'écrire dans la zone du délégant : refusé
+    # On change de faux agent : celui-ci vise la zone du DÉLÉGANT.
+    os.environ["PATH"] = fabriquer_binaire_permission("bin-phase4-volee-", chemin_vole)
     _, session_vol = requete(
         "POST", f"{base}/sessions", jeton,
         {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model-delegation-zone-volee"},
     )
     id_vol = session_vol["id"]
     requete("POST", f"{base}/sessions/{id_vol}/tours", jeton, {"instruction": "délègue puis tente un vol"})
-    etat_vol = attendre_n_tours_termines(base, id_vol, jeton, 2)
+    etat_vol = attendre_permission_du_tour(base, id_vol, jeton, 1, statut="hors_zone")
 
     verifier(
-        "l'action du délégataire visant la zone DU DÉLÉGANT (mémoire/assistant/) est hors_zone",
-        etat_vol["tours"][1]["action"] is not None
-        and etat_vol["tours"][1]["action"]["statut"] == "hors_zone",
-        etat_vol["tours"][1]["action"],
+        "la demande du délégataire visant la zone DU DÉLÉGANT (mémoire/assistant/) est hors_zone",
+        etat_vol["tours"][1]["permission"] is not None
+        and etat_vol["tours"][1]["permission"]["statut"] == "hors_zone",
+        etat_vol["tours"][1]["permission"],
     )
-    chemin_vole = os.path.join(dossier_temp, "OBSIA", "mémoire", "assistant", "vole-par-le-delegataire.md")
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_vol}/permission", jeton,
+        {"id": etat_vol["tours"][1]["permission"]["id"], "accepte": True},
+    )
+    verifier(
+        "et il est impossible de passer outre en la validant (409, pas 200)",
+        code == 409,
+        f"reçu {code}",
+    )
     verifier(
         "aucune délégation ne contourne les zones — le fichier visé n'a jamais été écrit",
         not os.path.isfile(chemin_vole),
@@ -211,6 +296,7 @@ def main() -> int:
     )
 
     # --- persistance : le tour délégué et son attribution survivent -------
+    os.environ["PATH"] = chemin_path_initial
     srv.shutdown()
     srv.server_close()
     time.sleep(0.2)

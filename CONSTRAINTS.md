@@ -31,14 +31,19 @@ un écart de **5 instructions** (777 contre 782) comme un effet de version : il
 venait d'un **changement de code** entre les deux relevés — un arbre ancien
 mesuré après un arbre neuf, pas deux versions du même arbre. Le chiffre surveillé
 reste un **plancher** et non une valeur, mais la raison n'est pas la version.
-*(Cette phrase a elle-même servi six fois : le relevé qui la porte doit être
+*(Cette phrase a elle-même servi sept fois : le relevé qui la porte doit être
 refait à chaque commit qui touche `obsia_ui/`, pas recopié — 88,6 %, puis
 88,8 %, puis 88,7 % en une heure, puis **88,8 %** après la fusion de `main` dans
 la branche, puis **88,9 %** après le critère qui a fait dire au délai de la
 poignée de main où regarder, puis **88,8 %** encore quand ce critère a été
 réécrit sans son `try` et que le code a **rétréci** de deux instructions — la
 baisse du rapport n'est pas une régression, c'est le dénominateur qui est plus
-court. Six relevés, un seul jour, un seul projet.)*
+court. Six relevés, un seul jour, un seul projet. Puis **89,2 %** à la phase 6
+(807/905), en remplaçant le chemin d'écriture de l'interface — `actions.py`
+supprimé, la vérification des zones déplacée sur la demande de permission — par
+la demande d'agir d'un agent : le code retiré et le code ajouté ne se
+compensent pas, et c'est le dénominateur **du jour** qui compte, pas celui
+d'hier.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un

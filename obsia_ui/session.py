@@ -21,6 +21,13 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 
+#: Combien de temps un tour accepte d'attendre une décision humaine avant de
+#: refuser de lui-même. Doit rester **plus court** que `DELAI_REPONSE`
+#: (providers/acp.py, 300 s) : au-delà, ce n'est plus la décision qui manque,
+#: c'est le tour qui est perdu — et l'erreur finirait par accuser l'agent de
+#: s'être tu, alors qu'il attendait sagement qu'on lui réponde.
+DELAI_PERMISSION = 180.0
+
 
 @dataclass
 class Tour:
@@ -35,9 +42,15 @@ class Tour:
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
-    action: dict | None = None
-    # statut de l'action : "en_attente" | "validee" | "refusee" | "hors_zone"
-    # posée par le SERVEUR (permissions.py), jamais par simple confiance au modèle
+    permission: dict | None = None
+    # Demande d'agir d'un agent (phase 6, US-14) — l'agent demande, l'interface
+    # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
+    # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
+    # `options`, et un `statut` posé par le SERVEUR — "en_attente" (les chemins
+    # sont dans les zones de CET agent) | "acceptee" | "refusee" | "hors_zone"
+    # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
+    # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
+    # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
     delegation: dict | None = None
     # statut de la délégation : "acceptee" (l'agent existe, un tour a été
     # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
@@ -78,6 +91,10 @@ class MagasinDeSessions:
         os.makedirs(dossier_donnees, exist_ok=True)
         self._sessions: dict[str, Session] = {}
         self._abonnes: dict[str, list[queue.Queue]] = {}
+        #: Les tours qui attendent une décision humaine, rangés par identifiant
+        #: de demande. Une demande y vit le temps de l'attente seule : elle est
+        #: retirée dès que la décision arrive, ou dès que le délai expire.
+        self._attentes: dict[str, dict] = {}
         self._verrou = threading.Lock()
 
     def _chemin(self, id_session: str) -> str:
@@ -164,9 +181,9 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "reponse", "morceau": morceau})
 
     def finaliser_reponse(self, session: Session, tour: Tour, texte_final: str) -> None:
-        """Remplace la réponse accumulée par sa version nettoyée du bloc
-        ```action (obsia_ui/actions.py) — appelé une fois le tour terminé,
-        jamais pendant le direct (cf. commentaire dans server.py).
+        """Remplace la réponse accumulée par sa version définitive — appelé une
+        fois le tour terminé, jamais pendant le direct (cf. commentaire dans
+        server.py).
         """
         with self._verrou:
             tour.reponse = texte_final
@@ -193,11 +210,11 @@ class MagasinDeSessions:
             # prochaine écriture réussie remet le document d'aplomb.
             #
             # Seul `terminer_tour` est protégé de la sorte, et c'est
-            # délibéré : les autres écritures (proposer_action, decider_action,
-            # proposer_delegation) sont appelées dans le chemin d'une requête,
-            # où lever est la bonne réponse — il y a quelqu'un pour la lire.
-            # Ici, la seule chose qui compte est que la fin du tour **parvienne**
-            # à qui l'attend.
+            # délibéré : les autres écritures (demander_permission,
+            # decider_permission, proposer_delegation) sont appelées dans le
+            # chemin d'une requête, où lever est la bonne réponse — il y a
+            # quelqu'un pour la lire. Ici, la seule chose qui compte est que la
+            # fin du tour **parvienne** à qui l'attend.
             erreur = self._echec_d_enregistrement(erreur, exc)
             with self._verrou:
                 tour.erreur = erreur
@@ -218,16 +235,93 @@ class MagasinDeSessions:
         )
         return f"{erreur}\n{detail}" if erreur else detail
 
-    def proposer_action(self, session: Session, tour: Tour, action: dict, statut: str) -> None:
-        """`statut` est déjà tranché par l'appelant (permissions.py) avant
-        d'arriver ici : "en_attente" (dans les zones) ou "hors_zone" (refusée
-        d'office, jamais montrée comme validable — cf. décision produit du
-        cadrage).
+    def demander_permission(
+        self,
+        session: Session,
+        tour: Tour,
+        demande: dict,
+        statut: str,
+        delai: float = DELAI_PERMISSION,
+    ) -> bool | None:
+        """Publie une demande de permission et **attend** la décision humaine.
+
+        `statut` est déjà tranché par l'appelant (permissions.py) avant d'arriver
+        ici : "en_attente" (tous les chemins sont dans les zones de CET agent) ou
+        "hors_zone" (refusée d'office — la question n'est même pas posée).
+
+        Rend `True` à l'accord, `False` au refus, `None` si personne n'a tranché
+        dans le délai. `None` **n'est pas** un accord : c'est un refus qui repart
+        vers l'agent, parce qu'une écriture que personne n'a autorisée n'est pas
+        une écriture autorisée.
+
+        Cette méthode **bloque** volontairement — elle est appelée depuis le fil
+        du tour, celui qui parle à l'agent, et l'agent attend vraiment. La
+        décision, elle, arrive par une requête HTTP, donc d'un **autre** fil
+        (`decider_permission`) : c'est pourquoi le verrou n'est jamais tenu
+        pendant l'attente. Le tenir bloquerait la requête qui doit le prendre,
+        et personne ne pourrait plus jamais trancher.
+        """
+        identifiant = demande.get("id") or uuid.uuid4().hex
+        permission = {**demande, "id": identifiant, "statut": statut}
+        if statut != "en_attente":
+            self._poser_permission(session, tour, permission)
+            return False
+        decidee = threading.Event()
+        choix: list[bool] = []
+        with self._verrou:
+            tour.permission = permission
+            self._attentes[identifiant] = {
+                "session": session.id,
+                "evenement": decidee,
+                "choix": choix,
+            }
+        self._sauvegarder(session)
+        self._publier(
+            session.id, {"type": "permission_demandee", "permission": permission}
+        )
+        tranchee = decidee.wait(delai)
+        with self._verrou:
+            self._attentes.pop(identifiant, None)
+        if not tranchee:
+            # Personne n'a tranché : on refuse, et on le **dit sur la demande**
+            # plutôt que de laisser un "en_attente" que plus rien ne résoudra.
+            self._poser_permission(
+                session, tour, {**permission, "statut": "expiree"}
+            )
+            return None
+        self._poser_permission(
+            session,
+            tour,
+            {**permission, "statut": "acceptee" if choix[0] else "refusee"},
+        )
+        return choix[0]
+
+    def _poser_permission(self, session: Session, tour: Tour, permission: dict) -> None:
+        """Consigne la demande et son sort, et l'annonce aux écrans."""
+        with self._verrou:
+            tour.permission = permission
+        self._sauvegarder(session)
+        self._publier(
+            session.id, {"type": "permission_decidee", "permission": permission}
+        )
+
+    def decider_permission(
+        self, session: Session, identifiant: str, accepte: bool
+    ) -> None:
+        """Transmet la décision de l'utilisateur au tour qui l'attend.
+
+        La demande est retrouvée par son identifiant **et** vérifiée contre la
+        session de l'appelant : une décision ne peut pas s'appliquer au tour
+        d'une autre session (§2, et la leçon d'AIo de la phase 4 — c'est le tour
+        qui porte l'agent, donc la zone, et jamais la session).
         """
         with self._verrou:
-            tour.action = {**action, "statut": statut}
-        self._sauvegarder(session)
-        self._publier(session.id, {"type": "action_proposee", "action": tour.action})
+            attente = self._attentes.get(identifiant)
+            if attente is None or attente["session"] != session.id:
+                raise ValueError("aucune demande de permission en attente ici")
+            attente["choix"].append(accepte)
+            decidee = attente["evenement"]
+        decidee.set()
 
     def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (server.py) avant
@@ -238,14 +332,6 @@ class MagasinDeSessions:
             tour.delegation = {**delegation, "statut": statut}
         self._sauvegarder(session)
         self._publier(session.id, {"type": "delegation_proposee", "delegation": tour.delegation})
-
-    def decider_action(self, session: Session, tour: Tour, validee: bool) -> None:
-        with self._verrou:
-            if tour.action is None or tour.action.get("statut") != "en_attente":
-                raise ValueError("aucune action en attente sur ce tour")
-            tour.action["statut"] = "validee" if validee else "refusee"
-        self._sauvegarder(session)
-        self._publier(session.id, {"type": "action_decidee", "action": tour.action})
 
     # --- diffusion en direct (SSE) ---------------------------------------
 

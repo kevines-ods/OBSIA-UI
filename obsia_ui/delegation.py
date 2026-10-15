@@ -1,5 +1,4 @@
-"""Une délégation proposée par un agent est un bloc balisé dans sa réponse,
-symétrique à celui d'`actions.py` :
+"""Une délégation proposée par un agent est un bloc balisé dans sa réponse :
 
     ```delegation
     {"agent": "assistant", "fournisseur": "ollama", "modele": "un-autre-modele",
@@ -27,8 +26,7 @@ _CLES_REQUISES = ("agent", "fournisseur", "modele", "instruction")
 def extraire_delegation(texte: str) -> tuple[str, dict | None]:
     """Retire le bloc balisé du texte affiché, et retourne la délégation
     décrite (ou None si le bloc est absent ou incomplet — une délégation mal
-    formée n'est pas une délégation, exactement comme actions.extraire_action
-    pour un bloc ```action).
+    formée n'est pas une délégation).
     """
     correspondance = _MOTIF_DELEGATION.search(texte)
     if not correspondance:

@@ -42,6 +42,7 @@
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  .action-apercu { flex-basis: 100%; max-height: 12rem; overflow: auto; margin: 0; padding: var(--space-2); border-radius: var(--radius); background: rgba(0,0,0,.25); font-family: "JetBrains Mono", monospace; font-size: .78rem; white-space: pre-wrap; }
   .action-decidee { padding: var(--space-3); font-size: .84rem; color: var(--text-muted); }
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
 
@@ -145,19 +146,24 @@ function rendreTour(tour, index, agentSession) {
     html += `<div class="erreur">${echapper(tour.erreur)}</div>`;
   }
 
-  if (tour.action) {
-    if (tour.action.statut === "en_attente") {
+  if (tour.permission) {
+    const p = tour.permission;
+    if (p.statut === "en_attente") {
+      const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
       html += `<div class="action-card">
-        <div>Action en attente — écrire dans <span class="path">${echapper(tour.action.chemin)}</span></div>
+        <div>L'agent demande à agir — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
+        ${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}
         <div>
-          <button data-action="refuser" data-tour="${index}">Refuser</button>
-          <button class="accent" data-action="valider" data-tour="${index}">Valider</button>
+          <button data-decision="refuser" data-permission="${echapper(p.id)}">Refuser</button>
+          <button class="accent" data-decision="accepter" data-permission="${echapper(p.id)}">Accepter</button>
         </div>
       </div>`;
-    } else if (tour.action.statut === "hors_zone") {
-      html += `<div class="action-hors-zone">Action refusée d'office — « ${echapper(tour.action.chemin)} » sort des zones autorisées pour cet agent.</div>`;
+    } else if (p.statut === "hors_zone") {
+      html += `<div class="action-hors-zone">Demande refusée d'office — ${echapper(p.raison || "elle sort des zones autorisées pour cet agent.")}</div>`;
+    } else if (p.statut === "expiree") {
+      html += `<div class="action-decidee">Demande expirée — personne n'a tranché, donc l'agent n'a pas eu le droit d'agir.</div>`;
     } else {
-      html += `<div class="action-decidee">Action ${tour.action.statut === "validee" ? "validée" : "refusée"}.</div>`;
+      html += `<div class="action-decidee">Demande ${p.statut === "acceptee" ? "acceptée" : "refusée"}.</div>`;
     }
   }
 
@@ -183,14 +189,18 @@ function rendreTache(etat) {
   zone.innerHTML = etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
-// délégation d'évènements : les boutons Valider/Refuser se recréent à
+// délégation d'évènements : les boutons Accepter/Refuser se recréent à
 // chaque rendu (potentiellement plusieurs par écran, un par tour), donc
-// un seul écouteur ici plutôt que d'en reposer un par bouton à chaque fois
+// un seul écouteur ici plutôt que d'en reposer un par bouton à chaque fois.
+// La décision part avec l'IDENTIFIANT de la demande, pas un index de tour :
+// avec plusieurs tours en parallèle, un index désignerait le mauvais.
 document.getElementById("tache").addEventListener("click", (e) => {
-  const bouton = e.target.closest("[data-action]");
+  const bouton = e.target.closest("[data-decision]");
   if (!bouton) return;
-  const chemin = bouton.dataset.action === "valider" ? "valider" : "refuser";
-  appel("POST", `/sessions/${idSessionCourante}/${chemin}`, { tour: Number(bouton.dataset.tour) }).then(rafraichir);
+  appel("POST", `/sessions/${idSessionCourante}/permission`, {
+    id: bouton.dataset.permission,
+    accepte: bouton.dataset.decision === "accepter",
+  }).then(rafraichir);
 });
 
 async function rafraichir() {

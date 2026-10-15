@@ -201,6 +201,32 @@ def fabriquer_interpreteur_bavard(prefixe: str, agents: list[str], nom: str) -> 
     return dossier
 
 
+def attendre_permission(base, jeton, id_session, index=0, delai=10.0):
+    """Attend que le tour `index` porte sa demande de permission (phase 6).
+
+    Depuis que l'écriture appartient à l'agent, un tour qui veut écrire attend
+    une décision humaine : il ne se termine plus tout seul.
+    """
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if len(etat["tours"]) > index and etat["tours"][index]["permission"]:
+            return etat
+        time.sleep(0.1)
+    return None
+
+
+def attendre_tour_termine(base, jeton, id_session, index=0, delai=10.0):
+    """Attend qu'un tour précis se termine, et le rend."""
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if len(etat["tours"]) > index and etat["tours"][index]["termine"]:
+            return etat["tours"][index]
+        time.sleep(0.1)
+    return None
+
+
 def confier_et_attendre(base, jeton, modele, instruction="dis bonjour"):
     """Confie un tour à un agent et rend ce tour — ou `None` s'il n'a jamais
     fini. Un tour qui s'éternise est un échec, pas une trace d'exécution."""
@@ -486,18 +512,40 @@ def main() -> int:
         tour_bruit and (tour_bruit["erreur"] or tour_bruit["reponse"]),
     )
 
-    # --- 12. l'agent pose une question : le client ne reste pas muet -------
+    # --- 12. l'agent pose une question : elle arrive à l'écran -------------
     # `session/request_permission` est le premier cas d'une DEMANDE de l'agent
-    # vers le client (elle porte `method` ET `id`). Son contenu appartient à la
-    # phase 6 ; ce qui se vérifie ici, c'est le silence — et il coûtait cher :
+    # vers le client (elle porte `method` ET `id`). Le silence coûtait cher :
     # l'agent attend une réponse, nous attendions le délai, puis l'erreur
     # accusait l'agent de s'être tu alors qu'il avait parlé le premier.
+    #
+    # Depuis la phase 6, la question ne se contente pas d'être « traitée » : elle
+    # est **transmise** à l'écran, et le tour attend un humain. Le critère suit
+    # donc la question jusqu'au bout — affichée, tranchée, puis le tour reprend.
     chemin_permission = fabriquer_binaire_panne("bin-permission-", "permission")
     os.environ["PATH"] = chemin_permission
-    tour_permission = confier_et_attendre(base, jeton, "opencode")
+    _, session_perm = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"},
+    )
+    id_perm = session_perm["id"]
+    requete("POST", f"{base}/sessions/{id_perm}/tours", jeton, {"instruction": "fais une pause"})
+    etat_perm = attendre_permission(base, jeton, id_perm, 0)
     verifier(
-        "un agent qui demande une permission n'est pas laissé sans réponse : le tour se termine, "
-        "au lieu de finir sur un faux « l'agent n'a rien dit »",
+        "une demande de l'agent n'est pas laissée sans réponse : elle est TRANSMISE à l'écran, "
+        "en attente de la décision d'un humain",
+        etat_perm is not None
+        and etat_perm["tours"][0]["permission"]["statut"] == "en_attente",
+        etat_perm and etat_perm["tours"][0]["permission"],
+    )
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_perm}/permission", jeton,
+        {"id": etat_perm["tours"][0]["permission"]["id"], "accepte": False},
+    )
+    verifier("l'utilisateur peut trancher la question posée par l'agent (200)", code == 200, code)
+    tour_permission = attendre_tour_termine(base, jeton, id_perm, 0)
+    verifier(
+        "une fois la décision prise, le tour se termine normalement — et l'absence de réponse "
+        "n'est plus prise pour un agent muet",
         tour_permission is not None and tour_permission["termine"]
         and tour_permission["erreur"] is None
         and tour_permission["reponse"] == "Bonjour, c'est le faux agent.",

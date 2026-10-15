@@ -24,8 +24,17 @@ qui précise.
 Elle n'annonce **aucune** capacité de système de fichiers, ni en lecture ni en
 écriture : les clés `readTextFile`/`writeTextFile` de `clientCapabilities`
 sont à `False`. C'est l'agent qui agit, avec ses propres outils — l'interface
-n'écrit rien et ne demande rien à écrire. L'accord et le refus d'une écriture
-sont le sujet de la phase 6, pas de celle-ci.
+n'écrit rien et ne demande rien à écrire.
+
+**Phase 6 (US-14)** : quand l'agent veut agir, il **demande**
+(`session/request_permission`), le fil transmet la question à l'écran, et la
+décision repart vers l'agent — dans **son** vocabulaire (`optionId`), traduite
+par `_resultat_de_permission` ci-dessous. L'interface ne transmet qu'un accord
+ou un refus ; c'est l'agent qui écrit. La forme de la demande et celle de la
+réponse ne sont pas déduites : elles sont relevées dans `docs/ACP.md`, sur un
+vrai agent, et la sonde a montré les deux issues — accordé, l'agent écrit
+lui-même le fichier ; refusé, il rapporte « User refused permission to run
+tool » et **rien n'est écrit**.
 
 Cinq points que le relevé ne fixait pas, donc **choisis** et dits ici :
 
@@ -62,7 +71,7 @@ import os
 import queue
 import subprocess
 import threading
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 from .. import agents_cli
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
@@ -85,10 +94,67 @@ DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 DELAI_REPONSE = 300.0
 
 
+def _option_de(genre: str, options: list) -> Optional[str]:
+    """L'`optionId` que l'agent a lui-même offert pour ce genre de décision.
+
+    On ne **fabrique** pas d'identifiant : on prend celui de la liste reçue.
+    Relevé le 2026-10-15 (docs/ACP.md) : un vrai agent offre
+    `allow-once` (`allow_once`), `allow-with-updates` (`allow_always`) et
+    `reject` (`reject_once`). Les deux issues ont été mesurées de bout en bout —
+    l'accord a écrit le fichier, le refus a fait échouer l'outil avec
+    « User refused permission to run tool », sans rien écrire. On préfère
+    l'option **la plus étroite** (`allow_once` avant `allow_always`) : un accord
+    vaut pour cette écriture-là, pas pour la session entière.
+    """
+    for option in options:
+        if not isinstance(option, dict):
+            continue
+        if str(option.get("kind", "")).startswith(genre):
+            identifiant = option.get("optionId")
+            if isinstance(identifiant, str) and identifiant:
+                return identifiant
+    return None
+
+
+def _resultat_de_permission(
+    demande: dict, decider: Optional[Callable[[dict], Optional[bool]]]
+) -> dict:
+    """Traduit la décision de l'interface en résultat ACP.
+
+    Le vocabulaire des deux côtés n'est pas le même : l'interface dit « accepté »
+    ou « refusé », l'agent attend un `optionId` **de sa liste**. C'est ici, et
+    nulle part ailleurs, que les deux se rejoignent — pas dans l'écran, pas dans
+    le fil.
+
+    Quand l'agent n'offre pas d'option du genre voulu (accord sans `allow_*`,
+    refus sans `reject_*`), on rend `cancelled` : c'est la forme relevée pour
+    dire « pas d'accord », et elle vaut mieux qu'un identifiant inventé que
+    l'agent ne saurait pas lire.
+    """
+    options = demande.get("options") if isinstance(demande, dict) else None
+    if not isinstance(options, list):
+        options = []
+    accepte = decider(demande) if decider is not None else None
+    if accepte is True:
+        identifiant = _option_de("allow", options)
+    elif accepte is False:
+        identifiant = _option_de("reject", options)
+    else:
+        identifiant = None  # personne n'a tranché, ou l'interface est absente
+    if identifiant is None:
+        return {"outcome": {"outcome": "cancelled"}}
+    return {"outcome": {"outcome": "selected", "optionId": identifiant}}
+
+
 class AcpProvider(Fournisseur):
     """Lance `nom_agent` et lui fait tenir un tour par ACP."""
 
-    def __init__(self, nom_agent: str, dossier_travail: Optional[str] = None):
+    def __init__(
+        self,
+        nom_agent: str,
+        dossier_travail: Optional[str] = None,
+        demander_permission: Optional[Callable[[dict], Optional[bool]]] = None,
+    ):
         try:
             agent = agents_cli.trouver(nom_agent)
         except agents_cli.AgentInconnu as exc:
@@ -135,6 +201,15 @@ class AcpProvider(Fournisseur):
         #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
         #: voit de la machine. La phase 7 l'affinera par chantier.
         self.dossier_travail = dossier_travail or os.getcwd()
+        #: Le seul chemin par lequel une décision humaine peut entrer dans un
+        #: tour. L'agent demande (`session/request_permission`), on appelle ce
+        #: rappel — qui **bloque** jusqu'à ce que l'écran tranche — et on lui
+        #: rend « accepté », « refusé », ou `None` si personne n'a tranché.
+        #: `None` en l'absence de rappel : un fournisseur monté sans interface
+        #: (les tests, la ligne de commande) ne peut donc **que** refuser, ce
+        #: qui est le bon défaut — une écriture non demandée n'est pas une
+        #: écriture autorisée.
+        self.demander_permission = demander_permission
 
     @property
     def _argv(self) -> str:
@@ -260,26 +335,48 @@ class AcpProvider(Fournisseur):
             return message if isinstance(message, dict) else None
 
         def repondre_requete(message: dict) -> None:
-            """Répond « je ne sais pas faire » à une demande de l'agent.
+            """Répond à une demande de l'agent — et depuis la phase 6, l'écoute.
 
             Un agent peut **poser une question** au client : une demande ACP
             porte `method` *et* `id` (`session/request_permission` est la
-            première du genre, et son sujet est la phase 6). Ne pas répondre
-            serait le pire des choix : l'agent attend une réponse qui ne
-            viendra jamais, nous attendons `DELAI_REPONSE`, et l'erreur finit
-            par **accuser l'agent de s'être tu** alors qu'il a parlé le
-            premier. On répond donc, en disant la vérité — la demande est
-            reçue, pas encore traitée.
+            première du genre). Ne pas répondre serait le pire des choix :
+            l'agent attend une réponse qui ne viendra jamais, nous attendons
+            `DELAI_REPONSE`, et l'erreur finit par **accuser l'agent de s'être
+            tu** alors qu'il a parlé le premier.
+
+            Deux cas, et un seul est nouveau :
+
+            - `session/request_permission` — l'agent demande le droit d'agir. On
+              transmet la question à l'interface, qui **décide**, et on lui rend
+              sa décision telle quelle. C'est ensuite **l'agent** qui écrit,
+              avec son propre outil : le client ne touche à aucun fichier.
+              Cet appel **bloque** le tour, et c'est voulu — l'agent attend
+              vraiment, et rien ne doit avancer pendant qu'une écriture est en
+              suspens.
+            - toute autre demande — on ne la connaît pas. On répond « je ne sais
+              pas faire » plutôt que de laisser l'agent attendre, et on le dit
+              sans mentir sur la raison : l'interface ne la traite pas.
             """
             demandee = message.get("method")
             try:
+                if demandee == "session/request_permission":
+                    demande = message.get("params")
+                    envoyer({
+                        "jsonrpc": "2.0",
+                        "id": message.get("id"),
+                        "result": _resultat_de_permission(
+                            demande if isinstance(demande, dict) else {},
+                            self.demander_permission,
+                        ),
+                    })
+                    return
                 envoyer({
                     "jsonrpc": "2.0",
                     "id": message.get("id"),
                     "error": {
                         "code": -32601,
-                        "message": f"« {demandee} » n'est pas encore traitée par "
-                                   f"l'interface (phase 6).",
+                        "message": f"« {demandee} » n'est pas traitée par "
+                                   f"l'interface.",
                     },
                 })
             except FournisseurInjoignable:
