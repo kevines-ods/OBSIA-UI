@@ -237,13 +237,19 @@ class AcpProvider(Fournisseur):
                     f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
                 ) from exc
 
-        def prendre(delai: float) -> Optional[str]:
+        def prendre(delai: float, ou_regarder: str = "") -> Optional[str]:
             try:
                 return lignes.get(timeout=delai)
             except queue.Empty:
+                # `ou_regarder` est **fourni par l'appelant**, jamais décidé ici :
+                # cette fonction ne sait pas qui attend ni pourquoi — elle sert
+                # aussi bien une poignée de main qu'un tour en cours. Elle sait
+                # seulement dire « rien pendant N s. » et rapporter ce que le
+                # pont a écrit. Le mot se place **avant** ce rapport, comme sur
+                # les deux autres chemins d'échec de la poignée de main.
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
-                    f"{ce_que_le_pont_dit()}"
+                    f"{ou_regarder}{ce_que_le_pont_dit()}"
                 ) from None
 
         def message_valide(ligne: str) -> Optional[dict]:
@@ -281,23 +287,24 @@ class AcpProvider(Fournisseur):
 
         def attendre_reponse(identifiant: int, delai: float) -> dict:
             while True:
-                try:
-                    ligne = prendre(delai)
-                except FournisseurInjoignable as expire:
-                    # **Le troisième visage du même échec, et le plus ambigu.**
-                    # Les deux autres chemins de la poignée de main disent où
-                    # regarder ; celui-ci — le délai — ne le disait pas, alors
-                    # que c'est le plus probable quand le pont est une
-                    # **sous-commande du même binaire** : le fichier existe, la
-                    # détection a dit « pilotable », et le binaire ne connaît
-                    # peut-être pas la sous-commande. Le mot est ajouté **ici**
-                    # et non dans `prendre` : `prendre` sert aussi la lecture
-                    # d'un tour en cours (`DELAI_REPONSE`), où l'agent a
-                    # forcément parlé une fois et où « où regarder » serait
-                    # faux. Lui ne peut pas le savoir ; ce seul appelant, si.
-                    raise FournisseurInjoignable(
-                        f"{expire}{self._ou_regarder()}"
-                    ) from None
+                # **Le troisième visage du même échec, et le plus trompeur.**
+                # Les deux autres chemins de la poignée de main disent où
+                # regarder ; le délai ne le disait pas.
+                #
+                # Ce que ce chemin attrape n'est **pas** le binaire qui ne
+                # connaît pas sa sous-commande : celui-là **sort**, et il tombe
+                # déjà sur le chemin « s'est arrêté » ci-dessous, qui dit le mot
+                # depuis toujours. Le délai, lui, attrape le pont qui **démarre
+                # et se tait** — une attente d'authentification, une
+                # initialisation qui ne rend jamais la main. C'est là qu'on
+                # cherche le plus mal, parce que rien ne distingue encore un
+                # agent qui ne sait pas faire d'un agent qui n'est pas installé.
+                #
+                # Le mot est demandé **ici**, par le seul appelant qui sache
+                # qu'on attend une poignée de main : `prendre` sert aussi la
+                # lecture d'un tour en cours (`DELAI_REPONSE`), où l'agent a
+                # forcément parlé une fois et où « où regarder » serait **faux**.
+                ligne = prendre(delai, self._ou_regarder())
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant de répondre "

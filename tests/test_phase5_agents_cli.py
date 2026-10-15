@@ -428,14 +428,20 @@ def main() -> int:
     )
 
     # --- 8bis. et il dit **où regarder** --------------------------------
-    # Le délai de la poignée de main est le seul échec qui *ressemble* à une
+    # Le délai est le seul échec de la poignée de main qui **ressemble** à une
     # absence d'installation : la détection a dit « pilotable » sur la seule
     # présence du fichier, et pour `opencode` ce fichier est un binaire dont
-    # « acp » est une **sous-commande** — que ce binaire peut ne pas connaître.
-    # Sans ce mot, le message envoie chercher au mauvais endroit : on réinstalle
-    # un agent déjà installé. L'assertion porte sur **le mot exact**, pas sur
-    # « il y a bien un message » : c'est ce mot qui manquait, et c'est lui qui
-    # distingue ce critère du précédent.
+    # « acp » est une **sous-commande**.
+    #
+    # Ce n'est pas le binaire qui ne connaît pas sa sous-commande — celui-là
+    # **sort**, et le critère 8 le montre arrêté. C'est le pont qui **démarre et
+    # se tait** : attente d'authentification, initialisation sans fin. Rien n'y
+    # distingue encore un agent qui ne sait pas faire d'un agent qui n'est pas
+    # installé, et c'est donc là que le mot manquait.
+    #
+    # L'assertion porte sur **le mot exact**, pas sur « il y a bien un message » :
+    # c'est ce mot qui manquait, et c'est lui qui distingue ce critère du
+    # précédent — le critère 8 passe sur les deux codes, celui-ci non.
     verifier(
         "ce même échec dit **où regarder** : le pont d'`opencode` est une "
         "sous-commande du binaire, ce que la détection ne peut pas voir",

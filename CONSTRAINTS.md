@@ -23,17 +23,20 @@ n'est pas un contrôle de plus, c'est une phrase de plus.
 
 *Et le dénominateur ne dépend pas de la version de Python — c'est mesuré, plus
 supposé.* Le même arbre donne le **même** rapport sous 3.14 et sous le 3.11 de la
-CI : **734/826** (88,9 %) dans les deux cas. Le contrôle refait sur l'arbre de
+CI : **732/824** (88,8 %) dans les deux cas. Le contrôle refait sur l'arbre de
 `f332c4f` donne `658/745` sous les deux interpréteurs également. J'ai d'abord lu
 un écart de **5 instructions** (777 contre 782) comme un effet de version : il
 venait d'un **changement de code** entre les deux relevés — un arbre ancien
 mesuré après un arbre neuf, pas deux versions du même arbre. Le chiffre surveillé
 reste un **plancher** et non une valeur, mais la raison n'est pas la version.
-*(Cette phrase a elle-même servi cinq fois : le relevé qui la porte doit être
+*(Cette phrase a elle-même servi six fois : le relevé qui la porte doit être
 refait à chaque commit qui touche `obsia_ui/`, pas recopié — 88,6 %, puis
 88,8 %, puis 88,7 % en une heure, puis **88,8 %** après la fusion de `main` dans
 la branche, puis **88,9 %** après le critère qui a fait dire au délai de la
-poignée de main où regarder, sur le même projet et le même jour.)*
+poignée de main où regarder, puis **88,8 %** encore quand ce critère a été
+réécrit sans son `try` et que le code a **rétréci** de deux instructions — la
+baisse du rapport n'est pas une régression, c'est le dénominateur qui est plus
+court. Six relevés, un seul jour, un seul projet.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
