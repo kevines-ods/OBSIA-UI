@@ -1,6 +1,8 @@
-# Plan — obsia-link
+# Plan — OBSIA-UI
 
-> Cadrage source : docs/CADRAGE.md
+> Cadrage source : docs/CADRAGE.md — **37 user stories, 16 critères de succès**.
+>
+> **Révision du 2026-10-15.** Les quatre phases livrées portaient les numéros du cadrage d'avant la vision ; elles sont **re-mappées** ci-dessous sur le cadrage actuel. Les phases **5 à 17** sont ajoutées : leur découpage, leurs intitulés et leurs dépendances sont ceux **validés par Kev le 2026-10-15**, leurs critères d'acceptation sont dérivés ici du cadrage. Trois corrections d'exactitude au passage : le premier fournisseur n'est pas Ollama en local, le serveur a une adresse, et le chemin d'écriture suit le critère 16 révisé.
 
 ## Décisions structurantes
 
@@ -10,13 +12,16 @@
 - **Authentification** : un jeton exigé sur chaque requête, écoute réseau locale par défaut, liste d'adresses autorisées en option. Appairage du téléphone par QR code (adresse + jeton), plutôt qu'une saisie manuelle.
 - **Accès au coffre** : un chemin configuré vers la racine du coffre parent, lu au démarrage. Agents chargés depuis `IA/agents/*.md` (frontmatter pour la liste, corps pour le prompt de base). Skills chargés à la demande via un appel d'outil du modèle, jamais tous d'un coup — le chargement paresseux du coffre, reproduit ici.
 - **Écriture dans le coffre** : toute action proposée par un modèle est vérifiée **côté serveur**, jamais fait confiance au modèle seul, contre les zones autorisées par le §2 du contrat (`brouillon/`, `mémoire/<agent>/`). Cette vérification est **attachée à la session**, jamais à l'agent partagé entre sessions — le scénario exact de la fuite de droits déjà rencontrée dans un projet précédent (AIo) ne doit pas se reproduire ici.
-- **Frontières tierces** : Ollama en HTTP local (port 11434) pour le premier fournisseur. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt.
+  **L'interface, elle, n'écrit rien.** Le seul chemin d'écriture est le fil : on demande à un agent d'agir, et c'est **l'agent qui agit**, avec ses propres outils, dans les règles du coffre. L'interface **ne transmet qu'un accord ou un refus** (critère 16 révisé). La phase 6 est la première tranche qui touche l'écriture, et c'est elle qui porte cette révision.
+- **Où tourne le serveur** : sur **`ia`** — la VM du réseau privé, `100.64.0.6` —, pas sur le poste de travail. C'est là que s'exécutent les agents en ligne de commande (phase 5) et le terminal (phase 15) ; l'interface se rejoint depuis n'importe quel appareil du réseau privé. La porte 6 avait laissé ce point ouvert ; il est tranché.
+- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt.
 
 ---
 
 ## Phase 1 — Le noyau : sessions multiples, un agent, un modèle local, suivies et validables à distance
 
-**User stories** : US-1 (partiel — un seul fournisseur), US-2, US-3, US-4, US-5, US-6, US-7, US-8, US-11
+**User stories** : US-13 (consulter le raisonnement à part), US-14 (valider ou refuser une action), US-15 (plusieurs sessions en parallèle), US-17 (état vide), US-18 (modèle injoignable, nommé) — **partiels** : US-3 (un agent du coffre est chargé, pas encore choisi par le chantier) et US-5 (rejoint depuis un second appareil du réseau privé).
+*Ces numéros sont ceux du cadrage actuel ; ceux du plan d'origine dataient de la tentative précédente.*
 
 ### Ce qu'on livre
 Démarrer une ou plusieurs sessions avec l'agent `assistant` sur un modèle Ollama local. Chaque session affiche sa tâche en cours : raisonnement replié par défaut, réponse, action en attente à valider ou refuser. Un sélecteur liste les sessions actives et permet d'y basculer. Le téléphone rejoint une session par un code QR (adresse + jeton). L'état de chaque session survit à la fermeture et à la réouverture de l'interface, sur n'importe quel appareil.
@@ -39,8 +44,8 @@ Aucune — c'est le chemin le plus risqué du projet, donc le premier.
 
 Neuf critères d'acceptation pour une seule PR : trop épais pour une revue (cf. `construction-dune-tranche`, *« beaucoup de tranches fines valent mieux que peu de tranches épaisses »*). Le jalon ne change pas ; il s'est livré en trois branches/PR successives, le plus risqué d'abord :
 
-- **1a** ([#1](https://github.com/kevines-ods/obsia-link/pull/1)) — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture.
-- **1b** ([#2](https://github.com/kevines-ods/obsia-link/pull/2)) — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo). Vérifié en rejouant directement ce scénario avec deux sessions concurrentes.
+- **1a** ([#1](https://github.com/kevines-ods/OBSIA-UI/pull/1)) — une session, l'agent `assistant`, Ollama réel, l'état (raisonnement + réponse) suivi en SSE depuis un second appareil, persistant à la fermeture.
+- **1b** ([#2](https://github.com/kevines-ods/OBSIA-UI/pull/2)) — action en attente proposée par l'agent, vérifiée **côté serveur** contre les zones du §2, les droits attachés à la session (jamais à l'agent partagé — la fuite précise d'AIo). Vérifié en rejouant directement ce scénario avec deux sessions concurrentes.
 - **1c** — sélecteur de sessions multiples, appairage par QR code (exception documentée à « aucune dépendance », `segno` — docs/STACK.md), état vide, interface fonctionnelle selon `docs/DESIGN.md`. Vérifié par un vrai parcours en navigateur (Chromium headless), pas seulement par l'API.
 
 **Phase 1 complète.**
@@ -51,7 +56,7 @@ La Phase 1 n'est cochée ci-dessus qu'une fois les trois livrées.
 
 ## Phase 2 — Un second fournisseur, pour prouver que le choix n'est pas câblé en dur sur Ollama
 
-**User stories** : US-1 (complet)
+**User stories** : aucune US propre — cette phase sert le **socle** Fournisseur/Modèle dont dépendent US-10 (chaque agent reste sur son modèle) et le chemin direct (US-33).
 
 ### Ce qu'on livre
 Un deuxième fournisseur (une API compatible OpenAI ou Anthropic) sélectionnable au même titre qu'Ollama pour démarrer une nouvelle session, sans modifier le noyau de la Phase 1.
@@ -72,7 +77,7 @@ Fournisseur générique pour toute API compatible OpenAI (OpenAI, OpenRouter, un
 
 ## Phase 3 — Le fil des tours précédents d'une session longue
 
-**User stories** : US-9
+**User stories** : US-12 (suivre une session longue échange par échange)
 
 ### Ce qu'on livre
 La possibilité de consulter, dans l'ordre, les tours précédents d'une même session — utile aux tâches longues (une construction menée par le bâtisseur, un dépannage à plusieurs étapes). Le modèle de données existe déjà depuis la Phase 1 ; cette phase n'ajoute que l'écran.
@@ -92,7 +97,7 @@ Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `
 
 ## Phase 4 — Délégation entre agents du coffre, sur des modèles différents
 
-**User stories** : US-10
+**User stories** : US-9 (voir quels agents d'une équipe travaillent) et US-10 (chacun sur son modèle) — le socle que la phase 9 rendra visible.
 
 ### Ce qu'on livre
 Un agent confie une sous-tâche à un autre agent déjà déclaré dans le coffre, exécuté sur un modèle distinct. Le résultat de la sous-tâche revient comme un tour de plus dans la session d'origine, attribuable à l'agent qui l'a exécutée.
@@ -126,4 +131,269 @@ persistance après redémarrage) et par un vrai parcours en navigateur : le
 tour délégué affiche l'agent délégataire dans son en-tête, la délégation
 refusée s'affiche explicitement.
 
-**Le plan est complet — les quatre phases sont livrées.**
+---
+
+## Phase 5 — Piloter un agent en ligne de commande par ACP
+
+**User stories** : US-31, US-32, US-33
+
+### Ce qu'on livre
+
+Détecter `claude`, `opencode` et `vibe` sur le `PATH`, nommer ceux qui manquent, en lancer un comme sous-processus, et ramener son résultat comme un tour de la session. ACP est le moyen commun ; aucun de ces agents n'est requis.
+
+### Critères d'acceptation
+
+- [ ] L'interface dit lesquels sont installés et lesquels manquent — observable en retirant l'un d'eux du `PATH`.
+- [ ] Un agent lancé travaille, et son résultat revient comme un tour attribuable à lui.
+- [ ] Les trois retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct (**critère 13**).
+- [ ] Aucun de ces agents n'est nécessaire : l'interface reste le programme qu'on lance, et les convoque comme des invités.
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 6 — L'écriture appartient à l'agent
+
+**User stories** : porte la révision du **critère 16**
+
+### Ce qu'on livre
+
+La première tranche qui touche l'écriture : le fil transmet un accord ou un refus, et **c'est l'agent qui agit**, avec ses propres outils. Elle porte la révision du critère 16 et la remplace.
+
+### Critères d'acceptation
+
+- [ ] Valider ou refuser une action depuis l'interface : l'interface ne transmet que la décision et **n'écrit rien** (**critère 16**).
+- [ ] C'est l'agent qui agit, avec ses propres outils, dans les règles du coffre.
+- [ ] La vérification des zones reste **côté serveur** et **attachée à la session** (critère 9, leçon d'AIo).
+- [ ] Aucune écriture de l'interface n'est atteignable, même en forgeant la requête à la main.
+
+### Bloquée par
+
+Phase 5.
+
+---
+
+## Phase 7 — Le coffre comme point de départ
+
+**User stories** : US-1, US-2, US-3, US-4, US-5
+
+### Ce qu'on livre
+
+Ouvrir sur le chantier en cours, présenter les chantiers, charger l'agent qui convient, et **atteindre le tout sur `ia`**.
+
+### Critères d'acceptation
+
+- [ ] À l'ouverture, l'interface est sur le chantier en cours — ou propose ses chantiers (**critère 3**).
+- [ ] Une semaine d'usage courant sans désigner un dossier de travail : **zéro** (**critère 2**).
+- [ ] L'agent qui convient est chargé sans qu'on le nomme.
+- [ ] OBSIA et le coffre sont atteints là où ils tournent : le serveur sur `ia`, `100.64.0.6` (**critère 7**).
+- [ ] Le compteur ouvre : sept jours sans avoir besoin d'AionUi (**critère 1**).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 8 — Les équipes : enregistrer et rappeler d'un geste
+
+**User stories** : US-6, US-7, US-8
+
+### Ce qu'on livre
+
+La composition d'une équipe rangée **dans le coffre** — agents, modèles, rôles, ordre, chantier visé — relisible et rappelée d'un geste.
+
+### Critères d'acceptation
+
+- [ ] Rappeler une équipe range les mêmes agents, sur les mêmes modèles, dans le même ordre, sur le même chantier (**critère 4**).
+- [ ] Supprimer l'interface, la réinstaller : les équipes sont intactes (**critère 5**).
+- [ ] Le coffre reste lisible et pilotable à la main, sans l'interface (**critère 8**).
+
+### Bloquée par
+
+Phase 7.
+
+---
+
+## Phase 9 — Une équipe au travail
+
+**User stories** : US-9, US-10, US-19
+
+### Ce qu'on livre
+
+Voir quels agents d'une équipe travaillent et où en est chacun, **chacun sur son modèle** ; un agent retiré du coffre est signalé au lieu de faire démarrer une équipe tronquée en silence.
+
+### Critères d'acceptation
+
+- [ ] Chaque agent de l'équipe est visible avec son état.
+- [ ] Chacun reste sur **son** modèle (US-10).
+- [ ] Un agent absent du coffre est **nommé comme manquant**, et l'équipe ne démarre pas incomplète en silence (US-19).
+
+### Bloquée par
+
+Phase 8.
+
+---
+
+## Phase 10 — Saisir, coller, copier
+
+**User stories** : US-11, US-20, US-21
+
+### Ce qu'on livre
+
+La zone de message se comporte normalement : Entrée insère une ligne, l'envoi se fait autrement, le collage garde ses retours à la ligne, et le fil se sélectionne et se copie.
+
+### Critères d'acceptation
+
+- [ ] Entrée insère une nouvelle ligne ; l'envoi se fait par un autre geste (**critère 6**).
+- [ ] Coller plusieurs lignes les garde telles quelles (**critère 6**).
+- [ ] Le fil des tours se sélectionne et se copie (**critère 6**).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 11 — La jauge et le seuil
+
+**User stories** : US-25, US-26, US-34
+
+### Ce qu'on livre
+
+L'usage du contexte visible en permanence **hors du fil**, un seuil fixé à la main, une alerte avant la limite.
+
+### Critères d'acceptation
+
+- [ ] La jauge est visible à tout moment et **hors du fil**, sans qu'un seuil soit fixé (**critère 14**) ; en mode simple, elle n'est pas affichée.
+- [ ] Le seuil se fixe à la main ; **sans seuil fixé, aucune alerte** ne se déclenche.
+- [ ] L'alerte arrive **avant** la limite, pas après, et dans les deux modes (**critère 11**).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 12 — Repartir à zéro sans fermer la session
+
+**User stories** : US-27
+
+### Ce qu'on livre
+
+Vider le fil et repartir à neuf **sans** fermer la session : identité de session, agent, chantier et droits restent en place.
+
+### Critères d'acceptation
+
+- [ ] Le fil repart à vide.
+- [ ] Session, agent, chantier et droits sont **retrouvés intacts** (**critère 11**).
+
+### Bloquée par
+
+Phase 11.
+
+---
+
+## Phase 13 — Les serveurs MCP déclarés
+
+**User stories** : US-22, US-23, US-24
+
+### Ce qu'on livre
+
+Lister les serveurs MCP que **le coffre déclare**, les activer ou les désactiver **pour l'interface** sans toucher aux déclarations, et nommer celui qui ne répond pas.
+
+### Critères d'acceptation
+
+- [ ] La liste vient du coffre ; l'interface n'en déclare, n'en installe et n'en réécrit **aucun** (**critère 10**).
+- [ ] Désactiver un serveur le retire des outils de l'interface sans rien changer dans le coffre — vérifié en relisant la fiche, intacte.
+- [ ] Un serveur injoignable est **nommé**, distinct du cas « modèle injoignable » (**critère 10**).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 14 — Lire les fichiers du coffre
+
+**User stories** : US-37
+
+### Ce qu'on livre
+
+Parcourir le coffre, ouvrir une note, copier son chemin — **lecture seule**, bornée à la racine.
+
+### Critères d'acceptation
+
+- [ ] Ouvrir une note ne la modifie **jamais** ; relire la note depuis le coffre la retrouve intacte (**critère 16**).
+- [ ] Aucun chemin hors racine n'est atteignable : `..` et liens **résolus avant** le contrôle.
+- [ ] L'interface n'offre **aucun** geste qui éditerait, renommerait ou supprimerait un fichier (**critère 16**).
+- [ ] Le chemin d'une note se copie d'un geste.
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 15 — Le terminal
+
+**User stories** : US-16
+
+### Ce qu'on livre
+
+Un terminal dans l'interface — celui de Kev, sur `ia`. Il n'est **jamais requis** pour le reste.
+
+### Critères d'acceptation
+
+- [ ] Un terminal s'ouvre depuis l'interface et exécute une commande sur `ia`.
+- [ ] Sans lui, tout le reste de l'interface fonctionne (US-16).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 16 — La voix
+
+**User stories** : US-28, US-29, US-30
+
+### Ce qu'on livre
+
+Dicter et écouter, via deux services du réseau privé. **Rien n'est ajouté au dépôt** pour la voix.
+
+### Critères d'acceptation
+
+- [ ] Dicter remplit la zone de message ; écouter lit une réponse.
+- [ ] Aucune dépendance ajoutée pour la voix (**critère 12**).
+- [ ] Les deux services arrêtés en pleine session, l'interface reste **entièrement utilisable** et **nomme le service absent** (**critère 12**).
+
+### Bloquée par
+
+Aucune.
+
+---
+
+## Phase 17 — Les deux modes
+
+**User stories** : US-35, US-36
+
+### Ce qu'on livre
+
+Basculer d'un geste entre mode simple et mode complet **sans rien perdre**, et rouvrir dans le mode quitté.
+
+### Critères d'acceptation
+
+- [ ] Basculer en pleine session laisse **fil, session, agent et chantier intacts** — seul le décor a changé (**critère 15**).
+- [ ] Fermer et rouvrir rend **le mode laissé et le fil avec** (**critère 15**).
+- [ ] Le mode simple masque le décor, **ne choisit jamais un chantier et ne le nomme pas** ; sur un fil neuf, il part du coffre sur `assistant` (US-35, **critère 3**).
+
+### Bloquée par
+
+Phases 7, 8, 9, 10, 11, 13, 14 et 15.
+
+---
+
+**Les phases 1 à 4 sont livrées. Les phases 5 à 17 restent à construire.** Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
