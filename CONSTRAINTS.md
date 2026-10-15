@@ -62,7 +62,8 @@ changement.
   recopie ni dans une note, ni dans un journal, ni dans une réponse.
 - **Aucun seuil desserré en silence.** Baisser un chiffre du tableau ci-dessous se
   voit : c'est une décision, elle se dit. *La limite du garde est écrite sous le
-  tableau : c'est le premier chiffre de la ligne qui est protégé.*
+  tableau : deux lignes ne s'apparient que si elles portent autant de nombres, et
+  un chiffre ajouté ou retiré rend un constat à direction indéterminée.*
 - **Le droit d'écrire se vérifie au serveur, jamais à l'écran.** Le refus d'une
   action ne dépend ni de l'agent, ni de ce que l'interface a bien voulu montrer.
   C'est la leçon du projet AIo, et elle vaut pour toute tranche qui touche à
@@ -139,10 +140,23 @@ valeurs et non les écritures. Quand la ligne d'après en porte un de plus ou un
 moins, il **refuse d'apparier** et rend un constat à **direction indéterminée** :
 deux nombres d'une même ligne ne mesurent pas forcément la même chose (« 87
 lignes » et « 80 % »), et il ne devine pas ce que le chiffre nouveau mesure.
-Rien n'est donc à tenir dans la ligne — le `3` de `python3` n'est plus jamais
-confondu avec un seuil, et **le seuil n'a plus besoin de venir en premier**. Un
-seuil **sans opérateur** reste protégé pour autant : « **100 %** couverts » est
-une barre même sans `≥`, et le descendre serait un desserrement.
+Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
+premier**. Ce que le garde ne manque jamais, c'est un vrai changement — il compare
+les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
+nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
+toutes colonnes confondues, donc retirer le `3` de `python3` dans la colonne
+« Vérifié par » produit un `seuil-modifie` (« 87 3 → 87 ») qui ne desserre rien.
+Bruit annoncé, jamais un desserrement silencieux. Un seuil **sans opérateur** reste
+protégé pour autant : « **100 %** couverts » est une barre même sans `≥`, et le
+descendre serait un desserrement.
+
+*(2026-10-15, seconde passe — deux phrases corrigées après relecture, sans effacer
+l'erreur. « C'est le premier chiffre de la ligne qui est protégé », dans la liste
+des interdits ci-dessus, contredisait ce paragraphe : il n'y a plus de rang
+protégé. Et « le `3` de `python3` n'est plus jamais confondu avec un seuil » était
+faux au pied de la lettre — le garde lit tous les nombres de la ligne ; le mesurer
+a montré qu'il en rend du bruit, ce qu'il ne fait jamais, c'est manquer un vrai
+changement.)*
 
 *(2026-10-15 — ce paragraphe remplace un contournement. Le garde appariait les
 nombres de position en position : un chiffre inséré avant le seuil, ou une ligne
