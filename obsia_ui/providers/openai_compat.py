@@ -1,7 +1,7 @@
 """Fournisseur générique pour toute API compatible OpenAI (OpenAI lui-même,
 OpenRouter, un serveur llama.cpp/vLLM en mode compatible…) — c'est le
 second fournisseur de la Phase 2, dont le seul but est de prouver que
-`obsia_link.providers` n'est pas câblé en dur sur Ollama.
+`obsia_ui.providers` n'est pas câblé en dur sur Ollama.
 
 Même contrat que providers/ollama.py : bibliothèque standard uniquement,
 sépare raisonnement et réponse quand le fournisseur le donne (certaines
@@ -27,7 +27,7 @@ class OpenAICompatProvider(Fournisseur):
             # erreur réseau qui masquerait qu'il manque juste une clé
             raise FournisseurMalConfigure(
                 f"Aucune clé configurée pour le fournisseur API (modèle « {modele} »). "
-                "Renseigner OBSIA_LINK_OPENAI_API_KEY dans .env."
+                "Renseigner OBSIA_UI_OPENAI_API_KEY dans .env."
             )
         self.base_url = base_url.rstrip("/")
         self.cle_api = cle_api

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>obsia-link</title>
+<title>OBSIA-UI</title>
 <style>
   @font-face { font-family: "Space Grotesk"; src: url("./fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
   @font-face { font-family: "Inter"; src: url("./fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
@@ -62,7 +62,7 @@
 <body>
 <main>
   <div class="topbar">
-    <h1>obsia-link</h1>
+    <h1>OBSIA-UI</h1>
     <div style="display:flex; gap: var(--space-2); align-items:center;">
       <select id="selecteur-sessions"></select>
       <button id="bouton-nouvelle">+ session</button>
@@ -95,8 +95,8 @@
 
 <script>
 const params = new URLSearchParams(location.search);
-let jeton = params.get("token") || localStorage.getItem("obsia_link_token") || "";
-if (jeton) localStorage.setItem("obsia_link_token", jeton);
+let jeton = params.get("token") || localStorage.getItem("obsia_ui_token") || "";
+if (jeton) localStorage.setItem("obsia_ui_token", jeton);
 let idSessionCourante = null;
 let source = null;
 

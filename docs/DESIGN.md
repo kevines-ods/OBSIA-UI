@@ -1,7 +1,7 @@
 # Design — OBSIA-UI
 
 Système visuel de l'interface OBSIA-UI. Il réécrit la note précédente (2026-09-12,
-écrite pour `obsia-link`, « une tâche à la fois ») : la **peau ne bouge pas** — mêmes
+écrite pour `obsia-link`, l'ancien nom du projet, « une tâche à la fois ») : la **peau ne bouge pas** — mêmes
 trois polices, même fond `#0B0E14`, même accent — mais le propos change. L'interface
 n'est plus un *tableau de bord technique*, c'est un **poste de travail** : un chantier,
 des agents, un fil qu'on relit.
@@ -41,7 +41,7 @@ un service tiers au chargement. Ce sont des polices variables, sous-ensemble lat
 | Étiquette | JetBrains Mono 400 | 11 / 1.4, majuscules | titres de panneau |
 | Donnée | JetBrains Mono 400 | 12 / 1.45 | chemins, modèles, heures, identifiants |
 
-Fichiers (`docs/assets/fonts/` et `obsia_link/static/fonts/`) :
+Fichiers (`docs/assets/fonts/` et `obsia_ui/static/fonts/`) :
 `space-grotesk-latin-variable.woff2`, `inter-latin-variable.woff2`,
 `jetbrains-mono-latin-variable.woff2`.
 
@@ -493,7 +493,7 @@ Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
 `apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
 `apercu-telephone.webp` — lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
 
-Origine : peau validée par l'utilisateur le 2026-09-12 (note précédente, `obsia-link`).
+Origine : peau validée par l'utilisateur le 2026-09-12 (note précédente, écrite sous l'ancien nom `obsia-link`).
 Réécrit le 2026-10-15 pour OBSIA-UI ; les points tranchés par l'utilisateur ce jour-là —
 jauge retirée en mode simple, création par le fil, accès fichiers en lecture seule, puis le
 suivi d'une équipe à deux agents et la divulgation du raisonnement et des actions — sont

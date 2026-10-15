@@ -142,7 +142,7 @@ class MagasinDeSessions:
 
     def finaliser_reponse(self, session: Session, tour: Tour, texte_final: str) -> None:
         """Remplace la réponse accumulée par sa version nettoyée du bloc
-        ```action (obsia_link/actions.py) — appelé une fois le tour terminé,
+        ```action (obsia_ui/actions.py) — appelé une fois le tour terminé,
         jamais pendant le direct (cf. commentaire dans server.py).
         """
         with self._verrou:

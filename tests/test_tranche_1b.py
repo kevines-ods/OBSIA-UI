@@ -73,7 +73,7 @@ def attendre_tour_termine(requete_fn, base, id_session, jeton, delai=3.0):
 
 
 def main() -> int:
-    dossier_temp = tempfile.mkdtemp(prefix="obsia-link-test-1b-")
+    dossier_temp = tempfile.mkdtemp(prefix="obsia-ui-test-1b-")
     dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     for nom in ("assistant", "batisseur"):
@@ -82,14 +82,14 @@ def main() -> int:
 
     serveur_ollama, port_ollama = fake_ollama.demarrer()
 
-    os.environ["OBSIA_LINK_TOKEN"] = "jeton-de-test"
+    os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
     os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
-    os.environ["OBSIA_LINK_HOST"] = "127.0.0.1"
-    os.environ["OBSIA_LINK_PORT"] = "0"
-    os.environ["OBSIA_LINK_DATA"] = os.path.join(dossier_temp, "data")
+    os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
+    os.environ["OBSIA_UI_PORT"] = "0"
+    os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
 
-    from obsia_link import config, server
+    from obsia_ui import config, server
 
     jeton = "jeton-de-test"
     cfg = config.charger()
@@ -174,7 +174,7 @@ def main() -> int:
     )
 
     # --- traversée de répertoire : aussi hors zone --------------------------
-    from obsia_link.permissions import HorsZone, resoudre_chemin_ecriture
+    from obsia_ui.permissions import HorsZone, resoudre_chemin_ecriture
 
     bloque = False
     try:

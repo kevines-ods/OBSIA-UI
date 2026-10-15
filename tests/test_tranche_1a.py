@@ -83,7 +83,7 @@ Corps minimal, tient lieu de prompt système pour cette vérification.
 
 
 def main() -> int:
-    dossier_temp = tempfile.mkdtemp(prefix="obsia-link-test-")
+    dossier_temp = tempfile.mkdtemp(prefix="obsia-ui-test-")
     dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -91,14 +91,14 @@ def main() -> int:
 
     serveur_ollama, port_ollama = fake_ollama.demarrer()
 
-    os.environ["OBSIA_LINK_TOKEN"] = "jeton-de-test"
+    os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
     os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
-    os.environ["OBSIA_LINK_HOST"] = "127.0.0.1"
-    os.environ["OBSIA_LINK_PORT"] = "0"
-    os.environ["OBSIA_LINK_DATA"] = os.path.join(dossier_temp, "data")
+    os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
+    os.environ["OBSIA_UI_PORT"] = "0"
+    os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
 
-    from obsia_link import config, server  # importé après avoir posé l'environnement
+    from obsia_ui import config, server  # importé après avoir posé l'environnement
 
     jeton = "jeton-de-test"
 
@@ -173,8 +173,8 @@ def main() -> int:
     id_session2 = session2["id"]
     del id_session2  # créée pour prouver que deux sessions coexistent ; testée via /sessions plus haut
 
-    from obsia_link.providers.ollama import OllamaProvider
-    from obsia_link.providers.base import FournisseurInjoignable
+    from obsia_ui.providers.ollama import OllamaProvider
+    from obsia_ui.providers.base import FournisseurInjoignable
 
     injoignable = False
     message = ""
@@ -192,7 +192,7 @@ def main() -> int:
     time.sleep(0.2)
 
     # reconstruire le serveur comme au démarrage — plus aucune session en mémoire ;
-    # OBSIA_LINK_PORT vaut toujours "0" dans l'environnement, donc un nouveau port aléatoire
+    # OBSIA_UI_PORT vaut toujours "0" dans l'environnement, donc un nouveau port aléatoire
     srv2 = server.construire_serveur(config.charger())
     port2 = srv2.server_address[1]
     base2 = f"http://127.0.0.1:{port2}"
