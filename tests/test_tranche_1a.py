@@ -206,6 +206,50 @@ def main() -> int:
         f"code={code}",
     )
 
+    # --- deux écrivains sur la même session (course sur le fichier) --------
+    # Le temporaire de `_sauvegarder` portait un nom **fixe** (`chemin + ".tmp"`).
+    # Deux fils enregistrant la même session se le disputaient donc : le premier
+    # `os.replace` l'emportait, le second cherchait un fichier qui n'existait plus
+    # (`FileNotFoundError`) — et rien n'empêchait leurs écritures de s'entrelacer
+    # dans le même temporaire avant cela. On **provoque** la collision : c'est la
+    # seule façon de prouver une course qui ne se montre pas d'elle-même (vingt-cinq
+    # relances du fichier complet ne l'ont pas fait, et aucun passage de CI non plus).
+    import shutil
+
+    from obsia_ui.session import MagasinDeSessions
+
+    dossier_course = tempfile.mkdtemp(prefix="course-session-")
+    magasin = MagasinDeSessions(dossier_course)
+    session_course = magasin.creer("batisseur", "acp", "claude")
+    levees = []
+
+    def ecrire_encore():
+        for _ in range(300):
+            try:
+                magasin._sauvegarder(session_course)
+            except Exception as exc:
+                levees.append(exc)
+
+    fils = [threading.Thread(target=ecrire_encore) for _ in range(4)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join()
+
+    verifier(
+        "quatre fils qui enregistrent la même session ne se disputent plus un temporaire",
+        not levees,
+        f"{len(levees)} écriture(s) perdue(s), la première : {levees[0]!r}" if levees else "",
+    )
+    with open(magasin._chemin(session_course.id), "r", encoding="utf-8") as f:
+        relu = json.load(f)
+    verifier(
+        "et le document laissé sur le disque est intact",
+        relu.get("id") == session_course.id,
+        f"id relu={relu.get('id')!r}",
+    )
+    shutil.rmtree(dossier_course, ignore_errors=True)
+
     srv2.shutdown()
     srv2.server_close()
     serveur_ollama.shutdown()

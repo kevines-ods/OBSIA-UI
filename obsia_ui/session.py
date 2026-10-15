@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import tempfile
 import threading
 import time
 import uuid
@@ -111,10 +112,32 @@ class MagasinDeSessions:
 
     def _sauvegarder(self, session: Session) -> None:
         chemin = self._chemin(session.id)
-        tmp = chemin + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
-        os.replace(tmp, chemin)  # écriture atomique : jamais de fichier à moitié écrit
+        # Un temporaire **à nom unique par écriture**, et non `chemin + ".tmp"`.
+        # Deux fils — ou deux processus — qui enregistrent la même session se
+        # disputaient ce même fichier : le premier `os.replace` l'emportait, le
+        # second le cherchait en vain (`FileNotFoundError`), et rien n'empêchait
+        # leurs deux écritures de s'entrelacer dans le même temporaire avant
+        # cela. `mkstemp` donne à chaque écriture un nom que personne d'autre ne
+        # vise — ce qu'un verrou tenu pendant l'écriture ne ferait pas pour deux
+        # processus.
+        #
+        # Le temporaire naît dans le **dossier de destination** : `os.replace`
+        # n'est atomique qu'à l'intérieur d'un même système de fichiers.
+        descripteur, temporaire = tempfile.mkstemp(
+            dir=self.dossier_donnees, prefix=f"{session.id}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+                json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
+            os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
+        except BaseException:
+            # Un temporaire ne doit pas survivre à une écriture avortée : ce
+            # serait un fichier de plus, invisible, dans le dossier des sessions.
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+            raise
 
     def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None) -> Tour:
         """`agent` par défaut à celui de la session (un tour lancé par
