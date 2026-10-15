@@ -99,7 +99,10 @@ monospace de chaque tour ; **ce qui se touche et que rien d'autre ne désigne** 
 à 3,62:1 — la zone de saisie, dont le cadre est le seul indice qu'on peut y écrire, et la
 bascule de mode, dont le cadre délimite les deux options. Les contrôles qui portent un
 **libellé** sont désignés par lui : leur cadre reste au filet au repos et **passe au trait
-franc dès qu'on les survole ou qu'on les atteint au clavier**. Si le filet
+franc dès qu'on les survole ou qu'on les atteint au clavier** — **et le libellé lui-même
+s'éclaircit alors** de 6,28:1 à 15,75:1, ce qui est dit ici parce que le spécimen le fait et
+qu'aucune autre ligne ne le prescrit : c'est la même intention, l'approche rend le contrôle
+plus franc, sur son cadre *et* sur son mot. Si le filet
 disparaît — écran de mauvaise qualité, luminosité forte —, la page reste lisible et
 complète ; elle perd en netteté, pas en information. C'est la limite que je pose
 volontairement plutôt que d'éclaircir le fond, qui aurait coûté la profondeur sur écran
@@ -296,16 +299,25 @@ Un seul geste dans la barre d'état bascule entre **simple** et **complet**, et 
 se rouvre dans le dernier mode utilisé.
 
 - **Mode simple** — un fil et un fil seulement. Il **retire des colonnes, pas des
-  capacités** : les équipes, le panneau des serveurs MCP, la liste des sessions, l'accès aux
-  fichiers du coffre et le terminal ne sont plus affichés. Le **chantier, lui, reste tenu en
-  coulisse** : l'agent sait toujours où l'utilisateur travaille.
-- **Mode complet** — tout le reste.
+  capacités** : la colonne des chantiers, les équipes, le panneau des serveurs MCP, la liste
+  des sessions, l'accès aux fichiers du coffre et le terminal ne sont plus affichés.
+  **Il ne s'ouvre jamais dans un projet** : le fil s'ouvre sur `assistant`, **au niveau du
+  coffre**, sans chantier attaché (US-35). Aucun agent de chantier n'est présélectionné —
+  c'est la demande qui amène l'agent qui convient, et `assistant` est déjà, dans le coffre,
+  l'interlocuteur par défaut qui oriente vers le bon agent. **C'est le même fil d'une
+  ouverture à l'autre** : en ouvrir un neuf à chaque fois remplirait la liste des sessions —
+  celle du mode complet — de fils que personne n'a demandés. Ce qu'il ne montre pas, il ne le
+  refuse pas : on le demande dans le fil.
+- **Mode complet** — tout le reste : c'est le geste d'ouvrir un chantier qui choisit l'agent,
+  et l'ouverture remet sur le chantier où l'on s'était arrêté (US-1, US-2).
 
 Ce qui **reste dû dans les deux modes** : tout ce qui attend une décision. Sinon on
 cacherait à l'utilisateur la seule chose qu'il doit faire.
 
 Basculer ne perd rien : fil, session, agent et chantier sont intacts ; on retrouve son fil
-au même endroit (voir §4). Le mode est rangé **sur l'appareil**, pas dans le coffre.
+au même endroit (voir §4). *C'est la bascule qui préserve — l'ouverture, elle, ne se fait pas
+dans un projet : les deux règles ne se contredisent pas* (critère 15). Le mode est rangé **sur
+l'appareil**, pas dans le coffre.
 
 ---
 
@@ -482,3 +494,8 @@ Réécrit le 2026-10-15 pour OBSIA-UI ; les points tranchés par l'utilisateur c
 jauge retirée en mode simple, création par le fil, accès fichiers en lecture seule, puis le
 suivi d'une équipe à deux agents et la divulgation du raisonnement et des actions — sont
 intégrés au §7, §8, §9, §10, §11 et §12.
+
+**Puis, le même jour**, la décision de Kev sur le mode simple : *il ne s'ouvre jamais dans un
+projet — il s'ouvre sur `assistant`, au niveau du coffre, et c'est la demande qui amène l'agent
+qui convient*. C'est ce qui a déplacé le §9 et la maquette du mode simple : le « chantier tenu
+en coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas à l'**ouverture**.

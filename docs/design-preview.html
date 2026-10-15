@@ -82,8 +82,10 @@
   .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
   .icon-btn { font-family: var(--mono); font-size: .72rem; color: var(--text-muted); background: none; border: 1px solid var(--rule);
               border-radius: 6px; padding: 5px 8px; cursor: pointer; }
-  /* Un contrôle libellé est désigné par son libellé : son cadre ne se renforce qu'à l'approche. */
-  .icon-btn:hover, .icon-btn:focus-visible, .ghost:hover { border-color: var(--line-strong); color: var(--text); }
+  /* Un contrôle libellé est désigné par son libellé : son cadre ne se renforce qu'à l'approche.
+     Le clavier compte autant que la souris : `:focus-visible` est exigé sur tous les contrôles
+     libellés, pas seulement sur ceux de la barre — `Refuser` est un `.ghost`. */
+  .icon-btn:hover, .icon-btn:focus-visible, .ghost:hover, .ghost:focus-visible { border-color: var(--line-strong); color: var(--text); }
 
   .cols { display: grid; grid-template-columns: 196px 1fr 216px; min-height: 430px; }
   .cols.simple { grid-template-columns: 1fr; }
@@ -239,7 +241,7 @@
   <h1>Typographie</h1>
   <div class="specimen">
     <div class="row"><div class="tag">titrage — Space Grotesk</div><div style="font-family:'Space Grotesk'; font-weight:700; font-size:1.5rem;">OBSIA-UI</div></div>
-    <div class="row"><div class="tag">texte — Inter</div><div style="font-size:.95rem;">Le chantier est gardé en coulisse : même session, même agent, même dossier.</div></div>
+    <div class="row"><div class="tag">texte — Inter</div><div style="font-size:.95rem;">Le fil s'ouvre sur l'assistant, au niveau du coffre : aucun chantier n'est présélectionné.</div></div>
     <div class="row"><div class="tag">données — JetBrains Mono</div><div class="mono muted" style="font-size:.86rem;">batisseur · claude-sonnet · 14:02 — écrit dans docs/DESIGN.md</div></div>
   </div>
   <table style="margin-top:var(--space-3)">
@@ -279,7 +281,7 @@
     <tr><td>Filet sur le fond</td><td class="num">1,74:1</td><td class="muted">sous le seuil, assumé — voir ci-dessous</td></tr>
   </table>
   <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à <strong>1,32:1 du fond</strong> (1,22:1 sur les surfaces) et les surfaces à 1,08:1 — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher <strong>là où ce trait est la seule chose qui le désigne</strong> (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
-  <p class="note"><strong>Le filet est sous le seuil, et c'est assumé — mais pas par confort.</strong> Un filet à 1,74:1 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler « décoratif » pour s'en dispenser. Ce n'est pas un ornement : il porte la structure. Il est exempté pour une raison précise — <strong>aucune information ne dépend de lui seul</strong>. Ce qu'il sépare l'est aussi par l'espace et par l'en-tête en monospace de chaque tour ; ce qui se touche <strong>et que rien d'autre ne désigne</strong> garde son trait à 3,62:1 — la <strong>zone de saisie</strong>, dont le cadre est le seul indice qu'on peut y écrire, et la <strong>bascule de mode</strong>, dont le cadre délimite les deux options. Un contrôle qui porte un <strong>libellé</strong> est désigné par lui : son cadre reste au filet au repos et <strong>passe au trait franc dès qu'on le survole ou qu'on l'atteint au clavier</strong>. Qu'il disparaisse, et la page reste lisible et complète : elle perd en netteté, pas en information. <em>Limite connue, non vérifiée :</em> ce raisonnement est arithmétique et structural, pas expérimental — il n'a pas été mesuré dehors, en plein jour, sur un écran médiocre.</p>
+  <p class="note"><strong>Le filet est sous le seuil, et c'est assumé — mais pas par confort.</strong> Un filet à 1,74:1 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler « décoratif » pour s'en dispenser. Ce n'est pas un ornement : il porte la structure. Il est exempté pour une raison précise — <strong>aucune information ne dépend de lui seul</strong>. Ce qu'il sépare l'est aussi par l'espace et par l'en-tête en monospace de chaque tour ; ce qui se touche <strong>et que rien d'autre ne désigne</strong> garde son trait à 3,62:1 — la <strong>zone de saisie</strong>, dont le cadre est le seul indice qu'on peut y écrire, et la <strong>bascule de mode</strong>, dont le cadre délimite les deux options. Un contrôle qui porte un <strong>libellé</strong> est désigné par lui : son cadre reste au filet au repos et <strong>passe au trait franc dès qu'on le survole ou qu'on l'atteint au clavier</strong> — et le libellé lui-même s'éclaircit alors, de 6,28:1 à 15,75:1. Qu'il disparaisse, et la page reste lisible et complète : elle perd en netteté, pas en information. <em>Limite connue, non vérifiée :</em> ce raisonnement est arithmétique et structural, pas expérimental — il n'a pas été mesuré dehors, en plein jour, sur un écran médiocre.</p>
   <p class="note"><strong>Une réserve que cette page doit dire elle-même.</strong> Au repos, un contrôle <strong>libellé</strong> ne porte qu'un filet à 1,74:1 : sur un écran médiocre son cadre s'efface, et il se lit comme du texte jusqu'à ce qu'on l'approche. Je le tiens pour acceptable parce que son libellé, lui, reste à 6,28:1 et le désigne — mais <strong>c'est un pari sur le survol, et il ne tient pas au doigt</strong>, où le survol n'existe pas. Si l'interface est utilisée sur écran tactile, c'est ce pari qu'il faut rouvrir avant tout le reste (voir « Ce qui est pris comme risque »).</p>
   <p class="note">Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que <strong>ça marche</strong>, <strong>ça attend une décision</strong>, <strong>ça a échoué</strong>.</p>
 </section>
@@ -416,10 +418,10 @@
 
 <section>
   <h1>Maquette — le même travail, en mode simple</h1>
-  <p class="note">Même session, même agent, même chantier, même fil au même endroit. Ce qui disparaît : les sessions, les équipes, les serveurs, l'accès aux fichiers du coffre, le terminal. Le <strong>chantier, lui, reste tenu en coulisse</strong> — l'agent sait toujours où l'utilisateur travaille. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
+  <p class="note">À l'ouverture, ce fil <strong>ne s'ouvre pas dans un projet</strong> : il s'ouvre sur <code>assistant</code>, <strong>au niveau du coffre</strong>, et c'est la demande qui amène l'agent qui convient — aucun chantier n'est présélectionné. Et <strong>basculer ne perd rien</strong> : en venant du mode complet, on retrouve le même fil, la même session, le même agent, au même endroit (critère 15). Ce qui disparaît : les chantiers, les sessions, les équipes, les serveurs, l'accès aux fichiers du coffre, le terminal. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
   <div class="app">
     <div class="topbar">
-      <div class="where"><span class="chantier">assistant</span><span class="kind">claude-sonnet</span></div>
+      <div class="where"><span class="chantier">coffre</span><span class="kind">aucun chantier</span></div>
       <div class="who"><span class="chip"><span class="dot"></span>prêt</span></div>
     </div>
     <div class="cols simple">
