@@ -347,6 +347,11 @@
         <div class="row-item"><span>ecrivain-du-coffre</span><span class="badge-wait">inactif</span></div>
         <div class="row-item"><span>git-hub</span><span class="badge-err">ne répond pas</span></div>
         <p class="note" style="margin-top:var(--space-2); font-size:.74rem;">Le coffre déclare, l'interface affiche et active. Ici, rien ne s'écrit.</p>
+        <h2 style="margin-top:var(--space-4)">Fichiers du coffre</h2>
+        <div class="row-item"><span class="mono">-PROJETS/OBSIA-UI/</span><span class="meta">8</span></div>
+        <div class="row-item"><span class="mono">docs/</span><span class="meta">4</span></div>
+        <div class="row-item active"><span class="mono">…/OBSIA-UI — vision.md</span></div>
+        <p class="note" style="margin-top:var(--space-2); font-size:.74rem;">Lecture seule : on ouvre, on copie le chemin. Aucun geste n'écrit, ne renomme ni ne supprime — l'écriture passe par le fil.</p>
       </div>
     </div>
 
@@ -367,7 +372,7 @@
 
 <section>
   <h1>Maquette — le même travail, en mode simple</h1>
-  <p class="note">Même session, même agent, même chantier, même fil au même endroit. Ce qui disparaît : les chantiers, les sessions, les équipes, les serveurs, le terminal. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
+  <p class="note">Même session, même agent, même chantier, même fil au même endroit. Ce qui disparaît : les sessions, les équipes, les serveurs, l'accès aux fichiers du coffre, le terminal. Le <strong>chantier, lui, reste tenu en coulisse</strong> — l'agent sait toujours où l'utilisateur travaille. Ce qui reste, toujours : <strong>ce qui attend une décision</strong> — sinon on cacherait à l'utilisateur la seule chose qu'il doit faire.</p>
   <div class="app">
     <div class="topbar">
       <div class="where"><span class="chantier">assistant</span><span class="kind">claude-sonnet</span></div>
@@ -448,6 +453,8 @@
     <tr><td>Terminal (US-16)</td><td class="muted">un tiroir, bouton discret dans la barre du haut, <strong>absent du mode simple</strong>, jamais dans un parcours.</td></tr>
     <tr><td>Panneau des serveurs MCP (US-22)</td><td class="muted">colonne de droite, une ligne par serveur, trois états. On <strong>active ou désactive</strong>, on n'écrit aucune fiche.</td></tr>
     <tr><td>Équipes (US-6 à US-10)</td><td class="muted">une ligne par équipe, puis un agent par ligne : <span class="mono">nom · modèle · rôle</span>. Rappel d'un geste, sans cérémonie.</td></tr>
+    <tr><td>Accès aux fichiers du coffre (US-37)</td><td class="muted">sous le panneau des serveurs, en mode complet seulement : parcourir, ouvrir une note, copier son chemin. <strong>Lecture seule</strong> — aucun geste n'écrit, ne renomme ni ne supprime. Le panneau montre <strong>ce à quoi on a droit</strong>, pas ce qui existe sur la machine.</td></tr>
+    <tr><td>Créer une équipe, un skill, une fiche MCP</td><td class="muted"><strong>par le fil</strong>, jamais par un formulaire : on le demande à un agent, qui écrit le fichier selon ses règles. L'interface n'écrit rien ; ce que l'agent vient d'écrire <strong>se montre</strong>.</td></tr>
     <tr><td>Copier/coller (US-11/US-20/US-21)</td><td class="muted">natif partout : le collage arrive tel quel dans la zone de saisie, retours à la ligne compris, et rien n'intercepte Ctrl+C.</td></tr>
     <tr><td>États vides et erreurs (US-17/18/19)</td><td class="muted">quatre états distincts, chacun disant <strong>ce qui s'est passé</strong> et <strong>la seule chose à faire</strong> ; jamais un silence.</td></tr>
   </table>
@@ -479,6 +486,12 @@
     <p class="note">L'accent ne marque que ce sur quoi on peut agir : le bouton principal, la session active, l'anneau de focus. Les agents se distinguent par leur nom en monospace, pas par une couleur — aucune pastille colorée par agent.</p>
     <p class="plus">Gagné : on sait toujours, d'un coup d'œil, ce qui est cliquable et ce qui est information ; et le jour où le coffre comptera douze agents, rien à redessiner.</p>
     <p class="minus">Payé : dans une équipe de cinq agents, ils se ressemblent au premier regard — il faut lire les noms. C'est assumé : la reconnaissance par couleur ne passe pas l'épreuve du daltonisme.</p>
+  </div>
+  <div class="risk" style="margin-top:var(--space-4)">
+    <h3>3. Trois polices plutôt qu'une</h3>
+    <p class="note">Space Grotesk pour le titrage, Inter pour le texte, JetBrains Mono pour les données.</p>
+    <p class="plus">Gagné : une identité propre, et la distinction immédiate entre une donnée et une phrase.</p>
+    <p class="minus">Payé : trois polices à garder cohérentes — atténué par l'auto-hébergement, qui évite toute dépendance réseau.</p>
   </div>
 </section>
 
