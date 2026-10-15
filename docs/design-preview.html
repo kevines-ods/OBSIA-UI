@@ -87,13 +87,15 @@
   .aside { border-left: 1px solid var(--rule); padding: var(--space-3) var(--space-2); }
   .btn-rail, .btn-aside { display: none; }
   .rail h2, .aside h2 { font-family: var(--mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em;
-                        color: var(--text-muted); font-weight: 400; margin: var(--space-3) 0 var(--space-1); }
+                        color: var(--text-muted); font-weight: 400; margin: var(--space-3) 0 var(--space-1);
+                        overflow-wrap: anywhere; }
   .rail h2:first-child, .aside h2:first-child { margin-top: 0; }
   .row-item { padding: 6px var(--space-2); border-radius: 6px; font-size: .88rem; display: flex; justify-content: space-between; gap: var(--space-2); }
+  .row-item > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .row-item .mono { min-width: 0; overflow-wrap: anywhere; }
   .row-item.active { background: var(--surface); box-shadow: inset 2px 0 0 var(--accent); }
   .row-item .meta { font-family: var(--mono); font-size: .7rem; color: var(--text-muted); }
-  .team-line { font-family: var(--mono); font-size: .74rem; color: var(--text-muted); padding: 2px 0 2px var(--space-2); }
-  .team-line b { color: var(--text); font-weight: 500; }
+  .team-line { padding: 4px 0 4px var(--space-2); }
 
   .thread { padding: var(--space-3) 0; }
   .thread-inner { max-width: var(--thread-max); margin: 0 auto; padding: 0 var(--space-3); }
@@ -153,6 +155,36 @@
   .badge-ok { color: var(--ok); font-family: var(--mono); font-size: .72rem; }
   .badge-err { color: var(--error); font-family: var(--mono); font-size: .72rem; }
   .badge-wait { color: var(--warn); font-family: var(--mono); font-size: .72rem; }
+
+  /* ---- maquettes : une équipe en travail, le journal d'un tour ----
+     L'état d'un agent est un MOT, jamais une couleur d'identité : les teintes
+     employées (ok/warn/error) ne disent que son avancement. */
+  /* L'agent tient sur DEUX lignes — « nom + état », puis « modèle · rôle ».
+     Une seule ne suffit pas dans une colonne de 176 px, même en monospace réduit ;
+     et min-width:0 + overflow-wrap garantissent qu'aucune ligne ne déborde jamais. */
+  .team-line .who { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+  .team-line .who b { font-family: var(--mono); font-size: .72rem; font-weight: 500;
+                      color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+  .team-line .state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+                      font-family: var(--mono); font-size: .66rem; color: var(--text-muted); white-space: nowrap; }
+  .team-line .state.run { color: var(--text); }
+  .team-line .state.done { color: var(--ok); }
+  .team-line .state.fail { color: var(--error); }
+  .team-line .state.wait { color: var(--warn); }
+  .team-line .state .dots i { width: 4px; height: 4px; }
+  .team-line .spec { display: block; font-family: var(--mono); font-size: .66rem;
+                     color: var(--text-muted); overflow-wrap: anywhere; }
+
+  .live-line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+               font-family: var(--mono); font-size: .74rem; color: var(--text-muted);
+               border-top: 1px solid var(--rule); margin-top: var(--space-2); padding-top: var(--space-2); }
+  .live-line b { color: var(--text); font-weight: 500; }
+
+  .journal { font-family: var(--mono); font-size: .78rem; color: var(--text-muted); }
+  .journal .think { font-family: "Inter", sans-serif; font-style: italic; padding: 2px 0 6px; }
+  .journal .act { display: flex; justify-content: space-between; gap: var(--space-3); padding: 1px 0; }
+  .journal .act .res { color: var(--ok); }
+  .journal .act.live .res { color: var(--accent); }
 
   .risk { border-left: 2px solid var(--accent); padding-left: var(--space-3); }
   .risk h3 { font-size: .95rem; }
@@ -307,9 +339,9 @@
         <div class="row-item"><span>session 1</span><span class="meta">31 %</span></div>
         <h2>Équipes</h2>
         <div class="row-item"><span>Construction application</span></div>
-        <div class="team-line"><b>batisseur</b> · claude · construit</div>
-        <div class="team-line"><b>contradicteur</b> · claude · relit</div>
-        <div class="team-line"><b>visionnaire</b> · local · garde le cap</div>
+        <div class="team-line"><span class="who"><b>batisseur</b><span class="state wait">en pause</span></span><span class="spec">claude · construit</span></div>
+        <div class="team-line"><span class="who"><b>contradicteur</b><span class="state done">fini</span></span><span class="spec">claude · relit</span></div>
+        <div class="team-line"><span class="who"><b>visionnaire</b><span class="state done">fini</span></span><span class="spec">local · garde le cap</span></div>
       </div>
 
       <div class="thread">
@@ -415,6 +447,125 @@
     </div>
   </div>
   <p class="note">En mode simple, la jauge de contexte <strong>n'est pas affichée du tout</strong> : ce mode sert aux petites interactions, où le repère permanent n'apporte rien. Reste l'<strong>alerte de seuil</strong>, qui apparaît dans le fil quand le contexte approche du seuil fixé — une petite interaction ne doit pas se terminer en panne muette.</p>
+</section>
+
+<section>
+  <h1>Maquette — deux agents d'une même équipe, en même temps</h1>
+  <p class="note">L'équipe travaille : <strong>deux agents tournent en même temps</strong>. Le fil reste <strong>un seul registre</strong> — les tours s'empilent, chacun ouvert par son nom en monospace. <strong>Qui travaille</strong> et <strong>où en est chacun</strong> se lisent à gauche, dans l'équipe : un mot d'état par agent, jamais une couleur d'identité. Et le fil ne tient qu'<strong>une seule ligne vivante</strong>, au pluriel.</p>
+  <div class="app">
+    <div class="topbar">
+      <div class="where"><span class="chantier">OBSIA-UI</span><span class="kind">chantier · coffre personnel</span></div>
+      <div class="who">
+        <button class="icon-btn btn-rail">☰ Chantiers</button>
+        <span class="chip"><span class="dots"><i></i><i></i><i></i></span>2 agents travaillent</span>
+        <button class="icon-btn btn-aside">Serveurs</button>
+      </div>
+    </div>
+    <div class="cols">
+      <div class="rail">
+        <h2>Chantiers</h2>
+        <div class="row-item active"><span>OBSIA-UI</span><span class="meta">en cours</span></div>
+        <h2>Sessions</h2>
+        <div class="row-item active"><span>session 2</span><span class="meta">2 agents</span></div>
+        <div class="row-item"><span>session 1</span><span class="meta">au repos</span></div>
+        <h2>Équipe — OBSIA-UI</h2>
+        <div class="team-line"><span class="who"><b>batisseur</b><span class="state run"><span class="dots"><i></i><i></i><i></i></span>en cours</span></span><span class="spec">claude-opus · construit</span></div>
+        <div class="team-line"><span class="who"><b>contradicteur</b><span class="state run"><span class="dots"><i></i><i></i><i></i></span>en cours</span></span><span class="spec">claude · relit</span></div>
+        <div class="team-line"><span class="who"><b>visionnaire</b><span class="state wait">attend</span></span><span class="spec">local · garde le cap</span></div>
+        <div class="team-line"><span class="who"><b>assistant</b><span class="state done">fini</span></span><span class="spec">claude-sonnet · range</span></div>
+      </div>
+      <div class="thread">
+        <div class="thread-inner">
+          <div class="tour">
+            <div class="tour-head"><span class="author">vous</span><span>14:02</span></div>
+            <div class="tour-body"><p>Livrez la tranche, et relisez-la avant que je fusionne.</p></div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">batisseur</span><span>·</span><span>claude-opus</span><span>·</span><span>14:03</span></div>
+            <div class="tour-body">
+              <p>Branche poussée. Je mesure le repli des colonnes avant de livrer.</p>
+              <details class="fold"><summary>raisonnement · 4 actions</summary>
+                <div class="fold-body journal">
+                  <div class="think">Le repli des colonnes était le point faible : à 390 px, la barre du haut débordait de 5 px.</div>
+                  <div class="act"><span>exécute tests/</span><span class="res">6 verts</span></div>
+                  <div class="act"><span>lit docs/DESIGN.md</span><span class="res">ok</span></div>
+                  <div class="act"><span>mesure 390 px</span><span class="res">aucun débordement</span></div>
+                  <div class="act"><span>pousse la branche</span><span class="res">ok</span></div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="tour">
+            <div class="tour-head"><span class="author">contradicteur</span><span>·</span><span>claude</span><span>·</span><span>14:04</span></div>
+            <div class="tour-body">
+              <p>Je cherche à faire tomber le pari « un seul accent ». Premier défaut trouvé…</p>
+              <details class="fold" open><summary>raisonnement · 3 actions</summary>
+                <div class="fold-body journal">
+                  <div class="think">Si l'anneau de focus se lit mal sur un bouton plein, tout le pari repose sur lui.</div>
+                  <div class="act"><span>lit docs/design-preview.html</span><span class="res">ok</span></div>
+                  <div class="act"><span>compare 6 paires de contraste</span><span class="res">1 sous le seuil</span></div>
+                  <div class="act live"><span>relit la maquette « mode simple »</span><span class="res">en cours…</span></div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="live-line"><span class="dots"><i></i><i></i><i></i></span>2 agents travaillent — <b>batisseur</b> · <b>contradicteur</b></div>
+        </div>
+      </div>
+      <div class="aside">
+        <h2>Serveurs</h2>
+        <div class="row-item"><span>searxng</span><span class="badge-ok">actif</span></div>
+        <div class="row-item"><span>coffre-parent</span><span class="badge-ok">actif</span></div>
+        <div class="row-item"><span>git-hub</span><span class="badge-err">ne répond pas</span></div>
+      </div>
+    </div>
+    <div class="statusbar">
+      <div class="left"><span>chantier OBSIA-UI</span><span>session 2</span><span>2 agents travaillent</span></div>
+      <div class="right">
+        <span class="gauge">contexte <span class="track"><span class="fill" style="width:41%"></span></span> 41 %</span>
+        <span class="switch"><button class="on">Complet</button><button>Simple</button></span>
+      </div>
+    </div>
+  </div>
+  <p class="note">Ce qui <strong>distingue</strong> un agent, en un mot : son <strong>nom</strong>, en monospace — jamais une couleur, jamais une pastille. Le fil dit <strong>qui</strong> ; le panneau de l'équipe dit <strong>où en est chacun</strong>. Deux sessions en parallèle (US-15) se lisent dans la liste des sessions, chacune avec sa propre marque d'activité, et agir sur l'une ne change rien à l'autre.</p>
+</section>
+
+<section>
+  <h1>Maquette — le raisonnement et les actions se déplient</h1>
+  <p class="note">Le même tour, <strong>fermé</strong> puis <strong>ouvert</strong>. Fermé par défaut, parce que le cadrage dit « afin de savoir ce qu'il fait <em>sans qu'il s'impose à ma lecture</em> » (US-13). Le libellé annonce ce qu'il contient ; et quand il n'y a rien à montrer, il le dit au lieu de rester vide.</p>
+  <div class="grid2">
+    <div class="state-card">
+      <h3>Fermé — le défaut</h3>
+      <p class="why">La réponse d'abord. Le raisonnement et les actions sont là, derrière un seul geste, et ils ne prennent pas la place tant qu'on ne les demande pas.</p>
+      <details class="fold" style="margin-top:var(--space-3)"><summary>raisonnement · 6 actions</summary>
+        <div class="fold-body journal"><div class="think">…</div></div>
+      </details>
+      <details class="fold"><summary>aucun raisonnement pour ce tour</summary>
+        <div class="fold-body journal"><div class="think">L'agent a agi sans exposer de raisonnement — la ligne le dit plutôt que de rester vide.</div></div>
+      </details>
+      <details class="fold" style="border-left-color:var(--accent)"><summary>travail en cours — écrit docs/DESIGN.md…</summary>
+        <div class="fold-body journal">
+          <div class="act live"><span>écrit docs/DESIGN.md</span><span class="res">en cours…</span></div>
+        </div>
+      </details>
+    </div>
+    <div class="state-card">
+      <h3>Ouvert — le journal du tour</h3>
+      <p class="why">Le raisonnement, et <strong>entre ses passages les actions</strong>, dans l'ordre, chacune avec son résultat. C'est un seul journal, à un seul endroit.</p>
+      <details class="fold" open style="margin-top:var(--space-3)"><summary>raisonnement · 6 actions</summary>
+        <div class="fold-body journal">
+          <div class="think">Trois choses à établir : les filets tiennent-ils la hiérarchie, les colonnes se replient-elles au bon seuil, et le raisonnement peut-il se plier sans rien cacher d'utile.</div>
+          <div class="act"><span>lit docs/CADRAGE.md</span><span class="res">ok</span></div>
+          <div class="act"><span>lit docs/STACK.md</span><span class="res">ok</span></div>
+          <div class="think">Les filets à 1,74:1 séparent sans crier ; reste à vérifier qu'ils restent visibles sur un écran médiocre.</div>
+          <div class="act"><span>exécute tests/</span><span class="res">6 verts</span></div>
+          <div class="act"><span>mesure 390 px</span><span class="res">aucun débordement</span></div>
+          <div class="act"><span>écrit docs/DESIGN.md</span><span class="res">ok</span></div>
+        </div>
+      </details>
+    </div>
+  </div>
+  <p class="note"><strong>Deux choses distinctes, et c'est voulu</strong> : le <strong>raisonnement</strong>, ce que l'agent a pensé (du texte) ; les <strong>actions</strong>, ce qu'il a fait (les outils). Elles vivent dans le <strong>même</strong> journal — inutile de surveiller deux zones. Pendant que le tour tourne, la ligne est vivante et nomme l'action du moment : c'est là, et là seulement, que « travail en cours » et « raisonnement » se rejoignent.</p>
 </section>
 
 <section>

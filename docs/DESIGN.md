@@ -138,13 +138,13 @@ compris : **aucune information ne se lit uniquement dans une animation**.
 ## 6. La coque de l'écran
 
 Trois zones : à gauche le **coffre** (chantiers, sessions, équipes), au centre le **fil**,
-à droite les **serveurs**, et sous ceux-ci les **fichiers du coffre** (§9). En bas, une
+à droite les **serveurs**, et sous ceux-ci les **fichiers du coffre** (§11). En bas, une
 **barre d'état** qui ne bouge jamais de place — c'est elle qui porte la jauge de contexte et
 le geste de bascule.
 
 Le panneau des serveurs (US-22) tient en **une ligne par serveur**, avec **trois états** —
 actif, inactif, en échec. On **active ou désactive** ; on **n'écrit aucune fiche** (voir
-§10).
+§12).
 
 - **Colonne de gauche** repliable sous 900 px, disparaît sous 700 px (un bouton la
   rappelle dans la barre du haut).
@@ -160,7 +160,87 @@ bouton plein.
 
 ---
 
-## 7. Les deux modes (US-35, US-36, critère 15)
+## 7. Deux agents d'une même équipe, en même temps (US-9)
+
+Une équipe a plusieurs agents, avec un ordre et des rôles ; **deux peuvent travailler en
+même temps**. Le design sépare deux choses que l'on confond vite :
+
+1. **Qui travaille, et où en est chacun** → dans le **panneau de l'équipe** (US-9). Une
+   **entrée de deux lignes** par agent : le **nom** et, à droite, un **mot d'état** — `en
+   cours`, `attend`, `fini`, `en échec`, jamais une couleur d'identité ; puis, en dessous,
+   le **modèle et le rôle** en gris, plus petits. Deux lignes, parce que `nom · modèle ·
+   rôle` et l'état ne tiennent pas dans une colonne de 176 px, même en monospace réduit —
+   et la colonne ne s'élargit pas pour ça.
+2. **Ce qui se dit** → **un seul fil, un seul registre**. Les tours de tous les agents s'y
+   succèdent, chacun ouvert par son en-tête monospace `nom · modèle · heure`. Un fil par
+   agent serait « plusieurs interfaces » — et US-9 dit justement « sans ouvrir plusieurs
+   interfaces ».
+
+Quand **deux agents tournent en même temps**, le fil ne les entrelace pas au hasard : il
+**empile** les tours finis, chacun acquis, et ne tient **qu'une seule ligne vivante**, en
+bas, au pluriel —
+
+```
+2 agents travaillent — batisseur · contradicteur
+```
+
+— chaque nom ouvrant le journal de son tour (§8). Le fil ne prétend donc jamais que deux
+choses se passent au même endroit : il dit **qui**, et c'est le panneau de l'équipe qui dit
+**où en est chacun**.
+
+**Sessions parallèles (US-15).** Deux agents peuvent aussi travailler sur **deux sessions
+différentes** : là, chacune est une entrée de la **liste des sessions**, avec sa propre
+marque d'activité ; basculer de l'une à l'autre ne change rien à l'autre.
+
+Ce qui **distingue** un agent, en un mot : **son nom**, écrit en monospace. Jamais une
+couleur, jamais une pastille (§16.2).
+
+---
+
+## 8. Le raisonnement et les actions se déplient (US-13)
+
+Le cadrage dit : « le raisonnement d'un agent s'affiche dans un espace **distinct** de sa
+réponse » (US-13) — et « afin de savoir ce qu'il fait **sans qu'il s'impose à ma lecture** ».
+Le design en tire une **divulgation fermée par défaut**.
+
+Chaque tour porte **une ligne dépliable**, fermée par défaut, dont le libellé annonce **ce
+qu'elle contient** :
+
+```
+> raisonnement · 6 actions
+```
+
+— et quand il n'y a rien à montrer, elle le dit au lieu de rester vide : `aucun
+raisonnement pour ce tour`.
+
+Ouverte, elle montre le **journal du tour**, dans l'ordre : les passages de raisonnement, et
+**entre eux les actions** — chacune en monospace, avec son résultat.
+
+```
+lit docs/CADRAGE.md                    ok
+exécute pytest tests/                  6 tests verts
+écrit docs/DESIGN.md                   ok
+```
+
+**Deux choses distinctes, donc** — et c'est la réponse à « est-ce que ça couvre aussi les
+actions en cours ? » :
+
+| | Ce que c'est | Où ça vit |
+| --- | --- | --- |
+| **Le raisonnement** | ce que l'agent a **pensé** (texte) | dans le journal du tour (§ ici) |
+| **Les actions** | ce qu'il a **fait** (outils) | dans le même journal, **et** en ligne vivante pendant le tour |
+
+Pendant que le tour tourne, la même ligne est **vivante** : son libellé nomme l'action du
+moment (`écrit docs/DESIGN.md…`) et le journal s'allonge. C'est le **seul** endroit où
+« travail en cours » (§14) et « raisonnement » se rejoignent : **un journal, à un endroit** —
+pas deux zones à surveiller.
+
+Le focus clavier suit `<details>` **natif** : rien à câbler, ça marche au clavier et au
+lecteur d'écran sans une ligne de script.
+
+---
+
+## 9. Les deux modes (US-35, US-36, critère 15)
 
 Un seul geste dans la barre d'état bascule entre **simple** et **complet**, et l'interface
 se rouvre dans le dernier mode utilisé.
@@ -179,7 +259,7 @@ au même endroit (voir §4). Le mode est rangé **sur l'appareil**, pas dans le 
 
 ---
 
-## 8. La jauge de contexte (US-34, US-25, US-26)
+## 10. La jauge de contexte (US-34, US-25, US-26)
 
 Elle vit dans la **barre d'état en bas** — hors du fil par construction, et elle ne
 dispute pas l'en-tête au chantier et à l'agent. Le bouton de bascule y vit aussi : les
@@ -194,7 +274,7 @@ deux répondent à « où je suis / comment je regarde ».
 
 ---
 
-## 9. Les fichiers du coffre (US-37, critère 16)
+## 11. Les fichiers du coffre (US-37, critère 16)
 
 Sous le panneau des serveurs, en **mode complet seulement**, un panneau pour **parcourir
 les fichiers, ouvrir une note et copier son chemin**.
@@ -208,26 +288,26 @@ les fichiers, ouvrir une note et copier son chemin**.
 
 ---
 
-## 10. La création passe par le fil
+## 12. La création passe par le fil
 
 Une **équipe**, un **skill**, une **fiche MCP** se créent en le **demandant à un agent** :
 l'agent écrit le fichier selon ses règles. **L'interface n'offre aucun formulaire de
 création et n'écrit rien.** C'est la règle déjà posée pour les MCP, étendue aux équipes.
 Ce qu'un agent vient d'écrire **se montre** (relire le coffre).
 
-Une équipe se lit comme une ligne par équipe, puis un agent par ligne :
-`nom · modèle · rôle`.
+Une équipe se lit comme une ligne par équipe, puis une **entrée de deux lignes** par agent —
+le nom et son état d'un côté, le modèle et le rôle en dessous (§7).
 
 ---
 
-## 11. Le terminal (US-16)
+## 13. Le terminal (US-16)
 
 Un **tiroir** : un bouton discret dans la barre du haut, **absent du mode simple**,
 jamais dans un parcours. Rien ne renvoie jamais vers lui.
 
 ---
 
-## 12. Les états, sans panique silencieuse (US-17/18/19)
+## 14. Les états, sans panique silencieuse (US-17/18/19)
 
 Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule chose à faire** :
 
@@ -235,7 +315,7 @@ Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule cho
 | --- | --- |
 | **vide** | Rien à montrer — et ce qu'on peut faire ensuite, en une phrase. |
 | **attente d'une décision** | L'agent s'est arrêté avant d'agir. Le geste, et lui seul, est mis en avant : *Valider / Refuser* — jamais « continuer ». La carte reste encadrée tant qu'elle n'est pas traitée. |
-| **travail en cours** | Ce qui se passe, en mots : chercher, écrire, attendre. **Jamais un pourcentage inventé.** |
+| **travail en cours** | Ce qui se passe, en mots : chercher, écrire, attendre. **Jamais un pourcentage inventé.** C'est la ligne vivante du §8. |
 | **échec** | Ce qui a échoué et la seule action utile ; le détail technique reste disponible, sans occuper la place. |
 
 Quand aucune tâche n'est en cours, l'écran l'indique explicitement plutôt que de laisser un
@@ -243,7 +323,7 @@ espace vide sans explication.
 
 ---
 
-## 13. Ce qui est conventionnel
+## 15. Ce qui est conventionnel
 
 - **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :
   c'est ce que fait tout poste de travail (éditeur, messagerie). On ne l'apprend pas.
@@ -260,7 +340,7 @@ espace vide sans explication.
 
 ---
 
-## 14. Ce qui est pris comme risque
+## 16. Ce qui est pris comme risque
 
 ### 1. Le fil n'est pas une conversation à bulles : c'est un registre
 
@@ -293,19 +373,29 @@ Space Grotesk pour le titrage, Inter pour le texte, JetBrains Mono pour les donn
 **Payé** : trois polices à garder cohérentes — atténué par l'auto-hébergement, qui évite
 toute dépendance réseau.
 
+### 4. L'équipe se suit à deux endroits, pas dans une vue d'ensemble
+
+Qui travaille se lit dans le **panneau de l'équipe** ; ce qui se dit se lit dans le **fil**.
+Il n'y a **pas** d'écran « vue d'ensemble » qui montrerait, côte à côte, les tours de tous
+les agents. **Gagné** : un seul fil à suivre, et un état par agent toujours au même endroit ;
+**payé** : pour savoir ce que deux agents ont dit **au même moment**, il faut lire l'ordre du
+fil — le fil dit `2 agents travaillent` et nomme, mais ne dessine pas deux colonnes.
+
 ---
 
-## 15. Aperçu
+## 17. Aperçu
 
 `docs/design-preview.html` — spécimen de typographie, nuancier et ses contrastes mesurés,
-échelle de densité, barème de mouvement, **deux maquettes** (le même travail en mode complet
-et en mode simple), les quatre états, et les deux sections de verdict ci-dessus.
+échelle de densité, barème de mouvement, **quatre maquettes** (mode complet, mode simple,
+deux agents d'une même équipe en même temps, le raisonnement déplié), les quatre états, et
+les sections de verdict ci-dessus.
 
 Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
-`apercu-mode-simple.png`, `apercu-telephone.webp` — lisibles depuis un téléphone sans
-ouvrir l'aperçu sur la VM.
+`apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
+`apercu-telephone.webp` — lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
 
 Origine : peau validée par l'utilisateur le 2026-09-12 (note précédente, `obsia-link`).
-Réécrit le 2026-10-15 pour OBSIA-UI ; les trois points tranchés par l'utilisateur ce
-jour-là — jauge retirée en mode simple, création par le fil, accès fichiers en lecture
-seule — sont intégrés au §7, §8, §9 et §10.
+Réécrit le 2026-10-15 pour OBSIA-UI ; les points tranchés par l'utilisateur ce jour-là —
+jauge retirée en mode simple, création par le fil, accès fichiers en lecture seule, puis le
+suivi d'une équipe à deux agents et la divulgation du raisonnement et des actions — sont
+intégrés au §7, §8, §9, §10, §11 et §12.
