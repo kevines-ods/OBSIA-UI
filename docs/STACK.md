@@ -6,12 +6,13 @@ rassemblés en fin de document.
 
 > **Note de branche — les renvois `US-n` pointent vers un cadrage pas encore fusionné.**
 > Ce document a été écrit sur `batisseur/obsia-ui-stack`, coupée d'`origin/main`.
-> Le nouveau `docs/CADRAGE.md` (US-1 … US-19) vit sur la branche
-> `batisseur/obsia-ui-cadrage`, commit `55ac104` ; `main` porte encore l'ancien
-> cadrage, dont la numérotation diffère. **Ordre de livraison : fusionner d'abord
-> le cadrage, puis rebaser cette branche.** Les commentaires du code qui citent
-> d'anciens numéros d'US (`obsia_link/`, `tests/`, `static/`) seront réalignés à
-> ce moment-là — rien dans ce document n'en dépend.
+> Le nouveau `docs/CADRAGE.md` (US-1 … US-19) est venu de la branche
+> `batisseur/obsia-ui-cadrage`, commit `55ac104` ; il est **complété depuis** par
+> la PR #13 (`batisseur/obsia-ui-cadrage-ajouts`, US-20 … **US-33**). `main` porte
+> encore l'ancien cadrage, dont la numérotation diffère. **Ordre de livraison :
+> fusionner d'abord le cadrage et ses ajouts, puis rebaser cette branche.** Les
+> commentaires du code qui citent d'anciens numéros d'US (`obsia_link/`, `tests/`,
+> `static/`) seront réalignés à ce moment-là — rien dans ce document n'en dépend.
 
 ## Critères retenus et leur poids
 
@@ -66,9 +67,10 @@ survivre à un redémarrage du service.
 Raison principale, en une phrase : **le serveur est déjà écrit, déjà testé,
 presque sans dépendance, et c'est le plus lisible par quelqu'un qui ne fait pas
 de code son métier**. Il couvre déjà le socle du cadrage (sessions, tours, agents
-du coffre, délégation entre agents) ; **le seul point qu'il ne sait pas encore
-faire — le terminal (US-16) — ne lui est pas propre et ne décide pas de la pile**
-(voir « Le terminal (US-16) » plus bas).
+du coffre, délégation entre agents) ; **les points qu'il ne sait pas encore
+faire — le terminal (US-16) et le pilotage des agents en ligne de commande par
+ACP (US-31) — ne lui sont pas propres et ne décident pas de la pile**
+(voir « Le terminal (US-16) » et « Piloter les agents CLI (US-31) » plus bas).
 
 **Le serveur est le moyen, pas la finalité.** La vision a rejeté le **web comme
 finalité** (« une interface joignable de partout »), pas un serveur. Ici le
@@ -149,10 +151,46 @@ jour de cette tranche :
 pas pour Rust. Il est **reporté** hors des premières tranches et **ne bloque pas
 cette décision** ; à rouvrir le jour venu, porte ouverte assumée.
 
+**Piloter les agents CLI (US-31) — un client ACP, écrit à la main.** Le cadrage
+fait désormais du pilotage des agents en ligne de commande (`claude`, `opencode`,
+`vibe`) la **voie première** ; l'appel direct à un modèle reste un chemin
+**complet**. Pour la pile, cela ajoute **une seule chose** : un **client ACP**
+(Agent Client Protocol). ACP est du **JSON-RPC 2.0 sur l'entrée/sortie standard
+d'un sous-processus** — même nature que le serveur HTTP déjà écrit à la main,
+même outillage : `subprocess`, `json`, `threading`, tous dans la **bibliothèque
+standard**. Le client s'écrit donc à la main, et la ligne « une seule
+dépendance » **n'est pas rouverte** — contrairement au terminal ci-dessus.
+
+Deux conséquences, toutes deux dans le bon sens :
+
+- **Aucun client MCP à écrire.** Le harness est déjà client MCP ; l'interface se
+  contente de **traduire** les fiches `IA/MCP/` du coffre dans la configuration
+  qu'elle remet à l'agent (cadrage, « Serveurs MCP »). Pas de protocole MCP, pas
+  de boucle d'outils, pas de garde par outil à inventer — et le « valider ou
+  refuser une action » du cadrage (US-14) arrive par `request_permission` d'ACP.
+- **Rien ne change pour l'hébergement** : toujours **un processus Python
+  supervisé par systemd**, plus ses agents fils. Les harnesses sont convoqués,
+  jamais requis.
+
+**Ce que ça coûte à écrire** : au-delà du lancement du sous-processus, il faut
+tenir l'*initialisation*, l'*ouverture de session*, le *tour de conversation*, le
+*flux d'état*, le *relais des demandes de permission* et l'*annulation* — plus de
+surface que le serveur HTTP seul, mais toujours en bibliothèque standard et
+lisible. **Signe qu'il faudrait rouvrir** : si les agents se mettaient à
+**diverger** et qu'un code propre à chacun devenait nécessaire — le cadrage pose
+l'hypothèse inverse (un seul protocole pour les trois). **Le terminal (US-16) ne
+bouge pas** : en client ACP, l'interface n'annonce **aucune** capacité de
+terminal ; ce terminal reste celui de l'utilisateur, pas celui d'un agent.
+
 ## Ce que ça coûte
 
 - **Aucune commodité de cadriciel** : le serveur HTTP et le flux d'état
   s'écrivent à la main — pas de routage déclaratif, pas d'ORM d'office.
+- **Un client ACP écrit à la main** (US-31) : piloter les agents en ligne de
+  commande, c'est le même genre de travail que le serveur HTTP — du JSON-RPC sur
+  un tube, sans bibliothèque — avec, en plus, les sessions, le relais des
+  permissions et l'annulation à tenir. C'est le prix du « sans dépendance » sur
+  cette pièce aussi.
 - **Un client sans outillage moderne** : du HTML/CSS/JS servi tel quel, donc pas
   de composants prêts à l'emploi ni d'étape de compilation (c'est le prix de la
   simplicité, pas un oubli).
@@ -187,5 +225,6 @@ signe de ce genre : ils n'ajoutent pas de pièces à la pile.
   sauvegarder.
 - **Un cadriciel front** — écarté pour cette étape : il ajouterait une chaîne de
   compilation et des mises à jour majeures à suivre, contre le critère
-  « entretien », pour un écran qui se dessine à la main sans peine (le terminal,
-  à part — voir « Le terminal (US-16) »).
+  « entretien », pour un écran qui se dessine à la main sans peine (le terminal
+  et le client ACP, à part — voir « Le terminal (US-16) » et « Piloter les agents
+  CLI (US-31) »).
