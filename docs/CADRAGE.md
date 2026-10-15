@@ -42,9 +42,11 @@ Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a 
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
 
-Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session** — le carnet du chantier étant tenu, ce qui était à garder est déjà ailleurs. Où en est ce contexte, il le voit **en permanence**, hors du fil des échanges, sans avoir à le chercher dans le fil.
+Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session** — le carnet du chantier étant tenu, ce qui était à garder est déjà ailleurs. Où en est ce contexte, il le voit **hors du fil des échanges**, sans avoir à le chercher dans le fil — en permanence en mode complet ; le mode simple, lui, n'affiche pas ce repère, mais l'alerte de seuil y reste due.
 
 Les serveurs MCP que son coffre déclare, elle les montre et les pilote : lesquels existent, lesquels sont actifs pour elle, lequel ne répond plus. Elle n'en déclare aucun — ce qui existe se décide dans le coffre.
+
+Et si ce vocabulaire — chantier, équipe, session, serveur, terminal — n'est pas le sien, elle sait s'en passer : un **mode simple** n'ouvre que le fil ; si **aucune session n'est ouverte** — pas « si aucun tour ne tourne » : une session ouverte mais au repos n'en est pas moins ouverte — il démarre avec l'agent par défaut `assistant`, mais **en pleine session il ne change pas d'agent** — un seul geste rend tout le reste. Ce mode ne retire rien du travail en cours — même session, même agent, même chantier — il en retire le décor et les gestes de navigation ; et l'interface se rouvre dans le mode où on l'a laissée.
 
 Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en ligne, ni base de données pour l'usage d'aujourd'hui. Rien de ce qu'elle contient n'est indispensable au-delà d'elle-même — si on la retire, le coffre reste complet et lisible à la main. Elle ne redéfinit jamais ce que le coffre décrit déjà : elle l'affiche et le pilote.
 
@@ -98,12 +100,16 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-23** — En tant qu'utilisateur, je veux activer ou désactiver un serveur MCP pour cette interface, afin de n'embarquer que ceux dont j'ai besoin, sans rien changer dans le coffre.
 - **US-24** — En tant qu'utilisateur, je veux qu'un serveur MCP activé soit éprouvé et, s'il ne répond pas, nommé, afin de distinguer un outil manquant d'une panne de l'interface ou du modèle.
 
+**Les fichiers du coffre**
+
+- **US-37** — En tant qu'utilisateur, je veux parcourir les fichiers de mon coffre, ouvrir une note et copier son chemin, afin de retrouver un fichier sans passer par un terminal.
+
 **Le contexte d'une session**
 
 - **US-25** — En tant qu'utilisateur, je veux fixer moi-même le seuil d'usage du contexte à partir duquel être prévenu, afin de choisir le moment où je réagis au lieu de le subir.
 - **US-26** — En tant qu'utilisateur, je veux être prévenu quand le contexte d'une session approche de ce seuil, afin de ne pas découvrir trop tard que le modèle a perdu le fil.
 - **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro sans perdre la session — son agent, son chantier et ses droits restent ; le fil, lui, repart à vide.
-- **US-34** — En tant qu'utilisateur, je veux voir en permanence, hors du fil des échanges, où en est l'usage du contexte de la session, afin de savoir où j'en suis sans avoir à le chercher dans le fil.
+- **US-34** — En tant qu'utilisateur, je veux voir où en est l'usage du contexte de la session, dans une zone **hors du fil des échanges**, afin de savoir où j'en suis sans avoir à le chercher dans le fil. *Le repère est permanent en mode complet ; le mode simple ne l'affiche pas (critère 14, US-35). L'alerte de seuil, elle, reste due dans les deux modes.*
 
 **La voix — dicter et écouter**
 
@@ -116,6 +122,11 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-31** — En tant qu'utilisateur, je veux que l'interface pilote les agents en ligne de commande que j'ai déjà installés (`claude`, `opencode`, `vibe`) par leur protocole commun, afin de travailler avec les mêmes agents que dans mon terminal, sans en sortir.
 - **US-32** — En tant qu'utilisateur, je veux voir lesquels de ces agents sont installés sur la machine et lesquels manquent, afin de ne pas lancer un agent absent.
 - **US-33** — En tant qu'utilisateur, je veux que, même sans aucun agent en ligne de commande installé, l'interface reste utilisable et qu'un message parte par le chemin direct, afin de ne jamais dépendre d'un harness.
+
+**Deux modes — simple et complet**
+
+- **US-35** — En tant qu'utilisateur, je veux passer d'un mode simple — le fil, rien d'autre, **ouvert sur l'agent par défaut `assistant` quand aucune session n'est ouverte** — à un mode complet — équipes, chantier, sessions, MCP, terminal — par un seul geste, afin de me servir de l'interface sans apprendre tout son vocabulaire.
+- **US-36** — En tant qu'utilisateur, je veux que l'interface se rouvre dans le mode où je l'ai laissée, afin de ne pas rebasculer à chaque ouverture.
 
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
@@ -134,7 +145,9 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 13. **Aucun harness ne lui est nécessaire.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
-14. **L'usage du contexte se voit en permanence, hors du fil.** En pleine session, l'interface affiche à tout moment où en est l'usage du contexte de la session courante, dans une zone **distincte du fil des échanges**, et ce repère suit quand la session grandit — observable en échangeant quelques messages : le repère bouge sans qu'on ait à ouvrir ni parcourir le fil. Il existe **sans** que l'utilisateur ait fixé de seuil, et n'avertit de rien : l'alerte, elle, reste liée au seuil (critère 11).
+14. **L'usage du contexte se voit en permanence, hors du fil — en mode complet.** En pleine session, l'interface affiche à tout moment où en est l'usage du contexte de la session courante, dans une zone **distincte du fil des échanges**, et ce repère suit quand la session grandit — observable en échangeant quelques messages : le repère bouge sans qu'on ait à ouvrir ni parcourir le fil. Il existe **sans** que l'utilisateur ait fixé de seuil, et n'avertit de rien : l'alerte, elle, reste liée au seuil (critère 11). **En mode simple, la jauge n'est pas affichée** — ce mode sert aux petites interactions, où un repère permanent n'apporte rien ; l'alerte de seuil, elle, reste due dans les deux modes.
+15. **Basculer de mode ne perd rien.** Passer du mode simple au mode complet, et l'inverse, laisse le **fil, la session, l'agent et le chantier intacts** : on retrouve son travail tel quel, seul le décor a changé — observable en basculant en pleine session, sans rien relancer. Refermer l'interface et la rouvrir rend le mode où on l'avait laissée — observable en basculant, puis en fermant et rouvrant.
+16. **On lit le coffre, on ne l'écrit pas.** Ouvrir un fichier du coffre depuis l'interface le montre **sans jamais le modifier** — observable en ouvrant une note, puis en relisant la même note depuis le coffre : elle est intacte, et l'interface n'offre aucun geste qui l'aurait changée. Le **seul** chemin d'écriture reste le fil : on le demande à un agent, **qui agit lui-même** dans les règles du coffre. L'interface, elle, **ne transmet qu'un accord ou un refus** et n'écrit rien — elle pilote, elle n'exécute pas.
 
 ## Hors périmètre
 
@@ -156,7 +169,9 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Voir et piloter une session depuis un autre appareil. *(horizon)*
 - Les extensions ou modules greffés — c'est-à-dire charger du code tiers **dans** l'interface. *Se raccorder à un service existant n'est pas un greffon* : la dictée et la lecture s'y raccordent comme elles se raccordent à un modèle.
 - L'aperçu enrichi des documents produits.
-- **Une barre d'avancement du travail de l'agent** — « où en est la tâche en cours ». *Le pilotage des agents donne un état, pas une progression chiffrée : l'afficher demanderait qu'un agent déclare son avancement.* À ne pas confondre avec la **jauge d'usage du contexte** (US-34), qui, elle, est retenue.
+- **Une barre d'avancement du travail de l'agent** — « où en est la tâche en cours ». *Le pilotage des agents donne un état, pas une progression chiffrée : l'afficher demanderait qu'un agent déclare son avancement.* À ne pas confondre avec la **jauge d'usage du contexte** (US-34), qui, elle, est retenue — en mode complet.
+- **Un mode simple coupé du chantier** — un fil nu avec `assistant`, sans projet attaché. *Le chantier reste tenu en coulisse* : l'agent sait toujours où l'utilisateur travaille, et le retour au mode complet retrouve son travail (critère 15). À ne pas confondre avec le **décor** du mode simple, qui, lui, disparaît bel et bien.
+- **Éditer, renommer ou supprimer un fichier du coffre depuis l'interface.** *Écrire dans le coffre est gouverné par ses propres règles et déjà servi par un agent qui les connaît : l'interface n'ouvre pas un second chemin.* À ne pas confondre avec l'**accès en lecture** (US-37), qui, lui, est retenu.
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
 - Le choix des fournisseurs de modèles pris en charge en premier.
@@ -169,6 +184,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'interface rouvre le chantier sur lequel l'utilisateur travaillait en dernier ; s'il n'y en a aucun, elle affiche la liste de ses chantiers en cours — jamais un espace vide.
 - Elle n'affiche **aucun** sélecteur de dossier de travail, à aucun moment.
 - La liste des chantiers reflète le coffre au moment de l'affichage ; un chantier clos disparaît sans action manuelle.
+
+**Deux modes — simple et complet**
+
+- **Le mode simple retire le décor et les gestes de navigation, jamais le travail.** Même session, même agent, même chantier : ce qui disparaît de l'écran **reste en place et continue de valoir**, et il n'y a **rien à recharger** en basculant. Une exception, nommée plutôt que laissée implicite : **on ne change pas de session en mode simple** — la liste des sessions est masquée (US-15 n'y a pas de chemin, c'est le mode complet qui l'offre) ; la session en cours reste la même, intacte, et le mode complet la retrouve telle quelle. *Le mode simple n'est pas un autre produit et ne promet pas moins* — l'agent sait toujours où l'utilisateur travaille (US-1 à US-4, US-15, critère 15).
+- Le mode simple existe **pour tenir « légère »** et pour quelqu'un qui n'a jamais appris le vocabulaire d'OBSIA ; le mode complet ne cache rien à qui veut tout voir. Le geste qui bascule vit **au même endroit dans les deux modes**, et chaque mode se suffit : aucun ne renvoie à l'autre pour finir un travail.
+- Ce que le mode simple **ne montre pas** : les équipes, le panneau des serveurs MCP, **l'accès aux fichiers du coffre** (US-37), la liste des sessions, le terminal (US-16, déjà jamais requis). Ce qu'il **garde** : le fil, la zone de message, et **toute action qui attend une décision** (US-14) — ce qui doit être tranché ne se cache jamais derrière un mode.
+- La **jauge d'usage du contexte** (US-34, critère 14) **n'est pas affichée en mode simple** : ce mode sert aux petites interactions, où un repère permanent n'apporte rien. Ce qui reste dû dans les deux modes, c'est l'**alerte de seuil** (US-25, US-26) : elle vit dans le fil, et une petite interaction ne doit pas se terminer sur un contexte plein sans un mot. **Où se fixe le seuil, lui ?** En mode complet, là où vit la jauge qu'il accompagne — c'est un réglage rangé sur l'appareil. En mode simple, l'alerte joue le **seuil déjà fixé** ; un geste ramène au mode complet pour le changer. Et tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu — dans les deux modes, sans exception.
+- Le mode retenu est une **préférence d'usage rangée sur l'appareil**, jamais dans le coffre : ce n'est pas une mémoire du projet, et la perdre ne perd rien (Q2).
 
 **Agents**
 
@@ -189,6 +212,15 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle.
 - Activer ou désactiver un serveur est un réglage **local à l'interface** : il ne modifie aucune fiche du coffre et ne se propage à personne d'autre.
 - L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre.
+- Une fiche MCP se **déclare par le fil** : on le demande à un agent, qui écrit le fichier dans le dépôt OBSIA selon les règles de celui-ci — rédaction de la fiche, revue, livraison. L'interface porte la conversation et rien de plus : **aucun formulaire de création**. *C'est la même règle pour une équipe ou un skill* (voir « Équipes »).
+
+**Les fichiers du coffre**
+
+- L'interface donne **accès aux fichiers du coffre en lecture** (US-37) : parcourir, ouvrir une note, copier son chemin. Aucun geste n'écrit, ne renomme ni ne supprime — c'est ce que promet le critère 16.
+- Elle ne devient pas un éditeur pour autant : **écrire dans le coffre reste le métier de l'agent**, là où les règles du coffre s'appliquent — préview, zones interdites, noms de fichiers. L'interface ne les rejoue pas et ne les contourne pas : elle n'ouvre **aucun second chemin d'écriture**.
+- Le panneau vit **sous celui des serveurs**, en mode complet et **jamais** en mode simple.
+- Il montre **ce à quoi l'utilisateur a droit**, pas ce qui existe sur la machine. Aujourd'hui les deux reviennent au même — un utilisateur, son propre coffre. Demain, avec un tiers (F3, Q3), cette règle est la seule qui empêche le panneau de lui livrer des fichiers qui ne le regardent pas.
+- **La lecture s'arrête à la racine du coffre**, et la frontière se dit ici pour que l'implémentation ne l'invente pas : le panneau ne lit que **sous la racine du coffre**. `..`, les chemins **absolus** et les **liens symboliques** sont résolus **avant** le contrôle ; rien qui sorte de la racine — lien compris — n'est ni listé ni ouvert. Le contrôle se fait sur la racine **suivie du séparateur** (`…/mon-coffre/`), jamais sur le seul préfixe : sans quoi un dossier frère comme `…/mon-coffre-archive` passerait pour l'intérieur du coffre — et le coffre s'appelle précisément `mon-coffre`. C'est le pendant technique de la règle ci-dessus : sans cette frontière, la route de lecture rendrait tout ce que le jeton permet d'atteindre, et « ce à quoi on a droit » deviendrait « ce que la machine porte ».
 - Un serveur activé dont les outils ne répondent pas est **nommé**, distinct du cas « modèle injoignable » (US-18) — c'est un outil manquant, pas une panne de l'interface ni du modèle.
 - L'interface reste **entièrement utilisable sans** aucun serveur MCP : sa présence est un confort, jamais une nécessité.
 - Le flux est toujours le même : **le coffre déclare → l'interface traduit → l'agent consomme**. L'interface ne fait pas elle-même le client MCP : elle traduit les fiches et les remet à l'agent qu'elle pilote. Jamais un agent qui découvrirait des serveurs de son côté, hors des fiches — c'est ce qui garde le coffre seule vérité.
@@ -199,6 +231,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Rappeler une équipe l'installe **telle qu'elle a été enregistrée** ; une modification doit être réenregistrée explicitement pour être retenue.
 - Les équipes s'affichent avec leur nom et le chantier auquel elles sont liées.
 - Si un agent d'une équipe n'existe plus dans le coffre, l'interface le **signale avant de lancer l'équipe**, en le nommant, et propose de le remplacer ou de continuer sans lui — jamais lancer une équipe incomplète en silence.
+- Une équipe **se crée par le fil** : on la demande à un agent, il écrit la donnée dans le coffre (rangée sous le projet OBSIA-UI), selon les règles d'écriture du coffre. L'interface **n'offre aucun formulaire de création** et n'écrit jamais cette donnée elle-même. *Même règle pour un serveur MCP ou un skill.*
+- Ce qu'un agent vient d'écrire **se montre** : l'interface relit le coffre, une équipe créée par le fil apparaît sans qu'on ait à relancer l'interface.
 
 **Session et échanges**
 
@@ -215,7 +249,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'alerte se déclenche **avant** la limite, quand l'usage du contexte de la session s'en approche — pas après, quand le modèle a déjà perdu le fil.
 - Réinitialiser le contexte **ne ferme pas la session** : ses droits, son agent et son chantier restent, et elle reste joignable d'un geste.
 - Le **fil repart à vide** : rien n'en est conservé à l'écran, et aucune marque n'y est posée. C'est le geste le plus proche de « fermer puis rouvrir », sans en avoir le coût — la session, elle, ne se perd pas.
-- **L'usage du contexte se voit en permanence, hors du fil** (US-34, critère 14) : c'est le même comptage que celui de l'alerte — l'interface compte ce qu'elle envoie au modèle —, affiché en continu au lieu d'apparaître seulement au seuil. Il **n'ajoute donc aucune brique** et vit **hors du fil**, ce qui le laisse compatible avec le refus d'y poser une marque.
+- **L'usage du contexte se voit hors du fil — en permanence en mode complet** (US-34, critère 14) : c'est le même comptage que celui de l'alerte — l'interface compte ce qu'elle envoie au modèle —, affiché en continu au lieu d'apparaître seulement au seuil. Il **n'ajoute donc aucune brique** et vit **hors du fil**, ce qui le laisse compatible avec le refus d'y poser une marque. **En mode simple, ce repère n'est pas affiché** (critère 14) : le mode simple sert aux petites interactions, et l'alerte de seuil, elle, y reste due.
+- Le **seuil se fixe en mode complet**, avec la jauge qu'il accompagne — c'est le même réglage local à l'interface (ci-dessus), rangé sur l'appareil. En mode simple, l'alerte joue le seuil déjà fixé ; la modifier demande un geste qui ramène au mode complet.
 - Cette jauge **ne remplace pas le seuil** et n'alerte pas : tant que l'utilisateur n'a rien fixé, elle montre sans rien prévenir. Voir le repère ne dispense pas de régler le seuil ; régler le seuil ne dispense pas de voir le repère.
 - **Pas de barre d'avancement du travail** de l'agent dans ce chantier : elle suppose une progression que le protocole des agents ne donne pas — il donne un état, pas un pourcentage. Écartée pour l'instant, et tenue à part de la jauge ci-dessus.
 - Ce choix **suppose le carnet tenu avant** : l'utilisateur réinitialise après avoir consigné ce qu'il veut garder. L'interface ne détient pas ce que le carnet doit retenir — c'est le sens de Q2, et c'est pourquoi repartir à vide ne coûte rien.
