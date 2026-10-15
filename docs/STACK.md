@@ -4,15 +4,18 @@ Décision prise le **2026-10-14**, après le cadrage (`docs/CADRAGE.md`). Elle n
 rejoue pas à chaque tranche : les signes qui diraient qu'il faut y revenir sont
 rassemblés en fin de document.
 
-> **Note de branche — les renvois `US-n` pointent vers un cadrage pas encore fusionné.**
-> Ce document a été écrit sur `batisseur/obsia-ui-stack`, coupée d'`origin/main`.
-> Le nouveau `docs/CADRAGE.md` (US-1 … US-19) est venu de la branche
-> `batisseur/obsia-ui-cadrage`, commit `55ac104` ; il est **complété depuis** par
-> la PR #13 (`batisseur/obsia-ui-cadrage-ajouts`, US-20 … **US-33**). `main` porte
-> encore l'ancien cadrage, dont la numérotation diffère. **Ordre de livraison :
-> fusionner d'abord le cadrage et ses ajouts, puis rebaser cette branche.** Les
-> commentaires du code qui citent d'anciens numéros d'US (`obsia_ui/`, `tests/`,
-> `static/`) seront réalignés à ce moment-là — rien dans ce document n'en dépend.
+> **Note de branche — levée le 2026-10-15, gardée pour la trace.**
+> Ce document a été écrit sur `batisseur/obsia-ui-stack`, coupée d'`origin/main`,
+> quand le cadrage n'était pas encore fusionné : ses renvois `US-n` désignaient
+> alors le nouveau `docs/CADRAGE.md` (US-1 … US-19, branche
+> `batisseur/obsia-ui-cadrage`, commit `55ac104`), complété depuis par la PR #13
+> (`batisseur/obsia-ui-cadrage-ajouts`, US-20 … **US-33**). **L'ordre de livraison
+> a été suivi** : cadrage et ajouts sont fusionnés, `main` porte ce cadrage-là, et
+> les huit numéros d'US que ce document cite (dix-huit renvois) y répondent tous
+> — vérifié un par un.
+> Reste un reliquat, sans effet sur ce document : les commentaires du code qui
+> citent d'anciens numéros d'US (`obsia_ui/`, `tests/`, `static/`) ne sont pas
+> encore réalignés — à traiter dans leur propre tranche.
 
 ## Critères retenus et leur poids
 
