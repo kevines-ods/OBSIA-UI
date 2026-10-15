@@ -4,7 +4,7 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 
 > **Renommé le 2026-10-15** : ce projet et son paquet Python portaient le nom `obsia-link` / `obsia_link`. Le paquet s'appelle désormais `obsia_ui` — donc `python3 -m obsia_ui` — et les variables d'environnement `OBSIA_UI_*`. Un `.env` écrit avant cette date doit être renommé d'autant : mêmes valeurs, un autre préfixe.
 >
-> **Quatrième couche, celle qui échoue en silence** : le navigateur, lui, garde le jeton sous une clé qui a changé elle aussi (`obsia_ui_token` dans `localStorage`). Un navigateur resté sur l'ancienne clé démarre avec un jeton vide, sans message d'erreur — contrairement au `.env`, dont l'absence fait échouer le démarrage en nommant la variable neuve. Le remède est de rouvrir l'interface par une adresse qui porte `?token=…` : la page réécrit alors la clé.
+> **La couche du navigateur, celle qui échoue en silence** : le navigateur garde le jeton sous une clé qui a changé elle aussi (`obsia_ui_token` dans `localStorage`). Un navigateur resté sur l'ancienne clé démarre avec un jeton vide, sans message d'erreur — contrairement au `.env`, dont l'absence fait échouer le démarrage en nommant la variable neuve. Le remède est de rouvrir l'interface par une adresse qui porte `?token=…` : la page réécrit alors la clé.
 
 ## Ce qu'elle est
 

@@ -11,8 +11,8 @@ rassemblés en fin de document.
 > `batisseur/obsia-ui-cadrage`, commit `55ac104`), complété depuis par la PR #13
 > (`batisseur/obsia-ui-cadrage-ajouts`, US-20 … **US-33**). **L'ordre de livraison
 > a été suivi** : cadrage et ajouts sont fusionnés, `main` porte ce cadrage-là, et
-> les huit numéros d'US que ce document cite (dix-huit renvois) y répondent tous
-> — vérifié un par un.
+> les quatre numéros d'US que le corps de ce document cite (quatorze renvois)
+> y répondent tous — vérifié un par un.
 > Reste un reliquat, sans effet sur ce document : les commentaires du code qui
 > citent d'anciens numéros d'US (`obsia_ui/`, `tests/`, `static/`) ne sont pas
 > encore réalignés — à traiter dans leur propre tranche.
