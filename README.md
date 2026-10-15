@@ -21,6 +21,7 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 | [`docs/STACK.md`](docs/STACK.md) | La pile retenue, et pourquoi — la décision ne se rejoue pas à chaque tranche |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | La direction visuelle (aperçu ouvrable : `docs/design-preview.html`) |
 | [`docs/PLAN.md`](docs/PLAN.md) | Les phases de livraison, en tranches verticales |
+| [`CONSTRAINTS.md`](CONSTRAINTS.md) | Le plancher de qualité : ce qui se refuse à chaque changement, et les chiffres tenus |
 
 ## Lancer
 
@@ -42,9 +43,12 @@ python3 tests/test_tranche_1c.py
 python3 tests/test_phase2_fournisseur_openai.py
 python3 tests/test_phase3_fil_des_tours.py
 python3 tests/test_phase4_delegation.py
+python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent Ollama et l'API compatible OpenAI eux-mêmes (`tests/fake_ollama.py`, `tests/fake_openai.py`) : aucun modèle réel n'est requis pour vérifier.
+
+Les six premiers font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée. Le dernier mesure la couverture — **87,5 % des instructions** au 2026-10-15, plancher à 80 % — et sort en erreur en dessous.
 
 ## État
 
