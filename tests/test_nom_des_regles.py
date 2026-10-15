@@ -41,7 +41,13 @@ SOURCE = os.path.join(
 # Ce qu'on cherche : un nom de constat, tel qu'il s'écrit dans une phrase. Le
 # caractère accentué n'en fait pas partie — c'est justement l'écart le plus
 # fréquent, et il doit être vu.
-JETON = re.compile(r"seuil-[a-z-]*")
+#
+# Un nom se **termine par une lettre** : le préfixe seul (`seuil-`) est un
+# fragment de motif, pas un nom. Cette borne n'est pas un confort — sans elle le
+# contrôle se dénonce lui-même, puisque ce fichier est dans l'arbre qu'il balaie
+# et y écrit ce préfixe deux fois (son propre motif). Constaté en le lançant :
+# `tests/test_nom_des_regles.py:44` et `:58`, « seuil- ».
+JETON = re.compile(r"seuil-[a-z-]*[a-z]")
 
 ECHECS: list[str] = []
 
@@ -147,6 +153,16 @@ def main() -> int:
             len(trouve) == 1 and trouve[0][0] == "faux.md" and trouve[0][1] == 1,
             trouve,
         )
+
+    # La borne de fin, vérifiée pour elle-même : le préfixe seul n'est pas un nom.
+    # C'est la forme que ce fichier écrit — son propre motif de recherche — et le
+    # contrôle ne doit pas s'y arrêter, sinon il ne peut pas tourner dans l'arbre
+    # où il vit. Ce critère le tient : sans la borne, il tombe.
+    verifier(
+        "un préfixe seul (`seuil-`) n'est pas un nom, et n'est pas relevé",
+        constats({"motif.md": 'JETON = re.compile(r"seuil-[a-z-]*")'}, noms) == [],
+        "fragment de motif, pas un nom",
+    )
 
     textes = fichiers_suivis()
     verifier("les fichiers suivis se lisent", bool(textes), f"{len(textes)} lu(s)")
