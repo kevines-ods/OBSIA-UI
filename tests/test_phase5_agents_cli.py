@@ -619,13 +619,44 @@ def main() -> int:
         {n: len(p.replis) for n, p in agents_cli.PONT_ACP.items()},
     )
 
+    # --- 21. la limite du pont en sous-commande est dite, pas cachée --------
+    # `opencode acp` : le pont est une sous-commande du **même** binaire que
+    # l'agent, donc `shutil.which` cherche deux fois le même mot et « installé,
+    # pont absent » est un état que la détection **ne peut pas** produire — là
+    # où elle le produit très bien pour `vibe` et `claude`. Le premier endroit
+    # où l'absence de la sous-commande peut se voir est la poignée de main :
+    # alors elle le dit, au lieu de laisser chercher.
+    chemin_sous_commande = fabriquer_binaire_panne("bin-sous-commande-", "poignee")
+    os.environ["PATH"] = chemin_sous_commande
+    _, corps_sous_commande = requete("GET", f"{base}/agents-cli", jeton)
+    etats_sous = {a["nom"]: a for a in corps_sous_commande.get("agents", [])}
+    verifier(
+        "pour `opencode`, le pont étant une sous-commande du même binaire, la "
+        "détection dit « pilotable » sans pouvoir voir que la sous-commande manque "
+        "— limite connue, gelée ici pour qu'elle ne se découvre pas par surprise",
+        etats_sous["opencode"]["pilotable"] is True
+        and etats_sous["opencode"]["chemin_pont"] == etats_sous["opencode"]["chemin"],
+        {k: etats_sous["opencode"][k] for k in ("pilotable", "chemin", "chemin_pont")},
+    )
+    tour_sous_commande = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "et l'échec de poignée de main le dit : il nomme la sous-commande et la "
+        "raison pour laquelle la détection n'a pas pu la voir",
+        tour_sous_commande is not None and tour_sous_commande["termine"]
+        and tour_sous_commande["erreur"] is not None
+        and "sous-commande" in tour_sous_commande["erreur"]
+        and "opencode acp" in tour_sous_commande["erreur"],
+        tour_sous_commande and tour_sous_commande["erreur"],
+    )
+
     os.environ["PATH"] = chemin_avec
 
     serveur_ollama.shutdown()
     for d in (dossier, chemin_avec, chemin_sans, chemin_crash, chemin_silence,
               chemin_sans_session, chemin_bruit, chemin_brise,
               chemin_permission, chemin_octet, *dossiers_panne,
-              chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec, chemin_lent):
+              chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec,
+              chemin_lent, chemin_sous_commande):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

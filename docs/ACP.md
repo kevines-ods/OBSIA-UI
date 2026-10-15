@@ -1,15 +1,25 @@
 # ACP — ce que le protocole est réellement
 
 Relevé le **2026-10-15** en parlant à un agent qui l'implémente, pas en lisant
-un souvenir. La source qui fait autorité ici est **`opencode acp`** (installé
-sur le poste), interrogé par trois sondes jetables décrites plus bas. Le site
+un souvenir. La source qui fait autorité ici est **`opencode acp`**, interrogé
+par six sondes jetables décrites plus bas. Le site
 `agentclientprotocol.com` n'était pas joignable depuis cette machine : ce
 document dit ce qui a été **observé**, et rien d'autre.
 
+**Sur quelle machine, et pourquoi ça compte.** Tout ce qui suit est relevé sur
+**`ia`** (`100.64.0.6`, `hostname` → `ia`) — la machine où le service tourne,
+donc celle dont `detecter()` lit le `PATH` et celle que verra le navigateur du
+téléphone par le tailnet. Ce n'est pas un détail de rédaction : `/agents-cli`
+répond l'état du `PATH` **de la machine qui exécute l'interface**. Relevé
+ailleurs, ce tableau décrirait une autre machine, et l'interface annoncerait
+des agents que celle-ci n'a pas — sans que rien n'avertisse que c'est le relevé
+qui parle d'ailleurs.
+
 ## Qui parle ACP, et qui ne parle pas
 
-Vérifié par `--help` et par une sonde réelle sur chacun. Attention à la
-dernière colonne : **un pont ACP n'est pas toujours une sous-commande.**
+Vérifié par `--help` et par une sonde réelle sur chacun **sur `ia`** le
+2026-10-15. Attention à la dernière colonne : **un pont ACP n'est pas toujours
+une sous-commande.**
 
 | agent | installé | son pont ACP | ici |
 |---|---|---|---|
@@ -17,11 +27,21 @@ dernière colonne : **un pont ACP n'est pas toujours une sous-commande.**
 | `vibe` (Rust TUI) | oui | `vibe-acp` — un **autre binaire** (`vibe --help` ne montre, lui, que `mcp` et `help`) | pont présent |
 | `claude` (Claude Code 2.1.282) | oui | `claude-agent-acp` — **nommé par `docs/CADRAGE.md`** (l. 301) | pont **absent** du PATH — pris **à la demande** par `npx` |
 
-**C'est le fait le plus important de cette page.** Le cadrage écrit qu'« aucun
-de ces agents n'est nécessaire : l'interface les convoque comme des invités »
-et que « les agents parlent ACP par un pont fourni avec eux : l'interface
-n'embarque aucun pont et n'adapte aucun agent ». C'est vrai — et cela laisse
-trois états distincts, qu'il ne faut pas confondre :
+**C'est le fait le plus important de cette page.** Le cadrage écrit, à deux
+endroits :
+
+- l. 312 : « Les agents en ligne de commande installés parlent **ACP** par un
+  pont fourni avec eux : l'interface n'embarque aucun pont et n'adapte aucun
+  agent. »
+- l. 156 : « **Les piloter n'est pas en dépendre** : elle les convoque comme des
+  invités, elle ne s'y installe pas, et **aucun d'eux ne lui est nécessaire** ».
+
+*(Ces deux citations ont remplacé un composite fautif, le 2026-10-15 : la
+première était recousue depuis ces deux phrases, et présentée comme une seule.
+Le lecteur qui cherchait « aucun de ces agents n'est nécessaire » mot à mot ne
+trouvait rien. La règle est de citer, pas d'assembler.)*
+
+C'est vrai — et cela laisse trois états distincts, qu'il ne faut pas confondre :
 
 1. **installé et pilotable** — le pont est là (`opencode`, `vibe`) ;
 2. **installé, pont absent du PATH** — l'agent est là, son pont non (`claude`
@@ -64,10 +84,10 @@ ACP* »).
 La seule chose qu'AionUi a en plus est sa « *direct CLI connection* » pour
 `claude` : son propre adaptateur posé sur la CLI de l'agent, qui « ne fait
 jamais de poignée de main ACP ». C'est exactement ce que le cadrage refuse
-(« l'interface n'embarque aucun pont et n'adapte aucun agent ») — et ce n'est
+(« l'interface n'embarque aucun pont et n'adapte aucun agent », cadrage l. 312) — et ce n'est
 pas nécessaire : **le pont public suffit, à condition de le laisser venir.**
 
-Mesuré sur cette machine le 2026-10-15, **sans rien installer** :
+Mesuré le 2026-10-15 **sur `ia`** (la machine qui sert, `100.64.0.6`), **sans rien installer** :
 
 ```
 npx -y @agentclientprotocol/claude-agent-acp@0.91.0

@@ -135,6 +135,21 @@ PONT_ACP: dict[str, Pont] = {
     ),
 }
 
+#: **Une limite connue, et elle n'est pas cachée.** Pour `opencode`, le pont est
+#: une **sous-commande du binaire de l'agent lui-même** (`opencode acp`) :
+#: `Pont.commande` et le nom de l'agent sont donc le même mot, et les deux
+#: `shutil.which` sont le **même appel**. Conséquence : « installé, pont absent »
+#: est un état que cette détection **ne peut pas produire** pour `opencode`,
+#: alors qu'elle le produit très bien pour `vibe` (un autre binaire) et `claude`
+#: (un paquet à part). Un `opencode` d'une version antérieure à la sous-commande
+#: sera donc dit **pilotable** et échouera à la poignée de main.
+#:
+#: C'est le prix de « constater ne lance rien » : savoir si un binaire connaît
+#: une sous-commande demande de le lancer, et la détection ne lance rien. Le
+#: signal n'est donc pas supprimé, il est **déplacé** — le message d'échec du
+#: fournisseur nomme la sous-commande et la raison, pour que l'utilisateur sache
+#: où regarder (`providers/acp.py`, `_ou_regarder`).
+
 
 class AgentInconnu(Exception):
     """Nom d'agent hors des trois du cadrage — on ne devine pas un binaire."""

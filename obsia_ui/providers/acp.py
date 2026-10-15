@@ -108,6 +108,17 @@ class AcpProvider(Fournisseur):
         #: `vibe`, c'est `vibe-acp`, un autre binaire ; pour `claude` sans son
         #: pont, c'est l'interpréteur qui va le prendre (docs/ACP.md).
         self.commande, *self.arguments = agent.commande_lancee
+        #: Le pont est-il une **sous-commande du binaire de l'agent**
+        #: (aujourd'hui `opencode acp`, et lui seul) ? Alors la détection ne peut
+        #: pas voir que la sous-commande manque : `shutil.which("opencode")`
+        #: trouve exactement le même fichier que celui du pont, et « installé,
+        #: pont absent » est un état qu'elle **ne peut pas produire** — alors
+        #: qu'elle le produit très bien pour `vibe` et `claude`. C'est le prix de
+        #: « constater ne lance rien ». Un échec de poignée de main est donc, pour
+        #: lui, le premier et le seul signal — et il doit dire quoi regarder.
+        self.pont_est_sous_commande = (
+            agent.pont.commande == nom_agent and bool(agent.pont.arguments)
+        )
         #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
         #: voit de la machine. La phase 7 l'affinera par chantier.
         self.dossier_travail = dossier_travail or os.getcwd()
@@ -116,6 +127,21 @@ class AcpProvider(Fournisseur):
     def _argv(self) -> str:
         """Ce qui sera lancé, lisible — pour les messages d'erreur."""
         return " ".join([self.commande, *self.arguments])
+
+    def _ou_regarder(self) -> str:
+        """Un mot de plus quand le pont est une **sous-commande du même
+        binaire** : la détection a dit « pilotable » sur la seule présence du
+        fichier, donc l'échec de poignée de main est le premier endroit où
+        l'absence de la sous-commande peut se voir. Autant le dire là plutôt que
+        de laisser chercher."""
+        if not self.pont_est_sous_commande:
+            return ""
+        return (
+            f" Son pont est une **sous-commande du même binaire** "
+            f"(« {self._argv} ») : ce binaire ne la connaît peut-être pas. La "
+            f"détection ne pouvait pas le voir sans lancer quelque chose, et "
+            f"elle ne lance rien."
+        )
 
     # ------------------------------------------------------------- protocole
 
@@ -213,7 +239,7 @@ class AcpProvider(Fournisseur):
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant de répondre "
-                        f"à « {identifiant} »."
+                        f"à « {identifiant} ».{self._ou_regarder()}"
                     )
                 message = message_valide(ligne)
                 if message is None:
@@ -226,7 +252,8 @@ class AcpProvider(Fournisseur):
                 if "error" in message:
                     detail = (message["error"] or {}).get("message", "sans détail")
                     raise FournisseurInjoignable(
-                        f"L'agent « {self.nom} » a répondu une erreur : {detail}"
+                        f"L'agent « {self.nom} » a répondu une erreur : "
+                        f"{detail}.{self._ou_regarder()}"
                     )
                 resultat = message.get("result")
                 return resultat if isinstance(resultat, dict) else {}

@@ -12,6 +12,24 @@ contrôle qui le mesure, et les règles d'un *diff* sont tenues par le garde
 relecture de la branche. **On ne baisse pas un chiffre pour passer au vert** : on
 corrige le code, ou on écrit l'exception ici, avec sa raison et son échéance.
 
+*Corrigé le 2026-10-15, après une relecture adverse.* La phrase ci-dessus était
+vraie pour le garde, **fausse pour la couverture** : la CI lançait les huit
+suites et pas la mesure, tout en appelant son étape « la même que le README » —
+elle affirmait donc un fait qu'elle ne faisait pas, et le mot « bloquant » de la
+ligne suivante n'était tenu que par la discipline. La mesure est **dans la CI**
+depuis ce jour, et l'étape s'appelle ce qu'elle fait. Vérifié sous le Python 3.11
+de la CI avant de l'y écrire, parce qu'une ligne qu'on n'a pas fait tourner
+n'est pas un contrôle de plus, c'est une phrase de plus.
+
+*Et le dénominateur ne dépend pas de la version de Python — c'est mesuré, plus
+supposé.* Le même arbre donne le **même** rapport sous 3.14 et sous le 3.11 de la
+CI : **693/782** (88,6 %) dans les deux cas. Le contrôle refait sur l'arbre de
+`f332c4f` donne `658/745` sous les deux interpréteurs également. J'ai d'abord lu
+un écart de **5 instructions** (777 contre 782) comme un effet de version : il
+venait d'un **changement de code** entre les deux relevés — un arbre ancien
+mesuré après un arbre neuf, pas deux versions du même arbre. Le chiffre surveillé
+reste un **plancher** et non une valeur, mais la raison n'est pas la version.
+
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
 écart assumé, et le garde les signale sans échouer. Le sursis de deux semaines que
@@ -96,11 +114,14 @@ Trois précisions sur ce que le tableau mesure, plutôt que de les laisser croir
   accord portait sur la plomberie, pas sur la règle de comptage. Il n'existe pas de
   deuxième mesure pour contredire le 502, et le dire vaut mieux que de laisser
   croire à deux méthodes.
-- **La couverture n'est pas encore branchée en CI**, parce qu'elle est mesurée sous
-  Python 3.14 (celui de la VM qui porte le projet) alors que la CI tourne en 3.11 :
-  relever le ratio en 3.11 d'abord, sinon on risquerait un rouge de version, pas de
-  couverture. Le jour où ce relevé existe, la ligne s'ajoute à
-  `.github/workflows/verifier.yml`.
+- **La couverture est branchée en CI depuis le 2026-10-15**, et la question de
+  version a été **tranchée par la mesure** avant de l'y écrire : le même arbre
+  rend le même rapport sous 3.14 et sous le 3.11 de la CI. Le nombre
+  d'instructions dépend du **code**, pas de l'interpréteur — ce qui veut dire
+  aussi qu'un relevé ancien comparé à un relevé neuf mesure un **diff**, et rien
+  d'autre. C'est l'erreur que j'ai commise en écrivant ici qu'un écart de
+  5 instructions venait de la version : il venait du code, et la phrase a été
+  corrigée le jour où le contrôle a été refait sur les deux interpréteurs.
 
 **Ce que ce fichier ne tient pas**, et qui n'est donc la promesse de personne : le
 **temps de réponse** — aucun budget n'est posé — et l'**accessibilité** : les

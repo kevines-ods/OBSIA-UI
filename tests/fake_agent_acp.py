@@ -51,6 +51,28 @@ def envoyer(objet: dict) -> None:
     sys.stdout.flush()
 
 
+def attendre_reponse_a(identifiant: int) -> bool:
+    """Lit l'entrée **jusqu'à** la réponse à `identifiant`. Rend `False` si le
+    client ferme l'entrée sans avoir répondu.
+
+    C'est la seule chose qui rende l'épreuve falsifiable : un agent qui a posé
+    une question n'agit plus avant qu'on lui réponde. Tout ce qui n'est pas la
+    réponse attendue est ignoré — on ne parle pas par-dessus la question."""
+    while True:
+        ligne = sys.stdin.readline()
+        if ligne == "":
+            return False
+        ligne = ligne.strip()
+        if not ligne:
+            continue
+        try:
+            message = json.loads(ligne)
+        except json.JSONDecodeError:
+            continue
+        if message.get("id") == identifiant:
+            return True
+
+
 def traiter(message: dict) -> None:
     methode = message.get("method")
     identifiant = message.get("id")
@@ -95,12 +117,19 @@ def traiter(message: dict) -> None:
         })
         if PANNE == "permission":
             # une DEMANDE, pas une notification : elle porte `method` ET `id`.
-            # L'agent attend la réponse — c'est le client qui doit rompre le
-            # silence, même pour dire « je ne sais pas faire ».
+            # L'agent attend la réponse **pour de bon** — c'est le client qui
+            # doit rompre le silence, ne serait-ce que pour dire « je ne sais
+            # pas faire ». Le premier jet de ce fichier envoyait la demande et
+            # poursuivait son tour sans attendre : le critère passait alors avec
+            # **et sans** le correctif du client, c'est-à-dire qu'il ne prouvait
+            # rien. Une épreuve qui ne peut pas tomber est pire qu'une épreuve
+            # absente : elle ressemble à une preuve.
             envoyer({
                 "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
                 "params": {"sessionId": session, "toolCall": {"title": "écrire un fichier"}},
             })
+            if not attendre_reponse_a(99):
+                return  # le client a fermé sans répondre : plus personne à qui parler
         if PANNE == "octet":
             # un octet non-UTF-8 dans une ligne : ça ne doit pas ressembler à
             # un agent qui s'est arrêté
