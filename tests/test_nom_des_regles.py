@@ -72,8 +72,17 @@ JETON = re.compile(rf"[{LETTRE}][{LETTRE}0-9]*(?:-[{LETTRE}0-9]+)+")
 # `seuil-desserre`, à **0,8571**, donc muette (résidu connu, non corrigé ici). Le mot non
 # fautif le plus ressemblant est à **0,6667** ici (`text-align`, `seuil-comparateur`),
 # **0,7368** dans le coffre (`est-elle`). Le seuil est posé entre le dernier et les
-# fautes, sauf cette transposition. Le mesurer à nouveau : confronter la table entière
-# à chaque mot composé du dépôt, `difflib.SequenceMatcher(None, jeton, nom).ratio()`.
+# fautes, sauf cette transposition.
+#
+# Deux mesures, deux recettes — une seule phrase pour les deux les confondrait, et
+# c'est le défaut que ce lot corrige ailleurs :
+#   * le mot NON fautif le plus ressemblant se mesure en confrontant la table entière
+#     à chaque mot composé du dépôt — `difflib.SequenceMatcher(None, jeton, nom).ratio()`,
+#     maximum sur les dix noms ;
+#   * la borne des fautes (0,9091 … 0,9787, et l'exception à 0,8571) se mesure en
+#     ÉNUMÉRANT les fautes d'une seule édition des dix noms, puis en les appariant une
+#     à une : ces fautes ne sont écrites nulle part dans cet arbre — c'est la règle de
+#     ce fichier —, un balayage du dépôt ne les produirait donc jamais.
 SEUIL_DE_RESEMBLANCE = 0.90
 
 ECHECS: list[str] = []
