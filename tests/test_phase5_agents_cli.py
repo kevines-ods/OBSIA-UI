@@ -416,7 +416,36 @@ def main() -> int:
         tour_bruit and (tour_bruit["erreur"] or tour_bruit["reponse"]),
     )
 
-    # --- 12. un binaire présent qui ne démarre pas -----------------------
+    # --- 12. l'agent pose une question : le client ne reste pas muet -------
+    # `session/request_permission` est le premier cas d'une DEMANDE de l'agent
+    # vers le client (elle porte `method` ET `id`). Son contenu appartient à la
+    # phase 6 ; ce qui se vérifie ici, c'est le silence — et il coûtait cher :
+    # l'agent attend une réponse, nous attendions le délai, puis l'erreur
+    # accusait l'agent de s'être tu alors qu'il avait parlé le premier.
+    chemin_permission = fabriquer_binaire_panne("bin-permission-", "permission")
+    os.environ["PATH"] = chemin_permission
+    tour_permission = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "un agent qui demande une permission n'est pas laissé sans réponse : le tour se termine, "
+        "au lieu de finir sur un faux « l'agent n'a rien dit »",
+        tour_permission is not None and tour_permission["termine"]
+        and tour_permission["erreur"] is None
+        and tour_permission["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_permission and (tour_permission["erreur"] or tour_permission["reponse"]),
+    )
+
+    # --- 13. un octet non-UTF-8 ne se lit pas « l'agent s'est arrêté » -----
+    chemin_octet = fabriquer_binaire_panne("bin-octet-", "octet")
+    os.environ["PATH"] = chemin_octet
+    tour_octet = confier_et_attendre(base, jeton, "opencode")
+    verifier(
+        "un octet non-UTF-8 dans la sortie de l'agent ne casse pas le tour",
+        tour_octet is not None and tour_octet["termine"] and tour_octet["erreur"] is None
+        and tour_octet["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_octet and (tour_octet["erreur"] or tour_octet["reponse"]),
+    )
+
+    # --- 14. un binaire présent qui ne démarre pas -----------------------
     chemin_brise = fabriquer_binaire_brise("bin-brise-", "opencode")
     os.environ["PATH"] = chemin_brise
     from obsia_ui.providers.acp import AcpProvider  # noqa: E402
@@ -437,7 +466,8 @@ def main() -> int:
 
     serveur_ollama.shutdown()
     for d in (dossier, chemin_avec, chemin_sans, chemin_crash, chemin_silence,
-              chemin_sans_session, chemin_bruit, chemin_brise, *dossiers_panne):
+              chemin_sans_session, chemin_bruit, chemin_brise,
+              chemin_permission, chemin_octet, *dossiers_panne):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

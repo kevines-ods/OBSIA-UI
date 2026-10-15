@@ -98,6 +98,9 @@ class AcpProvider(Fournisseur):
                 stderr=subprocess.DEVNULL,
                 text=True,
                 encoding="utf-8",
+                # un octet non-UTF-8 dans une sortie d'agent ne doit pas se
+                # lire « l'agent s'est arrêté » : on remplace, on continue
+                errors="replace",
                 bufsize=1,
                 cwd=self.dossier_travail,
             )
@@ -146,6 +149,32 @@ class AcpProvider(Fournisseur):
                 return None  # une ligne parasite ne casse pas le tour
             return message if isinstance(message, dict) else None
 
+        def repondre_requete(message: dict) -> None:
+            """Répond « je ne sais pas faire » à une demande de l'agent.
+
+            Un agent peut **poser une question** au client : une demande ACP
+            porte `method` *et* `id` (`session/request_permission` est la
+            première du genre, et son sujet est la phase 6). Ne pas répondre
+            serait le pire des choix : l'agent attend une réponse qui ne
+            viendra jamais, nous attendons `DELAI_REPONSE`, et l'erreur finit
+            par **accuser l'agent de s'être tu** alors qu'il a parlé le
+            premier. On répond donc, en disant la vérité — la demande est
+            reçue, pas encore traitée.
+            """
+            demandee = message.get("method")
+            try:
+                envoyer({
+                    "jsonrpc": "2.0",
+                    "id": message.get("id"),
+                    "error": {
+                        "code": -32601,
+                        "message": f"« {demandee} » n'est pas encore traitée par "
+                                   f"l'interface (phase 6).",
+                    },
+                })
+            except FournisseurInjoignable:
+                pass  # l'agent est parti : il n'attend plus rien
+
         def attendre_reponse(identifiant: int, delai: float) -> dict:
             while True:
                 ligne = prendre(delai)
@@ -155,8 +184,13 @@ class AcpProvider(Fournisseur):
                         f"à « {identifiant} »."
                     )
                 message = message_valide(ligne)
-                if message is None or message.get("id") != identifiant:
-                    continue  # notification de mise en route : pas encore la réponse
+                if message is None:
+                    continue
+                if "method" in message and "id" in message:
+                    repondre_requete(message)  # une demande : elle ne restera pas sans réponse
+                    continue
+                if message.get("id") != identifiant:
+                    continue  # notification de mise en route, ou réponse d'un autre
                 if "error" in message:
                     detail = (message["error"] or {}).get("message", "sans détail")
                     raise FournisseurInjoignable(
@@ -219,6 +253,10 @@ class AcpProvider(Fournisseur):
                     )
                 message = message_valide(ligne)
                 if message is None:
+                    continue
+
+                if "method" in message and "id" in message:
+                    repondre_requete(message)  # une demande : elle ne restera pas sans réponse
                     continue
 
                 if message.get("id") == 3:

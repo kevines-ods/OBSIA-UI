@@ -237,7 +237,9 @@ async function chargerAgentsCli() {
     .map(a => {
       const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
       const dit = a.pilotable ? "pilotable"
-        : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent` : "manquant");
+        : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent`
+                     + (a.obtention ? ` — ${echapper(a.obtention)}` : "")
+          : "manquant");
       return `<span class="${classe}">${echapper(a.nom)} · ${dit}</span>`;
     }).join("");
 }

@@ -63,19 +63,30 @@ class Pont:
 
     `commande` est un **nom** cherché sur le `PATH`, pas forcément celui de
     l'agent : pour `vibe`, le pont est `vibe-acp`, un autre binaire.
+
+    `obtention` dit comment ce pont s'obtient, quand il manque. C'est de la
+    connaissance, pas un embarquement : l'interface ne l'installe pas, elle
+    dit où on le prend — sans quoi « pont absent » serait un cul-de-sac.
     """
 
     commande: str
     arguments: tuple[str, ...] = ()
+    obtention: Optional[str] = None
 
 
 #: Le pont ACP de chaque agent. Relevé dans `docs/ACP.md` le 2026-10-15 ;
 #: celui de `claude` est nommé par `docs/CADRAGE.md` (l. 301) : l'interface
 #: ne l'installe pas, elle dit seulement qu'il n'est pas là.
 PONT_ACP: dict[str, Pont] = {
-    "claude": Pont("claude-agent-acp"),
+    "claude": Pont(
+        "claude-agent-acp",
+        obtention="npm i -g @agentclientprotocol/claude-agent-acp",
+    ),
     "opencode": Pont("opencode", ("acp",)),
-    "vibe": Pont("vibe-acp"),
+    "vibe": Pont(
+        "vibe-acp",
+        obtention="installé avec `vibe` (porté par la même distribution)",
+    ),
 }
 
 
@@ -115,6 +126,8 @@ class AgentCli:
             "pilotable": self.pilotable,
             "commande_pont": [self.pont.commande, *self.pont.arguments],
             "chemin_pont": self.chemin_pont,
+            # dit seulement quand il manque : c'est là que ça sert (US-32)
+            "obtention": self.pont.obtention if not self.pilotable else None,
         }
 
 

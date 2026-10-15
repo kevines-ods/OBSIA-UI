@@ -17,10 +17,17 @@ compte, pas ce qu'on lui passe.
 
 **Il sait aussi se comporter mal**, sur demande : la variable d'environnement
 `FAKE_ACP_PANNE` choisit la panne (`poignee`, `sans_session`, `erreur_tour`,
-`crash`, `silence`, `bruit`). C'est ce qui permet de vérifier qu'un agent qui
-échoue échoue **proprement** — un tour marqué en erreur, nommant l'agent, au
-lieu d'une session qui attend pour toujours. Le mode nominal ne change pas :
-ce qui passe sans `FAKE_ACP_PANNE` est le protocole relevé, rien d'autre.
+`crash`, `silence`, `bruit`, `permission`, `octet`). C'est ce qui permet de
+vérifier qu'un agent qui échoue échoue **proprement** — un tour marqué en
+erreur, nommant l'agent, au lieu d'une session qui attend pour toujours. Le
+mode nominal ne change pas : ce qui passe sans `FAKE_ACP_PANNE` est le
+protocole relevé, rien de autre.
+
+`permission` est le cas qui a failli passer inaperçu : un agent peut **poser
+une question** au client (`session/request_permission`, une demande qui porte
+`method` *et* `id`). Le faux agent attend alors la réponse pour de bon : si le
+client se tait, le tour ne finit jamais, et un test qui se contenterait de
+« ça n'a pas planté » ne verrait rien.
 
 Il ne touche à rien — il répond, c'est tout.
 """
@@ -86,6 +93,21 @@ def traiter(message: dict) -> None:
                 "sessionUpdate": "agent_thought_chunk", "messageId": "m1",
                 "content": {"type": "text", "text": RAISONNEMENT}}},
         })
+        if PANNE == "permission":
+            # une DEMANDE, pas une notification : elle porte `method` ET `id`.
+            # L'agent attend la réponse — c'est le client qui doit rompre le
+            # silence, même pour dire « je ne sais pas faire ».
+            envoyer({
+                "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
+                "params": {"sessionId": session, "toolCall": {"title": "écrire un fichier"}},
+            })
+        if PANNE == "octet":
+            # un octet non-UTF-8 dans une ligne : ça ne doit pas ressembler à
+            # un agent qui s'est arrêté
+            sys.stdout.buffer.write(
+                b'{"jsonrpc":"2.0","method":"inconnu","params":{"t":"\xff"}}\n'
+            )
+            sys.stdout.flush()
         # l'usage du contexte est bien émis, comme le fait le vrai agent : ce qui
         # est vérifié, c'est que l'interface ne le prend PAS pour une réponse
         envoyer({
@@ -101,7 +123,7 @@ def traiter(message: dict) -> None:
                 "content": {"type": "text", "text": REPONSE}}},
         })
         envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"stopReason": "end_turn"}})
-    elif identifiant is not None:
+    elif identifiant is not None and methode is not None:
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
             "error": {"code": -32601, "message": f"méthode inconnue: {methode}"},
