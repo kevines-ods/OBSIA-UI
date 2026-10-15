@@ -187,6 +187,19 @@ sortie, sans `id` :
 Le raisonnement et la réponse sont **deux flux distincts** : les confondre
 mettrait la réflexion de l'agent dans le fil, ce que le design interdit.
 
+**`content` a deux formes, et les deux arrivent.** Le protocole le laisse être
+**un bloc** (`{"type":"text","text":…}`) ou une **liste de blocs** — et c'est la
+seconde qu'un vrai `claude` a envoyée le jour où il a été lancé pour de bon,
+mêlant un bloc qui n'est pas du texte et le texte de sa réponse. Le client ne
+connaissait que la première : supposer l'autre faisait lever un `AttributeError`
+**dans le fil qui portait le tour**, donc le tour ne revenait **jamais** et rien
+ne le disait. Les deux formes sont lues maintenant, et les blocs qui ne sont pas
+du texte sont laissés de côté **sans emporter le tour**.
+
+*La leçon vaut au-delà de ce champ* : une forme qu'on ne connaît pas se laisse
+de côté, elle ne tue pas un tour. Et un tour qui ne revient pas est un échec
+**muet** — le pire des échecs, parce qu'il n'y a rien à lire.
+
 `usage` et `usage_update` **sortent du périmètre de la phase 5** — notés ici
 pour que la phase 11 n'ait pas à les redécouvrir.
 
@@ -216,6 +229,14 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
 6. `probe_claude_turn.py` — `initialize` + `session/new` + un vrai
    `session/prompt` par ce même repli, pour savoir si « à la demande » veut
    seulement dire « ça démarre » ou « ça travaille ». Réponse : ça travaille.
+7. Trois sondes de plus, écrites pour cette passe : l'**interface vivante**
+   (le serveur, un vrai tour par agent, lu par l'API HTTP), le **fournisseur en
+   cours de processus** (avec le vrai corps d'agent, donc le chemin exact de
+   `server.py`), et le **pont seul** (le même tour en direct, pour séparer ce
+   qui vient du pont de ce qui vient de l'interface). C'est en comparant les
+   trois que le défaut a été localisé : le pont répondait en 5,8 s, le
+   fournisseur en 6,2 s, et l'interface **jamais** — l'écart désignait le fil
+   du tour, pas le protocole.
 
 ## Ce que la phase 5 en a fait
 
@@ -252,6 +273,38 @@ module :
    qu'un relecteur la voit avant qu'elle soit écrite. L'échec cite maintenant
    les dernières lignes de la sortie d'erreur, et un critère l'éprouve avec un
    faux interpréteur qui échoue en s'expliquant.
+6. **Un tour revient toujours.** Le fil qui porte un tour est un **démon** :
+   personne ne l'attend, et une exception qu'on ne rattrape pas le tue en
+   silence — le tour reste alors « en cours » pour toujours, sans erreur à
+   montrer. C'est arrivé exactement une fois, et c'est ce qui a fait trouver le
+   défaut du point précédent : le `content` en liste levait un
+   `AttributeError` **dans ce fil**, le tour ne revenait jamais, et l'interface
+   n'en disait pas un mot. Le défaut est corrigé à la source ; le filet
+   (`except Exception` dans `server.py`, qui termine le tour avec une erreur qui
+   dit d'où ça vient) est là pour que le prochain ne se paie pas en attente
+   muette. Les deux sont éprouvés par un critère.
+
+## Ce qu'un vrai agent a appris au code
+
+Les huit suites et les critères ne suffisaient pas : le défaut le plus grave de
+cette phase n'a été trouvé qu'en **lançant l'agent pour de bon**, avec le corps
+d'agent réel et le coffre comme dossier de travail.
+
+- **`claude`, par l'interface vivante** : 10,0 s pour un tour, réponse reçue —
+  et sa réponse dit pourquoi elle est brève : *« la commande a été bloquée : le
+  client ne prend pas encore en charge le type de question
+  `RequestPermission` »*. C'est **exactement** le sujet de la phase 6, et la
+  phase 5 se comporte comme prévu : elle ne laisse pas l'agent sans réponse, son
+  tour revient, et rien ne se perd — l'interface se contente de ne pas savoir
+  encore ce que la question demande.
+- **Avant la correction de `content` en liste, ce même tour ne revenait
+  jamais** : plus de 300 s, aucune erreur, une attente sans fin. C'est la
+  différence entre « ça n'a pas marché » et « personne ne saura jamais ce qui
+  s'est passé ».
+- `opencode` et `vibe` répondent aussi par l'interface vivante (23,1 s et 7,5 s
+  sur les mêmes tours), et la sonde directe du pont de `claude` confirme la
+  mesure du point 6 de la liste des sondes : **5,8 s** pour la même poignée de
+  main, réponse comprise.
 
 **Ce que `GET /agents-cli` dit**, dans l'ordre `claude`, `opencode`, `vibe` :
 `present` et `chemin` (l'agent lui-même), `commande_pont` (toujours su — c'est

@@ -561,6 +561,57 @@ def main() -> int:
         tour_a_la_demande and (tour_a_la_demande["erreur"] or tour_a_la_demande["reponse"]),
     )
 
+    # --- 15bis. le contenu d'un morceau peut être une LISTE de blocs -------
+    # Forme **réelle** d'un vrai `claude`, et autorisée par le protocole : le
+    # client ne connaissait que le bloc unique, et l'`AttributeError` qui
+    # s'ensuivait mourait **dans le fil du tour** — le tour ne revenait jamais
+    # et rien ne le disait. C'est ce chemin-là qui a été trouvé en lançant
+    # l'agent pour de bon, pas en relisant le code.
+    chemin_liste = fabriquer_binaire_panne("bin-contenu-liste-", "contenu_liste")
+    os.rename(os.path.join(chemin_liste, "opencode"),
+              os.path.join(chemin_liste, "npx"))
+    empoisonner_binaire(chemin_liste, "claude")
+    os.environ["PATH"] = chemin_liste
+    tour_liste = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "un morceau dont le `content` est une **liste** de blocs ne fait pas "
+        "tomber le tour : le texte arrive, et le bloc qui n'est pas du texte est "
+        "laissé de côté au lieu d'emporter le tour",
+        tour_liste is not None and tour_liste["termine"]
+        and tour_liste["erreur"] is None
+        and tour_liste["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_liste and (tour_liste["erreur"] or tour_liste["reponse"]),
+    )
+
+    # --- 15ter. un tour revient TOUJOURS : le filet du fil de travail -------
+    # Le fil qui porte un tour est un démon : personne ne l'attend, et une
+    # exception qu'on ne rattrape pas le tue en silence. Le tour reste alors
+    # « en cours » pour toujours, sans erreur à montrer — c'est exactement ce
+    # qui est arrivé, et l'attente n'avait plus de fin. On éprouve le filet
+    # lui-même, avec une panne qui n'a rien d'un agent.
+    from obsia_ui.providers.base import Morceau  # noqa: E402
+
+    class FournisseurQuiCasse:
+        def repondre(self, prompt_systeme, instruction):
+            yield Morceau(type="reponse", texte="début de réponse")
+            raise ValueError("panne inattendue, qui n'est pas une panne d'agent")
+
+    construire_origine = server._construire_fournisseur
+    server._construire_fournisseur = lambda *a, **k: FournisseurQuiCasse()
+    try:
+        tour_casse = confier_et_attendre(base, jeton, "opencode")
+    finally:
+        server._construire_fournisseur = construire_origine
+    verifier(
+        "un tour dont le fil meurt d'une exception inattendue **revient** quand "
+        "même, avec une erreur qui dit d'où ça vient — jamais une attente sans fin "
+        "et sans explication",
+        tour_casse is not None and tour_casse["termine"]
+        and tour_casse["erreur"] is not None
+        and "ValueError" in tour_casse["erreur"],
+        tour_casse and (tour_casse["erreur"] or tour_casse["reponse"]),
+    )
+
     # --- 16. le pont installé gagne sur le repli ---------------------------
     # `claude-agent-acp` est là et `npx` est empoisonné : si le repli était
     # pris, le tour échouerait. Le succès est la preuve de la priorité.
@@ -705,7 +756,7 @@ def main() -> int:
               chemin_sans_session, chemin_bruit, chemin_brise,
               chemin_permission, chemin_octet, *dossiers_panne,
               chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec,
-              chemin_lent, chemin_sous_commande, chemin_bavard):
+              chemin_lent, chemin_sous_commande, chemin_bavard, chemin_liste):
         shutil.rmtree(d, ignore_errors=True)
 
     print()
