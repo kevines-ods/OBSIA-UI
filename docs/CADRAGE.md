@@ -246,6 +246,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Les équipes enregistrées n'ont pas à être partagées avec une autre personne dans ce chantier — le multi-utilisateur est hors périmètre.
 - L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. L'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
 - Les deux services vocaux sont joignables depuis là où tourne l'interface, comme les modèles. Rien n'est attendu d'un service en ligne, ni pour la reconnaissance ni pour la synthèse.
+- **Un modèle local finira peut-être par tenir le rôle d'assistant.** Le chantier `modeles-locaux` d'OBSIA n'en connaît encore aucun d'apte — le meilleur essayé, `gpt-oss-20b`, reste classé « sous-traitant avec réserves ». Si cela change, ce modèle devra pouvoir se servir des serveurs MCP que le coffre déclare, comme le font les agents pilotés. **Porte ouverte, rien à construire aujourd'hui** : par quelle voie — un agent piloté, ou une autre — reste à trancher le moment venu.
 
 **Architecture (constat, pas choix)**
 
