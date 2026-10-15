@@ -1,0 +1,277 @@
+# ACP — ce que le protocole est réellement
+
+Relevé le **2026-10-15** en parlant à un agent qui l'implémente, pas en lisant
+un souvenir. La source qui fait autorité ici est **`opencode acp`**, interrogé
+par six sondes jetables décrites plus bas. Le site
+`agentclientprotocol.com` n'était pas joignable depuis cette machine : ce
+document dit ce qui a été **observé**, et rien d'autre.
+
+**Sur quelle machine, et pourquoi ça compte.** Tout ce qui suit est relevé sur
+**`ia`** (`100.64.0.6`, `hostname` → `ia`) — la machine où le service tourne,
+donc celle dont `detecter()` lit le `PATH` et celle que verra le navigateur du
+téléphone par le tailnet. Ce n'est pas un détail de rédaction : `/agents-cli`
+répond l'état du `PATH` **de la machine qui exécute l'interface**. Relevé
+ailleurs, ce tableau décrirait une autre machine, et l'interface annoncerait
+des agents que celle-ci n'a pas — sans que rien n'avertisse que c'est le relevé
+qui parle d'ailleurs.
+
+## Qui parle ACP, et qui ne parle pas
+
+Vérifié par `--help` et par une sonde réelle sur chacun **sur `ia`** le
+2026-10-15. Attention à la dernière colonne : **un pont ACP n'est pas toujours
+une sous-commande.**
+
+| agent | installé | son pont ACP | ici |
+|---|---|---|---|
+| `opencode` | oui | `opencode acp` — une **sous-commande** du même binaire | pont présent |
+| `vibe` (Rust TUI) | oui | `vibe-acp` — un **autre binaire** (`vibe --help` ne montre, lui, que `mcp` et `help`) | pont présent |
+| `claude` (Claude Code 2.1.282) | oui | `claude-agent-acp` — **nommé par `docs/CADRAGE.md`** (l. 301) | pont **absent** du PATH — pris **à la demande** par `npx` |
+
+**C'est le fait le plus important de cette page.** Le cadrage écrit, à deux
+endroits :
+
+- l. 312 : « Les agents en ligne de commande installés parlent **ACP** par un
+  pont fourni avec eux : l'interface n'embarque aucun pont et n'adapte aucun
+  agent. »
+- l. 156 : « **Les piloter n'est pas en dépendre** : elle les convoque comme des
+  invités, elle ne s'y installe pas, et **aucun d'eux ne lui est nécessaire** ».
+
+*(Ces deux citations ont remplacé un composite fautif, le 2026-10-15 : la
+première était recousue depuis ces deux phrases, et présentée comme une seule.
+Le lecteur qui cherchait « aucun de ces agents n'est nécessaire » mot à mot ne
+trouvait rien. La règle est de citer, pas d'assembler.)*
+
+C'est vrai — et cela laisse trois états distincts, qu'il ne faut pas confondre :
+
+1. **installé et pilotable** — le pont est là (`opencode`, `vibe`) ;
+2. **installé, pont absent du PATH** — l'agent est là, son pont non (`claude`
+   ici). L'interface ne l'installe pas, elle le dit. **Mais** cet état se
+   dédouble selon qu'il y a ou non de quoi le prendre à la demande (voir la
+   section suivante) ;
+3. **manquant** — ni l'un ni l'autre.
+
+Le deuxième état n'est pas le troisième. L'un se complète en installant un
+outil, l'autre en installant l'agent — et un écran qui les confondrait
+enverrait chercher au mauvais endroit.
+
+**On s'est trompé deux fois avant d'y arriver**, et les deux fois de la même
+façon : en déduisant au lieu de mesurer.
+
+- D'abord on a écrit `vibe` **non pilotable**, sur la foi de `vibe --help` qui
+  ne montre que `mcp` et `help`. Faux : `vibe-acp` est un binaire à part, et il
+  parle ACP (« Run Mistral Vibe in ACP mode »). *« Pas de sous-commande » ne
+  veut pas dire « pas de pont ». *
+- Ensuite on a écrit `claude` **sans pont connu**. Faux aussi : le cadrage le
+  nomme, `claude-agent-acp` — il n'est simplement pas installé ici. *« Pas sur
+  le PATH » ne veut pas dire « pas prévu ». *
+
+D'où la forme de la fiche dans `agents_cli.py` : **chaque agent a un pont
+connu** (`Pont(commande, arguments, obtention, replis)`), et on dit
+**séparément** si ce pont est là. Les deux erreurs venaient de la même mauvaise
+forme — un pont réduit à des arguments, ou à rien du tout.
+
+## Un pont absent n'est pas toujours un pont à installer
+
+Kev a demandé de regarder comment **AionUi** s'en sort, puisque son aioncore
+pilote déjà `claude` et `vibe` aujourd'hui. Réponse, lue dans ses migrations :
+il ne fabrique **aucun adaptateur**. Il emploie les mêmes ponts publics, et
+son installateur les **fait venir** — `npx -y` / `bun x` sur
+`@agentclientprotocol/claude-agent-acp` pour `claude` ; pour l'autre, le binaire
+`vibe-acp` livré avec `vibe` (ses mots : « *vibe is the interactive TUI and does
+not speak ACP. The installer ships a dedicated `vibe-acp` binary that serves the
+ACP* »).
+
+La seule chose qu'AionUi a en plus est sa « *direct CLI connection* » pour
+`claude` : son propre adaptateur posé sur la CLI de l'agent, qui « ne fait
+jamais de poignée de main ACP ». C'est exactement ce que le cadrage refuse
+(« l'interface n'embarque aucun pont et n'adapte aucun agent », cadrage l. 312) — et ce n'est
+pas nécessaire : **le pont public suffit, à condition de le laisser venir.**
+
+Mesuré le 2026-10-15 **sur `ia`** (la machine qui sert, `100.64.0.6`), **sans
+rien installer** — au sens strict, et ce mot est précisé plus bas, parce que
+`npx` en met une copie en cache :
+
+```
+npx -y @agentclientprotocol/claude-agent-acp@0.91.0
+→ initialize      : agentInfo {"title":"Claude Agent","version":"0.91.0"}   (9,6 s : le téléchargement)
+→ session/new     : sessionId
+→ session/prompt  : agent_message_chunk « Bonjour », stopReason « end_turn »
+```
+
+9,6 s au tout premier lancement, **1,4 s** ensuite (le paquet est en cache).
+D'où trois choses dans le code :
+
+- `Repli(interpreteur, arguments)` dans `agents_cli.py` : le pont **tel qu'on le
+  prendrait** quand il n'est pas là. **La version est épinglée** (`0.91.0`,
+  jamais `latest`) — une dépendance qu'on ne choisit pas est une surprise ;
+- ce repli n'est **jamais** choisi en lançant quoi que ce soit : la détection ne
+  fait que `shutil.which` sur l'interpréteur. Un `GET /agents-cli` qui tirerait
+  500 Mo pour savoir si ça marcherait serait une trahison ;
+- le pont **installé gagne toujours** : le repli est un secours, jamais un
+  détour. Si `claude-agent-acp` est sur le `PATH`, c'est lui qui est lancé.
+
+Rien n'est embarqué pour autant : l'interface ne fait que **nommer** une
+commande que la machine exécuterait de toute façon. Elle dit où l'on prend le
+pont (`obtention`) et, quand son interpréteur est là, le prend à la demande.
+
+« Elle n'installe rien » se lit au sens strict — rien n'entre dans le `PATH`,
+rien n'est déclaré, rien ne survit à un cache vidé — mais **le mot mérite sa
+précision, parce que le mécanisme n'est pas exactement le mot** : `npx -y`
+*met une copie du paquet en cache* (`~/.npm/_npx/<empreinte>/node_modules`), et
+c'est ce cache qui fait passer le premier tour de 9,6 s à 1,4 s. Aucun paquet
+n'est choisi ni ajouté par l'interface : elle nomme celui que le cadrage cite
+déjà depuis le premier jour. Comme `docs/CADRAGE.md` (l. 301) écrit « n'en
+installe aucun », une **précision datée** a été ajoutée à côté de cette ligne
+plutôt que de laisser deux textes se contredire.
+
+**Qui publie ce paquet compte aussi, et ça n'est pas dans le numéro** : il vient
+de l'**organisation du protocole ACP**, pas d'Anthropic. Ce n'est pas un paquet
+anonyme — mais ce n'est pas l'éditeur de l'agent non plus, donc le pont peut
+prendre du retard sur Claude Code, et c'est ce risque-là qu'il faut regarder.
+Et `0.91.0` **était `latest`** le jour de l'épinglage : l'épinglage protège de
+la dérive, pas de la péremption. Le relevé se refait à chaque montée de version
+du projet, et cette phrase dit **où et quand** — pour que le numéro ne reste pas
+orphelin.
+
+Un corollaire, et c'est un défaut trouvé avant d'exister : la poignée de main
+d'un pont pris à la demande **n'est pas une poignée de main**, c'est un
+téléchargement. Le délai ordinaire de 15 s aurait annoncé « l'agent n'a rien
+dit » au bout de 15 s alors qu'il téléchargeait — la même faute que celle
+corrigée sur les demandes de l'agent, un faux diagnostic qui accuse le
+mauvais camp. Il a donc son propre délai
+(`DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120 s`), large parce qu'il ne se paie
+que si l'agent ne répond jamais.
+
+## Le transport
+
+JSON-RPC 2.0, **un objet JSON par ligne**, sur l'entrée et la sortie standard
+du sous-processus. Pas de trame de longueur, pas de séparateur nul : une ligne
+= un message. Le serveur (nous) écrit sur `stdin`, lit sur `stdout` ; `stderr`
+est pour les journaux de l'agent — **gardé et cité**, pas jeté (voir le
+cinquième point plus bas).
+
+## Les trois appels d'un tour
+
+```
+→ {"jsonrpc":"2.0","id":1,"method":"initialize",
+   "params":{"protocolVersion":1,
+             "clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false}}}}
+← {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{…},
+                                    "authMethods":[…],"agentInfo":{"name":…,"version":…}}}
+
+→ {"jsonrpc":"2.0","id":2,"method":"session/new",
+   "params":{"cwd":"/chemin","mcpServers":[]}}
+← {"jsonrpc":"2.0","id":2,"result":{"sessionId":"…","configOptions":[…]}}
+
+→ {"jsonrpc":"2.0","id":3,"method":"session/prompt",
+   "params":{"sessionId":"…","prompt":[{"type":"text","text":"…"}]}}
+← …des notifications… puis
+← {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{…}}}
+```
+
+`cwd` de `session/new` est le **dossier de travail de l'agent** : c'est lui qui
+décide de ce que l'agent voit du coffre.
+
+## Les notifications pendant un tour
+
+Elles arrivent **entre** l'envoi de `session/prompt` et sa réponse, sur la même
+sortie, sans `id` :
+
+| `update.sessionUpdate` | ce qu'elle porte | à quoi ça sert ici |
+|---|---|---|
+| `agent_thought_chunk` | `{messageId, content:{type:"text",text}}` | le **raisonnement de l'agent** — à replier, comme le prévoit le design |
+| `agent_message_chunk` | `{messageId, content:{type:"text",text}}` | la **réponse** — c'est le tour |
+| `usage_update` | `{used, size, cost:{amount,currency}}` | **la jauge de contexte de la phase 11** : l'agent la donne lui-même, inutile de la calculer |
+| `available_commands_update` | `{availableCommands:[…]}` | les commandes propres à l'agent |
+
+Le raisonnement et la réponse sont **deux flux distincts** : les confondre
+mettrait la réflexion de l'agent dans le fil, ce que le design interdit.
+
+`usage` et `usage_update` **sortent du périmètre de la phase 5** — notés ici
+pour que la phase 11 n'ait pas à les redécouvrir.
+
+## Ce que ça change dans le plan
+
+- **Phase 5** n'a besoin que des trois appels et des deux premiers flux.
+- **Phase 6** (l'écriture appartient à l'agent) touchera `session/request_permission`,
+  non observé à ce stade : un agent qui veut écrire **demande**, et le fil
+  transmet l'accord ou le refus. À relever le moment venu, pas à supposer.
+- **Phase 11** prendra `usage_update` pour la jauge plutôt que de la calculer.
+
+## Les sondes
+
+Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ici :
+
+1. `probe_acp.py` — `initialize` seul, pour voir la poignée de main.
+2. `probe_acp2.py` — `initialize` + `session/new` + un vrai `session/prompt`
+   (invite minuscule, dossier `/tmp`), pour obtenir `stopReason` et `usage`.
+3. `probe_acp3.py` — le même tour en gardant tout le flux, pour relever les
+   variantes de `session/update`.
+4. `probe_vibe.py` — `initialize` seul sur **`vibe-acp`**, pour vérifier qu'un
+   pont qui n'est pas une sous-commande parle bien le même protocole. C'est
+   cette sonde qui a fait tomber la première version du tableau ci-dessus.
+5. `probe_claude_bridge.py` — `initialize` seul sur
+   `npx -y @agentclientprotocol/claude-agent-acp@0.91.0`, **sans l'installer** :
+   elle a montré la poignée de main en 9,6 s (le téléchargement).
+6. `probe_claude_turn.py` — `initialize` + `session/new` + un vrai
+   `session/prompt` par ce même repli, pour savoir si « à la demande » veut
+   seulement dire « ça démarre » ou « ça travaille ». Réponse : ça travaille.
+
+## Ce que la phase 5 en a fait
+
+`obsia_ui/agents_cli.py` constate, `obsia_ui/providers/acp.py` lance. Deux
+modules, jamais de mélange : `agents_cli` ne démarre aucun processus.
+
+**Cinq points que le relevé ne fixait pas**, donc choisis ici et dit dans le
+module :
+
+1. `prompt_systeme` et `instruction` partent dans **un seul bloc de texte**,
+   le corps de l'agent d'abord. ACP n'expose pas de champ « système » distinct
+   à cette version, et un envoi de plusieurs blocs n'a pas été observé : on
+   n'invente pas une forme qu'on n'a pas vue.
+2. **Un tour = un sous-processus**, arrêté à la fin du tour (entrée fermée,
+   puis `kill` si l'agent s'attarde). Le garder vivant d'un tour à l'autre
+   suppose de tenir sa session ACP et de décider qui l'arrête — ce n'est pas
+   nécessaire pour rendre un résultat, et la phase 6 est le bon endroit pour
+   trancher.
+3. `usage_update` et `available_commands_update` sont **lus et ignorés** :
+   ils ne deviennent pas des morceaux. La jauge est la phase 11.
+4. La poignée de main d'un pont pris **à la demande** a son **propre délai**
+   (`DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120 s`, contre 15 s pour un pont
+   installé) : elle inclut un téléchargement, et un téléchargement de 9,6 s
+   n'est pas un silence. L'annoncer comme tel accuserait l'agent d'un retard
+   qui n'est pas le sien.
+5. **La sortie d'erreur du pont est gardée, pas jetée.** Elle ne se mêle jamais
+   au JSON-RPC, qui vit sur la sortie standard : rien ne s'y perd, donc rien ne
+   justifiait de l'envoyer au néant. C'est pourtant là qu'un pont pris à la
+   demande écrit sa **vraie raison d'échouer** — `npm error ENOTFOUND` quand le
+   registre est injoignable, `EACCES` quand le cache est inaccessible — et un
+   pont qui meurt sans avoir parlé ACP ressemble, vu du dialogue, à un agent
+   muet. La jeter, c'était accuser l'agent d'un silence qui n'est pas le sien :
+   la **troisième** fois que ce module aurait commis cette faute, et la première
+   qu'un relecteur la voit avant qu'elle soit écrite. L'échec cite maintenant
+   les dernières lignes de la sortie d'erreur, et un critère l'éprouve avec un
+   faux interpréteur qui échoue en s'expliquant.
+
+**Ce que `GET /agents-cli` dit**, dans l'ordre `claude`, `opencode`, `vibe` :
+`present` et `chemin` (l'agent lui-même), `commande_pont` (toujours su — c'est
+la fiche), `chemin_pont` (dit si le pont est **là**), **`mode_pont`** (`"installé"`,
+`"à la demande"`, ou nul), **`commande_lancee`** (l'argv exact qui serait
+exécuté — ce n'est ni le nom de l'agent ni toujours celui du pont), `pilotable`
+(l'agent **et** un pont, installé ou pris à la demande), et `obtention`
+(seulement quand il manque — c'est là que ça sert). Un agent dont le pont manque
+n'est ni « manquant » ni « pilotable » : c'est le deuxième état du tableau plus
+haut, le seul qui se répare en installant un outil que le cadrage nomme déjà —
+et qui devient **pilotable sans rien installer** dès qu'un interpréteur peut le
+prendre à la demande.
+
+Le `cwd` transmis à `session/new` est **la racine du coffre** ([`Config.chemin_coffre`]).
+
+[`Config.chemin_coffre`]: ../obsia_ui/config.py
+
+Le faux agent de `tests/fake_agent_acp.py` parle **exactement** ce protocole :
+ce qui passe contre lui est ce qui a été observé contre un vrai agent. Et il
+sait **se comporter mal** sur demande (`FAKE_ACP_PANNE`) : c'est ainsi qu'on
+vérifie qu'un agent qui meurt, se tait ou répond une erreur fait échouer le
+tour proprement, au lieu d'immobiliser la session.
+
