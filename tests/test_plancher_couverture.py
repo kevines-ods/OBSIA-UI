@@ -7,15 +7,24 @@ le code de sortie du script fautif **sur la sortie d'erreur** puis rentrait 0 �
 le parent ne voyait donc jamais d'échec, et le chiffre vert portait sur des tests
 qui ne passaient pas. C'est la seule commande d'où ce chiffre sort.
 
-Ce script éprouve la commande entière, sur un dépôt jetable : elle doit refuser
-une suite rouge, accepter une suite verte, et refuser un seuil non tenu.
+Ce script éprouve la commande entière, sur des dépôts jetables : elle doit refuser
+une suite rouge, accepter une suite verte, refuser un seuil non tenu — et refuser
+les deux façons de perdre le plancher **sans que le plancher le dise** :
+
+- un seuil recopié dans la commande : on baisse la copie, le tableau continue
+  d'annoncer 87 %, et rien ne les compare. Le seuil est donc **lu** dans le
+  tableau de `CONSTRAINTS.md`, et un tableau illisible est un refus ;
+- une mesure sur du vide : le paquet change de nom, le glob ne rend rien, et une
+  masse nulle vaut 100 %. C'est un refus aussi.
 
 Usage : python3 tests/test_plancher_couverture.py
 """
 
 from __future__ import annotations
 
+import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +34,16 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MESUREUR = os.path.join(RACINE, "tests", "mesurer_couverture.py")
 
 ECHECS: list[str] = []
+
+# Le tableau du dépôt jetable : même forme que `CONSTRAINTS.md`, et la ligne de la
+# couverture nomme la commande, comme là-bas — c'est par ce nom qu'elle se trouve.
+TABLEAU = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≥ {seuil} %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
+| Dépendances | **≤ 1** paquet tiers | `requirements.txt`, lu en revue | chaque revue |
+"""
 
 
 def verifier(nom: str, condition: bool, detail: object = "") -> None:
@@ -61,9 +80,19 @@ print("[ÉCHEC] script d'essai : la suite est rouge exprès")
 sys.exit(1)
 """
 
+TEST_SANS_PAQUET = """#!/usr/bin/env python3
+print("[OK ] ce test ne lit rien : il n'y a aucun paquet à mesurer ici")
+"""
+
+
+def ecrire_constraints(depot: str, seuil: int) -> None:
+    """Écrit le tableau du dépôt jetable — un seul exemplaire du seuil, comme ici."""
+    with open(os.path.join(depot, "CONSTRAINTS.md"), "w", encoding="utf-8") as f:
+        f.write(TABLEAU.format(seuil=seuil))
+
 
 def monter_depot_jetable() -> str:
-    """Un dépôt minuscule : un paquet à moitié couvert, la commande, un test vert."""
+    """Un dépôt minuscule : un paquet couvert à 80 %, la commande, un test vert."""
     depot = tempfile.mkdtemp(prefix="obsia-plancher-couverture-")
     os.makedirs(os.path.join(depot, "obsia_link"))
     os.makedirs(os.path.join(depot, "tests"))
@@ -72,7 +101,26 @@ def monter_depot_jetable() -> str:
     shutil.copy(MESUREUR, os.path.join(depot, "tests", "mesurer_couverture.py"))
     with open(os.path.join(depot, "tests", "test_qui_passe.py"), "w", encoding="utf-8") as f:
         f.write(TEST_QUI_PASSE)
+    ecrire_constraints(depot, 80)
     return depot
+
+
+def monter_depot_vide() -> str:
+    """Un dépôt sans rien à mesurer : aucun paquet, mais un test qui passe."""
+    depot = tempfile.mkdtemp(prefix="obsia-plancher-couverture-vide-")
+    os.makedirs(os.path.join(depot, "tests"))
+    shutil.copy(MESUREUR, os.path.join(depot, "tests", "mesurer_couverture.py"))
+    with open(os.path.join(depot, "tests", "test_sans_paquet.py"), "w", encoding="utf-8") as f:
+        f.write(TEST_SANS_PAQUET)
+    ecrire_constraints(depot, 80)
+    return depot
+
+
+def scripts_du_workflow() -> set[str]:
+    """Les scripts de test que la CI lance, lus dans le workflow."""
+    chemin = os.path.join(RACINE, ".github", "workflows", "verifier.yml")
+    with open(chemin, encoding="utf-8") as fichier:
+        return set(re.findall(r"(test_[A-Za-z0-9_]+\.py)", fichier.read()))
 
 
 def lancer(depot: str, *options: str) -> subprocess.CompletedProcess:
@@ -84,31 +132,67 @@ def lancer(depot: str, *options: str) -> subprocess.CompletedProcess:
 
 def main() -> int:
     depot = monter_depot_jetable()
-    # Le paquet de test n'est couvert qu'à 80 % : c'est le seuil qui sert de
-    # repère dans les trois essais ci-dessous.
     chemin_echec = os.path.join(depot, "tests", "test_qui_echoue.py")
 
     # --- 1. une suite verte passe, et le total s'affiche
-    vert = lancer(depot, "--seuil", "80")
+    vert = lancer(depot)
     verifier("une suite verte sort en 0", vert.returncode == 0, vert.returncode)
     verifier(
-        "une suite verte affiche le total et se déclare au-dessus du seuil",
-        "Total :" in vert.stdout and "OK : au-dessus du seuil." in vert.stdout,
+        "le repère du dépôt jetable est bien 80 % — 4 instructions exécutées sur 5. "
+        "Si ce chiffre change, c'est le dépôt d'essai qu'il faut relire, pas le seuil",
+        "Total : 80,0 % des instructions (4/5)" in vert.stdout,
         vert.stdout.strip().splitlines()[-1] if vert.stdout.strip() else "",
     )
+    verifier(
+        "le seuil est lu dans le tableau de CONSTRAINTS.md, et la commande dit d'où il vient",
+        "Seuil : 80,0 %" in vert.stdout and "CONSTRAINTS.md" in vert.stdout,
+        "Seuil : 80,0 %  (CONSTRAINTS.md)",
+    )
+    verifier(
+        "et la suite verte se déclare au-dessus du seuil",
+        "OK : au-dessus du seuil." in vert.stdout,
+    )
 
-    # --- 2. un seuil non tenu est refusé
+    # --- 2. le seuil vient du fichier, pas d'un défaut recopié dans la commande
+    ecrire_constraints(depot, 75)
+    libre = lancer(depot)
+    verifier(
+        "un tableau à 75 % accepte la même suite : c'est lui qui décide, pas un défaut "
+        "enfoui dans la commande",
+        libre.returncode == 0 and "Seuil : 75,0 %" in libre.stdout,
+        libre.returncode,
+    )
+    ecrire_constraints(depot, 85)
+    serre = lancer(depot)
+    verifier(
+        "un tableau à 85 % refuse la même suite — l'autre sens du même lien",
+        serre.returncode == 1 and "Seuil : 85,0 %" in serre.stdout and "ÉCHEC" in serre.stdout,
+        serre.returncode,
+    )
+    ecrire_constraints(depot, 80)
+
+    # --- 3. sans tableau lisible, on refuse au lieu d'inventer un seuil
+    os.remove(os.path.join(depot, "CONSTRAINTS.md"))
+    sans_tableau = lancer(depot)
+    verifier(
+        "sans CONSTRAINTS.md, la commande refuse de mesurer au lieu d'inventer un seuil",
+        sans_tableau.returncode == 1 and "introuvable" in sans_tableau.stdout,
+        sans_tableau.returncode,
+    )
+    ecrire_constraints(depot, 80)
+
+    # --- 4. un seuil donné à la main reste une décision explicite
     seuil = lancer(depot, "--seuil", "95")
     verifier(
-        "un seuil non tenu fait sortir en 1 en nommant la sortie",
+        "un seuil non tenu fait sortir en 1 en nommant l'exception",
         seuil.returncode == 1 and "ÉCHEC" in seuil.stdout and "exception" in seuil.stdout,
         seuil.returncode,
     )
 
-    # --- 3. la régression : une suite ROUGE ne doit jamais rendre un vert
+    # --- 5. la régression : une suite ROUGE ne doit jamais rendre un vert
     with open(chemin_echec, "w", encoding="utf-8") as f:
         f.write(TEST_QUI_ECHOUE)
-    rouge = lancer(depot, "--seuil", "80")
+    rouge = lancer(depot)
     verifier(
         "une suite rouge fait sortir la commande en 1 — c'est le défaut qui a été trouvé",
         rouge.returncode == 1,
@@ -124,7 +208,35 @@ def main() -> int:
         "OK : au-dessus du seuil." not in rouge.stdout,
     )
 
+    # --- 6. rien à mesurer n'est pas un beau 100 %
+    vide = monter_depot_vide()
+    rien = lancer(vide)
+    verifier(
+        "sans paquet à mesurer, la commande refuse — elle n'annonce pas 100 %",
+        rien.returncode == 1 and "rien à mesurer" in rien.stdout,
+        rien.returncode,
+    )
+    verifier(
+        "et elle n'affiche aucun total : moins on mesure, plus le chiffre serait beau",
+        "100,0 %" not in rien.stdout and "Total :" not in rien.stdout,
+        rien.stdout.strip().splitlines()[-1] if rien.stdout.strip() else "",
+    )
+
+    # --- 7. la liste des tests n'est plus écrite à deux endroits
+    du_glob = {
+        os.path.basename(chemin)
+        for chemin in glob.glob(os.path.join(RACINE, "tests", "test_*.py"))
+    }
+    du_workflow = scripts_du_workflow()
+    verifier(
+        "les scripts lancés par la CI et ceux pris par la couverture sont les mêmes",
+        du_glob == du_workflow,
+        f"CI seule : {sorted(du_workflow - du_glob)} ; "
+        f"couverture seule : {sorted(du_glob - du_workflow)}",
+    )
+
     shutil.rmtree(depot, ignore_errors=True)
+    shutil.rmtree(vide, ignore_errors=True)
 
     print()
     if ECHECS:

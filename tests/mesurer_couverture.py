@@ -11,9 +11,15 @@ le `README.md` le demande, et sous le traceur. Sa sortie est conservée : si un
 script échoue, la sienne s'affiche — un bon pourcentage sur une suite rouge ne
 voudrait rien dire.
 
+Le seuil n'est **pas** recopié ici : il est lu dans le tableau de `CONSTRAINTS.md`,
+sur la ligne qui nomme cette commande — celle-là même que `garde_plancher.py`
+protège contre un desserrement. Un chiffre en deux exemplaires, c'est un chiffre
+qu'on peut baisser d'un côté sans que l'autre s'en aperçoive. S'il est illisible,
+la commande refuse de mesurer plutôt que d'en inventer un.
+
 Usage :
     python3 tests/mesurer_couverture.py
-    python3 tests/mesurer_couverture.py --seuil 85
+    python3 tests/mesurer_couverture.py --seuil 85      # décision explicite, ponctuelle
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import contextlib
 import glob
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -32,11 +39,51 @@ import trace
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CIBLE = os.path.join(RACINE, "obsia_link")
-# Le seuil est le dernier relevé, pas un objectif : c'est ce qui existe, et on ne
-# le laisse pas descendre. Il se relève dans le même commit que la mesure qui
-# monte — sinon « ça ne descend pas » ne serait vrai que jusqu'à 13 points sous
-# la réalité.
-SEUIL_DEFAUT = 87.0
+CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
+# Le seuil est écrit à un seul endroit : le tableau de `CONSTRAINTS.md`. Le
+# recopier ici — un `SEUIL_DEFAUT = 87.0` — rendait invisible le geste qui
+# consiste à le baisser pour passer au vert : le tableau continuait d'annoncer 87,
+# la commande acceptait 84, et rien ne comparait les deux. Ce que le garde
+# protège, c'est la ligne du tableau ; c'est donc elle qu'il faut lire.
+_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+class SeuilIntrouvable(Exception):
+    """Le seuil tenu pour cette commande n'est pas lisible dans `CONSTRAINTS.md`."""
+
+
+def seuil_du_tableau(chemin: str, commande: str) -> float:
+    """Le seuil tenu, lu dans le tableau de `CONSTRAINTS.md`.
+
+    La ligne est reconnue par le nom de cette commande — ce que la colonne
+    « Vérifié par » du tableau écrit déjà. C'est la même ligne que le garde
+    protège, et le nombre qui porte la règle est le **premier** de la ligne,
+    comme là-bas : les lignes du tableau contiennent d'autres nombres (le « 3 »
+    de `python3`), toujours après le seuil.
+    """
+    if not os.path.isfile(chemin):
+        raise SeuilIntrouvable(f"{os.path.relpath(chemin, RACINE)} est absent")
+
+    with open(chemin, encoding="utf-8") as fichier:
+        lignes = [
+            ligne
+            for ligne in fichier
+            if ligne.startswith("|") and ("≥" in ligne or "≤" in ligne) and commande in ligne
+        ]
+
+    relatif = os.path.relpath(chemin, RACINE)
+    if not lignes:
+        raise SeuilIntrouvable(f"aucune ligne du tableau de {relatif} ne porte « {commande} »")
+    if len(lignes) > 1:
+        raise SeuilIntrouvable(
+            f"{len(lignes)} lignes du tableau de {relatif} portent « {commande} » : "
+            "laquelle porte le seuil ?"
+        )
+
+    chiffres = _NOMBRE.findall(lignes[0])
+    if not chiffres:
+        raise SeuilIntrouvable(f"la ligne de « {commande} » ne porte aucun chiffre")
+    return float(chiffres[0].replace(",", "."))
 
 
 def lignes_instructions(chemin: str) -> set[int]:
@@ -129,8 +176,10 @@ def executer_la_suite() -> tuple[list[str], dict[str, set[int]], dict[str, str],
 
 
 def pourcentage(couvertes: int, instructions: int) -> str:
-    valeur = 100 * couvertes / instructions if instructions else 100.0
-    return nombre(valeur)
+    """Une masse nulle n'a pas de pourcentage : c'est un refus, pas un 100 %."""
+    if not instructions:
+        raise ValueError("aucune instruction mesurée : il n'y a pas de pourcentage à rendre")
+    return nombre(100 * couvertes / instructions)
 
 
 def nombre(valeur: float) -> str:
@@ -139,8 +188,10 @@ def nombre(valeur: float) -> str:
 
 def main() -> int:
     analyseur = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    analyseur.add_argument("--seuil", type=float, default=SEUIL_DEFAUT,
-                           help=f"couverture minimale acceptée, en %% (défaut : {SEUIL_DEFAUT})")
+    analyseur.add_argument("--seuil", type=float, default=None,
+                           help="couverture minimale acceptée, en %% (défaut : le "
+                                "tableau de CONSTRAINTS.md, sur la ligne qui nomme "
+                                "cette commande)")
     analyseur.add_argument("--traceur", metavar="SCRIPT",
                            help="interne : exécuter un script de test sous le traceur")
     options = analyseur.parse_args()
@@ -148,10 +199,24 @@ def main() -> int:
     if options.traceur:
         return mesurer_un_script(options.traceur)
 
+    if options.seuil is None:
+        try:
+            seuil = seuil_du_tableau(CONSTRAINTS, os.path.basename(__file__))
+        except SeuilIntrouvable as erreur:
+            print(f"ÉCHEC : le seuil est introuvable — {erreur}.")
+            print("Un chiffre qu'on ne peut pas lire ne protège rien : on refuse de "
+                  "mesurer sans lui plutôt que d'en inventer un.")
+            return 1
+        origine = os.path.relpath(CONSTRAINTS, RACINE)
+    else:
+        seuil = options.seuil
+        origine = "donné par --seuil"
+
     scripts, executees, sorties, en_echec = executer_la_suite()
 
     print(f"Couverture — {os.path.relpath(CIBLE, RACINE)}/")
     print(f"(suite : {len(scripts)} scripts, lancés comme le README le demande)")
+    print(f"Seuil : {nombre(seuil)} %  ({origine})")
     print()
 
     total_couvertes = 0
@@ -166,18 +231,9 @@ def main() -> int:
         total_instructions += len(instructions)
         detail.append((os.path.relpath(chemin, RACINE), len(couvertes), len(instructions)))
 
-    for nom, couvertes, instructions in detail:
-        print(f"  {pourcentage(couvertes, instructions):>5} %  "
-              f"{couvertes:>4}/{instructions:<4}  {nom}")
-
-    print()
-    total = 100 * total_couvertes / total_instructions if total_instructions else 100.0
-    print(f"Total : {pourcentage(total_couvertes, total_instructions)} % des instructions "
-          f"({total_couvertes}/{total_instructions})")
-    print(f"Seuil : {nombre(options.seuil)} %")
-
+    # Les deux refus passent **avant** l'affichage : dans les deux cas, un chiffre
+    # affiché serait faux, et « 100 % » le plus beau des chiffres faux.
     if en_echec:
-        print()
         print(f"Suite en échec ({', '.join(en_echec)}) — la couverture ne dit rien tant "
               "que ces scripts ne passent pas :")
         for nom in en_echec:
@@ -185,10 +241,27 @@ def main() -> int:
             print(sorties.get(nom, "").rstrip())
         return 1
 
-    if total < options.seuil:
+    if not scripts or not detail:
+        print(f"ÉCHEC : rien à mesurer — {len(scripts)} script(s) de test pour "
+              f"{total_instructions} instruction(s) sous "
+              f"{os.path.relpath(CIBLE, RACINE)}/.")
+        print("Moins on mesure, plus le chiffre est beau : une masse vide vaudrait "
+              "100 %. Le paquet a-t-il changé de nom ou d'emplacement ?")
+        return 1
+
+    for nom, couvertes, instructions in detail:
+        print(f"  {pourcentage(couvertes, instructions):>5} %  "
+              f"{couvertes:>4}/{instructions:<4}  {nom}")
+
+    print()
+    total = 100 * total_couvertes / total_instructions
+    print(f"Total : {pourcentage(total_couvertes, total_instructions)} % des instructions "
+          f"({total_couvertes}/{total_instructions})")
+
+    if total < seuil:
         print()
         print(f"ÉCHEC : {pourcentage(total_couvertes, total_instructions)} % < "
-              f"{nombre(options.seuil)} % — on couvre, ou on écrit "
+              f"{nombre(seuil)} % — on couvre, ou on écrit "
               "l'exception dans CONSTRAINTS.md.")
         return 1
 

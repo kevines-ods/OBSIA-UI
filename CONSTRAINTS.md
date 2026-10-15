@@ -64,23 +64,38 @@ un échec.
 
 État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
 3.14.7) : compilation propre, la suite passe, couverture des instructions de
-`obsia_link/` **87,5 %**. Le seuil du tableau est ce relevé arrondi au point
-inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le refus
-d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de bon,
-il ne se contente pas d'exister.
+`obsia_link/` **87,5 %** (502 / 574). Le seuil du tableau est ce relevé arrondi au
+point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le
+refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
+bon, il ne se contente pas d'exister.
 
-Coûts mesurés le même jour : compilation **≈ 0,1 s**, la suite **≈ 14 s**, la
-couverture **≈ 15 s** — les scripts tournent une seconde fois, sous traceur de
-lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui rend le
-chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le temps.
-Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par sauter.
+Coûts mesurés le même jour, trois fois chacun : compilation **≈ 0,1 s**, la suite
+**≈ 15 s**, la couverture **≈ 16 s** — les scripts tournent une seconde fois, sous
+traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
+rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
+temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par
+sauter.
 
-Deux précisions sur ce que le tableau mesure, plutôt que de les laisser croire :
+Trois précisions sur ce que le tableau mesure, plutôt que de les laisser croire :
 
-- **La couverture porte sur la masse de `obsia_link/`, pas sur les lignes
-  changées.** Sans dépendance ajoutée, on ne mesure pas par *diff* — le modèle du
-  skill le prévoit, ce projet ne le peut pas. Ce qui est tenu, c'est que la masse
-  ne descende pas ; pas que chaque ligne livrée soit couverte.
+- **La couverture porte sur le paquet entier, pas sur les lignes changées.** Sans
+  dépendance ajoutée, on ne mesure pas par *diff* — le modèle du skill le prévoit,
+  ce projet ne le peut pas. Et ce qui est protégé est le **ratio**, pas la masse :
+  la masse de référence est écrite juste au-dessus (574 instructions) pour la
+  relecture, mais rien ne l'automatise. La limite se dit : **déplacer** du code peu
+  couvert hors du paquet — une extraction, un paquet frère — fait monter le ratio
+  sans une ligne de test ajoutée, et le tableau s'en réjouirait. Ce qui est tenu est
+  que le ratio ne descende pas ; ce qui est demandé à la relecture est de regarder
+  aussi la masse.
+- **Le dénominateur est recoupé, le numérateur ne l'est pas.** Les 574 instructions
+  de `obsia_link/` ont été recomptées une seconde fois, indépendamment de cette
+  commande, par un parcours `ast` du même paquet (docstrings exclues, même règle) :
+  même total, et même répartition fichier par fichier. Les 502 instructions
+  exécutées, elles, ne sortent que de cette commande : ses deux modes passés
+  partageaient le comptage des instructions et le prédicat de trace, donc leur
+  accord portait sur la plomberie, pas sur la règle de comptage. Il n'existe pas de
+  deuxième mesure pour contredire le 502, et le dire vaut mieux que de laisser
+  croire à deux méthodes.
 - **La couverture n'est pas encore branchée en CI**, parce qu'elle est mesurée sous
   Python 3.14 (celui de la VM qui porte le projet) alors que la CI tourne en 3.11 :
   relever le ratio en 3.11 d'abord, sinon on risquerait un rouge de version, pas de
@@ -101,6 +116,15 @@ desserrement passe alors sans constat ni avertissement. Les lignes ci-dessus s'y
 tiennent : le seuil vient en premier, et ce qui suit ne bouge pas — le `3` de
 `python3`, par exemple, est un nombre pour le garde, mais il vient après. C'est
 cette discipline qui rend vraie la règle « aucun seuil desserré en silence ».
+
+**Ce nombre n'existe qu'une fois.** `tests/mesurer_couverture.py` ne garde pas de
+seuil à lui : il **lit** celui du tableau, sur la ligne qui le nomme — celle dont
+la colonne « Vérifié par » dit `python3 tests/mesurer_couverture.py` — et il écrit
+dans sa sortie d'où il le tient. Il n'y a donc pas de copie à baisser en douce :
+le chiffre qui décide et le chiffre que le garde protège sont le même. Et quand il
+ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui porteraient
+son nom — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
+plancher qu'on ne sait pas lire ne protège rien.
 
 ## Ce qu'il ne faut pas faire pour « passer au vert »
 
