@@ -40,7 +40,7 @@ Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a 
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
 
-Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session**.
+Elle lui permet de mener un chantier de bout en bout depuis un seul endroit : suivre ce que fait un agent, voir ce qu'il propose, valider ou refuser, revenir sur un échange précédent d'une session longue. La zone de saisie des messages se comporte normalement — on peut revenir à la ligne, et **coller** un texte de plusieurs lignes ; ce qui s'affiche dans le fil se **sélectionne et se copie** comme n'importe quel texte. Quand le contexte d'une session approche d'un seuil qu'il a fixé lui-même, elle le prévient et lui laisse repartir de zéro **sans fermer la session** — le carnet du chantier étant tenu, ce qui était à garder est déjà ailleurs.
 
 Les serveurs MCP que son coffre déclare, elle les montre et les pilote : lesquels existent, lesquels sont actifs pour elle, lequel ne répond plus. Elle n'en déclare aucun — ce qui existe se décide dans le coffre.
 
@@ -100,7 +100,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - **US-25** — En tant qu'utilisateur, je veux fixer moi-même le seuil d'usage du contexte à partir duquel être prévenu, afin de choisir le moment où je réagis au lieu de le subir.
 - **US-26** — En tant qu'utilisateur, je veux être prévenu quand le contexte d'une session approche de ce seuil, afin de ne pas découvrir trop tard que le modèle a perdu le fil.
-- **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro en gardant la session et son fil lisibles.
+- **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro sans perdre la session — son agent, son chantier et ses droits restent ; le fil, lui, repart à vide.
 
 **La voix — dicter et écouter**
 
@@ -122,7 +122,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
 9. **Le travail se suit et se tranche dans l'interface.** Un agent qui propose une action attend visiblement une décision, et l'utilisateur la valide ou la refuse depuis l'interface — observable sans regarder ailleurs.
 10. **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ».
-11. **Le contexte alerte avant la panne, et repart à zéro sans perte.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro **sans fermer la session** — observable en réinitialisant en pleine session, session et chantier retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
+11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 
 ## Hors périmètre
@@ -192,7 +192,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le seuil est un réglage **local à l'interface**, utile à elle seule : sa perte ne coûte rien du coffre.
 - L'alerte se déclenche **avant** la limite, quand l'usage du contexte de la session s'en approche — pas après, quand le modèle a déjà perdu le fil.
 - Réinitialiser le contexte **ne ferme pas la session** : ses droits, son agent et son chantier restent, et elle reste joignable d'un geste.
-- ***Reste à trancher — question posée, réponse attendue.*** Ce qu'il advient du **fil affiché** après une réinitialisation, et s'il porte une **marque** à l'endroit de la coupure. Tant que la réponse n'est pas là, rien n'est décidé sur ce point et l'amendement ne le suppose pas.
+- Le **fil repart à vide** : rien n'en est conservé à l'écran, et aucune marque n'y est posée. C'est le geste le plus proche de « fermer puis rouvrir », sans en avoir le coût — la session, elle, ne se perd pas.
+- Ce choix **suppose le carnet tenu avant** : l'utilisateur réinitialise après avoir consigné ce qu'il veut garder. L'interface ne détient pas ce que le carnet doit retenir — c'est le sens de Q2, et c'est pourquoi repartir à vide ne coûte rien.
 
 **Actions**
 
