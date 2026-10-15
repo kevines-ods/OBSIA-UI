@@ -401,4 +401,4 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 **Les phases 1 à 4 sont livrées. Les phases 5 à 17 restent à construire.** Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-*Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et à deux endroits hors des phases : le cadrage source, en en-tête, et le plancher de qualité, à la phrase précédente.*
+*Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
