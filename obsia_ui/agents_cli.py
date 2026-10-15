@@ -89,6 +89,18 @@ class Repli:
 #: La version du pont de `claude` que l'interface sait prendre à la demande.
 #: Relevée le 2026-10-15 (`npm view` → 0.91.0) et **éprouvée le même jour** :
 #: `initialize` puis un tour réel sont passés par elle. Jamais `latest`.
+#:
+#: Deux choses à dire à côté de ce numéro, plutôt que de le laisser orphelin :
+#:
+#:  - **Qui l'écrit.** Le paquet est publié par l'**organisation du protocole
+#:    ACP**, pas par Anthropic. Ce n'est pas un paquet anonyme — mais ce n'est
+#:    pas l'éditeur de l'agent non plus, et un pont peut donc prendre du retard
+#:    sur Claude Code. C'est le risque à surveiller, et il n'est pas dans le
+#:    numéro : il est dans la confiance qu'on accorde à qui le publie.
+#:  - **Qui le relève.** `0.91.0` était `latest` le jour où il a été épinglé :
+#:    l'épinglage protège de la dérive, pas de la péremption. Le relevé se
+#:    refait à chaque montée de version du projet (`montee-de-version`), et une
+#:    ligne de `docs/ACP.md` dit où et quand.
 VERSION_PONT_CLAUDE = "0.91.0"
 
 
@@ -119,6 +131,11 @@ class Pont:
 #: celui de `claude` est nommé par `docs/CADRAGE.md` (l. 301) : l'interface
 #: ne l'installe pas, elle dit seulement qu'il n'est pas là — et, s'il n'y est
 #: pas, comment son interpréteur le prendrait sans rien installer non plus.
+#: « Rien installer » au sens du cadrage — `npx` **met une copie en cache**
+#: (`~/.npm/_npx/<empreinte>`), hors du `PATH`, que vider ramène à l'état
+#: initial. Le mot mérite ce détail : `docs/CADRAGE.md` (l. 301) écrit « n'en
+#: installe aucun », et deux textes qui se contredisent valent moins qu'un seul
+#: qui précise.
 PONT_ACP: dict[str, Pont] = {
     "claude": Pont(
         "claude-agent-acp",

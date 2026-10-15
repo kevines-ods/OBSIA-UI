@@ -87,7 +87,9 @@ jamais de poignée de main ACP ». C'est exactement ce que le cadrage refuse
 (« l'interface n'embarque aucun pont et n'adapte aucun agent », cadrage l. 312) — et ce n'est
 pas nécessaire : **le pont public suffit, à condition de le laisser venir.**
 
-Mesuré le 2026-10-15 **sur `ia`** (la machine qui sert, `100.64.0.6`), **sans rien installer** :
+Mesuré le 2026-10-15 **sur `ia`** (la machine qui sert, `100.64.0.6`), **sans
+rien installer** — au sens strict, et ce mot est précisé plus bas, parce que
+`npx` en met une copie en cache :
 
 ```
 npx -y @agentclientprotocol/claude-agent-acp@0.91.0
@@ -109,9 +111,27 @@ D'où trois choses dans le code :
   détour. Si `claude-agent-acp` est sur le `PATH`, c'est lui qui est lancé.
 
 Rien n'est embarqué pour autant : l'interface ne fait que **nommer** une
-commande que la machine exécuterait de toute façon. Elle continue de ne rien
-installer — elle dit où l'on prend le pont (`obtention`) et, quand son
-interpréteur est là, le prend à la demande.
+commande que la machine exécuterait de toute façon. Elle dit où l'on prend le
+pont (`obtention`) et, quand son interpréteur est là, le prend à la demande.
+
+« Elle n'installe rien » se lit au sens strict — rien n'entre dans le `PATH`,
+rien n'est déclaré, rien ne survit à un cache vidé — mais **le mot mérite sa
+précision, parce que le mécanisme n'est pas exactement le mot** : `npx -y`
+*met une copie du paquet en cache* (`~/.npm/_npx/<empreinte>/node_modules`), et
+c'est ce cache qui fait passer le premier tour de 9,6 s à 1,4 s. Aucun paquet
+n'est choisi ni ajouté par l'interface : elle nomme celui que le cadrage cite
+déjà depuis le premier jour. Comme `docs/CADRAGE.md` (l. 301) écrit « n'en
+installe aucun », une **précision datée** a été ajoutée à côté de cette ligne
+plutôt que de laisser deux textes se contredire.
+
+**Qui publie ce paquet compte aussi, et ça n'est pas dans le numéro** : il vient
+de l'**organisation du protocole ACP**, pas d'Anthropic. Ce n'est pas un paquet
+anonyme — mais ce n'est pas l'éditeur de l'agent non plus, donc le pont peut
+prendre du retard sur Claude Code, et c'est ce risque-là qu'il faut regarder.
+Et `0.91.0` **était `latest`** le jour de l'épinglage : l'épinglage protège de
+la dérive, pas de la péremption. Le relevé se refait à chaque montée de version
+du projet, et cette phrase dit **où et quand** — pour que le numéro ne reste pas
+orphelin.
 
 Un corollaire, et c'est un défaut trouvé avant d'exister : la poignée de main
 d'un pont pris à la demande **n'est pas une poignée de main**, c'est un
@@ -127,7 +147,8 @@ que si l'agent ne répond jamais.
 JSON-RPC 2.0, **un objet JSON par ligne**, sur l'entrée et la sortie standard
 du sous-processus. Pas de trame de longueur, pas de séparateur nul : une ligne
 = un message. Le serveur (nous) écrit sur `stdin`, lit sur `stdout` ; `stderr`
-est pour les journaux de l'agent.
+est pour les journaux de l'agent — **gardé et cité**, pas jeté (voir le
+cinquième point plus bas).
 
 ## Les trois appels d'un tour
 
@@ -201,7 +222,7 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
 `obsia_ui/agents_cli.py` constate, `obsia_ui/providers/acp.py` lance. Deux
 modules, jamais de mélange : `agents_cli` ne démarre aucun processus.
 
-**Quatre points que le relevé ne fixait pas**, donc choisis ici et dit dans le
+**Cinq points que le relevé ne fixait pas**, donc choisis ici et dit dans le
 module :
 
 1. `prompt_systeme` et `instruction` partent dans **un seul bloc de texte**,
@@ -220,6 +241,17 @@ module :
    installé) : elle inclut un téléchargement, et un téléchargement de 9,6 s
    n'est pas un silence. L'annoncer comme tel accuserait l'agent d'un retard
    qui n'est pas le sien.
+5. **La sortie d'erreur du pont est gardée, pas jetée.** Elle ne se mêle jamais
+   au JSON-RPC, qui vit sur la sortie standard : rien ne s'y perd, donc rien ne
+   justifiait de l'envoyer au néant. C'est pourtant là qu'un pont pris à la
+   demande écrit sa **vraie raison d'échouer** — `npm error ENOTFOUND` quand le
+   registre est injoignable, `EACCES` quand le cache est inaccessible — et un
+   pont qui meurt sans avoir parlé ACP ressemble, vu du dialogue, à un agent
+   muet. La jeter, c'était accuser l'agent d'un silence qui n'est pas le sien :
+   la **troisième** fois que ce module aurait commis cette faute, et la première
+   qu'un relecteur la voit avant qu'elle soit écrite. L'échec cite maintenant
+   les dernières lignes de la sortie d'erreur, et un critère l'éprouve avec un
+   faux interpréteur qui échoue en s'expliquant.
 
 **Ce que `GET /agents-cli` dit**, dans l'ordre `claude`, `opencode`, `vibe` :
 `present` et `chemin` (l'agent lui-même), `commande_pont` (toujours su — c'est

@@ -178,6 +178,29 @@ def fabriquer_interpreteur_lent(
     return dossier
 
 
+def fabriquer_interpreteur_bavard(prefixe: str, agents: list[str], nom: str) -> str:
+    """Un dossier où `nom` **échoue en s'expliquant** : il écrit son vrai motif
+    sur sa sortie d'erreur, puis s'arrête sans avoir dit un mot d'ACP.
+
+    C'est la panne la plus trompeuse qui soit, parce que du point de vue du
+    dialogue elle ressemble exactement à un agent muet. La raison n'existe que
+    sur la sortie d'erreur — `npm error ENOTFOUND` quand le registre est
+    injoignable. La jeter, c'est accuser l'agent d'un silence qui est en fait
+    une erreur réseau : la faute déjà corrigée deux fois dans ce module."""
+    dossier = fabriquer_binaire(prefixe, agents)
+    chemin = os.path.join(dossier, nom)
+    motif = "npm error ENOTFOUND registry.npmjs.org"
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            f"sys.stderr.write({motif!r} + '\\n')\n"
+            "sys.exit(1)\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
 def confier_et_attendre(base, jeton, modele, instruction="dis bonjour"):
     """Confie un tour à un agent et rend ce tour — ou `None` s'il n'a jamais
     fini. Un tour qui s'éternise est un échec, pas une trace d'exécution."""
@@ -491,9 +514,15 @@ def main() -> int:
     # --- 15. le pont de `claude` pris À LA DEMANDE par son interpréteur ----
     # `claude-agent-acp` n'est pas là, mais `npx` oui : le pont vient au
     # premier tour. C'est la route d'aioncore — personne n'écrit d'adaptateur.
+    # Et `claude` lui-même est **empoisonné** : présent, exécutable, et il
+    # échoue s'il est lancé. Si les deux noms restaient des lanceurs valides,
+    # le tour réussirait aussi bien en lançant `claude` directement, et le
+    # critère ne prouverait pas ce que son nom dit — c'est le défaut relevé
+    # en relecture, corrigé en reprenant la recette du critère 16.
     from obsia_ui import agents_cli  # noqa: E402
 
-    chemin_a_la_demande = fabriquer_binaire("bin-a-la-demande-", ["claude", "npx"])
+    chemin_a_la_demande = fabriquer_binaire("bin-a-la-demande-", ["npx"])
+    empoisonner_binaire(chemin_a_la_demande, "claude")
     os.environ["PATH"] = chemin_a_la_demande
     _, corps_demande = requete("GET", f"{base}/agents-cli", jeton)
     claude_demande = {a["nom"]: a for a in corps_demande.get("agents", [])}["claude"]
@@ -523,8 +552,9 @@ def main() -> int:
     )
     tour_a_la_demande = confier_et_attendre(base, jeton, "claude")
     verifier(
-        "`claude` se pilote SANS QUE RIEN SOIT INSTALLÉ : le tour passe par "
-        "l'interpréteur, et `claude` lui-même n'est jamais lancé pour parler ACP",
+        "`claude` se pilote sans que son PONT soit installé : le tour est celui de "
+        "l'interpréteur — `claude` est empoisonné sur ce PATH, donc sa réussite "
+        "exclut qu'il ait été lancé lui-même pour parler ACP",
         tour_a_la_demande is not None and tour_a_la_demande["termine"]
         and tour_a_la_demande["erreur"] is None
         and tour_a_la_demande["reponse"] == "Bonjour, c'est le faux agent.",
@@ -649,6 +679,25 @@ def main() -> int:
         tour_sous_commande and tour_sous_commande["erreur"],
     )
 
+    # --- 22. la sortie d'erreur du pont est gardée, pas jetée --------------
+    # Le cas qui trompe : le pont meurt sans avoir parlé ACP, et sa **raison**
+    # n'existe que sur sa sortie d'erreur. Si on la jette, l'échec se lit
+    # « l'agent n'a rien dit » — un mensonge, et le même que celui corrigé deux
+    # fois ailleurs. Ici le motif est une erreur réseau : le tour doit le dire.
+    chemin_bavard = fabriquer_interpreteur_bavard("bin-bavard-", ["claude"], "npx")
+    os.environ["PATH"] = chemin_bavard
+    tour_bavard = confier_et_attendre(base, jeton, "claude")
+    verifier(
+        "quand un pont pris à la demande échoue, sa sortie d'erreur est citée : "
+        "l'échec dit la vraie raison (ici l'erreur réseau) au lieu d'accuser "
+        "l'agent d'un silence qui n'est pas le sien",
+        tour_bavard is not None and tour_bavard["termine"]
+        and tour_bavard["erreur"] is not None
+        and "ENOTFOUND" in tour_bavard["erreur"]
+        and "sortie d'erreur" in tour_bavard["erreur"],
+        tour_bavard and tour_bavard["erreur"],
+    )
+
     os.environ["PATH"] = chemin_avec
 
     serveur_ollama.shutdown()
@@ -656,7 +705,7 @@ def main() -> int:
               chemin_sans_session, chemin_bruit, chemin_brise,
               chemin_permission, chemin_octet, *dossiers_panne,
               chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec,
-              chemin_lent, chemin_sous_commande):
+              chemin_lent, chemin_sous_commande, chemin_bavard):
         shutil.rmtree(d, ignore_errors=True)
 
     print()

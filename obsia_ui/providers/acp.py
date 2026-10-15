@@ -13,7 +13,13 @@ interpréteur est là, l'interface le prend **à la demande** — `npx -y` sur l
 paquet que `docs/CADRAGE.md` nomme, version épinglée. C'est la route d'aioncore,
 relevée le 2026-10-15 : personne n'écrit d'adaptateur, on prend le pont public.
 Rien n'est embarqué — l'interface nomme une commande que la machine exécuterait
-de toute façon — et le pont **installé gagne toujours** sur ce repli.
+de toute façon — et le pont **installé gagne toujours** sur ce repli. « Rien
+n'est installé » se lit au sens strict : `npx -y` **met le paquet en cache**
+(`~/.npm/_npx/<empreinte>/node_modules`) le temps de le servir. Rien n'est
+déclaré, rien n'entre dans le `PATH`, rien ne survit à un cache vidé — mais le
+mot est dit ici plutôt que supposé, parce que `docs/CADRAGE.md` écrit « n'en
+installe aucun » et que deux textes qui se contredisent valent moins qu'un seul
+qui précise.
 
 Elle n'annonce **aucune** capacité de système de fichiers, ni en lecture ni en
 écriture : les clés `readTextFile`/`writeTextFile` de `clientCapabilities`
@@ -21,7 +27,7 @@ sont à `False`. C'est l'agent qui agit, avec ses propres outils — l'interface
 n'écrit rien et ne demande rien à écrire. L'accord et le refus d'une écriture
 sont le sujet de la phase 6, pas de celle-ci.
 
-Quatre points que le relevé ne fixait pas, donc **choisis** et dits ici :
+Cinq points que le relevé ne fixait pas, donc **choisis** et dits ici :
 
   - `prompt_systeme` et `instruction` partent dans **un seul** bloc de texte,
     corps de l'agent d'abord : ACP n'expose pas de champ « système » distinct
@@ -37,13 +43,20 @@ Quatre points que le relevé ne fixait pas, donc **choisis** et dits ici :
     (`DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE`) : le premier lancement télécharge, et
     un téléchargement de 9,6 s mesurés n'est pas un silence. Voir le message
     comme un silence reviendrait à **accuser l'agent d'un retard qui n'est pas
-    le sien** — la même faute que celle corrigée sur les demandes de l'agent.
+    le sien** — la même faute que celle corrigée sur les demandes de l'agent ;
+  - la **sortie d'erreur du pont est gardée**, pas jetée. Elle ne se mêle jamais
+    au JSON-RPC (qui vit sur la sortie standard), et c'est elle qui porte la
+    vraie raison quand un pont à la demande échoue — `npm error ENOTFOUND` si le
+    registre est injoignable, `EACCES` si le cache est inaccessible. La jeter,
+    c'est accuser l'agent d'un silence qui est en fait une erreur réseau : la
+    troisième fois que ce module aurait commis la même faute.
 
 Bibliothèque standard uniquement, comme les deux autres fournisseurs.
 """
 
 from __future__ import annotations
 
+import collections
 import json
 import os
 import queue
@@ -152,8 +165,11 @@ class AcpProvider(Fournisseur):
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
-                # elle ne doit pas se retrouver mêlée aux lignes JSON-RPC
-                stderr=subprocess.DEVNULL,
+                # elle ne doit jamais se retrouver mêlée aux lignes JSON-RPC,
+                # qui vivent sur la sortie standard. On la **garde** pour
+                # autant (voir `ce_que_le_pont_dit`) : c'est elle qui porte la
+                # vraie raison quand un pont pris à la demande échoue.
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 # un octet non-UTF-8 dans une sortie d'agent ne doit pas se
@@ -183,6 +199,35 @@ class AcpProvider(Fournisseur):
 
         threading.Thread(target=lire, daemon=True).start()
 
+        #: Ce que le pont raconte sur sa sortie d'erreur, gardé au fil de l'eau.
+        #: Borné : un pont bavard ne doit pas remplir la mémoire de l'interface,
+        #: et seule la **fin** compte — c'est là qu'est la raison de l'échec.
+        erreurs: "collections.deque[str]" = collections.deque(maxlen=20)
+
+        def lire_erreurs() -> None:
+            try:
+                for ligne in processus.stderr:  # type: ignore[union-attr]
+                    erreurs.append(ligne)
+            except (OSError, ValueError):
+                pass
+
+        threading.Thread(target=lire_erreurs, daemon=True).start()
+
+        def ce_que_le_pont_dit() -> str:
+            """La raison que le pont a donnée, ou rien s'il n'a rien dit.
+
+            `npx` écrit `npm error ENOTFOUND` là, pas sur sa sortie standard :
+            accuser l'agent d'un silence quand le réseau est en cause serait la
+            même faute que celle corrigée deux fois dans ce module.
+            """
+            dites = [ligne.strip() for ligne in erreurs if ligne.strip()]
+            if not dites:
+                return ""
+            return (
+                " Ce que son pont a écrit sur sa sortie d'erreur : "
+                + " / ".join(dites[-5:])
+            )
+
         def envoyer(message: dict) -> None:
             try:
                 processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
@@ -198,6 +243,7 @@ class AcpProvider(Fournisseur):
             except queue.Empty:
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
+                    f"{ce_que_le_pont_dit()}"
                 ) from None
 
         def message_valide(ligne: str) -> Optional[dict]:
@@ -240,6 +286,7 @@ class AcpProvider(Fournisseur):
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant de répondre "
                         f"à « {identifiant} ».{self._ou_regarder()}"
+                        f"{ce_que_le_pont_dit()}"
                     )
                 message = message_valide(ligne)
                 if message is None:
@@ -253,7 +300,7 @@ class AcpProvider(Fournisseur):
                     detail = (message["error"] or {}).get("message", "sans détail")
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » a répondu une erreur : "
-                        f"{detail}.{self._ou_regarder()}"
+                        f"{detail}.{self._ou_regarder()}{ce_que_le_pont_dit()}"
                     )
                 resultat = message.get("result")
                 return resultat if isinstance(resultat, dict) else {}
@@ -289,6 +336,7 @@ class AcpProvider(Fournisseur):
             if not id_session_acp:
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » a ouvert une session sans identifiant."
+                    f"{ce_que_le_pont_dit()}"
                 )
 
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
@@ -309,6 +357,7 @@ class AcpProvider(Fournisseur):
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."
+                        f"{ce_que_le_pont_dit()}"
                     )
                 message = message_valide(ligne)
                 if message is None:
@@ -323,6 +372,7 @@ class AcpProvider(Fournisseur):
                         detail = (message["error"] or {}).get("message", "sans détail")
                         raise FournisseurInjoignable(
                             f"L'agent « {self.nom} » n'a pas tenu le tour : {detail}"
+                            f"{ce_que_le_pont_dit()}"
                         )
                     return  # `stopReason: end_turn` — le tour est fini
 

@@ -227,9 +227,10 @@ document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e
 // page est ouverte se voit sans rien recharger. Quatre cas, pas deux, parce
 // qu'un agent installé dont le pont ACP manque n'est pas un agent manquant :
 // l'un s'installe, l'autre se complète — et quand le pont manque mais que son
-// interpréteur est là, il se prend **à la demande**, sans rien installer du
-// tout (la route d'aioncore, docs/ACP.md). Seuls les pilotables garnissent la
-// liste du champ « modele ».
+// interpréteur est là, il se prend **à la demande**, sans rien installer sur la
+// machine : rien dans le PATH, rien de déclaré, rien qui survive à un cache
+// vidé — `npx` en garde une copie en cache, et docs/ACP.md le dit (la route
+// d'aioncore). Seuls les pilotables garnissent la liste du champ « modele ».
 async function chargerAgentsCli() {
   const { agents } = await appel("GET", "/agents-cli");
   document.getElementById("agents-cli-liste").innerHTML = agents
