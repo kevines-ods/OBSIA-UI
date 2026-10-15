@@ -90,7 +90,12 @@ def main() -> int:
 
     # --- la page et les polices se chargent (les polices SANS jeton) -------
     code, ctype, corps = requete("GET", f"{base}/", jeton)
-    verifier("la page se sert (200)", code == 200 and b"OBSIA-UI" in corps, f"code={code}")
+    verifier(
+        "la page se sert (200) et l'onglet porte le nom du projet (`<title>`, "
+        "pas seulement le titre visible dans la page)",
+        code == 200 and b"<title>OBSIA-UI</title>" in corps,
+        f"code={code}",
+    )
 
     code, ctype, corps = requete("GET", f"{base}/fonts/inter-latin-variable.woff2", "")
     verifier(
