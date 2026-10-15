@@ -2,7 +2,7 @@
 
 L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantiers, les agents et les compétences là où ils sont décrits, et sert à mener un chantier de bout en bout — sans rien réexpliquer à un outil généraliste.
 
-> Le code vit dans le paquet `obsia_link` : c'est le même projet sous son nom d'origine, resté dans le dépôt.
+> **Renommé le 2026-10-15** : ce projet et son paquet Python portaient le nom `obsia-link` / `obsia_link`. Le paquet s'appelle désormais `obsia_ui` — donc `python3 -m obsia_ui` — et les variables d'environnement `OBSIA_UI_*`. Un `.env` écrit avant cette date doit être renommé d'autant : mêmes valeurs, un autre préfixe.
 
 ## Ce qu'elle est
 
@@ -26,9 +26,9 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 ## Lancer
 
 ```bash
-cp .env.example .env      # puis remplir OBSIA_LINK_TOKEN, OBSIA_VAULT_PATH, OBSIA_LINK_PUBLIC_HOST
+cp .env.example .env      # puis remplir OBSIA_UI_TOKEN, OBSIA_VAULT_PATH, OBSIA_UI_PUBLIC_HOST
 pip install -r requirements.txt     # une seule dépendance : segno, pour le QR (docs/STACK.md)
-python3 -m obsia_link
+python3 -m obsia_ui
 ```
 
 Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone : bouton **Appairer** dans l'interface, ou directement `GET /appairage` (jeton requis) pour l'URL et le QR.
@@ -36,7 +36,7 @@ Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone 
 ## Vérifier
 
 ```bash
-python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
+python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
 python3 tests/test_tranche_1a.py
 python3 tests/test_tranche_1b.py
 python3 tests/test_tranche_1c.py
@@ -51,13 +51,13 @@ python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRA
 
 Les sept scripts `tests/test_*.py` font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée, et les sept tournent en CI. Le dernier, `test_plancher_couverture.py`, éprouve la commande de couverture **elle-même**, sur des dépôts jetables — suite rouge refusée, suite verte acceptée, seuil non tenu refusé — et surtout les deux façons de perdre le plancher **sans que le plancher le dise** : un seuil recopié dans la commande (on baisse la copie, le tableau continue d'annoncer 87 %) et une mesure sur du vide (le paquet change de nom, la masse nulle vaut 100 %). Il vérifie aussi que les scripts lancés par la CI sont exactement ceux que la couverture prend : la liste n'est plus écrite deux fois.
 
-La dernière ligne mesure la couverture — **87,5 % des instructions** de `obsia_link/` au 2026-10-15 (502/574), **plancher à 87 %** (le dernier relevé, pas un objectif). Son seuil n'est pas écrit dans le script : elle **lit** celui du tableau de `CONSTRAINTS.md`, sur la ligne qui la nomme, et dit dans sa sortie d'où elle le tient ; si elle ne peut pas le lire, elle refuse de mesurer au lieu d'en inventer un. Un seuil donné à la main (`--seuil 84`) reste possible, mais la commande imprime alors **les deux chiffres** dès qu'ils diffèrent — c'est la seule baisse qu'aucun diff ne montrerait. Elle sort en erreur sous le seuil, si la suite est rouge, **et** si elle n'a rien à mesurer. Coûts mesurés le 2026-10-15 sur la VM `ia`, trois fois : compilation ≈ 0,1 s, les sept scripts ≈ 15 s, la couverture ≈ 16 s.
+La dernière ligne mesure la couverture — **87,5 % des instructions** de `obsia_ui/` au 2026-10-15 (502/574), **plancher à 87 %** (le dernier relevé, pas un objectif). Son seuil n'est pas écrit dans le script : elle **lit** celui du tableau de `CONSTRAINTS.md`, sur la ligne qui la nomme, et dit dans sa sortie d'où elle le tient ; si elle ne peut pas le lire, elle refuse de mesurer au lieu d'en inventer un. Un seuil donné à la main (`--seuil 84`) reste possible, mais la commande imprime alors **les deux chiffres** dès qu'ils diffèrent — c'est la seule baisse qu'aucun diff ne montrerait. Elle sort en erreur sous le seuil, si la suite est rouge, **et** si elle n'a rien à mesurer. Coûts mesurés le 2026-10-15 sur la VM `ia`, trois fois : compilation ≈ 0,1 s, les sept scripts ≈ 15 s, la couverture ≈ 16 s.
 
 ## État
 
 La première version est fonctionnelle et couverte par les tests ci-dessus : plusieurs sessions actives en parallèle ; l'agent choisi parmi ceux du coffre ; deux fournisseurs au choix — Ollama local, ou toute API compatible OpenAI (OpenAI, OpenRouter, un serveur llama.cpp/vLLM…) — avec le raisonnement replié à part quand le fournisseur le donne ; une action proposée vérifiée **côté serveur** contre les zones autorisées du contrat du coffre, jamais écrite sans validation explicite ; l'appairage du téléphone par QR code ; le fil complet des tours d'une session longue ; la délégation entre agents du coffre, sur des modèles différents.
 
-L'interface visible est `obsia_link/static/app.html` (sobre, sombre, polices auto-hébergées), conforme à `docs/DESIGN.md`.
+L'interface visible est `obsia_ui/static/app.html` (sobre, sombre, polices auto-hébergées), conforme à `docs/DESIGN.md`.
 
 **La suite** — les quatre phases de `docs/PLAN.md` correspondent au cadrage d'origine. Le cadrage a été refait depuis, à partir de la vision du projet ; les prochaines tranches partent de `docs/CADRAGE.md` tel qu'il est aujourd'hui, pas de ces phases.
 

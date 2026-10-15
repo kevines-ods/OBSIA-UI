@@ -24,7 +24,7 @@ convention, pas un verrou — la fusion reste possible et reste humaine.
 <!-- Les étapes exactes qui rejouent le comportement, ou ce qui a été lancé et
      ce qui est vert. Pour ce dépôt :
 
-     python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
+     python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
      python3 tests/test_tranche_1a.py
      python3 tests/test_tranche_1b.py
      python3 tests/test_tranche_1c.py

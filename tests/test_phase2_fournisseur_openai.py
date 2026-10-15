@@ -72,7 +72,7 @@ read_only: false
 
 
 def main() -> int:
-    dossier_temp = tempfile.mkdtemp(prefix="obsia-link-test-phase2-")
+    dossier_temp = tempfile.mkdtemp(prefix="obsia-ui-test-phase2-")
     dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -81,16 +81,16 @@ def main() -> int:
     serveur_ollama, port_ollama = fake_ollama.demarrer()
     serveur_openai, port_openai = fake_openai.demarrer()
 
-    os.environ["OBSIA_LINK_TOKEN"] = "jeton-de-test"
+    os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
     os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
-    os.environ["OBSIA_LINK_HOST"] = "127.0.0.1"
-    os.environ["OBSIA_LINK_PORT"] = "0"
-    os.environ["OBSIA_LINK_DATA"] = os.path.join(dossier_temp, "data")
-    os.environ["OBSIA_LINK_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_openai}"
-    os.environ["OBSIA_LINK_OPENAI_API_KEY"] = "bonne-cle"
+    os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
+    os.environ["OBSIA_UI_PORT"] = "0"
+    os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_openai}"
+    os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
 
-    from obsia_link import config, server
+    from obsia_ui import config, server
 
     jeton = "jeton-de-test"
     cfg = config.charger()
@@ -151,10 +151,10 @@ def main() -> int:
     )
 
     # --- clé absente : message distinct, AVANT toute tentative de connexion
-    del os.environ["OBSIA_LINK_OPENAI_API_KEY"]
+    del os.environ["OBSIA_UI_OPENAI_API_KEY"]
     cfg_sans_cle = config.charger()
-    from obsia_link.providers.base import FournisseurMalConfigure
-    from obsia_link.providers.openai_compat import OpenAICompatProvider
+    from obsia_ui.providers.base import FournisseurMalConfigure
+    from obsia_ui.providers.openai_compat import OpenAICompatProvider
 
     leve = False
     message = ""
@@ -172,7 +172,7 @@ def main() -> int:
     # tentative de connexion n'a lieu : si le client essayait quand même,
     # le tour resterait bloqué au lieu de se terminer en erreur.
     serveur_openai.shutdown()
-    os.environ["OBSIA_LINK_PORT"] = "0"
+    os.environ["OBSIA_UI_PORT"] = "0"
     srv2 = server.construire_serveur(config.charger())
     port2 = srv2.server_address[1]
     base2 = f"http://127.0.0.1:{port2}"

@@ -1,4 +1,4 @@
-"""obsia_link — squelette du projet.
+"""obsia_ui — squelette du projet.
 
 Rien de fonctionnel ici encore : les sessions, agents et fournisseurs
 arrivent avec la Phase 1 de docs/PLAN.md. Ce module n'existe, pour

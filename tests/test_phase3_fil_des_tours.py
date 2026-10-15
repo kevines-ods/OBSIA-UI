@@ -73,7 +73,7 @@ read_only: false
 
 
 def main() -> int:
-    dossier_temp = tempfile.mkdtemp(prefix="obsia-link-test-phase3-")
+    dossier_temp = tempfile.mkdtemp(prefix="obsia-ui-test-phase3-")
     dossier_agents = os.path.join(dossier_temp, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -81,14 +81,14 @@ def main() -> int:
 
     serveur_ollama, port_ollama = fake_ollama.demarrer()
 
-    os.environ["OBSIA_LINK_TOKEN"] = "jeton-de-test"
+    os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
     os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
-    os.environ["OBSIA_LINK_HOST"] = "127.0.0.1"
-    os.environ["OBSIA_LINK_PORT"] = "0"
-    os.environ["OBSIA_LINK_DATA"] = os.path.join(dossier_temp, "data")
+    os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
+    os.environ["OBSIA_UI_PORT"] = "0"
+    os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
 
-    from obsia_link import config, server
+    from obsia_ui import config, server
 
     jeton = "jeton-de-test"
     cfg = config.charger()

@@ -16,7 +16,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Vérification (la même que le README)
         run: |
-          python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py
+          python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           python3 tests/test_tranche_1a.py
           python3 tests/test_tranche_1b.py
           python3 tests/test_tranche_1c.py

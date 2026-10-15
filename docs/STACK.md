@@ -11,7 +11,7 @@ rassemblés en fin de document.
 > la PR #13 (`batisseur/obsia-ui-cadrage-ajouts`, US-20 … **US-33**). `main` porte
 > encore l'ancien cadrage, dont la numérotation diffère. **Ordre de livraison :
 > fusionner d'abord le cadrage et ses ajouts, puis rebaser cette branche.** Les
-> commentaires du code qui citent d'anciens numéros d'US (`obsia_link/`, `tests/`,
+> commentaires du code qui citent d'anciens numéros d'US (`obsia_ui/`, `tests/`,
 > `static/`) seront réalignés à ce moment-là — rien dans ce document n'en dépend.
 
 ## Critères retenus et leur poids

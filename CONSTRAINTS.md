@@ -2,7 +2,7 @@
 
 Ce que ce projet tient **en permanence**, et à quoi on le mesure. Écrit le
 **2026-10-15**, à la porte `plancher-qualite`, avant la première tranche du plan
-en cours. Il couvre `obsia_link/` (le serveur, son paquet et ses fournisseurs) et
+en cours. Il couvre `obsia_ui/` (le serveur, son paquet et ses fournisseurs) et
 `tests/`.
 
 Un plancher qui ne tourne pas n'existe pas : chaque chiffre ci-dessous a un
@@ -56,7 +56,7 @@ un échec.
 
 | Dimension | Règle | Vérifié par | Quand |
 | --- | --- | --- | --- |
-| Compilation | **0 erreur** | `python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py` | chaque poussée |
+| Compilation | **0 erreur** | `python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
@@ -64,7 +64,7 @@ un échec.
 
 État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
 3.14.7) : compilation propre, la suite passe, couverture des instructions de
-`obsia_link/` **87,5 %** (502 / 574). Le seuil du tableau est ce relevé arrondi au
+`obsia_ui/` **87,5 %** (502 / 574). Le seuil du tableau est ce relevé arrondi au
 point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
@@ -88,7 +88,7 @@ Trois précisions sur ce que le tableau mesure, plutôt que de les laisser croir
   que le ratio ne descende pas ; ce qui est demandé à la relecture est de regarder
   aussi la masse.
 - **Le dénominateur est recoupé, le numérateur ne l'est pas.** Les 574 instructions
-  de `obsia_link/` ont été recomptées une seconde fois, indépendamment de cette
+  de `obsia_ui/` ont été recomptées une seconde fois, indépendamment de cette
   commande, par un parcours `ast` du même paquet (docstrings exclues, même règle) :
   même total, et même répartition fichier par fichier. Les 502 instructions
   exécutées, elles, ne sortent que de cette commande : ses deux modes passés

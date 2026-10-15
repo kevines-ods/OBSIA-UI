@@ -2,7 +2,7 @@
 QR d'appairage (exception documentée dans docs/STACK.md).
 
 Routes :
-  GET  /                        l'interface (obsia_link/static/app.html)
+  GET  /                        l'interface (obsia_ui/static/app.html)
   GET  /fonts/<nom>              les trois polices auto-hébergées de l'interface
   GET  /agents                   liste des agents du coffre (US-5)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone

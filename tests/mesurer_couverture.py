@@ -38,7 +38,7 @@ import threading
 import trace
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CIBLE = os.path.join(RACINE, "obsia_link")
+CIBLE = os.path.join(RACINE, "obsia_ui")
 CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # Le seuil est écrit à un seul endroit : le tableau de `CONSTRAINTS.md`. Le
 # recopier ici — un `SEUIL_DEFAUT = 87.0` — rendait invisible le geste qui

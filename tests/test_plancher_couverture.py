@@ -94,7 +94,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from obsia_link import valeur
+from obsia_ui import valeur
 
 print("[OK ] le paquet de test se lit :", valeur.lire())
 """
@@ -120,9 +120,9 @@ def ecrire_constraints(depot: str, seuil: int) -> None:
 def monter_depot_jetable() -> str:
     """Un dépôt minuscule : un paquet couvert à 80 %, la commande, un test vert."""
     depot = tempfile.mkdtemp(prefix="obsia-plancher-couverture-")
-    os.makedirs(os.path.join(depot, "obsia_link"))
+    os.makedirs(os.path.join(depot, "obsia_ui"))
     os.makedirs(os.path.join(depot, "tests"))
-    with open(os.path.join(depot, "obsia_link", "valeur.py"), "w", encoding="utf-8") as f:
+    with open(os.path.join(depot, "obsia_ui", "valeur.py"), "w", encoding="utf-8") as f:
         f.write(PAQUET)
     shutil.copy(MESUREUR, os.path.join(depot, "tests", "mesurer_couverture.py"))
     with open(os.path.join(depot, "tests", "test_qui_passe.py"), "w", encoding="utf-8") as f:
