@@ -214,6 +214,24 @@ def main() -> int:
     # dans le même temporaire avant cela. On **provoque** la collision : c'est la
     # seule façon de prouver une course qui ne se montre pas d'elle-même (vingt-cinq
     # relances du fichier complet ne l'ont pas fait, et aucun passage de CI non plus).
+    #
+    # Ce que les deux critères ci-dessous prouvent, et ce qu'ils ne prouvent pas :
+    # le premier **discrimine** — sur le `session.py` d'`origin/main` il tombe
+    # (397 écritures perdues sur 1200, `FileNotFoundError`), sur le corrigé il
+    # passe. Le second est un **garde de non-régression** : il affirme que le
+    # document publié reste lisible, et c'est vrai **même avec la course** — le
+    # `os.replace` du perdant est celui qui échoue, le gagnant laisse un fichier
+    # complet. Il ne tombe donc pas sur le code d'avant, et son nom ne doit pas
+    # le laisser croire.
+    #
+    # Le cas **multi-processus** — mesuré à quatre processus sur `origin/main` :
+    # 770 exceptions sur 1600 écritures, zéro après — est couvert par le
+    # correctif (un nom de temporaire **unique** par écriture, là où tenir le
+    # verrou pendant l'écriture n'aurait couvert que les fils), mais **par aucun
+    # critère de ce fichier** : cette suite ne démarre pas de second processus.
+    # C'est la provocation par fils qui est écrite ici, et elle suffit à faire
+    # tomber la version d'avant. Le lecteur suivant ne doit pas croire le cas
+    # processus prouvé par ces lignes.
     import shutil
 
     from obsia_ui.session import MagasinDeSessions
@@ -244,7 +262,7 @@ def main() -> int:
     with open(magasin._chemin(session_course.id), "r", encoding="utf-8") as f:
         relu = json.load(f)
     verifier(
-        "et le document laissé sur le disque est intact",
+        "garde de non-régression : le document laissé sur le disque reste lisible",
         relu.get("id") == session_course.id,
         f"id relu={relu.get('id')!r}",
     )
