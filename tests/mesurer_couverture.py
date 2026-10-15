@@ -32,7 +32,11 @@ import trace
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CIBLE = os.path.join(RACINE, "obsia_link")
-SEUIL_DEFAUT = 80.0
+# Le seuil est le dernier relevé, pas un objectif : c'est ce qui existe, et on ne
+# le laisse pas descendre. Il se relève dans le même commit que la mesure qui
+# monte — sinon « ça ne descend pas » ne serait vrai que jusqu'à 13 points sous
+# la réalité.
+SEUIL_DEFAUT = 87.0
 
 
 def lignes_instructions(chemin: str) -> set[int]:
@@ -66,13 +70,16 @@ def mesurer_un_script(script: str) -> int:
     # moitié du paquet ressort à zéro sans que rien ne le signale.
     threading.settrace(traceur.globaltrace)
     sys.settrace(traceur.globaltrace)
+    code_sortie = 0
     try:
         with contextlib.redirect_stdout(sys.stderr):
             runpy.run_path(script, run_name="__main__")
     except SystemExit as sortie:
-        code = sortie.code
-        if code not in (0, None):
-            print(f"le script sort en {code}", file=sys.stderr)
+        code_sortie = 0 if sortie.code is None else (
+            sortie.code if isinstance(sortie.code, int) else 1
+        )
+        if code_sortie:
+            print(f"le script sort en {code_sortie}", file=sys.stderr)
     except BaseException as erreur:
         print(f"{type(erreur).__name__} : {erreur}", file=sys.stderr)
         raise
@@ -85,8 +92,11 @@ def mesurer_un_script(script: str) -> int:
         absolu = os.path.abspath(chemin)
         if compte > 0 and absolu.startswith(CIBLE + os.sep):
             lignes.setdefault(absolu, set()).add(numero)
+    # Le code de sortie du script remonte au parent : c'est lui qui décide si la
+    # suite est verte. L'avaler ici ferait afficher « OK » sur une suite rouge,
+    # c'est-à-dire un vert faux au seul endroit où le chiffre est produit.
     print(json.dumps({chemin: sorted(ls) for chemin, ls in lignes.items()}))
-    return 0
+    return code_sortie
 
 
 def executer_la_suite() -> tuple[list[str], dict[str, set[int]], dict[str, str], list[str]]:

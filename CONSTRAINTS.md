@@ -8,10 +8,16 @@ en cours. Il couvre `obsia_link/` (le serveur, son paquet et ses fournisseurs) e
 Un plancher qui ne tourne pas n'existe pas : chaque chiffre ci-dessous a un
 contrôle qui le mesure, et les règles d'un *diff* sont tenues par le garde
 `garde_plancher.py` du dépôt OBSIA
-(`OBSIA/IA/skills/plancher-qualite/scripts/garde_plancher.py`, dans le coffre),
-lancé à la relecture de la branche. **On ne baisse pas un chiffre pour passer au
-vert** : on corrige le code, ou on écrit l'exception ici, avec sa raison et son
-échéance.
+(`OBSIA/IA/skills/plancher-qualite/scripts/garde_plancher.py`), lancé à la
+relecture de la branche. **On ne baisse pas un chiffre pour passer au vert** : on
+corrige le code, ou on écrit l'exception ici, avec sa raison et son échéance.
+
+**Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
+avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
+écart assumé, et le garde les signale sans échouer. Le sursis de deux semaines que
+le skill propose par défaut a été écarté, et c'est une décision : le plancher est
+posé **avant** la première tranche, sur des chiffres déjà verts, donc un sursis ne
+protégerait rien — il retarderait seulement la discipline.
 
 Le détail des motifs surveillés (neutralisation, allègement, inachèvement, seuil)
 vit dans `garde_plancher.py`. On ne le recopie pas ici : une copie se
@@ -34,7 +40,8 @@ changement.
   et `*.local`. Un secret rencontré dans une sortie se **masque** ; il ne se
   recopie ni dans une note, ni dans un journal, ni dans une réponse.
 - **Aucun seuil desserré en silence.** Baisser un chiffre du tableau ci-dessous se
-  voit : c'est une décision, elle se dit.
+  voit : c'est une décision, elle se dit. *La limite du garde est écrite sous le
+  tableau : c'est le premier chiffre de la ligne qui est protégé.*
 - **Le droit d'écrire se vérifie au serveur, jamais à l'écran.** Le refus d'une
   action ne dépend ni de l'agent, ni de ce que l'interface a bien voulu montrer.
   C'est la leçon du projet AIo, et elle vaut pour toute tranche qui touche à
@@ -51,17 +58,49 @@ un échec.
 | --- | --- | --- | --- |
 | Compilation | **0 erreur** | `python3 -m py_compile obsia_link/*.py obsia_link/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
-| Couverture | **≥ 80 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
+| Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
 
-État mesuré le **2026-10-15**, avant la première tranche : compilation propre, la
-suite passe, couverture des instructions de `obsia_link/` **87,5 %**. Le refus
-d'écrire hors zone est tenu par un script de la suite — il s'exécute pour de bon,
+État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
+3.14.7) : compilation propre, la suite passe, couverture des instructions de
+`obsia_link/` **87,5 %**. Le seuil du tableau est ce relevé arrondi au point
+inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le refus
+d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de bon,
 il ne se contente pas d'exister.
 
-Ces chiffres ne sont pas des objectifs à atteindre : c'est ce qui existe, et on ne
-le laisse pas descendre.
+Coûts mesurés le même jour : compilation **≈ 0,1 s**, la suite **≈ 14 s**, la
+couverture **≈ 15 s** — les scripts tournent une seconde fois, sous traceur de
+lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui rend le
+chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le temps.
+Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par sauter.
+
+Deux précisions sur ce que le tableau mesure, plutôt que de les laisser croire :
+
+- **La couverture porte sur la masse de `obsia_link/`, pas sur les lignes
+  changées.** Sans dépendance ajoutée, on ne mesure pas par *diff* — le modèle du
+  skill le prévoit, ce projet ne le peut pas. Ce qui est tenu, c'est que la masse
+  ne descende pas ; pas que chaque ligne livrée soit couverte.
+- **La couverture n'est pas encore branchée en CI**, parce qu'elle est mesurée sous
+  Python 3.14 (celui de la VM qui porte le projet) alors que la CI tourne en 3.11 :
+  relever le ratio en 3.11 d'abord, sinon on risquerait un rouge de version, pas de
+  couverture. Le jour où ce relevé existe, la ligne s'ajoute à
+  `.github/workflows/verifier.yml`.
+
+**Ce que ce fichier ne tient pas**, et qui n'est donc la promesse de personne : le
+**temps de réponse** — aucun budget n'est posé — et l'**accessibilité** : les
+contrastes AA annoncés dans `docs/DESIGN.md` §3 ne sont mesurés par aucun contrôle,
+et le §16 le dit déjà. Le jour où l'un des deux deviendra une promesse, il
+descendra dans le tableau ci-dessus.
+
+**Le chiffre qui porte la règle est le premier de la ligne.** Le garde apparie
+les nombres de position en position et s'arrête au premier écart : c'est donc le
+**premier** nombre qui est protégé, et rien ne doit s'insérer avant lui — un
+chiffre glissé plus tôt dans la ligne décale l'appariement, et le vrai
+desserrement passe alors sans constat ni avertissement. Les lignes ci-dessus s'y
+tiennent : le seuil vient en premier, et ce qui suit ne bouge pas — le `3` de
+`python3`, par exemple, est un nombre pour le garde, mais il vient après. C'est
+cette discipline qui rend vraie la règle « aucun seuil desserré en silence ».
 
 ## Ce qu'il ne faut pas faire pour « passer au vert »
 

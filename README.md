@@ -43,12 +43,15 @@ python3 tests/test_tranche_1c.py
 python3 tests/test_phase2_fournisseur_openai.py
 python3 tests/test_phase3_fil_des_tours.py
 python3 tests/test_phase4_delegation.py
+python3 tests/test_plancher_couverture.py
 python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent Ollama et l'API compatible OpenAI eux-mêmes (`tests/fake_ollama.py`, `tests/fake_openai.py`) : aucun modèle réel n'est requis pour vérifier.
 
-Les six premiers font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée. Le dernier mesure la couverture — **87,5 % des instructions** au 2026-10-15, plancher à 80 % — et sort en erreur en dessous.
+Les sept premiers font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée, et les sept tournent en CI. `test_plancher_couverture.py` éprouve la commande de couverture **elle-même** — sur un dépôt jetable, elle doit refuser une suite rouge, accepter une suite verte et refuser un seuil non tenu.
+
+Le dernier mesure la couverture — **87,5 % des instructions** de `obsia_link/` au 2026-10-15, **plancher à 87 %** (le dernier relevé, pas un objectif) — et sort en erreur sous le seuil **ou** si la suite est rouge. Coûts mesurés le 2026-10-15 sur la VM `ia` : compilation ≈ 0,1 s, les sept scripts ≈ 14 s, la couverture ≈ 15 s.
 
 ## État
 

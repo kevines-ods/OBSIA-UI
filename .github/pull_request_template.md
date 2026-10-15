@@ -31,6 +31,8 @@ convention, pas un verrou — la fusion reste possible et reste humaine.
      python3 tests/test_phase2_fournisseur_openai.py
      python3 tests/test_phase3_fil_des_tours.py
      python3 tests/test_phase4_delegation.py
+     python3 tests/test_plancher_couverture.py
+     python3 tests/mesurer_couverture.py     # fin de tranche : seuil de CONSTRAINTS.md
 
      `pip install -r requirements.txt` requis avant (une seule dépendance). -->
 
