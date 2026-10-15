@@ -60,13 +60,20 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # pas un plancher à 3 % : elle est refusée, la lire comme un plancher serait
 # inventer une règle que personne n'a écrite.
 #
-# Les deux lecteurs de ce tableau ne lisent pas de la même façon, et c'est leur
-# seul écart : le garde apparie les lignes par leur **nombre de valeurs** et lit
-# le sens (`sens_du_seuil`) pour savoir si un changement desserre ou resserre ;
-# cette commande-ci prend **le nombre du comparateur**, et exige que ce soit un
-# minimum. Ce qu'ils ont en commun, et qui est la règle : **aucun rang n'est
-# protégé**.
-_SEUIL = re.compile(r"([≥≤])\s*(\d+(?:[.,]\d+)?)")
+# Les deux lecteurs de ce tableau ne lisent pas de la même façon, et l'écart
+# penche **dans les deux sens** — les deux cas mesurés le 2026-10-15. Le garde
+# apparie les lignes **rang par rang** (même nombre de valeurs, même position) et
+# lit le sens (`sens_du_seuil`) pour savoir si un changement desserre ou resserre :
+# l'ordre **compte** pour lui. Cette commande-ci, non — elle prend **le nombre du
+# comparateur**, où qu'il soit dans la ligne, et c'est ce qui ferme le trou
+# silencieux. Elle exige de plus un **minimum** (« ≥ »), un plafond n'étant pas un
+# plancher : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
+# intacts) laisse le garde **muet** — il rend « propre » — tandis que cette
+# commande **refuse** la ligne. À l'inverse, insérer un nombre avant le seuil la
+# laisse indifférente là où le garde crie au seuil desserré — ce faux constat se
+# **conteste** : l'exception que le garde conseille alors apparie sur (règle,
+# fichier) et ferait taire **tous** les « seuil-desserré » de ce fichier.
+_SEUIL = re.compile(r"([≥≤])[\s*]*(\d+(?:[.,]\d+)?)")
 
 
 class SeuilIntrouvable(Exception):
@@ -83,8 +90,9 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
     porte d'autres — le « 3 » de `python3` — qui ne portent rien. Ce comparateur
     doit dire un **minimum** (« ≥ 87 % ») : cette commande compare une couverture
     à un plancher, et un « ≤ » n'y serait pas un plancher plus bas, mais une
-    autre règle. Une ligne qui annonce deux comparateurs est refusée : on ne
-    devine pas lequel gouverne.
+    autre règle (le gras entre l'opérateur et le nombre, lui, est toléré :
+    `≥ **87 %**` se lit comme `≥ 87 %`). Une ligne qui annonce deux comparateurs
+    est refusée : on ne devine pas lequel gouverne.
     """
     if not os.path.isfile(chemin):
         raise SeuilIntrouvable(f"{os.path.relpath(chemin, RACINE)} est absent")

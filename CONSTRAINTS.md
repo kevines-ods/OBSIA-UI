@@ -143,11 +143,19 @@ moins, il **refuse d'apparier** et rend un constat à **direction indéterminée
 deux nombres d'une même ligne ne mesurent pas forcément la même chose (« 87
 lignes » et « 80 % »), et il ne devine pas ce que le chiffre nouveau mesure.
 Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
-premier** — vrai du garde, qui apparie une ligne à une autre par son **nombre de
-valeurs** (il lit bien le sens du comparateur, mais pour dire si le changement
-desserre ou resserre, pas pour choisir un nombre : il les apparie tous), et vrai
-de la commande, qui prend le nombre du comparateur. Deux lectures différentes,
-une seule règle : **aucun rang n'est protégé, chez l'un ni chez l'autre**.
+premier** — pour la commande, pas pour le garde. Le garde apparie les lignes
+**rang par rang** (même nombre de valeurs, même position) : l'ordre **compte**
+pour lui, et insérer un nombre avant le seuil, même en gardant le nombre de
+valeurs, lui fait dire `✗ [seuil-desserré] CONSTRAINTS.md → 87 → 12` alors que le
+seuil n'a pas bougé — un **faux** constat, mesuré, et à **contester** plutôt
+qu'à tracer en exception : l'exception apparie sur (règle, fichier) et ferait
+taire **tous** les `seuil-desserré` de ce fichier. L'écart joue aussi dans
+l'autre sens, et c'est la commande qui est alors la plus stricte : retourner le
+comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang intacts) laisse le garde
+**muet** — « propre » — tandis que la commande **refuse** la ligne, un plafond
+n'étant pas un plancher. La commande prend le nombre du comparateur où qu'il soit
+dans la ligne, et c'est elle qui ferme la perte silencieuse. Même ligne lue,
+**deux règles de lecture** : c'est la commande qui dit le seuil tenu.
 Ce que le garde ne manque jamais, c'est un vrai changement — il compare
 les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
 nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
@@ -183,6 +191,10 @@ dans sa sortie d'où il le tient. Il n'y a donc pas de copie à baisser en douce
 le chiffre qui décide et le chiffre que le garde protège sont le même. Ce qu'il
 lit, c'est le nombre qu'annonce un **comparateur** (`≥`, `≤`), pas le premier de
 la ligne : celle-ci en porte d'autres — le `3` de `python3` — qui ne portent rien.
+Il tolère l'**emphase** que Markdown autorise entre le comparateur et le chiffre :
+`≥ **87 %**` se lit comme `≥ 87 %`, sinon un seuil mis en gras cesserait d'être
+lisible. Un cinquième critère fige cette tolérance — il tient sur l'ancien lecteur
+comme sur le nouveau, c'est un garde de non-régression, pas un constat.
 Et quand il ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui
 porteraient son nom, deux comparateurs sur la même ligne, un comparateur sans
 nombre, un comparateur qui n'est pas un `≥` (un plafond n'est pas un plancher) —
@@ -223,6 +235,23 @@ traque. La phrase a été réécrite ci-dessus, la docstring du lecteur avec ell
 la commande exige maintenant un `≥` — un « ≤ » n'y serait pas un plancher plus
 bas, mais une autre règle, et rien ne le dit : elle refuse. Un quatrième critère
 couvre ce cas.)*
+
+*(2026-10-15, quatrième passe, relevée par la relecture adverse. La **seconde**
+version de la phrase ci-dessus gardait une chute fausse : « aucun rang n'est
+protégé, chez l'un ni chez l'autre » — la clause ne serait vraie que si le garde
+appariait **par comparateur**, comme la commande ; il apparie **rang par rang**.
+Mesuré de première main : en insérant un nombre avant le seuil **sans changer le
+nombre de valeurs**, le garde rend `✗ [seuil-desserré] CONSTRAINTS.md → 87 → 12`
+alors que le seuil tenu n'a pas bougé, et rc=1. L'ordre compte donc pour le garde
+— rang par rang — et pas pour la commande. L'écart joue aussi dans l'autre sens,
+également mesuré : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
+intacts) laisse le garde **muet** là où la commande **refuse**. Les deux
+conséquences pratiques sont écrites dans le paragraphe : le faux constat se
+**conteste** — l'exception qu'il conseille ferait taire tous les `seuil-desserré`
+de ce fichier — et c'est la commande, non le garde, qui tient le **sens**.
+Quatrième fois dans ce chantier qu'un texte dépasse d'un cran ce que le code
+fait, et la première fois que **deux relectures successives** corrigent la même
+phrase.)*
 
 Le seuil peut aussi être donné à la main (`--seuil 84`). Cette porte reste ouverte,
 mais elle n'est **pas muette** : la commande imprime alors les **deux** chiffres dès

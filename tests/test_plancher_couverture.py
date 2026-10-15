@@ -108,6 +108,17 @@ TABLEAU_PLAFOND = """# Plancher de qualité — dépôt jetable
 | Couverture | **≤ 3 %** d'instructions non couvertes | `python3 tests/mesurer_couverture.py` | fin de tranche |
 """
 
+# Celle-ci n'est pas une preuve mais une **garde de non-régression** : elle tient
+# sur les deux lecteurs, et elle échouerait si le nombre devait de nouveau toucher
+# le comparateur à la lettre. Le gras entre les deux refuse-t-il la ligne ? Non :
+# c'est une mise en forme, pas une ambiguïté.
+TABLEAU_GRAS_ENTRE = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≥** **87 %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
 
 def verifier(nom: str, condition: bool, detail: object = "") -> None:
     marque = "OK " if condition else "ÉCHEC"
@@ -339,6 +350,18 @@ def main() -> int:
         and "ce n'est pas un minimum" in plafond.stdout
         and "OK : au-dessus du seuil." not in plafond.stdout,
         plafond.returncode,
+    )
+
+    # Celle-ci ne compte pas avec les preuves : elle tient sur les deux lecteurs,
+    # c'est une garde de non-régression — le gras entre l'opérateur et le nombre
+    # est une mise en forme, pas une ambiguïté, et il ne doit pas faire refuser.
+    ecrire_tableau(depot, TABLEAU_GRAS_ENTRE)
+    gras = lancer(depot)
+    verifier(
+        "un gras entre le comparateur et son nombre ne change pas le seuil lu, et ne "
+        "fait pas refuser la ligne",
+        gras.returncode == 1 and "Seuil : 87,0 %" in gras.stdout,
+        next((l for l in gras.stdout.splitlines() if "Seuil" in l), "aucun seuil annoncé"),
     )
     ecrire_constraints(depot, 80)
 

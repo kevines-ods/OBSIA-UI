@@ -20,4 +20,7 @@ venv/
 
 # La règle du plancher, lue par la CI à sa source et en lecture seule — un
 # dossier de travail, pas du code de ce dépôt (voir `verifier.yml`, « plancher »).
+# Mesuré le 2026-10-15 : sans cette ligne, un `git add -A` propose 219 fichiers
+# (tout l'arbre OBSIA figé ici) ; avec le `.git` que laisse le second checkout, il
+# propose `.regle` en dépôt embarqué. Avec la ligne : 5 fichiers, les miens.
 .regle/
