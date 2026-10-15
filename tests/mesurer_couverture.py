@@ -71,8 +71,11 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # intacts) laisse le garde **muet** — il rend « propre » — tandis que cette
 # commande **refuse** la ligne. À l'inverse, insérer un nombre avant le seuil la
 # laisse indifférente là où le garde crie au seuil desserré — ce faux constat se
-# **conteste** : l'exception que le garde conseille alors apparie sur (règle,
-# fichier) et ferait taire **tous** les « seuil-desserré » de ce fichier.
+# **conteste** — et pas ici : le garde vit dans OBSIA, servi à cette CI par
+# `kevines-ods/OBSIA-atelier` ; en tracer une exception ici ne serait que le
+# premier des mauvais leviers, le suivant étant d'éteindre le travail
+# `plancher`. L'exception que le garde conseille alors apparie sur (règle,
+# fichier) et ferait taire **tous** les « seuil-desserre » de ce fichier.
 _SEUIL = re.compile(r"([≥≤])[\s*]*(\d+(?:[.,]\d+)?)")
 
 

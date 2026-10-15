@@ -146,16 +146,21 @@ Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
 premier** — pour la commande, pas pour le garde. Le garde apparie les lignes
 **rang par rang** (même nombre de valeurs, même position) : l'ordre **compte**
 pour lui, et insérer un nombre avant le seuil, même en gardant le nombre de
-valeurs, lui fait dire `✗ [seuil-desserré] CONSTRAINTS.md → 87 → 12` alors que le
-seuil n'a pas bougé — un **faux** constat, mesuré, et à **contester** plutôt
-qu'à tracer en exception : l'exception apparie sur (règle, fichier) et ferait
-taire **tous** les `seuil-desserré` de ce fichier. L'écart joue aussi dans
-l'autre sens, et c'est la commande qui est alors la plus stricte : retourner le
-comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang intacts) laisse le garde
-**muet** — « propre » — tandis que la commande **refuse** la ligne, un plafond
-n'étant pas un plancher. La commande prend le nombre du comparateur où qu'il soit
-dans la ligne, et c'est elle qui ferme la perte silencieuse. Même ligne lue,
-**deux règles de lecture** : c'est la commande qui dit le seuil tenu.
+valeurs, lui fait dire `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12` alors que
+le seuil n'a pas bougé — un **faux** constat, mesuré, et à **contester** plutôt
+qu'à tracer en exception : l'exception apparie sur (règle, fichier-glob) et
+ferait taire **tous** les constats `seuil-desserre` de ce fichier. La
+contestation ne se fait pas ici, d'ailleurs : le garde vit dans OBSIA, et c'est
+`kevines-ods/OBSIA-atelier` qui le sert à cette CI. Dans OBSIA-UI, l'exception
+ne serait que le premier des mauvais leviers ; le suivant serait d'éteindre le
+travail `plancher`.
+L'écart joue aussi dans l'autre sens, et c'est la commande qui est alors la
+plus stricte : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
+intacts) laisse le garde **muet** — « propre » — tandis que la commande
+**refuse** la ligne, un plafond n'étant pas un plancher. La commande prend le
+nombre du comparateur où qu'il soit dans la ligne, et c'est elle qui ferme la
+perte silencieuse. Même ligne lue, **deux règles de lecture** : c'est la
+commande qui dit le seuil tenu.
 Ce que le garde ne manque jamais, c'est un vrai changement — il compare
 les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
 nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
@@ -241,13 +246,13 @@ version de la phrase ci-dessus gardait une chute fausse : « aucun rang n'est
 protégé, chez l'un ni chez l'autre » — la clause ne serait vraie que si le garde
 appariait **par comparateur**, comme la commande ; il apparie **rang par rang**.
 Mesuré de première main : en insérant un nombre avant le seuil **sans changer le
-nombre de valeurs**, le garde rend `✗ [seuil-desserré] CONSTRAINTS.md → 87 → 12`
+nombre de valeurs**, le garde rend `✗ [seuil-desserre] CONSTRAINTS.md → 87 → 12`
 alors que le seuil tenu n'a pas bougé, et rc=1. L'ordre compte donc pour le garde
 — rang par rang — et pas pour la commande. L'écart joue aussi dans l'autre sens,
 également mesuré : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
 intacts) laisse le garde **muet** là où la commande **refuse**. Les deux
 conséquences pratiques sont écrites dans le paragraphe : le faux constat se
-**conteste** — l'exception qu'il conseille ferait taire tous les `seuil-desserré`
+**conteste** — l'exception qu'il conseille ferait taire tous les `seuil-desserre`
 de ce fichier — et c'est la commande, non le garde, qui tient le **sens**.
 Quatrième fois dans ce chantier qu'un texte dépasse d'un cran ce que le code
 fait, et la première fois que **deux relectures successives** corrigent la même
