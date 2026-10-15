@@ -51,9 +51,22 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # « **≤ 3** zones encore sans test et **≥ 87 %** des instructions » dans la même
 # cellule faisait tomber le seuil tenu de 87 % à 3 %, la commande annonçant
 # « OK : au-dessus du seuil ». Le « 3 » de `python3`, dans la colonne « Vérifié
-# par », ne porte rien : seul un nombre annoncé par un « ≥ » ou un « ≤ » porte la
-# règle. La discipline « premier chiffre », elle, n'était écrite nulle part.
-_COMPARATEUR = re.compile(r"[≥≤]\s*(\d+(?:[.,]\d+)?)")
+# par », ne porte rien : seul un nombre annoncé par un comparateur porte la règle.
+# La discipline « premier chiffre », elle, n'était écrite nulle part.
+#
+# Le **sens** du comparateur compte aussi, pas seulement le nombre : cette
+# commande compare une couverture à un **minimum** — elle écrit « au-dessus du
+# seuil ». Une ligne qui annoncerait « **≤ 3 %** des instructions » ne porte donc
+# pas un plancher à 3 % : elle est refusée, la lire comme un plancher serait
+# inventer une règle que personne n'a écrite.
+#
+# Les deux lecteurs de ce tableau ne lisent pas de la même façon, et c'est leur
+# seul écart : le garde apparie les lignes par leur **nombre de valeurs** et lit
+# le sens (`sens_du_seuil`) pour savoir si un changement desserre ou resserre ;
+# cette commande-ci prend **le nombre du comparateur**, et exige que ce soit un
+# minimum. Ce qu'ils ont en commun, et qui est la règle : **aucun rang n'est
+# protégé**.
+_SEUIL = re.compile(r"([≥≤])\s*(\d+(?:[.,]\d+)?)")
 
 
 class SeuilIntrouvable(Exception):
@@ -65,10 +78,13 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
 
     La ligne est reconnue par le nom de cette commande — ce que la colonne
     « Vérifié par » du tableau écrit déjà. C'est la même ligne que le garde
-    protège. Le nombre qui porte la règle est celui qu'annonce un comparateur
-    (« ≥ 87 % »), quel que soit son rang dans la ligne : celle-ci en porte
-    d'autres — le « 3 » de `python3` — qui ne portent rien. Une ligne qui annonce
-    deux seuils est refusée : on ne devine pas lequel gouverne.
+    protège, lue autrement que lui. Le nombre qui porte la règle est celui
+    qu'annonce un comparateur, quel que soit son rang dans la ligne : celle-ci en
+    porte d'autres — le « 3 » de `python3` — qui ne portent rien. Ce comparateur
+    doit dire un **minimum** (« ≥ 87 % ») : cette commande compare une couverture
+    à un plancher, et un « ≤ » n'y serait pas un plancher plus bas, mais une
+    autre règle. Une ligne qui annonce deux comparateurs est refusée : on ne
+    devine pas lequel gouverne.
     """
     if not os.path.isfile(chemin):
         raise SeuilIntrouvable(f"{os.path.relpath(chemin, RACINE)} est absent")
@@ -89,17 +105,24 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
             "laquelle porte le seuil ?"
         )
 
-    seuils = _COMPARATEUR.findall(lignes[0])
+    seuils = _SEUIL.findall(lignes[0])
     if not seuils:
         raise SeuilIntrouvable(
             f"la ligne de « {commande} » n'annonce aucun seuil après un « ≥ » ou un « ≤ »"
         )
     if len(seuils) > 1:
+        ecrits = " », « ".join(f"{sens} {ecrit}" for sens, ecrit in seuils)
         raise SeuilIntrouvable(
-            f"{len(seuils)} seuils (« {' », « '.join(seuils)} ») sur la ligne de "
-            f"« {commande} » : lequel porte la règle ?"
+            f"{len(seuils)} seuils (« {ecrits} ») sur la ligne de « {commande} » : "
+            "lequel porte la règle ?"
         )
-    return float(seuils[0].replace(",", "."))
+    sens, ecrit = seuils[0]
+    if sens != "≥":
+        raise SeuilIntrouvable(
+            f"la ligne de « {commande} » annonce « {sens} {ecrit} » : ce n'est pas un "
+            "minimum, et cette commande compare une couverture à un plancher"
+        )
+    return float(ecrit.replace(",", "."))
 
 
 def lignes_instructions(chemin: str) -> set[int]:

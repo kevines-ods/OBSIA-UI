@@ -18,7 +18,8 @@ les deux façons de perdre le plancher **sans que le plancher le dise** :
   chiffre venu, si bien qu'écrire « **≤ 3** zones encore sans test et **≥ 87 %**
   des instructions » dans la même cellule faisait tomber le seuil tenu de 87 % à
   3 %, la suite verte passant au-dessus. Le seuil se lit donc sur son
-  **comparateur** (« ≥ », « ≤ »), et une ligne qui en annonce deux est un refus ;
+  **comparateur**, et **vers le haut seulement** : une ligne qui en annonce deux,
+  ou un « ≤ » — un plafond n'est pas un plancher — est un refus ;
 - une mesure sur du vide : le paquet change de nom, le glob ne rend rien, et une
   masse nulle vaut 100 %. C'est un refus aussi.
 
@@ -98,6 +99,13 @@ TABLEAU_COMPARATEUR_SANS_NOMBRE = """# Plancher de qualité — dépôt jetable
 | Dimension | Règle tenue | Vérifié par | Quand |
 | --- | --- | --- | --- |
 | Couverture | **≥** le plancher annoncé plus haut | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
+TABLEAU_PLAFOND = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≤ 3 %** d'instructions non couvertes | `python3 tests/mesurer_couverture.py` | fin de tranche |
 """
 
 
@@ -320,6 +328,17 @@ def main() -> int:
         "aussi, plutôt que d'en inventer un",
         sans_nombre.returncode == 1 and "aucun seuil" in sans_nombre.stdout,
         sans_nombre.returncode,
+    )
+
+    ecrire_tableau(depot, TABLEAU_PLAFOND)
+    plafond = lancer(depot)
+    verifier(
+        "un « ≤ » sur la ligne de la commande n'est pas un plancher plus bas : elle "
+        "refuse, plutôt que de lire un plafond comme un minimum",
+        plafond.returncode == 1
+        and "ce n'est pas un minimum" in plafond.stdout
+        and "OK : au-dessus du seuil." not in plafond.stdout,
+        plafond.returncode,
     )
     ecrire_constraints(depot, 80)
 

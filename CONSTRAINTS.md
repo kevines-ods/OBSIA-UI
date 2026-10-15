@@ -143,8 +143,11 @@ moins, il **refuse d'apparier** et rend un constat à **direction indéterminée
 deux nombres d'une même ligne ne mesurent pas forcément la même chose (« 87
 lignes » et « 80 % »), et il ne devine pas ce que le chiffre nouveau mesure.
 Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
-premier** — et c'est vrai des **deux** lecteurs, le garde et la commande, qui
-lisent l'un comme l'autre le nombre annoncé par un comparateur, jamais un rang.
+premier** — vrai du garde, qui apparie une ligne à une autre par son **nombre de
+valeurs** (il lit bien le sens du comparateur, mais pour dire si le changement
+desserre ou resserre, pas pour choisir un nombre : il les apparie tous), et vrai
+de la commande, qui prend le nombre du comparateur. Deux lectures différentes,
+une seule règle : **aucun rang n'est protégé, chez l'un ni chez l'autre**.
 Ce que le garde ne manque jamais, c'est un vrai changement — il compare
 les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
 nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
@@ -182,8 +185,9 @@ lit, c'est le nombre qu'annonce un **comparateur** (`≥`, `≤`), pas le premie
 la ligne : celle-ci en porte d'autres — le `3` de `python3` — qui ne portent rien.
 Et quand il ne peut pas le lire — tableau absent, ligne disparue, deux lignes qui
 porteraient son nom, deux comparateurs sur la même ligne, un comparateur sans
-nombre — la commande **refuse de mesurer** au lieu d'inventer un seuil. Un
-plancher qu'on ne sait pas lire ne protège rien.
+nombre, un comparateur qui n'est pas un `≥` (un plafond n'est pas un plancher) —
+la commande **refuse de mesurer** au lieu d'inventer un seuil. Un plancher qu'on
+ne sait pas lire ne protège rien.
 
 *(2026-10-15, troisième passe — un second lecteur, et un garde qui ne tournait
 pas. La phrase « le seuil n'a plus besoin de venir en premier » était vraie du
@@ -192,8 +196,9 @@ chiffre de la ligne, et sa docstring revendiquait ce rang. Écrire « **≤ 3** 
 encore sans test et **≥ 87 %** des instructions » dans la même cellule faisait
 donc tomber le seuil tenu de 87 % à 3 %, la commande annonçant « OK : au-dessus du
 seuil » — le garde, lui, ne voyait qu'une ligne changée. La commande lit
-maintenant le nombre qu'annonce un comparateur, refuse une ligne qui en annonce
-deux, et **trois critères neufs tombent sur l'ancien lecteur**. Le second trou
+maintenant le nombre qu'annonce un comparateur, exige que ce soit un minimum
+(« ≥ »), refuse une ligne qui en annonce deux, et **quatre critères neufs tombent
+sur l'ancien lecteur**. Le second trou
 était plus grave : `garde_plancher.py` **ne tournait pas du tout** sur ce dépôt —
 aucun pas de `verifier.yml` ne l'appelait, seul le dépôt OBSIA le lançait chez
 lui, sur lui. Le paragraphe ci-dessus décrivait donc une protection qui n'existait
@@ -206,6 +211,18 @@ correctif de la PR n° 184 est sur `main` du dépôt OBSIA — donc « le garde 
 tourne ici » se lit désormais au sens propre. Deux demi-verrous restent, et le
 workflow les écrit : sa propre définition est lue dans la tête de la PR, et la
 règle est lue sur la `main` d'OBSIA, pas sur une base de ce dépôt.)*
+
+*(2026-10-15, rectification du même jour, relevée par la relecture adverse. La
+première version de la note ci-dessus — et la phrase du paragraphe « Rien n'est
+donc à tenir dans la ligne » — disait que **les deux** lecteurs lisent le nombre
+annoncé par un comparateur. C'est **faux du garde** : il apparie les lignes par
+leur nombre de valeurs, et ne lit le sens que pour dire si un changement desserre
+ou resserre. Troisième fois dans ce chantier qu'un texte allait plus loin que le
+code, et un texte qui va plus loin que le code est la faute que ce document
+traque. La phrase a été réécrite ci-dessus, la docstring du lecteur avec elle, et
+la commande exige maintenant un `≥` — un « ≤ » n'y serait pas un plancher plus
+bas, mais une autre règle, et rien ne le dit : elle refuse. Un quatrième critère
+couvre ce cas.)*
 
 Le seuil peut aussi être donné à la main (`--seuil 84`). Cette porte reste ouverte,
 mais elle n'est **pas muette** : la commande imprime alors les **deux** chiffres dès
