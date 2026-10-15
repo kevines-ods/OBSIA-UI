@@ -23,4 +23,11 @@ venv/
 # Mesuré le 2026-10-15 : sans cette ligne, un `git add -A` propose 219 fichiers
 # (tout l'arbre OBSIA figé ici) ; avec le `.git` que laisse le second checkout, il
 # propose `.regle` en dépôt embarqué. Avec la ligne : 5 fichiers, les miens.
+# Ce n'est pas elle qui empêche le garde de se scanner lui-même : tant que le
+# second checkout laisse un `.git` dans `.regle/`, `git ls-files --others` ne
+# liste que `.regle/`, et la comparaison de ce dossier à /dev/null revient **vide**
+# (mesuré, git 2.55.0 : rc=1, zéro octet, « Could not access »), donc rien n'est
+# lu. Elle protège l'ajout accidentel — et le jour où la règle n'arrivera plus
+# sous forme de dépôt git, où le garde accuse son propre code : 12 constats et
+# 1 avertissement.
 .regle/
