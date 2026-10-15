@@ -45,7 +45,38 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # consiste à le baisser pour passer au vert : le tableau continuait d'annoncer 87,
 # la commande acceptait 84, et rien ne comparait les deux. Ce que le garde
 # protège, c'est la ligne du tableau ; c'est donc elle qu'il faut lire.
-_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+#
+# Et on la lit par son **comparateur**, pas par sa position. Chercher le premier
+# chiffre de la ligne faisait dépendre le seuil de l'ordre des mots : écrire
+# « **≤ 3** zones encore sans test et **≥ 87 %** des instructions » dans la même
+# cellule faisait tomber le seuil tenu de 87 % à 3 %, la commande annonçant
+# « OK : au-dessus du seuil ». Le « 3 » de `python3`, dans la colonne « Vérifié
+# par », ne porte rien : seul un nombre annoncé par un comparateur porte la règle.
+# La discipline « premier chiffre », elle, n'était écrite nulle part.
+#
+# Le **sens** du comparateur compte aussi, pas seulement le nombre : cette
+# commande compare une couverture à un **minimum** — elle écrit « au-dessus du
+# seuil ». Une ligne qui annoncerait « **≤ 3 %** des instructions » ne porte donc
+# pas un plancher à 3 % : elle est refusée, la lire comme un plancher serait
+# inventer une règle que personne n'a écrite.
+#
+# Les deux lecteurs de ce tableau ne lisent pas de la même façon, et l'écart
+# penche **dans les deux sens** — les deux cas mesurés le 2026-10-15. Le garde
+# apparie les lignes **rang par rang** (même nombre de valeurs, même position) et
+# lit le sens (`sens_du_seuil`) pour savoir si un changement desserre ou resserre :
+# l'ordre **compte** pour lui. Cette commande-ci, non — elle prend **le nombre du
+# comparateur**, où qu'il soit dans la ligne, et c'est ce qui ferme le trou
+# silencieux. Elle exige de plus un **minimum** (« ≥ »), un plafond n'étant pas un
+# plancher : retourner le comparateur (`≥ 87 %` → `≤ 87 %`, chiffre et rang
+# intacts) laisse le garde **muet** — il rend « propre » — tandis que cette
+# commande **refuse** la ligne. À l'inverse, insérer un nombre avant le seuil la
+# laisse indifférente là où le garde crie au seuil desserré — ce faux constat se
+# **conteste** — et pas ici : le garde vit dans OBSIA, servi à cette CI par
+# `kevines-ods/OBSIA-atelier` ; en tracer une exception ici ne serait que le
+# premier des mauvais leviers, le suivant étant d'éteindre le travail
+# `plancher`. L'exception que le garde conseille alors apparie sur (règle,
+# fichier) et ferait taire **tous** les « seuil-desserre » de ce fichier.
+_SEUIL = re.compile(r"([≥≤])[\s*]*(\d+(?:[.,]\d+)?)")
 
 
 class SeuilIntrouvable(Exception):
@@ -57,9 +88,14 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
 
     La ligne est reconnue par le nom de cette commande — ce que la colonne
     « Vérifié par » du tableau écrit déjà. C'est la même ligne que le garde
-    protège, et le nombre qui porte la règle est le **premier** de la ligne,
-    comme là-bas : les lignes du tableau contiennent d'autres nombres (le « 3 »
-    de `python3`), toujours après le seuil.
+    protège, lue autrement que lui. Le nombre qui porte la règle est celui
+    qu'annonce un comparateur, quel que soit son rang dans la ligne : celle-ci en
+    porte d'autres — le « 3 » de `python3` — qui ne portent rien. Ce comparateur
+    doit dire un **minimum** (« ≥ 87 % ») : cette commande compare une couverture
+    à un plancher, et un « ≤ » n'y serait pas un plancher plus bas, mais une
+    autre règle (le gras entre l'opérateur et le nombre, lui, est toléré :
+    `≥ **87 %**` se lit comme `≥ 87 %`). Une ligne qui annonce deux comparateurs
+    est refusée : on ne devine pas lequel gouverne.
     """
     if not os.path.isfile(chemin):
         raise SeuilIntrouvable(f"{os.path.relpath(chemin, RACINE)} est absent")
@@ -80,10 +116,24 @@ def seuil_du_tableau(chemin: str, commande: str) -> float:
             "laquelle porte le seuil ?"
         )
 
-    chiffres = _NOMBRE.findall(lignes[0])
-    if not chiffres:
-        raise SeuilIntrouvable(f"la ligne de « {commande} » ne porte aucun chiffre")
-    return float(chiffres[0].replace(",", "."))
+    seuils = _SEUIL.findall(lignes[0])
+    if not seuils:
+        raise SeuilIntrouvable(
+            f"la ligne de « {commande} » n'annonce aucun seuil après un « ≥ » ou un « ≤ »"
+        )
+    if len(seuils) > 1:
+        ecrits = " », « ".join(f"{sens} {ecrit}" for sens, ecrit in seuils)
+        raise SeuilIntrouvable(
+            f"{len(seuils)} seuils (« {ecrits} ») sur la ligne de « {commande} » : "
+            "lequel porte la règle ?"
+        )
+    sens, ecrit = seuils[0]
+    if sens != "≥":
+        raise SeuilIntrouvable(
+            f"la ligne de « {commande} » annonce « {sens} {ecrit} » : ce n'est pas un "
+            "minimum, et cette commande compare une couverture à un plancher"
+        )
+    return float(ecrit.replace(",", "."))
 
 
 def lignes_instructions(chemin: str) -> set[int]:

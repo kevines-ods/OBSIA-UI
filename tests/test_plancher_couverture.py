@@ -14,6 +14,12 @@ les deux façons de perdre le plancher **sans que le plancher le dise** :
 - un seuil recopié dans la commande : on baisse la copie, le tableau continue
   d'annoncer 87 %, et rien ne les compare. Le seuil est donc **lu** dans le
   tableau de `CONSTRAINTS.md`, et un tableau illisible est un refus ;
+- un seuil lu par sa **place** dans la ligne : la commande prenait le premier
+  chiffre venu, si bien qu'écrire « **≤ 3** zones encore sans test et **≥ 87 %**
+  des instructions » dans la même cellule faisait tomber le seuil tenu de 87 % à
+  3 %, la suite verte passant au-dessus. Le seuil se lit donc sur son
+  **comparateur**, et **vers le haut seulement** : une ligne qui en annonce deux,
+  ou un « ≤ » — un plafond n'est pas un plancher — est un refus ;
 - une mesure sur du vide : le paquet change de nom, le glob ne rend rien, et une
   masse nulle vaut 100 %. C'est un refus aussi.
 
@@ -71,6 +77,48 @@ TABLEAU_SANS_LA_LIGNE = """# Plancher de qualité — dépôt jetable
 | Dépendances | **≤ 1** paquet tiers | `requirements.txt` | chaque revue |
 """
 
+# Trois tableaux qui annoncent tous le même 87 %, autrement. Tant que le lecteur
+# prenait le **premier** chiffre de la ligne — et `python3` en porte un — les trois
+# se lisaient « 3 % » et laissaient passer la suite verte du dépôt jetable.
+TABLEAU_RANG = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **3** zones encore sans test, et **≥ 87 %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
+TABLEAU_DEUX_SEUILS = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≤ 3** zones encore sans test, et **≥ 87 %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
+TABLEAU_COMPARATEUR_SANS_NOMBRE = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≥** le plancher annoncé plus haut | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
+TABLEAU_PLAFOND = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≤ 3 %** d'instructions non couvertes | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
+# Celle-ci n'est pas une preuve mais une **garde de non-régression** : elle tient
+# sur les deux lecteurs, et elle échouerait si le nombre devait de nouveau toucher
+# le comparateur à la lettre. Le gras entre les deux refuse-t-il la ligne ? Non :
+# c'est une mise en forme, pas une ambiguïté.
+TABLEAU_GRAS_ENTRE = """# Plancher de qualité — dépôt jetable
+
+| Dimension | Règle tenue | Vérifié par | Quand |
+| --- | --- | --- | --- |
+| Couverture | **≥** **87 %** des instructions | `python3 tests/mesurer_couverture.py` | fin de tranche |
+"""
+
 
 def verifier(nom: str, condition: bool, detail: object = "") -> None:
     marque = "OK " if condition else "ÉCHEC"
@@ -115,6 +163,12 @@ def ecrire_constraints(depot: str, seuil: int) -> None:
     """Écrit le tableau du dépôt jetable — un seul exemplaire du seuil, comme ici."""
     with open(os.path.join(depot, "CONSTRAINTS.md"), "w", encoding="utf-8") as f:
         f.write(TABLEAU.format(seuil=seuil))
+
+
+def ecrire_tableau(depot: str, texte: str) -> None:
+    """Écrit un tableau sur mesure — pour les lignes tordues, écrites à la main."""
+    with open(os.path.join(depot, "CONSTRAINTS.md"), "w", encoding="utf-8") as f:
+        f.write(texte)
 
 
 def monter_depot_jetable() -> str:
@@ -246,6 +300,68 @@ def main() -> int:
         "aucune ligne du tableau ne nomme la commande : elle refuse aussi",
         orpheline.returncode == 1 and "ne porte" in orpheline.stdout,
         orpheline.returncode,
+    )
+    ecrire_constraints(depot, 80)
+
+    # --- 3 quater. le seuil se lit sur son comparateur, pas à sa place
+    #
+    # Le repère du dépôt jetable est 80 % : les trois tableaux ci-dessous disent
+    # donc 87 %, et chacun doit faire sortir la commande en 1. Tant qu'elle prenait
+    # le premier chiffre de la ligne, les trois se lisaient « 3 % » — le « 3 » de
+    # `python3` suffisait — et elle rendait « OK : au-dessus du seuil ».
+    ecrire_tableau(depot, TABLEAU_RANG)
+    apres_un_autre_nombre = lancer(depot)
+    verifier(
+        "un nombre écrit avant le seuil, dans la même cellule, ne prend pas sa place : "
+        "c'est le chiffre annoncé par le comparateur qui est lu",
+        apres_un_autre_nombre.returncode == 1
+        and "Seuil : 87,0 %" in apres_un_autre_nombre.stdout
+        and "OK : au-dessus du seuil." not in apres_un_autre_nombre.stdout,
+        next(
+            (l for l in apres_un_autre_nombre.stdout.splitlines() if "Seuil" in l),
+            "aucun seuil annoncé",
+        ),
+    )
+
+    ecrire_tableau(depot, TABLEAU_DEUX_SEUILS)
+    deux_seuils = lancer(depot)
+    verifier(
+        "deux seuils sur la ligne de la commande : elle refuse, plutôt que de laisser "
+        "le premier venu gouverner",
+        deux_seuils.returncode == 1 and "lequel porte la règle" in deux_seuils.stdout,
+        deux_seuils.returncode,
+    )
+
+    ecrire_tableau(depot, TABLEAU_COMPARATEUR_SANS_NOMBRE)
+    sans_nombre = lancer(depot)
+    verifier(
+        "un comparateur qui n'annonce aucun nombre ne donne pas de seuil : elle refuse "
+        "aussi, plutôt que d'en inventer un",
+        sans_nombre.returncode == 1 and "aucun seuil" in sans_nombre.stdout,
+        sans_nombre.returncode,
+    )
+
+    ecrire_tableau(depot, TABLEAU_PLAFOND)
+    plafond = lancer(depot)
+    verifier(
+        "un « ≤ » sur la ligne de la commande n'est pas un plancher plus bas : elle "
+        "refuse, plutôt que de lire un plafond comme un minimum",
+        plafond.returncode == 1
+        and "ce n'est pas un minimum" in plafond.stdout
+        and "OK : au-dessus du seuil." not in plafond.stdout,
+        plafond.returncode,
+    )
+
+    # Celle-ci ne compte pas avec les preuves : elle tient sur les deux lecteurs,
+    # c'est une garde de non-régression — le gras entre l'opérateur et le nombre
+    # est une mise en forme, pas une ambiguïté, et il ne doit pas faire refuser.
+    ecrire_tableau(depot, TABLEAU_GRAS_ENTRE)
+    gras = lancer(depot)
+    verifier(
+        "un gras entre le comparateur et son nombre ne change pas le seuil lu, et ne "
+        "fait pas refuser la ligne",
+        gras.returncode == 1 and "Seuil : 87,0 %" in gras.stdout,
+        next((l for l in gras.stdout.splitlines() if "Seuil" in l), "aucun seuil annoncé"),
     )
     ecrire_constraints(depot, 80)
 
