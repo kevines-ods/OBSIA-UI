@@ -386,25 +386,50 @@ class AcpProvider(Fournisseur):
     def _morceau(message: dict) -> Optional[Morceau]:
         """Traduit une notification `session/update` en morceau, ou rien.
 
-        Rien n'est deviné : seuls le raisonnement et la réponse ont un morceau
-        ici. Tout le reste (usage du contexte, commandes disponibles, plan) est
-        lu puis laissé de côté — il aura sa phase.
+        Rien n'est deviné — mais **rien ne casse non plus**. Le protocole laisse
+        `content` tantôt **un** bloc, tantôt une **liste** de blocs, et c'est la
+        seconde forme qu'un vrai `claude` a produite le jour où on l'a lancé
+        pour de bon. Supposer la première faisait lever un `AttributeError` dans
+        le fil qui portait le tour : le tour ne revenait **jamais** et rien ne
+        le disait. Une forme qu'on ne connaît pas se laisse de côté — elle ne
+        tue pas un tour.
         """
+        if not isinstance(message, dict):
+            return None
         if message.get("method") != "session/update":
             return None
         mise_a_jour = (message.get("params") or {}).get("update") or {}
-        contenu = mise_a_jour.get("content") or {}
-        if contenu.get("type") != "text":
-            return None
-        texte = contenu.get("text") or ""
-        if not texte:
+        if not isinstance(mise_a_jour, dict):
             return None
         genre = mise_a_jour.get("sessionUpdate")
-        if genre == "agent_thought_chunk":
-            return Morceau(type="raisonnement", texte=texte)
-        if genre == "agent_message_chunk":
-            return Morceau(type="reponse", texte=texte)
-        return None
+        if genre not in ("agent_thought_chunk", "agent_message_chunk"):
+            return None
+        texte = "".join(AcpProvider._textes(mise_a_jour.get("content")))
+        if not texte:
+            return None
+        return Morceau(
+            type="raisonnement" if genre == "agent_thought_chunk" else "reponse",
+            texte=texte,
+        )
+
+    @staticmethod
+    def _textes(contenu) -> list:
+        """Le texte d'un contenu ACP, qu'il soit **un** bloc ou une **liste** de
+        blocs. Le protocole autorise les deux ; seul le premier avait été vu, et
+        c'est l'autre qu'un vrai agent a envoyé."""
+        if isinstance(contenu, dict):
+            blocs = [contenu]
+        elif isinstance(contenu, list):
+            blocs = contenu
+        else:
+            return []
+        dits = []
+        for bloc in blocs:
+            if isinstance(bloc, dict) and bloc.get("type") == "text":
+                texte = bloc.get("text")
+                if texte:
+                    dits.append(texte)
+        return dits
 
     @staticmethod
     def _arreter(processus: subprocess.Popen) -> None:

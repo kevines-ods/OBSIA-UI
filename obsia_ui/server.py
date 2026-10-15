@@ -383,6 +383,26 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     magasin.terminer_tour(session, tour)
                 except FournisseurInjoignable as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
+                except Exception as exc:  # noqa: BLE001
+                    # Un tour **revient toujours** : c'est ce que la phase 5
+                    # promet. Ce fil est un démon, personne ne l'attend, et une
+                    # exception qu'on ne rattrape pas le tue en silence — le tour
+                    # reste alors « en cours » pour toujours, sans erreur à
+                    # montrer, et l'attente n'a plus de fin. Une forme de message
+                    # inattendue a fait exactement ça le jour où un vrai `claude`
+                    # a été lancé pour de bon (`content` en **liste** de blocs,
+                    # que le protocole autorise). Le défaut est corrigé à la
+                    # source ; ce filet-ci est là pour que le prochain ne se
+                    # paie pas en attente muette.
+                    magasin.terminer_tour(
+                        session, tour,
+                        erreur=(
+                            f"Le tour s'est interrompu côté interface "
+                            f"({type(exc).__name__} : {exc}). Le modèle "
+                            f"« {session.modele} » a bien été lancé ; "
+                            f"l'interface n'a pas su lire ce qu'il a renvoyé."
+                        ),
+                    )
 
             threading.Thread(target=travailler, daemon=True).start()
 
