@@ -405,12 +405,11 @@
     <div class="statusbar">
       <div class="left"><span>assistant</span><span>prêt</span></div>
       <div class="right">
-        <span class="gauge"><span class="track"><span class="fill" style="width:34%"></span></span> 34 %</span>
         <span class="switch"><button>Complet</button><button class="on">Simple</button></span>
       </div>
     </div>
   </div>
-  <p class="note">En mode simple, la jauge perd le mot « contexte » : la barre et son pourcentage suffisent à qui ne veut pas de vocabulaire — et le critère 14 (« visible en permanence ») reste tenu, sans mot technique.</p>
+  <p class="note">En mode simple, la jauge de contexte <strong>n'est pas affichée du tout</strong> : ce mode sert aux petites interactions, où le repère permanent n'apporte rien. Reste l'<strong>alerte de seuil</strong>, qui apparaît dans le fil quand le contexte approche du seuil fixé — une petite interaction ne doit pas se terminer en panne muette.</p>
 </section>
 
 <section>
@@ -445,7 +444,7 @@
   <h1>Ce que le cadrage demandait de trancher</h1>
   <table>
     <tr><th>Point</th><th>Réglé par</th></tr>
-    <tr><td>Place de la jauge de contexte (US-34)</td><td class="muted">la <strong>barre d'état en bas</strong> — hors du fil par construction, ne dispute pas l'en-tête au chantier et à l'agent. Le bouton de bascule y vit aussi : les deux répondent à « où je suis / comment je regarde ».</td></tr>
+    <tr><td>Place de la jauge de contexte (US-34)</td><td class="muted">la <strong>barre d'état en bas</strong> — hors du fil par construction, ne dispute pas l'en-tête au chantier et à l'agent. Le bouton de bascule y vit aussi : les deux répondent à « où je suis / comment je regarde ». <strong>En mode simple, elle n'est pas affichée</strong> : ce mode sert aux petites interactions. L'alerte de seuil, elle, reste due dans les deux modes — elle vit dans le fil.</td></tr>
     <tr><td>Terminal (US-16)</td><td class="muted">un tiroir, bouton discret dans la barre du haut, <strong>absent du mode simple</strong>, jamais dans un parcours.</td></tr>
     <tr><td>Panneau des serveurs MCP (US-22)</td><td class="muted">colonne de droite, une ligne par serveur, trois états. On <strong>active ou désactive</strong>, on n'écrit aucune fiche.</td></tr>
     <tr><td>Équipes (US-6 à US-10)</td><td class="muted">une ligne par équipe, puis un agent par ligne : <span class="mono">nom · modèle · rôle</span>. Rappel d'un geste, sans cérémonie.</td></tr>
@@ -462,7 +461,7 @@
     <li>Un bouton principal plein, un bouton secondaire en contour. Le contour ne crie pas.</li>
     <li>Le raisonnement se replie en <code>&lt;details&gt;</code> natif : accessible au clavier sans une ligne de script.</li>
     <li>Le monospace pour les chemins, les modèles, les heures et les identifiants — comme dans un éditeur de code.</li>
-    <li>Barre latérale qui se replie sous 900 px et disparaît sous 700 px ; la barre d'état, elle, ne disparaît jamais — c'est elle qui porte le seul repère permanent.</li>
+    <li>Barre latérale qui se replie sous 900 px et disparaît sous 700 px ; la barre d'état, elle, ne disparaît jamais — c'est elle qui porte le geste de bascule, et la jauge de contexte là où elle est due.</li>
     <li>L'anneau de focus (2 px d'accent, décalé de 2 px) reste visible partout, y compris sur un bouton plein.</li>
   </ul>
 </section>
