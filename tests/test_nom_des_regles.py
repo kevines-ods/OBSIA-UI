@@ -22,7 +22,7 @@ mot en `seuil-` qui appartient à autre chose n'est pas une faute : dans le coff
 `seuil-comparateur` est un nom de branche et `seuil-collision` un mot d'un autre
 outil ; une règle qui les relèverait serait à éteindre. La ressemblance décide, et
 elle se mesure : les fautes d'une seule édition sur les dix noms sont à 0,9091 ou
-plus — sauf **une**, une transposition du plus long des dix, à 0,8571, qui passe
+plus — sauf **une**, une transposition de `seuil-desserre`, à 0,8571, qui passe
 donc sous le seuil et que ce contrôle ne voit pas (résidu connu, consigné au coffre)
 — tandis que le mot non fautif le plus ressemblant est à 0,6667 ici (`text-align`,
 `seuil-comparateur`) et 0,7368 dans le coffre (`est-elle`). Le seuil est posé entre
@@ -66,8 +66,8 @@ JETON = re.compile(rf"[{LETTRE}][{LETTRE}0-9]*(?:-[{LETTRE}0-9]+)+")
 # Ce qui sépare une faute d'un mot ordinaire, mesuré le 2026-10-15 en confrontant la
 # table entière aux 299 mots composés distincts (hors les dix noms) de cet arbre,
 # puis au coffre : les fautes d'une seule édition sur les dix noms vont de **0,9091**
-# à **0,9787**, et **une seule** passe sous le seuil — une transposition du plus long
-# des dix noms, à **0,8571**, donc muette (résidu connu, non corrigé ici). Le mot non
+# à **0,9787**, et **une seule** passe sous le seuil — une transposition de
+# `seuil-desserre`, à **0,8571**, donc muette (résidu connu, non corrigé ici). Le mot non
 # fautif le plus ressemblant est à **0,6667** ici (`text-align`, `seuil-comparateur`),
 # **0,7368** dans le coffre (`est-elle`). Le seuil est posé entre le dernier et les
 # fautes, sauf cette transposition. Le mesurer à nouveau : confronter la table entière
