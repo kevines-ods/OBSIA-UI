@@ -126,19 +126,19 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 4. **Équipe rappelée en un geste.** L'utilisateur rappelle une équipe enregistrée en **un** geste ; en comparant à ce qu'il avait enregistré, les agents, leurs modèles, leurs rôles, leur ordre et le chantier visé sont **identiques**.
 5. **Les équipes survivent à l'interface.** En supprimant l'interface, puis en la réinstallant, les équipes enregistrées se retrouvent intactes — elles étaient dans le coffre, pas dans l'interface.
 6. **La saisie et la copie se comportent normalement.** Dans la zone de message, appuyer sur Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen ; **coller** un texte de plusieurs lignes en conserve les retours à la ligne. Le texte affiché dans le fil se sélectionne et se copie comme n'importe quel autre texte. Observable en tapant, en collant, puis en copiant.
-7. **Rien de lourd n'est exigé.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
+7. **Rien de lourd n'est nécessaire.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
 9. **Le travail se suit et se tranche dans l'interface.** Un agent qui propose une action attend visiblement une décision, et l'utilisateur la valide ou la refuse depuis l'interface — observable sans regarder ailleurs.
 10. **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ».
 11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
-13. **Elle tient sans aucun harness.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
+13. **Aucun harness ne lui est nécessaire.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
 
 ## Hors périmètre
 
 **Refusés pour de bon — portes de la vision (quelle que soit la suite)**
 
-- **Toute dépendance à AionUi ou à un autre harness** : l'interface vit à côté d'eux, jamais dedans. **Les piloter n'est pas en dépendre** : elle les convoque comme des invités, elle ne s'y installe pas, et elle reste entièrement utilisable sans aucun d'eux (critère 13).
+- **Toute dépendance à AionUi ou à un autre harness** : l'interface vit à côté d'eux, jamais dedans. **Les piloter n'est pas en dépendre** : elle les convoque comme des invités, elle ne s'y installe pas, et **aucun d'eux ne lui est nécessaire** (critère 13).
 - **Détenir la mémoire** : ni note, ni décision, ni chantier, ni historique ne vivent uniquement dans l'interface.
 - **Faire entrer l'orchestration dans le cœur d'OBSIA** : compositions d'équipes, chefs, ordonnanceurs restent dans l'interface ; le cœur n'en connaît pas le format.
 - **Inventer** des rôles, des agents ou des compétences : l'interface compose à partir de ce que le coffre déclare.
@@ -174,7 +174,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 **Piloter les agents**
 
-- La façon normale de mener un agent est de **piloter son harness en ligne de commande** par le protocole **ACP**. L'interface le convoque comme un **sous-processus** : elle le lance, il ne l'héberge pas — elle reste le programme qu'on lance.
+- **Aucun harness n'est nécessaire à son fonctionnement** — c'est le mot de l'accord d'interrogation du besoin, et il ferme le débat « piloter ou dépendre ». La façon normale de mener un agent est de **piloter son harness en ligne de commande** par le protocole **ACP**, mais elle n'en dépend pas : elle le convoque comme un **sous-processus** — elle le lance, il ne l'héberge pas, et elle reste le programme qu'on lance.
 - L'interface est **cliente** ACP et n'annonce **aucune** capacité de système de fichiers ni de terminal : c'est l'agent qui agit sur la machine avec ses propres outils. L'interface pilote, elle n'exécute pas.
 - Ce qu'elle sait faire avec un agent piloté, elle doit pouvoir le faire **sans lui** : le chemin **direct** vers un modèle (local ou par API) reste **complet**, jamais une coquille. Une fois tous les harness retirés, l'interface démarre, une session se tient et un message part — c'est le **critère 13**.
 - Les agents en ligne de commande présents sur la machine sont **détectés** (une liste connue sondée sur le `PATH`), et un agent absent est **nommé** comme tel, jamais proposé en silence.
@@ -187,7 +187,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Activer ou désactiver un serveur est un réglage **local à l'interface** : il ne modifie aucune fiche du coffre et ne se propage à personne d'autre.
 - L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre.
 - Un serveur activé dont les outils ne répondent pas est **nommé**, distinct du cas « modèle injoignable » (US-18) — c'est un outil manquant, pas une panne de l'interface ni du modèle.
-- L'interface reste **entièrement utilisable sans** aucun serveur MCP : sa présence est un confort, jamais une condition.
+- L'interface reste **entièrement utilisable sans** aucun serveur MCP : sa présence est un confort, jamais une nécessité.
 - Le flux est toujours le même : **le coffre déclare → l'interface traduit → l'agent consomme**. L'interface ne fait pas elle-même le client MCP : elle traduit les fiches et les remet à l'agent qu'elle pilote. Jamais un agent qui découvrirait des serveurs de son côté, hors des fiches — c'est ce qui garde le coffre seule vérité.
 
 **Équipes**
