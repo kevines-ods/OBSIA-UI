@@ -10,9 +10,17 @@ Critères d'acceptation, écrits **avant** le code (`construction-dune-tranche`)
   US-33  sans aucun agent installé, l'interface reste utilisable et une
          demande passe par le chemin direct.
 
-Le protocole ACP n'est pas inventé : il a été **relevé sur `opencode acp`**
-le 2026-10-15 (sondes décrites dans `docs/ACP.md`). Le faux agent de ce
-fichier parle exactement ce protocole-là.
+Le protocole ACP n'est pas inventé : il a été **relevé sur `opencode acp` et
+sur `vibe-acp`** le 2026-10-15 (sondes décrites dans `docs/ACP.md`). Le faux
+agent de ce fichier parle exactement ce protocole-là.
+
+Les ponts n'ont pas la même forme : `opencode acp` est une **sous-commande**,
+`vibe-acp` est un **autre binaire**, et le pont de `claude` (`claude-agent-acp`,
+nommé par le cadrage) n'est **pas installé** ici. Deux critères éprouvent ces
+deux pièges : `vibe` est empoisonné dans le `PATH` de l'épreuve — si le
+fournisseur lançait `vibe` au lieu de `vibe-acp`, le tour échouerait — et le
+pont manquant de `claude` doit être nommé tel quel, pas confondu avec un
+agent manquant.
 
 Bibliothèque standard seule, comme le reste du dépôt.
 """
@@ -98,6 +106,22 @@ def fabriquer_binaire(prefixe: str, noms: list[str]) -> str:
     return dossier
 
 
+def empoisonner_binaire(dossier: str, nom: str) -> None:
+    """Pose, dans `dossier`, un binaire du nom demandé qui **échoue s'il est
+    lancé**. C'est le piège du cas `vibe` : l'agent s'appelle `vibe`, son pont
+    s'appelle `vibe-acp`. Si le fournisseur se trompait de commande, le tour
+    échouerait — le seul fait qu'il réussisse est la preuve."""
+    chemin = os.path.join(dossier, nom)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "sys.stderr.write('empoisonné : ce binaire ne devait pas être lancé\\n')\n"
+            "sys.exit(7)\n"
+        )
+    os.chmod(chemin, 0o755)
+
+
 def fabriquer_binaire_panne(prefixe: str, panne: str) -> str:
     """Un dossier dont l'`opencode` échoue de la façon demandée.
 
@@ -158,7 +182,9 @@ def main() -> int:
 
     serveur_ollama, port_ollama = fake_ollama.demarrer()
 
-    chemin_avec = fabriquer_binaire("bin-avec-", ["claude", "opencode"])
+    chemin_avec = fabriquer_binaire("bin-avec-", ["claude", "opencode", "vibe-acp"])
+    # `vibe` est là, mais empoisonné : c'est `vibe-acp` qui doit être lancé.
+    empoisonner_binaire(chemin_avec, "vibe")
     chemin_sans = tempfile.mkdtemp(prefix="bin-sans-")
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
@@ -190,15 +216,16 @@ def main() -> int:
     )
     presents = {a["nom"]: a["present"] for a in corps.get("agents", [])}
     verifier(
-        "installés : claude et opencode ; manquant : vibe (US-32)",
+        "les trois sont dits installés — c'est le PATH de l'épreuve qui décide (US-32)",
         presents.get("claude") is True and presents.get("opencode") is True
-        and presents.get("vibe") is False,
+        and presents.get("vibe") is True,
         presents,
     )
     chemins = {a["nom"]: a["chemin"] for a in corps.get("agents", [])}
     verifier(
-        "un agent présent est nommé par son chemin, un agent manquant n'en a pas",
-        chemins.get("opencode", "").endswith("opencode") and chemins.get("vibe") is None,
+        "un agent présent est nommé par son chemin, et le chemin de son pont est dit aussi",
+        chemins.get("opencode", "").endswith("opencode")
+        and {a["nom"]: a["chemin_pont"] for a in corps.get("agents", [])}.get("vibe", "").endswith("vibe-acp"),
         chemins,
     )
 
@@ -224,7 +251,21 @@ def main() -> int:
         tour["raisonnement"],
     )
 
+    # --- 2 bis. `vibe` se pilote par son PONT, pas par lui-même -----------
+    # Le binaire `vibe` de ce PATH est empoisonné : il sort en erreur s'il est
+    # lancé. Le tour ne peut donc réussir que si c'est bien `vibe-acp` — un
+    # autre binaire — qui a été lancé.
+    tour_vibe = confier_et_attendre(base, jeton, "vibe")
+    verifier(
+        "`vibe` est lancé par son pont `vibe-acp`, qui est un AUTRE binaire — "
+        "si le fournisseur lançait `vibe`, ce tour échouerait",
+        tour_vibe is not None and tour_vibe["termine"] and tour_vibe["erreur"] is None
+        and tour_vibe["reponse"] == "Bonjour, c'est le faux agent.",
+        tour_vibe and (tour_vibe["erreur"] or tour_vibe["reponse"]),
+    )
+
     # --- 3. un agent absent n'est jamais lancé (US-32) -------------------
+    os.environ["PATH"] = chemin_sans  # plus personne sur le PATH
     _, session_absente = requete(
         "POST", f"{base}/sessions", jeton,
         {"agent": "assistant", "fournisseur": "acp", "modele": "vibe"},
@@ -270,21 +311,31 @@ def main() -> int:
     _, corps_etats = requete("GET", f"{base}/agents-cli", jeton)
     etats = {a["nom"]: a for a in corps_etats.get("agents", [])}
     verifier(
-        "un agent installé qui ne parle pas ACP est dit installé — pas « manquant » — "
-        "et n'est jamais dit pilotable (US-32)",
+        "un agent installé dont le pont manque est dit installé — pas « manquant » — "
+        "et n'est jamais dit pilotable ; ceux dont le pont est là le sont (US-32)",
         etats["claude"]["present"] is True and etats["claude"]["pilotable"] is False
         and etats["opencode"]["pilotable"] is True
-        and etats["vibe"]["present"] is False and etats["vibe"]["pilotable"] is False,
+        and etats["vibe"]["present"] is True and etats["vibe"]["pilotable"] is True,
         {n: (a["present"], a["pilotable"]) for n, a in etats.items()},
+    )
+    verifier(
+        "la commande qui serait lancée est dite pour les trois : `opencode acp`, "
+        "`vibe-acp` — deux formes — et `claude-agent-acp`, qui manque ici",
+        etats["opencode"]["commande_pont"] == ["opencode", "acp"]
+        and etats["vibe"]["commande_pont"] == ["vibe-acp"]
+        and etats["claude"]["commande_pont"] == ["claude-agent-acp"]
+        and etats["claude"]["chemin_pont"] is None,
+        {n: (a["commande_pont"], a["chemin_pont"]) for n, a in etats.items()},
     )
 
     tour_sans_pont = confier_et_attendre(base, jeton, "claude")
     verifier(
-        "demander un agent installé sans pont ACP échoue proprement, en le nommant, "
-        "sans le confondre avec un agent manquant",
+        "demander un agent installé dont le pont manque échoue proprement, en nommant "
+        "l'agent ET le pont qui manque, sans le confondre avec un agent manquant",
         tour_sans_pont is not None and tour_sans_pont["termine"]
         and tour_sans_pont["erreur"] is not None
         and "claude" in tour_sans_pont["erreur"]
+        and "claude-agent-acp" in tour_sans_pont["erreur"]
         and "installé" in tour_sans_pont["erreur"],
         tour_sans_pont and tour_sans_pont["erreur"],
     )

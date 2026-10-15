@@ -225,8 +225,9 @@ document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e
 // Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
 // chaque ouverture du panneau : un agent installé — ou retiré — pendant que la
 // page est ouverte se voit sans rien recharger. Trois états, pas deux, parce
-// qu'un binaire présent qui ne sait pas parler ACP n'est pas un binaire
-// manquant. Seuls les pilotables garnissent la liste du champ « modele ».
+// qu'un agent installé dont le pont ACP manque n'est pas un agent manquant :
+// l'un s'installe, l'autre se complète. Seuls les pilotables garnissent la
+// liste du champ « modele ».
 async function chargerAgentsCli() {
   const { agents } = await appel("GET", "/agents-cli");
   document.getElementById("agents-cli-liste").innerHTML = agents
@@ -235,9 +236,9 @@ async function chargerAgentsCli() {
   document.getElementById("agents-cli").innerHTML = agents
     .map(a => {
       const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
-      const dit = a.pilotable ? "pilotable" : (a.present ? "installé, sans pont ACP" : "manquant");
-      const ou = a.chemin ? ` (${echapper(a.chemin)})` : "";
-      return `<span class="${classe}">${echapper(a.nom)}${ou} · ${dit}</span>`;
+      const dit = a.pilotable ? "pilotable"
+        : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent` : "manquant");
+      return `<span class="${classe}">${echapper(a.nom)} · ${dit}</span>`;
     }).join("");
 }
 

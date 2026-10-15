@@ -1,8 +1,12 @@
 """Fournisseur ACP — piloter un agent en ligne de commande (Phase 5, US-31).
 
-L'interface est **cliente** ACP : elle lance l'agent en sous-processus, lui
-parle le protocole relevé dans `docs/ACP.md` (JSON-RPC 2.0, un objet JSON par
-ligne sur stdin/stdout), et rend ce qu'il dit.
+L'interface est **cliente** ACP : elle lance le **pont** de l'agent en
+sous-processus, lui parle le protocole relevé dans `docs/ACP.md` (JSON-RPC
+2.0, un objet JSON par ligne sur stdin/stdout), et rend ce qu'il dit.
+
+Le pont n'est pas toujours l'agent lui-même : `opencode acp` est une
+sous-commande, `vibe-acp` est un **autre binaire**. C'est la fiche de
+`obsia_ui/agents_cli.py` qui le dit, et ce module ne fait que la suivre.
 
 Elle n'annonce **aucune** capacité de système de fichiers, ni en lecture ni en
 écriture : les clés `readTextFile`/`writeTextFile` de `clientCapabilities`
@@ -66,14 +70,17 @@ class AcpProvider(Fournisseur):
             )
         if not agent.pilotable:
             raise FournisseurMalConfigure(
-                f"L'agent « {nom_agent} » est installé, mais aucun pont ACP "
-                f"n'est connu pour lui : il ne se pilote pas par ce chemin. "
-                f"GET /agents-cli dit lesquels se pilotent."
+                f"L'agent « {nom_agent} » est installé, mais son pont ACP "
+                f"« {agent.pont.commande} » n'est pas sur le PATH : il ne se "
+                f"pilote pas par ce chemin. GET /agents-cli dit lesquels se "
+                f"pilotent."
             )
 
         self.nom = nom_agent
-        self.chemin = agent.chemin
-        self.arguments = list(agent.pont or ())
+        #: Ce qu'on lance : **le pont**, qui n'est pas toujours l'agent. Pour
+        #: `vibe`, c'est `vibe-acp`, un autre binaire (docs/ACP.md).
+        self.commande = agent.chemin_pont
+        self.arguments = list(agent.pont.arguments)
         #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
         #: voit de la machine. La phase 7 l'affinera par chantier.
         self.dossier_travail = dossier_travail or os.getcwd()
@@ -83,7 +90,7 @@ class AcpProvider(Fournisseur):
     def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
         try:
             processus = subprocess.Popen(
-                [self.chemin, *self.arguments],
+                [self.commande, *self.arguments],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
@@ -96,7 +103,7 @@ class AcpProvider(Fournisseur):
             )
         except OSError as exc:
             raise FournisseurInjoignable(
-                f"L'agent « {self.nom} » ({self.chemin}) n'a pas pu être lancé : {exc}"
+                f"L'agent « {self.nom} » ({self.commande}) n'a pas pu être lancé : {exc}"
             ) from exc
 
         lignes: "queue.Queue[Optional[str]]" = queue.Queue()

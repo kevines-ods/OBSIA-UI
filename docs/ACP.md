@@ -8,19 +8,45 @@ document dit ce qui a été **observé**, et rien d'autre.
 
 ## Qui parle ACP, et qui ne parle pas
 
-Vérifié par `--help` et par une sonde réelle sur chacun :
+Vérifié par `--help` et par une sonde réelle sur chacun. Attention à la
+dernière colonne : **un pont ACP n'est pas toujours une sous-commande.**
 
-| agent | présent | parle ACP ? |
-|---|---|---|
-| `opencode` | oui | **oui** — sous-commande `opencode acp` |
-| `claude` (Claude Code 2.1.282) | oui | **non** — aucune sous-commande ACP |
-| `vibe` (Rust TUI) | oui | **non** — pas d'ACP, mais un mode sans interface (`-p`) |
+| agent | installé | son pont ACP | ici |
+|---|---|---|---|
+| `opencode` | oui | `opencode acp` — une **sous-commande** du même binaire | pont présent |
+| `vibe` (Rust TUI) | oui | `vibe-acp` — un **autre binaire** (`vibe --help` ne montre, lui, que `mcp` et `help`) | pont présent |
+| `claude` (Claude Code 2.1.282) | oui | `claude-agent-acp` — **nommé par `docs/CADRAGE.md`** (l. 301) | pont **absent** |
 
-**C'est le fait le plus important de cette page.** Le cadrage dit que les
-agents se pilotent « par leur protocole commun » ; mesuré, **un seul des trois
-l'a aujourd'hui**. Un agent installé sans pont ACP n'est donc pas
-« manquant » — il est **présent et non pilotable par ce chemin**, ce qui n'est
-pas la même chose et ne doit pas être affiché de la même façon.
+**C'est le fait le plus important de cette page.** Le cadrage écrit qu'« aucun
+de ces agents n'est nécessaire : l'interface les convoque comme des invités »
+et que « les agents parlent ACP par un pont fourni avec eux : l'interface
+n'embarque aucun pont et n'adapte aucun agent ». C'est vrai — et cela laisse
+trois états distincts, qu'il ne faut pas confondre :
+
+1. **installé et pilotable** — le pont est là (`opencode`, `vibe`) ;
+2. **installé, pont absent** — l'agent est là, son pont non (`claude` ici) :
+   l'interface ne l'installe pas, elle le dit ;
+3. **manquant** — ni l'un ni l'autre.
+
+Le deuxième état n'est pas le troisième. L'un se complète en installant un
+outil, l'autre en installant l'agent — et un écran qui les confondrait
+enverrait chercher au mauvais endroit.
+
+**On s'est trompé deux fois avant d'y arriver**, et les deux fois de la même
+façon : en déduisant au lieu de mesurer.
+
+- D'abord on a écrit `vibe` **non pilotable**, sur la foi de `vibe --help` qui
+  ne montre que `mcp` et `help`. Faux : `vibe-acp` est un binaire à part, et il
+  parle ACP (« Run Mistral Vibe in ACP mode »). *« Pas de sous-commande » ne
+  veut pas dire « pas de pont ». *
+- Ensuite on a écrit `claude` **sans pont connu**. Faux aussi : le cadrage le
+  nomme, `claude-agent-acp` — il n'est simplement pas installé ici. *« Pas sur
+  le PATH » ne veut pas dire « pas prévu ». *
+
+D'où la forme de la fiche dans `agents_cli.py` : **chaque agent a un pont
+connu** (`Pont(commande, arguments)`), et on dit **séparément** si ce pont est
+là. Les deux erreurs venaient de la même mauvaise forme — un pont réduit à des
+arguments, ou à rien du tout.
 
 ## Le transport
 
@@ -86,6 +112,9 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
    (invite minuscule, dossier `/tmp`), pour obtenir `stopReason` et `usage`.
 3. `probe_acp3.py` — le même tour en gardant tout le flux, pour relever les
    variantes de `session/update`.
+4. `probe_vibe.py` — `initialize` seul sur **`vibe-acp`**, pour vérifier qu'un
+   pont qui n'est pas une sous-commande parle bien le même protocole. C'est
+   cette sonde qui a fait tomber la première version du tableau ci-dessus.
 
 ## Ce que la phase 5 en a fait
 
@@ -107,16 +136,20 @@ module :
 3. `usage_update` et `available_commands_update` sont **lus et ignorés** :
    ils ne deviennent pas des morceaux. La jauge est la phase 11.
 
-**Les trois états de `GET /agents-cli`**, dans l'ordre `claude`, `opencode`,
-`vibe` : `present` (le binaire est sur le `PATH`), `chemin`, et `pilotable`
-(présent **et** pont ACP connu). Un agent présent sans pont ACP n'est ni
-« manquant » ni « pilotable » — c'est la colonne du tableau plus haut qui
-décide, pas une supposition sur le nom.
+**Ce que `GET /agents-cli` dit**, dans l'ordre `claude`, `opencode`, `vibe` :
+`present` et `chemin` (l'agent lui-même), `commande_pont` (toujours su — c'est
+la fiche), `chemin_pont` (dit si le pont est **là**), et `pilotable`
+(l'agent **et** son pont). Un agent dont le pont manque n'est ni « manquant »
+ni « pilotable » : c'est le deuxième état du tableau plus haut, et le seul qui
+se répare en installant un outil que le cadrage nomme déjà.
 
 Le `cwd` transmis à `session/new` est **la racine du coffre** ([`Config.chemin_coffre`]).
 
 [`Config.chemin_coffre`]: ../obsia_ui/config.py
 
 Le faux agent de `tests/fake_agent_acp.py` parle **exactement** ce protocole :
-ce qui passe contre lui est ce qui a été observé contre un vrai agent.
+ce qui passe contre lui est ce qui a été observé contre un vrai agent. Et il
+sait **se comporter mal** sur demande (`FAKE_ACP_PANNE`) : c'est ainsi qu'on
+vérifie qu'un agent qui meurt, se tait ou répond une erreur fait échouer le
+tour proprement, au lieu d'immobiliser la session.
 
