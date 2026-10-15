@@ -20,9 +20,13 @@ Ce qui décide qu'un jeton est une faute n'est donc pas sa syllabe de tête, mai
 **ressemblance** avec un nom de la source — et cette ressemblance est mesurée. Un
 mot en `seuil-` qui appartient à autre chose n'est pas une faute : dans le coffre,
 `seuil-comparateur` est un nom de branche et `seuil-collision` un mot d'un autre
-outil ; une règle qui les relèverait serait à éteindre. Les fautes d'un caractère
-sur les dix noms vont de 0,909 à 0,979, le mot non fautif le plus ressemblant est
-à 0,778, et le seuil est posé entre les deux.
+outil ; une règle qui les relèverait serait à éteindre. La ressemblance décide, et
+elle se mesure : les fautes d'une seule édition sur les dix noms sont à 0,9091 ou
+plus — sauf **une**, une transposition du plus long des dix, à 0,8571, qui passe
+donc sous le seuil et que ce contrôle ne voit pas (résidu connu, consigné au coffre)
+— tandis que le mot non fautif le plus ressemblant est à 0,6667 ici (`text-align`,
+`seuil-comparateur`) et 0,7368 dans le coffre (`est-elle`). Le seuil est posé entre
+les deux, et sous toutes les fautes sauf cette transposition.
 
 Quand la règle n'est pas posée (`.regle/`, hors CI), le contrôle le **dit** et
 passe : il n'a rien à confronter. Ce qui ne doit jamais arriver, c'est qu'il
@@ -59,10 +63,15 @@ LETTRE = "a-zà-öø-ÿ"
 # tube : `tests/test_nom_des_regles.py:44` et `:58`, « seuil- », rc=1.
 JETON = re.compile(rf"[{LETTRE}][{LETTRE}0-9]*(?:-[{LETTRE}0-9]+)+")
 
-# Ce qui sépare une faute d'un mot ordinaire, mesuré le 2026-10-15 sur cet arbre
-# (299 jetons distincts) et sur le coffre (2 075) : les fautes d'un caractère sur
-# les dix noms vont de **0,909** à 0,979 ; le mot non fautif le plus ressemblant
-# est à **0,778**. Le seuil est posé entre les deux.
+# Ce qui sépare une faute d'un mot ordinaire, mesuré le 2026-10-15 en confrontant la
+# table entière aux 299 mots composés distincts (hors les dix noms) de cet arbre,
+# puis au coffre : les fautes d'une seule édition sur les dix noms vont de **0,9091**
+# à **0,9787**, et **une seule** passe sous le seuil — une transposition du plus long
+# des dix noms, à **0,8571**, donc muette (résidu connu, non corrigé ici). Le mot non
+# fautif le plus ressemblant est à **0,6667** ici (`text-align`, `seuil-comparateur`),
+# **0,7368** dans le coffre (`est-elle`). Le seuil est posé entre le dernier et les
+# fautes, sauf cette transposition. Le mesurer à nouveau : confronter la table entière
+# à chaque mot composé du dépôt, `difflib.SequenceMatcher(None, jeton, nom).ratio()`.
 SEUIL_DE_RESEMBLANCE = 0.90
 
 ECHECS: list[str] = []
