@@ -10,10 +10,19 @@ pas », et une exception mal nommée ne fait pas taire le constat visé. Ces
 occurrences vivent surtout dans `CONSTRAINTS.md`, dont celle qui apprend à tracer
 une exception.
 
-Donc les noms sont **lus dans la source du garde**, jamais écrits ici — y compris
-dans les corpus d'essai de ce fichier, qui se construisent à partir d'eux — et
-chaque occurrence de l'arbre leur est confrontée. Le contrôle se sait refuser :
-trois variantes fautives, dérivées d'un nom lu, sont refusées.
+Donc les noms sont **lus dans la source du garde** — sa table `LIBELLES`, **en
+entier** : elle en porte dix, dont sept ne commencent pas par `seuil-` — et jamais
+écrits ici, y compris dans les corpus d'essai de ce fichier, qui se construisent à
+partir d'eux. Le contrôle ne cherche d'ailleurs **aucun préfixe** : il cherche des
+mots composés, et les confronte à la table entière.
+
+Ce qui décide qu'un jeton est une faute n'est donc pas sa syllabe de tête, mais sa
+**ressemblance** avec un nom de la source — et cette ressemblance est mesurée. Un
+mot en `seuil-` qui appartient à autre chose n'est pas une faute : dans le coffre,
+`seuil-comparateur` est un nom de branche et `seuil-collision` un mot d'un autre
+outil ; une règle qui les relèverait serait à éteindre. Les fautes d'un caractère
+sur les dix noms vont de 0,909 à 0,979, le mot non fautif le plus ressemblant est
+à 0,778, et le seuil est posé entre les deux.
 
 Quand la règle n'est pas posée (`.regle/`, hors CI), le contrôle le **dit** et
 passe : il n'a rien à confronter. Ce qui ne doit jamais arriver, c'est qu'il
@@ -38,16 +47,23 @@ SOURCE = os.path.join(
     RACINE, ".regle", "IA", "skills", "plancher-qualite", "scripts", "garde_plancher.py"
 )
 
-# Ce qu'on cherche : un nom de constat, tel qu'il s'écrit dans une phrase. Le
-# caractère accentué n'en fait pas partie — c'est justement l'écart le plus
-# fréquent, et il doit être vu.
+LETTRE = "a-zà-öø-ÿ"
+
+# Un nom de constat est un mot composé. Les accents font partie du jeton, sans quoi
+# un nom dont la dernière lettre est accentuée serait relevé **tronqué** : vu quand
+# même, mais mal nommé.
 #
-# Un nom se **termine par une lettre** : le préfixe seul (`seuil-`) est un
-# fragment de motif, pas un nom. Cette borne n'est pas un confort — sans elle le
-# contrôle se dénonce lui-même, puisque ce fichier est dans l'arbre qu'il balaie
-# et y écrit ce préfixe deux fois (son propre motif). Constaté en le lançant :
-# `tests/test_nom_des_regles.py:44` et `:58`, « seuil- ».
-JETON = re.compile(r"seuil-[a-z-]*[a-z]")
+# Le préfixe seul (`seuil-`) n'est pas un jeton : il n'a rien après son tiret. C'est
+# ce qui empêche ce fichier de se dénoncer lui-même — il est dans l'arbre qu'il
+# balaie et y écrit ses propres motifs. Constaté le 2026-10-15 en le lançant sans
+# tube : `tests/test_nom_des_regles.py:44` et `:58`, « seuil- », rc=1.
+JETON = re.compile(rf"[{LETTRE}][{LETTRE}0-9]*(?:-[{LETTRE}0-9]+)+")
+
+# Ce qui sépare une faute d'un mot ordinaire, mesuré le 2026-10-15 sur cet arbre
+# (299 jetons distincts) et sur le coffre (2 075) : les fautes d'un caractère sur
+# les dix noms vont de **0,909** à 0,979 ; le mot non fautif le plus ressemblant
+# est à **0,778**. Le seuil est posé entre les deux.
+SEUIL_DE_RESEMBLANCE = 0.90
 
 ECHECS: list[str] = []
 
@@ -60,20 +76,50 @@ def verifier(nom: str, condition: bool, detail: object = "") -> None:
 
 
 def noms_des_regles(texte_source: str) -> set:
-    """Les noms de règles annoncés par la source du garde."""
-    return set(re.findall(r'"(seuil-[^"]*)"', texte_source))
+    """Les noms de constats, lus dans la table `LIBELLES` de la source.
+
+    La table **entière**, sans filtrer sur le début du nom. Ce lecteur n'a pas
+    toujours fait ça : le 2026-10-15, il ne lisait que les noms en `seuil-…`, soit
+    **trois sur dix** — une coquille sur `test-supprime`, que `CONSTRAINTS.md`
+    cite, n'était vue par rien.
+    """
+    if "LIBELLES = {" not in texte_source:
+        return set()
+    bloc = texte_source.split("LIBELLES = {", 1)[1]
+    fin = bloc.find("\n}")
+    if fin == -1:
+        return set()
+    return set(re.findall(r'^\s*"([a-z0-9-]+)"\s*:', bloc[:fin], re.M))
+
+
+def plus_proche(jeton: str, noms: list) -> tuple:
+    """Le nom le plus ressemblant, et à quel point — la mesure qui décide."""
+    if not noms:
+        return "(aucun)", 0.0
+    ressemblances = [
+        (difflib.SequenceMatcher(None, jeton, nom).ratio(), nom) for nom in noms
+    ]
+    ressemblance, nom = max(ressemblances)
+    return nom, ressemblance
 
 
 def constats(textes: dict, noms: set) -> list:
-    """Les jetons de règle absents de `noms`, fichier par fichier, avec la ligne."""
+    """Les jetons qui ressemblent à un nom de la source sans en être un.
+
+    Un jeton qui ne ressemble à rien n'est pas une faute de nom : c'est un autre
+    mot composé (`plancher-qualite`, `text-align`), et le relever serait du bruit —
+    un rouge permanent s'éteint au lieu d'être lu.
+    """
     trouves = []
     for fichier, texte in sorted(textes.items()):
         for numero, ligne in enumerate(texte.splitlines(), 1):
             for jeton in JETON.findall(ligne):
-                if jeton not in noms:
-                    proche = difflib.get_close_matches(jeton, sorted(noms), n=1)
+                if jeton in noms:
+                    continue
+                nom, ressemblance = plus_proche(jeton, sorted(noms))
+                if ressemblance >= SEUIL_DE_RESEMBLANCE:
                     trouves.append(
-                        (fichier, numero, jeton, proche[0] if proche else "(aucun)")
+                        (fichier, numero, jeton, nom, round(ressemblance, 3))
                     )
     return trouves
 
@@ -120,73 +166,96 @@ def main() -> int:
         source = f.read()
 
     noms = noms_des_regles(source)
+    noms_tries = sorted(noms)
     verifier(
-        "les noms de règles se lisent dans la source du garde",
+        "les noms des règles se lisent dans la source du garde",
         len(noms) >= 1,
-        f"{len(noms)} nom(s) : {', '.join(sorted(noms))}",
+        f"{len(noms)} nom(s) : {', '.join(noms_tries)}",
     )
     if not noms:
-        print("\nRien à confronter : la source ne nomme aucune règle.")
+        print(
+            "\nRien à confronter : la table `LIBELLES` de la source est absente ou\n"
+            "illisible. Un contrôle qui ne lit rien ne prouve rien : il échoue au\n"
+            "lieu de passer."
+        )
         return 1
 
     # Le contrôle se sait refuser. Les corpus d'essai se construisent à partir des
-    # noms lus — c'est la même discipline que celle qu'il fait respecter — et les
-    # trois variantes fautives sont celles qui arrivent vraiment : l'accent mis à
-    # la place de la dernière lettre, la lettre de trop, la lettre en moins.
-    noms_tries = sorted(noms)
+    # noms lus — c'est la même discipline que celle qu'il fait respecter.
     juste = "\n".join(ligne_d_exception(n) for n in noms_tries)
     verifier(
         "un corpus écrit avec les noms lus dans la source passe",
         constats({"juste.md": juste}, noms) == [],
-        juste.splitlines()[0],
+        f"{len(noms_tries)} ligne(s), une par nom lu",
     )
-    premier = noms_tries[0]
+
+    # Les fautes sont dérivées d'un **témoin dérivé lui aussi** : le premier nom
+    # hors de la portée de l'ancien lecteur — celui qui ne lisait que les noms en
+    # `seuil-…`, trois sur dix. Une coquille sur ce nom-là n'était vue par rien.
+    temoin = next((n for n in noms_tries if not n.startswith("seuil-")), noms_tries[0])
     variantes = {
-        "accentué à la fin": premier[:-1] + chr(0xE9),
-        "avec une lettre de trop": premier + "r",
-        "avec une lettre en moins": premier[:-1],
+        "accentué à la fin": temoin[:-1] + chr(0xE9),
+        "avec une lettre de trop": temoin + "r",
+        "avec une lettre en moins": temoin[:-1],
     }
     for quoi, variante in variantes.items():
         trouve = constats({"faux.md": ligne_d_exception(variante)}, noms)
         verifier(
-            f"un nom {quoi} est refusé, avec le jeton fautif et sa ligne",
+            f"un nom {quoi} est refusé, avec le jeton fautif et sa ligne"
+            f" — témoin « {temoin} », hors de la portée de l'ancien lecteur",
             len(trouve) == 1 and trouve[0][0] == "faux.md" and trouve[0][1] == 1,
             trouve,
         )
 
-    # La borne de fin, vérifiée pour elle-même : le préfixe seul n'est pas un nom.
-    # C'est la forme que ce fichier écrit — son propre motif de recherche — et le
-    # contrôle ne doit pas s'y arrêter, sinon il ne peut pas tourner dans l'arbre
-    # où il vit. Ce critère le tient : sans la borne, il tombe.
+    # La borne, vérifiée pour elle-même : le préfixe seul n'est pas un jeton. C'est
+    # la forme que ce fichier écrit — son propre motif de recherche — et le contrôle
+    # ne doit pas s'y arrêter, sinon il ne peut pas tourner dans l'arbre où il vit.
     verifier(
-        "un préfixe seul (`seuil-`) n'est pas un nom, et n'est pas relevé",
+        "un préfixe seul (`seuil-`) n'est pas un jeton, donc pas un nom",
         constats({"motif.md": 'JETON = re.compile(r"seuil-[a-z-]*")'}, noms) == [],
         "fragment de motif, pas un nom",
+    )
+
+    # Et l'autre bord : ce qui n'est pas une faute de nom ne doit pas être relevé.
+    # Ces quatre-là sont mesurés — `seuil-comparateur` et `seuil-collision` dans le
+    # coffre, `text-align` et `plancher-qualite` dans cet arbre — et le plus proche
+    # d'un nom est à 0,667 : sous le seuil, à bonne distance.
+    verifier(
+        "un mot composé qui n'est pas une faute de nom n'est pas relevé",
+        constats(
+            {
+                "autre.md": "branche seuil-comparateur ; seuil-collision ;"
+                " text-align: center ; plancher-qualite"
+            },
+            noms,
+        )
+        == [],
+        "aucun — tous sous le seuil de ressemblance",
     )
 
     textes = fichiers_suivis()
     verifier("les fichiers suivis se lisent", bool(textes), f"{len(textes)} lu(s)")
 
-    lus = [
+    lignes_avec_un_nom = [
         (f, i)
         for f, t in textes.items()
         for i, ligne in enumerate(t.splitlines(), 1)
-        if JETON.search(ligne)
+        if set(JETON.findall(ligne)) & noms
     ]
     verifier(
         "l'arbre cite le nom des règles — un contrôle qui ne lit rien ne prouve rien",
-        len(lus) >= 1,
-        f"{len(lus)} ligne(s) en portent",
+        len(lignes_avec_un_nom) >= 1,
+        f"{len(lignes_avec_un_nom)} ligne(s) en portent",
     )
 
     mauvais = constats(textes, noms)
     verifier(
-        "chaque nom de règle cité dans l'arbre est celui de la source",
+        "aucun jeton de l'arbre ne ressemble à un nom des règles sans en être un",
         mauvais == [],
         "aucun écart"
         if not mauvais
         else "; ".join(
-            f"{f}:{l} « {j} » (voulais-tu « {p} » ?)" for f, l, j, p in mauvais
+            f"{f}:{l} « {j} » (ressemblance {r} avec « {p} »)" for f, l, j, p, r in mauvais
         ),
     )
 
