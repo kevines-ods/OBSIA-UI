@@ -427,6 +427,23 @@ def main() -> int:
         tour_silence and tour_silence["erreur"],
     )
 
+    # --- 8bis. et il dit **où regarder** --------------------------------
+    # Le délai de la poignée de main est le seul échec qui *ressemble* à une
+    # absence d'installation : la détection a dit « pilotable » sur la seule
+    # présence du fichier, et pour `opencode` ce fichier est un binaire dont
+    # « acp » est une **sous-commande** — que ce binaire peut ne pas connaître.
+    # Sans ce mot, le message envoie chercher au mauvais endroit : on réinstalle
+    # un agent déjà installé. L'assertion porte sur **le mot exact**, pas sur
+    # « il y a bien un message » : c'est ce mot qui manquait, et c'est lui qui
+    # distingue ce critère du précédent.
+    verifier(
+        "ce même échec dit **où regarder** : le pont d'`opencode` est une "
+        "sous-commande du binaire, ce que la détection ne peut pas voir",
+        tour_silence is not None and tour_silence["erreur"] is not None
+        and "sous-commande du même binaire" in tour_silence["erreur"],
+        tour_silence and tour_silence["erreur"],
+    )
+
     # --- 9. un agent qui répond une erreur JSON-RPC ----------------------
     dossiers_panne = []
     for panne, ou in (("poignee", "à la poignée de main"), ("erreur_tour", "au tour")):

@@ -281,7 +281,23 @@ class AcpProvider(Fournisseur):
 
         def attendre_reponse(identifiant: int, delai: float) -> dict:
             while True:
-                ligne = prendre(delai)
+                try:
+                    ligne = prendre(delai)
+                except FournisseurInjoignable as expire:
+                    # **Le troisième visage du même échec, et le plus ambigu.**
+                    # Les deux autres chemins de la poignée de main disent où
+                    # regarder ; celui-ci — le délai — ne le disait pas, alors
+                    # que c'est le plus probable quand le pont est une
+                    # **sous-commande du même binaire** : le fichier existe, la
+                    # détection a dit « pilotable », et le binaire ne connaît
+                    # peut-être pas la sous-commande. Le mot est ajouté **ici**
+                    # et non dans `prendre` : `prendre` sert aussi la lecture
+                    # d'un tour en cours (`DELAI_REPONSE`), où l'agent a
+                    # forcément parlé une fois et où « où regarder » serait
+                    # faux. Lui ne peut pas le savoir ; ce seul appelant, si.
+                    raise FournisseurInjoignable(
+                        f"{expire}{self._ou_regarder()}"
+                    ) from None
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant de répondre "
