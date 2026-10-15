@@ -62,7 +62,8 @@ changement.
   recopie ni dans une note, ni dans un journal, ni dans une réponse.
 - **Aucun seuil desserré en silence.** Baisser un chiffre du tableau ci-dessous se
   voit : c'est une décision, elle se dit. *La limite du garde est écrite sous le
-  tableau : c'est le premier chiffre de la ligne qui est protégé.*
+  tableau : deux lignes ne s'apparient que si elles portent autant de nombres, et
+  un chiffre ajouté ou retiré rend un constat à direction indéterminée.*
 - **Le droit d'écrire se vérifie au serveur, jamais à l'écran.** Le refus d'une
   action ne dépend ni de l'agent, ni de ce que l'interface a bien voulu montrer.
   C'est la leçon du projet AIo, et elle vaut pour toute tranche qui touche à
@@ -132,14 +133,41 @@ contrastes AA annoncés dans `docs/DESIGN.md` §3 ne sont mesurés par aucun con
 et le §16 le dit déjà. Le jour où l'un des deux deviendra une promesse, il
 descendra dans le tableau ci-dessus.
 
-**Le chiffre qui porte la règle est le premier de la ligne.** Le garde apparie
-les nombres de position en position et s'arrête au premier écart : c'est donc le
-**premier** nombre qui est protégé, et rien ne doit s'insérer avant lui — un
-chiffre glissé plus tôt dans la ligne décale l'appariement, et le vrai
-desserrement passe alors sans constat ni avertissement. Les lignes ci-dessus s'y
-tiennent : le seuil vient en premier, et ce qui suit ne bouge pas — le `3` de
-`python3`, par exemple, est un nombre pour le garde, mais il vient après. C'est
-cette discipline qui rend vraie la règle « aucun seuil desserré en silence ».
+**Un seuil appartient à sa ligne, et deux lignes ne s'apparient que si elles
+portent autant de nombres.** Le garde rapproche les lignes de seuil par leur
+**libellé** — le premier champ du tableau — puis compare leurs nombres, les
+valeurs et non les écritures. Quand la ligne d'après en porte un de plus ou un de
+moins, il **refuse d'apparier** et rend un constat à **direction indéterminée** :
+deux nombres d'une même ligne ne mesurent pas forcément la même chose (« 87
+lignes » et « 80 % »), et il ne devine pas ce que le chiffre nouveau mesure.
+Rien n'est donc à tenir dans la ligne : **le seuil n'a plus besoin de venir en
+premier**. Ce que le garde ne manque jamais, c'est un vrai changement — il compare
+les nombres de la ligne entière, un par un, et il refuse d'apparier dès que leur
+nombre change. Il peut en revanche rendre du **bruit** : il lit tous les nombres,
+toutes colonnes confondues, donc retirer le `3` de `python3` dans la colonne
+« Vérifié par » produit un `seuil-modifie` (« 87 3 → 87 ») qui ne desserre rien.
+Bruit annoncé, jamais un desserrement silencieux. Un seuil **sans opérateur** reste
+protégé pour autant : « **100 %** couverts » est une barre même sans `≥`, et le
+descendre serait un desserrement.
+
+*(2026-10-15, seconde passe — deux phrases corrigées après relecture, sans effacer
+l'erreur. « C'est le premier chiffre de la ligne qui est protégé », dans la liste
+des interdits ci-dessus, contredisait ce paragraphe : il n'y a plus de rang
+protégé. Et « le `3` de `python3` n'est plus jamais confondu avec un seuil » était
+faux au pied de la lettre — le garde lit tous les nombres de la ligne ; le mesurer
+a montré qu'il en rend du bruit, ce qu'il ne fait jamais, c'est manquer un vrai
+changement.)*
+
+*(2026-10-15 — ce paragraphe remplace un contournement. Le garde appariait les
+nombres de position en position : un chiffre inséré avant le seuil, ou une ligne
+qui en gagnait un, décalait l'appariement et laissait filer un vrai desserrement
+— « ≥ 87 % » devenu « ≥ 87 lignes, et ≥ 80 % » passait sans un mot. La parade
+était d'exiger que le seuil vînt en premier, et c'était cette discipline qui
+rendait vraie la règle « aucun seuil desserré en silence ». Elle n'est plus
+nécessaire : le défaut est corrigé dans le dépôt OBSIA — PR **n° 184** — et ce
+paragraphe le suit. **À fusionner après elle, dans cet ordre** : tant que le
+correctif n'est pas sur `main` du dépôt OBSIA, le garde qui tourne ici est encore
+l'ancien, et ce paragraphe décrit un état qui n'est pas encore le sien.)*
 
 **Ce nombre n'existe qu'une fois.** `tests/mesurer_couverture.py` ne garde pas de
 seuil à lui : il **lit** celui du tableau, sur la ligne qui le nomme — celle dont
