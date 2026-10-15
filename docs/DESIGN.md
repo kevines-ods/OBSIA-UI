@@ -59,7 +59,7 @@ structure.
 | Fond | `--bg` | `#0B0E14` | — |
 | Surface (panneaux) | `--surface` | `#131720` | 1,08:1 (surface) |
 | Surface haute | `--surface-2` | `#1A1F2B` | — |
-| Filet (séparation décorative) | `--rule` | `#333B52` | 1,74:1 — décoratif, hors seuil |
+| Filet (séparation, sous le seuil — voir ci-dessous) | `--rule` | `#333B52` | 1,74:1 |
 | Trait de ce qu'on peut toucher | `--line-strong` | `#5E6A8F` | 3,62:1 — seuil des éléments d'interface |
 | Texte principal | `--text` | `#E6E8EC` | 15,75:1 |
 | Texte atténué | `--text-muted` | `#8B93A7` | 6,28:1 |
@@ -67,7 +67,7 @@ structure.
 | Texte sur accent | `--accent-text-on` | `#0B0E14` | foncé sur clair |
 | Succès | `--ok` | `#34D399` | 10,05:1 |
 | Attente (décision à prendre) | `--warn` | `#FBBF24` | 11,57:1 |
-| Erreur | `--error` | `#F87171` | 6,48:1 |
+| Erreur | `--error` | `#F87171` | 6,98:1 |
 
 Paires vérifiées (WCAG 2.1) :
 
@@ -77,16 +77,34 @@ Paires vérifiées (WCAG 2.1) :
 | Texte sur surface | 14,62:1 | AA ✓ AAA ✓ |
 | Texte atténué sur le fond | 6,28:1 | AA ✓ |
 | Accent sur le fond | 6,39:1 | AA ✓ |
+| Erreur sur le fond | 6,98:1 | AA ✓ |
 | Erreur sur surface | 6,48:1 | AA ✓ |
 | Trait à toucher sur le fond | 3,62:1 | AA (élément d'interface) ✓ |
-| Filet sur le fond | 1,74:1 | décoratif, non soumis au seuil |
+| Filet sur le fond | 1,74:1 | sous le seuil, assumé — voir ci-dessous |
 
-> **Défaut trouvé dans la note précédente, corrigé ici.** La bordure y était à 1,22:1 du
-> fond et les surfaces à 1,08:1 — autrement dit, à l'écran, *rien ne séparait rien*. Sur
-> un écran médiocre ou en plein soleil, la page se dissolvait. Je n'éclaircis pas le fond
-> (on perdrait la profondeur) : je **renforce les filets** à 1,74:1, visible sans crier, et
-> je donne un **trait franc** à ce qu'on peut toucher, à 3,62:1, le seuil des éléments
-> d'interface. La structure vient des lignes, comme sur un registre.
+> **Défaut trouvé dans la note précédente, corrigé ici.** La bordure y était à **1,32:1 du
+> fond** (1,22:1 sur les surfaces) et les surfaces à **1,08:1** — autrement dit, à l'écran,
+> *rien ne séparait rien*. Sur un écran médiocre ou en plein soleil, la page se dissolvait.
+> Je n'éclaircis pas le fond (on perdrait la profondeur) : je **renforce les filets** à
+> 1,74:1, visibles sans crier, et je donne un **trait franc** à ce qu'on peut toucher, à
+> 3,62:1, le seuil des éléments d'interface. La structure vient des lignes, comme sur un
+> registre.
+
+**Le filet est sous le seuil, et c'est assumé — mais pas par confort.** Un filet à 1,74:1
+ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler
+« décoratif » pour s'en dispenser. Ce n'est pas un ornement : ce filet porte la structure
+visuelle. Il est exempté pour une raison précise — **aucune information ne dépend de lui
+seul**. Ce qu'il sépare (un tour du suivant) l'est aussi par l'espace et par l'en-tête en
+monospace de chaque tour ; ce qui se touche garde son trait à 3,62:1. Si le filet
+disparaît — écran de mauvaise qualité, luminosité forte —, la page reste lisible et
+complète ; elle perd en netteté, pas en information. C'est la limite que je pose
+volontairement plutôt que d'éclaircir le fond, qui aurait coûté la profondeur sur écran
+*correct*.
+
+> **Limite connue, non vérifiée.** Cette exemption n'a pas été mesurée sur un écran
+> médiocre dans la vraie lumière : le raisonnement ci-dessus est arithmétique et
+> structural, pas expérimental. Le jour où l'interface existe, c'est le premier point à
+> regarder dehors, en plein jour.
 
 Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que
 **ça marche**, **ça attend une décision**, **ça a échoué**.
@@ -110,9 +128,14 @@ d'autre.
 | --- | --- |
 | Hauteur d'un contrôle | 32 px (`--control-h`) |
 | Largeur de lecture du fil | 72 signes (`--thread-max`) |
-| Barre latérale | 196 px |
-| Panneau de droite | 216 px |
+| Barre latérale (colonne de gauche) | 196 px — **176 px** quand la fenêtre passe sous 900 px |
+| Panneau de droite | 216 px — **masqué** sous 900 px |
 | Arrondi | 6–8 px (`--radius`) |
+
+**Les colonnes ne se resserrent qu'en largeur de fenêtre, jamais en nombre.** Sous 900 px,
+le panneau de droite s'efface et la barre latérale tombe à **176 px** ; sous 700 px, la
+barre latérale s'efface à son tour. C'est pourquoi une entrée d'agent se conçoit pour
+176 px (§7), pas pour 196 : la largeur la plus contrainte est celle qui fait foi.
 
 **Les deux modes ne changent pas la densité** — même rythme, mêmes hauteurs, même fil. Le
 mode simple **retire des colonnes**, il ne tasse rien et n'agrandit rien. C'est ce qui fait
@@ -169,8 +192,8 @@ même temps**. Le design sépare deux choses que l'on confond vite :
    **entrée de deux lignes** par agent : le **nom** et, à droite, un **mot d'état** — `en
    cours`, `attend`, `fini`, `en échec`, jamais une couleur d'identité ; puis, en dessous,
    le **modèle et le rôle** en gris, plus petits. Deux lignes, parce que `nom · modèle ·
-   rôle` et l'état ne tiennent pas dans une colonne de 176 px, même en monospace réduit —
-   et la colonne ne s'élargit pas pour ça.
+   rôle` et l'état ne tiennent pas dans la barre latérale réduite à **176 px** (elle fait
+   196 px au-dessus de 900 px, §4) — et cette colonne ne s'élargit pas pour ça.
 2. **Ce qui se dit** → **un seul fil, un seul registre**. Les tours de tous les agents s'y
    succèdent, chacun ouvert par son en-tête monospace `nom · modèle · heure`. Un fil par
    agent serait « plusieurs interfaces » — et US-9 dit justement « sans ouvrir plusieurs
@@ -199,9 +222,16 @@ couleur, jamais une pastille (§16.2).
 
 ## 8. Le raisonnement et les actions se déplient (US-13)
 
-Le cadrage dit : « le raisonnement d'un agent s'affiche dans un espace **distinct** de sa
-réponse » (US-13) — et « afin de savoir ce qu'il fait **sans qu'il s'impose à ma lecture** ».
-Le design en tire une **divulgation fermée par défaut**.
+Deux textes du cadrage, à ne pas confondre — le premier dit *où*, le second dit *comment* :
+
+- les **Décisions produit** : « le raisonnement d'un agent s'affiche dans un espace
+  **distinct** de sa réponse ; quand il n'y en a pas, cet espace le dit explicitement plutôt
+  que de rester vide » ;
+- **US-13** : pouvoir « consulter le raisonnement d'un agent séparément de sa réponse, afin
+  de savoir ce qu'il fait **sans qu'il s'impose à ma lecture** ».
+
+Rien n'oblige à l'afficher : c'est US-13 qui tranche, et le design en tire une
+**divulgation fermée par défaut**.
 
 Chaque tour porte **une ligne dépliable**, fermée par défaut, dont le libellé annonce **ce
 qu'elle contient** :
@@ -227,13 +257,22 @@ actions en cours ? » :
 
 | | Ce que c'est | Où ça vit |
 | --- | --- | --- |
-| **Le raisonnement** | ce que l'agent a **pensé** (texte) | dans le journal du tour (§ ici) |
+| **Le raisonnement** | ce que l'agent a **pensé** (texte) | dans le journal du tour (voir ci-dessus) |
 | **Les actions** | ce qu'il a **fait** (outils) | dans le même journal, **et** en ligne vivante pendant le tour |
 
 Pendant que le tour tourne, la même ligne est **vivante** : son libellé nomme l'action du
 moment (`écrit docs/DESIGN.md…`) et le journal s'allonge. C'est le **seul** endroit où
 « travail en cours » (§14) et « raisonnement » se rejoignent : **un journal, à un endroit** —
 pas deux zones à surveiller.
+
+**Ce que l'utilisateur a ouvert reste ouvert.** Le fil se rafraîchit à chaque jeton reçu, et
+c'est exactement le piège : si l'état déplié vivait dans le rendu, le journal se refermerait
+tout seul au premier jeton suivant — l'utilisateur devrait rouvrir son journal en boucle, en
+plein travail. Donc l'état **ouvert/fermé appartient au tour**, pas au rendu : le tour le
+garde, et un rafraîchissement ne le touche pas. Deux conséquences, qui vont ensemble :
+un tour **fermé** le reste (rien ne s'ouvre tout seul sous les yeux), et un tour **ouvert**
+le reste (rien ne se referme tout seul pendant qu'on lit). Un tour dont on n'a jamais
+touché la ligne garde le défaut — fermé.
 
 Le focus clavier suit `<details>` **natif** : rien à câbler, ça marche au clavier et au
 lecteur d'écran sans une ligne de script.
@@ -283,8 +322,13 @@ les fichiers, ouvrir une note et copier son chemin**.
   supprime un fichier.
 - Il montre **ce à quoi l'utilisateur a droit, pas ce qui existe sur la machine** — la même
   règle qui tient déjà pour un tiers (F3, Q3).
-- Le **seul chemin d'écriture reste le fil** : on le demande à un agent, qui écrit selon
-  les règles du coffre (§5, §7.4).
+- **La lecture s'arrête à la racine du coffre** (cadrage, US-37) : `..`, les chemins
+  absolus et les liens symboliques sont résolus **avant** le contrôle, et rien qui sorte de
+  la racine n'est ni listé ni ouvert.
+- Le **seul chemin d'écriture reste le fil** : on le demande à un agent, qui **agit
+  lui-même** selon les règles du coffre — celles du **contrat** (`IA/system/VAULT-CONTRACT.md`,
+  §5 et §7.4), pas d'un chapitre de cette note. L'interface ne transmet qu'un accord ou un
+  refus : elle pilote, elle n'exécute pas.
 
 ---
 
@@ -307,7 +351,7 @@ jamais dans un parcours. Rien ne renvoie jamais vers lui.
 
 ---
 
-## 14. Les états, sans panique silencieuse (US-17/18/19)
+## 14. Les états, sans panique silencieuse (US-17/18/19, US-24)
 
 Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule chose à faire** :
 
@@ -316,10 +360,25 @@ Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule cho
 | **vide** | Rien à montrer — et ce qu'on peut faire ensuite, en une phrase. |
 | **attente d'une décision** | L'agent s'est arrêté avant d'agir. Le geste, et lui seul, est mis en avant : *Valider / Refuser* — jamais « continuer ». La carte reste encadrée tant qu'elle n'est pas traitée. |
 | **travail en cours** | Ce qui se passe, en mots : chercher, écrire, attendre. **Jamais un pourcentage inventé.** C'est la ligne vivante du §8. |
-| **échec** | Ce qui a échoué et la seule action utile ; le détail technique reste disponible, sans occuper la place. |
+| **échec** | Ce qui a échoué et la seule action utile ; le détail technique reste disponible, sans occuper la place. **Il nomme toujours ce qui ne répond pas** — voir le tableau ci-dessous. |
 
 Quand aucune tâche n'est en cours, l'écran l'indique explicitement plutôt que de laisser un
 espace vide sans explication.
+
+**Un échec nomme ce qui ne répond pas.** Le cadrage en distingue **quatre** — et les
+confondre enverrait réparer la mauvaise chose, ce qui est toute la raison d'être de US-18 :
+« afin de ne pas confondre une panne de modèle avec une panne de l'interface ».
+
+| Ce qui ne répond pas | Ce que l'écran dit | Ce que ce n'est **pas** |
+| --- | --- | --- |
+| le **modèle** d'un agent (US-18) | il le nomme, tel quel | une panne de l'interface |
+| **OBSIA ou le coffre** (US-18) | il nomme ce qu'il ne joint pas — le réseau privé | le cas « aucune session » |
+| un **serveur MCP** activé (US-24, critère 10) | il le nomme | une panne de l'interface, ou du modèle |
+| un **service vocal** (voix, brique externe) | il le nomme | un modèle injoignable |
+
+L'interface reste **entièrement utilisable sans** les deux derniers : un serveur muet ou une
+voix absente retirent un confort, jamais le travail. Seuls les deux premiers empêchent
+d'avancer — et aucun des quatre ne se présente comme « une erreur » sans nom.
 
 ---
 

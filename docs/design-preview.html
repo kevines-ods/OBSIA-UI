@@ -14,7 +14,9 @@
     --bg: #0B0E14;
     --surface: #131720;
     --surface-2: #1A1F2B;
-    --rule: #333B52;          /* filet décoratif — 1.74:1 sur le fond */
+    --rule: #333B52;          /* filet de séparation — 1.74:1 sur le fond, sous le seuil
+                                 des éléments d'interface : assumé, aucune information ne
+                                 dépend de lui seul (voir §Couleur) */
     --line-strong: #5E6A8F;   /* trait de ce qu'on peut toucher — 3.62:1 */
     --text: #E6E8EC;
     --text-muted: #8B93A7;
@@ -160,8 +162,9 @@
      L'état d'un agent est un MOT, jamais une couleur d'identité : les teintes
      employées (ok/warn/error) ne disent que son avancement. */
   /* L'agent tient sur DEUX lignes — « nom + état », puis « modèle · rôle ».
-     Une seule ne suffit pas dans une colonne de 176 px, même en monospace réduit ;
-     et min-width:0 + overflow-wrap garantissent qu'aucune ligne ne déborde jamais. */
+     Une seule ne suffit pas dans les 176 px de la colonne de gauche réduite (900 px et
+     moins ; 196 px au-dessus), même en monospace réduit ; et min-width:0 +
+     overflow-wrap garantissent qu'aucune ligne ne déborde jamais. */
   .team-line .who { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
   .team-line .who b { font-family: var(--mono); font-size: .72rem; font-weight: 500;
                       color: var(--text); min-width: 0; overflow-wrap: anywhere; }
@@ -185,6 +188,10 @@
   .journal .act { display: flex; justify-content: space-between; gap: var(--space-3); padding: 1px 0; }
   .journal .act .res { color: var(--ok); }
   .journal .act.live .res { color: var(--accent); }
+
+  .err-list { list-style: none; margin: 0; padding: 0; font-size: .74rem; color: var(--text-muted); }
+  .err-list li { padding: 1px 0; overflow-wrap: anywhere; }
+  .err-list .mono { color: var(--text); }
 
   .risk { border-left: 2px solid var(--accent); padding-left: var(--space-3); }
   .risk h3 { font-size: .95rem; }
@@ -264,11 +271,13 @@
     <tr><td>Texte sur surface</td><td class="num">14,62:1</td><td class="pass">AA ✓ AAA ✓</td></tr>
     <tr><td>Texte atténué sur le fond</td><td class="num">6,28:1</td><td class="pass">AA ✓</td></tr>
     <tr><td>Accent sur le fond</td><td class="num">6,39:1</td><td class="pass">AA ✓</td></tr>
+    <tr><td>Erreur sur le fond</td><td class="num">6,98:1</td><td class="pass">AA ✓</td></tr>
     <tr><td>Erreur sur surface</td><td class="num">6,48:1</td><td class="pass">AA ✓</td></tr>
     <tr><td>Trait à toucher sur le fond</td><td class="num">3,62:1</td><td class="pass">AA (élément d'interface) ✓</td></tr>
-    <tr><td>Filet sur le fond</td><td class="num">1,74:1</td><td class="muted">décoratif, non soumis au seuil</td></tr>
+    <tr><td>Filet sur le fond</td><td class="num">1,74:1</td><td class="muted">sous le seuil, assumé — voir ci-dessous</td></tr>
   </table>
-  <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à 1,22:1 et les surfaces à 1,08:1 du fond — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
+  <p class="note"><strong>Défaut trouvé dans la note précédente, et corrigé ici :</strong> la bordure y était à <strong>1,32:1 du fond</strong> (1,22:1 sur les surfaces) et les surfaces à 1,08:1 — autrement dit, à l'écran, <em>rien ne séparait rien</em>. Sur un écran médiocre ou en plein soleil, la page se dissolvait. J'éclaircis le fond ? Non : je garde la profondeur et je <strong>renforce les filets</strong> (1,74:1, visible sans crier) et je donne un trait franc à ce qu'on peut toucher (3,62:1, le seuil des éléments d'interface). La structure vient des lignes, comme sur un registre.</p>
+  <p class="note"><strong>Le filet est sous le seuil, et c'est assumé — mais pas par confort.</strong> Un filet à 1,74:1 ne passe pas les 3:1 exigés d'un élément d'interface, et la tentation serait de l'appeler « décoratif » pour s'en dispenser. Ce n'est pas un ornement : il porte la structure. Il est exempté pour une raison précise — <strong>aucune information ne dépend de lui seul</strong>. Ce qu'il sépare l'est aussi par l'espace et par l'en-tête en monospace de chaque tour ; ce qui se touche garde son trait à 3,62:1. Qu'il disparaisse, et la page reste lisible et complète : elle perd en netteté, pas en information. <em>Limite connue, non vérifiée :</em> ce raisonnement est arithmétique et structural, pas expérimental — il n'a pas été mesuré dehors, en plein jour, sur un écran médiocre.</p>
   <p class="note">Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne disent que <strong>ça marche</strong>, <strong>ça attend une décision</strong>, <strong>ça a échoué</strong>.</p>
 </section>
 
@@ -557,7 +566,7 @@
           <div class="think">Trois choses à établir : les filets tiennent-ils la hiérarchie, les colonnes se replient-elles au bon seuil, et le raisonnement peut-il se plier sans rien cacher d'utile.</div>
           <div class="act"><span>lit docs/CADRAGE.md</span><span class="res">ok</span></div>
           <div class="act"><span>lit docs/STACK.md</span><span class="res">ok</span></div>
-          <div class="think">Les filets à 1,74:1 séparent sans crier ; reste à vérifier qu'ils restent visibles sur un écran médiocre.</div>
+          <div class="think">Les filets à 1,74:1 séparent sans crier, et rien ne dépend d'eux seuls — c'est ce qui permet de les tenir sous le seuil.</div>
           <div class="act"><span>exécute tests/</span><span class="res">6 verts</span></div>
           <div class="act"><span>mesure 390 px</span><span class="res">aucun débordement</span></div>
           <div class="act"><span>écrit docs/DESIGN.md</span><span class="res">ok</span></div>
@@ -588,9 +597,14 @@
     </div>
     <div class="state-card error">
       <h3 class="badge-err">échec</h3>
-      <p class="why">Ce qui a échoué, et la seule action utile. Le détail technique reste disponible, sans occuper la place.</p>
-      <p class="mono" style="font-size:.8rem; margin:0; color:var(--error);">searxng ne répond pas</p>
-      <p class="mono muted" style="font-size:.74rem; margin:4px 0 0;">Réessayer · la recherche est indisponible, le reste fonctionne</p>
+      <p class="why">Ce qui a échoué, et la seule action utile. Le détail technique reste disponible, sans occuper la place. Et <strong>l'échec nomme ce qui ne répond pas</strong> — les confondre enverrait réparer la mauvaise chose (US-18).</p>
+      <ul class="err-list">
+        <li><span class="mono">modèle</span> — nommé tel quel ; ce n'est pas l'interface</li>
+        <li><span class="mono">OBSIA / coffre</span> — nomme ce qu'il ne joint pas (réseau privé)</li>
+        <li><span class="mono">serveur MCP</span> — « searxng ne répond pas » ; ni l'interface, ni le modèle</li>
+        <li><span class="mono">service vocal</span> — nommé comme un modèle, mais ce n'en est pas un</li>
+      </ul>
+      <p class="mono muted" style="font-size:.74rem; margin:6px 0 0;">Réessayer · la recherche est indisponible, le reste fonctionne</p>
     </div>
   </div>
   <p class="note">Le terminal (US-16) est un tiroir : un bouton dans la barre du haut, jamais dans un parcours, et il n'existe pas en mode simple. Rien ne renvoie jamais vers lui.</p>
@@ -609,7 +623,7 @@
     <tr><td>Accès aux fichiers du coffre (US-37)</td><td class="muted">sous le panneau des serveurs, en mode complet seulement : parcourir, ouvrir une note, copier son chemin. <strong>Lecture seule</strong> — aucun geste n'écrit, ne renomme ni ne supprime. Le panneau montre <strong>ce à quoi on a droit</strong>, pas ce qui existe sur la machine.</td></tr>
     <tr><td>Créer une équipe, un skill, une fiche MCP</td><td class="muted"><strong>par le fil</strong>, jamais par un formulaire : on le demande à un agent, qui écrit le fichier selon ses règles. L'interface n'écrit rien ; ce que l'agent vient d'écrire <strong>se montre</strong>.</td></tr>
     <tr><td>Copier/coller (US-11/US-20/US-21)</td><td class="muted">natif partout : le collage arrive tel quel dans la zone de saisie, retours à la ligne compris, et rien n'intercepte Ctrl+C.</td></tr>
-    <tr><td>États vides et erreurs (US-17/18/19)</td><td class="muted">quatre états distincts, chacun disant <strong>ce qui s'est passé</strong> et <strong>la seule chose à faire</strong> ; jamais un silence.</td></tr>
+    <tr><td>États vides et erreurs (US-17/18/19, US-24)</td><td class="muted">quatre états distincts, chacun disant <strong>ce qui s'est passé</strong> et <strong>la seule chose à faire</strong> ; jamais un silence. Et un échec <strong>nomme ce qui ne répond pas</strong> — quatre cas à ne pas confondre : le <span class="mono">modèle</span>, <span class="mono">OBSIA / le coffre</span>, un <span class="mono">serveur MCP</span>, un <span class="mono">service vocal</span> (US-18 : « ne pas confondre une panne de modèle avec une panne de l'interface »).</td></tr>
   </table>
 </section>
 
