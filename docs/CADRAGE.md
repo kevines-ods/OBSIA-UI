@@ -102,6 +102,12 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-26** — En tant qu'utilisateur, je veux être prévenu quand le contexte d'une session approche de ce seuil, afin de ne pas découvrir trop tard que le modèle a perdu le fil.
 - **US-27** — En tant qu'utilisateur, je veux réinitialiser le contexte d'une session sans la fermer, afin de repartir de zéro en gardant la session et son fil lisibles.
 
+**La voix — dicter et écouter**
+
+- **US-28** — En tant qu'utilisateur, je veux dicter un message à la voix, afin d'écrire sans clavier.
+- **US-29** — En tant qu'utilisateur, je veux écouter une réponse en audio, afin de suivre le travail sans rester devant l'écran.
+- **US-30** — En tant qu'utilisateur, je veux que l'interface reste entièrement utilisable quand aucun service vocal ne répond, afin de ne jamais dépendre d'une brique pour travailler.
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès
@@ -116,7 +122,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
 9. **Le travail se suit et se tranche dans l'interface.** Un agent qui propose une action attend visiblement une décision, et l'utilisateur la valide ou la refuse depuis l'interface — observable sans regarder ailleurs.
 10. **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ».
-11. **Le contexte alerte avant la panne, et repart à zéro sans perte.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro **sans fermer la session**, et le fil reste lisible — observable en réinitialisant en pleine session. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
+11. **Le contexte alerte avant la panne, et repart à zéro sans perte.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro **sans fermer la session** — observable en réinitialisant en pleine session, session et chantier retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
+12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 
 ## Hors périmètre
 
@@ -136,7 +143,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le multi-utilisateur — comptes, plusieurs personnes, partage. *(horizon)*
 - Le choix du support définitif. *(horizon)*
 - Voir et piloter une session depuis un autre appareil. *(horizon)*
-- Les extensions ou modules greffés.
+- Les extensions ou modules greffés — c'est-à-dire charger du code tiers **dans** l'interface. *Se raccorder à un service existant n'est pas un greffon* : la dictée et la lecture s'y raccordent comme elles se raccordent à un modèle.
 - L'aperçu enrichi des documents produits.
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
@@ -184,7 +191,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Aucun seuil n'est imposé : l'utilisateur fixe le sien. Tant qu'aucun seuil n'est fixé, **aucune alerte n'a lieu** — pas de valeur par défaut glissée sous ses pieds.
 - Le seuil est un réglage **local à l'interface**, utile à elle seule : sa perte ne coûte rien du coffre.
 - L'alerte se déclenche **avant** la limite, quand l'usage du contexte de la session s'en approche — pas après, quand le modèle a déjà perdu le fil.
-- Réinitialiser le contexte **ne ferme pas la session** et **n'efface pas le fil** : le fil reste lisible comme avant. L'endroit où le modèle a cessé de se souvenir y est **marqué visiblement**, pour qu'on sache ce qu'il sait encore.
+- Réinitialiser le contexte **ne ferme pas la session** : ses droits, son agent et son chantier restent, et elle reste joignable d'un geste.
+- ***Reste à trancher — question posée, réponse attendue.*** Ce qu'il advient du **fil affiché** après une réinitialisation, et s'il porte une **marque** à l'endroit de la coupure. Tant que la réponse n'est pas là, rien n'est décidé sur ce point et l'amendement ne le suppose pas.
 
 **Actions**
 
@@ -196,6 +204,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen, indiqué à l'écran.
 - Coller un texte de plusieurs lignes y conserve ses retours à la ligne, et ce qui est collé est traité comme du **texte**, jamais comme du balisage.
 - Le fil affiché n'empêche ni la sélection ni la copie : on y copie une réponse, un extrait de raisonnement quand il est visible, un bloc de code — comme dans n'importe quelle page.
+
+**Voix — dicter et écouter**
+
+- L'interface **ne fournit aucun** service vocal : elle en rejoint deux — reconnaissance et synthèse — sur le réseau privé de l'utilisateur, exactement comme elle rejoint un modèle. Rien n'est confié à un service en ligne par son fait.
+- Les deux services sont **facultatifs** : sans eux, l'interface est complète. Les commandes vocales sont alors absentes ou inactives, **jamais en erreur**.
+- La voix **n'ajoute aucune dépendance au dépôt** : elle n'ajoute rien à `requirements.txt`, et `docs/STACK.md` reste vrai tel quel.
+- Un service vocal injoignable est **nommé**, comme un modèle injoignable (US-18) : c'est un service absent, pas une panne de l'interface.
+- Se raccorder à un service n'est **pas** charger un greffon : les extensions et modules greffés restent hors périmètre.
 
 **Terminal**
 
@@ -219,6 +235,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Le coffre OBSIA, qui décrit projets, chantiers, agents et compétences : l'interface le lit, elle ne le remplace pas.
 - Le réseau privé de l'utilisateur et sa machine de serveur : ils existent déjà et ne sont pas fournis par ce chantier.
 - Les serveurs MCP que le coffre déclare : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun.
+- Deux services vocaux — reconnaissance et synthèse — sur le réseau privé : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun. Facultatifs tous les deux.
 - Une interface généraliste (AionUi) reste utilisée tant que ce chantier n'est pas fini — c'est la référence dont on veut sortir.
 
 **Hypothèses**
@@ -227,6 +244,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Au moins un modèle, local ou distant, est disponible pour un agent ; l'interface n'en fournit aucun.
 - Les équipes enregistrées n'ont pas à être partagées avec une autre personne dans ce chantier — le multi-utilisateur est hors périmètre.
 - L'usage du contexte d'une session est connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie au modèle. L'alerte de seuil et la réinitialisation n'ajoutent donc aucune brique.
+- Les deux services vocaux sont joignables depuis là où tourne l'interface, comme les modèles. Rien n'est attendu d'un service en ligne, ni pour la reconnaissance ni pour la synthèse.
 
 **Architecture (constat, pas choix)**
 
