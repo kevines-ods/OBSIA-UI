@@ -1,0 +1,134 @@
+"""Les chantiers du coffre — la porte d'entrée de l'interface (phase 7, US-1 à US-4).
+
+Un chantier, tel que le coffre le décrit **déjà** : le dossier d'un projet, ou
+d'un sous-projet, sous `0-PROJETS/`, dont les `carnets/*.md` portent un
+frontmatter `statut: en cours` (VAULT-CONTRACT.md §6). Le carnet dit aussi qui
+exécute (`agent:`) et sur quoi (`projet:`) — c'est cette note, et rien d'autre,
+qui décide de l'agent que l'interface charge (US-3) et du dossier où il travaille
+(US-4). L'utilisateur ne désigne donc jamais rien : il choisit dans une liste que
+le coffre a écrite.
+
+Rien n'est mis en cache : la liste est relue à chaque appel et reflète le coffre
+au moment de l'affichage — un carnet passé à `clos` disparaît de lui-même, sans
+action manuelle (US-2).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+from . import vault
+
+#: Le seul statut qui fait qu'un chantier est « en cours » (§6).
+STATUT_EN_COURS = "en cours"
+
+#: Le dossier, sous la racine du coffre, où vivent les chantiers.
+DOSSIER_PROJETS = "0-PROJETS"
+
+#: Jusqu'où descendre sous `0-PROJETS/` pour trouver un `carnets/`. Un chantier
+#: est « un dossier à lui sous son projet » (§6) : deux niveaux suffisent
+#: (`0-PROJETS/gamma/delta/carnets/`). La borne évite de parcourir le coffre
+#: entier — ses documents, ses savoirs — pour trois dossiers de carnets.
+PROFONDEUR_MAX = 3
+
+
+@dataclass(frozen=True)
+class Chantier:
+    """Un chantier du coffre, tel qu'un carnet le décrit."""
+
+    nom: str  # le champ `projet:` du carnet
+    agent: str  # le champ `agent:` du carnet — l'agent qui convient (US-3)
+    dossier: str  # chemin ABSOLU du dossier où l'agent travaillera (US-4)
+    carnet: str  # le carnet, en chemin RELATIF à la racine du coffre : son identifiant
+    modifie_le: float  # dernière modification du carnet — départage les chantiers
+
+
+def _dossiers_de_carnets(racine: str) -> list[str]:
+    """Tous les dossiers `carnets/` sous `racine`, sans descendre dedans."""
+    trouves: list[str] = []
+    base = os.path.abspath(racine)
+    for dossier, sous_dossiers, _ in os.walk(base):
+        relatif = os.path.relpath(dossier, base)
+        if relatif.count(os.sep) >= PROFONDEUR_MAX:
+            sous_dossiers[:] = []
+            continue
+        if dossier != base and os.path.basename(dossier) == "carnets":
+            sous_dossiers[:] = []  # un carnet ne contient pas de chantier
+            trouves.append(dossier)
+    return trouves
+
+
+def lire_chantier(chemin_coffre: str, chemin_carnet: str) -> Chantier | None:
+    """Le chantier que ce carnet décrit, ou None si ce n'en est pas un.
+
+    None n'est pas une erreur : un dossier `carnets/` contient aussi son
+    `sommaire.md` (sans frontmatter), et un carnet peut être `clos`, `en attente`
+    ou n'avoir aucun `agent:` — autant de notes qui ne désignent aucun chantier à
+    ouvrir.
+    """
+    try:
+        with open(chemin_carnet, "r", encoding="utf-8") as f:
+            entete, _ = vault.lire_frontmatter(f.read())
+    except (OSError, ValueError):
+        return None
+
+    if str(entete.get("statut", "")).strip() != STATUT_EN_COURS:
+        return None
+    agent = str(entete.get("agent", "")).strip()
+    if not agent:
+        return None
+
+    chemin_carnet = os.path.abspath(chemin_carnet)
+    dossier = os.path.dirname(os.path.dirname(chemin_carnet))
+    return Chantier(
+        nom=str(entete.get("projet", "")).strip() or os.path.basename(dossier),
+        agent=agent,
+        dossier=dossier,
+        carnet=os.path.relpath(chemin_carnet, os.path.abspath(chemin_coffre)),
+        modifie_le=os.path.getmtime(chemin_carnet),
+    )
+
+
+def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
+    """Les chantiers en cours du coffre, le plus récemment touché en premier.
+
+    Un chantier est un **dossier** : si deux carnets du même dossier sont `en
+    cours`, c'est le plus récent qui le représente, et il n'apparaît qu'une fois.
+    """
+    racine_projets = os.path.join(chemin_coffre, DOSSIER_PROJETS)
+    par_dossier: dict[str, Chantier] = {}
+    for dossier_carnets in _dossiers_de_carnets(racine_projets):
+        try:
+            fichiers = sorted(os.listdir(dossier_carnets))
+        except OSError:
+            continue
+        for nom in fichiers:
+            if not nom.endswith(".md"):
+                continue
+            chantier = lire_chantier(chemin_coffre, os.path.join(dossier_carnets, nom))
+            if chantier is None:
+                continue
+            ancien = par_dossier.get(chantier.dossier)
+            if ancien is None or chantier.modifie_le > ancien.modifie_le:
+                par_dossier[chantier.dossier] = chantier
+    return sorted(par_dossier.values(), key=lambda c: (-c.modifie_le, c.nom))
+
+
+def chantier_courant(chemin_coffre: str) -> Chantier | None:
+    """Le chantier sur lequel l'interface ouvre (US-1), ou None s'il n'y en a aucun."""
+    trouves = lister_chantiers(chemin_coffre)
+    return trouves[0] if trouves else None
+
+
+def resoudre(chemin_coffre: str, identifiant: str) -> Chantier | None:
+    """Le chantier que `identifiant` désigne, **parmi ceux du coffre**.
+
+    Aucun chemin n'est accepté : `identifiant` est le carnet tel que la liste l'a
+    présenté, et il est comparé à l'identique. C'est ce qui garantit l'US-4 — une
+    chaîne qui n'est pas un carnet en cours du coffre ne résout rien, donc aucune
+    requête ne peut désigner un dossier de travail.
+    """
+    for chantier in lister_chantiers(chemin_coffre):
+        if chantier.carnet == identifiant:
+            return chantier
+    return None

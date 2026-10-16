@@ -7,8 +7,10 @@ Routes :
   GET  /agents                   liste des agents du coffre (US-5)
   GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
+  GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
   GET  /sessions                 liste des sessions actives (US-11)
-  POST /sessions                  en crée une : {"agent", "fournisseur", "modele"}
+  POST /sessions                  en crée une : {"chantier"}, ou {"agent",
+                                   "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
@@ -46,7 +48,7 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import agents_cli, delegation as delegation_module, permissions, vault
+from . import agents_cli, chantiers, delegation as delegation_module, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -78,6 +80,7 @@ def _construire_fournisseur(
     fournisseur: str,
     modele: str,
     demander_permission: Callable[[dict], bool | None] | None = None,
+    dossier_travail: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -99,12 +102,15 @@ def _construire_fournisseur(
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
     if fournisseur == "acp":
-        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le
-        # dossier de travail est la racine du coffre : c'est lui qui décide ce
-        # que l'agent voit, et la phase 7 l'affinera par chantier.
+        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
+        # de travail est celui du **chantier** quand la session vient d'un
+        # chantier (phase 7, US-4) : c'est lui qui décide ce que l'agent voit. Sans
+        # chantier, c'est la racine du coffre, comme avant — une session née
+        # d'une délégation (Phase 4) garde d'ailleurs celui de sa session, que
+        # l'appelant lui repasse.
         return AcpProvider(
             modele,
-            dossier_travail=config.chemin_coffre,
+            dossier_travail=dossier_travail or config.chemin_coffre,
             demander_permission=demander_permission,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
@@ -197,6 +203,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
                 return
 
+            if morceaux == ["chantiers"]:
+                # relu à chaque appel, jamais mis en cache : un carnet passé à
+                # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
+                trouves = chantiers.lister_chantiers(config.chemin_coffre)
+                self._json(
+                    200,
+                    {
+                        "chantiers": [self._chantier_json(c) for c in trouves],
+                        # celui sur lequel l'interface ouvre (US-1) — le carnet
+                        # touché en dernier, ou rien s'il n'y a aucun chantier
+                        "courant": trouves[0].carnet if trouves else None,
+                    },
+                )
+                return
+
             if morceaux == ["sessions"]:
                 self._json(
                     200,
@@ -222,6 +243,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             self._json(404, {"erreur": "route inconnue"})
+
+        def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
+            """Un chantier tel que l'interface le présente.
+
+            `dossier` est **relatif à la racine du coffre** : l'interface
+            l'affiche pour montrer où l'agent travaillera, mais aucun chemin du
+            serveur ne sort, et surtout l'identifiant qui circule est le
+            `carnet` — jamais un dossier (US-4).
+            """
+            return {
+                "carnet": chantier.carnet,
+                "nom": chantier.nom,
+                "agent": chantier.agent,
+                "dossier": os.path.relpath(chantier.dossier, config.chemin_coffre),
+                "modifie_le": chantier.modifie_le,
+            }
 
         def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
             session = magasin.obtenir(id_session)
@@ -271,7 +308,28 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             corps = self._corps_json()
 
             if morceaux == ["sessions"]:
-                agent = corps.get("agent", "assistant")
+                # Le chantier, s'il est donné, apporte l'agent **et** le dossier
+                # de travail, tous les deux lus dans le coffre (US-3, US-4). Il
+                # est identifié par son carnet, pris dans la liste servie par
+                # /chantiers : ce qui n'est pas un chantier du coffre ne résout
+                # rien, donc aucune requête ne désigne un dossier.
+                identifiant = corps.get("chantier")
+                chantier = None
+                if identifiant is not None:
+                    if isinstance(identifiant, str):
+                        chantier = chantiers.resoudre(config.chemin_coffre, identifiant)
+                    if chantier is None:
+                        self._json(
+                            400,
+                            {
+                                "erreur": (
+                                    f"Chantier inconnu : {identifiant!r}. L'interface "
+                                    "ne propose que les chantiers en cours du coffre."
+                                )
+                            },
+                        )
+                        return
+                agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
                 fournisseur = corps.get("fournisseur", "ollama")
                 modele = corps.get("modele", "llama3")
                 try:
@@ -279,7 +337,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 except vault.AgentIntrouvable as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
-                session = magasin.creer(agent, fournisseur, modele)
+                session = magasin.creer(
+                    agent,
+                    fournisseur,
+                    modele,
+                    dossier_travail=chantier.dossier if chantier else config.chemin_coffre,
+                )
                 self._json(201, session.vers_dict())
                 return
 
@@ -451,6 +514,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         fournisseur,
                         modele,
                         demander_permission=demander_permission,
+                        # le dossier du chantier de la session, posé à sa
+                        # création (phase 7) — jamais celui qu'un tour demanderait
+                        dossier_travail=session.dossier_travail,
                     )
                 except FournisseurMalConfigure as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))

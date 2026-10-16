@@ -15,8 +15,8 @@ chiffre pour passer au vert** : on corrige le code, ou on écrit l'exception ici
 avec sa raison et son échéance.
 
 *Corrigé le 2026-10-15, après une relecture adverse.* La phrase ci-dessus était
-vraie pour le garde, **fausse pour la couverture** : la CI lançait les huit
-suites et pas la mesure, tout en appelant son étape « la même que le README » —
+vraie pour le garde, **fausse pour la couverture** : la CI lançait les suites
+et pas la mesure, tout en appelant son étape « la même que le README » —
 elle affirmait donc un fait qu'elle ne faisait pas, et le mot « bloquant » de la
 ligne suivante n'était tenu que par la discipline. La mesure est **dans la CI**
 depuis ce jour, et l'étape s'appelle ce qu'elle fait. Vérifié sous le Python 3.11
@@ -46,7 +46,12 @@ compensent pas, et c'est le dénominateur **du jour** qui compte, pas celui
 d'hier. Puis **89,1 %** (811/910) après la relecture du contradicteur : préférer
 explicitement `allow_once` ajoute du code, retirer le code mort de
 `resoudre_chemin_ecriture` en retire, et le dénominateur **du jour** monte
-pourtant de cinq — le compte se refait, il ne se recopie pas.)*
+pourtant de cinq — le compte se refait, il ne se recopie pas. Puis **89,6 %**
+(885/988) à la phase 7, le 2026-10-16 : le module des chantiers entre, la route qui
+les sert aussi, et la suite de la phase les exécute — le rapport monte alors que le
+code ajouté est loin d'être mince, parce que c'est le dénominateur **du jour** qui
+compte, et que la phase a écrit ses tests avant son code. Même règle, même geste :
+le compte se refait à chaque commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -106,8 +111,11 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-15, trois fois chacun, après la phase 5 : compilation
-**≈ 0,1 s**, la suite **≈ 18 s**, la couverture **≈ 20 s** — les scripts tournent une seconde fois, sous
+Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 7 : compilation
+**≈ 0,09 s**, la suite **≈ 21 s**, la couverture **≈ 23 s** — la phase 7 ajoute une
+suite, et la sienne éprouve la joignabilité réseau : c'est elle qui porte
+l'essentiel des trois secondes de plus, pas la mesure. (Le 2026-10-15, après la
+phase 5 : **≈ 0,1 s**, **≈ 18 s**, **≈ 20 s**.) Les scripts tournent une seconde fois, sous
 traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
 rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
 temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par

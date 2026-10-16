@@ -44,11 +44,15 @@ def _dossier_agents(chemin_coffre: str) -> str:
     return dossier
 
 
-def _parser_frontmatter(texte: str) -> tuple[dict, str]:
+def lire_frontmatter(texte: str) -> tuple[dict, str]:
     """Découpe '---\\n...\\n---\\ncorps' en (champs, corps).
 
     Ne comprend que ce que le §5 du contrat autorise : clé: valeur sur une
     ligne, ou une liste de '- élément' sous une clé sans valeur.
+
+    Publique, et non plus privée : les carnets du coffre se lisent ailleurs que
+    par les agents (`chantiers.py`, phase 7), et la façon de lire une note du
+    coffre ne se réécrit pas une deuxième fois.
     """
     lignes = texte.splitlines()
     if not lignes or lignes[0].strip() != "---":
@@ -99,7 +103,7 @@ def lister_agents(chemin_coffre: str) -> list[Agent]:
             continue
         chemin = os.path.join(dossier, nom_fichier)
         with open(chemin, "r", encoding="utf-8") as f:
-            champs, corps = _parser_frontmatter(f.read())
+            champs, corps = lire_frontmatter(f.read())
         agents.append(
             Agent(
                 nom=champs["name"],
