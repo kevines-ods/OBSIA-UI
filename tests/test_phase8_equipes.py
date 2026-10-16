@@ -415,6 +415,15 @@ def main() -> int:
         "rendreComposition" in page and "Équipe rappelée" in page,
         "obsia_ui/static/app.html rend la composition portée par la session",
     )
+    # Un rappel refusé doit se **dire**. Le serveur rend 400 et la raison ; si
+    # l'écran l'avalait, on cliquerait sans rien comprendre en croyant l'équipe
+    # rappelée — le silence est pire qu'une erreur. Le panneau reste ouvert,
+    # pour qu'on corrige le fichier et qu'on réessaie.
+    verifier(
+        "un rappel refusé s'affiche à l'écran, avec la raison venue du serveur",
+        "refus-equipe" in page and "afficherRefusEquipe" in page,
+        "obsia_ui/static/app.html montre la raison d'un rappel refusé",
+    )
 
     # --- critère 5 : l'interface disparaît, les équipes restent ---------
     # On efface tout ce que l'interface garde sur l'appareil — c'est ce qu'on

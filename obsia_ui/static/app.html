@@ -230,6 +230,7 @@ async function chargerEquipes() {
   }
   bloc.innerHTML = `
     <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
+    <div class="erreur" id="refus-equipe" style="display: none"></div>
     <ul class="equipes">${equipes.map((e) => `
       <li>
         <div class="tete">
@@ -253,12 +254,35 @@ async function chargerEquipes() {
 // la liste ci-dessus : la composition — agents, fournisseurs, modèles, ordre,
 // chantier — vient du coffre, pas de la requête. C'est ce qui fait qu'une équipe
 // se rappelle **telle qu'elle a été enregistrée**.
+//
+// Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
+// équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
+// répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
+// cliquerait sans rien comprendre, en croyant l'équipe rappelée. On affiche donc
+// la raison, et **on laisse le panneau ouvert** : c'est une ligne du fichier
+// d'équipe qu'il faut corriger, autant pouvoir réessayer dans la foulée.
 async function rappelerEquipe(nom) {
-  const session = await appel("POST", "/sessions", { equipe: nom });
+  const reponse = await appel("POST", "/sessions", { equipe: nom });
+  if (reponse.erreur) {
+    afficherRefusEquipe(reponse.erreur);
+    return;
+  }
   document.getElementById("nouvelle-session").style.display = "none";
   document.getElementById("equipes").style.display = "none";
   await chargerSessions();
-  choisirSession(session.id);
+  choisirSession(reponse.id);
+}
+
+// La raison du refus, telle que le serveur l'a écrite. `textContent` et non
+// `innerHTML` : ce message porte des noms venus du coffre, on ne les interprète
+// pas comme du balisage.
+function afficherRefusEquipe(message) {
+  const zone = document.getElementById("refus-equipe");
+  if (!zone) {
+    return;
+  }
+  zone.textContent = message;
+  zone.style.display = "block";
 }
 
 function rendreTour(tour, index, agentSession) {
