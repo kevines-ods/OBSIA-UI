@@ -66,6 +66,27 @@
   .chantiers .nom .ici { color: var(--accent); font-weight: 500; }
   .chantiers .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
+  /* une ligne par équipe, puis une entrée de deux lignes par agent : le nom, et
+     sous lui le fournisseur, le modèle et le rôle (DESIGN.md §7 et §12) */
+  .equipes { margin: 0; padding: 0; list-style: none; }
+  .equipes > li { padding: var(--space-3); border-top: 1px solid var(--border); }
+  .equipes > li:first-child { border-top: 0; }
+  .equipes .tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+  .equipes .nom { font-family: "Space Grotesk"; font-weight: 600; }
+  .equipes .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
+  .equipes .composition { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+  .equipes .composition li { padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
+  .equipes .composition .agent { font-weight: 600; }
+  .equipes .composition .sur { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+
+  /* l'équipe rappelée, telle qu'elle est rangée dans la session : les mêmes
+     agents, sur les mêmes modèles, dans le même ordre (US-7, critère 4) */
+  .equipe-rappel { margin: 0; padding: 0; list-style: none; }
+  .equipe-rappel li { padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
+  .equipe-rappel .agent { font-weight: 600; }
+  .equipe-rappel .sur { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
+
   #appairage { display: none; padding: var(--space-3); text-align: center; }
   #appairage img { max-width: 220px; background: white; padding: var(--space-2); border-radius: 6px; }
   #appairage code { display: block; margin-top: var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); word-break: break-all; }
@@ -78,6 +99,7 @@
     <div style="display:flex; gap: var(--space-2); align-items:center;">
       <select id="selecteur-sessions"></select>
       <button id="bouton-chantiers">Chantiers</button>
+      <button id="bouton-equipes">Équipes</button>
       <button id="bouton-nouvelle">+ session</button>
       <button id="bouton-appairer">Appairer</button>
     </div>
@@ -86,6 +108,8 @@
   <div id="appairage" class="panel"></div>
 
   <div id="chantiers" class="panel" style="display:none;"></div>
+
+  <div id="equipes" class="panel" style="display:none;"></div>
 
   <div id="nouvelle-session" class="panel" style="display:none;">
     <div class="panel-head">Nouvelle session</div>
@@ -184,6 +208,83 @@ async function ouvrirChantier(carnet) {
   choisirSession(session.id);
 }
 
+// --- les équipes enregistrées (Phase 8, US-6 à US-8) -----------------------
+// Une équipe vit dans le coffre, un fichier par équipe. L'interface ne fait que
+// la lire et la rappeler : elle ne la crée pas — une équipe se demande **par le
+// fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
+// le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
+// équipe écrite à l'instant apparaît sans rien recharger.
+async function chargerEquipes() {
+  const { equipes } = await appel("GET", "/equipes");
+  const bloc = document.getElementById("equipes");
+  if (!equipes.length) {
+    bloc.innerHTML = `
+      <div class="panel-head">Équipes enregistrées</div>
+      <div class="etat-vide">
+        Le coffre ne porte aucune équipe.<br>
+        Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
+        il l'écrit dans le coffre — elle apparaîtra ici.
+      </div>`;
+    bloc.style.display = "block";
+    return;
+  }
+  bloc.innerHTML = `
+    <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
+    <div class="erreur" id="refus-equipe" style="display: none"></div>
+    <ul class="equipes">${equipes.map((e) => `
+      <li>
+        <div class="tete">
+          <div>
+            <div class="nom">${echapper(e.nom)}</div>
+            <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
+          </div>
+          <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
+        </div>
+        <ol class="composition">${e.agents.map((a) => `
+          <li>
+            <div class="agent">${echapper(a.agent)}</div>
+            <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
+          </li>`).join("")}</ol>
+      </li>`).join("")}
+    </ul>`;
+  bloc.style.display = "block";
+}
+
+// Rappeler une équipe d'un geste. L'interface ne transmet que le nom choisi dans
+// la liste ci-dessus : la composition — agents, fournisseurs, modèles, ordre,
+// chantier — vient du coffre, pas de la requête. C'est ce qui fait qu'une équipe
+// se rappelle **telle qu'elle a été enregistrée**.
+//
+// Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
+// équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
+// répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
+// cliquerait sans rien comprendre, en croyant l'équipe rappelée. On affiche donc
+// la raison, et **on laisse le panneau ouvert** : c'est une ligne du fichier
+// d'équipe qu'il faut corriger, autant pouvoir réessayer dans la foulée.
+async function rappelerEquipe(nom) {
+  const reponse = await appel("POST", "/sessions", { equipe: nom });
+  if (reponse.erreur) {
+    afficherRefusEquipe(reponse.erreur);
+    return;
+  }
+  document.getElementById("nouvelle-session").style.display = "none";
+  document.getElementById("equipes").style.display = "none";
+  await chargerSessions();
+  choisirSession(reponse.id);
+}
+
+// La raison du refus, telle que le serveur l'a écrite. `textContent` et non
+// `innerHTML` : ce message porte des noms venus du coffre, on ne les interprète
+// pas comme du balisage.
+function afficherRefusEquipe(message) {
+  const zone = document.getElementById("refus-equipe");
+  if (!zone) {
+    return;
+  }
+  zone.textContent = message;
+  zone.style.display = "block";
+}
+
 function rendreTour(tour, index, agentSession) {
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -239,15 +340,36 @@ function rendreTour(tour, index, agentSession) {
   return html;
 }
 
+// La composition d'une équipe rappelée (Phase 8) : ce qui a été rangé, dans
+// l'ordre du fichier du coffre. C'est la preuve visible du rappel — les mêmes
+// agents, sur les mêmes modèles, dans le même ordre, sur le même chantier. Ce
+// que chacun fait, et où il en est, viendra avec l'équipe au travail (Phase 9).
+function rendreComposition(etat) {
+  const equipe = etat.equipe;
+  if (!equipe) return "";
+  const rangs = (equipe.agents || []).map((a, i) => `
+    <li>
+      <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
+      <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
+    </li>`).join("");
+  return `
+    <div class="panel">
+      <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
+      <ol class="equipe-rappel">${rangs}</ol>
+      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
+    </div>`;
+}
+
 function rendreTache(etat) {
   const zone = document.getElementById("tache");
+  const composition = rendreComposition(etat);
   if (!etat.tours || etat.tours.length === 0) {
-    zone.innerHTML = `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
+    zone.innerHTML = composition + `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
   // produit exactement le même rendu qu'avant (une seule itération)
-  zone.innerHTML = etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
+  zone.innerHTML = composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
 // délégation d'évènements : les boutons Accepter/Refuser se recréent à
@@ -285,9 +407,25 @@ document.getElementById("bouton-chantiers").onclick = () => {
   }
 };
 
+// un seul écouteur pour toute la liste des équipes, comme pour les chantiers
+document.getElementById("equipes").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-equipe]");
+  if (bouton) rappelerEquipe(bouton.dataset.equipe);
+});
+
+document.getElementById("bouton-equipes").onclick = () => {
+  const bloc = document.getElementById("equipes");
+  if (bloc.style.display === "block") {
+    bloc.style.display = "none";
+  } else {
+    chargerEquipes();
+  }
+};
+
 function choisirSession(id) {
   idSessionCourante = id;
   document.getElementById("chantiers").style.display = "none";
+  document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   if (source) source.close();

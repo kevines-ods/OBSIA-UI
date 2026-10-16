@@ -370,6 +370,37 @@ Ce qu'un agent vient d'écrire **se montre** (relire le coffre).
 Une équipe se lit comme une ligne par équipe, puis une **entrée de deux lignes** par agent —
 le nom et son état d'un côté, le modèle et le rôle en dessous (§7).
 
+**Où une équipe vit, et comment elle se rappelle** (phase 8). Une équipe est un
+**fichier**, sous `0-PROJETS/OBSIA-UI/documents/équipes/`, dans le coffre : c'est ce
+qui la fait survivre à l'interface, et ce qui la laisse corrigeable à la main. Le
+format est celui des carnets — frontmatter du coffre — `nom`, `chantier`, et une
+ligne par agent, `agent | fournisseur | modèle | rôle`, **dans l'ordre de
+l'équipe**. `chantier` est le **carnet** du chantier visé : l'interface ne nomme un
+chantier que d'une seule façon, partout.
+
+Ce chemin n'est pas décoratif : `documents/` est une des quatre zones qu'un projet
+a le droit d'écrire (`VAULT-CONTRACT.md` §7.3), et c'est là que se fait le geste
+« une équipe se crée par le fil ». Le sous-dossier `équipes/` garde la frontière
+nette — il n'y a pas à deviner, dans un dossier de documents, lequel est une
+équipe.
+
+**Rappeler** une équipe crée **une seule session** — un seul fil (§7) — qui porte
+la composition enregistrée : ses agents, leurs fournisseurs et leurs modèles, dans
+l'ordre, et son chantier. Ce qui est rangé est ce qui a été **enregistré** : une
+requête ne corrige pas une équipe, elle la rappelle. Pour la modifier, on corrige
+le fichier, puis on la rappelle. C'est la même règle que ci-dessus, vue de l'autre
+bout : l'écriture appartient au fil, l'interface ne fait que lire.
+
+Une équipe se désigne **par son nom** — c'est ce que la liste montre, et
+l'interface n'a pas à connaître les chemins du coffre. Ce nom doit donc être
+**unique** : deux fichiers qui le partagent rendent la seconde équipe
+inatteignable. Le rappel est alors **refusé** (400), et le refus nomme les
+fichiers en cause — parce que renvoyer la première par ordre alphabétique
+rappellerait une équipe en croyant en rappeler une autre, en 201 et sans un mot.
+C'est la seule erreur qu'on ne pardonne pas ici : elle a l'air de marcher. Le
+geste reste juste, c'est la donnée qui est à corriger — on renomme l'un des deux
+fichiers, et le rappel repasse.
+
 ---
 
 ## 13. Le terminal (US-16)

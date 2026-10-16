@@ -50,8 +50,20 @@ pourtant de cinq — le compte se refait, il ne se recopie pas. Puis **89,6 %**
 (884/987) à la phase 7, le 2026-10-16 : le module des chantiers entre, la route qui
 les sert aussi, et la suite de la phase les exécute — le rapport monte alors que le
 code ajouté est loin d'être mince, parce que c'est le dénominateur **du jour** qui
-compte, et que la phase a écrit ses tests avant son code. Même règle, même geste :
-le compte se refait à chaque commit qui touche `obsia_ui/`.)*
+compte, et que la phase a écrit ses tests avant son code. Puis **89,7 %**
+(955/1065) à la phase 8, le même jour : le module des équipes entre, la route qui
+les sert aussi, la session qui les porte gagne deux champs, et la suite de la
+phase — écrite avant le code, elle aussi — vient exécuter le tout. Puis **89,8 %**
+(965/1075) après la relecture du contradicteur : le rappel d'une équipe vérifie
+désormais ses agents, le tour d'une session vérifie le sien, et les deux
+vérifications ont leur test — du code ajouté, du code exécuté, et un rapport qui
+monte encore une fois. Puis **89,9 %** (976/1086) le même jour, sur la décision de
+l'humain qui suit la relecture : un nom d'équipe porté par deux fichiers ne se
+rappelle plus (il se refuse, en nommant les fichiers), et la règle a son test —
+« deux fichiers au même nom », « le refus nomme les deux fichiers », « le doublon
+retiré, le même nom se rappelle de nouveau ». Encore du code ajouté, encore du
+code exécuté. Même règle, même geste : le compte se refait à chaque
+commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -111,11 +123,16 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 7 : compilation
-**≈ 0,09 s**, la suite **≈ 21 s**, la couverture **≈ 23 s** — la phase 7 ajoute une
-suite, et la sienne éprouve la joignabilité réseau : c'est elle qui porte
-l'essentiel des trois secondes de plus, pas la mesure. (Le 2026-10-15, après la
-phase 5 : **≈ 0,1 s**, **≈ 18 s**, **≈ 20 s**.) Les scripts tournent une seconde fois, sous
+Coûts remesurés le 2026-10-16, trois fois chacun, après le refus de rappel sur nom
+ambigu : compilation **≈ 0,06 s**, la suite **≈ 20,5 s**, la couverture
+**≈ 24 s**. (Juste avant, sur la relecture de la phase 8 : **≈ 0,06 s**,
+**≈ 20,5 s**, **≈ 24 s** — quatre vérifications de plus dans une suite existante
+n'ont pas déplacé le prix de façon mesurable ; ce qui bouge, c'est le nombre
+d'instructions que la suite exécute, donc la couverture. Après la phase 7, le
+même jour : **≈ 0,09 s**, **≈ 21 s**, **≈ 23 s** — la phase 7 avait ajouté une
+suite, et la sienne éprouve la joignabilité réseau : c'est elle qui portait
+l'essentiel des trois secondes de plus, pas la mesure. Après la phase 5, le
+2026-10-15 : **≈ 0,1 s**, **≈ 18 s**, **≈ 20 s**.) Les scripts tournent une seconde fois, sous
 traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
 rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
 temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par
