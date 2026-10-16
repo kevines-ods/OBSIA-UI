@@ -214,7 +214,12 @@ class AcpProvider(Fournisseur):
             agent.pont.commande == nom_agent and bool(agent.pont.arguments)
         )
         #: Le dossier transmis à l'agent — c'est lui qui décide ce que l'agent
-        #: voit de la machine. La phase 7 l'affinera par chantier.
+        #: voit de la machine, **et ce qu'il charge comme contrat**. Les harness y
+        #: remontent la hiérarchie pour trouver `CLAUDE.md` et `AGENTS.md`, qui
+        #: portent le cerveau d'OBSIA. L'appelant lui donne donc la racine du
+        #: coffre, et rien d'autre : un agent lancé plus bas travaille sans son
+        #: contrat. Restreindre ce dossier au chantier en cours a été essayé à la
+        #: phase 7, puis corrigé — la perte était entière, le gain nul.
         self.dossier_travail = dossier_travail or os.getcwd()
         #: Le seul chemin par lequel une décision humaine peut entrer dans un
         #: tour. L'agent demande (`session/request_permission`), on appelle ce

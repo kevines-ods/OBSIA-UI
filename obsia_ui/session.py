@@ -64,6 +64,12 @@ class Session:
     fournisseur: str
     modele: str
     tours: list[Tour] = field(default_factory=list)
+    # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
+    # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
+    # unique — la racine du coffre — et elle est écrite une seule fois, dans
+    # `server._construire_fournisseur`. Une session née d'un chantier travaille
+    # donc au même endroit qu'une autre : le chantier est un contexte, pas une
+    # clôture.
 
     def vers_dict(self) -> dict:
         d = asdict(self)

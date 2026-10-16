@@ -7,8 +7,10 @@ Routes :
   GET  /agents                   liste des agents du coffre (US-5)
   GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
+  GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
   GET  /sessions                 liste des sessions actives (US-11)
-  POST /sessions                  en crée une : {"agent", "fournisseur", "modele"}
+  POST /sessions                  en crée une : {"chantier"}, ou {"agent",
+                                   "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
@@ -46,7 +48,7 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import agents_cli, delegation as delegation_module, permissions, vault
+from . import agents_cli, chantiers, delegation as delegation_module, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -99,9 +101,17 @@ def _construire_fournisseur(
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
     if fournisseur == "acp":
-        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le
-        # dossier de travail est la racine du coffre : c'est lui qui décide ce
-        # que l'agent voit, et la phase 7 l'affinera par chantier.
+        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
+        # de travail est **la racine du coffre**, et rien d'autre.
+        #
+        # C'est là que vit le cerveau de l'agent : `CLAUDE.md` et `AGENTS.md`, que
+        # les harness chargent **par remontée hiérarchique depuis le dossier de
+        # travail**, et qui portent le contrat, les index des agents, des skills
+        # et des tâches. Un agent lancé ailleurs travaille sans contrat — donc
+        # sans être conforme à OBSIA. Restreindre ce dossier au chantier en cours
+        # a été essayé, puis corrigé : le gain était nul, la perte entière.
+        # Le chantier est un **contexte** que l'interface présente (nom, agent,
+        # dossier affiché), jamais une clôture.
         return AcpProvider(
             modele,
             dossier_travail=config.chemin_coffre,
@@ -197,6 +207,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
                 return
 
+            if morceaux == ["chantiers"]:
+                # relu à chaque appel, jamais mis en cache : un carnet passé à
+                # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
+                trouves = chantiers.lister_chantiers(config.chemin_coffre)
+                self._json(
+                    200,
+                    {
+                        "chantiers": [self._chantier_json(c) for c in trouves],
+                        # celui sur lequel l'interface ouvre (US-1) — le carnet
+                        # touché en dernier, ou rien s'il n'y a aucun chantier
+                        "courant": trouves[0].carnet if trouves else None,
+                    },
+                )
+                return
+
             if morceaux == ["sessions"]:
                 self._json(
                     200,
@@ -222,6 +247,24 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             self._json(404, {"erreur": "route inconnue"})
+
+        def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
+            """Un chantier tel que l'interface le présente.
+
+            `dossier` est **relatif à la racine du coffre** : c'est le dossier du
+            **chantier**, celui dont on parle — **pas** celui dans lequel l'agent
+            s'exécute, qui reste la racine du coffre (`_construire_fournisseur`).
+            L'interface l'affiche pour dire de quoi il retourne ; aucun chemin
+            absolu du serveur ne sort, et l'identifiant qui circule est le
+            `carnet` — jamais un dossier.
+            """
+            return {
+                "carnet": chantier.carnet,
+                "nom": chantier.nom,
+                "agent": chantier.agent,
+                "dossier": os.path.relpath(chantier.dossier, config.chemin_coffre),
+                "modifie_le": chantier.modifie_le,
+            }
 
         def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
             session = magasin.obtenir(id_session)
@@ -271,7 +314,34 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             corps = self._corps_json()
 
             if morceaux == ["sessions"]:
-                agent = corps.get("agent", "assistant")
+                # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
+                # carnet, donc sans qu'on ait à le nommer (US-3). Il est
+                # identifié par son carnet, pris dans la liste servie par
+                # /chantiers : ce qui n'est pas un chantier du coffre ne résout
+                # rien.
+                #
+                # Le dossier de travail, lui, ne se déduit **pas** du chantier :
+                # il reste la racine du coffre, où vit le cerveau de l'agent
+                # (cf. `_construire_fournisseur`). Rien, dans une requête, ne le
+                # désigne — et l'US-4 porte sur le geste de l'utilisateur, pas sur
+                # la portée du dossier.
+                identifiant = corps.get("chantier")
+                chantier = None
+                if identifiant is not None:
+                    if isinstance(identifiant, str):
+                        chantier = chantiers.resoudre(config.chemin_coffre, identifiant)
+                    if chantier is None:
+                        self._json(
+                            400,
+                            {
+                                "erreur": (
+                                    f"Chantier inconnu : {identifiant!r}. L'interface "
+                                    "ne propose que les chantiers en cours du coffre."
+                                )
+                            },
+                        )
+                        return
+                agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
                 fournisseur = corps.get("fournisseur", "ollama")
                 modele = corps.get("modele", "llama3")
                 try:
