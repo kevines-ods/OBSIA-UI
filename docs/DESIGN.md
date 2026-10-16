@@ -475,7 +475,7 @@ modèle (US-10 — l'interface ne rabat jamais un agent sur le modèle d'un autr
 
 | Ce que dit la ligne | Quand |
 | --- | --- |
-| *manque au coffre* | il n'est plus dans le coffre |
+| *manque au coffre* | il n'y est plus, ou sa fiche ne se lit pas — un seul fichier mal formé rend le dossier illisible pour tout le monde |
 | *travaille, sur son modèle* | un tour de **cet** agent n'est pas terminé — le tour porte son agent, donc un tour délégué allume le délégué, pas celui qui a délégué (US-10) |
 | *a échoué* | son dernier tour est revenu avec une erreur |
 | *a fini* | un tour de cet agent est revenu |
@@ -484,6 +484,20 @@ modèle (US-10 — l'interface ne rabat jamais un agent sur le modèle d'un autr
 Cet ordre est celui du **calcul** : le premier qui s'applique gagne, et il n'est pas cosmétique
 — un agent manquant n'est donc **jamais** dit « au repos ». L'un ne demande rien, l'autre
 demande qu'on le remette dans le coffre.
+
+La présence est calculée **fichier par fichier, mais lue en entier** : `lire_agent` parcourt
+tout le dossier des agents, si bien qu'un **seul** fichier mal formé — frontmatter jamais
+refermé, champ `name` absent — fait lever pour **tous** les noms, y compris ceux dont la fiche
+est intacte. L'écran dit alors « manque au coffre » de chacun : c'est la seule réponse que
+cette liste sait donner, et elle est juste au sens qui compte — un agent dont la fiche ne se
+lit pas ne recevrait aucun tour, et une équipe ne doit pas se croire complète. Le serveur,
+lui, **répond** : ni la lecture ni le flux ne tombent quand le coffre ne se lit plus, car une
+panne du coffre ne doit pas se confondre avec une panne du réseau.
+
+Le nom de chaque agent vient d'un **fichier du coffre**, que la page ne tient pas : il part
+donc dans un attribut (`data-agent`), où il s'échappe **comme attribut** — jamais comme du
+texte. Un guillemet non échappé y refermerait l'attribut et ferait du reste du nom du balisage,
+donc un gestionnaire d'évènement exécutable dans une page qui porte son jeton d'API.
 
 La couleur suit la règle du §3, rien de plus : **vert** pour un tour fini (*ça marche*),
 **ambre** pour un agent qu'on ne joint plus (*ça attend une décision* — remettre le fichier ou

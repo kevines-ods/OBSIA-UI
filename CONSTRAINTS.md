@@ -72,7 +72,13 @@ compteur d'instructions est aveugle. Puis **90,0 %** (992/1102) le même jour, �
 phase 9 : la présence des agents est du **code** neuf, réellement exécuté par la
 suite de la phase — le rapport monte, et le dénominateur grandit avec lui, sans
 qu'aucun test n'ait été écrit « pour la couverture ». Même règle, même geste : le
-compte se refait à chaque commit qui touche `obsia_ui/`.)*
+compte se refait à chaque commit qui touche `obsia_ui/`. Puis **90,1 %**
+(993/1102) le même jour, en corrigeant les deux défauts qu'a relevés la relecture
+de la phase 9 : le nom d'agent qui sortait de son attribut, et le fichier d'agent
+illisible qui faisait tomber la réponse. Le dénominateur ne bouge pas — c'est un
+`except` qui s'élargit et un appel qui change de fonction, pas un module qui
+entre — et l'instruction gagnée est celle que les deux tests neufs, écrits avant
+le correctif, viennent exécuter.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -131,6 +137,8 @@ un vert, et celui-là est le seul qui regarde l'écran.*
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
 | Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, le champ d'instruction survit, et le refus levé **ne laisse aucun texte périmé** dans le document | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
 | Agent d'équipe | **0 agent sans état** : chaque agent d'une équipe rappelée est nommé avec son état, et sa présence est **relue du coffre à chaque appel** — jamais recopiée de la session | `python3 tests/test_phase9_equipe_au_travail.py` (serveur **et** page servie) | chaque poussée |
+| Nom d'agent porté | **0 nom qui sorte de son attribut** : le nom d'un agent part dans `data-agent`, un attribut, où `echapper` ne suffit pas — un guillemet non échappé refermerait l'attribut et ferait du reste du nom du balisage, donc un gestionnaire d'évènement exécutable dans une page qui porte son jeton | `python3 tests/test_phase9_equipe_au_travail.py` (exécute la page servie, avec un nom à guillemet) | chaque poussée |
+| Coffre illisible | **0 réponse perdue** : un fichier d'agent mal formé — même **hors** de l'équipe de la session — ne coupe ni `GET /sessions/<id>` ni le flux ; l'agent est dit « manquant » au lieu de laisser la connexion tomber sans réponse | `python3 tests/test_phase9_equipe_au_travail.py` | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |

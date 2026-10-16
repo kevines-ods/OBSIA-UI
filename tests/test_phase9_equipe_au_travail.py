@@ -31,6 +31,14 @@ Ce que ce fichier éprouve, et pourquoi :
     compare la composition affichée au fichier de l'équipe, agent par agent, et
     vérifie que le modèle de la session est bien celui du premier agent — une
     composition ne peut pas être un décor.
+  * les deux défauts qu'a relevés la **relecture** de cette tranche y ont leur
+    test, écrit **avant** le correctif : un nom d'agent qui sortirait de son
+    attribut — le nom vient d'un fichier du coffre, et un attribut ne s'échappe
+    pas comme du texte —, et un fichier d'agent illisible **hors équipe** qui
+    faisait tomber la réponse au lieu de la donner. Le premier est éprouvé sur la
+    page servie, le second sur `GET /sessions/<id>` **et** sur le flux `SSE`, pour
+    les deux formes de fichier cassé — frontmatter jamais refermé (`ValueError`),
+    champ `name` absent (`KeyError`).
 
 Ce que ce fichier ne prouve **pas**, et qui est dit ici plutôt que sous-entendu :
 
@@ -40,7 +48,14 @@ Ce que ce fichier ne prouve **pas**, et qui est dit ici plutôt que sous-entendu
     et le taire serait l'habiller ;
   * le rendu **visuel** (couleurs, place, contraste). Le harnais lit le document
     simulé, pas une image : Chromium l'a montré à la main, ce fichier ne le
-    remplace pas.
+    remplace pas ;
+  * qu'un fichier d'agent illisible soit **nommé comme tel** à l'écran. L'écran
+    n'a que cinq états et dit « manque au coffre » : il ne distingue pas
+    « absent » de « mal formé ». Le trou est refermé — la connexion ne tombe
+    plus —, la précision ne l'est pas. Le même silence subsiste là où le coffre
+    se lit pour d'autres raisons : lancer un tour (`_demarrer_tour`) et lister
+    les agents. Ce fichier épingle la lecture de session et le flux, pas ces
+    deux chemins-là.
 
 Bibliothèque standard seule, comme le reste du dépôt — plus `node` pour la moitié
 « page », et son absence **fait échouer** au lieu de sauter.
@@ -71,6 +86,7 @@ SCENARIOS_ATTENDUS = [
     "équipe — chacun son état",
     "équipe — personne ne manque",
     "équipe — l'état suit le travail",
+    "équipe — un nom ne sort pas de son attribut",
 ]
 
 #: Les vérifications que la moitié « page » doit rapporter. Elles sont listées
@@ -88,6 +104,9 @@ VERIFICATIONS_ATTENDUES = [
     "et l'écran le **nomme** au lieu de laisser croire l'équipe entière (US-19)",
     "aucun des agents présents n'est dit manquant — pas de fausse alerte",
     "chacun est affiché avec **son** modèle, pas celui du premier",
+    "un nom d'agent ne referme pas l'attribut qui le porte",
+    "la suite du nom n'est donc pas devenue du balisage",
+    "et le nom reste lisible à l'écran — on ne cache pas le problème en l'effaçant",
 ]
 
 ECHECS: list[str] = []
@@ -129,6 +148,33 @@ def instantane_du_flux(base: str, id_session: str, jeton: str) -> dict:
             if ligne.startswith("data: "):
                 return json.loads(ligne[len("data: "):])
     return {}
+
+
+def requete_tolerante(methode: str, url: str, jeton: str, corps: dict | None = None):
+    """Comme `requete`, mais **rapporte l'absence de réponse** au lieu de la
+    laisser remonter.
+
+    Une connexion tombée sans réponse (`RemoteDisconnected`) est un défaut de
+    l'interface, pas une panne du harnais : elle doit donc se lire dans le
+    rapport de la suite — « telle chose a reçu `None` » — et non faire mourir le
+    test sur un traceback, ce qui ne dirait ni quoi, ni où. Rend
+    `(code, corps, panne)` ; `panne` vaut `None` quand la réponse est venue.
+    """
+    try:
+        code, lu = requete(methode, url, jeton, corps)
+        return code, lu, None
+    except Exception as exc:  # RemoteDisconnected, URLError, délai dépassé…
+        return None, {}, f"{type(exc).__name__}: {exc}"
+
+
+def instantane_tolerant(base: str, id_session: str, jeton: str) -> tuple[dict, str | None]:
+    """Le même instantané, mais qui **dit** la panne au lieu de la lever : sur le
+    flux, une erreur du serveur tombe après l'en-tête, donc elle ne se voit que
+    comme un flux qui s'arrête — exactement ce qu'on veut pouvoir nommer."""
+    try:
+        return instantane_du_flux(base, id_session, jeton), None
+    except Exception as exc:
+        return {}, f"{type(exc).__name__}: {exc}"
 
 
 AGENT = """---
@@ -359,6 +405,70 @@ def main() -> int:
         code == 201 and (seul.get("presence_agents") or {}).get("assistant") == "present",
         f"reçu {code} · {seul.get('presence_agents')}",
     )
+
+    # --- un fichier d'agent illisible ne doit pas emporter la réponse -----
+    # Constat « à corriger » de la relecture de la PR #34. `lister_agents` lit
+    # **tout** le dossier d'agents : un seul fichier mal formé — frontmatter
+    # jamais refermé, champ `name` absent — faisait lever `ValueError`/`KeyError`
+    # dans `lire_agent`, que `_presence_des_agents` n'attrapait pas. `do_GET`
+    # n'a aucun rattrapage général : la connexion tombait **sans réponse**,
+    # `GET /sessions/<id>` comme le flux SSE.
+    #
+    # Le fichier fautif est posé **hors de l'équipe** de la session : c'est le
+    # cas que la relecture a relevé, et le plus vicieux — la session n'a rien
+    # fait de mal, c'est un autre fichier du coffre qui est cassé, et un agent
+    # parfaitement présent se met à répondre de travers.
+    dossier_agents = os.path.join(coffre, DOSSIER_AGENTS)
+    for nom in ("batisseur", "contradicteur"):
+        with open(os.path.join(dossier_agents, f"{nom}.md"), "w", encoding="utf-8") as f:
+            f.write(AGENT.format(nom=nom))
+
+    fichier_casse = os.path.join(dossier_agents, "casse.md")
+    MALFORMES = {
+        "frontmatter jamais refermé": (
+            "---\nschema: 1\nkind: agent\nname: casse\n"
+            "description: le frontmatter s'ouvre et ne se referme jamais\n"
+        ),
+        "champ `name` absent": (
+            "---\nschema: 1\nkind: agent\ndescription: il n'y a pas de nom, "
+            "donc pas d'agent\nread_only: false\n---\n\ncorps\n"
+        ),
+    }
+    for quoi, contenu in MALFORMES.items():
+        with open(fichier_casse, "w", encoding="utf-8") as f:
+            f.write(contenu)
+
+        code, lu_casse, panne = requete_tolerante("GET", f"{base}/sessions/{id_session}", jeton)
+        verifier(
+            f"un fichier d'agent illisible **hors équipe** ({quoi}) ne coupe pas "
+            "la lecture de session",
+            code == 200 and isinstance(lu_casse.get("presence_agents"), dict),
+            f"reçu {code!r} · panne : {panne or 'aucune'}",
+        )
+        verifier(
+            f"... et les agents de la session y sont quand même tous nommés ({quoi})",
+            code == 200
+            and set(lu_casse.get("presence_agents") or {}) == {"contradicteur", "batisseur"},
+            f"présence : {lu_casse.get('presence_agents')}",
+        )
+        verifier(
+            f"... et tant que le dossier ne se lit plus, le coffre ne garantit "
+            f"plus personne : aucun n'est dit présent ({quoi})",
+            code == 200
+            and set((lu_casse.get("presence_agents") or {}).values()) == {"manquant"},
+            f"présence : {lu_casse.get('presence_agents')}",
+        )
+
+        instantane_casse, panne_flux = instantane_tolerant(base, id_session, jeton)
+        verifier(
+            f"... et le flux dit exactement la même chose que la lecture ({quoi})",
+            bool(instantane_casse.get("presence_agents"))
+            and instantane_casse.get("presence_agents") == lu_casse.get("presence_agents"),
+            f"instantané : {instantane_casse.get('presence_agents')} · "
+            f"panne : {panne_flux or 'aucune'}",
+        )
+
+        os.remove(fichier_casse)
 
     moitie_page()
 

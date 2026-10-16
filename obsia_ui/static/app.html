@@ -484,7 +484,7 @@ function rendreComposition(etat) {
     const sien = etatDeLAgent(a.agent, etat);
     const nombre = (etat.tours || []).filter((t) => t.agent === a.agent).length;
     return `
-    <li class="agent-equipe ${sien.cle}" data-agent="${echapper(a.agent)}">
+    <li class="agent-equipe ${sien.cle}" data-agent="${attribut(a.agent)}">
       <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
       <div class="etat-agent">${echapper(sien.dit)}${nombre ? ` — ${nombre} tour${nombre > 1 ? "s" : ""}` : ""}</div>
       <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>

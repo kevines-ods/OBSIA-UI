@@ -711,6 +711,55 @@ async function scenarioEquipeEtatSuitLeTravail() {
   ];
 }
 
+// La relecture de la PR #34 a relevé ici un défaut **bloquant**. Le nom d'un agent
+// part dans un **attribut** (`data-agent`), et un attribut ne s'échappe pas comme du
+// texte : un guillemet mal échappé referme l'attribut, et la suite du nom devient du
+// balisage. Or ce nom vient d'un fichier du coffre, que cette page ne tient pas — un
+// `onmouseover=` posé là s'exécuterait dans la page, qui porte son jeton d'API en
+// clair. Ce scénario rappelle une équipe avec **ce** nom-là, et regarde le document.
+const NOM_QUI_SORT = 'x" onmouseover="alert(1)';
+const NOM_QUI_SORT_ECHAPPE = "x&quot; onmouseover=&quot;alert(1)";
+
+async function scenarioEquipeNomHorsAttribut() {
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") {
+      return {
+        statut: 200,
+        corps: {
+          id: "s1",
+          agent: NOM_QUI_SORT,
+          modele: "qwen3",
+          chantier: "c.md",
+          equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "ollama", modele: "qwen3", role: "piégé" }] },
+          tours: [],
+          presence_agents: { [NOM_QUI_SORT]: "present" },
+        },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const html = page.htmlPanneau();
+  const attributLu = (html.match(/data-agent="([^"]*)"/) || [null, "(aucun data-agent)"])[1];
+  const ligne = (html.match(/<div class="agent">([\s\S]*?)<\/div>/) || [null, "(aucune ligne d'agent)"])[1];
+  return [
+    verif(
+      "un nom d'agent ne referme pas l'attribut qui le porte",
+      attributLu === NOM_QUI_SORT_ECHAPPE,
+      "data-agent lu : « " + attributLu + " »",
+    ),
+    verif(
+      "la suite du nom n'est donc pas devenue du balisage",
+      !html.includes('data-agent="' + NOM_QUI_SORT + '"'),
+      "balisage injecté : " + html.includes('data-agent="' + NOM_QUI_SORT + '"'),
+    ),
+    verif(
+      "et le nom reste lisible à l'écran — on ne cache pas le problème en l'effaçant",
+      html.includes("1. " + NOM_QUI_SORT),
+      "ligne affichée : « " + ligne + " »",
+    ),
+  ];
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -727,6 +776,7 @@ async function main() {
     ["équipe — chacun son état", scenarioEquipeChacunSonEtat],
     ["équipe — personne ne manque", scenarioEquipeSansManquant],
     ["équipe — l'état suit le travail", scenarioEquipeEtatSuitLeTravail],
+    ["équipe — un nom ne sort pas de son attribut", scenarioEquipeNomHorsAttribut],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

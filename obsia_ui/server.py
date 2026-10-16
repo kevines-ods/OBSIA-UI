@@ -343,6 +343,19 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             fichier de l'agent est-il là, oui ou non. Une équipe dont un agent n'est
             plus dans le coffre se voit donc **nommée**, au lieu de démarrer
             tronquée en silence.
+
+            « manquant » veut dire « on ne peut pas compter sur lui », pas
+            seulement « son fichier est absent ». `lire_agent` passe par
+            `lister_agents`, qui lit **tout** le dossier : un seul fichier mal formé
+            — frontmatter jamais refermé (`ValueError`), champ `name` absent
+            (`KeyError`) — fait lever pour **tous** les noms, y compris ceux dont la
+            fiche est intacte. C'est le bon verdict : aucun de ces agents ne
+            recevrait un tour (`_demarrer_tour` lève pareil), et une équipe ne doit
+            pas se croire complète quand le coffre ne se lit plus. Laisser
+            l'exception filer, elle, ne se payait pas d'une réponse fausse mais
+            d'**aucune réponse** : `do_GET` n'a pas de rattrapage général, la
+            connexion tombait avant même l'en-tête, sur la lecture comme sur le
+            flux. Une panne du coffre ne doit pas ressembler à une panne du réseau.
             """
             noms = [session.agent]
             for a in (session.equipe or {}).get("agents", []):
@@ -353,7 +366,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 try:
                     vault.lire_agent(config.chemin_coffre, nom)
                     presence[nom] = "present"
-                except vault.AgentIntrouvable:
+                except (vault.AgentIntrouvable, ValueError, KeyError):
                     presence[nom] = "manquant"
             return presence
 
