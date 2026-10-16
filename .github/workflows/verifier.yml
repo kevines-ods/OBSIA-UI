@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les treize suites, la compilation, et la mesure du plancher
+      - name: Les quatorze suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           python3 tests/test_tranche_1a.py
@@ -37,6 +37,12 @@ jobs:
           # *après* un refus du serveur, et *à côté de quel agent* il le fait.
           python3 tests/test_refus_http.py
           python3 tests/test_phase9_equipe_au_travail.py
+          # La phase 10 : le champ de message doit être un contrôle **multi-lignes**
+          # (un `<input>` ne peut pas porter de retour à la ligne, donc les deux
+          # premiers critères de la phase étaient hors d'atteinte), rien ne doit
+          # intercepter le clavier ni le collage dedans, et une instruction de
+          # plusieurs lignes doit partir et revenir au caractère près.
+          python3 tests/test_phase10_saisie_copie.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

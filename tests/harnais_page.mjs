@@ -135,8 +135,16 @@ function ouvrirPage(plan) {
   // gestes de la page lisent `bloc.style.display` pour savoir s'ils ouvrent ou
   // ferment un panneau, et ignorer l'attribut ferait mentir toute la simulation.
   const elements = {};
+  // La **balise** de chaque identifiant, telle que le document la déclare. Ce n'est
+  // pas un détail de forme : `<input>` et `<textarea>` ne sont pas interchangeables,
+  // le premier ne pouvant pas porter de retour à la ligne. Un comparateur qui doit
+  // prouver « Entrée insère une nouvelle ligne » a besoin de savoir sur quoi on
+  // appuie — et c'est le navigateur, seul, qui dira ensuite comment il réagit.
+  const balises = {};
   for (const trouve of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
     const el = elementVide(trouve[1]);
+    const nom = trouve[0].match(/^<\s*([a-zA-Z0-9-]+)/);
+    balises[trouve[1]] = nom ? nom[1].toLowerCase() : "?";
     const style = trouve[0].match(/\bstyle="([^"]*)"/);
     if (style) {
       for (const declaration of style[1].split(";")) {
@@ -207,6 +215,15 @@ function ouvrirPage(plan) {
     // mesure sur la page d'avant.
     el(id) {
       return elements[id];
+    },
+    // La balise déclarée par le document pour cet identifiant, `undefined` s'il n'y
+    // est pas. « ? » si l'identifiant existe dans un fragment qui n'ouvre pas de
+    // balise reconnaissable : on le dit plutôt que de le faire passer pour un `<input>`.
+    balise(id) {
+      return balises[id];
+    },
+    balises() {
+      return { ...balises };
     },
     appels,
     dernierAppel() {
@@ -434,6 +451,57 @@ async function scenarioEtatVide() {
       "panneau : " + page.htmlPanneau().slice(0, 120),
     ),
     verif("et aucun refus n'est affiché", !page.refusVisible(), "display = " + (page.el("refus") || {}).style?.display),
+  ];
+}
+
+// --- phase 10 : saisir, coller, copier -------------------------------------
+
+// Trois lignes, dont une vide au milieu : un texte qu'un `join`, un `trim` ou un
+// découpage par ligne abîmerait — et qu'un champ d'une seule ligne ne saurait pas
+// porter du tout.
+const INSTRUCTION_MULTILIGNE = "Première ligne\nSeconde ligne\n\nQuatrième ligne";
+
+// Phase 10 (US-11, US-20, US-21) — la zone de message et le fil. Deux choses se
+// mesurent ici : sur **quoi** on écrit, et ce qui part **vraiment** au serveur.
+//
+// Un contrôle d'une seule ligne ne peut pas porter de retour à la ligne, et c'est
+// une propriété du document, pas une opinion : les deux premiers critères de la
+// phase sont hors d'atteinte tant que le champ est un `<input>`. C'est mesurable
+// sans navigateur — et c'est mesuré, sur la page d'avant comme sur celle d'après.
+//
+// Ce que ce harnais **ne peut pas** montrer : qu'appuyer sur Entrée insère vraiment
+// une ligne, ni qu'un collage conserve la sienne. Ça, c'est le navigateur qui le
+// fait, pas le script de la page — le carnet dit où c'est observé.
+async function scenarioSaisieMultiLignes() {
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({ statut: 200, corps: donneesPlausibles(methode, chemin) }));
+  const interception = page.gestes().filter((g) => g.startsWith("instruction:"));
+  page.el("instruction").value = INSTRUCTION_MULTILIGNE;
+  await page.cliquer("bouton-lancer");
+  const appel = page.appels[page.appels.length - 1];
+  let recue = "(aucun appel parti)";
+  if (appel && typeof appel.corps === "string") {
+    try {
+      recue = JSON.parse(appel.corps).instruction;
+    } catch {
+      recue = "(corps illisible)";
+    }
+  }
+  return [
+    verif(
+      "la page rejouée porte le contrôle multi-lignes",
+      page.balise("instruction") === "textarea",
+      "balise déclarée : " + page.balise("instruction"),
+    ),
+    verif(
+      "rien n'intercepte le clavier ni le collage dans le champ",
+      interception.length === 0,
+      "gestes posés sur le champ : " + (interception.join(" ; ") || "aucun"),
+    ),
+    verif(
+      "une instruction de plusieurs lignes part telle quelle",
+      recue === INSTRUCTION_MULTILIGNE,
+      "parti : " + JSON.stringify(recue),
+    ),
   ];
 }
 
@@ -777,6 +845,7 @@ async function main() {
     ["équipe — personne ne manque", scenarioEquipeSansManquant],
     ["équipe — l'état suit le travail", scenarioEquipeEtatSuitLeTravail],
     ["équipe — un nom ne sort pas de son attribut", scenarioEquipeNomHorsAttribut],
+    ["saisie multi-lignes", scenarioSaisieMultiLignes],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut
@@ -809,6 +878,9 @@ async function main() {
         page: cheminPage,
         scenarios: scenarios.map(([nom]) => nom),
         gestes: page.gestes(),
+        // La balise de chaque identifiant du document : `<input>` et `<textarea>` ne
+        // sont pas interchangeables, et un comparateur doit pouvoir le dire.
+        balises: page.balises(),
         verifications: resultats,
       },
       null,

@@ -189,8 +189,12 @@ actif, inactif, en échec. On **active ou désactive** ; on **n'écrit aucune fi
 - **La barre d'état, elle, ne disparaît jamais** : c'est elle qui porte le geste de bascule,
   et la jauge là où elle est due.
 
-Le fil s'écrit au clavier (Maj+Entrée pour un retour à la ligne, `Ctrl+V` colle tel quel,
-retours à la ligne compris) ; rien n'intercepte `Ctrl+C` (US-11, US-20, US-21).
+Le fil s'écrit au clavier : la zone de message est un contrôle **multi-lignes**,
+`Entrée` y insère une nouvelle ligne et **n'envoie pas** — l'envoi passe par le
+bouton « Envoyer », indiqué à l'écran sous le champ. `Ctrl+V` colle tel quel,
+retours à la ligne compris ; rien n'intercepte `Ctrl+C`, et le fil se sélectionne
+et se copie comme n'importe quel texte (US-11, US-20, US-21 ; `CADRAGE.md`,
+critère 6).
 
 L'anneau de focus (2 px d'accent, décalé de 2 px) reste visible partout, y compris sur un
 bouton plein.
