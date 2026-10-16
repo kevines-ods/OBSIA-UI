@@ -34,6 +34,7 @@ convention, pas un verrou — la fusion reste possible et reste humaine.
      python3 tests/test_phase5_agents_cli.py
      python3 tests/test_phase7_chantiers.py
      python3 tests/test_phase8_equipes.py
+     python3 tests/test_refus_http.py         # demande `node` (exécute la page servie)
      python3 tests/test_plancher_couverture.py
      python3 tests/mesurer_couverture.py     # fin de tranche : seuil de CONSTRAINTS.md
 

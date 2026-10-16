@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les dix suites, la compilation, et la mesure du plancher
+      - name: Les onze suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           python3 tests/test_tranche_1a.py
@@ -26,6 +26,11 @@ jobs:
           python3 tests/test_phase5_agents_cli.py
           python3 tests/test_phase7_chantiers.py
           python3 tests/test_phase8_equipes.py
+          # Celle-ci **exécute la page servie** : elle demande `node`, que le
+          # runner fournit. Elle échoue s'il manque, elle ne se saute pas — un
+          # contrôle qui se saute se lit comme un vert, et c'est le seul qui
+          # regarde ce que l'écran fait *après* un refus du serveur.
+          python3 tests/test_refus_http.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

@@ -62,8 +62,14 @@ l'humain qui suit la relecture : un nom d'équipe porté par deux fichiers ne se
 rappelle plus (il se refuse, en nommant les fichiers), et la règle a son test —
 « deux fichiers au même nom », « le refus nomme les deux fichiers », « le doublon
 retiré, le même nom se rappelle de nouveau ». Encore du code ajouté, encore du
-code exécuté. Même règle, même geste : le compte se refait à chaque
-commit qui touche `obsia_ui/`.)*
+code exécuté. Puis **89,9 %** (976/1086) **encore**, après la tranche « un refus du
+serveur se dit à l'écran », le même jour : elle ne touche que la **page**
+(`obsia_ui/static/app.html`), et cette mesure ne compte pas le JavaScript — le
+rapport ne bouge donc **pas**, et ce n'est pas une baisse, c'est le même
+dénominateur. C'est dit ici plutôt que passé sous silence : ce que la tranche
+ajoute est ailleurs, dans un test qui **exécute** la page — précisément là où le
+compteur d'instructions est aveugle. Même règle, même geste : le compte se refait
+à chaque commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -106,12 +112,21 @@ la présence de `segno`) ne sont pas des allègements : ils contournent une abse
 pas un échec. Ce qui est interdit, c'est d'en ajouter un pour éviter d'affronter
 un échec.
 
+*Le seul outil hors bibliothèque standard que la **vérification** demande est
+`node` : `tests/test_refus_http.py` exécute la page réellement servie pour voir ce
+qu'elle fait après un refus du serveur — lire son source ne prouverait que la
+présence d'une chaîne de caractères. Ce n'est **pas** une dépendance du **produit**
+(le tableau ci-dessous compte les paquets de `requirements.txt`, qui reste à un) et
+son absence **échoue** : elle ne saute pas. Un contrôle qui se saute se lit comme
+un vert, et celui-là est le seul qui regarde l'écran.*
+
 ## Tenu avec des chiffres
 
 | Dimension | Règle | Vérifié par | Quand |
 | --- | --- | --- | --- |
 | Compilation | **0 erreur** | `python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
+| Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, le champ d'instruction survit, et le refus levé **ne laisse aucun texte périmé** dans le document | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
@@ -123,9 +138,13 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après le refus de rappel sur nom
-ambigu : compilation **≈ 0,06 s**, la suite **≈ 20,5 s**, la couverture
-**≈ 24 s**. (Juste avant, sur la relecture de la phase 8 : **≈ 0,06 s**,
+Coûts remesurés le 2026-10-16, trois fois chacun, après la tranche « un refus du
+serveur se dit à l'écran » : compilation **≈ 0,06 s**, les **onze** suites
+**≈ 21 s**, la couverture **≈ 24 s**. La onzième suite exécute la page sous `node`
+une trentaine de fois : son prix est compris dans les 21 s, et il n'est pas assez
+grand pour se voir à cette précision. (Juste avant, après la décision sur le nom
+d'équipe ambigu : **≈ 0,06 s**, **≈ 20,5 s**, **≈ 24 s**. Et avant elle, sur la
+relecture de la phase 8 : **≈ 0,06 s**,
 **≈ 20,5 s**, **≈ 24 s** — quatre vérifications de plus dans une suite existante
 n'ont pas déplacé le prix de façon mesurable ; ce qui bouge, c'est le nombre
 d'instructions que la suite exécute, donc la couverture. Après la phase 7, le
