@@ -399,7 +399,10 @@ fichiers en cause — parce que renvoyer la première par ordre alphabétique
 rappellerait une équipe en croyant en rappeler une autre, en 201 et sans un mot.
 C'est la seule erreur qu'on ne pardonne pas ici : elle a l'air de marcher. Le
 geste reste juste, c'est la donnée qui est à corriger — on renomme l'un des deux
-fichiers, et le rappel repasse.
+fichiers, et le rappel repasse. Le refus s'annonce dans la zone commune (§14) et le
+panneau reste ouvert : depuis le 2026-10-16 le rappel d'équipe n'a plus de zone de
+refus à lui, il est servi par le même mécanisme que les onze autres gestes — le
+silence n'a pas de cas particulier.
 
 ---
 
@@ -423,6 +426,32 @@ Quatre états distincts, chacun disant **ce qui s'est passé** et **la seule cho
 
 Quand aucune tâche n'est en cours, l'écran l'indique explicitement plutôt que de laisser un
 espace vide sans explication.
+
+Et « aucune session » ne sert qu'à **une** situation : quand il n'y en a réellement aucune
+(US-6). Une session ouverte qui n'a pas encore de tour dit qu'elle est ouverte, et où
+écrire. Jusqu'au 2026-10-16 la même phrase servait aux deux, et annonçait « Aucune session
+en cours » juste après un envoi refusé — quand la session, elle, était bel et bien là.
+
+**Un refus du serveur se dit, et à un seul endroit.** `appel` — le seul morceau de la page
+qui connaît le code de la réponse — **lève** sur tout statut non-2xx : le corps d'un refus
+n'est jamais rendu comme un résultat, donc aucun code en aval ne peut le prendre pour une
+réussite. Tout ce qui suit un appel vit dans l'action que `tenter` enveloppe : vider le
+champ d'instruction, fermer un panneau, changer de session. **Le champ d'instruction ne se
+vide donc qu'après un envoi accepté** — c'est la seule ligne qui l'efface, et elle
+s'exécute après l'accord du serveur. Avant, elle s'exécutait après un refus : on perdait
+ce qu'on venait d'écrire, sans un mot.
+
+Le refus s'affiche **hors du panneau de la session** : `rendreTache` remplace ce panneau
+entier, et un refus écrit dedans disparaîtrait au premier rendu — c'est-à-dire avant
+d'avoir été lu. Il nomme la raison venue du serveur, telle quelle ; si le corps n'est pas
+du JSON (la page d'erreur d'un proxy), il nomme au moins le statut — « le serveur a refusé
+(502) sans dire pourquoi » ; si le réseau n'a pas répondu, il dit qu'il n'a pas pu joindre
+OBSIA-UI, ce qui est le cas « OBSIA injoignable » du tableau ci-dessous, **pas** le cas
+« aucune session ».
+
+Un panneau qui garde une liste (chantiers, équipes, nouvelle session) ne se ferme qu'après
+l'accord du serveur : un refus le laisse en place, avec sa raison, et on corrige puis on
+réessaie — sans avoir à rouvrir ce qu'on avait ouvert.
 
 **Un échec nomme ce qui ne répond pas.** Le cadrage en distingue **quatre** — et les
 confondre enverrait réparer la mauvaise chose, ce qui est toute la raison d'être de US-18 :

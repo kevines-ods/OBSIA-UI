@@ -135,6 +135,19 @@ serait plus fragile et plus difficile à vérifier soi-même qu'une bibliothèqu
 `segno==1.6.6`, bibliothèque Python pure sans sous-dépendance, est listée dans
 `requirements.txt` pour cette seule fonctionnalité.
 
+**La vérification, elle, demande `node`** — ce n'est pas la même colonne du
+tableau. `tests/test_refus_http.py` **exécute la page servie** (son `<script>`
+extrait de `obsia_ui/static/app.html`) dans un DOM simulé et avec un `fetch`
+simulé, par le harnais `tests/harnais_refus_http.mjs` : c'est le seul moyen de voir
+ce que la page fait **après** un refus du serveur — ce qu'elle affiche, ce qu'elle
+garde dans le champ d'instruction — là où lire son source ne prouverait que la
+présence d'une chaîne de caractères. Le produit reste à **un** paquet
+(`requirements.txt` n'a pas bougé, et le tableau ci-dessus compte les dépendances
+du produit) ; `node` est fourni par la VM et par les runners GitHub, et son absence
+**échoue** au lieu d'être sautée : un contrôle qui se saute se lit comme un vert.
+Une seconde plateforme de test se justifie par l'endroit du défaut, jamais par
+commodité — quand un défaut vit dans le JavaScript, un test Python ne le voit pas.
+
 **Le terminal (US-16) — portable, mais pas gratuit.** Le cadrage le garde dans le
 périmètre sous la règle « jamais nécessaire ». Il **ne rentre pas dans la pile
 retenue telle quelle** : `ThreadingHTTPServer` et le flux SSE sont **à sens

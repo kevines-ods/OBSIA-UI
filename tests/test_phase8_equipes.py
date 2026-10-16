@@ -484,10 +484,21 @@ def main() -> int:
     # l'écran l'avalait, on cliquerait sans rien comprendre en croyant l'équipe
     # rappelée — le silence est pire qu'une erreur. Le panneau reste ouvert,
     # pour qu'on corrige le fichier et qu'on réessaie.
+    #
+    # Depuis la tranche « un refus se dit à l'écran » (2026-10-16), le rappel
+    # d'équipe n'a plus de zone de refus à lui : il passe par la zone commune, la
+    # même que les onze autres gestes. La vérification ci-dessous dit donc ce qui
+    # est local à cette phase — la page porte ce mécanisme — et le comportement
+    # lui-même (le refus affiché, le panneau qui reste ouvert, le champ
+    # d'instruction qui survit) est éprouvé en **exécutant la page** :
+    # `tests/test_refus_http.py`. L'intention n'a pas bougé, la preuve est plus
+    # forte, et l'ancienne chaîne ne survivait pas au fait qu'il n'y a plus qu'un
+    # seul endroit où un refus s'annonce.
     verifier(
         "un rappel refusé s'affiche à l'écran, avec la raison venue du serveur",
-        "refus-equipe" in page and "afficherRefusEquipe" in page,
-        "obsia_ui/static/app.html montre la raison d'un rappel refusé",
+        'id="refus"' in page and "annoncerRefus" in page,
+        "obsia_ui/static/app.html porte la zone de refus commune ; "
+        "le comportement est éprouvé par tests/test_refus_http.py",
     )
 
     # --- critère 5 : l'interface disparaît, les équipes restent ---------

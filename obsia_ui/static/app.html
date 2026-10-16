@@ -132,6 +132,11 @@
     <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
   </div>
 
+  <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
+       panneau entièrement, et un refus écrit dedans disparaîtrait au premier
+       rendu — c'est-à-dire avant d'avoir été lu. -->
+  <div class="erreur" id="refus" style="display:none;"></div>
+
   <div id="tache"></div>
 </main>
 
@@ -142,13 +147,95 @@ if (jeton) localStorage.setItem("obsia_ui_token", jeton);
 let idSessionCourante = null;
 let source = null;
 
+// Un refus du serveur, tel qu'il se transmet : le statut et la raison.
+class Refus extends Error {
+  constructor(statut, raison) {
+    super(raison);
+    this.name = "Refus";
+    this.statut = statut;
+    this.raison = raison;
+  }
+}
+
+// Le seul endroit qui connaisse le code HTTP. Un statut non-2xx **lève** : le corps
+// d'un refus n'est jamais rendu comme un résultat, donc aucun code en aval ne peut
+// le prendre pour une réussite et continuer. C'est ce qui rend le défaut corrigé
+// impossible à réintroduire par distraction : il n'y a plus de « faux résultat ».
 async function appel(methode, chemin, corps) {
-  const rep = await fetch(chemin, {
-    method: methode,
-    headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
-    body: corps ? JSON.stringify(corps) : undefined,
-  });
-  return rep.json();
+  let rep;
+  try {
+    rep = await fetch(chemin, {
+      method: methode,
+      headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
+      body: corps ? JSON.stringify(corps) : undefined,
+    });
+  } catch (e) {
+    // Le réseau n'a pas répondu : c'est un autre cas que « le serveur a refusé »,
+    // et le cadrage demande qu'il se dise en nommant ce qu'on ne joint pas.
+    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
+      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  }
+  // Un corps qui n'est pas du JSON — la page d'erreur d'un proxy, par exemple — ne
+  // doit pas effacer le statut : on lit ce qu'on peut, et le refus se dit quand même.
+  const donnees = await rep.json().catch(() => null);
+  if (!rep.ok) {
+    throw new Refus(rep.status, donnees && donnees.erreur
+      ? donnees.erreur
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+  }
+  return donnees;
+}
+
+// Un refus s'annonce **une fois**, au même endroit, quel que soit le geste qui l'a
+// provoqué. La zone vit hors de `#tache` : voir le commentaire dans la page.
+function annoncerRefus(message) {
+  const zone = document.getElementById("refus");
+  if (!zone) return;
+  // `textContent` et non `innerHTML` : ces messages portent des noms venus du
+  // coffre, on ne les interprète pas comme du balisage.
+  zone.textContent = message;
+  zone.style.display = "block";
+}
+
+function leverRefus() {
+  const zone = document.getElementById("refus");
+  if (!zone) return;
+  // Le message part avec l'affichage : un texte périmé qui reste dans le
+  // document finit toujours par se voir — un changement de style, une capture,
+  // une lecture d'écran.
+  zone.textContent = "";
+  zone.style.display = "none";
+}
+
+// L'enchaîneur. **Tout ce qui suit un appel vit dans l'action** : un refus
+// l'interrompt, donc rien ne s'exécute comme si l'appel avait réussi — vider le
+// champ d'instruction, fermer un panneau, changer de session. Un enchaînement qui
+// aboutit lève le refus précédent, sans effacer celui qu'un appel intérieur vient
+// d'annoncer (`enchainements` compte les actions en vol : le plus extérieur décide).
+let enchainements = 0;
+let refusAnnonce = false;
+
+async function tenter(action) {
+  enchainements += 1;
+  const premier = enchainements === 1;
+  if (premier) refusAnnonce = false;
+  try {
+    return await action();
+  } catch (e) {
+    refusAnnonce = true;
+    if (e instanceof Refus) {
+      annoncerRefus(e.raison);
+    } else {
+      // Une erreur qu'on n'a pas prévue se dit quand même : le silence est le seul
+      // cas inacceptable. La console garde la trace brute, l'écran dit l'essentiel.
+      console.error(e);
+      annoncerRefus("L'interface a rencontré une erreur inattendue : " + e.message);
+    }
+    return undefined;
+  } finally {
+    enchainements -= 1;
+    if (premier && !refusAnnonce) leverRefus();
+  }
 }
 
 function echapper(texte) {
@@ -172,40 +259,46 @@ function attribut(valeur) {
 // répéter. Ce dossier est le contexte présenté, jamais le lieu d'exécution :
 // l'agent travaille toujours à la racine du coffre, là où vit son contrat.
 // On n'y choisit donc ni agent ni dossier : on choisit un chantier.
-async function chargerChantiers() {
-  const { chantiers, courant } = await appel("GET", "/chantiers");
-  const bloc = document.getElementById("chantiers");
-  if (!chantiers.length) {
-    bloc.innerHTML = `<div class="panel-head">Chantiers</div>
-      <div class="etat-vide">Le coffre ne porte aucun chantier « en cours ».<br>
-      Un carnet passe à « clos » quand le travail est fini : il quitte cette liste tout seul.</div>`;
+function chargerChantiers() {
+  return tenter(async () => {
+    const { chantiers, courant } = await appel("GET", "/chantiers");
+    const bloc = document.getElementById("chantiers");
+    if (!chantiers.length) {
+      bloc.innerHTML = `<div class="panel-head">Chantiers</div>
+        <div class="etat-vide">Le coffre ne porte aucun chantier « en cours ».<br>
+        Un carnet passe à « clos » quand le travail est fini : il quitte cette liste tout seul.</div>`;
+      bloc.style.display = "block";
+      return;
+    }
+    // le chantier touché en dernier vient en tête : c'est celui où l'on s'était
+    // arrêté (US-1)
+    bloc.innerHTML = `<div class="panel-head">Chantiers en cours — dits par le coffre</div>
+      <ul class="chantiers">${chantiers.map((c) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(c.nom)}${c.carnet === courant ? ` <span class="ici">· où je m'étais arrêté</span>` : ""}</div>
+            <div class="ou">agent ${echapper(c.agent)} · ${echapper(c.dossier)}</div>
+          </div>
+          <button${c.carnet === courant ? ' class="accent"' : ""} data-chantier="${attribut(c.carnet)}">${c.carnet === courant ? "Reprendre" : "Ouvrir"}</button>
+        </li>`).join("")}
+      </ul>`;
     bloc.style.display = "block";
-    return;
-  }
-  // le chantier touché en dernier vient en tête : c'est celui où l'on s'était
-  // arrêté (US-1)
-  bloc.innerHTML = `<div class="panel-head">Chantiers en cours — dits par le coffre</div>
-    <ul class="chantiers">${chantiers.map((c) => `
-      <li>
-        <div>
-          <div class="nom">${echapper(c.nom)}${c.carnet === courant ? ` <span class="ici">· où je m'étais arrêté</span>` : ""}</div>
-          <div class="ou">agent ${echapper(c.agent)} · ${echapper(c.dossier)}</div>
-        </div>
-        <button${c.carnet === courant ? ' class="accent"' : ""} data-chantier="${attribut(c.carnet)}">${c.carnet === courant ? "Reprendre" : "Ouvrir"}</button>
-      </li>`).join("")}
-    </ul>`;
-  bloc.style.display = "block";
+  });
 }
 
 // Ouvrir un chantier : l'interface ne transmet que le chantier choisi dans la
 // liste ci-dessus. Ni agent à nommer (US-3), ni dossier à désigner (US-4) — le
-// serveur refuse d'ailleurs tout identifiant qui n'est pas un chantier du coffre.
-async function ouvrirChantier(carnet) {
-  const session = await appel("POST", "/sessions", { chantier: carnet });
-  document.getElementById("nouvelle-session").style.display = "none";
-  document.getElementById("chantiers").style.display = "none";
-  await chargerSessions();
-  choisirSession(session.id);
+// serveur refuse d'ailleurs tout identifiant qui n'est pas un chantier du coffre,
+// et la liste se ferme **après** l'accord du serveur : un chantier refusé laisse
+// la liste ouverte, sinon on croirait l'avoir ouvert.
+function ouvrirChantier(carnet) {
+  return tenter(async () => {
+    const session = await appel("POST", "/sessions", { chantier: carnet });
+    document.getElementById("nouvelle-session").style.display = "none";
+    document.getElementById("chantiers").style.display = "none";
+    await chargerSessions();
+    choisirSession(session.id);
+  });
 }
 
 // --- les équipes enregistrées (Phase 8, US-6 à US-8) -----------------------
@@ -214,40 +307,41 @@ async function ouvrirChantier(carnet) {
 // fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
 // le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
 // équipe écrite à l'instant apparaît sans rien recharger.
-async function chargerEquipes() {
-  const { equipes } = await appel("GET", "/equipes");
-  const bloc = document.getElementById("equipes");
-  if (!equipes.length) {
+function chargerEquipes() {
+  return tenter(async () => {
+    const { equipes } = await appel("GET", "/equipes");
+    const bloc = document.getElementById("equipes");
+    if (!equipes.length) {
+      bloc.innerHTML = `
+        <div class="panel-head">Équipes enregistrées</div>
+        <div class="etat-vide">
+          Le coffre ne porte aucune équipe.<br>
+          Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
+          il l'écrit dans le coffre — elle apparaîtra ici.
+        </div>`;
+      bloc.style.display = "block";
+      return;
+    }
     bloc.innerHTML = `
-      <div class="panel-head">Équipes enregistrées</div>
-      <div class="etat-vide">
-        Le coffre ne porte aucune équipe.<br>
-        Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
-        il l'écrit dans le coffre — elle apparaîtra ici.
-      </div>`;
-    bloc.style.display = "block";
-    return;
-  }
-  bloc.innerHTML = `
-    <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
-    <div class="erreur" id="refus-equipe" style="display: none"></div>
-    <ul class="equipes">${equipes.map((e) => `
-      <li>
-        <div class="tete">
-          <div>
-            <div class="nom">${echapper(e.nom)}</div>
-            <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
+      <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
+      <ul class="equipes">${equipes.map((e) => `
+        <li>
+          <div class="tete">
+            <div>
+              <div class="nom">${echapper(e.nom)}</div>
+              <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
+            </div>
+            <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
           </div>
-          <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
-        </div>
-        <ol class="composition">${e.agents.map((a) => `
-          <li>
-            <div class="agent">${echapper(a.agent)}</div>
-            <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-          </li>`).join("")}</ol>
-      </li>`).join("")}
-    </ul>`;
-  bloc.style.display = "block";
+          <ol class="composition">${e.agents.map((a) => `
+            <li>
+              <div class="agent">${echapper(a.agent)}</div>
+              <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
+            </li>`).join("")}</ol>
+        </li>`).join("")}
+      </ul>`;
+    bloc.style.display = "block";
+  });
 }
 
 // Rappeler une équipe d'un geste. L'interface ne transmet que le nom choisi dans
@@ -258,31 +352,21 @@ async function chargerEquipes() {
 // Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
 // équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
 // répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
-// cliquerait sans rien comprendre, en croyant l'équipe rappelée. On affiche donc
-// la raison, et **on laisse le panneau ouvert** : c'est une ligne du fichier
-// d'équipe qu'il faut corriger, autant pouvoir réessayer dans la foulée.
-async function rappelerEquipe(nom) {
-  const reponse = await appel("POST", "/sessions", { equipe: nom });
-  if (reponse.erreur) {
-    afficherRefusEquipe(reponse.erreur);
-    return;
-  }
-  document.getElementById("nouvelle-session").style.display = "none";
-  document.getElementById("equipes").style.display = "none";
-  await chargerSessions();
-  choisirSession(reponse.id);
-}
-
-// La raison du refus, telle que le serveur l'a écrite. `textContent` et non
-// `innerHTML` : ce message porte des noms venus du coffre, on ne les interprète
-// pas comme du balisage.
-function afficherRefusEquipe(message) {
-  const zone = document.getElementById("refus-equipe");
-  if (!zone) {
-    return;
-  }
-  zone.textContent = message;
-  zone.style.display = "block";
+// cliquerait sans rien comprendre, en croyant l'équipe rappelée.
+//
+// Le refus est annoncé par `tenter`, comme tous les autres, à un seul endroit de
+// l'écran. Et **le panneau reste ouvert**, sans qu'aucune ligne de code n'ait à le
+// prévoir : il se ferme après l'appel, donc un refus laisse la liste en place. Le
+// rappel d'équipe a été le premier geste réparé (PR #31) ; il n'est plus un cas
+// particulier, c'est ce qui fait la différence.
+function rappelerEquipe(nom) {
+  return tenter(async () => {
+    const session = await appel("POST", "/sessions", { equipe: nom });
+    document.getElementById("nouvelle-session").style.display = "none";
+    document.getElementById("equipes").style.display = "none";
+    await chargerSessions();
+    choisirSession(session.id);
+  });
 }
 
 function rendreTour(tour, index, agentSession) {
@@ -360,11 +444,20 @@ function rendreComposition(etat) {
     </div>`;
 }
 
-function rendreTache(etat) {
+// `aucuneSession` distingue deux situations que la même phrase servait à tort :
+// il n'y a **aucune** session (US-6, l'état vide prévu), ou il y a une session
+// ouverte qui n'a simplement pas encore de tour. Dans le second cas, dire
+// « Aucune session en cours » est faux — et c'est exactement ce qu'on lisait après
+// un envoi refusé, quand rien n'avait été créé.
+function rendreTache(etat, aucuneSession = false) {
   const zone = document.getElementById("tache");
   const composition = rendreComposition(etat);
   if (!etat.tours || etat.tours.length === 0) {
-    zone.innerHTML = composition + `<div class="panel"><div class="etat-vide">Aucune session en cours. Démarrez-en une pour voir son état ici.</div></div>`;
+    const vide = aucuneSession
+      ? "Aucune session en cours. Démarrez-en une pour voir son état ici."
+      : `Session ouverte — aucun tour pour l'instant. Écrivez ce que vous voulez `
+        + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`;
+    zone.innerHTML = composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
@@ -380,16 +473,21 @@ function rendreTache(etat) {
 document.getElementById("tache").addEventListener("click", (e) => {
   const bouton = e.target.closest("[data-decision]");
   if (!bouton) return;
-  appel("POST", `/sessions/${idSessionCourante}/permission`, {
-    id: bouton.dataset.permission,
-    accepte: bouton.dataset.decision === "accepter",
-  }).then(rafraichir);
+  tenter(async () => {
+    await appel("POST", `/sessions/${idSessionCourante}/permission`, {
+      id: bouton.dataset.permission,
+      accepte: bouton.dataset.decision === "accepter",
+    });
+    await rafraichir();
+  });
 });
 
-async function rafraichir() {
-  if (!idSessionCourante) return;
-  const etat = await appel("GET", `/sessions/${idSessionCourante}`);
-  rendreTache(etat);
+function rafraichir() {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    const etat = await appel("GET", `/sessions/${idSessionCourante}`);
+    rendreTache(etat);
+  });
 }
 
 // un seul écouteur pour toute la liste des chantiers, comme pour les décisions
@@ -434,19 +532,21 @@ function choisirSession(id) {
   rafraichir();
 }
 
-async function chargerSessions() {
-  const { sessions } = await appel("GET", "/sessions");
-  const sel = document.getElementById("selecteur-sessions");
-  sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.agent)} · ${echapper(s.modele)}</option>`).join("");
-  if (sessions.length && !idSessionCourante) {
-    choisirSession(sessions[0].id);
-  } else if (!sessions.length) {
-    rendreTache({ tours: [] });  // US-6 : aucune session du tout, pas seulement « pas de tour »
-    // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
-    // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
-    // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
-    await chargerChantiers();
-  }
+function chargerSessions() {
+  return tenter(async () => {
+    const { sessions } = await appel("GET", "/sessions");
+    const sel = document.getElementById("selecteur-sessions");
+    sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.agent)} · ${echapper(s.modele)}</option>`).join("");
+    if (sessions.length && !idSessionCourante) {
+      choisirSession(sessions[0].id);
+    } else if (!sessions.length) {
+      rendreTache({ tours: [] }, true);  // US-6 : aucune session du tout, pas seulement « pas de tour »
+      // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
+      // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
+      // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
+      await chargerChantiers();
+    }
+  });
 }
 
 document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e.target.value);
@@ -460,60 +560,75 @@ document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e
 // machine : rien dans le PATH, rien de déclaré, rien qui survive à un cache
 // vidé — `npx` en garde une copie en cache, et docs/ACP.md le dit (la route
 // d'aioncore). Seuls les pilotables garnissent la liste du champ « modele ».
-async function chargerAgentsCli() {
-  const { agents } = await appel("GET", "/agents-cli");
-  document.getElementById("agents-cli-liste").innerHTML = agents
-    .filter(a => a.pilotable)
-    .map(a => `<option value="${echapper(a.nom)}"></option>`).join("");
-  document.getElementById("agents-cli").innerHTML = agents
-    .map(a => {
-      const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
-      const dit = a.mode_pont === "à la demande"
-          ? `pilotable, pont « ${echapper(a.commande_pont[0])} » pris à la demande`
-          : a.mode_pont === "installé" ? "pilotable"
-          : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent`
-                       + (a.obtention ? ` — ${echapper(a.obtention)}` : "")
-            : "manquant");
-      // l'argv exact en survol : ce qui serait lancé, sans avoir à le deviner
-      const titre = a.commande_lancee ? echapper(a.commande_lancee.join(" ")) : "";
-      return `<span class="${classe}" title="${titre}">${echapper(a.nom)} · ${dit}</span>`;
-    }).join("");
+function chargerAgentsCli() {
+  return tenter(async () => {
+    const { agents } = await appel("GET", "/agents-cli");
+    document.getElementById("agents-cli-liste").innerHTML = agents
+      .filter(a => a.pilotable)
+      .map(a => `<option value="${echapper(a.nom)}"></option>`).join("");
+    document.getElementById("agents-cli").innerHTML = agents
+      .map(a => {
+        const classe = a.pilotable ? "pilotable" : (a.present ? "sans-pont" : "");
+        const dit = a.mode_pont === "à la demande"
+            ? `pilotable, pont « ${echapper(a.commande_pont[0])} » pris à la demande`
+            : a.mode_pont === "installé" ? "pilotable"
+            : (a.present ? `installé, pont « ${echapper(a.commande_pont[0])} » absent`
+                         + (a.obtention ? ` — ${echapper(a.obtention)}` : "")
+              : "manquant");
+        // l'argv exact en survol : ce qui serait lancé, sans avoir à le deviner
+        const titre = a.commande_lancee ? echapper(a.commande_lancee.join(" ")) : "";
+        return `<span class="${classe}" title="${titre}">${echapper(a.nom)} · ${dit}</span>`;
+      }).join("");
+  });
 }
 
-document.getElementById("bouton-nouvelle").onclick = async () => {
+document.getElementById("bouton-nouvelle").onclick = () => {
   const bloc = document.getElementById("nouvelle-session");
   bloc.style.display = bloc.style.display === "none" ? "block" : "none";
-  if (bloc.style.display === "block") {
+  if (bloc.style.display !== "block") return;
+  return tenter(async () => {
     const { agents } = await appel("GET", "/agents");
     document.getElementById("nouveau-agent").innerHTML =
       agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
     await chargerAgentsCli();
-  }
+  });
 };
 
-document.getElementById("bouton-creer").onclick = async () => {
-  const agent = document.getElementById("nouveau-agent").value;
-  const fournisseur = document.getElementById("nouveau-fournisseur").value;
-  const modele = document.getElementById("nouveau-modele").value || "llama3";
-  const session = await appel("POST", "/sessions", { agent, fournisseur, modele });
-  document.getElementById("nouvelle-session").style.display = "none";
-  await chargerSessions();
-  choisirSession(session.id);
+// Créer une session en désignant l'agent : le panneau ne se ferme qu'une fois la
+// session réellement ouverte. Un agent refusé (inconnu du coffre, hors de la zone
+// permise) laisse le panneau ouvert, avec la raison — on corrige et on réessaie.
+document.getElementById("bouton-creer").onclick = () => {
+  return tenter(async () => {
+    const agent = document.getElementById("nouveau-agent").value;
+    const fournisseur = document.getElementById("nouveau-fournisseur").value;
+    const modele = document.getElementById("nouveau-modele").value || "llama3";
+    const session = await appel("POST", "/sessions", { agent, fournisseur, modele });
+    document.getElementById("nouvelle-session").style.display = "none";
+    await chargerSessions();
+    choisirSession(session.id);
+  });
 };
 
-document.getElementById("bouton-lancer").onclick = async () => {
-  const champ = document.getElementById("instruction");
-  if (!champ.value.trim()) return;
-  await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
-  champ.value = "";
+// L'envoi d'une tâche. Le champ ne se vide **qu'ici**, après un envoi accepté :
+// c'est la ligne qui a coûté un tour de travail, quand elle s'exécutait après un
+// refus — on perdait ce qu'on venait d'écrire, sans un mot d'explication.
+document.getElementById("bouton-lancer").onclick = () => {
+  return tenter(async () => {
+    const champ = document.getElementById("instruction");
+    if (!champ.value.trim()) return;
+    await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
+    champ.value = "";
+  });
 };
 
-document.getElementById("bouton-appairer").onclick = async () => {
+document.getElementById("bouton-appairer").onclick = () => {
   const bloc = document.getElementById("appairage");
   if (bloc.style.display === "block") { bloc.style.display = "none"; return; }
-  const { url, qr_data_uri } = await appel("GET", "/appairage");
-  bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
-  bloc.style.display = "block";
+  return tenter(async () => {
+    const { url, qr_data_uri } = await appel("GET", "/appairage");
+    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
+    bloc.style.display = "block";
+  });
 };
 
 chargerSessions();
