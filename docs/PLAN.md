@@ -201,10 +201,10 @@ Ouvrir sur le chantier en cours, présenter les chantiers, charger l'agent qui c
 
 ### Critères d'acceptation
 
-- [ ] À l'ouverture, l'interface est sur le chantier en cours — ou propose ses chantiers (**critère 3**).
+- [x] À l'ouverture, l'interface est sur le chantier en cours — ou propose ses chantiers (**critère 3**).
 - [ ] Une semaine d'usage courant sans désigner un dossier de travail : **zéro** (**critère 2**).
-- [ ] L'agent qui convient est chargé sans qu'on le nomme.
-- [ ] OBSIA et le coffre sont atteints là où ils tournent : le serveur sur `ia`, `100.64.0.6` (**critère 7**).
+- [x] L'agent qui convient est chargé sans qu'on le nomme.
+- [x] OBSIA et le coffre sont atteints là où ils tournent : le serveur sur `ia`, `100.64.0.6` (**critère 7**).
 - [ ] Le compteur ouvre : sept jours sans avoir besoin d'AionUi (**critère 1**).
 
 ### Bloquée par
@@ -223,9 +223,9 @@ La composition d'une équipe rangée **dans le coffre** — agents, modèles, r�
 
 ### Critères d'acceptation
 
-- [ ] Rappeler une équipe range les mêmes agents, sur les mêmes modèles, dans le même ordre, sur le même chantier (**critère 4**).
-- [ ] Supprimer l'interface, la réinstaller : les équipes sont intactes (**critère 5**).
-- [ ] Le coffre reste lisible et pilotable à la main, sans l'interface (**critère 8**).
+- [x] Rappeler une équipe range les mêmes agents, sur les mêmes modèles, dans le même ordre, sur le même chantier (**critère 4**).
+- [x] Supprimer l'interface, la réinstaller : les équipes sont intactes (**critère 5**).
+- [x] Le coffre reste lisible et pilotable à la main, sans l'interface (**critère 8**).
 
 ### Bloquée par
 
