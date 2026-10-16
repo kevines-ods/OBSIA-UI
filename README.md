@@ -45,7 +45,30 @@ OBSIA_UI_HOST=0.0.0.0        # écouter sur toutes les interfaces, pas seulement
 OBSIA_UI_PUBLIC_HOST=100.64.0.6
 ```
 
-puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0` n'ouvre rien : **le jeton reste exigé sur chaque requête**, y compris `/chantiers`. C'est vérifié par `tests/test_phase7_chantiers.py`, qui interroge une adresse **non locale** de la machine — un vrai chemin réseau, pas la boucle locale — et contrôle que sans jeton, la réponse est un 401. La vérification dit dans sa sortie l'adresse qu'elle a éprouvée : elle ne peut pas dire que c'est `100.64.0.6` sur une machine où ce n'est pas le cas.
+puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0` n'ouvre rien : **le jeton reste exigé sur chaque requête**, y compris `/chantiers` et `/equipes`. C'est vérifié par `tests/test_phase7_chantiers.py`, qui interroge une adresse **non locale** de la machine — un vrai chemin réseau, pas la boucle locale — et contrôle que sans jeton, la réponse est un 401. La vérification dit dans sa sortie l'adresse qu'elle a éprouvée : elle ne peut pas dire que c'est `100.64.0.6` sur une machine où ce n'est pas le cas.
+
+### Les équipes, et où elles vivent
+
+Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/équipes/`.
+
+C'est du Markdown à frontmatter, **le même format que les carnets** — donc lisible et corrigeable à la main, sans l'interface :
+
+```markdown
+---
+nom: Revue de code
+chantier: 0-PROJETS/OBSIA-UI/carnets/2026-10-16-OBSIA-UI-phase8-les-equipes.md
+agents:
+  - contradicteur | acp | claude | relire le changement
+  - batisseur | ollama | qwen3 | corriger ce que la relecture a trouvé
+---
+
+Une équipe pour relire un changement avant de le fusionner : d'abord la
+relecture adverse, puis la correction.
+```
+
+Chaque ligne d'`agents:` est `agent | fournisseur | modèle | rôle` — le triplet du bloc de délégation, plus le rôle. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui parle en premier, et il ne se lit nulle part ailleurs. `chantier:` est le **carnet** du chantier visé — la même façon de nommer un chantier que partout ailleurs dans l'interface.
+
+**L'interface ne crée pas d'équipe et n'écrit jamais ce fichier.** Une équipe se demande **par le fil** : on la demande à un agent, il écrit le fichier selon les règles d'écriture du coffre. La liste est relue à chaque ouverture — une équipe écrite à l'instant apparaît sans rien relancer. **Rappeler** range une session telle qu'elle a été enregistrée : les mêmes agents, sur les mêmes modèles, dans le même ordre, sur le même chantier.
 
 ## Vérifier
 
@@ -59,15 +82,16 @@ python3 tests/test_phase3_fil_des_tours.py
 python3 tests/test_phase4_delegation.py
 python3 tests/test_phase5_agents_cli.py
 python3 tests/test_phase7_chantiers.py
+python3 tests/test_phase8_equipes.py
 python3 tests/test_plancher_couverture.py
 python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent Ollama, l'API compatible OpenAI et l'agent en ligne de commande eux-mêmes (`tests/fake_ollama.py`, `tests/fake_openai.py`, `tests/fake_agent_acp.py`) : aucun modèle réel, et aucun agent installé, ne sont requis pour vérifier.
 
-Les neuf scripts `tests/test_*.py` font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée, et la CI lance **exactement cette liste** — les neuf scripts, la compilation, puis la mesure de couverture. L'étape de CI porte ce nom ; elle disait auparavant « la même que le README » alors que le README listait neuf lignes et la CI huit : une étape de CI qui annonce un fait faux est pire qu'une étape absente. Le dernier, `test_plancher_couverture.py`, éprouve la commande de couverture **elle-même**, sur des dépôts jetables — suite rouge refusée, suite verte acceptée, seuil non tenu refusé — et surtout les trois façons de perdre le plancher **sans que le plancher le dise** : un seuil recopié dans la commande (on baisse la copie, le tableau continue d'annoncer 87 %), une mesure sur du vide (le paquet change de nom, la masse nulle vaut 100 %), et un seuil **lu par sa place** (c'est le premier chiffre de la ligne qui gouverne, si bien qu'écrire « **≤ 3** zones encore sans test et **≥ 87 %** des instructions » fait tomber le seuil tenu à 3 %) — les quatre tombent sur le code d'avant, et les quatre passent ici. Il vérifie aussi que les scripts lancés par la CI sont exactement ceux que la couverture prend : la liste n'est plus écrite deux fois.
+Les dix scripts `tests/test_*.py` font partie du **plancher de qualité** ([`CONSTRAINTS.md`](CONSTRAINTS.md)) : ils doivent passer à chaque poussée, et la CI lance **exactement cette liste** — les dix scripts, la compilation, puis la mesure de couverture. L'étape de CI porte ce nom ; elle disait auparavant « la même que le README » alors que le README listait neuf lignes et la CI huit : une étape de CI qui annonce un fait faux est pire qu'une étape absente. Le dernier, `test_plancher_couverture.py`, éprouve la commande de couverture **elle-même**, sur des dépôts jetables — suite rouge refusée, suite verte acceptée, seuil non tenu refusé — et surtout les trois façons de perdre le plancher **sans que le plancher le dise** : un seuil recopié dans la commande (on baisse la copie, le tableau continue d'annoncer 87 %), une mesure sur du vide (le paquet change de nom, la masse nulle vaut 100 %), et un seuil **lu par sa place** (c'est le premier chiffre de la ligne qui gouverne, si bien qu'écrire « **≤ 3** zones encore sans test et **≥ 87 %** des instructions » fait tomber le seuil tenu à 3 %) — les quatre tombent sur le code d'avant, et les quatre passent ici. Il vérifie aussi que les scripts lancés par la CI sont exactement ceux que la couverture prend : la liste n'est plus écrite deux fois.
 
-La dernière ligne mesure la couverture — **89,6 % des instructions** de `obsia_ui/` après la phase 7, le 2026-10-16 (884/987), **plancher à 87 %** (le relevé d'origine arrondi au point inférieur : un plancher, pas un objectif). Ce rapport **ne dépend pas de la version de Python**, et c'est mesuré plutôt qu'espéré : le même arbre rend son compte sous 3.14 comme sous le 3.11 de la CI. Le dénominateur, lui, dépend du **code** — un relevé ancien comparé à un relevé neuf mesure un diff, et j'ai lu à tort un tel écart (777 contre 782) comme un effet de version avant de refaire le contrôle sur les deux interpréteurs. Son seuil n'est pas écrit dans le script : elle **lit** celui du tableau de `CONSTRAINTS.md`, sur la ligne qui la nomme, et dit dans sa sortie d'où elle le tient ; si elle ne peut pas le lire, elle refuse de mesurer au lieu d'en inventer un. Un seuil donné à la main (`--seuil 84`) reste possible, mais la commande imprime alors **les deux chiffres** dès qu'ils diffèrent — c'est la seule baisse qu'aucun diff ne montrerait. Elle sort en erreur sous le seuil, si la suite est rouge, **et** si elle n'a rien à mesurer. Coûts remesurés le 2026-10-16 sur la VM `ia`, trois fois : compilation ≈ 0,09 s, les neuf scripts ≈ 21 s, la couverture ≈ 23 s.
+La dernière ligne mesure la couverture — **89,7 % des instructions** de `obsia_ui/` après la phase 8, le 2026-10-16 (955/1065), **plancher à 87 %** (le relevé d'origine arrondi au point inférieur : un plancher, pas un objectif). Ce rapport **ne dépend pas de la version de Python**, et c'est mesuré plutôt qu'espéré : le même arbre rend son compte sous 3.14 comme sous le 3.11 de la CI. Le dénominateur, lui, dépend du **code** — un relevé ancien comparé à un relevé neuf mesure un diff, et j'ai lu à tort un tel écart (777 contre 782) comme un effet de version avant de refaire le contrôle sur les deux interpréteurs. Son seuil n'est pas écrit dans le script : elle **lit** celui du tableau de `CONSTRAINTS.md`, sur la ligne qui la nomme, et dit dans sa sortie d'où elle le tient ; si elle ne peut pas le lire, elle refuse de mesurer au lieu d'en inventer un. Un seuil donné à la main (`--seuil 84`) reste possible, mais la commande imprime alors **les deux chiffres** dès qu'ils diffèrent — c'est la seule baisse qu'aucun diff ne montrerait. Elle sort en erreur sous le seuil, si la suite est rouge, **et** si elle n'a rien à mesurer. Coûts remesurés le 2026-10-16 sur la VM `ia`, trois fois : compilation ≈ 0,06 s, les dix scripts ≈ 21 s, la couverture ≈ 24 s.
 
 ## État
 

@@ -1,0 +1,154 @@
+"""Les équipes du coffre — enregistrées une fois, rappelées d'un geste (phase 8).
+
+Une équipe est une **composition nommée** : des agents, le fournisseur et le
+modèle de chacun, leur rôle, et un ordre explicite — tournée vers un chantier.
+Elle vit **dans le coffre**, un fichier par équipe. L'interface ne fait que la
+lire : elle n'offre aucun formulaire de création et n'écrit jamais ce fichier
+(US-8, décision du cadrage). C'est ce qui la fait survivre à l'interface
+(critère 5) et ce qui laisse le coffre lisible à la main (critère 8).
+
+Le fichier est du Markdown à frontmatter du coffre (VAULT-CONTRACT.md §5) — le
+même format que les carnets, lu par la même fonction que le reste du coffre
+(`vault.lire_frontmatter`) ::
+
+    ---
+    nom: Revue de code
+    chantier: 0-PROJETS/OBSIA-UI/carnets/2026-10-16-OBSIA-UI-phase8-les-equipes.md
+    agents:
+      - contradicteur | acp | claude | relire le changement
+      - batisseur | ollama | qwen3 | corriger
+    ---
+
+    Une équipe pour relire un changement avant de le fusionner.
+
+Chaque ligne d'`agents:` est `agent | fournisseur | modèle | rôle` — le triplet
+du bloc de délégation (`delegation.py`, `agent`/`fournisseur`/`modele`), plus le
+rôle. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui
+parle en premier, et il ne se lit nulle part ailleurs.
+
+Comme pour les chantiers, rien n'est mis en cache : la liste est relue à chaque
+appel, si bien qu'une équipe écrite par le fil apparaît sans rien relancer
+(cadrage : « ce qu'un agent vient d'écrire se montre »).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+from . import vault
+
+#: Où vivent les équipes, sous la racine du coffre. Le cadrage les range « sous le
+#: projet OBSIA-UI », et le résumé du projet dit la même chose.
+DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "équipes")
+
+#: Ce qui sépare les champs d'une ligne d'agent.
+SEPARATEUR = "|"
+
+#: Une ligne d'agent doit porter au moins ces trois-là ; le rôle peut manquer.
+CHAMPS_OBLIGATOIRES = 3
+
+
+@dataclass(frozen=True)
+class AgentEquipe:
+    """Un agent d'une équipe : le triplet d'une délégation, plus son rôle."""
+
+    agent: str
+    fournisseur: str
+    modele: str
+    role: str
+
+
+@dataclass(frozen=True)
+class Equipe:
+    """Une équipe du coffre, telle que son fichier la décrit."""
+
+    nom: str  # le champ `nom:` du fichier
+    chantier: str  # le carnet du chantier visé, en chemin RELATIF au coffre
+    agents: tuple[AgentEquipe, ...]  # dans l'ordre du fichier — l'ordre de l'équipe
+    fichier: str  # le fichier d'équipe, en chemin RELATIF — son identifiant
+
+
+def _lire_agent(ligne: str) -> AgentEquipe | None:
+    """Un agent, tel qu'une ligne `agent | fournisseur | modèle | rôle` le décrit.
+
+    None n'est pas une erreur : une ligne vide, un séparateur oublié ou un champ
+    vide sont autant de façons d'écrire une ligne qui ne désigne personne.
+    """
+    champs = [champ.strip() for champ in ligne.split(SEPARATEUR)]
+    if len(champs) < CHAMPS_OBLIGATOIRES:
+        return None
+    agent, fournisseur, modele = champs[0], champs[1], champs[2]
+    if not agent or not fournisseur or not modele:
+        return None
+    # Le rôle est le reste : il peut contenir le séparateur, lui.
+    role = SEPARATEUR.join(champs[CHAMPS_OBLIGATOIRES:]).strip()
+    return AgentEquipe(agent=agent, fournisseur=fournisseur, modele=modele, role=role)
+
+
+def lire_equipe(chemin_coffre: str, chemin_fichier: str) -> Equipe | None:
+    """L'équipe que ce fichier décrit, ou None si ce n'en est pas une.
+
+    None n'est pas une erreur : le dossier des équipes peut contenir des notes qui
+    ne sont pas des équipes — brouillons, sommaire — et une équipe peut être
+    inachevée. Autant de fichiers qui ne désignent aucune équipe à rappeler.
+    """
+    try:
+        with open(chemin_fichier, "r", encoding="utf-8") as f:
+            entete, _ = vault.lire_frontmatter(f.read())
+    except (OSError, ValueError):
+        return None
+
+    nom = str(entete.get("nom", "")).strip()
+    if not nom:
+        return None
+
+    brut = entete.get("agents", [])
+    if not isinstance(brut, list):
+        return None
+    agents = tuple(a for a in (_lire_agent(str(ligne)) for ligne in brut) if a is not None)
+    if not agents:
+        return None
+
+    chemin_fichier = os.path.abspath(chemin_fichier)
+    return Equipe(
+        nom=nom,
+        chantier=str(entete.get("chantier", "")).strip(),
+        agents=agents,
+        fichier=os.path.relpath(chemin_fichier, os.path.abspath(chemin_coffre)),
+    )
+
+
+def lister_equipes(chemin_coffre: str) -> list[Equipe]:
+    """Les équipes du coffre, par ordre de nom.
+
+    Un dossier absent rend une liste vide : le coffre n'a simplement pas encore
+    d'équipe, ce n'est pas une panne.
+    """
+    dossier = os.path.join(chemin_coffre, DOSSIER_EQUIPES)
+    try:
+        fichiers = sorted(os.listdir(dossier))
+    except OSError:
+        return []
+
+    equipes = []
+    for nom_fichier in fichiers:
+        if not nom_fichier.endswith(".md"):
+            continue
+        equipe = lire_equipe(chemin_coffre, os.path.join(dossier, nom_fichier))
+        if equipe is not None:
+            equipes.append(equipe)
+    return sorted(equipes, key=lambda e: e.nom)
+
+
+def resoudre(chemin_coffre: str, identifiant: str) -> Equipe | None:
+    """L'équipe que `identifiant` désigne, **parmi celles du coffre**.
+
+    Aucun chemin n'est accepté : `identifiant` est le nom tel que la liste l'a
+    présenté, et il est comparé à l'identique. Un nom qui n'est pas une équipe du
+    coffre ne résout rien — l'interface ne peut donc rappeler que ce que le coffre
+    lui a présenté, et jamais une composition qu'une requête inventerait.
+    """
+    for equipe in lister_equipes(chemin_coffre):
+        if equipe.nom == identifiant:
+            return equipe
+    return None

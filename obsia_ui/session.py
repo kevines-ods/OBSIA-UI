@@ -64,6 +64,16 @@ class Session:
     fournisseur: str
     modele: str
     tours: list[Tour] = field(default_factory=list)
+    # Le chantier que la session sert, quand elle est née d'un chantier ou d'une
+    # équipe rappelée : le carnet du chantier, en chemin relatif au coffre. Il est
+    # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
+    # racine du coffre, toujours (cf. `server._construire_fournisseur`).
+    chantier: str = ""
+    # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
+    # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
+    # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
+    # une session sans équipe n'a pas de composition, elle a un agent.
+    equipe: dict | None = None
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -84,6 +94,8 @@ class Session:
             fournisseur=d["fournisseur"],
             modele=d["modele"],
             tours=tours,
+            chantier=d.get("chantier", ""),
+            equipe=d.get("equipe"),
         )
 
 
@@ -106,9 +118,26 @@ class MagasinDeSessions:
     def _chemin(self, id_session: str) -> str:
         return os.path.join(self.dossier_donnees, f"{id_session}.json")
 
-    def creer(self, agent: str, fournisseur: str, modele: str) -> Session:
+    def creer(
+        self,
+        agent: str,
+        fournisseur: str,
+        modele: str,
+        chantier: str = "",
+        equipe: dict | None = None,
+    ) -> Session:
+        """`chantier` et `equipe` sont facultatifs : une session ouverte à la main
+        n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
+        chantier servi et la composition rangée — jamais l'endroit où l'agent
+        travaille, qui reste la racine du coffre.
+        """
         session = Session(
-            id=uuid.uuid4().hex, agent=agent, fournisseur=fournisseur, modele=modele
+            id=uuid.uuid4().hex,
+            agent=agent,
+            fournisseur=fournisseur,
+            modele=modele,
+            chantier=chantier,
+            equipe=equipe,
         )
         with self._verrou:
             self._sessions[session.id] = session

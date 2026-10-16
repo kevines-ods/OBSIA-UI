@@ -370,6 +370,21 @@ Ce qu'un agent vient d'écrire **se montre** (relire le coffre).
 Une équipe se lit comme une ligne par équipe, puis une **entrée de deux lignes** par agent —
 le nom et son état d'un côté, le modèle et le rôle en dessous (§7).
 
+**Où une équipe vit, et comment elle se rappelle** (phase 8). Une équipe est un
+**fichier**, sous `0-PROJETS/OBSIA-UI/équipes/`, dans le coffre : c'est ce qui la
+fait survivre à l'interface, et ce qui la laisse corrigeable à la main. Le format
+est celui des carnets — frontmatter du coffre — `nom`, `chantier`, et une ligne par
+agent, `agent | fournisseur | modèle | rôle`, **dans l'ordre de l'équipe**.
+`chantier` est le **carnet** du chantier visé : l'interface ne nomme un chantier
+que d'une seule façon, partout.
+
+**Rappeler** une équipe crée **une seule session** — un seul fil (§7) — qui porte
+la composition enregistrée : ses agents, leurs fournisseurs et leurs modèles, dans
+l'ordre, et son chantier. Ce qui est rangé est ce qui a été **enregistré** : une
+requête ne corrige pas une équipe, elle la rappelle. Pour la modifier, on corrige
+le fichier, puis on la rappelle. C'est la même règle que ci-dessus, vue de l'autre
+bout : l'écriture appartient au fil, l'interface ne fait que lire.
+
 ---
 
 ## 13. Le terminal (US-16)

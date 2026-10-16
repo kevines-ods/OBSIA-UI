@@ -8,9 +8,10 @@ Routes :
   GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
+  GET  /equipes                   les équipes enregistrées du coffre (phase 8)
   GET  /sessions                 liste des sessions actives (US-11)
-  POST /sessions                  en crée une : {"chantier"}, ou {"agent",
-                                   "fournisseur", "modele"} — cf. plus bas
+  POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
+                                   {"agent", "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
@@ -48,7 +49,7 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, delegation as delegation_module, permissions, vault
+from . import agents_cli, chantiers, delegation as delegation_module, equipes, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -222,6 +223,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 return
 
+            if morceaux == ["equipes"]:
+                # relu à chaque appel, jamais mis en cache : une équipe écrite
+                # « par le fil » apparaît de elle-même, sans rien relancer
+                # (cadrage : « ce qu'un agent vient d'écrire se montre »).
+                trouves = equipes.lister_equipes(config.chemin_coffre)
+                self._json(
+                    200,
+                    {"equipes": [self._equipe_json(e) for e in trouves]},
+                )
+                return
+
             if morceaux == ["sessions"]:
                 self._json(
                     200,
@@ -264,6 +276,32 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "agent": chantier.agent,
                 "dossier": os.path.relpath(chantier.dossier, config.chemin_coffre),
                 "modifie_le": chantier.modifie_le,
+            }
+
+        def _equipe_json(self, equipe: equipes.Equipe) -> dict:
+            """Une équipe telle que l'interface la présente.
+
+            `chantier` est l'identifiant du **carnet** — le même que partout
+            ailleurs (`POST /sessions`, `_chantier_json`) : l'interface n'a qu'une
+            seule façon de nommer un chantier, et celui qui la lit n'a rien de
+            nouveau à apprendre.
+
+            Les agents sont dans **l'ordre du fichier** : c'est cet ordre qui
+            décide qui parle en premier, et il n'existe nulle part ailleurs.
+            """
+            return {
+                "nom": equipe.nom,
+                "chantier": equipe.chantier,
+                "fichier": equipe.fichier,
+                "agents": [
+                    {
+                        "agent": a.agent,
+                        "fournisseur": a.fournisseur,
+                        "modele": a.modele,
+                        "role": a.role,
+                    }
+                    for a in equipe.agents
+                ],
             }
 
         def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -314,6 +352,54 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             corps = self._corps_json()
 
             if morceaux == ["sessions"]:
+                # Une **équipe rappelée** (phase 8) range une session telle qu'elle
+                # a été enregistrée : ses agents, leurs fournisseurs et modèles,
+                # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
+                # foi** : ce qu'une requête proposerait en plus (`agent`,
+                # `fournisseur`, `modele`, `chantier`) ne la corrige pas — pour la
+                # modifier, on corrige le fichier du coffre, puis on la rappelle
+                # (DESIGN.md §12 : « une modification doit être réenregistrée
+                # explicitement »).
+                nom_equipe = corps.get("equipe")
+                if nom_equipe is not None:
+                    equipe = (
+                        equipes.resoudre(config.chemin_coffre, nom_equipe)
+                        if isinstance(nom_equipe, str)
+                        else None
+                    )
+                    if equipe is None:
+                        self._json(
+                            400,
+                            {
+                                "erreur": (
+                                    f"Équipe inconnue : {nom_equipe!r}. L'interface "
+                                    "ne propose que les équipes du coffre."
+                                )
+                            },
+                        )
+                        return
+                    premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
+                    session = magasin.creer(
+                        premier.agent,
+                        premier.fournisseur,
+                        premier.modele,
+                        chantier=equipe.chantier,
+                        equipe={
+                            "nom": equipe.nom,
+                            "agents": [
+                                {
+                                    "agent": a.agent,
+                                    "fournisseur": a.fournisseur,
+                                    "modele": a.modele,
+                                    "role": a.role,
+                                }
+                                for a in equipe.agents
+                            ],
+                        },
+                    )
+                    self._json(201, session.vers_dict())
+                    return
+
                 # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
                 # carnet, donc sans qu'on ait à le nommer (US-3). Il est
                 # identifié par son carnet, pris dans la liste servie par
@@ -349,7 +435,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 except vault.AgentIntrouvable as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
-                session = magasin.creer(agent, fournisseur, modele)
+                session = magasin.creer(
+                    agent,
+                    fournisseur,
+                    modele,
+                    chantier=chantier.carnet if chantier else "",
+                )
                 self._json(201, session.vers_dict())
                 return
 

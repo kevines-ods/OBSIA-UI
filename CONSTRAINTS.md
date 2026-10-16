@@ -50,8 +50,11 @@ pourtant de cinq — le compte se refait, il ne se recopie pas. Puis **89,6 %**
 (884/987) à la phase 7, le 2026-10-16 : le module des chantiers entre, la route qui
 les sert aussi, et la suite de la phase les exécute — le rapport monte alors que le
 code ajouté est loin d'être mince, parce que c'est le dénominateur **du jour** qui
-compte, et que la phase a écrit ses tests avant son code. Même règle, même geste :
-le compte se refait à chaque commit qui touche `obsia_ui/`.)*
+compte, et que la phase a écrit ses tests avant son code. Puis **89,7 %**
+(955/1065) à la phase 8, le même jour : le module des équipes entre, la route qui
+les sert aussi, la session qui les porte gagne deux champs, et la suite de la
+phase — écrite avant le code, elle aussi — vient exécuter le tout. Même règle,
+même geste : le compte se refait à chaque commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -111,11 +114,12 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 7 : compilation
-**≈ 0,09 s**, la suite **≈ 21 s**, la couverture **≈ 23 s** — la phase 7 ajoute une
-suite, et la sienne éprouve la joignabilité réseau : c'est elle qui porte
-l'essentiel des trois secondes de plus, pas la mesure. (Le 2026-10-15, après la
-phase 5 : **≈ 0,1 s**, **≈ 18 s**, **≈ 20 s**.) Les scripts tournent une seconde fois, sous
+Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 8 : compilation
+**≈ 0,06 s**, la suite **≈ 21 s**, la couverture **≈ 24 s**. (Après la phase 7, le
+même jour : **≈ 0,09 s**, **≈ 21 s**, **≈ 23 s** — la phase 7 avait ajouté une
+suite, et la sienne éprouve la joignabilité réseau : c'est elle qui portait
+l'essentiel des trois secondes de plus, pas la mesure. Après la phase 5, le
+2026-10-15 : **≈ 0,1 s**, **≈ 18 s**, **≈ 20 s**.) Les scripts tournent une seconde fois, sous
 traceur de lignes, un processus chacun. Le tout tient sous la minute : c'est ce qui
 rend le chiffre acceptable à chaque fin de tranche, et pas seulement quand on a le
 temps. Un contrôle dont on ne connaît pas le prix est un contrôle qu'on finit par
