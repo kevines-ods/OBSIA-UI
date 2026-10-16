@@ -121,6 +121,22 @@ def _construire_fournisseur(
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
 
+def _agent_equipe_json(a: equipes.AgentEquipe) -> dict:
+    """Un agent d'équipe tel qu'il se lit sur le fil.
+
+    La même projection sert à deux endroits — la liste des équipes
+    (`GET /equipes`) et la composition qu'une session rappelée range dans son
+    état (`POST /sessions`). Deux copies de cette forme, c'est une qui se
+    corrige un jour et l'autre qui reste fausse, sans que rien ne le dise.
+    """
+    return {
+        "agent": a.agent,
+        "fournisseur": a.fournisseur,
+        "modele": a.modele,
+        "role": a.role,
+    }
+
+
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
     magasin = MagasinDeSessions(config.dossier_donnees)
 
@@ -293,15 +309,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "nom": equipe.nom,
                 "chantier": equipe.chantier,
                 "fichier": equipe.fichier,
-                "agents": [
-                    {
-                        "agent": a.agent,
-                        "fournisseur": a.fournisseur,
-                        "modele": a.modele,
-                        "role": a.role,
-                    }
-                    for a in equipe.agents
-                ],
+                "agents": [_agent_equipe_json(a) for a in equipe.agents],
             }
 
         def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -356,10 +364,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # a été enregistrée : ses agents, leurs fournisseurs et modèles,
                 # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
                 # foi** : ce qu'une requête proposerait en plus (`agent`,
-                # `fournisseur`, `modele`, `chantier`) ne la corrige pas — pour la
-                # modifier, on corrige le fichier du coffre, puis on la rappelle
-                # (DESIGN.md §12 : « une modification doit être réenregistrée
-                # explicitement »).
+                # `fournisseur`, `modele`, `chantier`) ne la corrige pas. Pour la
+                # modifier, on corrige son fichier dans le coffre, puis on la
+                # rappelle (DESIGN.md §12 : « Pour la modifier, on corrige le
+                # fichier, puis on la rappelle. ») — rien ici ne le fait à votre
+                # place.
                 nom_equipe = corps.get("equipe")
                 if nom_equipe is not None:
                     equipe = (
@@ -378,6 +387,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             },
                         )
                         return
+                    # Chaque agent de l'équipe doit exister dans le coffre, et
+                    # c'est **ici** qu'on s'en assure — pas au premier tour.
+                    # Les agents parlent chacun leur tour : un agent renommé ou
+                    # supprimé ne fait pas échouer le rappel, il fait mourir la
+                    # session **plus tard**, quand vient son tour — et sans
+                    # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
+                    # d'emblée, en nommant le fautif : c'est une ligne du fichier
+                    # d'équipe qu'il faut corriger, et on dit laquelle.
+                    for a in equipe.agents:
+                        try:
+                            vault.lire_agent(config.chemin_coffre, a.agent)
+                        except vault.AgentIntrouvable as exc:
+                            self._json(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                            return
                     premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
                     session = magasin.creer(
                         premier.agent,
@@ -386,15 +409,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         chantier=equipe.chantier,
                         equipe={
                             "nom": equipe.nom,
-                            "agents": [
-                                {
-                                    "agent": a.agent,
-                                    "fournisseur": a.fournisseur,
-                                    "modele": a.modele,
-                                    "role": a.role,
-                                }
-                                for a in equipe.agents
-                            ],
+                            "agents": [_agent_equipe_json(a) for a in equipe.agents],
                         },
                     )
                     self._json(201, session.vers_dict())
@@ -570,11 +585,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(400, {"erreur": "instruction vide"})
                 return
 
+            # L'agent qui parle est celui de la session (un tour délégué, lui,
+            # passe par `_executer_tour` avec le sien). On le résout **avant**
+            # de créer le tour, et non après : un agent disparu du coffre entre
+            # la création de la session et ce tour doit se voir ici, en 400 —
+            # et ne rien laisser derrière lui. Résoudre après coup faisait
+            # remonter `AgentIntrouvable` hors de `do_POST` : la connexion se
+            # fermait sans réponse, l'écran ne montrait rien, et un tour
+            # attendait dans la session un résultat qui n'arriverait jamais.
+            try:
+                agent = vault.lire_agent(config.chemin_coffre, session.agent)
+            except vault.AgentIntrouvable as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+
             tour = magasin.demarrer_tour(session, instruction)
-            # résolu AVANT la réponse 202, comme avant cette tranche : un
-            # agent disparu du coffre entre la création de la session et ce
-            # tour doit se voir ici, pas après coup dans le thread de fond.
-            agent = vault.lire_agent(config.chemin_coffre, tour.agent)
             self._json(202, {"tour": {"instruction": instruction}})
             self._executer_tour(
                 session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True

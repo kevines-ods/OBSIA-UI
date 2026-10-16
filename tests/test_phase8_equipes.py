@@ -309,6 +309,75 @@ def main() -> int:
         f"reçu {code}",
     )
 
+    # --- une équipe qui nomme un agent absent du coffre ------------------
+    # Constat de la relecture : le rappel d'une équipe ne vérifiait pas ses
+    # agents. Une équipe enregistrée nommant un agent qui n'existe plus créait
+    # une session 201, qui mourait plus loin **sans réponse HTTP** — l'écran ne
+    # montrait rien et personne ne savait pourquoi. Le chemin manuel, lui,
+    # vérifie l'agent. Rappeler une équipe doit refuser tout de suite, et dire
+    # lequel des agents est en cause — c'est ce qu'il faut corriger, dans le
+    # fichier.
+    chemin_fantome = os.path.join(coffre, DOSSIER_EQUIPES, "avec-fantome.md")
+    with open(chemin_fantome, "w", encoding="utf-8") as f:
+        f.write(
+            EQUIPE.format(carnet=CARN)
+            .replace("nom: Revue de code", "nom: Équipe avec fantôme")
+            .replace("batisseur | ollama | qwen3", "agent-fantome | ollama | qwen3")
+        )
+
+    _, sessions_avant = requete("GET", f"{base}/sessions", jeton)
+    code, charge = requete("POST", f"{base}/sessions", jeton, {"equipe": "Équipe avec fantôme"})
+    verifier(
+        "un agent absent du coffre fait refuser le rappel (400), "
+        "au lieu de créer une session qui meurt plus tard",
+        code == 400,
+        f"reçu {code} : {charge}",
+    )
+    verifier(
+        "le refus nomme l'agent fautif, pour qu'on sache quoi corriger dans le fichier",
+        "agent-fantome" in json.dumps(charge, ensure_ascii=False),
+        f"réponse : {charge}",
+    )
+    _, sessions_apres = requete("GET", f"{base}/sessions", jeton)
+    verifier(
+        "un rappel refusé ne laisse aucune session derrière lui",
+        len(sessions_apres.get("sessions", [])) == len(sessions_avant.get("sessions", [])),
+        f"{len(sessions_avant.get('sessions', []))} session(s) avant, "
+        f"{len(sessions_apres.get('sessions', []))} après",
+    )
+    os.remove(chemin_fantome)
+
+    # --- un agent qui disparaît du coffre avant le premier tour ----------
+    # L'agent de la session n'est plus dans le coffre au moment où on parle. Le
+    # client doit recevoir un 400 lisible — pas une connexion qui se ferme sans
+    # réponse, ce qui est exactement ce que faisait une exception non attrapée.
+    code, session_tard = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "acp", "modele": "claude"},
+    )
+    verifier(
+        "une session ordinaire se crée, pour éprouver la disparition de son agent",
+        code == 201, f"reçu {code} : {session_tard}",
+    )
+    chemin_agent = os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md")
+    contenu_agent = open(chemin_agent, encoding="utf-8").read()
+    os.remove(chemin_agent)
+    try:
+        code, charge = requete(
+            "POST", f"{base}/sessions/{session_tard['id']}/tours", jeton,
+            {"instruction": "bonjour"},
+        )
+    except Exception as exc:  # connexion fermée sans réponse : c'est le défaut visé
+        code, charge = None, f"{type(exc).__name__} : {exc}"
+    verifier(
+        "un agent disparu du coffre rend un 400 lisible, "
+        "pas une connexion coupée sans réponse",
+        code == 400,
+        f"reçu {code!r} : {charge}",
+    )
+    with open(chemin_agent, "w", encoding="utf-8") as f:
+        f.write(contenu_agent)
+
     # --- l'interface ne touche pas au coffre ----------------------------
     apres = os.stat(chemin_equipe)
     verifier(

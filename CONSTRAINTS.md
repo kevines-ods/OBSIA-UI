@@ -53,8 +53,12 @@ code ajouté est loin d'être mince, parce que c'est le dénominateur **du jour*
 compte, et que la phase a écrit ses tests avant son code. Puis **89,7 %**
 (955/1065) à la phase 8, le même jour : le module des équipes entre, la route qui
 les sert aussi, la session qui les porte gagne deux champs, et la suite de la
-phase — écrite avant le code, elle aussi — vient exécuter le tout. Même règle,
-même geste : le compte se refait à chaque commit qui touche `obsia_ui/`.)*
+phase — écrite avant le code, elle aussi — vient exécuter le tout. Puis **89,8 %**
+(965/1075) après la relecture du contradicteur : le rappel d'une équipe vérifie
+désormais ses agents, le tour d'une session vérifie le sien, et les deux
+vérifications ont leur test — du code ajouté, du code exécuté, et un rapport qui
+monte encore une fois. Même règle, même geste : le compte se refait à chaque
+commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -114,8 +118,12 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 8 : compilation
-**≈ 0,06 s**, la suite **≈ 21 s**, la couverture **≈ 24 s**. (Après la phase 7, le
+Coûts remesurés le 2026-10-16, trois fois chacun, après la relecture de la
+phase 8 : compilation **≈ 0,06 s**, la suite **≈ 20,5 s**, la couverture
+**≈ 24 s**. (À la phase 8, avant cette relecture : **≈ 0,06 s**, **≈ 21 s**,
+**≈ 24 s** — la relecture a ajouté trois vérifications à une suite existante, le
+prix ne bouge pas de façon mesurable ; ce qui bouge, c'est le nombre
+d'instructions que la suite exécute, donc la couverture. Après la phase 7, le
 même jour : **≈ 0,09 s**, **≈ 21 s**, **≈ 23 s** — la phase 7 avait ajouté une
 suite, et la sienne éprouve la joignabilité réseau : c'est elle qui portait
 l'essentiel des trois secondes de plus, pas la mesure. Après la phase 5, le
