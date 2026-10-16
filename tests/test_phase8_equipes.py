@@ -486,8 +486,10 @@ def main() -> int:
     # pour qu'on corrige le fichier et qu'on réessaie.
     #
     # Depuis la tranche « un refus se dit à l'écran » (2026-10-16), le rappel
-    # d'équipe n'a plus de zone de refus à lui : il passe par la zone commune, la
-    # même que les onze autres gestes. La vérification ci-dessous dit donc ce qui
+    # d'équipe n'a plus de zone de refus à lui : il passe par la zone commune,
+    # la même que **tous** les autres gestes (dix, tels que le harnais les
+    # relève dans la page — le compte n'est pas ici, il se lit dans
+    # `tests/test_refus_http.py`). La vérification ci-dessous dit donc ce qui
     # est local à cette phase — la page porte ce mécanisme — et le comportement
     # lui-même (le refus affiché, le panneau qui reste ouvert, le champ
     # d'instruction qui survit) est éprouvé en **exécutant la page** :

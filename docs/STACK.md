@@ -136,17 +136,28 @@ serait plus fragile et plus difficile à vérifier soi-même qu'une bibliothèqu
 `requirements.txt` pour cette seule fonctionnalité.
 
 **La vérification, elle, demande `node`** — ce n'est pas la même colonne du
-tableau. `tests/test_refus_http.py` **exécute la page servie** (son `<script>`
-extrait de `obsia_ui/static/app.html`) dans un DOM simulé et avec un `fetch`
-simulé, par le harnais `tests/harnais_refus_http.mjs` : c'est le seul moyen de voir
-ce que la page fait **après** un refus du serveur — ce qu'elle affiche, ce qu'elle
-garde dans le champ d'instruction — là où lire son source ne prouverait que la
-présence d'une chaîne de caractères. Le produit reste à **un** paquet
-(`requirements.txt` n'a pas bougé, et le tableau ci-dessus compte les dépendances
-du produit) ; `node` est fourni par la VM et par les runners GitHub, et son absence
-**échoue** au lieu d'être sautée : un contrôle qui se saute se lit comme un vert.
-Une seconde plateforme de test se justifie par l'endroit du défaut, jamais par
-commodité — quand un défaut vit dans le JavaScript, un test Python ne le voit pas.
+tableau. **Deux suites exécutent la page servie** (son `<script>` extrait de
+`obsia_ui/static/app.html`) dans un DOM simulé et avec un `fetch` simulé, par le
+harnais `tests/harnais_page.mjs` : `tests/test_refus_http.py` regarde ce que la
+page fait **après** un refus du serveur — ce qu'elle affiche, ce qu'elle garde
+dans le champ d'instruction — et `tests/test_phase9_equipe_au_travail.py` ce
+qu'elle dit de **chaque agent d'une équipe**. C'est le seul moyen de le voir : lire
+le source de la page ne prouverait que la présence d'une chaîne de caractères.
+
+Le harnais s'appelait `harnais_refus_http.mjs` jusqu'au 2026-10-16 ; il a été
+**renommé** quand la phase 9 l'a réutilisé, parce que son vrai travail n'a jamais
+été de s'occuper des refus mais d'**exécuter la page** — un nom qui dit son objet
+plutôt que sa première mission. Il ne juge rien : c'est le comparateur Python qui
+juge, et **chaque vérification porte le nom du scénario d'où elle vient**, si bien
+qu'une suite ne réclame que **ses** scénarios par leur nom. En retirer un se voit ;
+avant, une vérification qui disparaissait ne se voyait pas.
+
+Le produit reste à **un** paquet (`requirements.txt` n'a pas bougé, et le tableau
+ci-dessus compte les dépendances du produit) ; `node` est fourni par la VM et par
+les runners GitHub, et son absence **échoue** au lieu d'être sautée : un contrôle
+qui se saute se lit comme un vert. Une seconde plateforme de test se justifie par
+l'endroit du défaut, jamais par commodité — quand un défaut vit dans le
+JavaScript, un test Python ne le voit pas.
 
 **Le terminal (US-16) — portable, mais pas gratuit.** Le cadrage le garde dans le
 périmètre sous la règle « jamais nécessaire ». Il **ne rentre pas dans la pile
