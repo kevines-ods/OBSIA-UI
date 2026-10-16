@@ -51,11 +51,11 @@ Ce que ce fichier ne prouve **pas**, et qui est dit ici plutôt que sous-entendu
     remplace pas ;
   * qu'un fichier d'agent illisible soit **nommé comme tel** à l'écran. L'écran
     n'a que cinq états et dit « manque au coffre » : il ne distingue pas
-    « absent » de « mal formé ». Le trou est refermé — la connexion ne tombe
-    plus —, la précision ne l'est pas. Le même silence subsiste là où le coffre
-    se lit pour d'autres raisons : lancer un tour (`_demarrer_tour`) et lister
-    les agents. Ce fichier épingle la lecture de session et le flux, pas ces
-    deux chemins-là.
+    « absent » de « mal formé ». Ce fichier épingle la lecture de session et le
+    flux, pas la nuance du vocabulaire. Les deux autres chemins qui se taisaient
+    alors — lancer un tour (`_demarrer_tour`) et lister les agents — sont
+    épinglés depuis par `test_coffre_illisible.py`, qui exige d'eux une réponse
+    et le **nom du fichier fautif**.
 
 Bibliothèque standard seule, comme le reste du dépôt — plus `node` pour la moitié
 « page », et son absence **fait échouer** au lieu de sauter.

@@ -43,6 +43,7 @@ import json
 import os
 import queue
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, urlparse
@@ -66,6 +67,16 @@ DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
 #: pas une liste blanche des genres acceptés — un genre inconnu passe, mais s'il
 #: annonce un chemin, ce chemin est vérifié.
 _GENRES_QUI_ECRIVENT = ("edit", "write")
+
+
+class CorpsInvalide(Exception):
+    """La requête est arrivée avec un corps qui ne se lit pas (`json.JSONDecodeError`).
+
+    Distincte des pannes du coffre : celle-ci est la faute du client et se solde
+    par un 400, pas par un 500. Le filet d'erreur a besoin de les distinguer,
+    sinon il répondrait « erreur interne » à ce que le demandeur a mal envoyé.
+    """
+
 
 # whitelist explicite : jamais de chemin de fichier construit depuis la
 # requête sans passer par cette liste (pas de traversée de répertoire possible)
@@ -147,6 +158,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 recu = parse_qs(urlparse(self.path).query).get("token", [""])[0]
             return recu == config.jeton
 
+        def send_response(self, code, message=None):
+            # Retenu pour le filet d'erreur : une fois l'en-tête parti, on ne
+            # peut plus répondre 500 — il s'écrirait **dans** un corps déjà
+            # commencé. C'est le cas du flux SSE, qui envoie son en-tête puis
+            # streame, et de tout fichier statique.
+            self._reponse_engagee = True
+            super().send_response(code, message)
+
         def _json(self, code: int, contenu: dict) -> None:
             corps = json.dumps(contenu, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
@@ -159,11 +178,63 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             longueur = int(self.headers.get("Content-Length", "0"))
             if longueur == 0:
                 return {}
-            return json.loads(self.rfile.read(longueur))
+            try:
+                return json.loads(self.rfile.read(longueur))
+            except json.JSONDecodeError as exc:
+                # Un corps illisible est une faute du **client**, pas du
+                # serveur : il mérite un 400 qui le dit, pas le 500 du filet.
+                raise CorpsInvalide(f"corps JSON illisible : {exc}") from exc
+
+        def _erreur_imprevue(self, exc: Exception) -> None:
+            """Une panne imprévue **répond** au lieu de couper la connexion.
+
+            Sans ce filet, la moindre exception qui remonte d'un `do_GET` ou
+            d'un `do_POST` fermait la connexion sans un octet de réponse :
+            l'écran affichait « le serveur ne répond pas », et l'auteur du
+            coffre n'avait aucun moyen de savoir ce qui avait échoué ni où.
+            Une panne du coffre ne doit pas ressembler à une panne du réseau.
+
+            Il ne remplace pas les rattrapages précis — ceux-ci répondent 400 ou
+            500 **en nommant le fichier fautif**, ce que ce filet ne sait pas
+            faire. Il est le dernier recours, pour ce que personne n'a anticipé.
+
+            La trace part sur la sortie d'erreur : un 500 muet côté serveur
+            serait aussi aveugle que la connexion coupée qu'il remplace.
+            """
+            if isinstance(exc, ConnectionError):
+                # Le client a refermé la connexion (onglet fermé, flux
+                # abandonné). Ce n'est pas un incident : rien à signaler.
+                self.close_connection = True
+                return
+            if isinstance(exc, CorpsInvalide):
+                # Une faute du client se dit **au client**, en 400 : elle n'a
+                # rien à faire dans le journal du serveur, où une trace ferait
+                # croire à une panne là où il n'y a qu'une requête mal formée.
+                if getattr(self, "_reponse_engagee", False):
+                    self.close_connection = True
+                else:
+                    self._json(400, {"erreur": str(exc)})
+                return
+            traceback.print_exc()
+            if getattr(self, "_reponse_engagee", False):
+                # L'en-tête est parti : il ne reste qu'à fermer proprement. Un
+                # 500 s'écrirait **dans** un corps déjà commencé.
+                self.close_connection = True
+                return
+            try:
+                self._json(500, {"erreur": f"erreur interne : {type(exc).__name__} — {exc}"})
+            except Exception:
+                self.close_connection = True
 
         # ------------------------------------------------------------ GET
 
         def do_GET(self):
+            try:
+                self._traiter_get()
+            except Exception as exc:
+                self._erreur_imprevue(exc)
+
+        def _traiter_get(self):
             chemin = urlparse(self.path).path
             morceaux = [p for p in chemin.split("/") if p]
 
@@ -203,9 +274,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             if morceaux == ["agents"]:
+                try:
+                    agents = vault.lister_agents(config.chemin_coffre)
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    # Un coffre illisible n'est pas un coffre sans agents :
+                    # répondre « aucun agent » ferait proposer à l'écran un
+                    # travail que le serveur ne saurait pas faire, et personne
+                    # n'irait voir le fichier qui bloque. La réponse le nomme.
+                    self._json(500, {"erreur": str(exc)})
+                    return
                 self._json(
                     200,
-                    {"agents": [{"nom": a.nom, "description": a.description} for a in vault.lister_agents(config.chemin_coffre)]},
+                    {"agents": [{"nom": a.nom, "description": a.description} for a in agents]},
                 )
                 return
 
@@ -347,15 +427,19 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             « manquant » veut dire « on ne peut pas compter sur lui », pas
             seulement « son fichier est absent ». `lire_agent` passe par
             `lister_agents`, qui lit **tout** le dossier : un seul fichier mal formé
-            — frontmatter jamais refermé (`ValueError`), champ `name` absent
-            (`KeyError`) — fait lever pour **tous** les noms, y compris ceux dont la
-            fiche est intacte. C'est le bon verdict : aucun de ces agents ne
-            recevrait un tour (`_demarrer_tour` lève pareil), et une équipe ne doit
-            pas se croire complète quand le coffre ne se lit plus. Laisser
-            l'exception filer, elle, ne se payait pas d'une réponse fausse mais
-            d'**aucune réponse** : `do_GET` n'a pas de rattrapage général, la
-            connexion tombait avant même l'en-tête, sur la lecture comme sur le
-            flux. Une panne du coffre ne doit pas ressembler à une panne du réseau.
+            — frontmatter jamais refermé, champ `name` ou `description` absent —
+            fait lever pour **tous** les noms, y compris ceux dont la fiche est
+            intacte. C'est le bon verdict : aucun de ces agents ne recevrait un tour
+            (`_demarrer_tour` refuse pareil), et une équipe ne doit pas se croire
+            complète quand le coffre ne se lit plus.
+
+            Et si le dossier des agents a disparu, c'est encore « manquant » : on ne
+            peut pas compter sur eux davantage. Les trois pannes du coffre —
+            `AgentIntrouvable`, `FicheIllisible`, `CoffreIntrouvable` — se lisent
+            donc ici de la même façon, parce qu'elles veulent dire la même chose
+            **pour l'écran**. Les autres chemins, eux, les distinguent : ils
+            répondent 400 quand l'agent manque, 500 quand le coffre ne se lit pas,
+            et les nomment quand ils savent quoi nommer.
             """
             noms = [session.agent]
             for a in (session.equipe or {}).get("agents", []):
@@ -366,7 +450,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 try:
                     vault.lire_agent(config.chemin_coffre, nom)
                     presence[nom] = "present"
-                except (vault.AgentIntrouvable, ValueError, KeyError):
+                except (vault.AgentIntrouvable, vault.FicheIllisible,
+                        vault.CoffreIntrouvable):
                     presence[nom] = "manquant"
             return presence
 
@@ -411,6 +496,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         # ----------------------------------------------------------- POST
 
         def do_POST(self):
+            try:
+                self._traiter_post()
+            except Exception as exc:
+                self._erreur_imprevue(exc)
+
+        def _traiter_post(self):
             if not self._autorise():
                 self._json(401, {"erreur": "jeton manquant ou invalide"})
                 return
@@ -470,6 +561,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         except vault.AgentIntrouvable as exc:
                             self._json(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
                             return
+                        except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                            # Le coffre ne se lit pas : ce n'est pas une faute de
+                            # la requête (400), c'est une panne côté coffre (500)
+                            # — et la réponse nomme le fichier à corriger.
+                            self._json(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                            return
                     premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
                     session = magasin.creer(
                         premier.agent,
@@ -518,6 +615,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     vault.lire_agent(config.chemin_coffre, agent)
                 except vault.AgentIntrouvable as exc:
                     self._json(400, {"erreur": str(exc)})
+                    return
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    self._json(500, {"erreur": str(exc)})
                     return
                 session = magasin.creer(
                     agent,
@@ -666,6 +766,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 agent = vault.lire_agent(config.chemin_coffre, session.agent)
             except vault.AgentIntrouvable as exc:
                 self._json(400, {"erreur": str(exc)})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                # Un fichier mal formé ne dit pas que l'agent n'existe pas, il
+                # dit que **le coffre ne se lit pas** : la requête n'y est pour
+                # rien, donc 500 — et la réponse nomme le fichier fautif, seul
+                # moyen pour son auteur de savoir quoi corriger.
+                self._json(500, {"erreur": str(exc)})
                 return
 
             tour = magasin.demarrer_tour(session, instruction)

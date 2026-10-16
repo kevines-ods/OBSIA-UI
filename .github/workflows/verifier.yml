@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les douze suites, la compilation, et la mesure du plancher
+      - name: Les treize suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           python3 tests/test_tranche_1a.py
@@ -26,6 +26,10 @@ jobs:
           python3 tests/test_phase5_agents_cli.py
           python3 tests/test_phase7_chantiers.py
           python3 tests/test_phase8_equipes.py
+          # Celle-ci interroge le serveur **sans passer par l'écran** : elle
+          # épingle qu'une panne du coffre se dit (un code, un corps, le nom du
+          # fichier fautif) au lieu de couper la connexion sans un octet.
+          python3 tests/test_coffre_illisible.py
           # Celles-ci **exécutent la page servie** (`tests/harnais_page.mjs`) :
           # elles demandent `node`, que le runner fournit. Elles échouent s'il
           # manque, elles ne se sautent pas — un contrôle qui se saute se lit
