@@ -21,9 +21,14 @@ Ce que ce fichier prouve :
   * un réseau injoignable se dit, et n'est pas confondu avec « aucune session ».
 
 Comment : la page **réellement servie** est exécutée sous `node`
-(`tests/harnais_refus_http.mjs`), son `<script>` extrait du fichier, dans un DOM
-simulé et avec un `fetch` simulé. Rien n'est recopié de `app.html` : si la page
-change, le test suit — et s'il tombe, c'est la page qui a changé de comportement.
+(`tests/harnais_page.mjs`, le harnais commun), son `<script>` extrait du fichier,
+dans un DOM simulé et avec un `fetch` simulé. Rien n'est recopié de `app.html` :
+si la page change, le test suit — et s'il tombe, c'est la page qui a changé de
+comportement. Son nom a été changé le 2026-10-16 (il s'appelait
+`harnais_refus_http.mjs`) : son métier est depuis toujours d'exécuter la page
+servie, et la phase 9 lui a demandé des scénarios qui ne parlent pas de refus.
+Le comparateur ci-dessous n'exige que **ses** scénarios (`SCENARIOS_ATTENDUS`) :
+retirer l'un d'eux se voit.
 
 Ce que ce fichier ne prouve **pas**, et qui est dit ici plutôt que sous-entendu :
 
@@ -50,7 +55,24 @@ import sys
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
-HARNAIS = os.path.join(RACINE, "tests", "harnais_refus_http.mjs")
+HARNAIS = os.path.join(RACINE, "tests", "harnais_page.mjs")
+
+#: Les scénarios du harnais qui portent ce que ce fichier exige. Ils sont
+#: **exigés nommément** : le harnais en porte d'autres (la phase 9), et un
+#: scénario retiré du harnais doit faire tomber ce test-là plutôt que de
+#: ressembler à un silence.
+SCENARIOS_ATTENDUS = [
+    "tour refusé",
+    "tour accepté",
+    "refus levé",
+    "refus d'équipe",
+    "réseau injoignable",
+    "corps non JSON",
+    "enchaînement",
+    "état vide",
+    "tous les gestes",
+    "chargement",
+]
 
 #: Les gestes de l'interface, tels que la page les porte. Cette liste est
 #: confrontée à celle que le harnais relève **dans la page réelle** : un geste
@@ -123,14 +145,32 @@ def main() -> int:
         rapport["gestes"] == GESTES_ATTENDUS,
         f"relevés : {', '.join(rapport['gestes'])}",
     )
+    manquants = [s for s in SCENARIOS_ATTENDUS if s not in rapport["scenarios"]]
     verifier(
-        "le harnais a bien rejoué la page",
-        len(rapport["verifications"]) >= 20,
-        f"{len(rapport['verifications'])} vérifications rapportées",
+        "les scénarios du refus montré sont tous là",
+        not manquants,
+        f"manquants : {', '.join(manquants)}" if manquants else f"{len(SCENARIOS_ATTENDUS)} scénarios exigés présents",
     )
 
-    for v in rapport["verifications"]:
+    # Ce fichier ne juge que **ses** scénarios : le harnais est commun aux
+    # tranches, et une vérification d'équipe qui tomberait ne dirait rien du refus.
+    # Ce qu'il ne juge pas, il le **montre** quand même — un échec voisin qui
+    # disparaîtrait sous le tapis serait pire qu'un échec ; c'est
+    # `tests/test_phase9_equipe_au_travail.py` qui a la charge de le refuser.
+    siennes = [v for v in rapport["verifications"] if v["scenario"] in SCENARIOS_ATTENDUS]
+    autres = [v for v in rapport["verifications"] if v["scenario"] not in SCENARIOS_ATTENDUS]
+    verifier(
+        "le harnais a bien rejoué la page",
+        len(siennes) >= 20,
+        f"{len(siennes)} vérifications pour ces scénarios, {len(autres)} pour d'autres tranches",
+    )
+    for v in siennes:
         verifier(v["nom"], v["ok"], v["detail"])
+
+    if autres:
+        print(f"\n  {len(autres)} vérification(s) d'autres tranches — montrées, pas jugées ici :")
+        for v in autres:
+            print(f"    [{'OK' if v['ok'] else 'ÉCHEC'}] {v['scenario']} / {v['nom']}")
 
     print()
     if ECHECS:

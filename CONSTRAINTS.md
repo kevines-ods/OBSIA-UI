@@ -68,8 +68,11 @@ serveur se dit à l'écran », le même jour : elle ne touche que la **page**
 rapport ne bouge donc **pas**, et ce n'est pas une baisse, c'est le même
 dénominateur. C'est dit ici plutôt que passé sous silence : ce que la tranche
 ajoute est ailleurs, dans un test qui **exécute** la page — précisément là où le
-compteur d'instructions est aveugle. Même règle, même geste : le compte se refait
-à chaque commit qui touche `obsia_ui/`.)*
+compteur d'instructions est aveugle. Puis **90,0 %** (992/1102) le même jour, à la
+phase 9 : la présence des agents est du **code** neuf, réellement exécuté par la
+suite de la phase — le rapport monte, et le dénominateur grandit avec lui, sans
+qu'aucun test n'ait été écrit « pour la couverture ». Même règle, même geste : le
+compte se refait à chaque commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -127,6 +130,7 @@ un vert, et celui-là est le seul qui regarde l'écran.*
 | Compilation | **0 erreur** | `python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
 | Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, le champ d'instruction survit, et le refus levé **ne laisse aucun texte périmé** dans le document | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
+| Agent d'équipe | **0 agent sans état** : chaque agent d'une équipe rappelée est nommé avec son état, et sa présence est **relue du coffre à chaque appel** — jamais recopiée de la session | `python3 tests/test_phase9_equipe_au_travail.py` (serveur **et** page servie) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
@@ -138,11 +142,13 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la tranche « un refus du
-serveur se dit à l'écran » : compilation **≈ 0,06 s**, les **onze** suites
-**≈ 21 s**, la couverture **≈ 24 s**. La onzième suite exécute la page sous `node`
-une trentaine de fois : son prix est compris dans les 21 s, et il n'est pas assez
-grand pour se voir à cette précision. (Juste avant, après la décision sur le nom
+Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 9 : compilation
+**≈ 0,06 s**, les **douze** suites **≈ 21,4 s**, la couverture **≈ 25 s**. Deux
+suites exécutent désormais la page sous `node` : leur prix est compris dans les
+21,4 s, et il n'est pas assez grand pour se voir à cette précision — ce qui bouge,
+c'est le nombre d'instructions exécutées, donc le dénominateur de la couverture.
+(Juste avant, après la tranche « un refus du serveur se dit à l'écran » : **≈ 0,06 s**,
+les **onze** suites **≈ 21 s**, **≈ 24 s**. Et avant elle, après la décision sur le nom
 d'équipe ambigu : **≈ 0,06 s**, **≈ 20,5 s**, **≈ 24 s**. Et avant elle, sur la
 relecture de la phase 8 : **≈ 0,06 s**,
 **≈ 20,5 s**, **≈ 24 s** — quatre vérifications de plus dans une suite existante

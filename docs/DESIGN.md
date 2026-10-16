@@ -203,11 +203,11 @@ Une équipe a plusieurs agents, avec un ordre et des rôles ; **deux peuvent tra
 même temps**. Le design sépare deux choses que l'on confond vite :
 
 1. **Qui travaille, et où en est chacun** → dans le **panneau de l'équipe** (US-9). Une
-   **entrée de deux lignes** par agent : le **nom** et, à droite, un **mot d'état** — `en
-   cours`, `attend`, `fini`, `en échec`, jamais une couleur d'identité ; puis, en dessous,
-   le **modèle et le rôle** en gris, plus petits. Deux lignes, parce que `nom · modèle ·
-   rôle` et l'état ne tiennent pas dans la barre latérale réduite à **176 px** (elle fait
-   196 px au-dessus de 900 px, §4) — et cette colonne ne s'élargit pas pour ça.
+   **entrée de deux lignes** par agent : le **nom** et, à droite, **son état, écrit** — les
+   cinq mots et ce que chacun colore sont au §14, jamais une couleur d'identité ; puis, en
+   dessous, le **modèle et le rôle** en gris, plus petits. Deux lignes, parce que `nom ·
+   modèle · rôle` et l'état ne tiennent pas dans la barre latérale réduite à **176 px** (elle
+   fait 196 px au-dessus de 900 px, §4) — et cette colonne ne s'élargit pas pour ça.
 2. **Ce qui se dit** → **un seul fil, un seul registre**. Les tours de tous les agents s'y
    succèdent, chacun ouvert par son en-tête monospace `nom · modèle · heure`. Un fil par
    agent serait « plusieurs interfaces » — et US-9 dit justement « sans ouvrir plusieurs
@@ -401,7 +401,7 @@ C'est la seule erreur qu'on ne pardonne pas ici : elle a l'air de marcher. Le
 geste reste juste, c'est la donnée qui est à corriger — on renomme l'un des deux
 fichiers, et le rappel repasse. Le refus s'annonce dans la zone commune (§14) et le
 panneau reste ouvert : depuis le 2026-10-16 le rappel d'équipe n'a plus de zone de
-refus à lui, il est servi par le même mécanisme que les onze autres gestes — le
+refus à lui, il est servi par le même mécanisme que **tous** les autres gestes — le
 silence n'a pas de cas particulier.
 
 ---
@@ -467,6 +467,37 @@ confondre enverrait réparer la mauvaise chose, ce qui est toute la raison d'êt
 L'interface reste **entièrement utilisable sans** les deux derniers : un serveur muet ou une
 voix absente retirent un confort, jamais le travail. Seuls les deux premiers empêchent
 d'avancer — et aucun des quatre ne se présente comme « une erreur » sans nom.
+
+**Une équipe se lit agent par agent (US-9 / US-10 / US-19).** Une équipe rappelée n'est pas
+une liste de noms : chaque agent est nommé sur **sa** ligne, avec **son** fournisseur et **son**
+modèle (US-10 — l'interface ne rabat jamais un agent sur le modèle d'un autre), et avec **son**
+état. Cinq états, aucun inventé :
+
+| Ce que dit la ligne | Quand |
+| --- | --- |
+| *manque au coffre* | il n'est plus dans le coffre |
+| *travaille, sur son modèle* | un tour de **cet** agent n'est pas terminé — le tour porte son agent, donc un tour délégué allume le délégué, pas celui qui a délégué (US-10) |
+| *a échoué* | son dernier tour est revenu avec une erreur |
+| *a fini* | un tour de cet agent est revenu |
+| *au repos* | l'équipe est rappelée, aucun tour ne le concerne — « prêt » ou « en attente » inventeraient une intention que personne n'a eue |
+
+Cet ordre est celui du **calcul** : le premier qui s'applique gagne, et il n'est pas cosmétique
+— un agent manquant n'est donc **jamais** dit « au repos ». L'un ne demande rien, l'autre
+demande qu'on le remette dans le coffre.
+
+La couleur suit la règle du §3, rien de plus : **vert** pour un tour fini (*ça marche*),
+**ambre** pour un agent qu'on ne joint plus (*ça attend une décision* — remettre le fichier ou
+corriger l'équipe), **rouge** pour un échec. Le repos et le travail en cours n'en portent
+aucune : les colorier serait décorer. L'alerte d'équipe incomplète est **ambre** pour la même
+raison — elle demande une décision, elle ne signale pas une panne.
+
+La présence vient du **serveur** et elle est **relue du coffre à chaque appel** — jamais
+recopiée dans la session : un agent effacé après le rappel est nommé absent sans qu'on
+redémarre quoi que ce soit. Un agent manquant n'est d'ailleurs pas seulement marqué, il est
+**nommé**, et l'interface dit qu'elle ne laissera pas démarrer l'équipe tronquée en silence
+(US-19) — l'apprendre au moment d'envoyer serait trop tard, on aurait laissé croire l'équipe
+entière. Le refus, lui, vient du serveur : confier un tour à un agent absent répond 400 en le
+nommant.
 
 ---
 

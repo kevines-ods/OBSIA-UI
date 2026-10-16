@@ -55,7 +55,7 @@ from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
-from .session import MagasinDeSessions
+from .session import MagasinDeSessions, Session
 
 DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
 
@@ -267,7 +267,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 if session is None:
                     self._json(404, {"erreur": "session introuvable"})
                     return
-                self._json(200, session.vers_dict())
+                self._json(200, self._session_json(session))
                 return
 
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
@@ -312,6 +312,51 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "agents": [_agent_equipe_json(a) for a in equipe.agents],
             }
 
+        def _session_json(self, session: Session) -> dict:
+            """L'état d'une session tel que l'interface le reçoit — **une seule
+            forme, pour tous les chemins qui en envoient une**.
+
+            Pourquoi une fonction plutôt que `session.vers_dict()` semé dans les
+            routes : la session ne sait pas ce que le **coffre** dit de ses agents,
+            et c'est exactement ce que la phase 9 fait voir (« chaque agent de
+            l'équipe est visible avec son état », US-19 : « un agent absent du
+            coffre est nommé comme manquant »). Deux formes d'un même état, c'est
+            une qui se corrige un jour et l'autre qui reste fausse.
+
+            La présence est **relue du coffre à chaque appel**, jamais rangée dans
+            la session : un agent retiré pendant que la session est ouverte doit
+            apparaître manquant au rendu suivant, sans rien redémarrer — même règle
+            que les chantiers et les équipes (« ce qu'un agent vient d'écrire se
+            montre », et ici : ce qui disparaît du coffre se voit).
+            """
+            etat = session.vers_dict()
+            etat["presence_agents"] = self._presence_des_agents(session)
+            return etat
+
+        def _presence_des_agents(self, session: Session) -> dict:
+            """Ce que le coffre dit **maintenant** de chaque agent que la session
+            utilise : le sien d'abord, puis ceux de son équipe, dans l'ordre où ils
+            travaillent.
+
+            « present » ou « manquant », jamais rien d'autre : ce n'est pas un avis
+            sur l'agent, c'est une réponse à une question qu'on peut reposer — le
+            fichier de l'agent est-il là, oui ou non. Une équipe dont un agent n'est
+            plus dans le coffre se voit donc **nommée**, au lieu de démarrer
+            tronquée en silence.
+            """
+            noms = [session.agent]
+            for a in (session.equipe or {}).get("agents", []):
+                if a["agent"] not in noms:
+                    noms.append(a["agent"])
+            presence = {}
+            for nom in noms:
+                try:
+                    vault.lire_agent(config.chemin_coffre, nom)
+                    presence[nom] = "present"
+                except vault.AgentIntrouvable:
+                    presence[nom] = "manquant"
+            return presence
+
         def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
             session = magasin.obtenir(id_session)
             if session is None:
@@ -325,8 +370,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self.end_headers()
 
             # snapshot immédiat : un appareil qui rejoint en cours de route
-            # voit l'état déjà là, pas seulement les prochains morceaux (US-4)
-            self._envoyer_evenement(session.vers_dict())
+            # voit l'état déjà là, pas seulement les prochains morceaux (US-4).
+            # Même projection que la lecture et le rappel : l'instantané d'un
+            # appareil n'a pas à en dire moins que le reste (phase 9).
+            self._envoyer_evenement(self._session_json(session))
 
             q = magasin.abonner(id_session)
             try:
@@ -421,7 +468,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             "agents": [_agent_equipe_json(a) for a in equipe.agents],
                         },
                     )
-                    self._json(201, session.vers_dict())
+                    self._json(201, self._session_json(session))
                     return
 
                 # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
@@ -465,7 +512,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     modele,
                     chantier=chantier.carnet if chantier else "",
                 )
-                self._json(201, session.vers_dict())
+                self._json(201, self._session_json(session))
                 return
 
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "tours":

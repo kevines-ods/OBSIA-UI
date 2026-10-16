@@ -243,9 +243,9 @@ Voir quels agents d'une équipe travaillent et où en est chacun, **chacun sur s
 
 ### Critères d'acceptation
 
-- [ ] Chaque agent de l'équipe est visible avec son état.
-- [ ] Chacun reste sur **son** modèle (US-10).
-- [ ] Un agent absent du coffre est **nommé comme manquant**, et l'équipe ne démarre pas incomplète en silence (US-19).
+- [x] Chaque agent de l'équipe est visible avec son état.
+- [x] Chacun reste sur **son** modèle (US-10).
+- [x] Un agent absent du coffre est **nommé comme manquant**, et l'équipe ne démarre pas incomplète en silence (US-19).
 
 ### Bloquée par
 

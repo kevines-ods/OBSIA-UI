@@ -82,9 +82,25 @@
   /* l'équipe rappelée, telle qu'elle est rangée dans la session : les mêmes
      agents, sur les mêmes modèles, dans le même ordre (US-7, critère 4) */
   .equipe-rappel { margin: 0; padding: 0; list-style: none; }
-  .equipe-rappel li { padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
-  .equipe-rappel .agent { font-weight: 600; }
-  .equipe-rappel .sur { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  /* Deux lignes par agent : le nom, et à sa droite l'état (DESIGN §7) ; le
+     modèle et le rôle en dessous, en gris plus petit. L'ordre du document suit
+     celui de la lecture — qui, où il en est, sur quoi — et la grille ne fait que
+     replier le modèle sous les deux autres : rien n'est lu dans le désordre. */
+  .equipe-rappel li { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-3); align-items: baseline; padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
+  .equipe-rappel .agent { grid-column: 1; font-weight: 600; }
+  .equipe-rappel .etat-agent { grid-column: 2; text-align: right; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  .equipe-rappel .sur { grid-column: 1 / -1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  /* Les trois couleurs sémantiques ne disent que « ça marche », « ça attend une
+     décision », « ça a échoué » (DESIGN §3) : vert pour un tour fini, ambre pour
+     un agent qu'on ne joint plus — la décision est à prendre, on remet le fichier
+     ou on corrige l'équipe —, rouge pour un échec. Au repos et au travail, aucune
+     : les colorier serait décorer. */
+  .equipe-rappel .travaille .etat-agent { color: var(--text); }
+  .equipe-rappel .fini .etat-agent { color: var(--ok); }
+  .equipe-rappel .echoue .etat-agent { color: var(--error); }
+  .equipe-rappel li.manquant { border-left-color: var(--warn); }
+  .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
+  .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }
@@ -424,22 +440,73 @@ function rendreTour(tour, index, agentSession) {
   return html;
 }
 
-// La composition d'une équipe rappelée (Phase 8) : ce qui a été rangé, dans
-// l'ordre du fichier du coffre. C'est la preuve visible du rappel — les mêmes
-// agents, sur les mêmes modèles, dans le même ordre, sur le même chantier. Ce
-// que chacun fait, et où il en est, viendra avec l'équipe au travail (Phase 9).
+// Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
+// inventée — et la première qui parle est celle qui a le dernier mot :
+//
+//   * la **présence** vient du serveur (`presence_agents`), qui relit le coffre à
+//     chaque appel : un agent retiré depuis le rappel est **manquant**, et tant
+//     qu'il l'est, rien ne lui sera confié — c'est la règle, pas une info ;
+//   * l'**activité** vient des tours de la session, qui portent chacun leur
+//     agent : un tour non terminé attribué à cet agent, c'est **lui** qui
+//     travaille. Un tour délégué porte le nom de son délégué, donc c'est bien le
+//     délégué qui s'allume, pas celui qui a délégué ;
+//   * le **modèle** vient du fichier de l'équipe, et c'est celui-là que le tour
+//     utilise : « travaille, sur son modèle » n'est pas une formule, c'est ce que
+//     fait le serveur depuis la phase 3 (US-10).
+//
+// Un agent sans aucun tour est « au repos ». C'est ce qu'il est : l'habiller d'un
+// « en attente » ou d'un « prêt » serait inventer une intention que personne n'a
+// eue. Et l'ordre de lecture compte : un agent manquant n'est **pas** « au repos »
+// — l'un ne demande rien, l'autre demande qu'on le remette dans le coffre.
+function etatDeLAgent(nom, etat) {
+  if ((etat.presence_agents || {})[nom] === "manquant") {
+    return { cle: "manquant", dit: "manque au coffre" };
+  }
+  const siens = (etat.tours || []).filter((t) => t.agent === nom);
+  if (siens.some((t) => !t.termine)) {
+    return { cle: "travaille", dit: "travaille, sur son modèle" };
+  }
+  if (siens.some((t) => t.erreur)) return { cle: "echoue", dit: "a échoué" };
+  if (siens.length) return { cle: "fini", dit: "a fini" };
+  return { cle: "repos", dit: "au repos" };
+}
+
+// La composition d'une équipe rappelée (Phase 8), **avec l'état de chacun**
+// (Phase 9) : ce qui a été rangé, dans l'ordre du fichier du coffre, et où en est
+// chacun. C'est la preuve visible du rappel — les mêmes agents, sur les mêmes
+// modèles, dans le même ordre, sur le même chantier — plus ce que l'écran doit
+// dire et que le fichier ne peut pas savoir : qui travaille, et qui manque.
 function rendreComposition(etat) {
   const equipe = etat.equipe;
   if (!equipe) return "";
-  const rangs = (equipe.agents || []).map((a, i) => `
-    <li>
+  const agents = equipe.agents || [];
+  const rangs = agents.map((a, i) => {
+    const sien = etatDeLAgent(a.agent, etat);
+    const nombre = (etat.tours || []).filter((t) => t.agent === a.agent).length;
+    return `
+    <li class="agent-equipe ${sien.cle}" data-agent="${echapper(a.agent)}">
       <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
+      <div class="etat-agent">${echapper(sien.dit)}${nombre ? ` — ${nombre} tour${nombre > 1 ? "s" : ""}` : ""}</div>
       <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-    </li>`).join("");
+    </li>`;
+  }).join("");
+  // Un agent de l'équipe qui n'est plus dans le coffre est **nommé**, avec ce
+  // qu'il reste à faire. Le dire seulement au moment où l'on essaie de s'en
+  // servir serait trop tard : on aurait laissé croire l'équipe entière.
+  const manquants = agents
+    .filter((a) => (etat.presence_agents || {})[a.agent] === "manquant")
+    .map((a) => a.agent);
+  const alerte = manquants.length
+    ? `<div class="equipe-incomplete">Un agent de cette équipe n'est plus dans le coffre : `
+      + `<strong>${manquants.map(echapper).join(", ")}</strong>. Rien ne lui sera confié tant qu'il est absent — `
+      + `remettez-le dans le coffre, ou corrigez le fichier de l'équipe, puis rappelez-la. `
+      + `L'interface ne fait pas démarrer cette équipe tronquée en silence.</div>`
+    : "";
   return `
     <div class="panel">
       <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
       <ol class="equipe-rappel">${rangs}</ol>
+      ${alerte}
       <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
     </div>`;
 }

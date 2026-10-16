@@ -3,16 +3,24 @@
 //
 // Ce harnais ne juge **rien** : aucun « attendu » n'est écrit ici. Il rejoue des
 // gestes et rend l'état de l'écran — le texte du refus, ce qui reste dans le champ
-// d'instruction, le HTML du panneau, les requêtes réellement parties. C'est
-// `tests/test_refus_http.py` qui compare, parce que c'est là que vivent les
-// critères d'acceptation.
+// d'instruction, le HTML du panneau, les requêtes réellement parties. Ce sont les
+// comparateurs Python qui comparent, parce que c'est là que vivent les critères
+// d'acceptation : `tests/test_refus_http.py` pour le refus montré (tranche du refus
+// HTTP), `tests/test_phase9_equipe_au_travail.py` pour l'état de chaque agent d'une
+// équipe (phase 9).
 //
-// Pourquoi exécuter la page plutôt que lire son source : le défaut qu'on répare
-// n'est pas visible dans le texte de `appel` — il est dans ce qui arrive *après*
-// le refus, à l'écran. Un test qui cherche `if (!rep.ok)` dans un fichier ne
-// prouve pas qu'on ne perd plus ce qu'on a tapé. Celui-ci le prouve.
+// Pourquoi exécuter la page plutôt que lire son source : ni le défaut réparé par la
+// tranche du refus, ni l'état d'un agent à l'écran, ne se lisent dans le texte du
+// code — ils sont dans ce qui **arrive** à l'écran. Un test qui cherche
+// `if (!rep.ok)` dans un fichier ne prouve pas qu'on ne perd plus ce qu'on a tapé ;
+// un test qui cherche « manque au coffre » dans une chaîne ne prouve pas que l'agent
+// disparu est *nommé* à côté de son modèle. Celui-ci rejoue la page servie.
 //
-// Usage : node tests/harnais_refus_http.mjs obsia_ui/static/app.html
+// Chaque vérification porte le nom de son **scénario** : les comparateurs exigent les
+// scénarios de leur tranche, donc retirer un scénario se voit, au lieu de passer
+// pour un silence.
+//
+// Usage : node tests/harnais_page.mjs obsia_ui/static/app.html
 
 import fs from "node:fs";
 import vm from "node:vm";
@@ -79,7 +87,15 @@ function donneesPlausibles(methode, chemin) {
     return { sessions: [{ id: "s1", agent: "assistant", modele: "llama3" }] };
   }
   if (chemin === "/sessions/s1" && methode === "GET") {
-    return { id: "s1", agent: "assistant", modele: "llama3", tours: [] };
+    return {
+      id: "s1",
+      agent: "assistant",
+      modele: "llama3",
+      tours: [],
+      // Le serveur dit, pour **chaque agent que la session utilise**, ce que le
+      // coffre en dit maintenant (phase 9, US-19).
+      presence_agents: { assistant: "present" },
+    };
   }
   if (chemin === "/sessions" && methode === "POST") return { id: "s1" };
   if (chemin === "/chantiers") {
@@ -503,6 +519,198 @@ async function scenarioChargement() {
   ];
 }
 
+// --- phase 9 : une équipe au travail ---------------------------------------
+//
+// Ce qu'on regarde ici : la composition d'une équipe rappelée **avec l'état de
+// chacun**. Le harnais n'invente aucune de ces trois sources — il les transmet
+// comme le vrai serveur les enverrait :
+//   * la **présence** vient du serveur (`presence_agents`), relue du coffre à
+//     chaque appel, jamais recopiée dans la session ;
+//   * l'**activité** vient des tours de la session, qui portent chacun son agent ;
+//   * le **modèle** vient du fichier de l'équipe — celui que cet agent utilise.
+//
+// Cinq agents, cinq états différents : c'est le cœur du critère « chaque agent de
+// l'équipe est visible avec son état ». Si l'écran les affiche tous pareil, il n'y
+// a pas d'état, il y a une liste.
+
+const EQUIPE_CINQ = [
+  { agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" },
+  { agent: "batisseur", fournisseur: "ollama", modele: "qwen3", role: "corriger" },
+  { agent: "assistant", fournisseur: "openai", modele: "gpt-4o", role: "ranger" },
+  { agent: "visionnaire", fournisseur: "ollama", modele: "gemma3", role: "garder le cap" },
+  { agent: "disparu", fournisseur: "ollama", modele: "mistral", role: "vieux" },
+];
+
+const TOUS_PRESENTS = {
+  contradicteur: "present",
+  batisseur: "present",
+  assistant: "present",
+  visionnaire: "present",
+  disparu: "present",
+};
+
+const TOURS_MELANGES = [
+  { agent: "contradicteur", termine: false, reponse: "je relis…", raisonnement: "" },
+  { agent: "batisseur", termine: true, reponse: "corrigé", raisonnement: "" },
+  { agent: "assistant", termine: true, reponse: "", erreur: "le modèle n'a pas répondu" },
+];
+
+function sessionEquipe(presence, tours) {
+  return {
+    id: "s1",
+    agent: "contradicteur",
+    modele: "claude",
+    chantier: "c.md",
+    equipe: { nom: "Revue de code", agents: EQUIPE_CINQ },
+    tours,
+    presence_agents: presence,
+  };
+}
+
+async function pageDEquipe(presence, tours) {
+  return ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") {
+      return { statut: 200, corps: sessionEquipe(presence, tours) };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+}
+
+// Lit les lignes d'agents telles qu'elles sont **à l'écran**, sans supposer
+// comment elles sont construites : une ligne = un agent, avec ce que l'écran
+// affiche de son modèle et de son état.
+function lignesDesAgents(page) {
+  const html = page.htmlPanneau();
+  const lignes = [];
+  const motif = /<li class="agent-equipe ([^"]*)" data-agent="([^"]+)">([\s\S]*?)<\/li>/g;
+  for (const m of html.matchAll(motif)) {
+    const corps = m[3];
+    const sur = (corps.match(/<div class="sur">([\s\S]*?)<\/div>/) || [null, ""])[1].trim();
+    const etat = (corps.match(/<div class="etat-agent">([\s\S]*?)<\/div>/) || [null, ""])[1].trim();
+    lignes.push({ classe: m[1].trim(), agent: m[2], sur, etat });
+  }
+  return lignes;
+}
+
+function etats(lignes) {
+  return Object.fromEntries(lignes.map((l) => [l.agent, l.etat]));
+}
+
+async function scenarioEquipeChacunSonEtat() {
+  const presence = { ...TOUS_PRESENTS, disparu: "manquant" };
+  const page = await pageDEquipe(presence, TOURS_MELANGES);
+  const lignes = lignesDesAgents(page);
+  const dit = etats(lignes);
+  const html = page.htmlPanneau();
+  const modeleDe = (nom) => (lignes.find((l) => l.agent === nom) || {}).sur || "";
+  const distincts = new Set(Object.values(dit));
+  return [
+    verif(
+      "l'équipe affiche chaque agent, un par ligne",
+      lignes.length === EQUIPE_CINQ.length,
+      "lignes : " + lignes.map((l) => l.agent).join(", "),
+    ),
+    verif(
+      "cinq agents, cinq états différents — pas cinq lignes qui se ressemblent",
+      distincts.size === EQUIPE_CINQ.length,
+      "états : " + JSON.stringify(dit),
+    ),
+    verif(
+      "celui qui travaille est dit qui travaille",
+      (dit["contradicteur"] || "").includes("travaille"),
+      "contradicteur : « " + (dit["contradicteur"] || "(rien)") + " »",
+    ),
+    verif(
+      "et il est dit sur **son** modèle (US-10)",
+      (dit["contradicteur"] || "").includes("son modèle") && modeleDe("contradicteur").includes("claude"),
+      "contradicteur : « " + (dit["contradicteur"] || "") + " » — « " + modeleDe("contradicteur") + " »",
+    ),
+    verif(
+      "celui qui a fini est dit qui a fini",
+      (dit["batisseur"] || "").includes("a fini"),
+      "batisseur : « " + (dit["batisseur"] || "(rien)") + " »",
+    ),
+    verif(
+      "celui qui a échoué est dit qui a échoué",
+      (dit["assistant"] || "").includes("a échoué"),
+      "assistant : « " + (dit["assistant"] || "(rien)") + " »",
+    ),
+    verif(
+      "celui à qui rien n'a été confié est dit au repos",
+      (dit["visionnaire"] || "").includes("au repos"),
+      "visionnaire : « " + (dit["visionnaire"] || "(rien)") + " »",
+    ),
+    verif(
+      "celui qui a disparu du coffre depuis le rappel est dit manquant",
+      (dit["disparu"] || "").includes("manque au coffre"),
+      "disparu : « " + (dit["disparu"] || "(rien)") + " »",
+    ),
+    verif(
+      "et l'écran le **nomme** au lieu de laisser croire l'équipe entière (US-19)",
+      html.includes("disparu") && /plus dans le coffre/.test(html),
+      "alerte présente : " + /plus dans le coffre/.test(html),
+    ),
+    verif(
+      "aucun des agents présents n'est dit manquant — pas de fausse alerte",
+      ["contradicteur", "batisseur", "assistant", "visionnaire"].every(
+        (nom) => !(dit[nom] || "").includes("manque"),
+      ),
+      JSON.stringify(dit),
+    ),
+    verif(
+      "chacun est affiché avec **son** modèle, pas celui du premier",
+      modeleDe("batisseur").includes("qwen3")
+        && modeleDe("assistant").includes("gpt-4o")
+        && modeleDe("visionnaire").includes("gemma3")
+        && modeleDe("contradicteur").includes("claude"),
+      [modeleDe("contradicteur"), modeleDe("batisseur"), modeleDe("assistant"), modeleDe("visionnaire")].join(" | "),
+    ),
+  ];
+}
+
+async function scenarioEquipeSansManquant() {
+  const page = await pageDEquipe(TOUS_PRESENTS, TOURS_MELANGES);
+  const html = page.htmlPanneau();
+  const dit = etats(lignesDesAgents(page));
+  return [
+    verif(
+      "équipe entière : l'écran n'annonce personne manquant",
+      !/plus dans le coffre/.test(html) && !html.includes("manque au coffre"),
+      "alerte : " + /plus dans le coffre/.test(html),
+    ),
+    verif(
+      "et le travail de chacun se voit quand même",
+      (dit["contradicteur"] || "").includes("travaille") && (dit["batisseur"] || "").includes("a fini"),
+      JSON.stringify(dit),
+    ),
+  ];
+}
+
+async function scenarioEquipeEtatSuitLeTravail() {
+  let tours = [];
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") {
+      return { statut: 200, corps: sessionEquipe(TOUS_PRESENTS, tours) };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const avant = etats(lignesDesAgents(page))["contradicteur"] || "";
+  // Le serveur a bougé : un tour part pour cet agent. La page **relit** (c'est ce
+  // que fait chaque évènement du flux) — un état figé au chargement serait un
+  // mensonge dès le premier tour.
+  tours = [{ agent: "contradicteur", termine: false, reponse: "je relis…", raisonnement: "" }];
+  await page.evenement("selecteur-sessions", "change", { target: { value: "s1" } });
+  const apres = etats(lignesDesAgents(page))["contradicteur"] || "";
+  return [
+    verif("un agent sans tour est dit au repos", avant.includes("au repos"), "avant : « " + avant + " »"),
+    verif(
+      "dès qu'un tour lui est attribué, il est dit qui travaille",
+      apres.includes("travaille"),
+      "après : « " + apres + " »",
+    ),
+  ];
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -516,25 +724,47 @@ async function main() {
     ["état vide", scenarioEtatVide],
     ["tous les gestes", scenarioTousLesGestes],
     ["chargement", scenarioChargement],
+    ["équipe — chacun son état", scenarioEquipeChacunSonEtat],
+    ["équipe — personne ne manque", scenarioEquipeSansManquant],
+    ["équipe — l'état suit le travail", scenarioEquipeEtatSuitLeTravail],
   ];
-  for (const [, scenario] of scenarios) {
-    resultats.push(...(await scenario()));
+  for (const [nom, scenario] of scenarios) {
+    // Le nom du scénario part avec chaque vérification : un comparateur peut
+    // exiger **ses** scénarios, et retirer un scénario se voit au lieu de passer
+    // pour un silence.
+    for (const resultat of await scenario()) resultats.push({ ...resultat, scenario: nom });
   }
   await laisserFaire();
-  resultats.push(
-    verif("aucun refus ne produit un rejet non attrapé", rejets.length === 0, rejets.join(" ; ")),
-  );
-  resultats.push(
-    verif(
+  // Deux vérifications portent sur **tous** les scénarios à la fois : elles ne
+  // peuvent pas être rangées sous un seul. Leur scénario est dit tel quel, pour
+  // qu'aucune vérification ne circule sans dire d'où elle vient.
+  resultats.push({
+    ...verif("aucun refus ne produit un rejet non attrapé", rejets.length === 0, rejets.join(" ; ")),
+    scenario: "bilan de tous les scénarios",
+  });
+  resultats.push({
+    ...verif(
       "aucun geste ne laisse échapper une exception qui n'atteint pas l'écran",
       erreursDesGestes.length === 0,
       erreursDesGestes.join(" ; "),
     ),
-  );
+    scenario: "bilan de tous les scénarios",
+  });
 
   const page = ouvrirPage(() => ({ statut: 200, corps: {} }));
   await laisserFaire();
-  process.stdout.write(JSON.stringify({ gestes: page.gestes(), verifications: resultats }, null, 2));
+  process.stdout.write(
+    JSON.stringify(
+      {
+        page: cheminPage,
+        scenarios: scenarios.map(([nom]) => nom),
+        gestes: page.gestes(),
+        verifications: resultats,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 main().catch((e) => {
