@@ -126,7 +126,7 @@ un vert, et celui-là est le seul qui regarde l'écran.*
 | --- | --- | --- | --- |
 | Compilation | **0 erreur** | `python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
-| Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, et le champ d'instruction survit | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
+| Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, le champ d'instruction survit, et le refus levé **ne laisse aucun texte périmé** dans le document | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |

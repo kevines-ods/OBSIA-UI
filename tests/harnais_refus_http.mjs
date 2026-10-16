@@ -321,6 +321,7 @@ async function scenarioRefusLeve() {
   page.el("instruction").value = "corrige le bug";
   await page.cliquer("bouton-lancer");
   const pendantLeRefus = page.refusVisible();
+  const textePendantLeRefus = page.texteRefus();
   accepte = true;
   await page.cliquer("bouton-lancer");
   return [
@@ -329,6 +330,14 @@ async function scenarioRefusLeve() {
       "un geste qui aboutit lève le refus",
       pendantLeRefus && (page.el("refus") || {}).style?.display === "none",
       "display = " + (page.el("refus") || {}).style?.display,
+    ),
+    // Masquer ne suffit pas : un texte de refus resté dans le document finit
+    // toujours par se voir — un changement de style, une capture d'écran, une
+    // lecture d'écran. C'est **le vidage** qu'on épingle ici, pas la disparition.
+    verif(
+      "et il n'en reste aucun texte dans le document",
+      textePendantLeRefus !== "" && page.texteRefus() === "",
+      "avant : « " + textePendantLeRefus + " » — après : « " + page.texteRefus() + " »",
     ),
   ];
 }
