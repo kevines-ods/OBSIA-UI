@@ -4,9 +4,11 @@ Un chantier, tel que le coffre le décrit **déjà** : le dossier d'un projet, o
 d'un sous-projet, sous `0-PROJETS/`, dont les `carnets/*.md` portent un
 frontmatter `statut: en cours` (VAULT-CONTRACT.md §6). Le carnet dit aussi qui
 exécute (`agent:`) et sur quoi (`projet:`) — c'est cette note, et rien d'autre,
-qui décide de l'agent que l'interface charge (US-3) et du dossier où il travaille
-(US-4). L'utilisateur ne désigne donc jamais rien : il choisit dans une liste que
-le coffre a écrite.
+qui décide de l'agent que l'interface charge (US-3) et du **dossier du chantier**
+qu'elle présente, le contexte affiché (US-4). Ce dossier n'est **pas** le lieu
+d'exécution : l'agent travaille toujours à la racine du coffre, là où vit son
+contrat (`docs/ACP.md`, `_construire_fournisseur`). L'utilisateur ne désigne donc
+jamais rien : il choisit dans une liste que le coffre a écrite.
 
 Rien n'est mis en cache : la liste est relue à chaque appel et reflète le coffre
 au moment de l'affichage — un carnet passé à `clos` disparaît de lui-même, sans
@@ -38,7 +40,7 @@ class Chantier:
 
     nom: str  # le champ `projet:` du carnet
     agent: str  # le champ `agent:` du carnet — l'agent qui convient (US-3)
-    dossier: str  # chemin ABSOLU du dossier où l'agent travaillera (US-4)
+    dossier: str  # chemin ABSOLU du dossier du chantier — le contexte, pas le lieu d'exécution (US-4)
     carnet: str  # le carnet, en chemin RELATIF à la racine du coffre : son identifiant
     modifie_le: float  # dernière modification du carnet — départage les chantiers
 
