@@ -49,7 +49,9 @@ puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0`
 
 ### Les équipes, et où elles vivent
 
-Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/équipes/`.
+Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/documents/équipes/`.
+
+Pourquoi là, et pas dans un dossier `équipes/` de premier rang : le contrat du coffre range `0-PROJETS/<projet>/` en quatre zones — ` — résumé`, `carnets/`, `documents/` et `code/` (§7.3) — et un dossier posé à côté d'elles n'appartiendrait à aucune. `documents/` est une zone où un agent a le droit d'écrire ; le sous-dossier `équipes/` y met seulement la frontière, pour qu'on ne lise pas tout `documents/` en espérant y reconnaître une équipe.
 
 C'est du Markdown à frontmatter, **le même format que les carnets** — donc lisible et corrigeable à la main, sans l'interface :
 

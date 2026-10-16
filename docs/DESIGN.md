@@ -371,12 +371,18 @@ Une équipe se lit comme une ligne par équipe, puis une **entrée de deux ligne
 le nom et son état d'un côté, le modèle et le rôle en dessous (§7).
 
 **Où une équipe vit, et comment elle se rappelle** (phase 8). Une équipe est un
-**fichier**, sous `0-PROJETS/OBSIA-UI/équipes/`, dans le coffre : c'est ce qui la
-fait survivre à l'interface, et ce qui la laisse corrigeable à la main. Le format
-est celui des carnets — frontmatter du coffre — `nom`, `chantier`, et une ligne par
-agent, `agent | fournisseur | modèle | rôle`, **dans l'ordre de l'équipe**.
-`chantier` est le **carnet** du chantier visé : l'interface ne nomme un chantier
-que d'une seule façon, partout.
+**fichier**, sous `0-PROJETS/OBSIA-UI/documents/équipes/`, dans le coffre : c'est ce
+qui la fait survivre à l'interface, et ce qui la laisse corrigeable à la main. Le
+format est celui des carnets — frontmatter du coffre — `nom`, `chantier`, et une
+ligne par agent, `agent | fournisseur | modèle | rôle`, **dans l'ordre de
+l'équipe**. `chantier` est le **carnet** du chantier visé : l'interface ne nomme un
+chantier que d'une seule façon, partout.
+
+Ce chemin n'est pas décoratif : `documents/` est une des quatre zones qu'un projet
+a le droit d'écrire (`VAULT-CONTRACT.md` §7.3), et c'est là que se fait le geste
+« une équipe se crée par le fil ». Le sous-dossier `équipes/` garde la frontière
+nette — il n'y a pas à deviner, dans un dossier de documents, lequel est une
+équipe.
 
 **Rappeler** une équipe crée **une seule session** — un seul fil (§7) — qui porte
 la composition enregistrée : ses agents, leurs fournisseurs et leurs modèles, dans

@@ -2,10 +2,13 @@
 
 Une équipe est une **composition nommée** : des agents, le fournisseur et le
 modèle de chacun, leur rôle, et un ordre explicite — tournée vers un chantier.
-Elle vit **dans le coffre**, un fichier par équipe. L'interface ne fait que la
-lire : elle n'offre aucun formulaire de création et n'écrit jamais ce fichier
-(US-8, décision du cadrage). C'est ce qui la fait survivre à l'interface
-(critère 5) et ce qui laisse le coffre lisible à la main (critère 8).
+Elle vit **dans le coffre**, sous `0-PROJETS/OBSIA-UI/documents/équipes/`, un
+fichier par équipe. `documents/` est une zone d'écriture que le contrat autorise,
+et le sous-dossier `équipes/` y met la frontière : on ne confond pas une équipe
+avec une note quelconque du projet. L'interface ne fait que la lire : elle
+n'offre aucun formulaire de création et n'écrit jamais ce fichier (US-8, décision
+du cadrage). C'est ce qui la fait survivre à l'interface (critère 5) et ce qui
+laisse le coffre lisible à la main (critère 8).
 
 Le fichier est du Markdown à frontmatter du coffre (VAULT-CONTRACT.md §5) — le
 même format que les carnets, lu par la même fonction que le reste du coffre
@@ -37,9 +40,14 @@ from dataclasses import dataclass
 
 from . import vault
 
-#: Où vivent les équipes, sous la racine du coffre. Le cadrage les range « sous le
-#: projet OBSIA-UI », et le résumé du projet dit la même chose.
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "équipes")
+#: Où vivent les équipes, sous la racine du coffre. Un fichier par équipe.
+#:
+#: Sous `documents/`, et non dans un dossier de premier rang : le contrat range
+#: `0-PROJETS/<projet>/` en quatre zones — ` — résumé`, `carnets/`, `documents/`,
+#: `code/` (VAULT-CONTRACT.md §7.3) — et un dossier `équipes/` posé à côté
+#: n'existerait dans aucune. Le sous-dossier garde la frontière explicite : on ne
+#: lit pas tout `documents/` en espérant y reconnaître une équipe.
+DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
 
 #: Ce qui sépare les champs d'une ligne d'agent.
 SEPARATEUR = "|"

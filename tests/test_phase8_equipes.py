@@ -11,9 +11,10 @@ Critères d'acceptation, écrits **avant** le code (`construction-dune-tranche`)
 
 Ce que ce fichier éprouve, et pourquoi :
 
-  * la composition vit dans le **coffre**, un fichier par équipe — donc elle
-    survit à la disparition de l'interface (critère 5). La suite le montre en
-    effaçant les données locales et en relisant ;
+  * la composition vit dans le **coffre**, un fichier par équipe, sous
+    `0-PROJETS/OBSIA-UI/documents/équipes/` — donc elle survit à la disparition de
+    l'interface (critère 5). La suite le montre en effaçant les données locales et
+    en relisant ;
   * le fichier reste du Markdown à frontmatter, lisible et corrigeable **à la
     main** (critère 8) : la suite le lit sans passer par le code ;
   * « rappeler » range les **mêmes agents, sur les mêmes modèles, dans le même
@@ -28,7 +29,8 @@ Ce que ce fichier ne prouve **pas**, et qui est dit ici plutôt que sous-entendu
 
   * qu'un agent **écrive** réellement une équipe « par le fil ». Ce geste-là
     n'appartient pas à ce logiciel : il appartient au coffre et à son contrat
-    (§7.3 du VAULT-CONTRACT), qui dit où un agent a le droit d'écrire.
+    (§7.3 du VAULT-CONTRACT), qui dit où un agent a le droit d'écrire — ici
+    `documents/`, une zone autorisée, avec le sous-dossier `équipes/` par-dessus.
 
 Bibliothèque standard seule, comme le reste du dépôt.
 """
@@ -118,6 +120,13 @@ Ceci n'est pas une équipe.
 CARN = os.path.join("0-PROJETS", "OBSIA-UI", "carnets",
                     "2026-10-16-OBSIA-UI-phase8-les-equipes.md")
 
+#: Où le coffre range les équipes. Écrit ici en clair, et non repris de
+#: `equipes.DOSSIER_EQUIPES` : c'est la décision qui est gelée, pas sa constante.
+#: `documents/` est une zone d'écriture autorisée par le contrat §7.3 ; le
+#: sous-dossier `équipes/` dit ce qu'on y trouve. Déplacer les équipes doit faire
+#: échouer cette suite, sinon elle ne fixe rien.
+DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+
 
 def fabriquer_coffre() -> str:
     """Un coffre de test : une équipe valide, une qui n'en est pas une."""
@@ -139,7 +148,7 @@ def fabriquer_coffre() -> str:
     with open(os.path.join(coffre, CARN), "w", encoding="utf-8") as f:
         f.write(CARNET)
 
-    dossier_equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "équipes")
+    dossier_equipes = os.path.join(coffre, DOSSIER_EQUIPES)
     os.makedirs(dossier_equipes)
     with open(os.path.join(dossier_equipes, "revue-de-code.md"), "w", encoding="utf-8") as f:
         f.write(EQUIPE.format(carnet=CARN))
@@ -150,7 +159,7 @@ def fabriquer_coffre() -> str:
 
 def main() -> int:
     coffre = fabriquer_coffre()
-    chemin_equipe = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "équipes", "revue-de-code.md")
+    chemin_equipe = os.path.join(coffre, DOSSIER_EQUIPES, "revue-de-code.md")
 
     data_locale = os.path.join(coffre, "data")
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
