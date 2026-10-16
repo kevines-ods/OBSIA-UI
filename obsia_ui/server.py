@@ -80,7 +80,6 @@ def _construire_fournisseur(
     fournisseur: str,
     modele: str,
     demander_permission: Callable[[dict], bool | None] | None = None,
-    dossier_travail: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -103,14 +102,19 @@ def _construire_fournisseur(
         return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
-        # de travail est celui du **chantier** quand la session vient d'un
-        # chantier (phase 7, US-4) : c'est lui qui décide ce que l'agent voit. Sans
-        # chantier, c'est la racine du coffre, comme avant — une session née
-        # d'une délégation (Phase 4) garde d'ailleurs celui de sa session, que
-        # l'appelant lui repasse.
+        # de travail est **la racine du coffre**, et rien d'autre.
+        #
+        # C'est là que vit le cerveau de l'agent : `CLAUDE.md` et `AGENTS.md`, que
+        # les harness chargent **par remontée hiérarchique depuis le dossier de
+        # travail**, et qui portent le contrat, les index des agents, des skills
+        # et des tâches. Un agent lancé ailleurs travaille sans contrat — donc
+        # sans être conforme à OBSIA. Restreindre ce dossier au chantier en cours
+        # a été essayé, puis corrigé : le gain était nul, la perte entière.
+        # Le chantier est un **contexte** que l'interface présente (nom, agent,
+        # dossier affiché), jamais une clôture.
         return AcpProvider(
             modele,
-            dossier_travail=dossier_travail or config.chemin_coffre,
+            dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
@@ -247,10 +251,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
             """Un chantier tel que l'interface le présente.
 
-            `dossier` est **relatif à la racine du coffre** : l'interface
-            l'affiche pour montrer où l'agent travaillera, mais aucun chemin du
-            serveur ne sort, et surtout l'identifiant qui circule est le
-            `carnet` — jamais un dossier (US-4).
+            `dossier` est **relatif à la racine du coffre** : c'est le dossier du
+            **chantier**, celui dont on parle — **pas** celui dans lequel l'agent
+            s'exécute, qui reste la racine du coffre (`_construire_fournisseur`).
+            L'interface l'affiche pour dire de quoi il retourne ; aucun chemin
+            absolu du serveur ne sort, et l'identifiant qui circule est le
+            `carnet` — jamais un dossier.
             """
             return {
                 "carnet": chantier.carnet,
@@ -308,11 +314,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             corps = self._corps_json()
 
             if morceaux == ["sessions"]:
-                # Le chantier, s'il est donné, apporte l'agent **et** le dossier
-                # de travail, tous les deux lus dans le coffre (US-3, US-4). Il
-                # est identifié par son carnet, pris dans la liste servie par
+                # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
+                # carnet, donc sans qu'on ait à le nommer (US-3). Il est
+                # identifié par son carnet, pris dans la liste servie par
                 # /chantiers : ce qui n'est pas un chantier du coffre ne résout
-                # rien, donc aucune requête ne désigne un dossier.
+                # rien.
+                #
+                # Le dossier de travail, lui, ne se déduit **pas** du chantier :
+                # il reste la racine du coffre, où vit le cerveau de l'agent
+                # (cf. `_construire_fournisseur`). Rien, dans une requête, ne le
+                # désigne — et l'US-4 porte sur le geste de l'utilisateur, pas sur
+                # la portée du dossier.
                 identifiant = corps.get("chantier")
                 chantier = None
                 if identifiant is not None:
@@ -337,12 +349,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 except vault.AgentIntrouvable as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
-                session = magasin.creer(
-                    agent,
-                    fournisseur,
-                    modele,
-                    dossier_travail=chantier.dossier if chantier else config.chemin_coffre,
-                )
+                session = magasin.creer(agent, fournisseur, modele)
                 self._json(201, session.vers_dict())
                 return
 
@@ -514,9 +521,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         fournisseur,
                         modele,
                         demander_permission=demander_permission,
-                        # le dossier du chantier de la session, posé à sa
-                        # création (phase 7) — jamais celui qu'un tour demanderait
-                        dossier_travail=session.dossier_travail,
                     )
                 except FournisseurMalConfigure as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))

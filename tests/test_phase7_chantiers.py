@@ -7,7 +7,9 @@ Critères d'acceptation, écrits **avant** le code (`construction-dune-tranche`)
   US-2  les chantiers en cours sont présentés, et la liste reflète le coffre
         au moment de l'affichage — un chantier clos disparaît sans action ;
   US-3  l'agent qui convient est chargé **sans qu'on le nomme** ;
-  US-4  aucun dossier de travail n'est jamais désigné par l'utilisateur ;
+  US-4  aucun dossier de travail n'est jamais désigné par l'utilisateur — et,
+        tant qu'on y est, l'agent est lancé là où vit son cerveau : le carnet
+        dit dans quel **chantier** on travaille, jamais où l'agent s'exécute ;
   US-5  l'interface rejoint OBSIA et le coffre là où ils tournent, **depuis une
         autre machine du réseau privé** — pas seulement sur la boucle locale.
 
@@ -35,6 +37,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -100,6 +103,13 @@ def ecrire_carnet(coffre: str, dossier_chantier: str, nom_fichier: str, *, agent
 def fabriquer_coffre() -> str:
     """Un coffre de test, avec tout ce qui doit **et** ne doit pas apparaître."""
     coffre = tempfile.mkdtemp(prefix="obsia-ui-phase7-")
+    # Le cerveau, à la racine : c'est ce que les harness chargent par remontée
+    # depuis le dossier de travail. Un coffre de test sans lui ne ressemblerait
+    # pas au vrai, et la vérification qui compte ne pourrait pas être faite.
+    with open(os.path.join(coffre, "CLAUDE.md"), "w", encoding="utf-8") as f:
+        f.write("# Le cerveau du coffre\n\nCorps minimal, pour cette vérification.\n")
+    with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
+        f.write("# Index des agents\n\nCorps minimal, pour cette vérification.\n")
     dossier_agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     os.makedirs(dossier_agents)
     for nom in ("assistant", "batisseur"):
@@ -271,23 +281,57 @@ def main() -> int:
         f"agent de la session : {session.get('agent')!r}",
     )
     verifier(
-        "US-4 : le dossier de travail de l'agent est celui du chantier",
-        session.get("dossier_travail")
-        == os.path.join(coffre, "0-PROJETS", "gamma", "delta"),
-        f"dossier_travail : {session.get('dossier_travail')!r}",
+        "US-4 : la session ne porte aucun dossier de travail",
+        "dossier_travail" not in session,
+        f"clés de la session : {sorted(session)}",
     )
 
-    # --- aucun dossier ne se désigne depuis la requête -------------------
-    code, session_forcee = requete(
-        "POST", f"{base}/sessions", jeton,
-        {"chantier": carnet_delta, "fournisseur": "ollama", "modele": "llama3",
-         "dossier_travail": "/etc"},
+    # --- où l'agent travaille vraiment -----------------------------------
+    # Le seul endroit qui décide : ce que le serveur donne au fournisseur ACP.
+    # On l'observe sans lancer d'agent — c'est la décision qui compte, pas le
+    # lancement. Le dossier DOIT être celui qui porte le cerveau (`CLAUDE.md`,
+    # `AGENTS.md`), que les harness chargent par remontée depuis lui : un agent
+    # lancé ailleurs travaille sans son contrat.
+    #
+    # C'est la correction d'un choix de la phase 7, qui restreignait le dossier
+    # au chantier en cours. Un chantier est un contexte à présenter, pas une
+    # clôture : re-restreindre ce dossier fera tomber cette vérification.
+    dossier_du_chantier = os.path.join(coffre, "0-PROJETS", "gamma", "delta")
+    recus: dict = {}
+
+    class FauxAcp:
+        def __init__(self, modele, dossier_travail=None, demander_permission=None):
+            recus["modele"] = modele
+            recus["dossier_travail"] = dossier_travail
+
+    with mock.patch.object(server, "AcpProvider", FauxAcp):
+        server._construire_fournisseur(cfg, "acp", "assistant")
+    verifier(
+        "US-4 : l'agent est lancé dans le dossier où vit son cerveau",
+        recus.get("dossier_travail") == coffre
+        and os.path.exists(os.path.join(recus["dossier_travail"], "CLAUDE.md")),
+        f"dossier de travail : {recus.get('dossier_travail')!r}",
     )
     verifier(
-        "US-4 : un dossier de travail glissé dans la requête est ignoré",
-        code == 201 and session_forcee.get("dossier_travail")
-        != "/etc",
-        f"reçu {code}, dossier_travail={session_forcee.get('dossier_travail')!r}",
+        "US-4 : le dossier de travail n'est pas le dossier du chantier",
+        recus.get("dossier_travail") != dossier_du_chantier,
+        f"travail : {recus.get('dossier_travail')!r}, chantier : {dossier_du_chantier!r}",
+    )
+
+    # La décision produit la plus littérale de la phase : « Elle n'affiche
+    # **aucun** sélecteur de dossier de travail, à aucun moment. » Un sélecteur,
+    # dans une page, c'est un `<input type="file">` — le seul moyen qu'un
+    # navigateur offre de désigner un dossier. Il n'y en a pas, et il ne doit pas
+    # en apparaître un.
+    page = open(
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "obsia_ui", "static", "app.html"),
+        encoding="utf-8",
+    ).read()
+    verifier(
+        "US-4 : l'interface n'offre aucun sélecteur de dossier, à aucun moment",
+        'type="file"' not in page and "webkitdirectory" not in page,
+        "aucun <input type=file> dans obsia_ui/static/app.html",
     )
 
     code, refus = requete(
@@ -330,9 +374,21 @@ def main() -> int:
         {"agent": "assistant", "fournisseur": "ollama", "modele": "llama3"},
     )
     verifier(
-        "sans chantier, une session se crée comme avant et prend tout le coffre",
-        code == 201 and session_libre.get("dossier_travail") == coffre,
-        f"reçu {code}, dossier_travail={session_libre.get('dossier_travail')!r}",
+        "sans chantier, une session se crée comme avant",
+        code == 201 and session_libre.get("agent") == "assistant",
+        f"reçu {code}, agent={session_libre.get('agent')!r}",
+    )
+
+    # --- une requête ne désigne aucun dossier ----------------------------
+    code, session_forcee = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"chantier": carnet_delta, "fournisseur": "ollama", "modele": "llama3",
+         "dossier_travail": "/etc"},
+    )
+    verifier(
+        "US-4 : un dossier de travail glissé dans la requête ne produit rien",
+        code == 201 and "dossier_travail" not in session_forcee,
+        f"reçu {code}, clés : {sorted(session_forcee) if code == 201 else session_forcee}",
     )
 
     srv.shutdown()

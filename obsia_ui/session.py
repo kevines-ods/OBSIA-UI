@@ -64,13 +64,12 @@ class Session:
     fournisseur: str
     modele: str
     tours: list[Tour] = field(default_factory=list)
-    dossier_travail: str = ""
-    # Le dossier où l'agent travaille (phase 7, US-4) : celui du **chantier**
-    # quand la session est née d'un chantier, la racine du coffre sinon. Posé
-    # par le serveur à la création, et **à partir du coffre seul** — aucune
-    # requête ne peut le désigner. Vide pour une session écrite avant la phase 7 :
-    # `depuis_dict` la relit sans se plaindre, et le dossier retombe alors sur la
-    # racine du coffre.
+    # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
+    # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
+    # unique — la racine du coffre — et elle est écrite une seule fois, dans
+    # `server._construire_fournisseur`. Une session née d'un chantier travaille
+    # donc au même endroit qu'une autre : le chantier est un contexte, pas une
+    # clôture.
 
     def vers_dict(self) -> dict:
         d = asdict(self)
@@ -85,7 +84,6 @@ class Session:
             fournisseur=d["fournisseur"],
             modele=d["modele"],
             tours=tours,
-            dossier_travail=d.get("dossier_travail", ""),
         )
 
 
@@ -108,15 +106,9 @@ class MagasinDeSessions:
     def _chemin(self, id_session: str) -> str:
         return os.path.join(self.dossier_donnees, f"{id_session}.json")
 
-    def creer(
-        self, agent: str, fournisseur: str, modele: str, dossier_travail: str = ""
-    ) -> Session:
+    def creer(self, agent: str, fournisseur: str, modele: str) -> Session:
         session = Session(
-            id=uuid.uuid4().hex,
-            agent=agent,
-            fournisseur=fournisseur,
-            modele=modele,
-            dossier_travail=dossier_travail,
+            id=uuid.uuid4().hex, agent=agent, fournisseur=fournisseur, modele=modele
         )
         with self._verrou:
             self._sessions[session.id] = session

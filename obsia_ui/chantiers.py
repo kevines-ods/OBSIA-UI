@@ -124,9 +124,9 @@ def resoudre(chemin_coffre: str, identifiant: str) -> Chantier | None:
     """Le chantier que `identifiant` désigne, **parmi ceux du coffre**.
 
     Aucun chemin n'est accepté : `identifiant` est le carnet tel que la liste l'a
-    présenté, et il est comparé à l'identique. C'est ce qui garantit l'US-4 — une
-    chaîne qui n'est pas un carnet en cours du coffre ne résout rien, donc aucune
-    requête ne peut désigner un dossier de travail.
+    présenté, et il est comparé à l'identique. Une chaîne qui n'est pas un carnet
+    en cours du coffre ne résout rien — l'interface ne peut donc ouvrir que ce
+    que le coffre lui a présenté, et jamais ce qu'une requête inventerait.
     """
     for chantier in lister_chantiers(chemin_coffre):
         if chantier.carnet == identifiant:

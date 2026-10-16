@@ -47,7 +47,7 @@ d'hier. Puis **89,1 %** (811/910) après la relecture du contradicteur : préfé
 explicitement `allow_once` ajoute du code, retirer le code mort de
 `resoudre_chemin_ecriture` en retire, et le dénominateur **du jour** monte
 pourtant de cinq — le compte se refait, il ne se recopie pas. Puis **89,6 %**
-(885/988) à la phase 7, le 2026-10-16 : le module des chantiers entre, la route qui
+(884/987) à la phase 7, le 2026-10-16 : le module des chantiers entre, la route qui
 les sert aussi, et la suite de la phase les exécute — le rapport monte alors que le
 code ajouté est loin d'être mince, parce que c'est le dénominateur **du jour** qui
 compte, et que la phase a écrit ses tests avant son code. Même règle, même geste :
