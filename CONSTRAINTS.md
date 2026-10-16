@@ -43,7 +43,10 @@ court. Six relevés, un seul jour, un seul projet. Puis **89,2 %** à la phase 6
 supprimé, la vérification des zones déplacée sur la demande de permission — par
 la demande d'agir d'un agent : le code retiré et le code ajouté ne se
 compensent pas, et c'est le dénominateur **du jour** qui compte, pas celui
-d'hier.)*
+d'hier. Puis **89,1 %** (811/910) après la relecture du contradicteur : préférer
+explicitement `allow_once` ajoute du code, retirer le code mort de
+`resoudre_chemin_ecriture` en retire, et le dénominateur **du jour** monte
+pourtant de cinq — le compte se refait, il ne se recopie pas.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un

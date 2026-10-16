@@ -102,16 +102,31 @@ def _option_de(genre: str, options: list) -> Optional[str]:
     `allow-once` (`allow_once`), `allow-with-updates` (`allow_always`) et
     `reject` (`reject_once`). Les deux issues ont été mesurées de bout en bout —
     l'accord a écrit le fichier, le refus a fait échouer l'outil avec
-    « User refused permission to run tool », sans rien écrire. On préfère
-    l'option **la plus étroite** (`allow_once` avant `allow_always`) : un accord
-    vaut pour cette écriture-là, pas pour la session entière.
+    « User refused permission to run tool », sans rien écrire.
+
+    **L'ordre de la liste ne fait pas foi.** On cherche explicitement l'option
+    la plus étroite — `<genre>_once` — **avant** toute autre du même genre
+    (`<genre>_always`, …), au lieu de prendre la première qui commence par le
+    genre. Sans cela, un agent qui liste `allow_always` en premier ferait
+    accorder, d'un seul clic, une permission valable pour toute la session. Le
+    tiret et le souligné sont traités pareil (`allow-once` comme `allow_once`).
     """
-    for option in options:
-        if not isinstance(option, dict):
-            continue
-        if str(option.get("kind", "")).startswith(genre):
-            identifiant = option.get("optionId")
-            if isinstance(identifiant, str) and identifiant:
+    offertes = [option for option in options if isinstance(option, dict)]
+
+    def _identifiant(option: dict) -> Optional[str]:
+        identifiant = option.get("optionId")
+        return identifiant if isinstance(identifiant, str) and identifiant else None
+
+    etroite = f"{genre}_once"
+    for option in offertes:
+        if str(option.get("kind", "")).replace("-", "_") == etroite:
+            identifiant = _identifiant(option)
+            if identifiant is not None:
+                return identifiant
+    for option in offertes:
+        if str(option.get("kind", "")).replace("-", "_").startswith(genre):
+            identifiant = _identifiant(option)
+            if identifiant is not None:
                 return identifiant
     return None
 
