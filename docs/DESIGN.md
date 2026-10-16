@@ -487,12 +487,31 @@ demande qu'on le remette dans le coffre.
 
 La présence est calculée **fichier par fichier, mais lue en entier** : `lire_agent` parcourt
 tout le dossier des agents, si bien qu'un **seul** fichier mal formé — frontmatter jamais
-refermé, champ `name` absent — fait lever pour **tous** les noms, y compris ceux dont la fiche
-est intacte. L'écran dit alors « manque au coffre » de chacun : c'est la seule réponse que
-cette liste sait donner, et elle est juste au sens qui compte — un agent dont la fiche ne se
-lit pas ne recevrait aucun tour, et une équipe ne doit pas se croire complète. Le serveur,
-lui, **répond** : ni la lecture ni le flux ne tombent quand le coffre ne se lit plus, car une
-panne du coffre ne doit pas se confondre avec une panne du réseau.
+refermé, clé `name` ou `description` absente — fait lever pour **tous** les noms, y compris ceux
+dont la fiche est intacte. L'écran dit alors « manque au coffre » de chacun : c'est la seule
+réponse que cette liste sait donner, et elle est juste au sens qui compte — un agent dont la
+fiche ne se lit pas ne recevrait aucun tour, et une équipe ne doit pas se croire complète.
+
+Le serveur, lui, **répond**, sur **tous** les chemins qui lisent le coffre — et il **nomme le
+fichier fautif**, parce qu'une erreur qui ne nomme personne ne se répare pas : « une fiche ne se
+lit pas » laisse chercher à l'aveugle dans un dossier qui en compte des dizaines. C'est pourquoi
+`lister_agents` ne laisse plus remonter les `ValueError` et `KeyError` telles quelles, mais les
+enveloppe dans un type qui **porte le nom du fichier** (`vault.FicheIllisible`) et la raison en
+clair (`la clé 'name' manque au frontmatter`). Les chemins distinguent ensuite ce qui n'a pas le
+même sens : **400** quand l'agent demandé n'est pas au coffre — la requête se trompe —, **500**
+quand le coffre ne se lit pas — la requête n'y est pour rien. La lecture d'une session, elle,
+garde son verdict unique : « manquant », pour les trois pannes du coffre, parce que pour l'écran
+elles veulent dire la même chose.
+
+Et ce qui n'a été anticipé nulle part ne tombe plus dans le vide : un dernier filet entoure
+`do_GET` et `do_POST`, pour qu'une exception imprévue se solde par un **500 avec un corps** — la
+trace partant sur la sortie d'erreur, un 500 muet côté serveur serait aussi aveugle que la
+connexion coupée qu'il remplace. Il ne se substitue pas aux rattrapages précis, il les
+complète : eux seuls savent **quoi** nommer. Deux cas où le filet mentirait s'il était seul y
+sont distingués — une connexion refermée par le client n'est pas un incident et ne laisse pas de
+trace, et un corps qui n'est pas du JSON est une faute du **client**, qui reçoit un **400**,
+jamais un 500. Une panne du coffre ne doit pas se confondre avec une panne du réseau, ni une
+faute du demandeur avec une panne du serveur.
 
 Le nom de chaque agent vient d'un **fichier du coffre**, que la page ne tient pas : il part
 donc dans un attribut (`data-agent`), où il s'échappe **comme attribut** — jamais comme du

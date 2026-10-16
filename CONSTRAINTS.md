@@ -78,7 +78,17 @@ de la phase 9 : le nom d'agent qui sortait de son attribut, et le fichier d'agen
 illisible qui faisait tomber la réponse. Le dénominateur ne bouge pas — c'est un
 `except` qui s'élargit et un appel qui change de fonction, pas un module qui
 entre — et l'instruction gagnée est celle que les deux tests neufs, écrits avant
-le correctif, viennent exécuter.)*
+le correctif, viennent exécuter. Puis **90,1 %** (1045/1160) le même jour encore,
+en fermant le même défaut **là où il restait** : `_demarrer_tour`, la liste des
+agents, et la lecture d'une session quand le dossier des agents a disparu. Le
+dénominateur grandit de 58 instructions — un type d'erreur nommé
+(`vault.FicheIllisible`, qui porte le **nom du fichier fautif**), le filet
+d'erreur de `do_GET` / `do_POST`, et les rattrapages par site — et le numérateur
+de 52 : la suite neuve (`tests/test_coffre_illisible.py`, 51 vérifications)
+exécute chaque ligne des deux, y compris le filet lui-même, éprouvé par une panne
+**injectée**. Le rapport ne bouge pas d'un dixième, et ce n'est pas un hasard : le
+code ajouté l'est en chemins d'erreur, que seul un test qui **provoque** la panne
+exécute.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -139,9 +149,21 @@ un vert, et celui-là est le seul qui regarde l'écran.*
 | Agent d'équipe | **0 agent sans état** : chaque agent d'une équipe rappelée est nommé avec son état, et sa présence est **relue du coffre à chaque appel** — jamais recopiée de la session | `python3 tests/test_phase9_equipe_au_travail.py` (serveur **et** page servie) | chaque poussée |
 | Nom d'agent porté | **0 nom qui sorte de son attribut** : le nom d'un agent part dans `data-agent`, un attribut, où `echapper` ne suffit pas — un guillemet non échappé refermerait l'attribut et ferait du reste du nom du balisage, donc un gestionnaire d'évènement exécutable dans une page qui porte son jeton | `python3 tests/test_phase9_equipe_au_travail.py` (exécute la page servie, avec un nom à guillemet) | chaque poussée |
 | Coffre illisible | **0 réponse perdue** : un fichier d'agent mal formé — même **hors** de l'équipe de la session — ne coupe ni `GET /sessions/<id>` ni le flux ; l'agent est dit « manquant » au lieu de laisser la connexion tomber sans réponse | `python3 tests/test_phase9_equipe_au_travail.py` | chaque poussée |
+| Coffre illisible, et nommé | **0 chemin qui lise le coffre ne coupe, et la réponse dit lequel corriger** : `GET /agents`, l'ouverture d'une session (agent nommé ou équipe) et le lancement d'un tour reçoivent une réponse **qui nomme le fichier fautif** — et non une connexion fermée sans un octet — quand une fiche est mal formée ou que le dossier des agents a disparu | `python3 tests/test_coffre_illisible.py` | chaque poussée |
+| Panne imprévue | **0 connexion coupée sans réponse** : une exception que personne n'a anticipée reçoit un **500** avec un corps, au lieu d'une connexion fermée sans un octet ; une faute du client — corps qui n'est pas du JSON — reçoit un **400**, jamais un 500, et ne laisse pas de trace dans le journal du serveur | `python3 tests/test_coffre_illisible.py` (panne **injectée**) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
+
+*Une ligne de seuil **ne s'édite pas** : on en ajoute une. Le 2026-10-16, en
+élargissant la ligne « Coffre illisible » — le défaut qu'elle épingle s'était
+révélé plus large —, `garde_plancher.py` a refusé le commit : le nombre de
+valeurs de la ligne avait changé, et de là il ne peut pas dire si le seuil monte
+ou descend. Il a raison, et c'est exactement ce qu'on lui demande : un seuil est
+un point fixe, pas un texte qu'on réécrit en passant. La règle appliquée est donc
+d'ajouter une ligne neuve — la plus étroite reste vraie, la plus large dit ce
+qu'elle ignore — plutôt que de réécrire l'ancienne. Le geste a coûté une ligne de
+tableau ; il a évité d'apprendre au garde à ne plus regarder.*
 
 État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
 3.14.7) : compilation propre, la suite passe, couverture des instructions de
@@ -150,12 +172,18 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 9 : compilation
-**≈ 0,06 s**, les **douze** suites **≈ 21,4 s**, la couverture **≈ 25 s**. Deux
-suites exécutent désormais la page sous `node` : leur prix est compris dans les
-21,4 s, et il n'est pas assez grand pour se voir à cette précision — ce qui bouge,
-c'est le nombre d'instructions exécutées, donc le dénominateur de la couverture.
-(Juste avant, après la tranche « un refus du serveur se dit à l'écran » : **≈ 0,06 s**,
+Coûts remesurés le 2026-10-16, trois fois chacun, après la fermeture du silence
+d'erreur du coffre : compilation **≈ 0,06 s**, les **treize** suites
+**≈ 21,8 s**, la couverture **≈ 26 s**. La suite neuve
+(`tests/test_coffre_illisible.py`) en porte **≈ 0,4 s** : elle démarre un
+serveur et l'interroge onze fois par panne éprouvée, ce qui reste moins cher que
+de simuler le coffre. Plusieurs suites exécutent la page sous `node` ou parlent à
+un serveur réel : leur prix est compris dans les 21,8 s, et il n'est pas assez
+grand pour se voir à cette précision — ce qui bouge, c'est le nombre
+d'instructions exécutées, donc le dénominateur de la couverture.
+(Juste avant, après la phase 9 : **≈ 0,06 s**, les **douze** suites **≈ 21,4 s**,
+**≈ 25 s**. Et avant elle, après la tranche « un refus du serveur se dit à
+l'écran » : **≈ 0,06 s**,
 les **onze** suites **≈ 21 s**, **≈ 24 s**. Et avant elle, après la décision sur le nom
 d'équipe ambigu : **≈ 0,06 s**, **≈ 20,5 s**, **≈ 24 s**. Et avant elle, sur la
 relecture de la phase 8 : **≈ 0,06 s**,
