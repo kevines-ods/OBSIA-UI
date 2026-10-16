@@ -347,6 +347,71 @@ def main() -> int:
     )
     os.remove(chemin_fantome)
 
+    # --- deux fichiers d'équipe qui portent le même nom ------------------
+    # Point « à discuter » de la relecture, tranché par l'humain. `resoudre`
+    # renvoyait la première par ordre alphabétique de fichier : la seconde équipe
+    # était **inatteignable**, et rien ne le disait — on rappelait une composition
+    # en croyant en rappeler une autre, ce qui est pire qu'une erreur. Le coffre
+    # est tenu à la main : un doublon de nom y est une faute de frappe, et le seul
+    # service à lui rendre est de la **nommer**, pas de choisir en silence.
+    chemin_doublon = os.path.join(coffre, DOSSIER_EQUIPES, "revue-de-code-bis.md")
+    with open(chemin_doublon, "w", encoding="utf-8") as f:
+        f.write(
+            EQUIPE.format(carnet=CARN).replace(
+                "  - contradicteur | acp | claude | relire le changement",
+                # un agent qui **existe** : le seul motif de refus doit être
+                # l'ambiguïté du nom, pas un agent manquant.
+                "  - assistant | acp | claude | écrire la note et la relier",
+            )
+        )
+
+    # D'abord le module, qui porte la règle : il rend les deux fichiers en cause.
+    leve = None
+    try:
+        equipes.resoudre(coffre, "Revue de code")
+    except equipes.EquipeAmbigue as exc:
+        leve = exc
+    verifier(
+        "resoudre refuse un nom porté par deux fichiers, et rend les deux en cause",
+        leve is not None
+        and sorted(os.path.basename(f) for f in leve.fichiers)
+        == ["revue-de-code-bis.md", "revue-de-code.md"],
+        f"levé : {leve!r}",
+    )
+
+    _, sessions_avant_doublon = requete("GET", f"{base}/sessions", jeton)
+    code, charge = requete("POST", f"{base}/sessions", jeton, {"equipe": "Revue de code"})
+    verifier(
+        "deux fichiers au même nom font refuser le rappel (400), au lieu de "
+        "renvoyer en silence la première par ordre alphabétique",
+        code == 400,
+        f"reçu {code} : {charge}",
+    )
+    message = json.dumps(charge, ensure_ascii=False)
+    verifier(
+        "le refus nomme les deux fichiers en cause, pour qu'on sache lequel renommer",
+        "revue-de-code.md" in message and "revue-de-code-bis.md" in message,
+        f"réponse : {message}",
+    )
+    _, sessions_apres_doublon = requete("GET", f"{base}/sessions", jeton)
+    verifier(
+        "un rappel ambigu ne laisse aucune session derrière lui",
+        len(sessions_apres_doublon.get("sessions", []))
+        == len(sessions_avant_doublon.get("sessions", [])),
+        f"{len(sessions_avant_doublon.get('sessions', []))} avant, "
+        f"{len(sessions_apres_doublon.get('sessions', []))} après",
+    )
+    os.remove(chemin_doublon)
+
+    # Le doublon parti, le même rappel repasse : c'est bien l'ambiguïté qui
+    # bloquait, et non le nom lui-même.
+    code, _ = requete("POST", f"{base}/sessions", jeton, {"equipe": "Revue de code"})
+    verifier(
+        "le doublon retiré, le même nom se rappelle de nouveau (201)",
+        code == 201,
+        f"reçu {code}",
+    )
+
     # --- un agent qui disparaît du coffre avant le premier tour ----------
     # L'agent de la session n'est plus dans le coffre au moment où on parle. Le
     # client doit recevoir un 400 lisible — pas une connexion qui se ferme sans

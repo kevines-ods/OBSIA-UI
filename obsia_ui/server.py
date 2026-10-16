@@ -371,11 +371,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # place.
                 nom_equipe = corps.get("equipe")
                 if nom_equipe is not None:
-                    equipe = (
-                        equipes.resoudre(config.chemin_coffre, nom_equipe)
-                        if isinstance(nom_equipe, str)
-                        else None
-                    )
+                    # Un nom porté par deux fichiers ne se rappelle pas : on ne
+                    # choisit pas à la place de l'auteur du coffre. Rendre la
+                    # première par ordre alphabétique rappellerait **une équipe en
+                    # croyant en rappeler une autre**, en 201 et sans un mot —
+                    # l'erreur la plus coûteuse, parce qu'elle a l'air de marcher.
+                    try:
+                        equipe = (
+                            equipes.resoudre(config.chemin_coffre, nom_equipe)
+                            if isinstance(nom_equipe, str)
+                            else None
+                        )
+                    except equipes.EquipeAmbigue as exc:
+                        self._json(400, {"erreur": str(exc)})
+                        return
                     if equipe is None:
                         self._json(
                             400,

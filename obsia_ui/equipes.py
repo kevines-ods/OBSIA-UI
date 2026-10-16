@@ -29,6 +29,12 @@ du bloc de délégation (`delegation.py`, `agent`/`fournisseur`/`modele`), plus 
 rôle. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui
 parle en premier, et il ne se lit nulle part ailleurs.
 
+Une équipe se désigne **par son `nom:`**, parce que c'est ce que la liste montre
+et que l'interface n'a pas à connaître les chemins du coffre. Ce nom doit donc
+être **unique** : deux fichiers qui le partagent rendent la seconde équipe
+inatteignable, et on ne choisit pas à la place de l'auteur du coffre — on refuse
+(`EquipeAmbigue`) en nommant les fichiers, pour qu'il sache lequel renommer.
+
 Comme pour les chantiers, rien n'est mis en cache : la liste est relue à chaque
 appel, si bien qu'une équipe écrite par le fil apparaît sans rien relancer
 (cadrage : « ce qu'un agent vient d'écrire se montre »).
@@ -74,6 +80,29 @@ class Equipe:
     chantier: str  # le carnet du chantier visé, en chemin RELATIF au coffre
     agents: tuple[AgentEquipe, ...]  # dans l'ordre du fichier — l'ordre de l'équipe
     fichier: str  # le fichier d'équipe, en chemin RELATIF — son identifiant
+
+
+class EquipeAmbigue(Exception):
+    """Plusieurs fichiers d'équipe portent le même `nom:`.
+
+    On ne choisit pas à la place de l'auteur du coffre. Rendre la première par
+    ordre alphabétique ferait rappeler **une composition en croyant en rappeler
+    une autre** — et sans rien dire, ce qui est le pire des deux mondes : le geste
+    réussit, la réponse est propre, l'équipe est fausse. Le coffre est tenu à la
+    main : un doublon de nom y est une faute de frappe, et le seul service à lui
+    rendre est de la nommer, avec les fichiers en cause pour qu'on sache lequel
+    renommer.
+    """
+
+    def __init__(self, nom: str, fichiers: list[str]) -> None:
+        self.nom = nom
+        self.fichiers = sorted(fichiers)
+        liste = " et ".join(f"« {f} »" for f in self.fichiers)
+        super().__init__(
+            f"{len(self.fichiers)} équipes portent le nom « {nom} » : {liste}. "
+            "Le `nom:` d'une équipe doit être unique dans le coffre — "
+            "renomme l'un de ces fichiers."
+        )
 
 
 def _lire_agent(ligne: str) -> AgentEquipe | None:
@@ -155,8 +184,14 @@ def resoudre(chemin_coffre: str, identifiant: str) -> Equipe | None:
     présenté, et il est comparé à l'identique. Un nom qui n'est pas une équipe du
     coffre ne résout rien — l'interface ne peut donc rappeler que ce que le coffre
     lui a présenté, et jamais une composition qu'une requête inventerait.
+
+    Lève `EquipeAmbigue` si plusieurs fichiers portent ce nom : renvoyer la
+    première ferait rappeler la mauvaise équipe **sans le dire**, ce qui est pire
+    qu'un refus.
     """
-    for equipe in lister_equipes(chemin_coffre):
-        if equipe.nom == identifiant:
-            return equipe
-    return None
+    candidates = [e for e in lister_equipes(chemin_coffre) if e.nom == identifiant]
+    if not candidates:
+        return None
+    if len(candidates) > 1:
+        raise EquipeAmbigue(identifiant, [e.fichier for e in candidates])
+    return candidates[0]

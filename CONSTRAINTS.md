@@ -57,7 +57,12 @@ phase — écrite avant le code, elle aussi — vient exécuter le tout. Puis **
 (965/1075) après la relecture du contradicteur : le rappel d'une équipe vérifie
 désormais ses agents, le tour d'une session vérifie le sien, et les deux
 vérifications ont leur test — du code ajouté, du code exécuté, et un rapport qui
-monte encore une fois. Même règle, même geste : le compte se refait à chaque
+monte encore une fois. Puis **89,9 %** (976/1086) le même jour, sur la décision de
+l'humain qui suit la relecture : un nom d'équipe porté par deux fichiers ne se
+rappelle plus (il se refuse, en nommant les fichiers), et la règle a son test —
+« deux fichiers au même nom », « le refus nomme les deux fichiers », « le doublon
+retiré, le même nom se rappelle de nouveau ». Encore du code ajouté, encore du
+code exécuté. Même règle, même geste : le compte se refait à chaque
 commit qui touche `obsia_ui/`.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
@@ -118,11 +123,11 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la relecture de la
-phase 8 : compilation **≈ 0,06 s**, la suite **≈ 20,5 s**, la couverture
-**≈ 24 s**. (À la phase 8, avant cette relecture : **≈ 0,06 s**, **≈ 21 s**,
-**≈ 24 s** — la relecture a ajouté trois vérifications à une suite existante, le
-prix ne bouge pas de façon mesurable ; ce qui bouge, c'est le nombre
+Coûts remesurés le 2026-10-16, trois fois chacun, après le refus de rappel sur nom
+ambigu : compilation **≈ 0,06 s**, la suite **≈ 20,5 s**, la couverture
+**≈ 24 s**. (Juste avant, sur la relecture de la phase 8 : **≈ 0,06 s**,
+**≈ 20,5 s**, **≈ 24 s** — quatre vérifications de plus dans une suite existante
+n'ont pas déplacé le prix de façon mesurable ; ce qui bouge, c'est le nombre
 d'instructions que la suite exécute, donc la couverture. Après la phase 7, le
 même jour : **≈ 0,09 s**, **≈ 21 s**, **≈ 23 s** — la phase 7 avait ajouté une
 suite, et la sienne éprouve la joignabilité réseau : c'est elle qui portait

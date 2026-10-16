@@ -391,6 +391,16 @@ requête ne corrige pas une équipe, elle la rappelle. Pour la modifier, on corr
 le fichier, puis on la rappelle. C'est la même règle que ci-dessus, vue de l'autre
 bout : l'écriture appartient au fil, l'interface ne fait que lire.
 
+Une équipe se désigne **par son nom** — c'est ce que la liste montre, et
+l'interface n'a pas à connaître les chemins du coffre. Ce nom doit donc être
+**unique** : deux fichiers qui le partagent rendent la seconde équipe
+inatteignable. Le rappel est alors **refusé** (400), et le refus nomme les
+fichiers en cause — parce que renvoyer la première par ordre alphabétique
+rappellerait une équipe en croyant en rappeler une autre, en 201 et sans un mot.
+C'est la seule erreur qu'on ne pardonne pas ici : elle a l'air de marcher. Le
+geste reste juste, c'est la donnée qui est à corriger — on renomme l'un des deux
+fichiers, et le rappel repasse.
+
 ---
 
 ## 13. Le terminal (US-16)
