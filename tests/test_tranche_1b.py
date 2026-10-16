@@ -78,7 +78,8 @@ Tu es l'agent de test « {nom} ».
 """
 
 
-def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str) -> str:
+def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str,
+                               journal: str | None = None) -> str:
     """Un dossier dont l'`opencode` demande une permission, puis écrit lui-même.
 
     `cible` = le fichier que l'agent se propose d'écrire (None : une demande
@@ -86,6 +87,11 @@ def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str) ->
     C'est **le faux agent** qui écrit, jamais l'interface — c'est le point de
     la phase 6, et une épreuve où le fichier apparaîtrait par le serveur ne le
     prouverait pas.
+
+    `journal` = fichier où l'agent consigne l'`optionId` que le client a
+    **retenu** parmi les options offertes. L'agent les offre dans un ordre
+    hostile (`allow_always` en tête) : sans ce journal, rien ne dirait si le
+    client a choisi la plus étroite ou la première venue.
     """
     dossier = tempfile.mkdtemp(prefix=prefixe)
     chemin = os.path.join(dossier, "opencode")
@@ -96,6 +102,7 @@ def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str) ->
             "os.environ['FAKE_ACP_PANNE'] = 'permission'\n"
             f"os.environ['FAKE_ACP_CONTENU'] = {contenu!r}\n"
             + (f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n" if cible else "")
+            + (f"os.environ['FAKE_ACP_OPTION_RECUE'] = {journal!r}\n" if journal else "")
             + f"sys.path.insert(0, {ICI!r})\n"
             "import fake_agent_acp\n"
             "fake_agent_acp.main()\n"
@@ -173,8 +180,9 @@ def main() -> int:
     # --- 1. une demande DANS la zone : montrée, pas exécutée ---------------
     chemin_path_initial = os.environ.get("PATH", "")
     contenu_attendu = "rédigé par l'agent lui-même"
+    journal_option = os.path.join(dossier_temp, "option-retenue.txt")
     os.environ["PATH"] = fabriquer_agent_permission(
-        "bin-zone-", cible_dans_zone, contenu_attendu
+        "bin-zone-", cible_dans_zone, contenu_attendu, journal=journal_option
     )
     id_session = ouvrir_session(base, jeton)
     requete("POST", f"{base}/sessions/{id_session}/tours", jeton, {"instruction": "note une leçon"})
@@ -201,7 +209,6 @@ def main() -> int:
     )
 
     # --- 2. l'utilisateur accepte : C'EST L'AGENT QUI ÉCRIT -----------------
-    _, session_avant = requete("GET", f"{base}/sessions/{id_session}", jeton)
     id_demande = permission["id"]
     code, corps = requete(
         "POST", f"{base}/sessions/{id_session}/permission", jeton,
@@ -229,7 +236,26 @@ def main() -> int:
         tour_dernier(base, jeton, id_session)["permission"]["statut"] == "acceptee",
         tour_dernier(base, jeton, id_session)["permission"],
     )
-    del session_avant
+
+    # --- 2bis. l'option retenue : l'ordre de l'agent ne fait pas foi ---------
+    # Constat du contradicteur (relecture de la PR #28) : le client prenait la
+    # première option commençant par « allow ». L'agent ci-dessus offre
+    # `allow_always` EN TÊTE — un client qui s'y fierait accorderait, d'un seul
+    # clic, une permission valable pour toute la session. Le journal dit ce qui
+    # a été transmis pour de bon, à travers le vrai protocole.
+    def option_retenue():
+        if not os.path.exists(journal_option):
+            return None
+        with open(journal_option, encoding="utf-8") as f:
+            return f.read().strip() or None
+
+    retenue = attendre(option_retenue, "l'agent consigne l'option qu'il a reçue")
+    verifier(
+        "l'agent offre `allow_always` en tête : le client retient quand même "
+        "`allow_once` — un clic ne vaut pas pour toute la session",
+        retenue == "allow-once",
+        f"option transmise : {retenue!r}",
+    )
 
     # --- 3. refuser : rien ne s'écrit ---------------------------------------
     os.remove(cible_dans_zone)

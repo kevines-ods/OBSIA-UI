@@ -62,18 +62,6 @@ def chemin_autorise(chemin_coffre: str, nom_agent: str, chemin: str) -> str:
     )
 
 
-def resoudre_chemin_ecriture(chemin_coffre: str, nom_agent: str, chemin_relatif: str) -> str:
-    """Résout `chemin_relatif` (donné par le modèle, donc jamais fiable tel
-    quel) en chemin absolu, et lève HorsZone s'il tombe hors des zones
-    autorisées — traversée de répertoire (`../`) comprise, puisque
-    realpath() la résout avant la comparaison.
-    """
-    racine_obsia = os.path.join(chemin_coffre, "OBSIA")
-    return chemin_autorise(
-        chemin_coffre, nom_agent, os.path.join(racine_obsia, chemin_relatif)
-    )
-
-
 #: Les clés sous lesquelles un agent ACP a été vu nommer le fichier qu'il
 #: s'apprête à écrire dans `rawInput`. `file_path` est celle qu'un vrai agent a
 #: produite (docs/ACP.md, relevé du 2026-10-15) ; les deux autres sont les

@@ -248,7 +248,16 @@ Trois choses à retenir, et l'ordre compte :
 2. **Les options sont offertes par l'agent** — on ne fabrique pas d'`optionId`.
    L'agent en propose trois, dont un accord **large** (`allow_always`, « toute la
    session ») : le client choisit l'accord le **plus étroit**, une écriture à la
-   fois.
+   fois. **Et il ne se fie pas à l'ordre reçu.** L'agent ci-dessus offre
+   `allow-once` en premier, mais rien ne le lui impose : prendre la première
+   option « allow » ferait accorder, d'un seul clic, une permission valable pour
+   **toute la session** — l'étendue de ce qu'on accorde serait alors décidée par
+   l'agent, pas par celui qui accorde. Le client cherche donc **explicitement**
+   `allow_once`. *(Relevé à la relecture du contradicteur sur la PR #28 : le code
+   affirmait ce choix sans le tenir, il prenait la première option venue. La
+   sonde ne l'avait pas vu parce que l'agent réel a offert `allow_once` en tête
+   ce jour-là ; l'épreuve fait désormais offrir `allow_always` **en premier**, et
+   vérifie l'option réellement transmise.)*
 3. **`content` porte le diff** de ce qui sera écrit : de quoi montrer sur pièces
    avant d'accorder, sans jamais écrire soi-même.
 

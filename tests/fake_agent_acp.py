@@ -177,6 +177,13 @@ def traiter(message: dict) -> None:
                 })
             options = (
                 [
+                    # L'ordre est **hostile à dessein** : `allow_always` en tête.
+                    # Un client qui prendrait la première option « allow » ferait
+                    # accorder, d'un seul clic, une permission valable pour toute
+                    # la session — le constat du contradicteur sur la PR #28. Le
+                    # client doit chercher la plus étroite (`allow_once`), pas se
+                    # fier à l'ordre renvoyé par l'agent.
+                    {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
                     {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
                     {"optionId": "reject", "name": "No", "kind": "reject_once"},
                 ]
@@ -192,6 +199,14 @@ def traiter(message: dict) -> None:
             reponse = attendre_reponse_a(99)
             if reponse is None:
                 return  # le client a fermé sans répondre : plus personne à qui parler
+            journal = os.environ.get("FAKE_ACP_OPTION_RECUE")
+            if journal:
+                # Ce que le client a **retenu** parmi les options offertes,
+                # consigné pour l'épreuve : c'est la seule façon de savoir s'il a
+                # choisi la plus étroite ou la première venue.
+                issue = (reponse.get("result") or {}).get("outcome") or {}
+                with open(journal, "w", encoding="utf-8") as f:
+                    f.write(str(issue.get("optionId", "")))
             if cible and accordee(reponse):
                 # C'est **l'agent** qui écrit, avec son propre outil : le client
                 # ne touche à aucun fichier. Une épreuve où l'écriture
