@@ -1,0 +1,63 @@
+"""L'usage du contexte d'une session — compté par l'interface, sans service de plus.
+
+Le cadrage (§10, critère 14) dit deux choses qui tiennent ensemble : l'usage « est
+connu de l'interface **sans service supplémentaire** : elle compte ce qu'elle envoie
+au modèle », et le repère « suit quand la session grandit ». Il n'y a donc ni
+compteur de jetons ni appel de plus : on compte des caractères, et on les compte sur
+ce que la session porte.
+
+**Ce qui est compté.** Le corps de l'agent — le texte qui part comme message système à
+chaque tour — puis, pour chaque tour, son instruction et sa réponse. Les tours délégués
+comptent aussi : la session les a portés.
+
+**Ce qui n'est pas compté.** Le raisonnement du modèle : il ne lui est pas renvoyé, il
+n'occupe donc pas sa fenêtre.
+
+**Ce que ce compte n'est pas, et qui doit être dit.** L'interface ne rejoue pas le fil
+à un fournisseur direct (ollama, compatible OpenAI) : pour ces fournisseurs, elle
+n'envoie au tour présent que le corps et la nouvelle instruction, et le compte est donc
+une **borne haute** de ce qui part réellement. Le sens de l'erreur est celui qu'on
+veut : on prévient trop tôt, jamais trop tard. Pour un agent qui, lui, garde la
+conversation (ACP), le compte est ce que le modèle a sous les yeux.
+
+Compter sur la session entière plutôt que sur le dernier envoi est un choix, pas une
+évidence : le dernier envoi donne un nombre **constant**, qui ne suivrait pas la
+session et ne servirait à rien. Le test le fige, avec son coût, plutôt que de le
+laisser dans un commentaire.
+"""
+from __future__ import annotations
+
+from typing import Iterable, Protocol
+
+
+class TourCompte(Protocol):
+    """Ce que le comptage a besoin de lire dans un tour — et rien de plus."""
+
+    instruction: str
+    reponse: str
+
+
+def caracteres(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> int | None:
+    """Le nombre de caractères que la session porte.
+
+    `None` quand le corps de l'agent n'a pas pu être lu : un zéro se lirait « contexte
+    vide » et n'avertirait jamais, alors qu'on ne sait rien. Mieux vaut un trou déclaré
+    qu'un chiffre faux.
+    """
+    if corps_de_l_agent is None:
+        return None
+    total = len(corps_de_l_agent)
+    for tour in tours:
+        total += len(tour.instruction or "") + len(tour.reponse or "")
+    return total
+
+
+def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
+    """L'usage, prêt pour la réponse de session : le compte et le nombre de tours.
+
+    La forme est volontairement plate et sans unité dans les clés : c'est l'écran qui
+    décide comment le lire (un nombre, un pourcentage du seuil), pas la machine qui
+    héberge la session.
+    """
+    tous = list(tours)
+    return {"caracteres": caracteres(corps_de_l_agent, tous), "tours": len(tous)}

@@ -342,6 +342,38 @@ deux répondent à « où je suis / comment je regarde ».
   le contexte approche du seuil fixé — une petite interaction ne doit pas se terminer en
   panne muette.
 
+### Ce que la phase 11 a construit (2026-10-17)
+
+- **Ce qui est compté** : le corps de l'agent, puis l'instruction et la réponse de chaque
+  tour. Le **raisonnement n'est pas compté** — il ne repart pas au modèle. Le compte vient
+  du serveur, **recalculé à chaque lecture**, jamais rangé dans la session : il ne peut donc
+  pas mentir sur un état plus vieux que la session.
+- **Pourquoi la session entière** et non le dernier envoi : le dernier envoi donne un
+  nombre **constant**, qui ne suivrait pas la session (critère 14). Le prix est écrit et
+  éprouvé : pour un fournisseur **direct** (ollama, compatible OpenAI), l'interface ne
+  rejoue pas le fil, donc le compte est une **borne haute** de ce qui part réellement — on
+  prévient trop tôt, jamais trop tard. Pour un agent qui garde la conversation (ACP), c'est
+  ce que le modèle a sous les yeux.
+- **Sans seuil**, la jauge montre le **nombre**, jamais un pourcentage : il n'y a rien à
+  rapporter, puisqu'aucune fenêtre n'est connue. Avec un seuil, c'est un pourcentage **de
+  ce seuil**.
+- **Le seuil est rangé sur l'appareil** (`localStorage`, clé `obsia.seuil`) et ne part
+  jamais au serveur. Il n'a **aucun défaut** : une valeur inventée alerterait pour une
+  limite que personne n'a choisie. Le champ vide l'efface.
+- **L'alerte se déclenche à 80 % du seuil**, donc avant la limite, et ne se tait pas quand
+  le seuil est dépassé : elle change de mot. Elle **constate un compte** — elle ne commande
+  aucun geste, et ne promet rien d'autre que ce que la tranche livre.
+- **Le mode est lu sur le document** (`body[data-mode]`, clé `obsia.mode`, défaut
+  `complet`). La règle « en mode simple, pas de jauge » est remplie ici ; c'est la **phase
+  17** qui posera le geste de bascule, sans avoir à retoucher cette règle.
+- **Un compte inconnu s'affiche `—`**, jamais `0` : un zéro se lirait « contexte vide » et
+  n'avertirait jamais.
+- Vérifié par `tests/test_phase11_jauge_et_seuil.py` (DOM simulé, et relevé de **ce qui
+  part réellement** au modèle), puis dans un vrai navigateur sur la page servie : jauge
+  hors du fil, `96 %` avec un seuil de 200 pour 191 caractères, alerte « approche » dans le
+  fil alors que l'usage est **sous** le seuil, et jauge `display:none` en mode simple
+  tandis que l'alerte reste.
+
 ---
 
 ## 11. Les fichiers du coffre (US-37, critère 16)

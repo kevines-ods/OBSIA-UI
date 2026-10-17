@@ -50,7 +50,7 @@ from urllib.parse import parse_qs, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, delegation as delegation_module, equipes, permissions, vault
+from . import agents_cli, chantiers, contexte, delegation as delegation_module, equipes, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -411,7 +411,28 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             """
             etat = session.vers_dict()
             etat["presence_agents"] = self._presence_des_agents(session)
+            etat["usage_contexte"] = self._usage_du_contexte(session)
             return etat
+
+        def _usage_du_contexte(self, session: Session) -> dict:
+            """Le contexte que la session porte, compté ici et **jamais rangé** dans la
+            session : il est recalculé à chaque lecture, donc il ne peut pas mentir.
+
+            Le corps de l'agent est relu du coffre, comme la présence : c'est le texte
+            qui part vraiment comme message système à chaque tour. S'il ne se lit pas
+            — agent retiré, fiche cassée, coffre absent — le compte vaut `None` plutôt
+            que zéro : un zéro se lirait « contexte vide » et n'avertirait jamais.
+
+            Le raisonnement n'est pas compté, et c'est voulu : il ne repart pas au
+            modèle. Ce qui est compté, et pourquoi la session entière plutôt que le
+            dernier envoi, est écrit dans `obsia_ui/contexte.py` — un seul endroit.
+            """
+            try:
+                corps = vault.lire_agent(config.chemin_coffre, session.agent).corps
+            except (vault.AgentIntrouvable, vault.FicheIllisible,
+                    vault.CoffreIntrouvable):
+                corps = None
+            return contexte.usage(corps, session.tours)
 
         def _presence_des_agents(self, session: Session) -> dict:
             """Ce que le coffre dit **maintenant** de chaque agent que la session

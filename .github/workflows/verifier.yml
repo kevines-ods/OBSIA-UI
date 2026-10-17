@@ -48,6 +48,11 @@ jobs:
           # intercepter le clavier ni le collage dedans, et une instruction de
           # plusieurs lignes doit partir et revenir au caractère près.
           python3 tests/test_phase10_saisie_copie.py
+          # La phase 11 : l'usage du contexte compté par l'interface (corps de
+          # l'agent plus instruction et réponse de chaque tour, sans le raisonnement),
+          # la jauge hors du fil sans seuil et sans alerte, le seuil fixé à la main
+          # sur l'appareil, et l'alerte qui arrive **avant** la limite.
+          python3 tests/test_phase11_jauge_et_seuil.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

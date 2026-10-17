@@ -60,10 +60,17 @@ SCENARIOS = {
 }
 
 
+#: Le dernier corps de requête reçu, tel quel. Pour les tests qui doivent vérifier
+#: **ce qui part réellement** vers le modèle, et non ce qu'on croit envoyer.
+DERNIER_CORPS: dict = {}
+
+
 class GestionnaireFauxOllama(BaseHTTPRequestHandler):
     def do_POST(self):
         longueur = int(self.headers.get("Content-Length", "0"))
         corps = json.loads(self.rfile.read(longueur) or b"{}")
+        DERNIER_CORPS.clear()
+        DERNIER_CORPS.update(corps)
         modele = corps.get("model", "test-model")
         sequence = SCENARIOS.get(modele, _sequence_simple)()
 
