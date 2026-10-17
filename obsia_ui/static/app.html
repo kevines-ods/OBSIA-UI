@@ -21,10 +21,15 @@
   main { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-4); }
 
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-  select, input, button {
+  select, input, textarea, button {
     font-family: "Inter"; font-size: .88rem; background: var(--surface-2);
     color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
   }
+  /* La zone de message est un `textarea` : on y écrit plusieurs lignes, donc on
+     peut y revenir à la ligne. `resize: vertical` laisse l'utilisateur l'agrandir —
+     jamais l'écraser — et `line-height` garde les lignes lisibles. */
+  textarea { resize: vertical; line-height: 1.45; min-height: 4.6rem; }
+  .aide { margin: 0; font-size: .76rem; color: var(--text-muted); }
   button { cursor: pointer; font-weight: 600; }
   button.accent { background: var(--accent); color: var(--accent-text-on); border-color: transparent; }
 
@@ -56,8 +61,9 @@
   .agents-cli .pilotable { color: var(--ok); }
   .agents-cli .sans-pont { color: var(--warn); }
 
-  .lancer-row { display: flex; gap: var(--space-2); }
-  .lancer-row input { flex: 1; }
+  .lancer-bloc { display: grid; gap: var(--space-2); }
+  .lancer-row { display: flex; gap: var(--space-2); align-items: flex-end; }
+  .lancer-row input, .lancer-row textarea { flex: 1; }
 
   .chantiers { margin: 0; padding: 0; list-style: none; }
   .chantiers li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-top: 1px solid var(--border); flex-wrap: wrap; }
@@ -143,9 +149,16 @@
     <div id="agents-cli" class="agents-cli"></div>
   </div>
 
-  <div class="lancer-row">
-    <input id="instruction" placeholder="Lancer une tâche…" disabled>
-    <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
+  <div class="lancer-bloc">
+    <div class="lancer-row">
+      <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
+      <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
+    </div>
+
+    <!-- L'envoi ne se fait pas par Entrée (CADRAGE.md, critère 6 : « Entrée insère une
+         nouvelle ligne ; l'envoi se fait par un autre moyen »). Un champ qui n'obéit
+         pas à ce qu'on attend de lui doit donc le dire à l'écran, sinon il ment. -->
+    <p class="aide" id="aide-envoi">Entrée ajoute une ligne · le bouton « Envoyer » lance la tâche.</p>
   </div>
 
   <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce

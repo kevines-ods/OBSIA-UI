@@ -138,8 +138,12 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .composer { border-top: 1px solid var(--rule); padding: var(--space-2) var(--space-3); display: flex; gap: var(--space-2); align-items: flex-end; }
+  /* La zone de message est un contrôle multi-lignes : `Entrée` y ajoute une ligne, il n'envoie
+     pas (CADRAGE.md, critère 6). Le spécimen doit donc la dessiner sur plusieurs lignes — une
+     boîte d'une seule ligne ne peut pas faire ce que son propre libellé annonce. Mêmes valeurs
+     que la feuille du produit, pour que produit et spécimen se lisent avec un seul vocabulaire. */
   .composer .field { flex: 1; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px;
-                     color: var(--text-muted); font-size: .9rem; min-height: 38px; }
+                     color: var(--text-muted); font-size: .9rem; line-height: 1.45; min-height: 4.6rem; }
 
   .statusbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 6px var(--space-3);
                border-top: 1px solid var(--rule); background: var(--surface); font-family: var(--mono); font-size: .72rem; color: var(--text-muted); }
@@ -402,7 +406,7 @@
     </div>
 
     <div class="composer">
-      <div class="field">Écrire…  (Maj+Entrée pour un retour à la ligne, Ctrl+V colle tel quel)</div>
+      <div class="field">Écrire…  (Entrée ajoute une ligne ; « Envoyer » lance la tâche)</div>
       <button class="primary">Envoyer</button>
     </div>
 
@@ -450,7 +454,7 @@
       </div>
     </div>
     <div class="composer">
-      <div class="field">Écrire…</div>
+      <div class="field">Écrire…  (Entrée ajoute une ligne ; « Envoyer » lance la tâche)</div>
       <button class="primary">Envoyer</button>
     </div>
     <div class="statusbar">

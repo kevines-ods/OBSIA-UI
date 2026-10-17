@@ -88,7 +88,13 @@ de 52 : la suite neuve (`tests/test_coffre_illisible.py`, 51 vérifications)
 exécute chaque ligne des deux, y compris le filet lui-même, éprouvé par une panne
 **injectée**. Le rapport ne bouge pas d'un dixième, et ce n'est pas un hasard : le
 code ajouté l'est en chemins d'erreur, que seul un test qui **provoque** la panne
-exécute.)*
+exécute. Puis **90,1 %** (1045/1160) **encore**, le même jour, à la phase 10 : seul
+le **document servi** change (`obsia_ui/static/app.html` — un `<input>` devenu
+`<textarea>`, une phrase d'aide, deux lignes de style), et cette mesure ne compte
+pas le JavaScript — le rapport ne bouge donc pas, et ce n'est pas une baisse, c'est
+le même dénominateur. Ce que la tranche ajoute, elle, est ailleurs : dans une suite
+qui **exécute** la page et parle à un vrai serveur, précisément là où le compteur
+d'instructions est aveugle. C'est dit ici plutôt que passé sous silence.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -132,12 +138,15 @@ pas un échec. Ce qui est interdit, c'est d'en ajouter un pour éviter d'affront
 un échec.
 
 *Le seul outil hors bibliothèque standard que la **vérification** demande est
-`node` : `tests/test_refus_http.py` exécute la page réellement servie pour voir ce
-qu'elle fait après un refus du serveur — lire son source ne prouverait que la
-présence d'une chaîne de caractères. Ce n'est **pas** une dépendance du **produit**
+`node` : `tests/test_refus_http.py`, `tests/test_phase9_equipe_au_travail.py` et
+`tests/test_phase10_saisie_copie.py` exécutent la page réellement servie — pour voir
+ce qu'elle fait après un refus du serveur, ce qu'elle dit à côté de quel agent, et
+si le champ de message est bien le contrôle multi-lignes sur lequel on appuie : lire
+son source ne prouverait que la présence d'une chaîne de caractères. Ce n'est **pas**
+une dépendance du **produit**
 (le tableau ci-dessous compte les paquets de `requirements.txt`, qui reste à un) et
 son absence **échoue** : elle ne saute pas. Un contrôle qui se saute se lit comme
-un vert, et celui-là est le seul qui regarde l'écran.*
+un vert, et ceux-là sont les seuls qui regardent l'écran.*
 
 ## Tenu avec des chiffres
 
@@ -151,6 +160,7 @@ un vert, et celui-là est le seul qui regarde l'écran.*
 | Coffre illisible | **0 réponse perdue** : un fichier d'agent mal formé — même **hors** de l'équipe de la session — ne coupe ni `GET /sessions/<id>` ni le flux ; l'agent est dit « manquant » au lieu de laisser la connexion tomber sans réponse | `python3 tests/test_phase9_equipe_au_travail.py` | chaque poussée |
 | Coffre illisible, et nommé | **0 chemin qui lise le coffre ne coupe, et la réponse dit lequel corriger** : `GET /agents`, l'ouverture d'une session (agent nommé ou équipe) et le lancement d'un tour reçoivent une réponse **qui nomme le fichier fautif** — et non une connexion fermée sans un octet — quand une fiche est mal formée ou que le dossier des agents a disparu | `python3 tests/test_coffre_illisible.py` | chaque poussée |
 | Panne imprévue | **0 connexion coupée sans réponse** : une exception que personne n'a anticipée reçoit un **500** avec un corps, au lieu d'une connexion fermée sans un octet ; une faute du client — corps qui n'est pas du JSON — reçoit un **400**, jamais un 500, et ne laisse pas de trace dans le journal du serveur | `python3 tests/test_coffre_illisible.py` (panne **injectée**) | chaque poussée |
+| Saisie multi-lignes | **0 champ d'une seule ligne** : le contrôle de message du document servi est un `<textarea>` — un `<input>` ne peut pas porter de retour à la ligne, donc « Entrée insère une ligne » et « coller garde les lignes » y sont hors d'atteinte, quel que soit le code autour —, **aucun** gestionnaire n'intercepte le clavier ni le collage dans ce champ, aucune règle de style n'empêche de sélectionner le fil, et une instruction de plusieurs lignes **part et revient au caractère près** | `python3 tests/test_phase10_saisie_copie.py` (serveur **et** page servie) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
@@ -172,16 +182,17 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-16, trois fois chacun, après la fermeture du silence
-d'erreur du coffre : compilation **≈ 0,06 s**, les **treize** suites
-**≈ 21,8 s**, la couverture **≈ 26 s**. La suite neuve
-(`tests/test_coffre_illisible.py`) en porte **≈ 0,4 s** : elle démarre un
-serveur et l'interroge onze fois par panne éprouvée, ce qui reste moins cher que
-de simuler le coffre. Plusieurs suites exécutent la page sous `node` ou parlent à
-un serveur réel : leur prix est compris dans les 21,8 s, et il n'est pas assez
-grand pour se voir à cette précision — ce qui bouge, c'est le nombre
-d'instructions exécutées, donc le dénominateur de la couverture.
-(Juste avant, après la phase 9 : **≈ 0,06 s**, les **douze** suites **≈ 21,4 s**,
+Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 10 : compilation
+**≈ 0,07 s**, les **quatorze** suites **≈ 23,7 s**, la couverture **≈ 28,5 s**. La
+suite neuve (`tests/test_phase10_saisie_copie.py`) en porte **≈ 1,6 s** : elle
+démarre un vrai serveur, rejoue la page servie sous `node`, et l'interroge en
+direct. Plusieurs suites exécutent la page sous `node` ou parlent à un serveur
+réel : leur prix est compris dans les 23,7 s, et il n'est pas assez grand pour se
+voir à cette précision — ce qui bouge, c'est le nombre d'instructions exécutées,
+donc le dénominateur de la couverture.
+(Juste avant, après la fermeture du silence d'erreur du coffre : **≈ 0,06 s**, les
+**treize** suites **≈ 21,8 s**, **≈ 26 s**. Et avant elle, après la phase 9 :
+**≈ 0,06 s**, les **douze** suites **≈ 21,4 s**,
 **≈ 25 s**. Et avant elle, après la tranche « un refus du serveur se dit à
 l'écran » : **≈ 0,06 s**,
 les **onze** suites **≈ 21 s**, **≈ 24 s**. Et avant elle, après la décision sur le nom
