@@ -619,7 +619,21 @@ les sections de verdict ci-dessus.
 
 Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
 `apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
-`apercu-telephone.webp` — lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
+`apercu-telephone-mode-complet.webp` et `apercu-telephone-mode-simple.webp` — les deux
+dernières sont le même écran de 780 px vu sur un téléphone, et leur nom dit laquelle des
+deux maquettes elles montrent. Toutes sont lisibles depuis un téléphone sans ouvrir l'aperçu
+sur la VM.
+
+Elles se **régénèrent** avec `docs/design/capturer.py`, qui porte la recette (largeurs
+1280 px et 390 px, image = la section exactement, un écran de 780 px pour le téléphone) et
+la relit à chaque exécution : il mesure la section dans le navigateur, prend l'image à
+cette hauteur, relit l'en-tête du fichier produit, refuse une image rognée, et **échoue**
+si la typographie de l'aperçu n'est pas rendue. `--verifier` dit seulement si les images
+du dépôt sont à jour. Il n'est **pas** branché sur la CI — il faudrait un Chromium sur le
+runner : c'est un outil d'entretien, à relancer à la main quand l'aperçu change. Deux
+exécutions de suite donnent des fichiers identiques octet pour octet (vérifié le
+2026-10-17) ; le WebP du téléphone demande Pillow, et le script le dit si Pillow manque
+plutôt que de sauter une image.
 
 Origine : peau validée par l'utilisateur le 2026-09-12 (note précédente, écrite sous l'ancien nom `obsia-link`).
 Réécrit le 2026-10-15 pour OBSIA-UI ; les points tranchés par l'utilisateur ce jour-là —
@@ -630,7 +644,11 @@ intégrés au §7, §8, §9, §10, §11 et §12.
 **Puis, le même jour**, la décision de Kev sur le mode simple : *il ne **choisit jamais de
 chantier** — le fil part du coffre, sur `assistant`, et c'est la demande qui amène l'agent qui
 convient*. C'est ce qui a déplacé le §9 et la maquette du mode simple : le « chantier tenu en
-coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas au **premier fil**.
+coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas au **premier fil**. Cette
+maquette se regarde en capture de bureau (`apercu-mode-simple.png`) **et sur un écran de
+téléphone** (`apercu-telephone-mode-simple.webp`) : c'est le mode qu'on ouvre depuis un
+téléphone, la seconde image le montre dans son cadre réel plutôt que dans une colonne de
+1280 px.
 
 **Et une dernière relecture, le même jour encore**, sur ce qu'une **réouverture** rend dans ce
 mode. Le cas — travailler dans un chantier, basculer, fermer, rouvrir en mode simple — n'était
