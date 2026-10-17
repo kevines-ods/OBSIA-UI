@@ -17,6 +17,11 @@ jobs:
       - name: Les quatorze suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
+          # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
+          # (il faudrait un Chromium) : il est au moins compilé, pour qu'une faute
+          # de syntaxe ne s'installe pas dans un fichier que personne n'exécute en
+          # continu.
+          python3 -m py_compile docs/design/capturer.py
           python3 tests/test_tranche_1a.py
           python3 tests/test_tranche_1b.py
           python3 tests/test_tranche_1c.py
