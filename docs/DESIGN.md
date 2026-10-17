@@ -376,6 +376,43 @@ deux répondent à « où je suis / comment je regarde ».
 
 ---
 
+### Ce que la phase 12 a construit (2026-10-17)
+
+- **« Repartir à zéro » vit dans la barre d'état**, à côté de la jauge. C'est là qu'on
+  lit le compte du contexte, donc là qu'on veut agir dessus ; et la barre accueille déjà
+  un réglage à la main (le seuil). Le contre-argument est admis plutôt que caché : une
+  barre d'état renseigne d'ordinaire, elle n'agit pas — mais ce n'est plus vrai depuis
+  que le seuil y vit, et deux gestes au même endroit valent mieux qu'un troisième dans
+  une barre supérieure déjà pleine.
+- **Le geste ne demande rien avant.** Le cadrage en fait « le geste le plus proche de
+  fermer puis rouvrir », et ajoute que « repartir à vide ne coûte rien » : une boîte de
+  confirmation ferait de ce geste autre chose, et traiterait le fil comme un document à
+  sauver alors que c'est le **carnet du chantier** qui garde ce qui compte. Le prix,
+  assumé et écrit ici : **le fil effacé ne se relit pas**.
+- **Ce que le geste ne touche pas compte autant que ce qu'il touche** : la session, son
+  agent, son chantier et ses droits restent — même entrée, même identifiant — et le tour
+  suivant part de là, sans rien redéclarer (critère 11).
+- **La jauge ne retombe pas à `0`, elle retombe au corps de l'agent.** C'est ce qui part
+  réellement au modèle quand le fil est vide : l'écrire ici empêche de prendre ce chiffre
+  pour un défaut, et confirme la règle de la phase 11 — la jauge dit ce qui part, pas ce
+  qu'on aimerait lire.
+- **Il reste visible en mode simple**, à l'inverse de la jauge : ce n'est pas un repère,
+  c'est un geste. Cacher le seul moyen de vider un contexte plein, dans le mode qui sert
+  aux petites interactions, en ferait un piège.
+- **Il est refusé pendant qu'un agent écrit** (409, la raison affichée dans la zone de
+  refus). Vider le fil sous une réponse en cours la perdrait en silence : l'écran se
+  viderait, puis le tour terminerait sur un document où il n'est plus. Le refus porte sur
+  les tours qui tournent **maintenant** — un compteur en mémoire, qui oublie au
+  redémarrage — et non sur un `termine: false` relu dans un document : celui-là n'a plus
+  personne derrière lui, et le compter condamnerait la remise à zéro précisément dans le
+  cas où elle est la seule issue.
+- **Un évènement est publié** (`fil_reinitialise`) : un second appareil ne garde pas un
+  fil qui n'existe plus.
+- Vérifié par `tests/test_phase12_repartir_a_zero.py` (magasin froid pour la survie de la
+  session, disque pour la persistance, refus déterministe par un faux modèle qui attend,
+  ce qui part réellement au tour suivant), page rejouée comprise, puis dans un vrai
+  navigateur sur la page servie.
+
 ## 11. Les fichiers du coffre (US-37, critère 16)
 
 Sous le panneau des serveurs, en **mode complet seulement**, un panneau pour **parcourir

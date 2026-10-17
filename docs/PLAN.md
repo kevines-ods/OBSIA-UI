@@ -303,8 +303,8 @@ Vider le fil et repartir à neuf **sans** fermer la session : identité de sessi
 
 ### Critères d'acceptation
 
-- [ ] Le fil repart à vide.
-- [ ] Session, agent, chantier et droits sont **retrouvés intacts** (**critère 11**).
+- [x] Le fil repart à vide.
+- [x] Session, agent, chantier et droits sont **retrouvés intacts** (**critère 11**).
 
 ### Bloquée par
 

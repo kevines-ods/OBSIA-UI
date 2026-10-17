@@ -84,6 +84,10 @@ GESTES_ATTENDUS = [
     "bouton-equipes:click",
     "bouton-lancer:click",
     "bouton-nouvelle:click",
+    # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
+    # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
+    # se taît quand il échoue serait le pire des deux mondes.
+    "bouton-reinitialiser:click",
     # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.

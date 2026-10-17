@@ -99,6 +99,25 @@ class Session:
         )
 
 
+class FilOccupe(Exception):
+    """« Repartir à zéro » est refusé : un tour tourne encore sur cette session.
+
+    Pourquoi refuser plutôt que vider quand même : vider le fil pendant qu'un agent
+    écrit perdrait sa réponse sans un mot. Le fil d'exécution garde l'objet du tour,
+    le terminerait sur un document où il n'est plus, et son texte ne se relirait
+    nulle part — l'écran se serait vidé, puis la réponse serait arrivée dans le vide.
+    Le refus est donc bruyant, et il dit combien de tours attendre.
+    """
+
+    def __init__(self, en_cours: int):
+        self.en_cours = en_cours
+        super().__init__(
+            f"{en_cours} tour{'s' if en_cours > 1 else ''} encore en cours sur cette "
+            "session : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
+            "Attendez qu'il ait terminé, puis repartez à zéro."
+        )
+
+
 class MagasinDeSessions:
     """Garde les sessions en mémoire (accès concurrent depuis plusieurs
     appareils, US-2/US-11) et les persiste sur disque après chaque tour.
@@ -113,6 +132,14 @@ class MagasinDeSessions:
         #: de demande. Une demande y vit le temps de l'attente seule : elle est
         #: retirée dès que la décision arrive, ou dès que le délai expire.
         self._attentes: dict[str, dict] = {}
+        #: Combien de tours **tournent maintenant**, par session — et non ceux qu'un
+        #: document prétend inachevés. Ce compte vit en mémoire seule : un tour resté
+        #: `termine: false` après un redémarrage n'a plus personne derrière lui, et le
+        #: compter bloquerait « repartir à zéro » exactement quand cette remise à zéro
+        #: est la seule issue (session coincée). Incrémenté dans `demarrer_tour`,
+        #: décrémenté dans `terminer_tour` — que tous les chemins d'exécution
+        #: traversent, erreurs et fournisseur mal configuré compris.
+        self._tours_en_vol: dict[str, int] = {}
         self._verrou = threading.Lock()
 
     def _chemin(self, id_session: str) -> str:
@@ -200,6 +227,7 @@ class MagasinDeSessions:
         tour = Tour(instruction=instruction, agent=agent or session.agent)
         with self._verrou:
             session.tours.append(tour)
+            self._tours_en_vol[session.id] = self._tours_en_vol.get(session.id, 0) + 1
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
         return tour
 
@@ -227,6 +255,12 @@ class MagasinDeSessions:
         with self._verrou:
             tour.termine = True
             tour.erreur = erreur
+            # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
+            restants = self._tours_en_vol.get(session.id, 0) - 1
+            if restants > 0:
+                self._tours_en_vol[session.id] = restants
+            else:
+                self._tours_en_vol.pop(session.id, None)
         try:
             self._sauvegarder(session)
         except Exception as exc:  # noqa: BLE001 — volontairement large, cf. ci-dessous
@@ -269,6 +303,39 @@ class MagasinDeSessions:
             "côté interface ; c'est l'écriture sur le disque qui a échoué."
         )
         return f"{erreur}\n{detail}" if erreur else detail
+
+    def reinitialiser(self, session: Session) -> int:
+        """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
+
+        **Ce n'est pas une fermeture** : la session, son agent, son chantier et ses
+        droits ne sont pas touchés — seul le fil s'efface, et avec lui tout ce que le
+        contexte portait. L'identifiant reste le même, donc l'écran, le téléphone et le
+        tour suivant retrouvent exactement la même session, sans rien redéclarer.
+
+        Le document est réécrit **avant** de rendre la main : sans cela, un redémarrage
+        juste après ramènerait les tours qu'on vient de retirer, et la personne
+        verrait revenir le fil qu'elle a vidé.
+
+        Refuse tant qu'un tour tourne (`FilOccupe`). Le refus porte sur ce que le
+        processus sait vraiment — un tour vivant **maintenant** — et non sur un
+        `termine: false` relu dans un document, qui n'a plus personne derrière lui
+        après un redémarrage : le compter condamnerait la remise à zéro précisément
+        dans le cas où plus rien ne peut terminer ce tour.
+
+        Ce qui n'est **pas** fait ici, volontairement : ni archive, ni corbeille. Le
+        cadrage est explicite — « rien n'en est conservé à l'écran » ; c'est le carnet
+        du chantier, pas ce fil, qui garde ce qui compte.
+        """
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if en_vol:
+                raise FilOccupe(en_vol)
+            retires = len(session.tours)
+            session.tours.clear()
+        self._sauvegarder(session)
+        # Publié : un second appareil garderait sinon un fil qui n'existe plus.
+        self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})
+        return retires
 
     def demander_permission(
         self,

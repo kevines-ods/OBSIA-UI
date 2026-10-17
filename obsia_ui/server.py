@@ -17,12 +17,19 @@ Routes :
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
   POST /sessions/<id>/permission   transmet la décision sur une demande
                                     d'agir : {"id", "accepte": bool} (US-14)
+  POST /sessions/<id>/reinitialisation
+                                    vide le fil sans fermer la session (US-27,
+                                    phase 12) — rien à envoyer ; 409 tant qu'un
+                                    tour tourne
 
-**Il n'y a plus de route qui écrive.** Jusqu'à la phase 5, l'interface validait
+**Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
 le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
 retiré, pas doublé (phase 6, US-14, critère 16) : une demande d'agir est
 désormais *transmise* à l'agent, qui écrit lui-même, avec ses propres outils —
-la seule chose que cette interface transmette est un accord ou un refus.
+la seule chose que cette interface transmette est un accord ou un refus. (Les
+sessions, elles, s'écrivent dans le dossier de données de l'interface depuis la
+phase 2 : ce n'est pas le coffre, et la remise à zéro de la phase 12 en est un
+usage de plus, pas une exception nouvelle.)
 
 Trois fournisseurs, choisis à la création d'une session : `ollama` (local),
 `openai_compat` (toute API compatible OpenAI — Phase 2 du plan) et `acp`
@@ -56,7 +63,7 @@ from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
-from .session import MagasinDeSessions, Session
+from .session import FilOccupe, MagasinDeSessions, Session
 
 DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
 
@@ -661,7 +668,38 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._decider_permission(morceaux[1], corps=corps)
                 return
 
+            if (
+                len(morceaux) == 3
+                and morceaux[0] == "sessions"
+                and morceaux[2] == "reinitialisation"
+            ):
+                self._reinitialiser(morceaux[1])
+                return
+
             self._json(404, {"erreur": "route inconnue"})
+
+        def _reinitialiser(self, id_session: str) -> None:
+            """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).
+
+            Ce que ça ne touche pas compte autant que ce que ça touche : la session,
+            son agent, son chantier et ses droits restent — même entrée du magasin,
+            même identifiant — et le tour suivant part de là comme avant. Seul `tours`
+            repart à vide, et avec lui ce que la jauge comptait.
+
+            Le refus (409) quand un tour tourne n'est pas une timidité : vider le fil
+            sous une réponse en train de s'écrire la perdrait sans un mot (cf.
+            `session.FilOccupe`). L'écran lit la raison dans `erreur` et l'affiche.
+            """
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            try:
+                retires = magasin.reinitialiser(session)
+            except FilOccupe as exc:
+                self._json(409, {"erreur": str(exc)})
+                return
+            self._json(200, {"tours_retires": retires})
 
         def _decider_permission(self, id_session: str, corps: dict) -> None:
             """Transmet la décision de l'utilisateur à l'agent qui l'attend.

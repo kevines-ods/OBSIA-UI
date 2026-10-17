@@ -351,7 +351,14 @@ async function scenarioTourRefuse() {
 }
 
 async function scenarioTourAccepte() {
-  const page = await ouvrirEtLaisserFaire(() => ({ statut: 200, corps: {} }));
+  // Le POST d'un tour accepté ne rend rien d'utile — mais les GET, eux, doivent
+  // rendre ce que le serveur rendrait vraiment. Un `{}` pour tout faisait buter la
+  // page sur `sessions.map` : l'erreur était attrapée, donc le scénario restait vert,
+  // et deux traces s'imprimaient au milieu d'un rapport qui se lit comme un sans-faute.
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
+    statut: 200,
+    corps: methode === "GET" ? donneesPlausibles(methode, chemin) : {},
+  }));
   page.el("instruction").value = "corrige le bug";
   await page.cliquer("bouton-lancer");
   return [
@@ -659,6 +666,116 @@ async function scenarioJaugeEtSeuil() {
   return resultats;
 }
 
+// --- phase 12 : repartir à zéro sans fermer la session ---------------------
+// US-27 et critère 11. Ce que ce scénario mesure : le geste part au premier clic
+// (aucune question posée avant — le cadrage en fait « le geste le plus proche de
+// fermer puis rouvrir »), le fil est vide **et le dit**, la page relit la même
+// session, la jauge retombe au corps de l'agent et non à zéro, un tour envoyé
+// ensuite part à la même session, et un refus du serveur s'affiche au lieu d'être
+// avalé. Ce qu'il ne montre pas : que le clic est atteignable au doigt — c'est le
+// navigateur qui le dira, capture à l'appui.
+const TOUR_DU_FIL = {
+  instruction: "Un premier sujet.",
+  agent: "assistant",
+  reponse: "Voici la réponse du premier sujet.",
+  termine: true,
+  erreur: null,
+};
+// 191 : la taille du corps de l'agent, ce qui repart au modèle même quand le fil est
+// vide. La jauge ne lit donc pas `0` après le geste — et le dire ici empêche de
+// prendre ce chiffre pour un défaut.
+const CORPS_SEUL = 191;
+
+async function scenarioRepartirAZero() {
+  const resultats = [];
+  let vide = false;
+  let serveurRefuse = false;
+  const plan = (methode, chemin) => {
+    if (methode === "POST" && chemin === "/sessions/s1/reinitialisation") {
+      if (serveurRefuse) return { statut: 409, corps: { erreur: "1 tour encore en cours sur cette session." } };
+      vide = true;
+      return { statut: 200, corps: { tours_retires: 1 } };
+    }
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      corps.tours = vide ? [] : [TOUR_DU_FIL];
+      corps.usage_contexte = vide ? { caracteres: CORPS_SEUL, tours: 0 } : { caracteres: 4800, tours: 1 };
+    }
+    return { statut: 200, corps };
+  };
+
+  const page = await ouvrirEtLaisserFaire(plan);
+  resultats.push(
+    verif(
+      "le fil montre une réponse avant le geste",
+      page.htmlPanneau().includes(TOUR_DU_FIL.reponse),
+      "fil : « " + page.htmlPanneau().slice(0, 140) + " »",
+    ),
+  );
+
+  const avant = page.appels.length;
+  await page.cliquer("bouton-reinitialiser");
+  await laisserFaire();
+  const partis = page.appels.slice(avant).map((a) => a.methode + " " + a.chemin);
+  resultats.push(
+    verif(
+      "le geste part au premier clic, sans rien demander avant",
+      partis.includes("POST /sessions/s1/reinitialisation"),
+      "appels partis : " + (partis.join(" ; ") || "aucun"),
+    ),
+  );
+  resultats.push(
+    verif(
+      "après le geste, le fil est vide et le dit",
+      !page.htmlPanneau().includes(TOUR_DU_FIL.reponse) && page.htmlPanneau().includes("aucun tour pour l'instant"),
+      "fil : « " + page.htmlPanneau().slice(0, 160) + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "la page relit la même session après le geste",
+      partis.includes("GET /sessions/s1"),
+      "appels partis : " + partis.join(" ; "),
+    ),
+  );
+  resultats.push(
+    verif(
+      "la jauge retombe au corps de l'agent, pas à zéro",
+      page.el("jauge").innerHTML.includes(">" + MILLIERS(CORPS_SEUL) + "<"),
+      "jauge : « " + page.el("jauge").innerHTML + " »",
+    ),
+  );
+
+  // La session reste utilisable : le tour suivant part à la même adresse, donc avec
+  // le même identifiant, le même agent et les mêmes droits.
+  page.el("instruction").value = "Un sujet tout neuf après le geste.";
+  await page.cliquer("bouton-lancer");
+  await laisserFaire();
+  const suivants = page.appels.map((a) => a.methode + " " + a.chemin);
+  resultats.push(
+    verif(
+      "un tour envoyé après le geste part à la même session",
+      suivants.includes("POST /sessions/s1/tours"),
+      "appels partis : " + suivants.slice(-2).join(" ; "),
+    ),
+  );
+
+  // Un refus du serveur — un tour tourne encore — n'est pas avalé.
+  serveurRefuse = true;
+  await page.cliquer("bouton-reinitialiser");
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "un refus du serveur s'affiche, au lieu d'être avalé",
+      page.refusVisible() && page.texteRefus().includes("encore en cours"),
+      "écran : « " + (page.texteRefus() || "(rien)") + " »",
+    ),
+  );
+
+  return resultats;
+}
+
+
 // Tous les gestes de l'interface, refusés un par un. C'est ce qui donne un sens à
 // « tous les chemins » : le refus doit atteindre l'écran **et nommer la route
 // refusée**, geste après geste. La liste ci-dessous est confrontée à celle que la
@@ -712,6 +829,14 @@ const GESTES = [
       p.el("seuil").value = "5000";
       return p.evenement("bouton-seuil", "click", {});
     },
+  },
+  // Phase 12 : le seul geste qui **écrit** dans la session sans passer par un tour.
+  // Refusé par le serveur, il doit nommer sa route comme les autres — un geste qui
+  // vide un fil et ne dit rien quand il échoue serait le pire des deux mondes.
+  {
+    geste: "bouton-reinitialiser:click",
+    cible: "POST /sessions/s1/reinitialisation",
+    declencher: (p) => p.cliquer("bouton-reinitialiser"),
   },
 ];
 
@@ -1031,6 +1156,7 @@ async function main() {
     ["équipe — un nom ne sort pas de son attribut", scenarioEquipeNomHorsAttribut],
     ["saisie multi-lignes", scenarioSaisieMultiLignes],
     ["jauge et seuil", scenarioJaugeEtSeuil],
+    ["repartir à zéro", scenarioRepartirAZero],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut
@@ -1055,7 +1181,10 @@ async function main() {
     scenario: "bilan de tous les scénarios",
   });
 
-  const page = ouvrirPage(() => ({ statut: 200, corps: {} }));
+  // Une page de plus, seulement pour lire ses gestes et les balises de son document —
+  // mais servie par un serveur plausible : avec des corps vides, le chargement lève
+  // et la trace s'imprime après un rapport tout vert.
+  const page = ouvrirPage((methode, chemin) => ({ statut: 200, corps: donneesPlausibles(methode, chemin) }));
   await laisserFaire();
   process.stdout.write(
     JSON.stringify(
