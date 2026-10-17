@@ -283,9 +283,9 @@ L'usage du contexte visible en permanence **hors du fil**, un seuil fixé à la 
 
 ### Critères d'acceptation
 
-- [ ] La jauge est visible à tout moment et **hors du fil**, sans qu'un seuil soit fixé (**critère 14**) ; en mode simple, elle n'est pas affichée.
-- [ ] Le seuil se fixe à la main ; **sans seuil fixé, aucune alerte** ne se déclenche.
-- [ ] L'alerte arrive **avant** la limite, pas après, et dans les deux modes (**critère 11**).
+- [x] La jauge est visible à tout moment et **hors du fil**, sans qu'un seuil soit fixé (**critère 14**) ; en mode simple, elle n'est pas affichée.
+- [x] Le seuil se fixe à la main ; **sans seuil fixé, aucune alerte** ne se déclenche.
+- [x] L'alerte arrive **avant** la limite, pas après, et dans les deux modes (**critère 11**).
 
 ### Bloquée par
 

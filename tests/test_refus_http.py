@@ -84,6 +84,10 @@ GESTES_ATTENDUS = [
     "bouton-equipes:click",
     "bouton-lancer:click",
     "bouton-nouvelle:click",
+    # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
+    # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
+    # sur ce qui le distingue — aucun appel ne part de lui.
+    "bouton-seuil:click",
     "chantiers:click",
     "equipes:click",
     "selecteur-sessions:change",

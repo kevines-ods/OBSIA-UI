@@ -95,6 +95,9 @@ function donneesPlausibles(methode, chemin) {
       // Le serveur dit, pour **chaque agent que la session utilise**, ce que le
       // coffre en dit maintenant (phase 9, US-19).
       presence_agents: { assistant: "present" },
+      // L'usage du contexte, calculé par le serveur (phase 11, critère 14) : un
+      // scénario qui veut un autre compte réécrit cette valeur dans son propre plan.
+      usage_contexte: { caracteres: 4800, tours: 0 },
     };
   }
   if (chemin === "/sessions" && methode === "POST") return { id: "s1" };
@@ -127,7 +130,11 @@ function donneesPlausibles(methode, chemin) {
 //   { statut, corps }      une réponse HTTP
 //   { statut, brut }       un corps qui n'est **pas** du JSON
 //   { reseau: true }       la requête ne part pas du tout
-function ouvrirPage(plan) {
+//
+// `depart.stockage` amorce le `localStorage` **avant** l'exécution du script : c'est
+// la seule façon honnête de rejouer ce que la personne a réglé lors d'une visite
+// précédente (le seuil, le mode) sans faire semblant de le lui faire taper.
+function ouvrirPage(plan, depart = {}) {
   // Les éléments que le **document** porte : c'est ce qu'un navigateur trouverait.
   // Un identifiant absent du document reste donc absent ici — c'est ainsi qu'on
   // mesure, sur la page d'avant, qu'il n'existe aucune zone où annoncer un refus.
@@ -162,15 +169,21 @@ function ouvrirPage(plan) {
     clearTimeout,
     location: { search: "?token=jeton-de-test" },
     localStorage: {
-      _d: {},
+      _d: { ...(depart.stockage || {}) },
       getItem(k) {
         return k in this._d ? this._d[k] : null;
       },
       setItem(k, v) {
         this._d[k] = String(v);
       },
+      removeItem(k) {
+        delete this._d[k];
+      },
     },
+    // Le `<body>` est là où la page pose son mode (`data-mode`). Sans lui, la règle
+    // « en mode simple, la jauge n'est pas affichée » n'aurait nulle part où se lire.
     document: {
+      body: elementVide("body"),
       getElementById(id) {
         if (!elements[id]) elements[id] = elementVide(id);
         return elements[id];
@@ -226,6 +239,14 @@ function ouvrirPage(plan) {
       return { ...balises };
     },
     appels,
+    // Le mode que la page a posé sur le document (`body[data-mode]`), et le stockage
+    // tel qu'il est après coup : c'est là qu'on voit si un réglage a été rangé.
+    modeDuDocument() {
+      return bac.document.body.dataset.mode || "";
+    },
+    stockage() {
+      return { ...bac.localStorage._d };
+    },
     dernierAppel() {
       const a = appels[appels.length - 1];
       return a ? a.methode + " " + a.chemin : "";
@@ -282,8 +303,8 @@ function ouvrirPage(plan) {
   };
 }
 
-async function ouvrirEtLaisserFaire(plan) {
-  const page = ouvrirPage(plan);
+async function ouvrirEtLaisserFaire(plan, depart = {}) {
+  const page = ouvrirPage(plan, depart);
   await laisserFaire();
   await laisserFaire();
   return page;
@@ -505,6 +526,139 @@ async function scenarioSaisieMultiLignes() {
   ];
 }
 
+// --- phase 11 : la jauge et le seuil ---------------------------------------
+// L'usage du contexte vient du serveur ; le seuil, lui, ne quitte pas l'appareil.
+// Ce scénario rejoue les trois états que le cadrage distingue : sans seuil (la jauge
+// existe et n'avertit de rien), avec seuil (l'alerte arrive **avant** la limite), et
+// en mode simple (la jauge disparaît, l'alerte reste dans le fil).
+const MILLIERS = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+
+async function scenarioJaugeEtSeuil() {
+  const resultats = [];
+  const avecUsage = (caracteres) => (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (chemin === "/sessions/s1" && methode === "GET") corps.usage_contexte = { caracteres, tours: 0 };
+    return { statut: 200, corps };
+  };
+
+  // 1. Sans seuil rangé : la jauge montre le compte, sans pourcentage, sans alerte.
+  const sansSeuil = await ouvrirEtLaisserFaire(avecUsage(4800));
+  resultats.push(
+    verif(
+      "sans seuil, la jauge existe et montre le compte",
+      sansSeuil.el("jauge").innerHTML.includes(MILLIERS(4800)),
+      "jauge : « " + sansSeuil.el("jauge").innerHTML + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "sans seuil, la jauge n'invente pas un pourcentage",
+      sansSeuil.el("jauge").innerHTML !== "" && !sansSeuil.el("jauge").innerHTML.includes("%"),
+      "jauge : « " + sansSeuil.el("jauge").innerHTML + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "sans seuil, aucune alerte ne se déclenche",
+      !sansSeuil.htmlPanneau().includes("seuil fixé"),
+      "fil : « " + sansSeuil.htmlPanneau().slice(0, 140) + " »",
+    ),
+  );
+  // « hors du fil par construction » : le fil, c'est `#tache`, que le panneau remplace
+  // à chaque rendu. Une jauge qui vivrait dedans serait effacée avant d'avoir servi.
+  resultats.push(
+    verif(
+      "la jauge est hors du fil",
+      !!sansSeuil.balises()["jauge"] && !sansSeuil.htmlPanneau().includes('id="jauge"'),
+      "balise : " + sansSeuil.balises()["jauge"] + " ; dans le fil : " + sansSeuil.htmlPanneau().includes('id="jauge"'),
+    ),
+  );
+
+  // 2. Le seuil se fixe à la main. 4 800 pour un seuil de 5 000 : l'usage est encore
+  //    **sous** la limite quand l'alerte se montre — c'est tout le critère 11.
+  const avecSeuil = await ouvrirEtLaisserFaire(avecUsage(4800));
+  avecSeuil.el("seuil").value = "5000";
+  await avecSeuil.evenement("bouton-seuil", "click", {});
+  const filAvecSeuil = avecSeuil.htmlPanneau();
+  resultats.push(
+    verif(
+      "le seuil fixé est rangé sur l'appareil",
+      avecSeuil.stockage()["obsia.seuil"] === "5000",
+      "stockage : " + JSON.stringify(avecSeuil.stockage()),
+    ),
+  );
+  resultats.push(
+    verif(
+      "avec un seuil, la jauge donne le pourcentage du seuil",
+      avecSeuil.el("jauge").innerHTML.includes("96 %"),
+      "jauge : « " + avecSeuil.el("jauge").innerHTML + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "l'alerte arrive avant la limite, pas après",
+      4800 < 5000 && filAvecSeuil.includes("approche du seuil fixé"),
+      "fil : « " + filAvecSeuil.slice(0, 140) + " »",
+    ),
+  );
+
+  // 3. Au-delà du seuil, l'alerte ne se tait pas : elle change de mot. Une alerte qui
+  //    disparaîtrait au pire moment ne servirait à rien.
+  const depasse = await ouvrirEtLaisserFaire(avecUsage(4800));
+  depasse.el("seuil").value = "3000";
+  await depasse.evenement("bouton-seuil", "click", {});
+  resultats.push(
+    verif(
+      "au-delà du seuil, l'alerte dit que le seuil est atteint",
+      depasse.htmlPanneau().includes("a atteint le seuil fixé"),
+      "fil : « " + depasse.htmlPanneau().slice(0, 140) + " »",
+    ),
+  );
+
+  // 4. En mode simple : la jauge n'est pas affichée (critère 14), l'alerte reste due
+  //    et reste dans le fil (critère 11 : « dans les deux modes »).
+  const simple = await ouvrirEtLaisserFaire(avecUsage(4800), {
+    stockage: { "obsia.mode": "simple", "obsia.seuil": "5000" },
+  });
+  resultats.push(
+    verif(
+      "le mode simple est posé sur le document",
+      simple.modeDuDocument() === "simple",
+      "mode : « " + simple.modeDuDocument() + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "en mode simple, la jauge n'est pas affichée",
+      simple.el("jauge").style.display === "none",
+      "display = " + simple.el("jauge").style.display,
+    ),
+  );
+  resultats.push(
+    verif(
+      "en mode simple, l'alerte du seuil reste dans le fil",
+      simple.htmlPanneau().includes("approche du seuil fixé"),
+      "fil : « " + simple.htmlPanneau().slice(0, 140) + " »",
+    ),
+  );
+
+  // 5. Un compte inconnu ne se lit pas « zéro » : un zéro n'avertirait jamais.
+  const inconnu = await ouvrirEtLaisserFaire((methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (chemin === "/sessions/s1" && methode === "GET") corps.usage_contexte = { caracteres: null, tours: 0 };
+    return { statut: 200, corps };
+  });
+  resultats.push(
+    verif(
+      "un compte que le serveur ne sait pas faire se dit, au lieu de valoir zéro",
+      inconnu.el("jauge").innerHTML.includes("—") && !inconnu.el("jauge").innerHTML.includes(MILLIERS(0)),
+      "jauge : « " + inconnu.el("jauge").innerHTML + " »",
+    ),
+  );
+
+  return resultats;
+}
+
 // Tous les gestes de l'interface, refusés un par un. C'est ce qui donne un sens à
 // « tous les chemins » : le refus doit atteindre l'écran **et nommer la route
 // refusée**, geste après geste. La liste ci-dessous est confrontée à celle que la
@@ -549,11 +703,41 @@ const GESTES = [
         target: { closest: () => ({ dataset: { permission: "p1", decision: "accepter" } }) },
       }),
   },
+  // Geste **local** : fixer le seuil ne demande rien au serveur, et c'est bien ce
+  // qu'il prouve. C'est aussi la seule façon de vérifier que le seuil ne part pas.
+  {
+    geste: "bouton-seuil:click",
+    cible: null,
+    declencher: (p) => {
+      p.el("seuil").value = "5000";
+      return p.evenement("bouton-seuil", "click", {});
+    },
+  },
 ];
 
 async function scenarioTousLesGestes() {
   const resultats = [];
   for (const { geste, cible, declencher } of GESTES) {
+    if (cible === null) {
+      // Un geste local n'a pas de refus à recevoir : ce qu'il doit prouver, c'est
+      // qu'aucun appel ne part de lui. Un seuil qui partirait au serveur cesserait
+      // d'être une décision de la personne devant l'écran.
+      const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
+        statut: 200,
+        corps: donneesPlausibles(methode, chemin),
+      }));
+      const avant = page.appels.length;
+      await declencher(page);
+      await laisserFaire();
+      resultats.push(
+        verif(
+          `le geste « ${geste} » ne demande rien au serveur`,
+          page.appels.length === avant,
+          `appels partis : ${page.appels.length - avant}`,
+        ),
+      );
+      continue;
+    }
     const attendu = "refus : " + cible;
     const page = await ouvrirEtLaisserFaire((methode, chemin) => {
       if (methode + " " + chemin === cible) return { statut: 400, corps: { erreur: attendu } };
@@ -846,6 +1030,7 @@ async function main() {
     ["équipe — l'état suit le travail", scenarioEquipeEtatSuitLeTravail],
     ["équipe — un nom ne sort pas de son attribut", scenarioEquipeNomHorsAttribut],
     ["saisie multi-lignes", scenarioSaisieMultiLignes],
+    ["jauge et seuil", scenarioJaugeEtSeuil],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

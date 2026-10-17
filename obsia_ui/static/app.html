@@ -112,9 +112,32 @@
   #appairage { display: none; padding: var(--space-3); text-align: center; }
   #appairage img { max-width: 220px; background: white; padding: var(--space-2); border-radius: 6px; }
   #appairage code { display: block; margin-top: var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); word-break: break-all; }
+
+  /* La barre d'état vit **hors de `#tache`**, sous le fil (DESIGN §10). `#tache` est
+     remplacé à chaque évènement : une jauge posée dedans serait effacée au premier
+     rendu, c'est-à-dire avant d'avoir servi. */
+  .barre-etat { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); }
+  .barre-etat .jauge { display: inline-flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+  .barre-etat .jauge .barre { letter-spacing: -.06em; }
+  .barre-etat .jauge .part { color: var(--text); }
+  /* Un seuil est un choix de la personne devant l'écran : il se lit et se change ici,
+     sans quitter le fil des yeux, et il ne part jamais au serveur. */
+  .barre-etat .seuil { display: inline-flex; align-items: baseline; gap: var(--space-2); margin-left: auto; }
+  .barre-etat .seuil input { width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; }
+  .barre-etat .seuil button { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; cursor: pointer; }
+  .barre-etat .seuil button:hover { border-color: var(--text-muted); }
+  /* En mode simple, la jauge n'est pas affichée (critère 14) — mais l'alerte du seuil,
+     elle, reste due : elle vit dans le fil, pas ici. */
+  body[data-mode="simple"] .barre-etat .jauge { display: none; }
+
+  /* L'alerte du seuil, elle, est **dans le fil** : c'est un fait du tour, pas un
+     ornement du cadre. Elle est ambre — « une décision est à prendre » —, jamais
+     rouge : le seuil n'est pas une panne. */
+  .alerte-contexte { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-left-width: 3px; border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
+  .alerte-contexte .compte { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
 </style>
 </head>
-<body>
+<body data-mode="complet">
 <main>
   <div class="topbar">
     <h1>OBSIA-UI</h1>
@@ -167,6 +190,20 @@
   <div class="erreur" id="refus" style="display:none;"></div>
 
   <div id="tache"></div>
+
+  <!-- La barre d'état, **hors du fil par construction** : sous lui, jamais dedans.
+       Elle porte la jauge (le repère qui suit la session) et le seuil, qui n'existe
+       que si quelqu'un le fixe à la main. -->
+  <div class="barre-etat" id="barre-etat">
+    <span class="jauge" id="jauge"></span>
+    <span class="seuil" id="reglage-seuil">
+      <label for="seuil">seuil</label>
+      <input id="seuil" type="number" min="1" step="1" inputmode="numeric" placeholder="caractères"
+             aria-describedby="seuil-aide">
+      <button id="bouton-seuil" type="button">Fixer</button>
+      <span id="seuil-aide" class="aide">laisser vide pour effacer</span>
+    </span>
+  </div>
 </main>
 
 <script>
@@ -175,6 +212,9 @@ let jeton = params.get("token") || localStorage.getItem("obsia_ui_token") || "";
 if (jeton) localStorage.setItem("obsia_ui_token", jeton);
 let idSessionCourante = null;
 let source = null;
+// Le dernier état reçu, gardé pour redessiner sans redemander au serveur quand c'est
+// un réglage local (le seuil) qui change — pas la session.
+let dernierEtat = null;
 
 // Un refus du serveur, tel qu'il se transmet : le statut et la raison.
 class Refus extends Error {
@@ -524,6 +564,117 @@ function rendreComposition(etat) {
     </div>`;
 }
 
+// --- la jauge et le seuil (US-25, US-26, US-34 ; critères 11 et 14) ---------
+// Le **compte** vient du serveur (`usage_contexte`) : c'est lui qui sait ce que la
+// session porte, et il le recalcule à chaque lecture plutôt que de le ranger. Le
+// **seuil**, lui, ne quitte jamais cet appareil : c'est une décision de la personne
+// devant l'écran, pas de la machine qui héberge la session.
+const CLE_SEUIL = "obsia.seuil";
+// Le mode est lu ici et n'est **pas** modifiable avant la phase 17 : la règle qui
+// compte pour cette tranche est « en mode simple, la jauge n'est pas affichée ».
+const CLE_MODE = "obsia.mode";
+// À partir de quelle part du seuil on prévient. Prévenir *à* la limite serait
+// prévenir trop tard : le critère 11 demande l'alerte **avant**.
+const PART_DE_L_ALERTE = 0.8;
+
+function modeDeLInterface() {
+  try {
+    return localStorage.getItem(CLE_MODE) === "simple" ? "simple" : "complet";
+  } catch (_) {
+    return "complet";
+  }
+}
+
+function seuilFixe() {
+  try {
+    const brut = localStorage.getItem(CLE_SEUIL);
+    if (brut === null || brut === "") return null;
+    const n = Number(brut);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  } catch (_) {
+    return null; // un stockage refusé ne fait pas un seuil
+  }
+}
+
+function rangerSeuil(valeur) {
+  try {
+    if (valeur === null) localStorage.removeItem(CLE_SEUIL);
+    else localStorage.setItem(CLE_SEUIL, String(valeur));
+  } catch (_) { /* tant pis pour la persistance : le reste de l'écran tient */ }
+}
+
+// « 12 340 » — l'espace fine insécable sépare les milliers sans couper la lecture.
+function grouper(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+}
+
+// Un compte inconnu (`null`) ne se remplace pas par un zéro : un zéro se lirait
+// « contexte vide » et n'avertirait jamais. On dit qu'on ne sait pas.
+function afficherJauge(usage) {
+  const jauge = document.getElementById("jauge");
+  if (!jauge) return;
+  jauge.style.display = modeDeLInterface() === "simple" ? "none" : "";
+  if (!usage || usage.caracteres === null || usage.caracteres === undefined) {
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
+    return;
+  }
+  const seuil = seuilFixe();
+  if (seuil === null) {
+    // « elle existe sans que l'utilisateur ait fixé de seuil, et n'avertit de rien »
+    // (critère 14) : le nombre, pas de pourcentage qu'on ne saurait pas calculer.
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${grouper(usage.caracteres)}</span>`;
+    return;
+  }
+  const part = usage.caracteres / seuil;
+  const pleines = Math.min(5, Math.round(part * 5));
+  const barre = "▓".repeat(pleines) + "░".repeat(5 - pleines);
+  jauge.innerHTML = `<span class="aide">contexte</span> `
+    + `<span class="barre" aria-hidden="true">${barre}</span> `
+    + `<span class="part">${Math.round(part * 100)} %</span>`;
+}
+
+// L'alerte vit **dans le fil** : c'est un fait de la session, pas un ornement du
+// cadre. Sans seuil fixé elle n'existe pas — et ce n'est pas un oubli, c'est le
+// cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu ».
+// Elle ne promet rien : elle constate un compte, elle ne commande pas de geste.
+function alerteDeContexte(usage) {
+  const seuil = seuilFixe();
+  if (seuil === null) return "";
+  if (!usage || usage.caracteres === null || usage.caracteres === undefined) return "";
+  if (usage.caracteres < seuil * PART_DE_L_ALERTE) return "";
+  const depasse = usage.caracteres >= seuil;
+  const tete = depasse
+    ? "Le contexte a atteint le seuil fixé."
+    : "Le contexte approche du seuil fixé.";
+  return `<div class="alerte-contexte" id="alerte-contexte" role="status">`
+    + `<p>${tete}</p>`
+    + `<p class="compte">${grouper(usage.caracteres)} caractères sur un seuil de ${grouper(seuil)}.</p>`
+    + `</div>`;
+}
+
+// Le seuil se fixe à la main, ou s'efface à la main. Aucun seuil par défaut : une
+// valeur inventée alerterait pour une limite que personne n'a choisie.
+document.getElementById("bouton-seuil").addEventListener("click", () => {
+  const champ = document.getElementById("seuil");
+  const brut = (champ.value || "").trim();
+  if (brut === "") {
+    rangerSeuil(null);
+  } else {
+    const n = Number(brut);
+    if (Number.isFinite(n) && n > 0) rangerSeuil(Math.floor(n));
+  }
+  const seuil = seuilFixe();
+  champ.value = seuil === null ? "" : String(seuil);
+  if (dernierEtat) rendreTache(dernierEtat);
+});
+
+// Le mode est posé sur le document dès le premier rendu, pour qu'aucune jauge ne
+// clignote avant de disparaître en mode simple.
+document.body.dataset.mode = modeDeLInterface();
+// Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.
+const seuilRanger = seuilFixe();
+if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilRanger);
+
 // `aucuneSession` distingue deux situations que la même phrase servait à tort :
 // il n'y a **aucune** session (US-6, l'état vide prévu), ou il y a une session
 // ouverte qui n'a simplement pas encore de tour. Dans le second cas, dire
@@ -532,17 +683,22 @@ function rendreComposition(etat) {
 function rendreTache(etat, aucuneSession = false) {
   const zone = document.getElementById("tache");
   const composition = rendreComposition(etat);
+  // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
+  // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
+  afficherJauge(etat.usage_contexte);
+  // L'alerte du seuil, elle, entre dans le fil — et y reste dans les deux modes.
+  const alerteContexte = alerteDeContexte(etat.usage_contexte);
   if (!etat.tours || etat.tours.length === 0) {
     const vide = aucuneSession
       ? "Aucune session en cours. Démarrez-en une pour voir son état ici."
       : `Session ouverte — aucun tour pour l'instant. Écrivez ce que vous voulez `
         + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`;
-    zone.innerHTML = composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
+    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
   // produit exactement le même rendu qu'avant (une seule itération)
-  zone.innerHTML = composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
+  zone.innerHTML = alerteContexte + composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
 // délégation d'évènements : les boutons Accepter/Refuser se recréent à
@@ -566,6 +722,7 @@ function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
     const etat = await appel("GET", `/sessions/${idSessionCourante}`);
+    dernierEtat = etat;
     rendreTache(etat);
   });
 }
@@ -620,7 +777,10 @@ function chargerSessions() {
     if (sessions.length && !idSessionCourante) {
       choisirSession(sessions[0].id);
     } else if (!sessions.length) {
-      rendreTache({ tours: [] }, true);  // US-6 : aucune session du tout, pas seulement « pas de tour »
+      // Le dernier état connu est effacé en même temps : sans quoi changer le seuil
+      // redessinerait la session qu'on vient de quitter.
+      dernierEtat = { tours: [] };
+      rendreTache(dernierEtat, true);  // US-6 : aucune session du tout, pas seulement « pas de tour »
       // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
