@@ -619,7 +619,10 @@ les sections de verdict ci-dessus.
 
 Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
 `apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
-`apercu-telephone.webp` — lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
+`apercu-telephone-mode-complet.webp` et `apercu-telephone-mode-simple.webp` — les deux
+dernières sont le même écran de 780 px vu sur un téléphone, et leur nom dit laquelle des
+deux maquettes elles montrent. Toutes sont lisibles depuis un téléphone sans ouvrir l'aperçu
+sur la VM.
 
 Elles se **régénèrent** avec `docs/design/capturer.py`, qui porte la recette (largeurs
 1280 px et 390 px, image = la section exactement, un écran de 780 px pour le téléphone) et
@@ -641,7 +644,11 @@ intégrés au §7, §8, §9, §10, §11 et §12.
 **Puis, le même jour**, la décision de Kev sur le mode simple : *il ne **choisit jamais de
 chantier** — le fil part du coffre, sur `assistant`, et c'est la demande qui amène l'agent qui
 convient*. C'est ce qui a déplacé le §9 et la maquette du mode simple : le « chantier tenu en
-coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas au **premier fil**.
+coulisse » ne vaut qu'en **basculant** depuis le mode complet, pas au **premier fil**. Cette
+maquette se regarde en capture de bureau (`apercu-mode-simple.png`) **et sur un écran de
+téléphone** (`apercu-telephone-mode-simple.webp`) : c'est le mode qu'on ouvre depuis un
+téléphone, la seconde image le montre dans son cadre réel plutôt que dans une colonne de
+1280 px.
 
 **Et une dernière relecture, le même jour encore**, sur ce qu'une **réouverture** rend dans ce
 mode. Le cas — travailler dans un chantier, basculer, fermer, rouvrir en mode simple — n'était

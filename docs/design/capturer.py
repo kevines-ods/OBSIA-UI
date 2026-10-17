@@ -43,10 +43,10 @@ La recette, noir sur blanc
 * **Deux hauteurs, deux recettes** :
   - *section entière* (les quatre captures de bureau) : l'image fait toute la
     hauteur de la section, mesurée dans le navigateur ;
-  - *écran* (le téléphone) : l'image fait 780 px de haut — un écran de
-    téléphone — à partir du haut de la section. Le bas de l'image coupe donc la
-    section ; c'est voulu, et c'est ce que montrait déjà l'image du dépôt : une
-    capture de téléphone montre un écran, pas une bande de 1100 px.
+  - *écran* (les deux captures de téléphone) : l'image fait 780 px de haut — un
+    écran de téléphone — à partir du haut de la section. Le bas de l'image coupe
+    donc la section ; c'est voulu, et c'est ce que montrait déjà l'image du
+    dépôt : une capture de téléphone montre un écran, pas une bande de 1100 px.
 * **Une capture = une section** : les autres enfants du corps sont masqués, et
   l'on annule le rembourrage **vertical** du corps et les marges verticales de la
   cible. L'image vaut donc exactement la section, sans bande morte. Les images du
@@ -93,13 +93,13 @@ Ce que le script ne fait pas
 
 Usage
 -----
-    python3 docs/design/capturer.py            # écrit les cinq captures
+    python3 docs/design/capturer.py            # écrit les six captures
     python3 docs/design/capturer.py --verifier # n'écrit rien, dit si elles sont à jour
 
 Le second mode compare chaque image produite à celle du dépôt : utile pour savoir
 si un changement de l'aperçu a rendu les captures périmées, sans les écraser. Le
-WebP demande Pillow (`uv pip install --python <python> pillow`) ; sans lui, la
-capture du téléphone échoue en le disant, au lieu d'être ignorée.
+WebP demande Pillow (`uv pip install --python <python> pillow`) ; sans lui, les
+captures de téléphone échouent en le disant, au lieu d'être ignorées.
 """
 
 from __future__ import annotations
@@ -177,11 +177,19 @@ CAPTURES: tuple[Capture, ...] = (
         "Maquette — le raisonnement et les actions se déplient",
         LARGEUR_BUREAU,
     ),
-    # Le téléphone montre un écran de la maquette du mode complet : c'est la
-    # section que montre l'image déjà au dépôt (vérifié au pixel contre elle).
+    # Deux écrans de téléphone, et non un : le mode simple est le mode qu'on
+    # ouvre sur un téléphone, le mode complet y montre ce qu'il devient quand la
+    # colonne se resserre. Le nom de chaque fichier dit lequel des deux il
+    # montre — l'ancien `apercu-telephone.webp` ne le disait pas.
     Capture(
-        "apercu-telephone.webp",
+        "apercu-telephone-mode-complet.webp",
         "Maquette — mode complet",
+        LARGEUR_TELEPHONE,
+        ecran=HAUTEUR_ECRAN_TELEPHONE,
+    ),
+    Capture(
+        "apercu-telephone-mode-simple.webp",
+        "Maquette — le mode simple",
         LARGEUR_TELEPHONE,
         ecran=HAUTEUR_ECRAN_TELEPHONE,
     ),
@@ -482,7 +490,7 @@ def meme_image(gauche: Path, droite: Path) -> bool:
 
 
 def produire(apercu: Path, dossier: Path, verifier: bool) -> int:
-    """Produit (ou compare) les cinq captures, et rend un compte lisible."""
+    """Produit (ou compare) les six captures, et rend un compte lisible."""
     chromium = navigateur()
     version = lancer([chromium, "--version"], "version du navigateur").stdout.strip()
     texte = apercu.read_text(encoding="utf-8")
