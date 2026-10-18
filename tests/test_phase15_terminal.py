@@ -73,6 +73,23 @@ def attendre_texte(term, depuis, attendu, delai=10.0):
     return morceaux, curseur
 
 
+def attendre_perdu(term, depuis, delai=10.0):
+    """Attend qu'un lecteur resté à `depuis` soit dit **en retard**.
+
+    On n'attend pas une chaîne, on attend la condition que le test affirme :
+    le pty écho la commande, donc toute chaîne qu'on taperait apparaîtrait
+    avant la sortie qu'elle est censée annoncer. L'attente est bornée, et la
+    dernière lecture est rendue telle quelle — c'est à l'appelant de dire
+    l'échec, avec les octets reçus.
+    """
+    fin = time.time() + delai
+    lecture = term.lire(depuis)
+    while time.time() < fin and not lecture.perdu:
+        time.sleep(0.02)
+        lecture = term.lire(depuis)
+    return lecture
+
+
 def attendre_mort(term, delai=10.0):
     fin = time.time() + delai
     while time.time() < fin:
@@ -145,8 +162,13 @@ def main():
         borne = ouvrir(tampon=256)
         borne.ecrire(b"seq 1 400\n")
         borne.ecrire(b"echo fin\n")
-        attendre_texte(borne, 0, b"fin")
-        tard = borne.lire(0)
+        # On n'attend **pas** la chaîne « fin » : le pseudo-terminal écho la
+        # commande tapée, donc « fin » apparaît avant que `seq` ait rendu quoi
+        # que ce soit, et la suite passait ou tombait selon l'ordre d'arrivée —
+        # rouge par intermittence sur `main`, jamais sur une machine rapide. On
+        # attend donc ce que le test veut observer : que le tampon ait dépassé
+        # le curseur du lecteur resté au début.
+        tard = attendre_perdu(borne, 0)
         verifier(
             "le tampon ne garde pas plus que sa borne",
             len(tard.octets) <= 256,
