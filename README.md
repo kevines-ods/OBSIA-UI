@@ -47,6 +47,10 @@ OBSIA_UI_PUBLIC_HOST=100.64.0.6
 
 puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0` n'ouvre rien : **le jeton reste exigé sur chaque requête**, y compris `/chantiers` et `/equipes`. C'est vérifié par `tests/test_phase7_chantiers.py`, qui interroge une adresse **non locale** de la machine — un vrai chemin réseau, pas la boucle locale — et contrôle que sans jeton, la réponse est un 401. La vérification dit dans sa sortie l'adresse qu'elle a éprouvée : elle ne peut pas dire que c'est `100.64.0.6` sur une machine où ce n'est pas le cas.
 
+### La relancer en une commande
+
+Sur la VM `ia`, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `.env`, fixe l'écoute (`0.0.0.0:8081`, pour laisser le port 8080 à llama.cpp, et `OBSIA_UI_PUBLIC_HOST=100.64.0.6`), recrée le venv s'il a disparu (`/tmp` est vidé à chaque redémarrage), vérifie que le service de modèles répond, démarre le serveur **en arrière-plan** (journal `data/serveur.log`, pid `data/serveur.pid`), attend sa réponse, puis l'éprouve depuis une autre machine — sans droits, le seul moyen de voir le pare-feu ; s'il bloque, la commande `firewall-cmd` à lancer s'affiche. `./lancer-obsia-ui.sh stop` arrête, `statut` dit où en est le serveur. L'écoute réseau se règle dans le script ; le jeton et les adresses des fournisseurs restent dans `.env`.
+
 ### Les équipes, et où elles vivent
 
 Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/documents/équipes/`.
