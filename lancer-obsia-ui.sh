@@ -134,11 +134,13 @@ rm -f "$erreur_env"
 }
 
 # Une divergence entre .env et les réglages du script se dit — les réglages
-# font foi, mais elle doit s'entendre au lieu de se découvrir.
+# font foi, mais elle doit s'entendre au lieu de se découvrir. Une variable
+# ABSENTE du .env n'est pas une divergence : c'est le cas normal, elle se
+# tait ; seule une variable présente et différente s'annonce.
 for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
     var=${paire%%:*}
     valeur=${paire#*:}
-    if [ "${!var:-}" != "$valeur" ]; then
+    if [ -n "${!var+x}" ] && [ "${!var:-}" != "$valeur" ]; then
         echo ".env dit $var=${!var:-<vide>} — le script impose $valeur (réglages en tête du script)."
     fi
 done
