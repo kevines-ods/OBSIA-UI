@@ -62,8 +62,20 @@ function elementVide(id) {
     style: {},
     dataset: {},
     handlers: {},
+    attributs: {},
     addEventListener(type, f) {
       this.handlers[type] = f;
+    },
+    // `aria-pressed` porte l'état vrai de la bascule de mode : le CSS et le test
+    // le lisent, il faut donc que le faux élément sache le garder.
+    setAttribute(nom, valeur) {
+      this.attributs[String(nom)] = String(valeur);
+    },
+    getAttribute(nom) {
+      return Object.prototype.hasOwnProperty.call(this.attributs, nom) ? this.attributs[nom] : null;
+    },
+    removeAttribute(nom) {
+      delete this.attributs[nom];
     },
     closest() {
       return null;
@@ -337,6 +349,12 @@ function ouvrirPage(plan, depart = {}) {
     },
     htmlPanneau() {
       return elements["tache"] ? String(elements["tache"].innerHTML) : "";
+    },
+    // L'attribut d'un élément, tel que la page l'a posé. Sert à lire `aria-pressed`
+    // sans que le test suppose une classe ou un texte.
+    attribut(id, nom) {
+      const el = elements[id];
+      return el && typeof el.getAttribute === "function" ? el.getAttribute(nom) : null;
     },
     gestes() {
       const trouves = [];
@@ -867,6 +885,110 @@ async function scenarioRepartirAZero() {
 //
 // Ce que ce harnais ne montre pas : que la ligne est peinte, ni que le bouton a
 // l'air inerte. Ça se regarde dans le navigateur, et le carnet dit où.
+// La bascule de mode (phase 17, US-36, critère 15). Deux choses s'y jouent, et
+// les deux se mesurent : basculer ne touche **rien** au fil, et rouvrir rend le
+// mode **et** le fil qu'on avait laissés.
+async function scenarioModes() {
+  const r = [];
+  const CHANTIER = "Faire le café.md";
+  const equipe = { agents: [{ agent: "batisseur", fournisseur: "acp", modele: "llama3", role: "construire" }] };
+  // Deux fils, et le second porte un chantier : c'est le seul cas où « rendre le
+  // fil où l'on était » se distingue de « prendre le premier de la liste ».
+  const plan = (methode, chemin) => {
+    if (chemin === "/sessions" && methode === "GET") {
+      return { statut: 200, corps: { sessions: [
+        { id: "s1", agent: "assistant", modele: "llama3" },
+        { id: "s2", agent: "batisseur", modele: "llama3" },
+      ] } };
+    }
+    for (const id of ["s1", "s2"]) {
+      if (chemin === `/sessions/${id}` && methode === "GET") {
+        return { statut: 200, corps: {
+          id, agent: "batisseur", modele: "llama3", chantier: CHANTIER, equipe,
+          tours: [{ role: "assistant", reponse: `réponse du ${id === "s1" ? "premier" : "second"} fil`, termine: true }],
+          presence_agents: { batisseur: "present" },
+          usage_contexte: { caracteres: 4800, tours: 1 },
+        } };
+      }
+    }
+    return donneesPlausibles(methode, chemin);
+  };
+
+  // 1. Ouverture ordinaire : le mode complet, le premier fil, et le chantier dit.
+  const complet = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.mode": "complet" } });
+  r.push(verif("le document s'annonce en mode complet", complet.modeDuDocument() === "complet", complet.modeDuDocument()));
+  r.push(verif(
+    "la bascule dit elle aussi qui est actif",
+    complet.attribut("mode-complet", "aria-pressed") === "true" && complet.attribut("mode-simple", "aria-pressed") === "false",
+    `complet=${complet.attribut("mode-complet", "aria-pressed")} simple=${complet.attribut("mode-simple", "aria-pressed")}`,
+  ));
+  r.push(verif("le premier fil est celui qui s'ouvre", complet.el("selecteur-sessions").value === "s1", complet.el("selecteur-sessions").value));
+  r.push(verif("en mode complet, le fil nomme son chantier", complet.htmlPanneau().includes(CHANTIER), "chantier absent"));
+
+  // 2. Un seul geste : le décor change, le fil ne bouge pas d'un cheveu.
+  const appelsAvant = complet.appels.length;
+  complet.evenement("mode-simple", "click", {});
+  r.push(verif("le clic range le mode simple sur l'appareil", complet.stockage()["obsia.mode"] === "simple", JSON.stringify(complet.stockage())));
+  r.push(verif("le document dit le mode simple", complet.modeDuDocument() === "simple", complet.modeDuDocument()));
+  r.push(verif(
+    "la bascule s'inverse d'elle-même",
+    complet.attribut("mode-simple", "aria-pressed") === "true" && complet.attribut("mode-complet", "aria-pressed") === "false",
+    `complet=${complet.attribut("mode-complet", "aria-pressed")} simple=${complet.attribut("mode-simple", "aria-pressed")}`,
+  ));
+  // Le critère 15 dit « sans rien perdre » : aucun rechargement, donc aucun appel.
+  r.push(verif(
+    "basculer ne demande rien au serveur",
+    complet.appels.length === appelsAvant,
+    `${complet.appels.length - appelsAvant} appel(s) de trop : ${JSON.stringify(complet.appels.slice(appelsAvant))}`,
+  ));
+  r.push(verif(
+    "la session et le fil restent ceux d'avant la bascule",
+    complet.el("selecteur-sessions").value === "s1" && complet.htmlPanneau().includes("réponse du premier fil"),
+    `session=${complet.el("selecteur-sessions").value}`,
+  ));
+  r.push(verif(
+    "en mode simple, le fil ne nomme plus le chantier",
+    !complet.htmlPanneau().includes(CHANTIER),
+    "le chantier est encore nommé dans le fil",
+  ));
+
+  // 3. On rouvre : le mode laissé, et le fil laissé — pas le premier de la liste.
+  const rouvert = await ouvrirEtLaisserFaire(plan, {
+    stockage: { "obsia.mode": "simple", "obsia.session": "s2" },
+  });
+  r.push(verif("la réouverture garde le mode simple", rouvert.modeDuDocument() === "simple", rouvert.modeDuDocument()));
+  r.push(verif("la réouverture rend le fil où l'on était", rouvert.htmlPanneau().includes("réponse du second fil"), "ce n'est pas le fil mémorisé"));
+  r.push(verif("et il est choisi dans la liste", rouvert.el("selecteur-sessions").value === "s2", rouvert.el("selecteur-sessions").value));
+
+  // 4. Un premier fil en mode simple part du coffre, sur `assistant`, sans chantier.
+  const creees = [];
+  const planNeuf = (methode, chemin) => {
+    if (chemin === "/sessions" && methode === "POST") {
+      creees.push(true);
+      return { statut: 200, corps: { id: "s9", agent: "assistant", modele: "llama3" } };
+    }
+    if (chemin === "/sessions" && methode === "GET") {
+      return { statut: 200, corps: { sessions: creees.length ? [{ id: "s9", agent: "assistant", modele: "llama3" }] : [] } };
+    }
+    if (chemin === "/sessions/s9" && methode === "GET") {
+      return { statut: 200, corps: { id: "s9", agent: "assistant", modele: "llama3", tours: [], usage_contexte: { caracteres: 0, tours: 0 } } };
+    }
+    return donneesPlausibles(methode, chemin);
+  };
+  const neuf = await ouvrirEtLaisserFaire(planNeuf, { stockage: { "obsia.mode": "simple" } });
+  // Le corps envoyé est celui de `appel("POST", "/sessions", {})` : pas de chantier,
+  // pas d'agent choisi — le serveur prend `assistant` par défaut.
+  const creation = neuf.appels.find((a) => a.methode === "POST" && a.chemin === "/sessions");
+  r.push(verif("un premier fil en mode simple se crée sans chantier", creation && creation.corps === "{}", JSON.stringify(neuf.appels.filter((a) => a.methode === "POST"))));
+  r.push(verif("et il s'ouvre tout de suite", neuf.el("selecteur-sessions").value === "s9", neuf.el("selecteur-sessions").value));
+  r.push(verif(
+    "le fil neuf s'ouvre sans passer par les chantiers",
+    !neuf.appels.some((a) => a.chemin === "/chantiers"),
+    "les chantiers ont été demandés",
+  ));
+  return r;
+}
+
 async function scenarioServeursMcp() {
   const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
     statut: 200,
@@ -1448,6 +1570,7 @@ async function main() {
     ["saisie multi-lignes", scenarioSaisieMultiLignes],
     ["jauge et seuil", scenarioJaugeEtSeuil],
     ["repartir à zéro", scenarioRepartirAZero],
+    ["les deux modes", scenarioModes],
     ["serveurs MCP", scenarioServeursMcp],
     ["fichiers du coffre", scenarioFichiersCoffre],
   ];

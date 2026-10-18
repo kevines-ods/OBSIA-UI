@@ -18,9 +18,21 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; padding: var(--space-4) var(--space-3); }
   h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
-  main { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-4); }
+  /* La colonne unique de `main` prenait le `min-content` de son contenu : la
+     rangée de boutons de la barre supérieure élargissait donc toute la page
+     (645 px de contenu pour 390 px de vue, mesuré dans le navigateur le
+     2026-10-18). `minmax(0, 1fr)` borne la colonne à la place disponible. */
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
 
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+  /* La rangée d'actions se replie au lieu de pousser la page. Le style vivait en
+     ligne : une requête média n'aurait pas pu le surcharger, et `nowrap`
+     implicite faisait tenir huit boutons sur 629 px. */
+  .topbar-actions {
+    display: flex; gap: var(--space-2); align-items: center;
+    flex-wrap: wrap; justify-content: flex-end; min-width: 0;
+  }
+  #selecteur-sessions { max-width: 100%; }
   select, input, textarea, button {
     font-family: "Inter"; font-size: .88rem; background: var(--surface-2);
     color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
@@ -183,6 +195,33 @@
   body[data-mode="simple"] #bouton-terminal,
   body[data-mode="simple"] #terminal { display: none !important; }
 
+  /* Le mode simple ne choisit pas de chantier et ne le nomme pas (US-35) : ni la
+     liste, ni l'accès aux chantiers, ni le nom du chantier dans le fil. La liste
+     des sessions et « + session » disparaissent aussi — le fil est unique, et
+     c'est celui qu'on retrouve à la réouverture (US-36). */
+  body[data-mode="simple"] #selecteur-sessions,
+  body[data-mode="simple"] #bouton-nouvelle,
+  body[data-mode="simple"] #bouton-chantiers,
+  body[data-mode="simple"] #bouton-equipes,
+  body[data-mode="simple"] .composition-chantier,
+  body[data-mode="simple"] #chantiers,
+  body[data-mode="simple"] #equipes { display: none !important; }
+
+  /* La bascule de mode (US-36) : deux options dans un même cadre, le trait fort
+     (docs/DESIGN.md §5) — le cadre dit que les deux appartiennent au même geste. */
+  .barre-etat .bascule {
+    display: inline-flex; border: 1px solid var(--text-muted); border-radius: 6px;
+    overflow: hidden; padding: 0;
+  }
+  .barre-etat .bascule button {
+    border: 0; border-radius: 0; background: transparent; color: var(--text-muted);
+    padding: 7px 12px; font-size: .78rem; font-family: "JetBrains Mono", monospace;
+  }
+  .barre-etat .bascule button[aria-pressed="true"] {
+    background: var(--accent); color: var(--accent-text-on);
+  }
+  .barre-etat .bascule button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
   .terminal-ecran {
     min-height: 12rem; max-height: 45vh; overflow: auto; margin: 0;
     background: #0b0d10; color: #d7dde5; border: 1px solid var(--border);
@@ -241,7 +280,7 @@
 <main>
   <div class="topbar">
     <h1>OBSIA-UI</h1>
-    <div style="display:flex; gap: var(--space-2); align-items:center;">
+    <div class="topbar-actions">
       <select id="selecteur-sessions"></select>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-equipes">Équipes</button>
@@ -341,6 +380,13 @@
        sans fermer la session (phase 12, US-27). -->
   <div class="barre-etat" id="barre-etat">
     <span class="jauge" id="jauge"></span>
+    <!-- La bascule de mode (US-36) : un seul geste, au même endroit dans les deux
+         modes. `aria-pressed` porte l'état vrai — c'est lui que lit le CSS, et
+         c'est lui qu'un lecteur d'écran annonce. -->
+    <span class="bascule" role="group" aria-label="Mode d'affichage">
+      <button id="mode-complet" type="button" aria-pressed="true">Complet</button>
+      <button id="mode-simple" type="button" aria-pressed="false">Simple</button>
+    </span>
     <button class="reinitialiser" id="bouton-reinitialiser" type="button">Repartir à zéro</button>
     <span class="seuil" id="reglage-seuil">
       <label for="seuil">seuil</label>
@@ -1101,7 +1147,12 @@ function rendreComposition(etat) {
       <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
       <ol class="equipe-rappel">${rangs}</ol>
       ${alerte}
-      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
+      ${modeDeLInterface() === "simple"
+        // Le mode simple ne nomme jamais le chantier (US-35). La ligne n'est pas
+        // rendue du tout, au lieu d'être cachée : ce qui reste dans le document
+        // finit toujours par être lu par quelqu'un.
+        ? ""
+        : `<div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>`}
     </div>`;
 }
 
@@ -1111,12 +1162,20 @@ function rendreComposition(etat) {
 // **seuil**, lui, ne quitte jamais cet appareil : c'est une décision de la personne
 // devant l'écran, pas de la machine qui héberge la session.
 const CLE_SEUIL = "obsia.seuil";
-// Le mode est lu ici et n'est **pas** modifiable avant la phase 17 : la règle qui
-// compte pour cette tranche est « en mode simple, la jauge n'est pas affichée ».
+// Le mode est rangé **sur l'appareil**, pas dans le coffre : c'est un réglage de
+// regard, pas un fait du projet (docs/DESIGN.md §10). Il se rouvre tel qu'on l'a
+// laissé, sans qu'aucune note n'ait à le savoir.
 const CLE_MODE = "obsia.mode";
+// Le fil qu'on rouvre : le dernier ouvert. Rangé à côté du mode, pour la même
+// raison — c'est une commodité de cet appareil, pas une donnée du coffre.
+const CLE_SESSION = "obsia.session";
 // À partir de quelle part du seuil on prévient. Prévenir *à* la limite serait
 // prévenir trop tard : le critère 11 demande l'alerte **avant**.
 const PART_DE_L_ALERTE = 0.8;
+
+// La dernière mesure de contexte connue, pour que la jauge se rallume **juste**
+// quand on repasse en mode complet, sans attendre un nouveau tour.
+let dernierUsage = null;
 
 function modeDeLInterface() {
   try {
@@ -1124,6 +1183,44 @@ function modeDeLInterface() {
   } catch (_) {
     return "complet";
   }
+}
+
+function sessionMemorisee() {
+  try {
+    return localStorage.getItem(CLE_SESSION);
+  } catch (_) {
+    return null;
+  }
+}
+
+function memoriserSession(id) {
+  try {
+    if (id) localStorage.setItem(CLE_SESSION, id);
+    else localStorage.removeItem(CLE_SESSION);
+  } catch (_) { /* tant pis : on rouvrira le premier fil */ }
+}
+
+// L'état vrai de la bascule vit dans `aria-pressed` : le CSS le lit, un lecteur
+// d'écran l'annonce, et le contrôle l'interroge sans deviner une classe.
+// Basculer ne touche **ni au fil, ni à la session, ni à l'agent, ni au chantier**
+// (critère 15) : seul le décor change, et rien n'est rechargé.
+function appliquerMode(mode) {
+  const choisi = mode === "simple" ? "simple" : "complet";
+  try {
+    localStorage.setItem(CLE_MODE, choisi);
+  } catch (_) { /* le mode tient pour cette page, il ne survivra pas à la fermeture */ }
+  document.body.dataset.mode = choisi;
+  const complet = document.getElementById("mode-complet");
+  const simple = document.getElementById("mode-simple");
+  if (complet) complet.setAttribute("aria-pressed", choisi === "simple" ? "false" : "true");
+  if (simple) simple.setAttribute("aria-pressed", choisi === "simple" ? "true" : "false");
+  // La jauge se réaffiche avec la mesure déjà connue : `afficherJauge` lit le
+  // mode, il faut donc que le mode soit posé avant l'appel.
+  afficherJauge(dernierUsage);
+  // Le fil se redessine depuis le dernier état connu, sans aucune requête : c'est
+  // ce qui retire (ou remet) le nom du chantier de la composition. Aucun tour
+  // n'est rejoué, aucun agent n'est rappelé.
+  if (dernierEtat) rendreTache(dernierEtat);
 }
 
 function seuilFixe() {
@@ -1223,9 +1320,17 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   });
 };
 
+// La bascule de mode (phase 17, US-36, critère 15) : un seul geste, et rien
+// d'autre ne bouge. On ne recharge pas le fil, on ne crée pas de session, on ne
+// choisit pas de chantier : `appliquerMode` ne fait que changer le décor.
+for (const [id, mode] of [["mode-complet", "complet"], ["mode-simple", "simple"]]) {
+  const bouton = document.getElementById(id);
+  if (bouton) bouton.onclick = () => appliquerMode(mode);
+}
+
 // Le mode est posé sur le document dès le premier rendu, pour qu'aucune jauge ne
 // clignote avant de disparaître en mode simple.
-document.body.dataset.mode = modeDeLInterface();
+appliquerMode(modeDeLInterface());
 // Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.
 const seuilRanger = seuilFixe();
 if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilRanger);
@@ -1244,6 +1349,7 @@ function rendreTache(etat, aucuneSession = false) {
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
   afficherJauge(etat.usage_contexte);
+  dernierUsage = etat.usage_contexte;
   // L'alerte du seuil, elle, entre dans le fil — et y reste dans les deux modes.
   const alerteContexte = alerteDeContexte(etat.usage_contexte);
   if (!etat.tours || etat.tours.length === 0) {
@@ -1655,6 +1761,13 @@ document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
 function choisirSession(id) {
   idSessionCourante = id;
+  // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
+  // endroit où une session devient la session courante.
+  memoriserSession(id);
+  // La liste suit toujours la session courante : elle peut être choisie par un
+  // autre chemin que le sélecteur (fil créé en mode simple, réouverture).
+  const sel = document.getElementById("selecteur-sessions");
+  if (sel) sel.value = id;
   document.getElementById("chantiers").style.display = "none";
   document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
@@ -1670,13 +1783,27 @@ function chargerSessions() {
     const { sessions } = await appel("GET", "/sessions");
     const sel = document.getElementById("selecteur-sessions");
     sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.agent)} · ${echapper(s.modele)}</option>`).join("");
+    // Réouverture (US-36) : on rend **le fil où l'on était**, pas le premier de
+    // la liste. Un identifiant mémorisé qui n'existe plus — session effacée,
+    // autre profil — ne condamne rien : on retombe sur le premier disponible.
+    const voulue = sessions.find(s => s.id === sessionMemorisee());
     if (sessions.length && !idSessionCourante) {
-      choisirSession(sessions[0].id);
+      choisirSession((voulue || sessions[0]).id);
     } else if (!sessions.length) {
       // Le dernier état connu est effacé en même temps : sans quoi changer le seuil
       // redessinerait la session qu'on vient de quitter.
       dernierEtat = { tours: [] };
       rendreTache(dernierEtat, true);  // US-6 : aucune session du tout, pas seulement « pas de tour »
+      if (modeDeLInterface() === "simple") {
+        // Un premier fil, en mode simple, part du coffre sur `assistant` et sans
+        // chantier (US-35) : on ne demande rien à la personne, et on n'ouvre pas
+        // les chantiers qu'elle ne verrait pas.
+        await appel("POST", "/sessions", {});
+        // On relit la liste : c'est elle qui choisit le fil, comme partout
+        // ailleurs, et l'identifiant neuf y est désormais mémorisé.
+        await chargerSessions();
+        return;
+      }
       // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.

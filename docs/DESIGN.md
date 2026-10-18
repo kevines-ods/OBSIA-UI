@@ -817,12 +817,15 @@ les sections de verdict ci-dessus.
 Captures committées dans `docs/design/` : `apercu-mode-complet.png`,
 `apercu-mode-simple.png`, `apercu-equipe-2-agents.png`, `apercu-raisonnement.png`,
 `apercu-telephone-mode-complet.webp` et `apercu-telephone-mode-simple.webp` — les deux
-dernières sont le même écran de 780 px vu sur un téléphone, et leur nom dit laquelle des
-deux maquettes elles montrent. Toutes sont lisibles depuis un téléphone sans ouvrir l'aperçu
-sur la VM.
+dernières sont **l'app seule**, sans le chapeau de la maquette, dans un cadre de 390 × 844
+(un écran de téléphone réel), et leur nom dit laquelle des deux maquettes elles montrent.
+C'est la barre d'état — jauge, « Repartir à zéro », bascule de mode — qui impose ce cadrage :
+à 780 px de haut, elle restait sous la ligne de coupe (l'app fait 801 px de haut à 390 px de
+large). Toutes sont lisibles depuis un téléphone sans ouvrir l'aperçu sur la VM.
 
 Elles se **régénèrent** avec `docs/design/capturer.py`, qui porte la recette (largeurs
-1280 px et 390 px, image = la section exactement, un écran de 780 px pour le téléphone) et
+1280 px et 390 px, image = la section exactement, pour le téléphone l'app seule dans un
+écran de 844 px) et
 la relit à chaque exécution : il mesure la section dans le navigateur, prend l'image à
 cette hauteur, relit l'en-tête du fichier produit, refuse une image rognée, et **échoue**
 si la typographie de l'aperçu n'est pas rendue. `--verifier` dit seulement si les images

@@ -122,6 +122,13 @@ GESTES_ATTENDUS = [
     "fichiers:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     "mcp:click",
+    # Phase 17 : la bascule de mode. Deux gestes **locaux**, comme le seuil : ils
+    # ne demandent rien au serveur et ne peuvent donc pas être refusés — mais ils
+    # sont des gestes de la page, et changer de mode ne doit jamais laisser
+    # échapper une exception hors de l'écran. Éprouvés ici pour cette raison, et
+    # dans `tests/test_phase17_modes.py` pour ce qu'ils font vraiment.
+    "mode-complet:click",
+    "mode-simple:click",
     "selecteur-sessions:change",
     "tache:click",
     "terminal-fermer:click",
