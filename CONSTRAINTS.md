@@ -182,6 +182,11 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
+Coûts remesurés le 2026-10-17, après la phase 12 : compilation **≈ 0,07 s**, les
+**seize** suites **≈ 25,6 s**, la couverture **≈ 28,5 s**. La suite de la tranche
+en porte **≈ 0,8 s** ; ce qui a surtout bougé depuis le relevé précédent, c'est le
+nombre de suites — de quatorze à seize — pas la seconde près.
+
 Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 10 : compilation
 **≈ 0,07 s**, les **quatorze** suites **≈ 23,7 s**, la couverture **≈ 28,5 s**. La
 suite neuve (`tests/test_phase10_saisie_copie.py`) en porte **≈ 1,6 s** : elle
