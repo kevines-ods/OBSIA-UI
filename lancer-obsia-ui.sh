@@ -105,6 +105,10 @@ if pid=$(pid_enregistre); then
 fi
 
 # 2. Le port doit être libre.
+command -v ss >/dev/null || {
+    echo "ss est introuvable (iproute2) — le contrôle du port ne peut pas se faire." >&2
+    exit 1
+}
 if ss -tlnH "sport = :$PORT" | grep -q .; then
     echo "Le port $PORT est déjà occupé par un autre processus — voir :" >&2
     echo "  ss -tlnp 'sport = :$PORT'" >&2
@@ -121,11 +125,32 @@ if grep -q $'\r' .env; then
     echo "serait faussée. Le convertir d'abord : dos2unix .env" >&2
     exit 1
 fi
-set -a; . ./.env; set +a
+erreur_env=$(mktemp)
+set -a
+if ! . ./.env 2>"$erreur_env"; then
+    set +a
+    echo ".env ne se source pas — souvent une valeur avec un espace non protégé :" >&2
+    sed 's/^/  /' "$erreur_env" >&2
+    echo "Une valeur qui contient un espace se cite : CLE=\"valeur avec espace\"." >&2
+    rm -f "$erreur_env"
+    exit 1
+fi
+set +a
+rm -f "$erreur_env"
 [ -n "${OBSIA_UI_TOKEN:-}" ] || {
     echo "OBSIA_UI_TOKEN est vide dans .env." >&2
     exit 1
 }
+
+# Une divergence entre .env et les réglages du script se dit — les réglages
+# font foi, mais elle doit s'entendre au lieu de se découvrir.
+for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
+    var=${paire%%:*}
+    valeur=${paire#*:}
+    if [ "${!var:-}" != "$valeur" ]; then
+        echo ".env dit $var=${!var:-<vide>} — le script impose $valeur (réglages en tête du script)."
+    fi
+done
 
 # 4. L'écoute réseau — les réglages en tête de ce script font foi.
 [ -d "$CHEMIN_COFFRE" ] || {
@@ -202,7 +227,7 @@ if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
         2>/dev/null || echo echec_ssh)
     case "$reponse" in
     echec_ssh)
-        echo "Pare-feu non vérifié : $HOTE_TEST est injoignable."
+        echo "Pare-feu non vérifié : $HOTE_TEST est injoignable ou refuse la clé."
         ;;
     000)
         echo "PAS joignable depuis l'extérieur : le pare-feu de cette machine bloque le port $PORT." >&2
