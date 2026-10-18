@@ -385,8 +385,9 @@ Dicter et écouter, via deux services du réseau privé. **Rien n'est ajouté au
 ### Critères d'acceptation
 
 - [ ] Dicter remplit la zone de message ; écouter lit une réponse.
-- [ ] Aucune dépendance ajoutée pour la voix (**critère 12**).
-- [ ] Les deux services arrêtés en pleine session, l'interface reste **entièrement utilisable** et **nomme le service absent** (**critère 12**).
+      *Reste ouvert à dessein : le geste réel n'a pas pu être montré, ni la dictée ni l'écoute — le harnais de page ne sait pas enregistrer de son, et les deux services n'existent pas encore sur le homelab. Voir le carnet de la phase, « Ce que la tranche ne prouve pas ». À cocher quand **dicter et écouter** auront été montrés de bout en bout, à la main, interface en HTTPS et services debout : cocher sur la seule dictée reviendrait à cocher la moitié d'un critère double.*
+- [x] Aucune dépendance ajoutée pour la voix (**critère 12**) — le fichier de dépendances est inchangé sur toute la phase, et la suite le vérifie deux fois : en le relisant, et en confrontant les imports à la bibliothèque standard.
+- [x] Les deux services arrêtés en pleine session, l'interface reste **entièrement utilisable** et **nomme le service absent** (**critère 12**) — éprouvé contre des serveurs témoins : un refus qui nomme le service manquant, et la zone de message jamais vidée par l'échec.
 
 ### Bloquée par
 
@@ -404,9 +405,9 @@ Basculer d'un geste entre mode simple et mode complet **sans rien perdre**, et r
 
 ### Critères d'acceptation
 
-- [ ] Basculer en pleine session laisse **fil, session, agent et chantier intacts** — seul le décor a changé (**critère 15**).
-- [ ] Fermer et rouvrir rend **le mode laissé et le fil avec** (**critère 15**).
-- [ ] Le mode simple masque le décor, **ne choisit jamais un chantier et ne le nomme pas** ; sur un fil neuf, il part du coffre sur `assistant` (US-35, **critère 3**).
+- [x] Basculer en pleine session laisse **fil, session, agent et chantier intacts** — seul le décor a changé (**critère 15**) — vérifié par le scénario « les deux modes » du harnais : zéro appel réseau au moment de la bascule, rien de perdu ; et une bascule réelle observée dans un navigateur.
+- [x] Fermer et rouvrir rend **le mode laissé et le fil avec** (**critère 15**) — le mode est relu au chargement, et le fil mémorisé revient, pas celui ouvert par défaut : éprouvé par le même scénario.
+- [x] Le mode simple masque le décor, **ne choisit jamais un chantier et ne le nomme pas** ; sur un fil neuf, il part du coffre sur `assistant` (US-35, **critère 3**) — le serveur de test accepte le fil créé à vide et rend `assistant` sans chantier ; la page ne demande jamais la liste des chantiers.
 
 ### Bloquée par
 
@@ -414,6 +415,6 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 ---
 
-**Les phases 1 à 4 sont livrées. Les phases 5 à 17 restent à construire.** Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
+**Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
 *Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
