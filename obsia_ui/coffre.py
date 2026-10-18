@@ -65,13 +65,32 @@ class PasUnFichier(RefusCoffre):
         super().__init__(chemin, raison)
 
 class TropGros(RefusCoffre):
-    def __init__(self, chemin: str, octets: int) -> None:
-        super().__init__(chemin, f"trop gros pour être ouvert ici : {octets} octets, plafond {TAILLE_MAX}")
+    def __init__(self, chemin: str) -> None:
+        # Le plafond se tient **à la lecture**, donc la taille exacte n'est pas
+        # connue au moment du refus : on sait seulement qu'il est dépassé. Le dire
+        # ainsi reste vrai ; annoncer un chiffre demanderait une seconde mesure —
+        # précisément celle dont on ne veut plus dépendre (relecture de la PR #43).
+        super().__init__(
+            chemin,
+            f"trop gros pour être ouvert ici : plus de {TAILLE_MAX} octets, plafond {TAILLE_MAX}",
+        )
 
 
 class PasDuTexte(RefusCoffre):
     def __init__(self, chemin: str, raison: str = "ce n'est pas du texte UTF-8") -> None:
         super().__init__(chemin, raison)
+
+
+def _est_dedans(racine_reelle: str, reel: str) -> bool:
+    """La cible est-elle la racine, ou sous elle ?
+
+    Écrit une seule fois pour être appliqué partout de la même façon : deux
+    copies de cette règle divergeraient à la première retouche, et on aurait des
+    chemins qu'on ouvre et qu'on ne liste pas (relecture de la PR #43, point (b)).
+    `startswith(racine + os.sep)` est ce qui refuse le faux positif du préfixe :
+    `/coffre-voleur` commence par `/coffre`, mais pas par `/coffre/`.
+    """
+    return reel == racine_reelle or reel.startswith(racine_reelle + os.sep)
 
 
 def _racine_reelle(racine: str) -> str:
@@ -112,7 +131,7 @@ def resoudre(racine: str, relatif: str) -> str:
 
     cible = os.path.normpath(os.path.join(racine_reelle, relatif))
     reel = os.path.realpath(cible)
-    if reel != racine_reelle and not reel.startswith(racine_reelle + os.sep):
+    if not _est_dedans(racine_reelle, reel):
         raise HorsCoffre(_affiche(racine_reelle, relatif))
     return reel
 
@@ -146,7 +165,7 @@ def lister(racine: str, relatif: str = "") -> dict:
                 reel_enfant = os.path.realpath(os.path.join(reel, brut.name))
             except OSError:
                 continue
-            if reel_enfant != racine_reelle and not reel_enfant.startswith(racine_reelle + os.sep):
+            if not _est_dedans(racine_reelle, reel_enfant):
                 continue
             est_dossier = os.path.isdir(reel_enfant)
             octets = None
@@ -185,18 +204,18 @@ def lire(racine: str, relatif: str) -> dict:
     if os.path.isdir(reel):
         raise PasUnFichier(affiche, "c'est un dossier, pas un fichier")
 
-    try:
-        octets = os.path.getsize(reel)
-    except OSError as exc:
-        raise Absent(affiche) from exc
-    if octets > TAILLE_MAX:
-        raise TropGros(affiche, octets)
-
+    # Le plafond se tient **à la lecture**, pas sur une taille demandée avant :
+    # un fichier qui grossit entre le `getsize` et le `read()` passait le refus et
+    # partait en entier — la promesse « 2 Mio » était alors rompue sans refus
+    # nommé. On lit donc un octet de plus que le plafond : c'est la seule mesure
+    # dont on soit sûr, celle du contenu qu'on a réellement en main.
     try:
         with open(reel, "rb") as fichier:
-            brut = fichier.read()
+            brut = fichier.read(TAILLE_MAX + 1)
     except OSError as exc:
         raise Absent(affiche) from exc
+    if len(brut) > TAILLE_MAX:
+        raise TropGros(affiche)
 
     try:
         texte = brut.decode("utf-8")

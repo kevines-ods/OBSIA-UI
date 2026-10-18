@@ -513,6 +513,29 @@ les fichiers, ouvrir une note et copier son chemin**.
   mesuré sur les deux panneaux, bouton et panneau `none`, et le retour au mode complet les rend
   `block`.
 
+### Ce que la relecture de la PR #43 a changé (2026-10-18)
+
+Trois points non bloquants relevés par le contradicteur, corrigés dans la même PR avant fusion.
+
+- **Le plafond de 2 Mio se tient à la lecture, plus sur une taille demandée avant.** Le module
+  demandait la taille (`getsize`) puis lisait le fichier entier : un fichier qui grossit entre
+  les deux passait le refus et partait en entier — la promesse « 2 Mio » était rompue **sans
+  refus nommé**, ce qui est la pire façon de rompre une promesse. Il lit désormais
+  `TAILLE_MAX + 1` octets et refuse si la longueur dépasse : c'est la seule mesure qui porte sur
+  le contenu réellement en main. Le message dit « plus de N octets » quand la taille exacte
+  n'est pas connue, plutôt que d'inventer un chiffre.
+  La suite le vérifie **en simulant la course** : un `os.path.getsize` menteur annonce un octet,
+  le fichier en pèse 2 Mio de trop, et le refus doit tomber quand même.
+- **Une seule règle d'appartenance**, `_est_dedans(racine_reelle, reel)`, employée par la
+  résolution d'un chemin et par le listage d'un dossier. Deux copies de cette règle
+  divergeraient à la première retouche, et on aurait des chemins qu'on ouvre et qu'on ne liste
+  pas — une divergence invisible jusqu'au jour où elle surprend.
+- **Le geste « remonter » est rejoué par une suite.** Il ne l'était pas : le serveur savait
+  rendre le parent, mais une page qui aurait demandé le dossier **courant** au lieu du parent
+  serait restée sur place sans qu'aucune suite ne proteste. Le contrôle vérifie que le clic sur
+  la ligne parente redemande bien `?chemin=` (le parent, ici vide) et **pas** `?chemin=0-SAVOIRS`
+  (le dossier qu'on quitte) ; éprouvé en cassant volontairement la page, puis restauré.
+
 ---
 
 ## 12. La création passe par le fil

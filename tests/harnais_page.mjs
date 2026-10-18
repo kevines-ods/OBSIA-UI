@@ -158,9 +158,11 @@ function donneesPlausibles(methode, chemin) {
       ],
     };
   }
-  if (chemin === "/coffre") {
+  if (chemin === "/coffre" || chemin === "/coffre?chemin=") {
     // Phase 14 : la racine du coffre, telle que le serveur la rend — des
     // chemins relatifs, des dossiers d'abord, et aucune entrée en point.
+    // `?chemin=` vide est la racine aussi : c'est ce que la page demande quand
+    // elle remonte depuis un dossier (`parent: ""` dans la réponse du serveur).
     return {
       chemin: "",
       parent: null,
@@ -936,6 +938,21 @@ async function scenarioFichiersCoffre() {
   });
   const dossier = String(page.el("fichiers").innerHTML);
 
+  // Relecture de la PR #43, point (c) : le geste « remonter » doit demander le
+  // **parent** reçu du serveur (`parent: ""` pour 0-SAVOIRS), pas le dossier
+  // qu'on vient de quitter. Sans ce contrôle, une régression qui transmettrait
+  // le chemin courant laisserait le panneau sur place, sans que rien ne
+  // proteste : aucune autre suite ne rejoue ce geste.
+  const avantMontee = page.appels.length;
+  await page.evenement("fichiers", "click", {
+    target: { closest: () => ({ dataset: { coffre: "monter", chemin: "" } }) },
+  });
+  const apresMontee = page.appels
+    .slice(avantMontee)
+    .filter((a) => a.methode === "GET" && a.chemin.startsWith("/coffre"))
+    .map((a) => a.chemin);
+  const racineRetrouvee = String(page.el("fichiers").innerHTML);
+
   await page.evenement("fichiers", "click", {
     target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
   });
@@ -970,6 +987,17 @@ async function scenarioFichiersCoffre() {
       "ouvrir un dossier redemande exactement le chemin reçu, sans le composer",
       lus.includes("/coffre?chemin=0-SAVOIRS") && dossier.includes("vide.txt"),
       "appels : " + lus.join(" | "),
+    ),
+    verif(
+      "remonter demande le dossier parent, pas celui qu'on vient de quitter",
+      apresMontee.length === 1 && apresMontee[0] === "/coffre?chemin=",
+      "appels après le geste : " + (apresMontee.join(" | ") || "(aucun)") +
+        " — le dossier courant était 0-SAVOIRS",
+    ),
+    verif(
+      "après avoir remonté, le panneau montre de nouveau la racine",
+      /racine/i.test(racineRetrouvee) && racineRetrouvee.includes("note.md"),
+      "panneau : " + racineRetrouvee.slice(0, 200),
     ),
     verif(
       "un fichier ouvert montre son chemin et son contenu",
@@ -1056,6 +1084,23 @@ const GESTES = [
   // Phase 14 : deux gestes de **lecture** seulement. Il n'y en a pas de troisième
   // pour écrire, et c'est justement ce que la suite vérifie côté serveur.
   { geste: "bouton-fichiers:click", cible: "GET /coffre", declencher: (p) => p.cliquer("bouton-fichiers") },
+  // Relecture de la PR #43, point (c) : le geste « remonter » a lui aussi un
+  // chemin attendu — le **parent** rendu par le serveur, vidé pour un dossier de
+  // premier niveau. Le refus doit donc tomber sur `/coffre?chemin=`, et non sur
+  // le dossier dont on sort.
+  {
+    geste: "fichiers-monter:click",
+    cible: "GET /coffre?chemin=",
+    declencher: async (p) => {
+      await p.cliquer("bouton-fichiers");
+      await p.evenement("fichiers", "click", {
+        target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "0-SAVOIRS" } }) },
+      });
+      await p.evenement("fichiers", "click", {
+        target: { closest: () => ({ dataset: { coffre: "monter", chemin: "" } }) },
+      });
+    },
+  },
   {
     geste: "fichiers:click",
     cible: "GET /coffre/fichier?chemin=0-SAVOIRS%2Fnote.md",

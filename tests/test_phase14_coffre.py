@@ -135,6 +135,15 @@ def main():
         os.symlink(note, os.path.join(coffre_racine, "lien-dedans"))
         os.symlink(os.path.join(coffre_racine, "0-SAVOIRS"), os.path.join(coffre_racine, "lien-dossier"))
         os.symlink(os.path.join(coffre_racine, "disparu.txt"), os.path.join(coffre_racine, "lien-casse"))
+        # Un dossier **voisin** dont le nom commence par celui du coffre :
+        # `/…/coffre-voleur` commence par `/…/coffre` sans être dedans. C'est le
+        # faux positif du préfixe, celui que le séparateur de `_est_dedans` existe
+        # pour refuser — sans lui, un voisin s'ouvrirait comme s'il était au coffre
+        # (relecture de la PR #43, point (b)).
+        voisin = coffre_racine + "-voleur"
+        os.makedirs(voisin, exist_ok=True)
+        ecrire(os.path.join(voisin, "secret.txt"), "secret du voisin\n")
+        os.symlink(voisin, os.path.join(coffre_racine, "lien-voisin"))
 
         # --- 1. résoudre ------------------------------------------------------
         verifier(
@@ -156,6 +165,7 @@ def main():
             ("/etc/passwd", "un chemin absolu"),
             ("lien-dehors", "un lien symbolique qui pointe dehors"),
             ("lien-dehors/secret.txt", "un fichier derrière un lien qui sort"),
+            ("lien-voisin/secret.txt", "un voisin dont le nom commence comme le coffre"),
         ]
         for chemin, quoi in refus:
             try:
@@ -181,7 +191,8 @@ def main():
         noms = [e["nom"] for e in liste["entrees"]]
         verifier(
             "la liste de la racine ne contient ni les entrées en point ni le lien qui sort",
-            ".git" not in noms and ".obsidian" not in noms and "lien-dehors" not in noms,
+            ".git" not in noms and ".obsidian" not in noms and "lien-dehors" not in noms
+            and "lien-voisin" not in noms,
             f"noms : {noms}",
         )
         verifier(
@@ -271,6 +282,31 @@ def main():
         verifier("un binaire est refusé en le nommant, pas rendu en octets bruts", ok, message)
         ok, message = _refus(coffre.lire, coffre_racine, "gros.txt", coffre.TropGros, str(coffre.TAILLE_MAX))
         verifier("un fichier trop gros est refusé en disant sa taille et le plafond", ok, message)
+        # Le plafond ne doit pas dépendre de ce que la taille disait **avant** la
+        # lecture. Si le module demande la taille puis lit tout, un fichier qui
+        # grossit entre les deux passe le refus et part en entier : la promesse
+        # « 2 Mio » serait alors rompue sans refus nommé. On simule exactement
+        # cette course — la taille annoncée est minuscule, le contenu est énorme —
+        # et le refus doit tomber quand même (relecture de la PR #43, point (a)).
+        taille_honnete = os.path.getsize
+
+        def taille_qui_ment(chemin):
+            if os.path.basename(str(chemin)) == "gros.txt":
+                return 1  # « il mesure un octet », dit le système au premier regard
+            return taille_honnete(chemin)
+
+        os.path.getsize = taille_qui_ment
+        try:
+            ok, message = _refus(
+                coffre.lire, coffre_racine, "gros.txt", coffre.TropGros, str(coffre.TAILLE_MAX)
+            )
+        finally:
+            os.path.getsize = taille_honnete
+        verifier(
+            "le plafond tient même si la taille vue avant la lecture était fausse",
+            ok,
+            message,
+        )
         ok, message = _refus(coffre.lire, coffre_racine, "0-SAVOIRS", coffre.PasUnFichier, "fichier")
         verifier("un dossier passé à la lecture est refusé en disant quoi faire", ok, message)
         ok, message = _refus(coffre.lire, coffre_racine, "0-SAVOIRS/absent.md", coffre.Absent, "absent")
@@ -526,6 +562,7 @@ def main():
     finally:
         shutil.rmtree(dossier, ignore_errors=True)
         shutil.rmtree(dehors, ignore_errors=True)
+        shutil.rmtree(coffre_racine + "-voleur", ignore_errors=True)
 
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))

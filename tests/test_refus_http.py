@@ -104,6 +104,10 @@ GESTES_ATTENDUS = [
     "equipes:click",
     # Phase 14 : un geste de lecture du coffre (bouton-fichiers est plus haut dans
     # l'ordre alphabétique). Refusé, il doit nommer sa route comme les autres.
+    # Le geste « remonter » de la même tranche n'est **pas** ici : cette liste est
+    # celle des gestes que la **page** porte, et remonter se fait par la ligne
+    # parente du panneau, pas par une poignée propre. Son chemin attendu est
+    # éprouvé dans le harnais (relecture de la PR #43, point (c)).
     "fichiers:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     "mcp:click",
