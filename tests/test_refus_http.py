@@ -100,6 +100,11 @@ GESTES_ATTENDUS = [
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.
     "bouton-seuil:click",
+    # Phase 15 : le tiroir du terminal. Trois gestes, tous les trois des écritures
+    # (ouvrir, frapper, fermer) : refusés, ils doivent nommer leur route comme les
+    # autres. Le terminal n'est jamais requis par un parcours, mais un geste qui se
+    # tait quand il échoue le rendrait pire qu'inutile.
+    "bouton-terminal:click",
     "chantiers:click",
     "equipes:click",
     # Phase 14 : un geste de lecture du coffre (bouton-fichiers est plus haut dans
@@ -113,6 +118,8 @@ GESTES_ATTENDUS = [
     "mcp:click",
     "selecteur-sessions:change",
     "tache:click",
+    "terminal-fermer:click",
+    "terminal-saisie:keydown",
 ]
 
 ECHECS: list[str] = []

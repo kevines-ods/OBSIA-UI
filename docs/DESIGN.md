@@ -589,6 +589,29 @@ silence n'a pas de cas particulier.
 Un **tiroir** : un bouton discret dans la barre du haut, **absent du mode simple**,
 jamais dans un parcours. Rien ne renvoie jamais vers lui.
 
+Ce qu'il est, tel qu'il a été livré : le terminal **de Kev sur `ia`**, pas un
+terminal d'agent. Il s'ouvre en un geste, il exécute ce qu'on lui tape, et il
+reste vivant quand on referme le tiroir — c'est en le rouvrant qu'on retrouve
+son historique, rejoué depuis le début du tampon.
+
+Il rend les couleurs et les lignes ; il **ne rend pas** les écrans plein écran,
+et il le dit dans le tiroir même, pas dans un fichier de documentation que
+personne ne lit devant l'écran : `vim` et `htop` ne s'afficheront pas. Ce qui
+n'est pas rendu est ignoré franchement — un fond n'est jamais pris pour une
+couleur de texte, un attribut non géré ne peint rien de travers — parce qu'un
+terminal qui invente est pire qu'un terminal qui avoue.
+
+Deux gestes distincts, nommés distinctement : cliquer à nouveau sur **Terminal**
+cache le tiroir sans rien tuer, et rouvrir rejoue l'historique ; le bouton
+**Fermer** du tiroir, lui, tue le shell. Un tiroir caché n'est pas un terminal
+fermé, et l'interface ne confond jamais les deux.
+
+Quand le shell sort de lui-même (`exit`), le tiroir reste ouvert et l'annonce —
+« le shell s'est terminé — code 0 » — plutôt que de se taire ou de se refermer
+sous les doigts. **Fermer** reste le geste qui range : il vide le registre même
+si le shell est déjà mort. C'est le même bouton pour la même intention, et il
+n'a pas à savoir dans quel état on le presse.
+
 ---
 
 ## 14. Les états, sans panique silencieuse (US-17/18/19, US-24)

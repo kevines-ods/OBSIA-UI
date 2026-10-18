@@ -233,6 +233,15 @@ function ouvrirPage(plan, depart = {}) {
   const bac = vm.createContext({
     console,
     URLSearchParams,
+    // Les globales de navigateur que la page du terminal emploie depuis la phase
+    // 15 : `TextEncoder`/`TextDecoder`, parce que l'UTF-8 d'un flux peut couper un
+    // accent entre deux morceaux, et `btoa`/`atob`, parce que les octets voyagent
+    // en base64. Ce sont **celles de node**, pas des doublures : une version
+    // réécrite dans le harnais ne prouverait rien du décodage réel.
+    TextEncoder,
+    TextDecoder,
+    btoa,
+    atob,
     setTimeout,
     clearTimeout,
     location: { search: "?token=jeton-de-test" },
