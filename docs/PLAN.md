@@ -342,10 +342,10 @@ Parcourir le coffre, ouvrir une note, copier son chemin — **lecture seule**, b
 
 ### Critères d'acceptation
 
-- [ ] Ouvrir une note ne la modifie **jamais** ; relire la note depuis le coffre la retrouve intacte (**critère 16**).
-- [ ] Aucun chemin hors racine n'est atteignable : `..` et liens **résolus avant** le contrôle.
-- [ ] L'interface n'offre **aucun** geste qui éditerait, renommerait ou supprimerait un fichier (**critère 16**).
-- [ ] Le chemin d'une note se copie d'un geste.
+- [x] Ouvrir une note ne la modifie **jamais** ; relire la note depuis le coffre la retrouve intacte (**critère 16**).
+- [x] Aucun chemin hors racine n'est atteignable : `..` et liens **résolus avant** le contrôle.
+- [x] L'interface n'offre **aucun** geste qui éditerait, renommerait ou supprimerait un fichier (**critère 16**).
+- [x] Le chemin d'une note se copie d'un geste.
 
 ### Bloquée par
 

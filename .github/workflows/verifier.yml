@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les dix-sept suites, la compilation, et la mesure du plancher
+      - name: Les dix-huit suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -68,6 +68,13 @@ jobs:
           # — prouvé en le lui demandant —, et un serveur muet est nommé avec la
           # raison constatée, jamais « en panne ».
           python3 tests/test_phase13_mcp.py
+          # La phase 14 : les fichiers du coffre, en lecture seule. Rien ne sort
+          # de la racine (`..`, chemin absolu, et surtout lien symbolique résolu
+          # *avant* le contrôle), la note relue est intacte (empreinte et date
+          # avant/après), aucune route n'écrit (un POST y est une route inconnue),
+          # un binaire ou un fichier trop gros est nommé avec sa raison, et la page
+          # ne prétend pas avoir copié un chemin quand le navigateur ne le permet pas.
+          python3 tests/test_phase14_coffre.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

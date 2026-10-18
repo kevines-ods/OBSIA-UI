@@ -455,6 +455,64 @@ les fichiers, ouvrir une note et copier son chemin**.
   preview et la traçabilité), pas d'un chapitre de cette note. L'interface ne transmet qu'un
   accord ou un refus : elle pilote, elle n'exécute pas.
 
+### Ce que la phase 14 a construit (2026-10-18)
+
+- **Un bouton « Fichiers » dans la rangée du haut**, après MCP, et un panneau qui montre le
+  contenu d'un dossier du coffre — dossiers d'abord, puis fichiers, par ordre alphabétique
+  sans que la casse décide. Chaque ligne porte **le nom et la taille** pour un fichier, rien
+  pour un dossier : une information qu'on ne peut pas utiliser (la taille d'un dossier, qui
+  n'est pas celle de ce qu'il contient) est une information qui trompe.
+- **Remonter est un geste, pas une convention** : une ligne « ↰ dossier parent » avec le nom
+  du parent, et à la racine pas de ligne du tout. La page ne fabrique **jamais** un `..` :
+  elle redemande exactement le chemin que le serveur lui a rendu. Un chemin composé côté page
+  serait un chemin que le serveur n'a pas validé.
+- **Un fichier ouvert montre trois choses** : son nom et sa taille, son chemin **en clair et
+  sélectionnable**, puis son contenu dans une boîte qui défile (un long fichier ne pousse pas
+  la page). Deux boutons seulement : « Copier le chemin » et « Revenir au dossier ».
+- **La copie ne ment pas, et elle essaie avant de renoncer.** `navigator.clipboard` n'existe
+  qu'en contexte sûr ; l'interface est servie en HTTP sur le réseau local, donc le cas ordinaire
+  est qu'il manque. La page essaie donc deux moyens dans l'ordre : l'API quand elle est là,
+  puis la sélection du chemin suivie de l'ordre de copie, qui fonctionne encore en HTTP. Si les
+  deux échouent, elle le dit — « Copie automatique indisponible ici : sélectionnez le chemin
+  ci-dessus et copiez-le (Ctrl+C) » — le chemin étant de toute façon affiché en clair et
+  sélectionnable. L'ordre de copie est déprécié : il n'est là que pour le cas que l'API refuse,
+  et il est **prouvé dans le navigateur**, pas dans le harnais, qui n'a pas d'arbre DOM à
+  interroger.
+- **Le pied du panneau dit « Lecture seule : rien ici ne modifie le coffre ».** Ce n'est pas
+  une précaution orale : il n'existe aucune route qui écrive, renomme ou supprime, et la page
+  n'en appelle aucune — un `POST` sur ces chemins est une route inconnue.
+- **Les entrées en point ne sont pas listées** (`.git`, `.obsidian`) : c'est l'état des outils,
+  pas le contenu du coffre. C'est un choix d'affichage, dit comme tel — pas une mesure de
+  sécurité.
+- **Le mode simple ne montre ni le bouton ni le panneau** : le cadrage range l'accès aux
+  fichiers du coffre parmi ce qu'il cache. Un bouton qui n'ouvre rien serait une porte peinte
+  sur un mur, d'où les deux règles ensemble.
+  Le navigateur a montré que la règle du panneau était **perdante** : le script l'ouvre par un
+  `display: block` posé en ligne, et une déclaration en ligne bat la feuille de style — mesuré,
+  le panneau restait `block` en mode simple dès qu'il avait été ouvert. La règle porte donc
+  `!important`, et le défaut identique du panneau MCP (phase 13) est corrigé dans le même geste.
+  Les deux règles sont désormais tenues par la suite, et pas seulement écrites.
+- **Ce que le bouton coûte** : la rangée du haut gagne un sixième contrôle, et le débordement
+  à 390 px déjà connu s'en trouve plus large — mesuré dans le navigateur à cette largeur :
+  472 px sans le bouton, **556 px avec**, soit 84 px de plus (76 px de bouton et 8 px d'écart).
+  Le correctif est **déjà diagnostiqué et
+  rattaché à la phase 17** (`flex-wrap: wrap` sur la rangée, `grid-template-columns: minmax(0,
+  1fr)` sur `main`) ; cette phase ne le corrige pas et ne prétend pas le contraire.
+- Vérifié par `tests/test_phase14_coffre.py` (rien ne sort de la racine, y compris par un lien
+  symbolique ; la note relue est intacte par empreinte et par date ; un binaire ou un fichier
+  trop gros est nommé avec sa raison ; aucune réponse ne révèle le chemin du coffre sur la
+  machine ; la page rejouée sous `node` ne prétend pas avoir copié), puis dans Chromium sur la
+  page réellement servie, coffre d'essai de quatre fichiers sous `/tmp` : le panneau s'ouvre,
+  les dossiers passent avant les fichiers, un dossier s'ouvre par le chemin rendu par le
+  serveur, la note s'affiche avec son chemin et son texte, un binaire est refusé en le nommant.
+  Le contexte décide du moyen de copie, et les deux cas ont été vus : en `http://127.0.0.1`
+  (contexte sûr) `navigator.clipboard` est un objet et « Chemin copié » suit une écriture qui a
+  réussi ; sur l'adresse du réseau local il vaut `undefined`, la copie passe par l'ordre de
+  copie et le message est le même — mais on ne peut pas relire le presse-papier depuis ce
+  contexte pour le prouver davantage. La console ne signale aucune erreur. Le mode simple a été
+  mesuré sur les deux panneaux, bouton et panneau `none`, et le retour au mode complet les rend
+  `block`.
+
 ---
 
 ## 12. La création passe par le fil

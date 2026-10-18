@@ -57,7 +57,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, contexte, delegation as delegation_module, equipes, mcp, permissions, vault
+from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -332,6 +332,35 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         }
                     )
                 self._json(200, {"serveurs": listing})
+                return
+
+            if morceaux == ["coffre"] or morceaux == ["coffre", "fichier"]:
+                # Lire les fichiers du coffre, et rien d'autre (US-37,
+                # critère 16). Les deux routes sont des GET ; il n'existe
+                # aucune route qui écrive, renomme ou supprime — la lecture
+                # seule n'est pas promise ici, elle est constatée par l'absence.
+                demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                relatif = demandes.get("chemin", [""])[0]
+                try:
+                    if morceaux == ["coffre", "fichier"]:
+                        self._json(200, coffre.lire(config.chemin_coffre, relatif))
+                    else:
+                        self._json(200, coffre.lister(config.chemin_coffre, relatif))
+                except coffre.HorsCoffre as exc:
+                    # 403 : le chemin existe peut-être, mais il n'est pas dans
+                    # le coffre — et on le nomme tel qu'il a été demandé.
+                    self._json(403, {"erreur": str(exc)})
+                except coffre.Absent as exc:
+                    self._json(404, {"erreur": str(exc)})
+                except (
+                    coffre.PasUnDossier,
+                    coffre.PasUnFichier,
+                    coffre.TropGros,
+                    coffre.PasDuTexte,
+                ) as exc:
+                    # 400 : la demande ne vise pas ce qu'il faut, ou ce qu'on
+                    # refuse de faire — la raison est dans le message.
+                    self._json(400, {"erreur": str(exc)})
                 return
 
             if morceaux == ["agents"]:

@@ -158,6 +158,32 @@ function donneesPlausibles(methode, chemin) {
       ],
     };
   }
+  if (chemin === "/coffre") {
+    // Phase 14 : la racine du coffre, telle que le serveur la rend — des
+    // chemins relatifs, des dossiers d'abord, et aucune entrée en point.
+    return {
+      chemin: "",
+      parent: null,
+      entrees: [
+        { nom: "0-SAVOIRS", chemin: "0-SAVOIRS", type: "dossier", octets: null },
+        { nom: "OBSIA", chemin: "OBSIA", type: "dossier", octets: null },
+        { nom: "note.md", chemin: "note.md", type: "fichier", octets: 412 },
+      ],
+    };
+  }
+  if (chemin === "/coffre?chemin=0-SAVOIRS") {
+    return {
+      chemin: "0-SAVOIRS",
+      parent: "",
+      entrees: [
+        { nom: "note.md", chemin: "0-SAVOIRS/note.md", type: "fichier", octets: 412 },
+        { nom: "vide.txt", chemin: "0-SAVOIRS/vide.txt", type: "fichier", octets: 0 },
+      ],
+    };
+  }
+  if (chemin === "/coffre/fichier?chemin=0-SAVOIRS%2Fnote.md") {
+    return { chemin: "0-SAVOIRS/note.md", texte: "Une note.\n", octets: 10 };
+  }
   if (chemin === "/agents") return { agents: [{ nom: "assistant" }] };
   if (chemin === "/agents-cli") return { agents: [] };
   if (chemin === "/appairage") {
@@ -884,6 +910,80 @@ async function scenarioServeursMcp() {
   ];
 }
 
+// Phase 14 : les fichiers du coffre, en lecture seule.
+//
+// Ce scénario ne vérifie pas seulement que la liste s'affiche : il vérifie que
+// la page **ne compose pas** de chemin. Elle reçoit « 0-SAVOIRS/note.md » du
+// serveur, et c'est ce qu'elle redemande — un « .. » fabriqué côté page serait
+// un chemin que le serveur n'a jamais validé.
+//
+// Il vérifie aussi la copie, et c'est le cas le plus utile : le harnais n'a pas
+// de `navigator`, donc pas d'API de copie — exactement ce qu'un navigateur hors
+// contexte sûr offre, c'est-à-dire ici le cas normal. La page doit alors dire
+// que la copie est à faire à la main, pas prétendre avoir copié.
+async function scenarioFichiersCoffre() {
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
+    statut: 200,
+    corps: donneesPlausibles(methode, chemin),
+  }));
+
+  await page.cliquer("bouton-fichiers");
+  const racine = String(page.el("fichiers").innerHTML);
+  const visible = page.el("fichiers").style.display;
+
+  await page.evenement("fichiers", "click", {
+    target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "0-SAVOIRS" } }) },
+  });
+  const dossier = String(page.el("fichiers").innerHTML);
+
+  await page.evenement("fichiers", "click", {
+    target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
+  });
+  const fichier = String(page.el("fichiers").innerHTML);
+
+  await page.evenement("fichiers", "click", {
+    target: { closest: () => ({ dataset: { coffre: "copier", chemin: "0-SAVOIRS/note.md" } }) },
+  });
+  const apresCopie = String(page.el("fichiers").innerHTML);
+
+  const lus = page.appels
+    .filter((a) => a.methode === "GET" && a.chemin.startsWith("/coffre"))
+    .map((a) => a.chemin);
+
+  return [
+    verif(
+      "le bouton Fichiers demande la racine du coffre au serveur",
+      lus.includes("/coffre"),
+      "appels : " + lus.join(" | "),
+    ),
+    verif(
+      "la racine s'affiche avec ses dossiers et ses fichiers",
+      visible === "block" && racine.includes("0-SAVOIRS") && racine.includes("note.md"),
+      "panneau : " + racine.slice(0, 200),
+    ),
+    verif(
+      "le panneau dit qu'il ne modifie rien — sans quoi il faudrait le croire sur parole",
+      /Lecture seule/.test(racine),
+      "aucune mention de lecture seule",
+    ),
+    verif(
+      "ouvrir un dossier redemande exactement le chemin reçu, sans le composer",
+      lus.includes("/coffre?chemin=0-SAVOIRS") && dossier.includes("vide.txt"),
+      "appels : " + lus.join(" | "),
+    ),
+    verif(
+      "un fichier ouvert montre son chemin et son contenu",
+      fichier.includes("0-SAVOIRS/note.md") && fichier.includes("Une note."),
+      "panneau : " + fichier.slice(0, 240),
+    ),
+    verif(
+      "sans API de copie, la page ne prétend pas avoir copié",
+      /Copie automatique indisponible/.test(apresCopie) && !/Chemin copié/.test(apresCopie),
+      "panneau : " + apresCopie.slice(0, 240),
+    ),
+  ];
+}
+
 const GESTES = [
   { geste: "bouton-chantiers:click", cible: "GET /chantiers", declencher: (p) => p.cliquer("bouton-chantiers") },
   { geste: "bouton-equipes:click", cible: "GET /equipes", declencher: (p) => p.cliquer("bouton-equipes") },
@@ -951,6 +1051,17 @@ const GESTES = [
     declencher: (p) =>
       p.evenement("mcp", "click", {
         target: { closest: () => ({ dataset: { mcp: "coffre-parent", actif: "1" } }) },
+      }),
+  },
+  // Phase 14 : deux gestes de **lecture** seulement. Il n'y en a pas de troisième
+  // pour écrire, et c'est justement ce que la suite vérifie côté serveur.
+  { geste: "bouton-fichiers:click", cible: "GET /coffre", declencher: (p) => p.cliquer("bouton-fichiers") },
+  {
+    geste: "fichiers:click",
+    cible: "GET /coffre/fichier?chemin=0-SAVOIRS%2Fnote.md",
+    declencher: (p) =>
+      p.evenement("fichiers", "click", {
+        target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
       }),
   },
 ];
@@ -1273,6 +1384,7 @@ async function main() {
     ["jauge et seuil", scenarioJaugeEtSeuil],
     ["repartir à zéro", scenarioRepartirAZero],
     ["serveurs MCP", scenarioServeursMcp],
+    ["fichiers du coffre", scenarioFichiersCoffre],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

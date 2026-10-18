@@ -35,6 +35,7 @@ import runpy
 import subprocess
 import sys
 import threading
+import time
 import trace
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -184,8 +185,27 @@ def mesurer_un_script(script: str) -> int:
         sys.settrace(None)
         threading.settrace(None)
 
+    # Un fil de requête encore vivant continue de tracer pendant qu'on lit les
+    # comptes, et le dictionnaire change alors de taille sous l'itération
+    # (`RuntimeError: dictionary changed size during iteration`) : vu une fois sur
+    # la mesure du plancher. On relit un petit nombre de fois **en le disant** —
+    # un silence ferait passer une mesure douteuse pour une mesure sûre — et
+    # au-delà on laisse l'erreur remonter plutôt que de rendre un chiffre faux.
+    comptes: dict[tuple[str, int], int] | None = None
+    derniere: RuntimeError | None = None
+    for essai in range(5):
+        try:
+            comptes = dict(traceur.results().counts.items())
+            break
+        except RuntimeError as erreur:
+            derniere = erreur
+            print(f"comptes instables, relecture {essai + 1}/5", file=sys.stderr)
+            time.sleep(0.2)
+    if comptes is None:
+        raise derniere  # type: ignore[misc]
+
     lignes: dict[str, set[int]] = {}
-    for (chemin, numero), compte in traceur.results().counts.items():
+    for (chemin, numero), compte in comptes.items():
         absolu = os.path.abspath(chemin)
         if compte > 0 and absolu.startswith(CIBLE + os.sep):
             lignes.setdefault(absolu, set()).add(numero)

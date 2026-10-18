@@ -82,6 +82,10 @@ GESTES_ATTENDUS = [
     "bouton-chantiers:click",
     "bouton-creer:click",
     "bouton-equipes:click",
+    # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
+    # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
+    # les autres : lire un fichier n'est pas une raison de se taire sur un échec.
+    "bouton-fichiers:click",
     "bouton-lancer:click",
     # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
@@ -98,6 +102,9 @@ GESTES_ATTENDUS = [
     "bouton-seuil:click",
     "chantiers:click",
     "equipes:click",
+    # Phase 14 : un geste de lecture du coffre (bouton-fichiers est plus haut dans
+    # l'ordre alphabétique). Refusé, il doit nommer sa route comme les autres.
+    "fichiers:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     "mcp:click",
     "selecteur-sessions:change",
