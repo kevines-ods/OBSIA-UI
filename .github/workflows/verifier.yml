@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les dix-neuf suites, la compilation, et la mesure du plancher
+      - name: Les vingt et une suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -82,6 +82,18 @@ jobs:
           # ne relit plus son entrée doit tomber quand même), et la taille
           # annoncée arrive jusqu'à `stty size`.
           python3 tests/test_phase15_terminal.py
+          # La phase 15 par la porte de l'interface : un seul terminal pour la
+          # page, rouvert quand le shell est mort, la sortie qui descend le flux
+          # déjà là (SSE) et les frappes qui montent par POST. Une frappe trop
+          # longue, vide ou qui n'est pas du texte est refusée en nommant la
+          # borne ; un terminal mort rend 404 au lieu de mentir ; `exit 4` se lit
+          # dans la fin du flux, et l'état ne prétend pas qu'il est encore ouvert.
+          python3 tests/test_phase15_terminal_http.py
+          # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
+          # dans app.html entre ses deux bornes, donc une copie ne peut pas
+          # diverger. Couleurs composées, séquences coupées en deux, cap de
+          # l'écran, et la traduction des touches en octets.
+          node tests/ecran_terminal.mjs
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

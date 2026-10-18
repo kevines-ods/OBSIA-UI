@@ -159,20 +159,25 @@ qui se saute se lit comme un vert. Une seconde plateforme de test se justifie pa
 l'endroit du défaut, jamais par commodité — quand un défaut vit dans le
 JavaScript, un test Python ne le voit pas.
 
-**Le terminal (US-16) — portable, mais pas gratuit.** Le cadrage le garde dans le
-périmètre sous la règle « jamais nécessaire ». Il **ne rentre pas dans la pile
-retenue telle quelle** : `ThreadingHTTPServer` et le flux SSE sont **à sens
-unique**, et la bibliothèque standard de CPython **n'a pas de WebSocket** — un
-PTY interactif en a besoin. Trois issues, chacune avec son coût, à trancher le
-jour de cette tranche :
+**Le terminal (US-16) — tranché : ni WebSocket, ni bibliothèque, ni brique
+tierce.** Le cadrage le garde dans le périmètre sous la règle « jamais
+nécessaire ». `ThreadingHTTPServer` et le flux SSE sont **à sens unique**, et la
+bibliothèque standard de CPython **n'a pas de WebSocket** ; l'issue retenue est
+de **ne pas en avoir besoin** :
 
-- **ajouter une bibliothèque WebSocket** → la ligne « une seule dépendance » et
-  l'exception `segno` ci-dessus doivent être **rouvertes**, pas contournées ;
-- **écrire le tramage RFC 6455 à la main** → exactement le risque invoqué pour
-  écarter Rust (reprise en main) — à écarter par cohérence ;
-- **déléguer à un composant tiers** (`ttyd`, `gotty`) derrière le même proxy →
-  une brique à ajouter, plus, côté client, un émulateur ANSI (`xterm.js`) à
-  servir comme fichier statique.
+- la **sortie descend le flux SSE déjà là** — c'est un flux de serveur vers la
+  page, exactement ce qu'un terminal produit, avec un `curseur` pour reprendre
+  au bon endroit et un `perdu` quand le tampon a cédé ;
+- les **frappes montent par `POST`** — un octet ou un collage, borné à 4 Kio,
+  ce qui suffit à une touche et ne suffit pas à un transfert de fichier ;
+- le **PTY est celui de la bibliothèque standard** : `pty.fork`, `select`,
+  `os.write`. Aucune ligne RFC 6455, aucune dépendance ajoutée.
+
+Le coût est assumé et **dit dans l'interface** : le rendu ANSI est partiel, écrit
+à la main. Couleurs et lignes oui ; `vim` et `htop` non. Les trois issues
+écartées l'étaient pour la même raison qu'on n'écrit pas Rust : la reprise en
+main. Un client `xterm.js` aurait été la plus fidèle et la plus grosse brique
+d'un coup ; un `^C` qui ne répond pas aurait été la plus petite et la pire.
 
 **Le terminal gêne les trois candidats de la même façon** : il n'argumente donc
 pas pour Rust. Il est **reporté** hors des premières tranches et **ne bloque pas

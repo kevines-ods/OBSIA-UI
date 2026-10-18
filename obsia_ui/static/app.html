@@ -167,6 +167,42 @@
   body[data-mode="simple"] #fichiers { display: none !important; }
 
   #fichiers .chemin { font-family: "JetBrains Mono", monospace; font-size: .8rem; word-break: break-all; }
+
+  /* Le terminal (US-16) est un outil d'atelier au même titre que les fichiers du
+     coffre : le mode simple ne le montre pas. `!important` pour la même raison
+     que ci-dessus — le panneau s'ouvre par un `display: block` posé en ligne. */
+  body[data-mode="simple"] #bouton-terminal,
+  body[data-mode="simple"] #terminal { display: none !important; }
+
+  .terminal-ecran {
+    min-height: 12rem; max-height: 45vh; overflow: auto; margin: 0;
+    background: #0b0d10; color: #d7dde5; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: var(--space-2);
+    font-family: "JetBrains Mono", monospace; font-size: .8rem; line-height: 1.35;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  /* La zone de saisie n'a ni bord ni fond : elle prend le focus au clic, et les
+     frappes partent d'ici. Sans elle, on ne saurait pas où l'on tape. */
+  .terminal-saisie {
+    min-height: 2.2rem; margin-top: var(--space-2); padding: var(--space-2);
+    border: 1px dashed var(--border); border-radius: var(--radius);
+    font-family: "JetBrains Mono", monospace; font-size: .8rem;
+    color: var(--text-muted); cursor: text;
+  }
+  .terminal-saisie:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .terminal-ecran .s-gras { font-weight: 700; }
+  .terminal-ecran .s-30 { color: #6b7280; } .terminal-ecran .s-31 { color: #f87171; }
+  .terminal-ecran .s-32 { color: #4ade80; } .terminal-ecran .s-33 { color: #fbbf24; }
+  .terminal-ecran .s-34 { color: #60a5fa; } .terminal-ecran .s-35 { color: #c084fc; }
+  .terminal-ecran .s-36 { color: #22d3ee; } .terminal-ecran .s-37 { color: #e5e7eb; }
+  .terminal-ecran .s-90 { color: #9ca3af; } .terminal-ecran .s-91 { color: #fca5a5; }
+  .terminal-ecran .s-92 { color: #86efac; } .terminal-ecran .s-93 { color: #fde68a; }
+  .terminal-ecran .s-94 { color: #93c5fd; } .terminal-ecran .s-95 { color: #d8b4fe; }
+  .terminal-ecran .s-96 { color: #67e8f9; } .terminal-ecran .s-97 { color: #f9fafb; }
+  .terminal-ecran .s-40 { background: #000; } .terminal-ecran .s-41 { background: #7f1d1d; }
+  .terminal-ecran .s-42 { background: #14532d; } .terminal-ecran .s-43 { background: #78350f; }
+  .terminal-ecran .s-44 { background: #1e3a8a; } .terminal-ecran .s-45 { background: #4c1d95; }
+  .terminal-ecran .s-46 { background: #155e75; } .terminal-ecran .s-47 { background: #374151; }
   .entrees-coffre { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   .entrees-coffre button {
     display: flex; width: 100%; gap: var(--space-3); align-items: baseline;
@@ -202,6 +238,7 @@
       <button id="bouton-equipes">Équipes</button>
       <button id="bouton-mcp">MCP</button>
       <button id="bouton-fichiers">Fichiers</button>
+      <button id="bouton-terminal">Terminal</button>
       <button id="bouton-nouvelle">+ session</button>
       <button id="bouton-appairer">Appairer</button>
     </div>
@@ -216,6 +253,27 @@
   <div id="mcp" class="panel" style="display:none;"></div>
 
   <div id="fichiers" class="panel" style="display:none;"></div>
+
+  <!-- Le terminal de l'utilisateur sur la machine (US-16). Un tiroir, jamais dans
+       un parcours, absent du mode simple : rien n'y renvoie, et tout le reste
+       fonctionne sans lui. La phrase sur les écrans plein écran n'est pas une
+       précaution de style : notre rendu est partiel, et le dire évite de laisser
+       croire que `vim` a cassé l'interface. -->
+  <div id="terminal" class="panel" style="display:none;">
+    <div class="panel-head">
+      Terminal — sur cette machine, celui de l'utilisateur
+      <button id="terminal-fermer" type="button" class="discret">Fermer</button>
+    </div>
+    <div class="panel-body">
+      <p class="aide" id="terminal-aide">
+        Ce terminal ne rend pas les écrans plein écran (<code>vim</code>, <code>htop</code>) :
+        les couleurs et les lignes oui, le plein écran non.
+      </p>
+      <pre id="terminal-ecran" class="terminal-ecran" aria-live="polite"></pre>
+      <div id="terminal-saisie" class="terminal-saisie" tabindex="0"
+           role="textbox" aria-label="Terminal, saisie au clavier"></div>
+    </div>
+  </div>
 
   <div id="nouvelle-session" class="panel" style="display:none;">
     <div class="panel-head">Nouvelle session</div>
@@ -1103,6 +1161,301 @@ document.getElementById("bouton-fichiers").onclick = () => {
     return ouvrirCoffre();
   }
 };
+
+// --- le terminal (Phase 15, US-16) -----------------------------------------
+//
+// Le terminal de **l'utilisateur**, sur la machine où tourne cette interface.
+// Ce n'est pas celui d'un agent : l'interface n'annonce aucune capacité de
+// terminal (US-16) — elle en ouvre un à la personne qui la regarde, et c'est
+// tout.
+//
+// Le flux reste à sens unique, comme pour les sessions : la sortie descend par
+// SSE, les frappes montent par un POST. C'est ce qui évite un WebSocket, donc
+// une dépendance, pour un besoin que le flux existant couvre déjà.
+//
+// Le rendu est **partiel, et il le dit à l'écran** : couleurs, retour chariot,
+// effacement de ligne, oui ; écrans plein écran (`vim`, `htop`), non. Un rendu
+// muet sur ses limites ferait croire que l'interface a cassé le shell.
+//
+// Fermer le panneau ne ferme **pas** le shell : il est à l'utilisateur, pas à
+// l'onglet qui l'a ouvert. Seul le bouton « Fermer » le tue.
+
+let sourceTerminal = null;
+
+// >>> moteur d'écran — pur, sans DOM ni réseau -------------------------------
+// tests/ecran_terminal.mjs lit ce bloc entre les deux bornes et l'éprouve sous
+// node, sans navigateur : c'est un émulateur partiel, et un émulateur qu'on ne
+// peut pas éprouver est un émulateur dont chaque retouche est aveugle. Rien de
+// ce qui suit ne touche au document, sinon le bloc ne serait plus éprouvable.
+const ECRAN_TERMINAL = {
+  lignes: [[]], ligne: 0, colonne: 0, style: "", reste: "", decodeur: new TextDecoder(),
+  // Les attributs se composent : `1;31` veut dire gras **et** rouge, et un fond
+  // ne remplace pas la couleur du texte. Un seul champ de style les écrasait
+  // l'un par l'autre — vu dans Chromium en éprouvant `01;34` et `31;41`.
+  gras: false, couleur: "", fond: "",
+};
+
+function terminalRaz() {
+  ECRAN_TERMINAL.lignes = [[]];
+  ECRAN_TERMINAL.ligne = 0;
+  ECRAN_TERMINAL.colonne = 0;
+  ECRAN_TERMINAL.style = "";
+  ECRAN_TERMINAL.reste = "";
+  ECRAN_TERMINAL.gras = false;
+  ECRAN_TERMINAL.couleur = "";
+  ECRAN_TERMINAL.fond = "";
+}
+
+function terminalLigne() {
+  while (ECRAN_TERMINAL.lignes.length <= ECRAN_TERMINAL.ligne) ECRAN_TERMINAL.lignes.push([]);
+  return ECRAN_TERMINAL.lignes[ECRAN_TERMINAL.ligne];
+}
+
+function terminalPoser(caractere) {
+  const ligne = terminalLigne();
+  while (ligne.length < ECRAN_TERMINAL.colonne) ligne.push({ c: " ", s: "" });
+  const cellule = { c: caractere, s: ECRAN_TERMINAL.style };
+  if (ECRAN_TERMINAL.colonne < ligne.length) ligne[ECRAN_TERMINAL.colonne] = cellule;
+  else ligne.push(cellule);
+  ECRAN_TERMINAL.colonne += 1;
+}
+
+function terminalNouvelleLigne() {
+  ECRAN_TERMINAL.ligne += 1;
+  ECRAN_TERMINAL.colonne = 0;
+  terminalLigne();
+  // L'écran de la page ne garde pas un historique infini : au-delà de 400
+  // lignes, le plus ancien cède. L'historique, lui, est côté serveur — et il
+  // est borné aussi, ce que `perdu` dit quand on arrive trop tard.
+  if (ECRAN_TERMINAL.lignes.length > 400) {
+    ECRAN_TERMINAL.lignes.splice(0, ECRAN_TERMINAL.lignes.length - 400);
+    ECRAN_TERMINAL.ligne = ECRAN_TERMINAL.lignes.length - 1;
+  }
+}
+
+function terminalSgr(parametres) {
+  const codes = parametres === "" ? [0] : parametres.split(";").map((p) => parseInt(p, 10) || 0);
+  for (const code of codes) {
+    if (code === 0) { ECRAN_TERMINAL.gras = false; ECRAN_TERMINAL.couleur = ""; ECRAN_TERMINAL.fond = ""; }
+    else if (code === 1) ECRAN_TERMINAL.gras = true;
+    else if (code === 22) ECRAN_TERMINAL.gras = false;
+    else if (code === 39) ECRAN_TERMINAL.couleur = "";
+    else if (code === 49) ECRAN_TERMINAL.fond = "";
+    else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) ECRAN_TERMINAL.couleur = "s-" + code;
+    else if (code >= 40 && code <= 47) ECRAN_TERMINAL.fond = "s-" + code;
+    // Ce qui n'est pas rendu — `2` atténué, `3` italique, `4` souligné, `7`
+    // inversé, les fonds vifs `100`–`107` — est ignoré franchement plutôt que
+    // peint de travers : un fond pris pour une couleur de texte mentirait sur
+    // ce que la sortie disait.
+  }
+  ECRAN_TERMINAL.style = [ECRAN_TERMINAL.gras ? "s-gras" : "", ECRAN_TERMINAL.couleur, ECRAN_TERMINAL.fond]
+    .filter(Boolean).join(" ");
+}
+
+function terminalCsi(parametres, final) {
+  const nombres = parametres.replace(/^[?]/, "").split(";").map((p) => parseInt(p, 10));
+  if (final === "m") return terminalSgr(parametres);
+  if (final === "K") {
+    const ligne = terminalLigne();
+    if (ligne.length > ECRAN_TERMINAL.colonne) ligne.length = ECRAN_TERMINAL.colonne;
+    return undefined;
+  }
+  if (final === "J") {
+    if (nombres[0] === 2) {
+      terminalRaz();
+    } else {
+      const ligne = terminalLigne();
+      if (ligne.length > ECRAN_TERMINAL.colonne) ligne.length = ECRAN_TERMINAL.colonne;
+    }
+    return undefined;
+  }
+  if (final === "H" || final === "f") {
+    ECRAN_TERMINAL.ligne = Math.max(0, (nombres[0] || 1) - 1);
+    ECRAN_TERMINAL.colonne = Math.max(0, (nombres[1] || 1) - 1);
+    return undefined;
+  }
+  if (final === "G") { ECRAN_TERMINAL.colonne = Math.max(0, (nombres[0] || 1) - 1); return undefined; }
+  if (final === "A") { ECRAN_TERMINAL.ligne = Math.max(0, ECRAN_TERMINAL.ligne - (nombres[0] || 1)); return undefined; }
+  if (final === "B") { ECRAN_TERMINAL.ligne += nombres[0] || 1; terminalLigne(); return undefined; }
+  if (final === "C") { ECRAN_TERMINAL.colonne += nombres[0] || 1; return undefined; }
+  if (final === "D") { ECRAN_TERMINAL.colonne = Math.max(0, ECRAN_TERMINAL.colonne - (nombres[0] || 1)); return undefined; }
+  return undefined;
+}
+
+function terminalEcrire(texte) {
+  const flux = ECRAN_TERMINAL.reste + texte;
+  ECRAN_TERMINAL.reste = "";
+  for (let i = 0; i < flux.length; i += 1) {
+    const caractere = flux[i];
+    if (caractere === "\u001b") {
+      const suite = flux[i + 1];
+      if (suite === "[") {
+        let j = i + 2;
+        while (j < flux.length && !(flux[j] >= "@" && flux[j] <= "~")) j += 1;
+        if (j >= flux.length) { ECRAN_TERMINAL.reste = flux.slice(i); return; }
+        terminalCsi(flux.slice(i + 2, j), flux[j]);
+        i = j;
+        continue;
+      }
+      if (suite === "]") {
+        let j = i + 2;
+        while (j < flux.length && flux[j] !== "\u0007" && flux[j] !== "\u001b") j += 1;
+        if (j >= flux.length) { ECRAN_TERMINAL.reste = flux.slice(i); return; }
+        if (flux[j] === "\u001b" && flux[j + 1] === "\\") j += 1;
+        i = j;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (caractere === "\n") { terminalNouvelleLigne(); continue; }
+    if (caractere === "\r") { ECRAN_TERMINAL.colonne = 0; continue; }
+    if (caractere === "\b") { ECRAN_TERMINAL.colonne = Math.max(0, ECRAN_TERMINAL.colonne - 1); continue; }
+    if (caractere === "\t") { ECRAN_TERMINAL.colonne += 8 - (ECRAN_TERMINAL.colonne % 8); continue; }
+    if (caractere < " ") continue;
+    terminalPoser(caractere);
+  }
+}
+
+// Les touches qui ne sont pas un caractère : ce qu'un terminal en attend. Les
+// flèches et consorts partent en séquences d'échappement, pas en Unicode.
+const TOUCHES_TERMINAL = {
+  Enter: "\r", Backspace: "\u007f", Tab: "\t", Escape: "\u001b",
+  ArrowUp: "\u001b[A", ArrowDown: "\u001b[B", ArrowRight: "\u001b[C", ArrowLeft: "\u001b[D",
+  Home: "\u001b[H", End: "\u001b[F", Delete: "\u001b[3~", PageUp: "\u001b[5~", PageDown: "\u001b[6~",
+};
+
+function frappeDeTouche(touche) {
+  const t = touche || {};
+  if (t.ctrlKey && typeof t.key === "string" && t.key.length === 1) {
+    // Ctrl+A vaut 1, Ctrl+C vaut 3 : c'est la convention du terminal, et c'est
+    // aussi ce qui permet d'interrompre une commande qui tourne.
+    const code = t.key.toUpperCase().charCodeAt(0) - 64;
+    return code > 0 && code < 32 ? String.fromCharCode(code) : "";
+  }
+  if (Object.prototype.hasOwnProperty.call(TOUCHES_TERMINAL, t.key)) return TOUCHES_TERMINAL[t.key];
+  if (typeof t.key === "string" && t.key.length === 1) return t.key;
+  return "";
+}
+// <<< moteur d'écran ---------------------------------------------------------
+
+function terminalMorceau(texte, style) {
+  if (!texte) return "";
+  const propre = echapper(texte);
+  return style ? `<span class="${style}">${propre}</span>` : propre;
+}
+
+function terminalRedessiner() {
+  const cible = document.getElementById("terminal-ecran");
+  if (!cible) return;
+  cible.innerHTML = ECRAN_TERMINAL.lignes.map((ligne) => {
+    let html = "";
+    let style = "";
+    let morceau = "";
+    for (const cellule of ligne) {
+      if (cellule.s !== style) {
+        html += terminalMorceau(morceau, style);
+        morceau = "";
+        style = cellule.s;
+      }
+      morceau += cellule.c;
+    }
+    return html + terminalMorceau(morceau, style);
+  }).join("\n");
+  cible.scrollTop = cible.scrollHeight;
+}
+
+function enBase64(texte) {
+  const octets = new TextEncoder().encode(texte);
+  let binaire = "";
+  for (const octet of octets) binaire += String.fromCharCode(octet);
+  return btoa(binaire);
+}
+
+function depuisBase64(texte) {
+  const binaire = atob(texte);
+  const octets = new Uint8Array(binaire.length);
+  for (let i = 0; i < binaire.length; i += 1) octets[i] = binaire.charCodeAt(i);
+  // `stream: true` : un caractère accentué peut tomber à cheval sur deux
+  // morceaux du flux, et le couper au milieu en ferait un losange.
+  return ECRAN_TERMINAL.decodeur.decode(octets, { stream: true });
+}
+
+function terminalRecevoir(message) {
+  let evenement = null;
+  try {
+    evenement = JSON.parse(message.data);
+  } catch (e) {
+    return;
+  }
+  if (evenement.perdu) {
+    terminalEcrire("\n[la sortie est trop ancienne : le début n'est plus dans le tampon du serveur]\n");
+  }
+  if (evenement.octets) terminalEcrire(depuisBase64(evenement.octets));
+  if (evenement.fin) {
+    terminalEcrire(`\n[le shell s'est terminé — code ${evenement.code}]\n`);
+    if (sourceTerminal) {
+      sourceTerminal.close();
+      sourceTerminal = null;
+    }
+  }
+  terminalRedessiner();
+}
+
+function terminalBascule() {
+  const panneau = document.getElementById("terminal");
+  if (panneau.style.display === "block") {
+    panneau.style.display = "none";
+    if (sourceTerminal) {
+      sourceTerminal.close();
+      sourceTerminal = null;
+    }
+    return undefined;
+  }
+  return tenter(async () => {
+    await appel("POST", "/terminal", {});
+    panneau.style.display = "block";
+    if (sourceTerminal) sourceTerminal.close();
+    // On repart du début du tampon : la page qui se rouvre doit montrer ce qui
+    // s'est dit pendant qu'elle n'était pas là, pas seulement la suite. Comme on
+    // rejoue **tout**, l'écran doit repartir vide — sinon un fermer/rouvrir
+    // afficherait deux fois chaque ligne.
+    terminalRaz();
+    terminalRedessiner();
+    sourceTerminal = new EventSource(`/terminal/sortie?depuis=0&token=${encodeURIComponent(jeton)}`);
+    sourceTerminal.onmessage = terminalRecevoir;
+    const saisie = document.getElementById("terminal-saisie");
+    if (saisie && saisie.focus) saisie.focus();
+    return undefined;
+  });
+}
+
+function terminalTouche(evenement) {
+  const touche = evenement || {};
+  const frappe = frappeDeTouche(touche);
+  if (!frappe) return undefined;
+  if (touche.preventDefault) touche.preventDefault();
+  return tenter(async () => {
+    await appel("POST", "/terminal/frappe", { octets: enBase64(frappe) });
+  });
+}
+
+function terminalFermer() {
+  return tenter(async () => {
+    await appel("POST", "/terminal/fermeture", {});
+    if (sourceTerminal) {
+      sourceTerminal.close();
+      sourceTerminal = null;
+    }
+    document.getElementById("terminal").style.display = "none";
+    terminalRaz();
+    terminalRedessiner();
+  });
+}
+
+document.getElementById("bouton-terminal").onclick = terminalBascule;
+document.getElementById("terminal-fermer").onclick = terminalFermer;
+document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
 function choisirSession(id) {
   idSessionCourante = id;

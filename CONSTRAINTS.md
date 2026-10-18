@@ -182,13 +182,14 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-18, après la phase 14 et sa relecture : compilation
-**≈ 0,07 s**, les **dix-huit** suites **≈ 28,2 s**, la couverture **≈ 32,8 s**
-(90,7 % des instructions, 1359/1498). La suite ajoutée en porte **≈ 1,3 s** : elle
-écrit un coffre de test complet (un lien qui sort, un binaire, un fichier de
-2 Mio, des noms à guillemets), monte le serveur, relit une note par empreinte
-avant/après, et rejoue la page sous `node` — la moitié de ce coût est le `node`
-lui-même.
+Coûts remesurés le 2026-10-18, après la phase 15 : compilation **≈ 0,13 s**, les
+**vingt et une** suites **≈ 31,9 s**, l'émulateur d'écran **≈ 0,15 s**, la
+couverture **≈ 36,8 s** (90,5 % des instructions, 1596/1763). Les deux suites
+ajoutées en portent **≈ 2,1 s** et **≈ 1,1 s** : la première ouvre de vrais
+shells dans de vrais pseudo-terminaux et les referme, la seconde monte le
+serveur et traverse les routes du terminal. Le seuil, lui, ne bouge pas : on
+ne l'abaisse pas parce qu'un module neuf est plus cher à couvrir, et le
+terminal est couvert comme le reste (91,1 % de `terminal.py`).
 
 Coûts remesurés le 2026-10-18, après la phase 13 : compilation **≈ 0,07 s**, les
 **dix-sept** suites **≈ 26,9 s**, la couverture **≈ 31 s** (90,4 % des

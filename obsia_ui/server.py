@@ -46,10 +46,13 @@ routes que n'importe quel autre tour.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import queue
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
@@ -57,7 +60,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, vault
+from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, terminal, vault
+
+#: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
+#: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
+#: ce n'est pas le sujet de ce terminal (US-16).
+FRAPPE_MAX = 4096
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -172,6 +180,11 @@ def _agent_equipe_json(a: equipes.AgentEquipe) -> dict:
 
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
     magasin = MagasinDeSessions(config.dossier_donnees)
+
+    #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
+    #: registre qui le garantit : une page rechargée trois fois ne doit pas
+    #: laisser trois shells à tourner sur `ia`.
+    terminaux = terminal.Registre()
 
     class Gestionnaire(BaseHTTPRequestHandler):
         def _autorise(self) -> bool:
@@ -394,6 +407,25 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
                 return
 
+            # ----------------------------------------------------- terminal
+            # US-16 : le terminal de l'utilisateur sur `ia`. Il n'est **jamais**
+            # requis pour le reste, et l'interface ne l'annonce à aucun agent :
+            # ce sont deux routes pour **lui**, pas une capacité ACP.
+            if morceaux == ["terminal"]:
+                courant = terminaux.courant
+                self._json(
+                    200,
+                    {
+                        "ouvert": courant is not None and courant.vivant,
+                        "curseur": courant.curseur if courant is not None else 0,
+                    },
+                )
+                return
+
+            if morceaux == ["terminal", "sortie"]:
+                self._flux_du_terminal()
+                return
+
             if morceaux == ["chantiers"]:
                 # relu à chaque appel, jamais mis en cache : un carnet passé à
                 # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
@@ -604,6 +636,168 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self.wfile.write(f"data: {donnee}\n\n".encode("utf-8"))
             self.wfile.flush()
 
+        # --------------------------------------------------------- terminal
+
+        def _ouvrir_terminal(self) -> None:
+            """Ouvre le terminal, ou rend celui qui tourne déjà (US-16).
+
+            Un seul par interface, et c'est le registre qui le tient : une page
+            rechargée trois fois ne doit pas laisser trois shells sur `ia`. Un
+            second appel n'est donc pas une erreur — il dit seulement qu'il n'a
+            rien créé.
+            """
+            try:
+                courant, nouveau = terminaux.ouvrir()
+            except OSError as exc:
+                self._json(
+                    500,
+                    {"erreur": f"le terminal n'a pas pu s'ouvrir sur cette machine : {exc}"},
+                )
+                return
+            self._json(
+                201 if nouveau else 200,
+                {
+                    "ouvert": True,
+                    "nouveau": nouveau,
+                    "curseur": courant.curseur,
+                    "vivant": courant.vivant,
+                },
+            )
+
+        def _pilotage_du_terminal(self, quoi: str, corps: dict) -> None:
+            """Frappe, taille, fermeture — les trois gestes de l'utilisateur.
+
+            Chaque refus est nommé : pas de terminal ouvert (404), frappe qui
+            n'est pas des octets en base64 (400), terminal qui n'accepte plus
+            d'écriture parce qu'il est mort (409). Rien ne tombe en silence.
+            """
+            courant = terminaux.courant
+            if courant is None or not courant.vivant:
+                self._json(
+                    404,
+                    {"erreur": "aucun terminal ouvert : ouvrez-le avant de le piloter"},
+                )
+                return
+
+            if quoi == "fermeture":
+                self._json(200, {"ferme": terminaux.fermer()})
+                return
+
+            if quoi == "frappe":
+                brut = corps.get("octets")
+                if not isinstance(brut, str):
+                    self._json(
+                        400,
+                        {"erreur": "frappe sans octets : la page envoie ses frappes en base64"},
+                    )
+                    return
+                try:
+                    donnees = base64.b64decode(brut, validate=True)
+                except (binascii.Error, ValueError):
+                    self._json(400, {"erreur": "frappe illisible : base64 attendu"})
+                    return
+                if not donnees:
+                    self._json(400, {"erreur": "frappe vide : rien n'a été envoyé au shell"})
+                    return
+                if len(donnees) > FRAPPE_MAX:
+                    self._json(
+                        400,
+                        {
+                            "erreur": (
+                                f"frappe trop longue : {len(donnees)} octets, "
+                                f"maximum {FRAPPE_MAX} par envoi"
+                            )
+                        },
+                    )
+                    return
+                try:
+                    courant.ecrire(donnees)
+                except terminal.TerminalFerme as exc:
+                    self._json(409, {"erreur": str(exc)})
+                    return
+                self._json(200, {"ecrit": len(donnees)})
+                return
+
+            lignes = corps.get("lignes")
+            colonnes = corps.get("colonnes")
+            if not isinstance(lignes, int) or not isinstance(colonnes, int):
+                self._json(
+                    400,
+                    {"erreur": "taille attendue : deux entiers, lignes et colonnes"},
+                )
+                return
+            courant.redimensionner(lignes, colonnes)
+            self._json(200, {"lignes": lignes, "colonnes": colonnes})
+
+        def _flux_du_terminal(self) -> None:
+            """Le flux de sortie du terminal, en SSE — le même sens unique que les sessions.
+
+            L'aller se fait par `POST /terminal/frappe`, le retour par ici : c'est
+            ce qui évite un WebSocket, et donc une dépendance, pour un besoin que
+            le flux existant couvre. Le curseur `?depuis=` permet de reprendre
+            après une coupure sans rediffuser l'écran depuis le début ; quand la
+            reprise est trop tardive, l'événement le dit (`perdu`) au lieu de
+            recoller un morceau de sortie au milieu.
+            """
+            demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            depuis_brut = demandes.get("depuis", [""])[0]
+            try:
+                depuis = int(depuis_brut) if depuis_brut else None
+            except ValueError:
+                self._json(400, {"erreur": f"curseur illisible : {depuis_brut!r}"})
+                return
+            if depuis is not None and depuis < 0:
+                self._json(400, {"erreur": f"curseur négatif : {depuis}"})
+                return
+
+            courant = terminaux.courant
+            if courant is None:
+                self._json(404, {"erreur": "aucun terminal ouvert : ouvrez-le d'abord"})
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+
+            dernier_envoi = time.monotonic()
+            try:
+                while True:
+                    sortie = courant.lire(depuis)
+                    depuis = sortie.curseur
+                    if sortie.octets or sortie.perdu:
+                        self._envoyer_evenement(
+                            {
+                                "curseur": sortie.curseur,
+                                "octets": base64.b64encode(sortie.octets).decode("ascii"),
+                                "perdu": sortie.perdu,
+                                "vivant": courant.vivant,
+                            }
+                        )
+                        dernier_envoi = time.monotonic()
+                    if not courant.vivant:
+                        self._envoyer_evenement(
+                            {
+                                "curseur": depuis,
+                                "octets": "",
+                                "perdu": False,
+                                "vivant": False,
+                                "fin": True,
+                                "code": courant.code_sortie,
+                            }
+                        )
+                        return
+                    if time.monotonic() - dernier_envoi > 15:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                        dernier_envoi = time.monotonic()
+                    time.sleep(0.05)
+            except (BrokenPipeError, ConnectionResetError):
+                # La page s'est fermée ou a rechargé : le shell continue de
+                # tourner — il est à l'utilisateur, pas à l'onglet qui l'a ouvert.
+                pass
+
         def _basculer_mcp(self, nom_brut: str, activer: bool) -> None:
             """Active ou désactive un serveur MCP pour cette interface (US-23).
 
@@ -668,6 +862,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             chemin = urlparse(self.path).path
             morceaux = [p for p in chemin.split("/") if p]
             corps = self._corps_json()
+
+            if morceaux == ["terminal"]:
+                self._ouvrir_terminal()
+                return
+
+            if (
+                len(morceaux) == 2
+                and morceaux[0] == "terminal"
+                and morceaux[1] in ("frappe", "taille", "fermeture")
+            ):
+                self._pilotage_du_terminal(morceaux[1], corps)
+                return
 
             if (
                 len(morceaux) == 3

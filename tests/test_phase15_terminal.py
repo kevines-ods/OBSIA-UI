@@ -13,16 +13,21 @@ Ce que cette suite doit prouver, et pas seulement affirmer :
      tard reçoit `perdu` au lieu d'un fil repris au milieu d'un mot.
   4. **La fermeture est certaine.** `fermer()` tue le shell *et* son enfant qui
      traîne, ne lève rien la seconde fois, et refuse toute écriture ensuite.
-  5. **La taille annoncée arrive au shell** : `stty size` la relit.
+  5. **Un Ctrl+C interrompt vraiment** la commande qui tourne, et ne se contente
+     pas de rendre l'invite en laissant la commande derrière — y compris quand
+     l'interface elle-même a été lancée avec `SIGINT` ignoré.
+  6. **La taille annoncée arrive au shell** : `stty size` la relit.
 
 Ce que cette suite ne prouve pas, et qui n'appartient pas à ce module : qui a
-le droit d'ouvrir un terminal (le jeton de l'interface), et ce que la page en
-fait (aucun terminal n'est encore branché au transport — il n'est pas tranché).
+le droit d'ouvrir un terminal (le jeton de l'interface — c'est
+`tests/test_phase15_terminal_http.py`), et ce que la page en fait (c'est
+`tests/ecran_terminal.mjs` pour l'écran, et Chromium pour le reste).
 
 Usage : python3 tests/test_phase15_terminal.py
 """
 
 import os
+import signal
 import sys
 import time
 
@@ -152,7 +157,55 @@ def main():
             preciser(b"31 97" in taille, f"stty size a répondu {taille[-60:]!r}"),
         )
 
-        # -- 5. fermer tue le shell et son enfant qui traîne --------------
+        # -- 5. un Ctrl+C interrompt vraiment ce qui tourne ----------------
+        # Ce contrôle naît d'une fausse piste, et c'est sa raison d'être : dans
+        # Chromium, un `^C` envoyé juste après le lancement rendait bien l'invite
+        # au shell **sans** interrompre la commande, qui survivait orpheline. Le
+        # coupable n'était pas le module mais la course d'un `^C` arrivé avant
+        # que la commande n'ait pris le premier plan — un vrai terminal connaît
+        # la même. D'où ce contrôle : on laisse la commande démarrer pour de bon,
+        # et on exige le code de sortie `130` (128 + SIGINT), qui ne peut
+        # apparaître que si l'interruption a réellement atteint la commande.
+        interrompu = ouvrir()
+        interrompu.ecrire(b"sleep 20\n")
+        time.sleep(0.5)
+        interrompu.ecrire(b"\x03")
+        time.sleep(0.3)
+        interrompu.ecrire(b"echo code=$?\n")
+        retour, _ = attendre_texte(interrompu, 0, b"code=130")
+        verifier(
+            "un Ctrl+C interrompt la commande qui tourne",
+            b"code=130" in retour,
+            preciser(b"code=130" in retour, f"le shell a rendu la main sans interrompre : {retour[-160:]!r}"),
+        )
+
+        # -- 6. un shell ne naît pas avec les signaux ignorés -------------
+        # Trouvé dans Chromium, et invisible partout ailleurs : l'interface
+        # tournait lancée par un `nohup … &`, qui met `SIGINT` à ignorer. Le
+        # shell héritait de ce silence, ses commandes aussi, et le `^C` de
+        # l'utilisateur ne faisait rien *sans le dire* — un terminal qui n'a l'air
+        # cassé que pour celui qui s'en sert, c'est-à-dire toujours trop tard.
+        # On reproduit exactement la condition : le test s'ignore lui-même
+        # `SIGINT` le temps d'ouvrir un shell.
+        ancien_sigint = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            herite = ouvrir()
+            herite.ecrire(b"sleep 20\n")
+            time.sleep(0.5)
+            herite.ecrire(b"\x03")
+            time.sleep(0.3)
+            herite.ecrire(b"echo herite=$?\n")
+            retour, _ = attendre_texte(herite, 0, b"herite=130")
+            verifier(
+                "un SIGINT hérité n'est pas transmis au shell",
+                b"herite=130" in retour,
+                preciser(b"herite=130" in retour, f"le shell a hérité du silence : {retour[-160:]!r}"),
+            )
+        finally:
+            signal.signal(signal.SIGINT, ancien_sigint)
+
+        # -- 7. fermer tue le shell et son enfant qui traîne --------------
         a_tuer = ouvrir()
         # Le shell ignore SIGHUP et ne relit plus jamais son entrée : SIGHUP
         # seul le laisserait tourner indéfiniment. C'est cette impasse-là que
@@ -203,7 +256,7 @@ def main():
             preciser(refuse, "l'écriture dans un terminal fermé n'a pas été refusée"),
         )
 
-        # -- 6. le code de sortie du shell est conservé -------------------
+        # -- 8. le code de sortie du shell est conservé -------------------
         fini = ouvrir()
         fini.ecrire(b"exit 3\n")
         termine = attendre_mort(fini)
@@ -229,7 +282,7 @@ def main():
             preciser(refuse, "l'écriture dans un shell mort n'a pas été refusée"),
         )
 
-        # -- 7. on n'écrit pas du texte -----------------------------------
+        # -- 9. on n'écrit pas du texte -----------------------------------
         term.ecrire(b"true\n")
         try:
             term.ecrire("des frappes en texte")
@@ -241,13 +294,54 @@ def main():
             leve,
             preciser(leve, "une chaîne a été acceptée là où on attend des octets"),
         )
+
+        # -- 10. le registre ne laisse jamais deux shells -----------------
+        registre = terminal.Registre()
+        if registre.courant is not None:
+            verifier("le registre neuf ne porte aucun terminal", False, "il en portait un")
+        else:
+            verifier("le registre neuf ne porte aucun terminal", True)
+
+        premier, nouveau = registre.ouvrir()
+        second, nouveau2 = registre.ouvrir()
+        verifier(
+            "deux ouvertures rendent le même terminal",
+            premier is second,
+            preciser(premier is second, "deux shells ont été ouverts pour une seule demande"),
+        )
+        verifier(
+            "la seconde ouverture dit qu'elle n'a rien créé",
+            nouveau is True and nouveau2 is False,
+            preciser(nouveau2 is False, "la seconde ouverture s'est dite nouvelle"),
+        )
+        premier.ecrire(b"exit 0\n")
+        if not attendre_mort(premier):
+            verifier("le shell du registre s'arrête sur exit", False, "il n'est pas mort")
+        troisieme, nouveau3 = registre.ouvrir()
+        verifier(
+            "un terminal mort est remplacé, pas rendu",
+            troisieme is not premier and nouveau3 is True,
+            preciser(troisieme is not premier, "le registre a rendu un shell mort"),
+        )
+        ferme = registre.fermer()
+        vide = registre.courant is None
+        verifier(
+            "fermer dit ce qu'il a fermé",
+            ferme is True and vide,
+            preciser(ferme is True and vide, "le registre n'a pas dit qu'il fermait quelque chose"),
+        )
+        encore = registre.fermer()
+        verifier(
+            "fermer un registre vide ne prétend rien avoir fermé",
+            encore is False,
+            preciser(encore is False, "fermer a prétendu avoir fermé un terminal qui n'existait pas"),
+        )
     finally:
         for term in ouverts:
             try:
                 term.fermer()
             except Exception as exc:  # noqa: BLE001 - un nettoyage qui lève masquerait l'échec réel
                 print(f"[note] fermeture de secours : {exc!r}")
-
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1

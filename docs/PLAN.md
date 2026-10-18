@@ -363,8 +363,10 @@ Un terminal dans l'interface — celui de Kev, sur `ia`. Il n'est **jamais requi
 
 ### Critères d'acceptation
 
-- [ ] Un terminal s'ouvre depuis l'interface et exécute une commande sur `ia`.
-- [ ] Sans lui, tout le reste de l'interface fonctionne (US-16).
+- [x] Un terminal s'ouvre depuis l'interface et exécute une commande sur `ia` — éprouvé dans Chromium : le tiroir s'ouvre depuis la barre haute, `echo preuve-du-terminal` s'exécute dans un vrai shell et sa sortie remonte par le flux déjà là, `printf` avec `01;34` pose du gras bleu **et** `31;41` du rouge sur fond rouge, `Ctrl+C` interrompt un `sleep 30` (code `130`).
+- [x] Sans lui, tout le reste de l'interface fonctionne (US-16) — il n'est jamais requis par un parcours, il est absent du mode simple (`display: none`, mesuré), et en mode simple la page ne fait **aucune** requête vers `/terminal`.
+- [x] La limite est dite dans l'interface et non seulement dans le code : le tiroir écrit lui-même que `vim` et `htop` ne s'affichent pas.
+- [x] Un shell mort se remplace tout seul à la demande, et le tiroir ne prétend jamais qu'il est encore ouvert.
 
 ### Bloquée par
 

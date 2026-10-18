@@ -1,10 +1,11 @@
 """Faire tourner un shell dans un pseudo-terminal (phase 15, US-16).
 
 Ce module ne connaît ni HTTP ni HTML : il ouvre un shell, lui écrit des octets,
-rend ceux qu'il a produits, et le ferme quand on le lui demande. Le transport —
-qui sera décidé, il ne l'est pas encore — ne fait que l'appeler.
+rend ceux qu'il a produits, et le ferme quand on le lui demande. Le transport
+retenu ne fait que l'appeler : la sortie descend le flux déjà là (SSE), les
+frappes montent par POST.
 
-Trois invariants, et ils sont le sujet :
+Quatre invariants, et ils sont le sujet :
 
   1. **La sortie ne se perd pas en silence.** Le tampon garde les derniers
      octets produits ; un lecteur qui arrive trop tard l'apprend (`perdu`) au
@@ -15,6 +16,9 @@ Trois invariants, et ils sont le sujet :
   3. **La fermeture est certaine.** `fermer()` tue le shell *et* ses enfants, et
      l'est deux fois : rappeler `fermer()` ne lève rien, ne laisse aucun
      orphelin, et ne rend pas un shell vivant par erreur.
+  4. **Le shell naît avec les signaux qu'il doit recevoir.** Il n'hérite pas du
+     silence de son père : si l'interface tourne avec `SIGINT` ignoré, le `^C`
+     de l'utilisateur doit malgré tout interrompre ce qu'il lance.
 
 Ce que ce module ne fait pas : il ne décide pas qui a le droit d'ouvrir un
 terminal (c'est le jeton de l'interface), il n'élève aucun droit (jamais de
@@ -90,6 +94,17 @@ class Terminal:
         pid, maitre = pty.fork()
         if pid == 0:  # dans l'enfant : ses entrées et sorties sont le pseudo-terminal
             try:
+                # Un shell hérite des dispositions de signaux de son père. Une
+                # interface lancée avec `SIGINT` ignoré — ce que fait un
+                # `nohup … &` dans un shell non interactif — donnerait un shell,
+                # puis des commandes, qui ignorent `^C` : le terminal semblerait
+                # cassé sans le moindre message. On rend donc au shell les
+                # signaux qu'un terminal doit lui laisser.
+                for numero in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT):
+                    signal.signal(numero, signal.SIG_DFL)
+                # `-i` a été essayé puis retiré : bash comme dash se savent déjà
+                # interactifs quand leur entrée est un terminal (`$-` vaut
+                # `himBHs` dans les deux cas), et le contrôle des tâches suit.
                 os.execvp(self._shell, [os.path.basename(self._shell)])
             finally:  # exec a échoué : on sort sans dérouler les gestes du parent
                 os._exit(127)
@@ -260,3 +275,49 @@ class Terminal:
             if surplus > 0:
                 del self._tampon[:surplus]
                 self._premier += surplus
+
+
+class Registre:
+    """Le terminal **de l'interface** — un seul, rouvert quand il est mort.
+
+    Un seul, volontairement. Deux terminaux ouverts, ce serait deux shells
+    qu'on oublie de fermer : une page qu'on recharge trois fois laisserait
+    trois shells à tourner sur `ia`, et personne pour les compter. Ici, une
+    seconde ouverture rend **le même** terminal, et le nombre de shells est
+    borné par construction : zéro ou un.
+
+    Conséquence assumée : deux appareils qui ouvrent le terminal en même temps
+    partagent le même shell. C'est « mon terminal », pas « un terminal par
+    onglet » — et c'est écrit dans le README.
+    """
+
+    def __init__(self, fabrique=Terminal) -> None:
+        self._verrou = threading.Lock()
+        self._fabrique = fabrique
+        self._terminal: Terminal | None = None
+
+    @property
+    def courant(self) -> "Terminal | None":
+        """Le terminal de l'interface, mort ou vivant, ou None s'il n'y en a jamais eu."""
+        with self._verrou:
+            return self._terminal
+
+    def ouvrir(self) -> "tuple[Terminal, bool]":
+        """Ouvre le terminal, ou rend celui qui tourne déjà. Dit s'il est nouveau."""
+        with self._verrou:
+            if self._terminal is not None and self._terminal.vivant:
+                return self._terminal, False
+            if self._terminal is not None:
+                self._terminal.fermer()
+                self._terminal = None
+            self._terminal = self._fabrique()
+            return self._terminal, True
+
+    def fermer(self) -> bool:
+        """Ferme le terminal s'il y en a un. Dit si quelque chose a été fermé."""
+        with self._verrou:
+            terminal, self._terminal = self._terminal, None
+        if terminal is None:
+            return False
+        terminal.fermer()
+        return True
