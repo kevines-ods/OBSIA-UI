@@ -385,8 +385,13 @@ Dicter et écouter, via deux services du réseau privé. **Rien n'est ajouté au
 ### Critères d'acceptation
 
 - [ ] Dicter remplit la zone de message ; écouter lit une réponse.
-- [ ] Aucune dépendance ajoutée pour la voix (**critère 12**).
-- [ ] Les deux services arrêtés en pleine session, l'interface reste **entièrement utilisable** et **nomme le service absent** (**critère 12**).
+      *Reste ouvert à dessein : le geste réel de dictée n'a pas pu être montré —
+      le harnais de page ne sait pas enregistrer de son, et les deux services
+      n'existent pas encore sur le homelab. Voir le carnet de la phase, « Ce que
+      la tranche ne prouve pas ». À cocher quand la dictée de bout en bout aura
+      été montrée à la main, interface en HTTPS et services debout.*
+- [x] Aucune dépendance ajoutée pour la voix (**critère 12**).
+- [x] Les deux services arrêtés en pleine session, l'interface reste **entièrement utilisable** et **nomme le service absent** (**critère 12**).
 
 ### Bloquée par
 
@@ -404,9 +409,9 @@ Basculer d'un geste entre mode simple et mode complet **sans rien perdre**, et r
 
 ### Critères d'acceptation
 
-- [ ] Basculer en pleine session laisse **fil, session, agent et chantier intacts** — seul le décor a changé (**critère 15**).
-- [ ] Fermer et rouvrir rend **le mode laissé et le fil avec** (**critère 15**).
-- [ ] Le mode simple masque le décor, **ne choisit jamais un chantier et ne le nomme pas** ; sur un fil neuf, il part du coffre sur `assistant` (US-35, **critère 3**).
+- [x] Basculer en pleine session laisse **fil, session, agent et chantier intacts** — seul le décor a changé (**critère 15**).
+- [x] Fermer et rouvrir rend **le mode laissé et le fil avec** (**critère 15**).
+- [x] Le mode simple masque le décor, **ne choisit jamais un chantier et ne le nomme pas** ; sur un fil neuf, il part du coffre sur `assistant` (US-35, **critère 3**).
 
 ### Bloquée par
 
@@ -414,6 +419,6 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 ---
 
-**Les phases 1 à 4 sont livrées. Les phases 5 à 17 restent à construire.** Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
+**Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
 *Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
