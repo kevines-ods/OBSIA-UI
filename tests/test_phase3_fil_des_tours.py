@@ -73,6 +73,31 @@ def attendre_permissions(base, id_session, jeton, n, delai=10.0):
     raise TimeoutError(f"moins de {n} demandes de permission après {delai}s")
 
 
+def attendre_statut_permission(base, id_session, jeton, indice, attendu, delai=5.0):
+    """Attend que le tour `indice` porte le statut `attendu`, puis rend l'état lu.
+
+    Le POST de décision rend 200 **avant** que le fil du tour n'ait enregistré
+    le nouveau statut : `decider_permission` ne fait que réveiller l'attente,
+    c'est le tour qui reprend qui écrit « acceptee » (session.py, après
+    `decidee.wait`). Un GET immédiat peut donc légitimement lire encore
+    « en_attente » — et tomber rouge au hasard quand la machine est chargée :
+    vu en intégration continue sur le commit 4bd8bde, run 39127238826, où la
+    ligne suivante relisait bien « acceptee » après redémarrage.
+
+    Un délai **borné** : si le statut ne bascule pas, on rend le dernier état lu
+    et la vérification tombe en échec avec ce qu'elle a vu, au lieu d'attendre
+    indéfiniment.
+    """
+    fin = time.time() + delai
+    _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+    while time.time() < fin:
+        if etat["tours"][indice]["permission"]["statut"] == attendu:
+            return etat
+        time.sleep(0.02)
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+    return etat
+
+
 def attendre_fichier(chemin: str, delai: float = 5.0) -> bool:
     """Attend qu'un fichier apparaisse — l'écriture est faite par **l'agent**,
     après la décision : la réponse du serveur arrive avant le fichier."""
@@ -204,7 +229,7 @@ def main() -> int:
     )
     verifier("la décision ciblée sur la demande du tour 0 réussit (200)", code == 200, f"reçu {code}")
 
-    _, etat_apres = requete("GET", f"{base}/sessions/{id_longue}", jeton)
+    etat_apres = attendre_statut_permission(base, id_longue, jeton, 0, "acceptee")
     verifier(
         "la demande du tour 0 est acceptée, celle du tour 1 reste en attente — "
         "aucune interférence entre tours",
