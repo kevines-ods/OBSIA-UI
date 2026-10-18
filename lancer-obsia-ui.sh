@@ -220,29 +220,43 @@ mkdir -p data
 : >>"$JOURNAL"
 nohup "$VENV/bin/python" -m obsia_ui >>"$JOURNAL" 2>&1 &
 pid=$!
-echo "$pid" >"$PIDFILE"
+# Le pidfile n'est écrit qu'une fois le serveur confirmé vivant et répondant
+# (juste après la boucle) : deux lancements concurrents ne doivent pas pouvoir
+# écraser le pid du survivant avec celui d'un perdant mort au bind.
 
-# 8. Attendre la réponse locale — un serveur qui meurt doit dire pourquoi.
+# 8. Attendre la réponse locale — un serveur qui meurt doit dire pourquoi, et un
+# 200 venu du processus d'un autre lancement ne doit pas compter pour le nôtre.
 adresse="http://127.0.0.1:$PORT/"
 repondu=""
 for _ in $(seq 1 40); do
-    if curl -m 1 -s -o /dev/null "$adresse"; then
-        repondu=1
-        break
-    fi
     if ! kill -0 "$pid" 2>/dev/null; then
         echo "Le serveur s'est arrêté en démarrant — fin du journal :" >&2
         tail -5 "$JOURNAL" >&2
-        rm -f "$PIDFILE"
         exit 1
+    fi
+    if curl -m 1 -s -o /dev/null "$adresse"; then
+        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire.
+        notre_pid=$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+        if [ "$notre_pid" = "$pid" ]; then
+            repondu=1
+            break
+        fi
     fi
     sleep 0.25
 done
 if [ -z "$repondu" ]; then
     echo "Le serveur ne répond pas sur $adresse — fin du journal :" >&2
     tail -5 "$JOURNAL" >&2
+    # Le laisser vivre donnerait un serveur que ce script ne gère pas (aucun
+    # pidfile) et un port que plus rien ne libère : c'est le pid connu, on arrête.
+    if kill "$pid" 2>/dev/null; then
+        echo "Il a été arrêté (pid $pid) : aucune instance ne reste en arrière." >&2
+    else
+        echo "Il n'a pas pu être arrêté (pid $pid) : arrêtez-le à la main." >&2
+    fi
     exit 1
 fi
+echo "$pid" >"$PIDFILE"
 echo "Le serveur répond sur $adresse (jeton exigé sur chaque requête)."
 
 # 9. Le pare-feu, éprouvé depuis l'extérieur.
