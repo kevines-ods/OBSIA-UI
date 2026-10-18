@@ -169,6 +169,7 @@ class AcpProvider(Fournisseur):
         nom_agent: str,
         dossier_travail: Optional[str] = None,
         demander_permission: Optional[Callable[[dict], Optional[bool]]] = None,
+        serveurs_mcp: Optional[list[dict]] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -230,6 +231,12 @@ class AcpProvider(Fournisseur):
         #: qui est le bon défaut — une écriture non demandée n'est pas une
         #: écriture autorisée.
         self.demander_permission = demander_permission
+        #: Les serveurs MCP à donner à l'agent à l'ouverture de sa session
+        #: (phase 13). Déjà traduits depuis les fiches du coffre : ce
+        #: fournisseur ne lit ni le coffre ni le gabarit, il transmet. `None`
+        #: — le cas de tous les fournisseurs montés sans interface — vaut
+        #: « aucun serveur », jamais « tous ».
+        self.serveurs_mcp = list(serveurs_mcp or [])
 
     @property
     def _argv(self) -> str:
@@ -468,7 +475,14 @@ class AcpProvider(Fournisseur):
                     "jsonrpc": "2.0",
                     "id": 2,
                     "method": "session/new",
-                    "params": {"cwd": self.dossier_travail, "mcpServers": []},
+                    "params": {
+                        "cwd": self.dossier_travail,
+                        # Phase 13 : les serveurs MCP que l'utilisateur a activés
+                        # pour cette interface, déjà traduits depuis les fiches
+                        # du coffre. Une liste vide n'est pas un oubli : c'est
+                        # « aucun outil activé », l'état par défaut.
+                        "mcpServers": self.serveurs_mcp,
+                    },
                 }
             )
             ouverture = attendre_reponse(2, self.delai_poignee)

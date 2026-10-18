@@ -413,6 +413,30 @@ deux répondent à « où je suis / comment je regarde ».
   ce qui part réellement au tour suivant), page rejouée comprise, puis dans un vrai
   navigateur sur la page servie.
 
+### Ce que la phase 13 a construit (2026-10-18)
+
+- **Un bouton « MCP » dans la rangée du haut**, à côté de Chantiers et Équipes, et un
+  panneau qui liste **exactement** ce que le coffre déclare dans `OBSIA/IA/MCP/` — ni plus
+  (aucun formulaire, aucune installation), ni moins (une fiche sans configuration est
+  montrée, avec son bouton **inerte** et son explication en survol). Une fiche retirée du
+  coffre disparaît sans qu'on ait rien à faire.
+- **Chaque ligne dit trois choses** : le nom, la description du coffre, et l'état — inactif,
+  actif et éprouvé, ou **muet avec la raison constatée** (« commande absente du PATH :
+  npx », « ne répond pas sur 127.0.0.1:8080 »). Le mot « panne » n'y est jamais : un outil
+  qui ne répond pas n'est ni l'interface ni le modèle qui tombent (US-24).
+- **Un seul bouton par ligne**, Activer ou Désactiver, jamais les deux : l'état est dans le
+  libellé, pas dans une case à cocher qu'on pourrait mal lire. Le geste n'écrit **que** dans
+  le dossier de données de l'interface ; aucune fiche n'est touchée, et le pied du panneau
+  le dit en une phrase plutôt que de le laisser deviner.
+- **Rien avant qu'on l'ait décidé** : par défaut aucun serveur n'est actif. Embarquer un
+  outil est une décision de l'utilisateur, pas un héritage de la première ouverture.
+- **Le mode simple ne montre ni le bouton ni le panneau** : c'est un outil d'atelier.
+- Vérifié par `tests/test_phase13_mcp.py` (fiches lues et nommées, fiche illisible nommée,
+  traduction dans la forme ACP du protocole, coffre identique octet pour octet après
+  activation comme après refus, état dans le dossier de données, agent qui relit ce qu'il a
+  reçu, serveur muet nommé, page rejouée comprise), puis dans un vrai navigateur sur la page
+  servie.
+
 ## 11. Les fichiers du coffre (US-37, critère 16)
 
 Sous le panneau des serveurs, en **mode complet seulement**, un panneau pour **parcourir

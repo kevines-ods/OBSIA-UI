@@ -101,6 +101,25 @@ def accordee(reponse: dict) -> bool:
     ).startswith("allow")
 
 
+def journaliser(params) -> None:
+    """Écrit les `params` de `session/new` dans le fichier de `FAKE_ACP_JOURNAL`.
+
+    Phase 13 : la seule façon honnête de prouver ce que l'interface **donne** à
+    l'agent en matière de serveurs MCP est de le demander à l'agent lui-même.
+    Vérifier la constante dans le code du serveur ne prouverait que la
+    constante ; ici, c'est ce qui est réellement arrivé sur le tuyau.
+    Sans la variable, rien n'est écrit : les autres suites ne changent pas.
+    """
+    chemin = os.environ.get("FAKE_ACP_JOURNAL")
+    if not chemin:
+        return
+    try:
+        with open(chemin, "a", encoding="utf-8") as f:
+            f.write(json.dumps(params, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def traiter(message: dict) -> None:
     methode = message.get("method")
     identifiant = message.get("id")
@@ -122,6 +141,7 @@ def traiter(message: dict) -> None:
         if PANNE == "sans_session":
             envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": []}})
             return
+        journaliser(message.get("params"))
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
             "result": {"sessionId": "faux-session-1", "configOptions": []},

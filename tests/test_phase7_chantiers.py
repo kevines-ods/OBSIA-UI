@@ -300,9 +300,13 @@ def main() -> int:
     recus: dict = {}
 
     class FauxAcp:
-        def __init__(self, modele, dossier_travail=None, demander_permission=None):
+        # Phase 13 : le fournisseur ACP reçoit aussi les serveurs MCP actifs.
+        # Le double doit accepter l'argument, sinon c'est le double qui casse,
+        # pas le code qu'il éprouve.
+        def __init__(self, modele, dossier_travail=None, demander_permission=None, serveurs_mcp=None):
             recus["modele"] = modele
             recus["dossier_travail"] = dossier_travail
+            recus["serveurs_mcp"] = serveurs_mcp
 
     with mock.patch.object(server, "AcpProvider", FauxAcp):
         server._construire_fournisseur(cfg, "acp", "assistant")
