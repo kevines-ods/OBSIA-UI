@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quinze suites, la compilation, et la mesure du plancher
+      - name: Les dix-sept suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -60,6 +60,14 @@ jobs:
           # (409) tant qu'un tour tourne — un tour inachevé relu après un redémarrage
           # ne bloquant pas, lui, la remise à zéro.
           python3 tests/test_phase12_repartir_a_zero.py
+          # La phase 13 : la liste vient des fiches du coffre à l'identique, une
+          # fiche retirée disparaît, activer et désactiver n'écrit que dans le
+          # dossier de données de l'interface (fiches relues identiques octet pour
+          # octet), la traduction a la forme du protocole ACP (`env` et `headers`
+          # en listes, pas de `type` pour stdio), l'agent reçoit ce qui est actif
+          # — prouvé en le lui demandant —, et un serveur muet est nommé avec la
+          # raison constatée, jamais « en panne ».
+          python3 tests/test_phase13_mcp.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »

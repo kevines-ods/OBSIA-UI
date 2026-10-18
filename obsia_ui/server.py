@@ -53,11 +53,11 @@ import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, contexte, delegation as delegation_module, equipes, permissions, vault
+from . import agents_cli, chantiers, contexte, delegation as delegation_module, equipes, mcp, permissions, vault
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -92,6 +92,20 @@ POLICES = {
     "inter-latin-variable.woff2",
     "jetbrains-mono-latin-variable.woff2",
 }
+
+
+def _serveurs_mcp_actifs(config: Config) -> list[dict]:
+    """Les serveurs MCP actifs, déjà traduits pour l'agent (phase 13).
+
+    Le flux du cadrage s'arrête ici : **le coffre déclare** (les fiches),
+    **l'interface traduit** (ce module), **l'agent consomme** (`session/new`).
+    Ce que le coffre ne déclare pas ne part pas ; ce que l'utilisateur n'a pas
+    activé ne part pas non plus. Un coffre ou un état illisible lève, et le
+    tour échoue en le nommant plutôt que de partir avec une liste vide — une
+    liste vide dirait « aucun outil déclaré », ce qui serait faux.
+    """
+    actifs = set(mcp.EtatMcp(config.dossier_donnees).actifs())
+    return mcp.configurer([s for s in mcp.lister(config.chemin_coffre) if s.nom in actifs])
 
 
 def _construire_fournisseur(
@@ -135,6 +149,7 @@ def _construire_fournisseur(
             modele,
             dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
+            serveurs_mcp=_serveurs_mcp_actifs(config),
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
@@ -278,6 +293,45 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.send_header("Content-Length", str(len(corps)))
                 self.end_headers()
                 self.wfile.write(corps)
+                return
+
+            if morceaux == ["mcp"]:
+                # Ce que le coffre déclare, tel qu'il le déclare (US-22,
+                # critère 10) : la liste vient des fiches de `IA/MCP/`, à
+                # l'identique — une fiche retirée du coffre disparaît sans
+                # qu'on ait rien à faire ici, et aucune route n'écrit de fiche.
+                try:
+                    serveurs = mcp.lister(config.chemin_coffre)
+                    actifs = mcp.EtatMcp(config.dossier_donnees).actifs()
+                except mcp.McpIllisible as exc:
+                    # Une fiche qu'on n'a pas su lire n'est pas une fiche
+                    # absente : répondre une liste plus courte ferait croire à
+                    # un coffre en ordre. On nomme le fichier.
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                listing = []
+                for serveur in serveurs:
+                    actif = serveur.nom in actifs
+                    joignable = None
+                    raison = ""
+                    if actif:
+                        # On n'éprouve que ce qu'on embarque : éprouver un
+                        # serveur inactif ferait payer un délai pour un outil
+                        # qui ne partira pas (US-24).
+                        joignable, raison = mcp.eprouver(serveur)
+                    listing.append(
+                        {
+                            "nom": serveur.nom,
+                            "description": serveur.description,
+                            "transport": serveur.transport,
+                            "permission": serveur.permission,
+                            "actif": actif,
+                            "configurable": serveur.configurable,
+                            "joignable": joignable,
+                            "raison": raison,
+                        }
+                    )
+                self._json(200, {"serveurs": listing})
                 return
 
             if morceaux == ["agents"]:
@@ -521,6 +575,54 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self.wfile.write(f"data: {donnee}\n\n".encode("utf-8"))
             self.wfile.flush()
 
+        def _basculer_mcp(self, nom_brut: str, activer: bool) -> None:
+            """Active ou désactive un serveur MCP pour cette interface (US-23).
+
+            Trois refus explicites, tous nommés : un nom que le coffre ne
+            déclare pas (404 — l'interface n'invente pas de serveur), une fiche
+            sans entrée dans le gabarit (409 — le coffre déclare le serveur mais
+            ne dit pas comment le lancer, et ce n'est pas à l'interface de le
+            deviner), un coffre ou un état illisible (500 avec le fichier fautif).
+            """
+            nom = unquote(nom_brut)
+            try:
+                serveurs = {serveur.nom: serveur for serveur in mcp.lister(config.chemin_coffre)}
+                etat = mcp.EtatMcp(config.dossier_donnees)
+            except mcp.McpIllisible as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+
+            serveur = serveurs.get(nom)
+            if serveur is None:
+                self._json(
+                    404,
+                    {
+                        "erreur": (
+                            f"Serveur MCP inconnu : {nom!r}. L'interface ne "
+                            "propose que ceux que le coffre déclare, dans "
+                            f"{mcp.DOSSIER_FICHES}/."
+                        )
+                    },
+                )
+                return
+
+            if activer and not serveur.configurable:
+                self._json(
+                    409,
+                    {
+                        "erreur": (
+                            f"Le serveur « {nom} » est déclaré mais n'a pas de "
+                            f"configuration de lancement : aucune entrée « {nom} » "
+                            f"dans {mcp.DOSSIER_FICHES}/{mcp.GABARIT}. Complétez "
+                            "le gabarit du coffre — l'interface n'écrit pas de fiche."
+                        )
+                    },
+                )
+                return
+
+            actifs = etat.activer(nom) if activer else etat.desactiver(nom)
+            self._json(200, {"actifs": actifs, "nom": nom, "actif": activer})
+
         # ----------------------------------------------------------- POST
 
         def do_POST(self):
@@ -537,6 +639,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             chemin = urlparse(self.path).path
             morceaux = [p for p in chemin.split("/") if p]
             corps = self._corps_json()
+
+            if (
+                len(morceaux) == 3
+                and morceaux[0] == "mcp"
+                and morceaux[2] in ("activation", "desactivation")
+            ):
+                # US-23 : activer ou désactiver **pour cette interface**. Aucune
+                # de ces deux routes n'ouvre un fichier du coffre en écriture —
+                # l'état va dans le dossier de données, et la fiche reste
+                # intacte (critère 10).
+                self._basculer_mcp(morceaux[1], morceaux[2] == "activation")
+                return
 
             if morceaux == ["sessions"]:
                 # Une **équipe rappelée** (phase 8) range une session telle qu'elle

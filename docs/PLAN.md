@@ -322,9 +322,9 @@ Lister les serveurs MCP que **le coffre déclare**, les activer ou les désactiv
 
 ### Critères d'acceptation
 
-- [ ] La liste vient du coffre ; l'interface n'en déclare, n'en installe et n'en réécrit **aucun** (**critère 10**).
-- [ ] Désactiver un serveur le retire des outils de l'interface sans rien changer dans le coffre — vérifié en relisant la fiche, intacte.
-- [ ] Un serveur injoignable est **nommé**, distinct du cas « modèle injoignable » (**critère 10**).
+- [x] La liste vient du coffre ; l'interface n'en déclare, n'en installe et n'en réécrit **aucun** (**critère 10**).
+- [x] Désactiver un serveur le retire des outils de l'interface sans rien changer dans le coffre — vérifié en relisant la fiche, intacte.
+- [x] Un serveur injoignable est **nommé**, distinct du cas « modèle injoignable » (**critère 10**).
 
 ### Bloquée par
 

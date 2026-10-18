@@ -182,6 +182,13 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
+Coûts remesurés le 2026-10-18, après la phase 13 : compilation **≈ 0,07 s**, les
+**dix-sept** suites **≈ 26,9 s**, la couverture **≈ 31 s** (90,4 % des
+instructions, 1255/1389). La suite ajoutée en porte **≈ 0,8 s** : ce n'est pas
+la lecture des fiches qui coûte, c'est la preuve — un vrai coffre de test, une
+vraie écoute pour éprouver un serveur http, un faux agent ACP qui relit ce qu'il
+a reçu, et la page rejouée sous `node`.
+
 Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 10 : compilation
 **≈ 0,07 s**, les **quatorze** suites **≈ 23,7 s**, la couverture **≈ 28,5 s**. La
 suite neuve (`tests/test_phase10_saisie_copie.py`) en porte **≈ 1,6 s** : elle

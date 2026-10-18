@@ -138,6 +138,21 @@
      elle, reste due : elle vit dans le fil, pas ici. */
   body[data-mode="simple"] .barre-etat .jauge { display: none; }
 
+  /* Les serveurs MCP sont un outil d'atelier : le mode simple ne les montre pas
+     (docs/DESIGN.md). Le panneau ET son bouton — laisser un bouton qui n'ouvre
+     rien serait une porte peinte sur un mur. */
+  body[data-mode="simple"] #bouton-mcp,
+  body[data-mode="simple"] #mcp { display: none; }
+
+  /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
+     un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
+  .serveurs-mcp { list-style: none; margin: 0; padding: 0; }
+  .serveurs-mcp li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+  .serveurs-mcp li:first-child { border-top: 0; }
+  .serveurs-mcp .nom { font-weight: 600; }
+  .serveurs-mcp .raison { color: var(--warn); font-size: .85rem; }
+  .serveurs-mcp .muet { font-family: "JetBrains Mono", monospace; font-size: .78rem; }
+
   /* L'alerte du seuil, elle, est **dans le fil** : c'est un fait du tour, pas un
      ornement du cadre. Elle est ambre — « une décision est à prendre » —, jamais
      rouge : le seuil n'est pas une panne. */
@@ -153,6 +168,7 @@
       <select id="selecteur-sessions"></select>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-equipes">Équipes</button>
+      <button id="bouton-mcp">MCP</button>
       <button id="bouton-nouvelle">+ session</button>
       <button id="bouton-appairer">Appairer</button>
     </div>
@@ -163,6 +179,8 @@
   <div id="chantiers" class="panel" style="display:none;"></div>
 
   <div id="equipes" class="panel" style="display:none;"></div>
+
+  <div id="mcp" class="panel" style="display:none;"></div>
 
   <div id="nouvelle-session" class="panel" style="display:none;">
     <div class="panel-head">Nouvelle session</div>
@@ -386,6 +404,72 @@ function ouvrirChantier(carnet) {
 // fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
 // le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
 // équipe écrite à l'instant apparaît sans rien recharger.
+// Les serveurs MCP que le coffre déclare (US-22, phase 13).
+//
+// L'interface ne déclare, n'installe et n'en réécrit aucun : elle lit les fiches
+// de `IA/MCP/` par le serveur et les affiche. Activer ou désactiver ne touche
+// qu'à **cette** interface — un fichier dans son dossier de données, jamais une
+// fiche. Le panneau ne propose donc pas de formulaire : il n'y a rien à créer
+// ici, et une case vide à remplir serait un mensonge sur ce que l'interface sait
+// faire.
+//
+// Un serveur activé qui ne répond pas est **nommé** avec la raison constatée
+// (« commande absente du PATH : npx », « ne répond pas sur … »), à sa place dans
+// sa ligne. Ce n'est pas une panne de l'interface ni du modèle : c'est un outil
+// qui manque, et le dire est tout l'objet de l'US-24.
+function raisonServeur(s) {
+  if (!s.actif) return "";
+  if (s.joignable === true) return " · actif, éprouvé";
+  return ` · <span class="raison">ne répond pas</span> <span class="muet">${echapper(s.raison)}</span>`;
+}
+
+function chargerMcp() {
+  return tenter(async () => {
+    const { serveurs } = await appel("GET", "/mcp");
+    const bloc = document.getElementById("mcp");
+    if (!serveurs.length) {
+      bloc.innerHTML = `
+        <div class="panel-head">Serveurs MCP</div>
+        <div class="etat-vide">
+          Le coffre ne déclare aucun serveur MCP.<br>
+          Une fiche s'écrit dans <strong>OBSIA/IA/MCP/</strong>, et son lancement
+          dans <strong>mcp.example.json</strong> — jamais depuis l'interface.
+        </div>`;
+      bloc.style.display = "block";
+      return;
+    }
+    bloc.innerHTML = `
+      <div class="panel-head">Serveurs MCP — dits par le coffre</div>
+      <ul class="serveurs-mcp">${serveurs.map((s) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(s.nom)}</div>
+            <div class="ou">${echapper(s.description || "sans description")}</div>
+            <div class="ou">${echapper(s.transport || "transport non déclaré")}${
+              s.permission === "elevated" ? " · droits élevés" : ""
+            }${s.actif ? raisonServeur(s) : " · inactif"}</div>
+          </div>
+          <button data-mcp="${attribut(s.nom)}" data-actif="${s.actif ? "1" : "0"}"${
+            s.configurable ? "" : ' disabled title="Aucune entrée dans mcp.example.json"'
+          }>${s.actif ? "Désactiver" : "Activer"}</button>
+        </li>`).join("")}</ul>
+      <div class="ou" style="margin-top: var(--space-2);">
+        Activer n'embarque le serveur que dans <strong>cette</strong> interface :
+        aucune fiche du coffre n'est modifiée.
+      </div>`;
+    bloc.style.display = "block";
+  });
+}
+
+// Le geste : une route, un nom, et rien d'autre. Le coffre décide de ce qui
+// existe ; l'interface décide seulement de ce qu'elle embarque.
+function basculerMcp(nom, actif) {
+  return tenter(async () => {
+    await appel("POST", `/mcp/${encodeURIComponent(nom)}/${actif ? "desactivation" : "activation"}`);
+    await chargerMcp();
+  });
+}
+
 function chargerEquipes() {
   return tenter(async () => {
     const { equipes } = await appel("GET", "/equipes");
@@ -778,6 +862,25 @@ document.getElementById("bouton-equipes").onclick = () => {
     bloc.style.display = "none";
   } else {
     chargerEquipes();
+  }
+};
+
+// Les serveurs MCP : même geste que les équipes — un bouton qui ouvre, un bouton
+// qui referme, et un seul écouteur pour toutes les lignes de la liste. `onclick`
+// et non `addEventListener`, comme les autres gestes de cette page : le harnais
+// (`tests/harnais_page.mjs`) rejoue les gestes déclarés en `on…`, et un écouteur
+// qu'il ne voit pas serait un geste que personne ne vérifie.
+document.getElementById("mcp").onclick = (e) => {
+  const bouton = e.target.closest("[data-mcp]");
+  if (bouton) basculerMcp(bouton.dataset.mcp, bouton.dataset.actif === "1");
+};
+
+document.getElementById("bouton-mcp").onclick = () => {
+  const bloc = document.getElementById("mcp");
+  if (bloc.style.display === "block") {
+    bloc.style.display = "none";
+  } else {
+    chargerMcp();
   }
 };
 

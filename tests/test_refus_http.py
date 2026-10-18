@@ -83,6 +83,10 @@ GESTES_ATTENDUS = [
     "bouton-creer:click",
     "bouton-equipes:click",
     "bouton-lancer:click",
+    # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
+    # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
+    # dossier de données de l'interface, jamais dans le coffre.
+    "bouton-mcp:click",
     "bouton-nouvelle:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
@@ -94,6 +98,8 @@ GESTES_ATTENDUS = [
     "bouton-seuil:click",
     "chantiers:click",
     "equipes:click",
+    # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
+    "mcp:click",
     "selecteur-sessions:change",
     "tache:click",
 ]
