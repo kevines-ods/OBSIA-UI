@@ -126,6 +126,14 @@
   .barre-etat .seuil input { width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; }
   .barre-etat .seuil button { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; cursor: pointer; }
   .barre-etat .seuil button:hover { border-color: var(--text-muted); }
+  /* « Repartir à zéro » (phase 12, US-27) : un geste, pas un repère — il reste donc
+     visible dans les deux modes, à l'inverse de la jauge. Il vit dans cette barre parce
+     que c'est ici qu'on lit le compte du contexte, donc ici qu'on veut agir dessus ; et
+     parce qu'elle accueille déjà un réglage à la main. Il ne demande rien avant : le
+     cadrage en fait « le geste le plus proche de fermer puis rouvrir », et c'est le
+     carnet du chantier, pas ce fil, qui garde ce qui compte. */
+  .barre-etat .reinitialiser { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-family: inherit; font-size: inherit; cursor: pointer; }
+  .barre-etat .reinitialiser:hover { border-color: var(--text-muted); color: var(--text); }
   /* En mode simple, la jauge n'est pas affichée (critère 14) — mais l'alerte du seuil,
      elle, reste due : elle vit dans le fil, pas ici. */
   body[data-mode="simple"] .barre-etat .jauge { display: none; }
@@ -192,10 +200,12 @@
   <div id="tache"></div>
 
   <!-- La barre d'état, **hors du fil par construction** : sous lui, jamais dedans.
-       Elle porte la jauge (le repère qui suit la session) et le seuil, qui n'existe
-       que si quelqu'un le fixe à la main. -->
+       Elle porte la jauge (le repère qui suit la session), le seuil, qui n'existe
+       que si quelqu'un le fixe à la main, et « repartir à zéro », qui vide le fil
+       sans fermer la session (phase 12, US-27). -->
   <div class="barre-etat" id="barre-etat">
     <span class="jauge" id="jauge"></span>
+    <button class="reinitialiser" id="bouton-reinitialiser" type="button">Repartir à zéro</button>
     <span class="seuil" id="reglage-seuil">
       <label for="seuil">seuil</label>
       <input id="seuil" type="number" min="1" step="1" inputmode="numeric" placeholder="caractères"
@@ -667,6 +677,20 @@ document.getElementById("bouton-seuil").addEventListener("click", () => {
   champ.value = seuil === null ? "" : String(seuil);
   if (dernierEtat) rendreTache(dernierEtat);
 });
+
+// « Repartir à zéro » (phase 12, US-27, critère 11) : le fil s'efface, la session
+// reste — même identifiant, même agent, même chantier, mêmes droits ; seul le
+// contexte repart de zéro. Aucune question posée avant : le cadrage en fait « le
+// geste le plus proche de fermer puis rouvrir », et c'est le carnet du chantier, pas
+// ce fil, qui garde ce qui compte. Un refus du serveur — un tour tourne encore —
+// n'est pas avalé : `appel` lève, et la zone de refus le dit.
+document.getElementById("bouton-reinitialiser").onclick = () => {
+  if (!idSessionCourante) return;
+  return tenter(async () => {
+    await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
+    await rafraichir();
+  });
+};
 
 // Le mode est posé sur le document dès le premier rendu, pour qu'aucune jauge ne
 // clignote avant de disparaître en mode simple.

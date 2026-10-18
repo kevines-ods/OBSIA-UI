@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quatorze suites, la compilation, et la mesure du plancher
+      - name: Les quinze suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -53,6 +53,13 @@ jobs:
           # la jauge hors du fil sans seuil et sans alerte, le seuil fixé à la main
           # sur l'appareil, et l'alerte qui arrive **avant** la limite.
           python3 tests/test_phase11_jauge_et_seuil.py
+          # La phase 12 : « repartir à zéro » vide le fil **sans** fermer la session
+          # (même identifiant, même agent, même chantier, mêmes droits), le contexte
+          # du tour suivant ne porte plus que le corps et la nouvelle instruction, la
+          # jauge retombe au corps de l'agent et non à zéro, et le geste est refusé
+          # (409) tant qu'un tour tourne — un tour inachevé relu après un redémarrage
+          # ne bloquant pas, lui, la remise à zéro.
+          python3 tests/test_phase12_repartir_a_zero.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »
