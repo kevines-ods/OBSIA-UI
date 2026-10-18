@@ -9,7 +9,8 @@
 # teste depuis l'extérieur.
 #
 # Ce qu'il fait, dans l'ordre :
-#   1. lit le jeton dans .env (jamais versionné — .gitignore) ;
+#   1. lit le jeton dans .env (jamais versionné — .gitignore) — et refuse
+#      AVANT de toucher à l'instance en cours si .env ne se lit pas ;
 #   2. fixe l'écoute réseau (réglages ci-dessous) ;
 #   3. s'assure que le venv existe — /tmp est vidé à chaque redémarrage,
 #      il est recréé ici via uv (quelques secondes) ;
@@ -27,7 +28,8 @@
 #
 # Répartition : le jeton et les adresses des fournisseurs (modèles, voix)
 # restent dans .env ; l'écoute réseau vit dans les réglages ci-dessous —
-# ce sont eux qui s'appliquent.
+# ce sont eux qui s'appliquent. Le .env est SOURCÉ comme du shell : n'y
+# mettre que des affectations — le serveur, lui, ne lit que l'environnement.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -42,6 +44,8 @@ CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
 VENV="/tmp/venv-obsia-ui"
 HOTE_TEST="proxmox"        # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
+ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
+SOURCE_TAILNET="100.64.0.0/10"  # plage source des connexions à autoriser
 JOURNAL="data/serveur.log"
 PIDFILE="data/serveur.pid"
 # -------------------------------------------------------------------------
@@ -85,7 +89,11 @@ statut)
     else
         echo "Arrêté."
     fi
-    ss -tlnH "sport = :$PORT" || true
+    if curl -m 2 -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+        echo "Quelque chose répond sur le port $PORT (jeton exigé)."
+    else
+        echo "Rien ne répond sur le port $PORT."
+    fi
     exit 0
     ;;
 lancer)
@@ -96,26 +104,9 @@ lancer)
     ;;
 esac
 
-# 1. Arrêter l'instance précédente de ce script — relancer doit toujours marcher.
-if pid=$(pid_enregistre); then
-    kill "$pid"
-    attendre_arret "$pid"
-    rm -f "$PIDFILE"
-    echo "Instance précédente arrêtée (pid $pid) — relance propre."
-fi
-
-# 2. Le port doit être libre.
-command -v ss >/dev/null || {
-    echo "ss est introuvable (iproute2) — le contrôle du port ne peut pas se faire." >&2
-    exit 1
-}
-if ss -tlnH "sport = :$PORT" | grep -q .; then
-    echo "Le port $PORT est déjà occupé par un autre processus — voir :" >&2
-    echo "  ss -tlnp 'sport = :$PORT'" >&2
-    exit 1
-fi
-
-# 3. Le jeton — jamais dans le dépôt, jamais affiché.
+# 1. Le .env d'abord — tout ce qui peut refuser sans rien toucher : une
+#    instance qui tourne ne doit pas être coupée par un refus qui n'a
+#    pas besoin d'elle.
 [ -f .env ] || {
     echo ".env est absent — copier .env.example en .env et remplir OBSIA_UI_TOKEN." >&2
     exit 1
@@ -152,11 +143,45 @@ for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$
     fi
 done
 
-# 4. L'écoute réseau — les réglages en tête de ce script font foi.
+# Les deux variables où .env gagne : sans valeur dans .env, le repli du
+# script s'applique — ça doit s'entendre aussi.
+if [ -z "${OBSIA_UI_OPENAI_BASE_URL:-}" ]; then
+    echo "OBSIA_UI_OPENAI_BASE_URL absent de .env — le script met son repli : $URL_MODELES"
+fi
+if [ -z "${OBSIA_UI_OPENAI_API_KEY:-}" ]; then
+    echo "OBSIA_UI_OPENAI_API_KEY absent de .env — le script met une clé factice : $CLE_API"
+fi
+
 [ -d "$CHEMIN_COFFRE" ] || {
     echo "Le coffre $CHEMIN_COFFRE n'existe pas — corriger CHEMIN_COFFRE." >&2
     exit 1
 }
+
+# Les outils des contrôles : leur absence se nomme, elle ne se devine pas —
+# et elle refuse avant d'avoir touché à quoi que ce soit.
+for outil in ss curl; do
+    command -v "$outil" >/dev/null || {
+        echo "$outil est introuvable — le contrôle qui l'utilise ne peut pas se faire." >&2
+        exit 1
+    }
+done
+
+# 2. Arrêter l'instance précédente de ce script — relancer doit toujours marcher.
+if pid=$(pid_enregistre); then
+    kill "$pid"
+    attendre_arret "$pid"
+    rm -f "$PIDFILE"
+    echo "Instance précédente arrêtée (pid $pid) — relance propre."
+fi
+
+# 3. Le port doit être libre.
+if ss -tlnH "sport = :$PORT" | grep -q .; then
+    echo "Le port $PORT est déjà occupé par un autre processus — voir :" >&2
+    echo "  ss -tlnp 'sport = :$PORT'" >&2
+    exit 1
+fi
+
+# 4. L'écoute réseau — les réglages en tête de ce script font foi.
 export OBSIA_UI_HOST="$HOTE"
 export OBSIA_UI_PORT="$PORT"
 export OBSIA_UI_PUBLIC_HOST="$HOTE_PUBLIC"
@@ -229,10 +254,13 @@ if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
     echec_ssh)
         echo "Pare-feu non vérifié : $HOTE_TEST est injoignable ou refuse la clé."
         ;;
+    "")
+        echo "Pare-feu non vérifié : $HOTE_TEST n'a rien répondu — curl y est-il installé ?"
+        ;;
     000)
         echo "PAS joignable depuis l'extérieur : le pare-feu de cette machine bloque le port $PORT." >&2
         echo "Commande à lancer ici, une seule fois (elle demande les droits) :" >&2
-        echo "  sudo firewall-cmd --zone=FedoraServer --add-rich-rule='rule family=ipv4 source address=100.64.0.0/10 port port=$PORT protocol=tcp accept' --permanent" >&2
+        echo "  sudo firewall-cmd --zone=$ZONE_PAREFEU --add-rich-rule='rule family=ipv4 source address=$SOURCE_TAILNET port port=$PORT protocol=tcp accept' --permanent" >&2
         echo "  sudo firewall-cmd --reload" >&2
         ;;
     *)
