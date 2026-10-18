@@ -81,6 +81,12 @@ GESTES_ATTENDUS = [
     "bouton-appairer:click",
     "bouton-chantiers:click",
     "bouton-creer:click",
+    # Phase 16 : le seul geste de la voix qui parte d'un clic. Il est **local**
+    # quand le micro manque (pas de contexte sûr, pas de `MediaRecorder`), et
+    # c'est ce que le harnais éprouve : il ne demande rien au serveur et ne
+    # rejette rien hors de l'écran. La dictée réelle se prouve à la main, le
+    # carnet de la phase 16 dit où.
+    "bouton-dicter:click",
     "bouton-equipes:click",
     # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
     # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
