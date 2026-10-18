@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les dix-huit suites, la compilation, et la mesure du plancher
+      - name: Les dix-neuf suites, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -75,6 +75,13 @@ jobs:
           # un binaire ou un fichier trop gros est nommé avec sa raison, et la page
           # ne prétend pas avoir copié un chemin quand le navigateur ne le permet pas.
           python3 tests/test_phase14_coffre.py
+          # La phase 15, le module du terminal : un vrai `/bin/sh` dans un vrai
+          # pseudo-terminal, pas une doublure. Le curseur ne rejoue pas les mêmes
+          # octets, le tampon est borné et le dit au lecteur en retard, fermer tue
+          # le shell **et** son enfant qui traîne (un shell qui ignore SIGHUP et
+          # ne relit plus son entrée doit tomber quand même), et la taille
+          # annoncée arrive jusqu'à `stty size`.
+          python3 tests/test_phase15_terminal.py
           python3 tests/test_plancher_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »
