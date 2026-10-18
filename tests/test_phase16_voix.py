@@ -235,6 +235,21 @@ def main():
             modele_present,
             preciser(modele_present, "champ model absent"),
         )
+
+        # Le type MIME est interpolé dans une ligne d'en-tête du multipart, comme
+        # le nom de fichier : une valeur qui n'a pas la forme d'un type MIME ne
+        # doit pas partir telle quelle, sinon elle ouvre un en-tête chez le
+        # service de reconnaissance.
+        voix.transcrire(cfg, b"OggS-faux-son", "dictee.webm", "audio/webm\r\nX-Evil: 1")
+        corps = temoin_stt.recus[-1]["corps"]
+        mime_assaini = b"X-Evil" not in corps and (
+            b"Content-Type: application/octet-stream" in corps
+        )
+        verifier(
+            "un type MIME tordu ne fabrique pas d'en-tête chez le service",
+            mime_assaini,
+            preciser(mime_assaini, "le type est passé tel quel dans le multipart"),
+        )
     except Exception as exc:  # noqa: BLE001 — on veut nommer l'échec, pas le laisser filer
         verifier("la dictée rend le texte du service", False, f"{type(exc).__name__}: {exc}")
 
@@ -384,6 +399,17 @@ def main():
         not entree_file,
         preciser(not entree_file, "un <input type=file> est revenu dans app.html"),
     )
+    # Le commentaire du bloc voix a déjà décrit une entrée de fichier qui
+    # n'existait pas, et disait donc l'inverse du code, du test et de son voisin
+    # (relecture de la PR #46, point 1). Un commentaire qui promet une fonction
+    # absente n'est pas de la prose : c'est une instruction fausse pour qui le
+    # lire et retirerait le garde `isSecureContext`.
+    promesse_file = "dictée de secours" in page or "Choisir un fichier audio marche partout" in page
+    verifier(
+        "la page ne promet pas une dictée par fichier qui n'existe pas",
+        not promesse_file,
+        preciser(not promesse_file, "le commentaire promet de nouveau le sélecteur absent"),
+    )
     verifier(
         "« Écouter » n'est rendu que sur un tour qui a une réponse et un service",
         condition_ecoute,
@@ -468,6 +494,18 @@ def main():
             statut == 200 and charge == b"ID3-faux-son"
             and entetes.get("Content-Type") == "audio/mpeg",
             f"{statut} {charge!r} {entetes.get('Content-Type')}",
+        )
+
+        # Un texte vide est une faute du client, pas une panne du service : 400,
+        # surtout pas 502 — accuser la synthèse d'un vide qu'elle n'a pas causé
+        # enverrait chercher une panne qui n'existe pas (relecture, note 3).
+        statut, charge = requete(
+            port, "POST", "/voix/ecoute", corps=json.dumps({"texte": "   "}).encode("utf-8")
+        )
+        verifier(
+            "un texte vide est refusé en 400, pas imputé au service",
+            statut == 400 and "vide" in charge.get("erreur", ""),
+            f"{statut} {charge}",
         )
     finally:
         serveur.shutdown()

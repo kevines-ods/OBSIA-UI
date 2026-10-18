@@ -1159,6 +1159,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             synthèse, tels quels, avec leur type. L'écran en fait une source
             d'audio et la joue ; il ne décode rien, il ne stocke rien.
             """
+            # Un texte vide est une **faute du client**, pas du service : il n'a
+            # rien demandé à lire. `voix.synthetiser` le refuse aussi (défense en
+            # profondeur), mais il le refuserait en `ReponseInattendue` — un 502
+            # qui accuserait le service d'un vide qu'il n'a pas causé.
+            if not (texte or "").strip():
+                self._json(400, {"erreur": "rien à lire : le texte est vide"})
+                return
             try:
                 audio, type_audio = voix.synthetiser(config, texte)
             except voix.ServiceVocalInjoignable as exc:

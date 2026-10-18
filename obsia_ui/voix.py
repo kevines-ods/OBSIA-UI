@@ -23,6 +23,7 @@ serveurs jetables y tiennent les rôles, et l'un des deux se tait exprès.
 from __future__ import annotations
 
 import json
+import re
 import socket
 import urllib.error
 import urllib.parse
@@ -41,6 +42,11 @@ TAILLE_MAX = 25 * 1024 * 1024
 # Au-delà, on refuse d'envoyer plus : occuper un service vocal partagé avec un
 # texte qui n'est pas un tour rendrait la voix lente pour tout le monde.
 TEXTE_MAX = 4000
+
+# La forme d'un type MIME, et rien d'autre : `type/sous-type`, sans espace ni
+# retour à la ligne. Un type qui n'a pas cette forme ne part pas tel quel vers
+# le service — il est remplacé par `application/octet-stream`.
+TYPE_MIME = re.compile(r"[-\w.+]+/[-\w.+]+")
 
 
 class ServiceVocalInjoignable(Exception):
@@ -167,12 +173,17 @@ def transcrire(config, contenu: bytes, nom_fichier: str, type_mime: str) -> str:
         raise DicteeVide("aucun son à transcrire")
 
     frontiere = "----obsia-ui-" + uuid.uuid4().hex
-    type_mime = type_mime or "application/octet-stream"
-    # Un nom de fichier posé dans un en-tête ne doit pas pouvoir en sortir :
-    # un guillemet ou un retour à la ligne y ouvrirait une autre partie.
+    # Le nom **et** le type atterrissent tous deux dans une ligne d'en-tête du
+    # multipart : un guillemet ou un retour à la ligne y ouvrirait une autre
+    # partie ou un autre en-tête. Le nom est nettoyé, le type est vérifié — et
+    # la différence est voulue : `audio/webm\r\nX-Evil: 1` nettoyé donnerait un
+    # type absurde mais accepté, alors qu'un type qui n'a pas la forme d'un type
+    # MIME n'en est pas un, et on ne devine pas à sa place.
     nom_fichier = (
         (nom_fichier or "dictee.webm").replace('"', "").replace("\r", "").replace("\n", "")
     )
+    if not TYPE_MIME.fullmatch(type_mime or ""):
+        type_mime = "application/octet-stream"
     corps = b"".join(
         [
             (

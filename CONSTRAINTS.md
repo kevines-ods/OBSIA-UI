@@ -184,12 +184,12 @@ bon, il ne se contente pas d'exister.
 
 Coûts remesurés le 2026-10-18, après la phase 16 : compilation **≈ 0,07 s**,
 les **vingt-deux** suites **≈ 34,7 s**, l'émulateur d'écran **≈ 0,13 s**, la
-couverture **≈ 39,7 s** (90,8 % des instructions, 1732/1907). La suite ajoutée en
+couverture **≈ 39,7 s** (90,9 % des instructions, 1738/1913). La suite ajoutée en
 porte **≈ 2,1 s** : elle monte deux serveurs témoins et deux serveurs
 d'interface, sur trois configurations, parce que c'est la seule façon de prouver
 un aller-retour avec des services qui n'existent pas encore sur le homelab. Le
 seuil, lui, ne bouge pas : on ne l'abaisse pas parce qu'un module neuf est plus
-cher à couvrir — `voix.py` est tenu à la même hauteur que le reste (94,4 %), et
+cher à couvrir — `voix.py` est tenu à la même hauteur que le reste (94,7 %), et
 le terminal reste couvert comme avant (92,8 % de `terminal.py`).
 
 Coûts remesurés le 2026-10-18, après la phase 13 : compilation **≈ 0,07 s**, les
