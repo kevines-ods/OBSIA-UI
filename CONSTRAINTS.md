@@ -182,6 +182,17 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
+Coûts remesurés le 2026-10-18, trois fois chacun, après la phase 17 (Python 3.14.7) :
+compilation **≈ 0,12 s**, les **vingt-trois** suites **≈ 36,0 s**, l'émulateur d'écran
+**≈ 0,14 s**, la couverture **≈ 41,1 s** (90,9 % des instructions, 1738/1913). La
+suite ajoutée en porte **≈ 1,2 s** : elle rejoue la page sous `node` — le scénario
+« les deux modes » compte pour l'essentiel — et monte un serveur à coffre jetable
+pour vérifier qu'un premier fil en mode simple part sur `assistant`, sans chantier.
+Le dénominateur de la couverture **ne bouge pas** : la phase 17 n'ajoute aucune
+ligne Python dans `obsia_ui/` (elle ajoute du CSS et du JavaScript, que la mesure
+ne compte pas) ; le 90,9 % est donc le même relevé qu'après la phase 16, et il faut
+le redire plutôt que le laisser deviner.
+
 Coûts remesurés le 2026-10-18, après la phase 16 : compilation **≈ 0,07 s**,
 les **vingt-deux** suites **≈ 34,7 s**, l'émulateur d'écran **≈ 0,13 s**, la
 couverture **≈ 39,7 s** (90,9 % des instructions, 1738/1913). La suite ajoutée en
