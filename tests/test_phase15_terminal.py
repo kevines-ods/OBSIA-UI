@@ -16,7 +16,9 @@ Ce que cette suite doit prouver, et pas seulement affirmer :
   5. **Un Ctrl+C interrompt vraiment** la commande qui tourne, et ne se contente
      pas de rendre l'invite en laissant la commande derrière — y compris quand
      l'interface elle-même a été lancée avec `SIGINT` ignoré.
-  6. **La taille annoncée arrive au shell** : `stty size` la relit.
+  6. **La taille annoncée arrive au shell** : `stty size` la relit. Et une valeur
+     qu'un pty n'encode pas sur 16 bits ne fait pas lever le module — c'est un
+     refus à nommer côté route, pas une exception qui remonte.
 
 Ce que cette suite ne prouve pas, et qui n'appartient pas à ce module : qui a
 le droit d'ouvrir un terminal (le jeton de l'interface — c'est
@@ -29,6 +31,7 @@ Usage : python3 tests/test_phase15_terminal.py
 import os
 import signal
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -87,6 +90,20 @@ def processus_vivant(pid):
     except PermissionError:  # pragma: no cover - il existe, on n'a pas le droit de le sonder
         return True
     return True
+
+
+def fil_de_lecture_vivant(pid):
+    """Le fil de lecture porte le pid du shell dans son nom : on le voit de loin."""
+    return any(t.name == f"terminal-{pid}" and t.is_alive() for t in threading.enumerate())
+
+
+def attendre_fil_eteint(pid, delai=2.0):
+    fin = time.time() + delai
+    while time.time() < fin:
+        if not fil_de_lecture_vivant(pid):
+            return True
+        time.sleep(0.05)
+    return not fil_de_lecture_vivant(pid)
 
 
 def main():
@@ -155,6 +172,24 @@ def main():
             "le shell voit la taille annoncée",
             b"31 97" in taille,
             preciser(b"31 97" in taille, f"stty size a répondu {taille[-60:]!r}"),
+        )
+
+        # -- 4bis. une taille hors bornes ne fait pas lever le module ------
+        # La route refuse avec un nom (c'est son rôle de porte) ; le module, lui,
+        # ne doit jamais laisser remonter un `struct.error` : `HHHH` n'encode que
+        # 16 bits, et une exception qui remonte d'ici est une 500, pas un refus.
+        hors = ouvrir(lignes=5, colonnes=5)
+        try:
+            hors.redimensionner(70000, 70000)
+            pack = True
+            detail = ""
+        except Exception as exc:  # noqa: BLE001 - c'est exactement ce qu'on interdit
+            pack = False
+            detail = repr(exc)
+        verifier(
+            "une taille plus grande que 16 bits ne fait pas lever le module",
+            pack,
+            preciser(pack, detail),
         )
 
         # -- 5. un Ctrl+C interrompt vraiment ce qui tourne ----------------
@@ -269,6 +304,39 @@ def main():
             "le code de sortie du shell est conservé",
             fini.code_sortie == 3,
             preciser(fini.code_sortie == 3, f"code rendu : {fini.code_sortie!r}"),
+        )
+
+        # -- 8bis. un shell qui sort en laissant un petit-fils derrière -----
+        # `sleep 30 &` hérite du pseudo-terminal : Linux ne rend donc jamais
+        # EIO, puisque le dernier enfant du terminal, lui, est vivant. Sans
+        # sonde du shell lui-même, il resterait un zombie et le terminal se
+        # dirait vivant devant un shell qui n'existe plus.
+        hante = ouvrir()
+        hante.ecrire(b"sleep 30 &\n")
+        time.sleep(0.3)
+        pid_shell = hante.pid
+        hante.ecrire(b"exit\n")
+        termine = attendre_mort(hante, delai=5.0)
+        verifier(
+            "un shell sorti laisse son petit-fils mais se sait mort",
+            termine,
+            preciser(termine, "le shell est sorti, le terminal se dit encore vivant"),
+        )
+        verifier(
+            "le code du shell est connu même si un petit-fils tient le pty",
+            hante.code_sortie == 0,
+            preciser(hante.code_sortie == 0, f"code rendu : {hante.code_sortie!r}"),
+        )
+        verifier(
+            "un shell sorti n'est pas resté en zombie",
+            processus_vivant(pid_shell) is False,
+            preciser(processus_vivant(pid_shell) is False, f"le pid {pid_shell} traîne encore"),
+        )
+        eteint = attendre_fil_eteint(pid_shell)
+        verifier(
+            "le fil de lecture s'arrête quand le shell est mort",
+            eteint,
+            preciser(eteint, "le fil tourne encore à vide sur un terminal fini"),
         )
 
         try:

@@ -8,11 +8,14 @@ Ce que cette suite prouve, et qui n'est pas dans la suite du module :
   3. **L'aller-retour marche** : on ouvre, on frappe en base64 par POST, on lit
      la sortie par le flux SSE — et ce qu'on a tapé revient.
   4. **Chaque refus est nommé** : frappe illisible, frappe vide, frappe trop
-     longue, curseur illisible, pilotage sans terminal ouvert.
+     longue, curseur illisible, taille hors de ce qu'un pty encode ou qui n'est
+     pas un entier (un booléen n'en est pas un), pilotage sans terminal ouvert.
   5. **La fin est dite** : quand le shell sort, le flux rend un dernier
      événement avec `fin` et son code, au lieu de rester muet pour toujours.
   6. **Fermer ferme** : le shell est tué, le registre est vidé, et piloter
-     ensuite rend 404 plutôt que de faire semblant.
+     ensuite rend 404 plutôt que de faire semblant. Fermer un terminal déjà
+     mort réussit : c'est ce qu'on demande, et c'est ce que fait le bouton
+     « Fermer » du tiroir après un `exit`.
 
 Usage : python3 tests/test_phase15_terminal_http.py
 """
@@ -216,6 +219,28 @@ def main():
             statut == 400 and "entiers" in refus.get("erreur", ""),
             preciser(statut == 400, f"statut {statut}, corps {refus}"),
         )
+        # La taille voyage dans un `struct.pack("HHHH", …)` : deux entiers non
+        # signés de 16 bits. Au-delà, le pack lève et la route rendrait 500 au
+        # lieu de nommer ce qu'elle refuse. Une borne écrite est donc due ici.
+        statut, refus = requete("POST", "/terminal/taille", {"lignes": 70000, "colonnes": 80})
+        verifier(
+            "une taille plus grande que ce qu'un pty encode est refusée en donnant la borne",
+            statut == 400 and str(server.terminal.TAILLE_MAX) in refus.get("erreur", ""),
+            preciser(statut == 400, f"statut {statut}, corps {refus}"),
+        )
+        statut, refus = requete("POST", "/terminal/taille", {"lignes": 0, "colonnes": 80})
+        verifier(
+            "une taille nulle est refusée, pas rabattue en silence",
+            statut == 400 and "de 1 à" in refus.get("erreur", ""),
+            preciser(statut == 400, f"statut {statut}, corps {refus}"),
+        )
+        statut, refus = requete("POST", "/terminal/taille", {"lignes": True, "colonnes": 80})
+        verifier(
+            "un booléen n'est pas un entier pour une taille",
+            statut == 400 and "entiers" in refus.get("erreur", ""),
+            preciser(statut == 400, f"statut {statut}, corps {refus}"),
+        )
+
         statut, taille = requete("POST", "/terminal/taille", {"lignes": 33, "colonnes": 101})
         verifier(
             "une taille valide est appliquée",
@@ -271,6 +296,17 @@ def main():
             "piloter un terminal mort rend 404 et le dit",
             statut == 404 and "aucun terminal" in refus.get("erreur", ""),
             preciser(statut == 404, f"statut {statut}, corps {refus}"),
+        )
+
+        # Fermer un terminal déjà mort n'est pas une erreur : le shell est mort,
+        # c'est exactement ce qu'on demande. Le 404 est pour un registre vide,
+        # pas pour un mort qui traîne encore. Sans quoi, après un `exit`, le
+        # bouton « Fermer » du tiroir ne ferme plus rien.
+        statut, ferme = requete("POST", "/terminal/fermeture")
+        verifier(
+            "fermer un terminal mort le vide au lieu de refuser",
+            statut == 200 and ferme.get("ferme") is True,
+            preciser(statut == 200, f"statut {statut}, corps {ferme}"),
         )
 
         # -- 7. fermer ferme ----------------------------------------------

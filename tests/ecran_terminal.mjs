@@ -137,6 +137,19 @@ verifier("zéro efface tout style", styleDe(0, 0) === "", String(styleDe(0, 0)))
 
 // --- les séquences abîmées par le découpage --------------------------------
 
+// Un ESC peut tomber seul en fin d'événement : le serveur coupe où il veut, pas
+// où la séquence se termine. S'il est consommé au lieu d'être gardé, la suite
+// arrive sans son introducteur et s'affiche en clair : « [31m » dans le texte,
+// et aucune couleur. C'est exactement le défaut qu'a trouvé la relecture.
+terminalRaz();
+terminalEcrire("\u001b");
+terminalEcrire("[31mX");
+verifier(
+  "un ESC seul en fin de flux n'est pas perdu",
+  texte(0) === "X" && styleDe(0, 0) === "s-31",
+  `« ${texte(0)} » de style « ${styleDe(0, 0)} »`,
+);
+
 terminalRaz();
 terminalEcrire("\u001b[3");
 terminalEcrire("1mrouge");

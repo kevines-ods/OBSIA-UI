@@ -1305,6 +1305,10 @@ function terminalEcrire(texte) {
         i = j;
         continue;
       }
+      // Un ESC tombé seul en fin de flux n'est pas un ESC mort : la séquence
+      // se termine dans le morceau suivant. Le consommer ici afficherait
+      // « [31m » en clair et perdrait la couleur.
+      if (suite === undefined) { ECRAN_TERMINAL.reste = "\u001b"; return; }
       i += 1;
       continue;
     }

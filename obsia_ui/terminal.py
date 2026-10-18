@@ -49,6 +49,11 @@ DELAI_ARRET = 2.0
 LIGNES_PAR_DEFAUT = 24
 COLONNES_PAR_DEFAUT = 80
 
+#: Ce qu'un pty encode d'une taille : `struct` `"HHHH"`, quatre entiers non
+#: signés de 16 bits. Au-delà, le pack lève — donc la borne n'est pas un confort,
+#: c'est la limite du transport. La route la nomme ; ce module ne la dépasse pas.
+TAILLE_MAX = 65535
+
 
 class TerminalFerme(Exception):
     """On a demandé à un terminal déjà fermé d'écrire : c'est un refus, pas un silence."""
@@ -171,9 +176,15 @@ class Terminal:
             raise TerminalFerme(f"le terminal n'accepte plus d'écriture ({exc.strerror})") from exc
 
     def redimensionner(self, lignes: int, colonnes: int) -> None:
-        """Annonce une nouvelle taille au shell (SIGWINCH), comme un vrai terminal."""
-        lignes = max(int(lignes), 1)
-        colonnes = max(int(colonnes), 1)
+        """Annonce une nouvelle taille au shell (SIGWINCH), comme un vrai terminal.
+
+        Les valeurs sont ramenées dans ce qu'un pty encode : sous 1 une taille
+        n'a pas de sens, au-dessus de `TAILLE_MAX` le `struct.pack` lèverait, et
+        une exception d'ici remonterait en 500. Refuser avec un nom est le rôle
+        de la route, qui voit le client ; ce module, lui, ne lève pas.
+        """
+        lignes = min(max(int(lignes), 1), TAILLE_MAX)
+        colonnes = min(max(int(colonnes), 1), TAILLE_MAX)
         taille = struct.pack("HHHH", lignes, colonnes, 0, 0)
         try:
             fcntl.ioctl(self._fd, termios.TIOCSWINSZ, taille)
@@ -226,6 +237,16 @@ class Terminal:
             except (OSError, ValueError):
                 break  # le descripteur a été fermé sous nos pieds
             if not pret:
+                if not self.vivant:
+                    # Le shell est sorti et plus rien n'est prêt : ce silence est
+                    # définitif. Un petit-fils qui garderait le pty ne dirait
+                    # plus rien à personne — le tiroir a déjà annoncé la fin.
+                    break
+                # Linux ne rend EIO que quand *le dernier* enfant du pty est
+                # mort. Un `sleep 30 &` laissé derrière soi garde la trace
+                # ouverte, donc le silence peut durer : c'est le shell lui-même
+                # qu'il faut sonder, pas la trace.
+                self._noter_sortie_du_shell()
                 continue
             try:
                 morceau = os.read(self._fd, TAILLE_LECTURE)
@@ -266,6 +287,23 @@ class Terminal:
             if time.monotonic() >= fin:
                 return None
             time.sleep(0.02)
+
+    def _noter_sortie_du_shell(self) -> None:
+        """Note la sortie du shell dès qu'elle est là, sans attendre l'EIO.
+
+        Rien à faire dans le cas courant : le pty se tait et `lire` rend EIO.
+        Mais un enfant laissé derrière soi (`sleep 30 &`) garde la trace
+        ouverte, et l'EIO ne viendrait qu'à sa mort — un shell sorti resterait
+        alors un zombie sous un terminal qui se dit vivant. `delai=0` : on ne
+        fait que regarder, jamais attendre, puisque la boucle appelle ceci à
+        chaque tour où rien n'est prêt.
+        """
+        code = self._recolter(0)
+        if code is None:
+            return
+        with self._verrou:
+            self._code = code
+            self._vivant = False
 
     def _ajouter(self, morceau: bytes) -> None:
         with self._verrou:

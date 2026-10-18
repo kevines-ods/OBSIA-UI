@@ -668,11 +668,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             """Frappe, taille, fermeture — les trois gestes de l'utilisateur.
 
             Chaque refus est nommé : pas de terminal ouvert (404), frappe qui
-            n'est pas des octets en base64 (400), terminal qui n'accepte plus
-            d'écriture parce qu'il est mort (409). Rien ne tombe en silence.
+            n'est pas des octets en base64 (400), taille hors de ce qu'un pty
+            encode (400), terminal qui n'accepte plus d'écriture parce qu'il est
+            mort (409). Rien ne tombe en silence.
+
+            La fermeture est le seul geste qui n'exige qu'un terminal *présent* :
+            un shell déjà sorti de lui-même est exactement ce qu'on veut fermer.
+            L'exiger vivant rendrait le bouton « Fermer » du tiroir inopérant
+            après un `exit`, et le mort resterait dans le registre.
             """
             courant = terminaux.courant
-            if courant is None or not courant.vivant:
+            if courant is None:
                 self._json(
                     404,
                     {"erreur": "aucun terminal ouvert : ouvrez-le avant de le piloter"},
@@ -681,6 +687,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             if quoi == "fermeture":
                 self._json(200, {"ferme": terminaux.fermer()})
+                return
+
+            if not courant.vivant:
+                self._json(
+                    404,
+                    {"erreur": "aucun terminal ouvert : ouvrez-le avant de le piloter"},
+                )
                 return
 
             if quoi == "frappe":
@@ -720,10 +733,30 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             lignes = corps.get("lignes")
             colonnes = corps.get("colonnes")
-            if not isinstance(lignes, int) or not isinstance(colonnes, int):
+            # `isinstance(True, int)` est vrai : un booléen passerait pour une
+            # taille. On l'écarte nommément, sinon `true` vaut 1 sans que
+            # personne ne l'ait décidé.
+            if (
+                isinstance(lignes, bool)
+                or isinstance(colonnes, bool)
+                or not isinstance(lignes, int)
+                or not isinstance(colonnes, int)
+            ):
                 self._json(
                     400,
                     {"erreur": "taille attendue : deux entiers, lignes et colonnes"},
+                )
+                return
+            if not 1 <= lignes <= terminal.TAILLE_MAX or not 1 <= colonnes <= terminal.TAILLE_MAX:
+                self._json(
+                    400,
+                    {
+                        "erreur": (
+                            f"taille hors bornes : chaque valeur va de 1 à "
+                            f"{terminal.TAILLE_MAX} (un pty encode 16 bits), "
+                            f"reçu {lignes} x {colonnes}"
+                        )
+                    },
                 )
                 return
             courant.redimensionner(lignes, colonnes)
