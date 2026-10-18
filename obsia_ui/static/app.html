@@ -140,9 +140,13 @@
 
   /* Les serveurs MCP sont un outil d'atelier : le mode simple ne les montre pas
      (docs/DESIGN.md). Le panneau ET son bouton — laisser un bouton qui n'ouvre
-     rien serait une porte peinte sur un mur. */
+     rien serait une porte peinte sur un mur.
+     `!important` sur le panneau : il s'ouvre par un `display: block` posé **en
+     ligne** par le script, et une déclaration en ligne bat la feuille de style.
+     Sans lui, la règle du mode était perdante dès que le panneau avait été
+     ouvert — constaté dans le navigateur, pas déduit. */
   body[data-mode="simple"] #bouton-mcp,
-  body[data-mode="simple"] #mcp { display: none; }
+  body[data-mode="simple"] #mcp { display: none !important; }
 
   /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
      un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
@@ -152,6 +156,34 @@
   .serveurs-mcp .nom { font-weight: 600; }
   .serveurs-mcp .raison { color: var(--warn); font-size: .85rem; }
   .serveurs-mcp .muet { font-family: "JetBrains Mono", monospace; font-size: .78rem; }
+
+  /* Les fichiers du coffre, en lecture seule, et masqués en mode simple : le
+     cadrage l'écrit noir sur blanc (« le mode simple ne montre pas l'accès aux
+     fichiers du coffre, US-37 »). Le panneau ET son bouton : un bouton qui
+     n'ouvre rien serait une porte peinte sur un mur.
+     `!important` pour la même raison que ci-dessus : le panneau s'ouvre par un
+     `display: block` posé en ligne par le script. */
+  body[data-mode="simple"] #bouton-fichiers,
+  body[data-mode="simple"] #fichiers { display: none !important; }
+
+  #fichiers .chemin { font-family: "JetBrains Mono", monospace; font-size: .8rem; word-break: break-all; }
+  .entrees-coffre { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+  .entrees-coffre button {
+    display: flex; width: 100%; gap: var(--space-3); align-items: baseline;
+    justify-content: space-between; background: none; border: 0;
+    border-top: 1px solid var(--border); color: inherit; font: inherit;
+    text-align: left; padding: var(--space-2) 0; cursor: pointer;
+  }
+  .entrees-coffre li:first-child button { border-top: 0; }
+  .entrees-coffre button:hover { color: var(--accent); }
+  .entrees-coffre .octets { color: var(--text-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+  /* Un fichier ouvert ne pousse pas la page : il défile dans sa boîte. */
+  .coffre-texte {
+    max-height: 45vh; overflow: auto; white-space: pre-wrap;
+    font-family: "JetBrains Mono", monospace; font-size: .82rem;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: var(--space-2); margin: var(--space-2) 0;
+  }
 
   /* L'alerte du seuil, elle, est **dans le fil** : c'est un fait du tour, pas un
      ornement du cadre. Elle est ambre — « une décision est à prendre » —, jamais
@@ -169,6 +201,7 @@
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-equipes">Équipes</button>
       <button id="bouton-mcp">MCP</button>
+      <button id="bouton-fichiers">Fichiers</button>
       <button id="bouton-nouvelle">+ session</button>
       <button id="bouton-appairer">Appairer</button>
     </div>
@@ -181,6 +214,8 @@
   <div id="equipes" class="panel" style="display:none;"></div>
 
   <div id="mcp" class="panel" style="display:none;"></div>
+
+  <div id="fichiers" class="panel" style="display:none;"></div>
 
   <div id="nouvelle-session" class="panel" style="display:none;">
     <div class="panel-head">Nouvelle session</div>
@@ -468,6 +503,178 @@ function basculerMcp(nom, actif) {
     await appel("POST", `/mcp/${encodeURIComponent(nom)}/${actif ? "desactivation" : "activation"}`);
     await chargerMcp();
   });
+}
+
+// Les fichiers du coffre (US-37, phase 14).
+//
+// Lecture seule — et ce n'est pas une intention, c'est une absence : aucune
+// route n'écrit, ne renomme ou ne supprime, et cette page n'en appelle aucune.
+// Le panneau montre ce que le serveur a bien voulu rendre : il ne compose
+// jamais un chemin, ne remonte jamais par « .. » (le parent vient de la
+// réponse), et n'ouvre que ce qui vient d'être listé.
+//
+// La copie ne ment pas : `navigator.clipboard` n'existe qu'en contexte sûr, et
+// l'interface est servie en HTTP sur le réseau local. Quand l'API manque, on
+// affiche le chemin — sélectionnable — et on dit que la copie est à faire à la
+// main. Jamais « copié » quand rien n'a été copié.
+let coffreVue = { chemin: "", parent: null, entrees: [], ouvert: null, message: "" };
+
+function octetsLisibles(n) {
+  if (n === null || n === undefined) return "";
+  if (n < 1024) return n + " o";
+  if (n < 1024 * 1024) return Math.round(n / 1024) + " ko";
+  return (n / (1024 * 1024)).toFixed(1) + " Mo";
+}
+
+function rendreCoffre() {
+  const bloc = document.getElementById("fichiers");
+  const vue = coffreVue;
+
+  if (vue.ouvert) {
+    const { chemin, texte, octets } = vue.ouvert;
+    const nom = chemin.split("/").pop();
+    bloc.innerHTML = `
+      <div class="panel-head">${echapper(nom)} <span class="ou">— ${octetsLisibles(octets)}</span></div>
+      <div class="chemin">${echapper(chemin)}</div>
+      <div style="display:flex; gap: var(--space-2); flex-wrap:wrap; margin: var(--space-2) 0;">
+        <button data-coffre="copier" data-chemin="${attribut(chemin)}">Copier le chemin</button>
+        <button data-coffre="fermer">Revenir au dossier</button>
+      </div>
+      ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
+      <pre class="coffre-texte">${echapper(texte)}</pre>`;
+    return;
+  }
+
+  const monter = vue.parent === null ? "" : `
+    <li><button data-coffre="monter" data-chemin="${attribut(vue.parent)}">
+      <span>↰ ${vue.parent === "" ? "racine du coffre" : echapper(vue.parent)}</span>
+    </button></li>`;
+  const lignes = vue.entrees.map((e) => `
+    <li><button data-coffre="${e.type === "dossier" ? "ouvrir" : "lire"}" data-chemin="${attribut(e.chemin)}">
+      <span>${echapper(e.nom)}${e.type === "dossier" ? "/" : ""}</span>
+      <span class="octets">${e.type === "dossier" ? "" : octetsLisibles(e.octets)}</span>
+    </button></li>`).join("");
+
+  bloc.innerHTML = `
+    <div class="panel-head">Fichiers du coffre <span class="ou">— ${vue.chemin ? echapper(vue.chemin) + "/" : "racine"}</span></div>
+    ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
+    ${monter || lignes ? `<ul class="entrees-coffre">${monter}${lignes}</ul>` : `<div class="etat-vide">Ce dossier est vide.</div>`}
+    <div class="ou" style="margin-top: var(--space-2);">Lecture seule : rien ici ne modifie le coffre.</div>`;
+}
+
+function ouvrirCoffre() {
+  return tenter(async () => {
+    const { chemin, parent, entrees } = await appel("GET", "/coffre");
+    coffreVue = { chemin, parent, entrees, ouvert: null, message: "" };
+    rendreCoffre();
+    document.getElementById("fichiers").style.display = "block";
+  });
+}
+
+function chargerDossier(chemin) {
+  return tenter(async () => {
+    const donnees = await appel("GET", "/coffre?chemin=" + encodeURIComponent(chemin));
+    coffreVue = {
+      chemin: donnees.chemin,
+      parent: donnees.parent,
+      entrees: donnees.entrees,
+      ouvert: null,
+      message: "",
+    };
+    rendreCoffre();
+    document.getElementById("fichiers").style.display = "block";
+  });
+}
+
+function ouvrirFichier(chemin) {
+  return tenter(async () => {
+    const donnees = await appel("GET", "/coffre/fichier?chemin=" + encodeURIComponent(chemin));
+    coffreVue.ouvert = { chemin: donnees.chemin, texte: donnees.texte, octets: donnees.octets };
+    coffreVue.message = "";
+    rendreCoffre();
+  });
+}
+
+function fermerFichier() {
+  coffreVue.ouvert = null;
+  coffreVue.message = "";
+  rendreCoffre();
+}
+
+const MESSAGE_SANS_COPIE = "Copie automatique indisponible ici : sélectionnez le chemin ci-dessus et copiez-le (Ctrl+C).";
+
+// Deux moyens, dans cet ordre : l'API de copie quand le navigateur la prête —
+// elle exige un contexte sûr, donc `http://127.0.0.1` et pas l'adresse du
+// réseau local par laquelle l'interface se sert vraiment —, sinon la sélection
+// du chemin puis l'ordre de copie, qui fonctionne encore en HTTP. L'ordre de
+// copie est déprécié : il est là pour le seul cas que l'API refuse, et s'il
+// échoue à son tour, on le **dit** plutôt que d'annoncer une copie qui n'a pas
+// eu lieu.
+function copieParApi(chemin) {
+  const api = typeof navigator !== "undefined" && navigator.clipboard
+    && typeof navigator.clipboard.writeText === "function"
+    ? navigator.clipboard
+    : null;
+  if (!api) return Promise.resolve(false);
+  try {
+    return api.writeText(chemin).then(() => true, () => false);
+  } catch (erreur) {
+    return Promise.resolve(false);
+  }
+}
+
+function copieParOrdre() {
+  // Le chemin est réclamé au document, pas gardé sous la main : c'est le nœud
+  // affiché qui sera sélectionné. Un document sans `querySelector` ou sans
+  // `execCommand` — le harnais simulé, par exemple — n'essaie même pas.
+  if (typeof document.querySelector !== "function"
+      || typeof document.execCommand !== "function") {
+    return Promise.resolve(false);
+  }
+  const noeud = document.querySelector("#fichiers .chemin");
+  if (!noeud) return Promise.resolve(false);
+  try {
+    const plage = document.createRange();
+    plage.selectNodeContents(noeud);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(plage);
+    return Promise.resolve(document.execCommand("copy") === true);
+  } catch (erreur) {
+    return Promise.resolve(false);
+  }
+}
+
+function copierChemin(chemin) {
+  const annoncer = (texte) => {
+    coffreVue.message = texte;
+    rendreCoffre();
+  };
+  // L'API d'abord, l'ordre de copie ensuite — même quand l'API existe mais
+  // refuse (permission retirée, par exemple) : un refus n'est pas une raison de
+  // renoncer au second moyen. Si les deux échouent, on le dit.
+  const essai = copieParApi(chemin).then(
+    (reussi) => (reussi ? true : copieParOrdre()),
+    () => copieParOrdre()
+  );
+  return essai.then(
+    (reussi) => annoncer(reussi ? "Chemin copié : " + chemin : MESSAGE_SANS_COPIE),
+    () => annoncer(MESSAGE_SANS_COPIE)
+  );
+}
+
+// Un seul écouteur, sur le panneau : les lignes sont refaites à chaque
+// rendu, et un écouteur posé sur une ligne meurt avec elle. Le harnais rejoue
+// les gestes par `onclick` — un geste qu'il ne peut pas rejouer est un geste
+// que personne ne vérifie.
+function surCoffre(ev) {
+  const el = ev.target.closest("[data-coffre]");
+  if (!el) return;
+  const quoi = el.dataset.coffre;
+  if (quoi === "ouvrir" || quoi === "monter") return chargerDossier(el.dataset.chemin || "");
+  if (quoi === "lire") return ouvrirFichier(el.dataset.chemin);
+  if (quoi === "copier") return copierChemin(el.dataset.chemin);
+  if (quoi === "fermer") return fermerFichier();
 }
 
 function chargerEquipes() {
@@ -881,6 +1088,19 @@ document.getElementById("bouton-mcp").onclick = () => {
     bloc.style.display = "none";
   } else {
     chargerMcp();
+  }
+};
+
+document.getElementById("fichiers").onclick = surCoffre;
+document.getElementById("bouton-fichiers").onclick = () => {
+  const bloc = document.getElementById("fichiers");
+  if (bloc.style.display === "block") {
+    bloc.style.display = "none";
+  } else {
+    // On rouvre toujours à la racine : une position mémorisée mais invisible
+    // change le sens du premier clic, et une position qu'on ne peut pas
+    // expliquer est une position qu'on ne peut pas corriger.
+    return ouvrirCoffre();
   }
 };
 

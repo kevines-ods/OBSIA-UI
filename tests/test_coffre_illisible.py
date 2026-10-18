@@ -64,6 +64,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ECHECS: list[str] = []
+SERVEUR = None
+FIL_SERVEUR: threading.Thread | None = None
 
 
 def verifier(nom: str, condition: bool, detail: str = "") -> None:
@@ -251,10 +253,30 @@ def demarrer(coffre: str) -> tuple[str, str]:
     })
     from obsia_ui import config, server
 
+    global SERVEUR, FIL_SERVEUR
     srv = server.construire_serveur(config.charger())
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    SERVEUR = srv
+    FIL_SERVEUR = threading.Thread(target=srv.serve_forever, daemon=True)
+    FIL_SERVEUR.start()
     time.sleep(0.2)
     return f"http://127.0.0.1:{srv.server_address[1]}", "jeton-de-test"
+
+
+def arreter() -> bool:
+    """Arrête le serveur de la suite et attend que son fil soit mort.
+
+    Laissé vivant, il continue de tracer après la fin du script : la mesure de
+    couverture lit alors des comptes qui bougent, et le total variait d'une ligne
+    d'un tirage à l'autre. Un fil qu'on n'arrête pas, c'est une mesure qu'on ne
+    peut pas citer."""
+    if SERVEUR is None:
+        return True
+    SERVEUR.shutdown()
+    SERVEUR.server_close()
+    if FIL_SERVEUR is not None:
+        FIL_SERVEUR.join(timeout=5)
+        return not FIL_SERVEUR.is_alive()
+    return True
 
 
 def main() -> int:
@@ -406,6 +428,9 @@ def main() -> int:
                                  brut=b"{ceci n'est pas du JSON")
     verifier("un corps qui n'est pas du JSON reçoit un 400, pas un 500",
              panne is None and code == 400, f"code={code} corps={corps} panne={panne}")
+
+    # --------------------------------------------------------- on referme
+    verifier("le serveur de la suite est arrêté, pas seulement muet", arreter())
 
     print()
     if ECHECS:
