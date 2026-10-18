@@ -60,7 +60,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, terminal, vault
+from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -209,6 +209,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(corps)
 
+        def _octets(self, code: int, corps: bytes, type_mime: str) -> None:
+            # Le son traverse tel quel : on ne le décode pas, on ne le retouche
+            # pas. Ce que le service de synthèse a rendu est ce que le
+            # navigateur lira — le réencoder ici en changerait le format pour
+            # rien, et il ne saurait pas toujours quoi en faire.
+            self.send_response(code)
+            self.send_header("Content-Type", type_mime)
+            self.send_header("Content-Length", str(len(corps)))
+            # Un son ne doit pas rester dans un cache partagé : la réponse
+            # dépend du texte envoyé, et ce texte n'est pas dans l'URL.
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corps)
+
         def _corps_json(self) -> dict:
             longueur = int(self.headers.get("Content-Length", "0"))
             if longueur == 0:
@@ -219,6 +233,27 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # Un corps illisible est une faute du **client**, pas du
                 # serveur : il mérite un 400 qui le dit, pas le 500 du filet.
                 raise CorpsInvalide(f"corps JSON illisible : {exc}") from exc
+
+        def _corps_brut(self, limite: int) -> bytes:
+            """Le corps tel quel. `Content-Length` annoncé fait foi.
+
+            Une limite est nécessaire : un corps de plusieurs gigaoctets
+            remplirait la mémoire du serveur, et la voix n'a aucune raison de
+            recevoir plus qu'un fichier audio de message (voix.TAILLE_MAX). Le
+            refus tombe **avant** la lecture, sur la longueur annoncée, pour ne
+            pas lire ce qu'on s'apprête à jeter.
+            """
+            try:
+                longueur = int(self.headers.get("Content-Length", "0"))
+            except ValueError as exc:
+                raise CorpsInvalide("Content-Length illisible") from exc
+            if longueur > limite:
+                raise CorpsInvalide(
+                    f"corps trop gros : {longueur} octets, {limite} au plus"
+                )
+            if longueur <= 0:
+                return b""
+            return self.rfile.read(longueur)
 
         def _erreur_imprevue(self, exc: Exception) -> None:
             """Une panne imprévue **répond** au lieu de couper la connexion.
@@ -474,6 +509,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
                 self._flux_sse(magasin, morceaux[1])
+                return
+
+            if morceaux == ["voix"]:
+                # L'état des deux services, tel que l'écran doit le dire :
+                # configuré ou non, sous quel nom, à quelle adresse. Il ne
+                # sonde rien (voir voix.etat) — l'écran s'ouvre vite, et la
+                # panne se dit au geste.
+                self._json(200, voix.etat(config))
                 return
 
             self._json(404, {"erreur": "route inconnue"})
@@ -894,6 +937,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             chemin = urlparse(self.path).path
             morceaux = [p for p in chemin.split("/") if p]
+
+            if morceaux == ["voix", "dictee"]:
+                # **Avant** `_corps_json` : ce corps n'est pas du JSON, c'est un
+                # son. Passer par le lecteur JSON le déclarerait illisible et
+                # renverrait 400 sur une dictée parfaitement valide.
+                self._dicter()
+                return
+
             corps = self._corps_json()
 
             if morceaux == ["terminal"]:
@@ -1042,6 +1093,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
                 return
 
+            if morceaux == ["voix", "ecoute"]:
+                self._lire(corps.get("texte", ""))
+                return
+
             if (
                 len(morceaux) == 3
                 and morceaux[0] == "sessions"
@@ -1059,6 +1114,63 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             self._json(404, {"erreur": "route inconnue"})
+
+        def _dicter(self) -> None:
+            """Un fichier audio entre, du texte sort (US-28, phase 16).
+
+            Le corps est **brut** : un son, pas du JSON. Le nom du fichier
+            arrive dans `X-Nom-Fichier`, son type dans `Content-Type` — le
+            service de reconnaissance vocale s'en sert pour décoder, et sans
+            type il refuserait.
+
+            Trois échecs, trois codes, et **jamais** un tour perdu : le message
+            déjà tapé reste dans la zone de l'écran, c'est l'appel qui échoue,
+            pas la saisie.
+            """
+            try:
+                contenu = self._corps_brut(voix.TAILLE_MAX)
+            except CorpsInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            nom_fichier = self.headers.get("X-Nom-Fichier", "dictee.webm")
+            type_mime = self.headers.get("Content-Type", "application/octet-stream")
+            try:
+                texte = voix.transcrire(config, contenu, nom_fichier, type_mime)
+            except voix.ServiceVocalInjoignable as exc:
+                # 503 : le service manque, pas la demande. L'écran lit `service`
+                # pour dire **lequel** et ne perd pas la zone de message.
+                self._json(
+                    503,
+                    {"erreur": str(exc), "service": exc.nom, "adresse": exc.service},
+                )
+                return
+            except voix.DicteeVide as exc:
+                self._json(422, {"erreur": str(exc), "service": voix.NOM_DICTEE})
+                return
+            except voix.ReponseInattendue as exc:
+                self._json(502, {"erreur": str(exc), "service": voix.NOM_DICTEE})
+                return
+            self._json(200, {"texte": texte})
+
+        def _lire(self, texte: str) -> None:
+            """Un texte entre, un son sort (US-29, phase 16).
+
+            La réponse n'est **pas** du JSON : ce sont les octets du service de
+            synthèse, tels quels, avec leur type. L'écran en fait une source
+            d'audio et la joue ; il ne décode rien, il ne stocke rien.
+            """
+            try:
+                audio, type_audio = voix.synthetiser(config, texte)
+            except voix.ServiceVocalInjoignable as exc:
+                self._json(
+                    503,
+                    {"erreur": str(exc), "service": exc.nom, "adresse": exc.service},
+                )
+                return
+            except voix.ReponseInattendue as exc:
+                self._json(502, {"erreur": str(exc), "service": voix.NOM_ECOUTE})
+                return
+            self._octets(200, audio, type_audio)
 
         def _reinitialiser(self, id_session: str) -> None:
             """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).

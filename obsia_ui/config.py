@@ -21,6 +21,18 @@ class Config:
     hote_public: str
     openai_base_url: str
     openai_cle_api: str
+    # La voix (phase 16) : deux adresses de services du réseau privé. Vides par
+    # défaut, et **c'est l'état normal** tant que le chantier « Voix et dictée »
+    # du homelab n'est pas fait — l'absence d'adresse retire les commandes de
+    # l'écran, elle ne casse rien (voix.py, critère 12).
+    stt_url: str = ""
+    tts_url: str = ""
+    stt_modele: str = "whisper-1"
+    tts_modele: str = "tts-1"
+    tts_voix: str = ""
+    # Un service vocal local est rapide ; un service qui ne répond pas en 30 s
+    # ne répondra pas, et l'écran ne doit pas rester bloqué dessus.
+    voix_delai: float = 30.0
 
 
 def charger() -> Config:
@@ -63,4 +75,10 @@ def charger() -> Config:
         # ce moment-là seulement, providers/openai_compat.py).
         openai_base_url=os.environ.get("OBSIA_UI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
         openai_cle_api=os.environ.get("OBSIA_UI_OPENAI_API_KEY", ""),
+        stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
+        tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),
+        stt_modele=os.environ.get("OBSIA_UI_STT_MODELE", "whisper-1"),
+        tts_modele=os.environ.get("OBSIA_UI_TTS_MODELE", "tts-1"),
+        tts_voix=os.environ.get("OBSIA_UI_TTS_VOIX", ""),
+        voix_delai=float(os.environ.get("OBSIA_UI_VOIX_DELAI", "30")),
     )

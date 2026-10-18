@@ -1118,6 +1118,17 @@ const GESTES = [
         target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
       }),
   },
+  // Phase 16 : « Dicter » est le **seul** geste de la voix qui parte d'un clic.
+  // `cible: null` est ici une décision, pas un oubli : dans ce harnais il n'y a
+  // ni contexte sûr, ni `MediaRecorder`, ni service vocal configuré (le faux
+  // serveur ne connaît pas `/voix`). Le geste doit donc ne **rien** demander au
+  // serveur, et le dire. Un enregistrement réel ne se simule pas : le carnet de
+  // la phase 16 dit où il se prouve à la main.
+  {
+    geste: "bouton-dicter:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-dicter"),
+  },
 ];
 
 async function scenarioTousLesGestes() {

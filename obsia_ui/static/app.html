@@ -65,6 +65,15 @@
   .lancer-row { display: flex; gap: var(--space-2); align-items: flex-end; }
   .lancer-row input, .lancer-row textarea { flex: 1; }
 
+  /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
+     pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
+     la zone de message — et il reste en `--text-muted` tant qu'il annonce un
+     simple progrès, en couleur d'alerte seulement quand un service manque. */
+  .voix { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .voix-etat { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  .voix-etat.erreur { color: var(--danger, #c0392b); }
+  .ecouter { font-size: .72rem; padding: 2px var(--space-2); }
+
   .chantiers { margin: 0; padding: 0; list-style: none; }
   .chantiers li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-top: 1px solid var(--border); flex-wrap: wrap; }
   .chantiers li:first-child { border-top: 0; }
@@ -297,6 +306,20 @@
       <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
     </div>
 
+    <!-- La voix (phase 16). Les deux commandes naissent **cachées** et ne
+         s'affichent que si leur service est configuré : tant que le homelab n'a
+         pas de reconnaissance ni de synthèse vocale, l'écran ne montre pas des
+         boutons qui ne peuvent pas marcher (US-30, critère 12). `hidden` plutôt
+         que `display:none` : un bouton caché ne prend pas le focus clavier.
+         L'entrée de fichier sert le cas où le micro n'existe pas — l'interface
+         est servie en HTTP sur le réseau, et un navigateur ne donne le micro
+         qu'en contexte sûr (HTTPS ou `localhost`). Choisir un fichier audio
+         marche partout, et c'est la dictée de secours, pas un pis-aller. -->
+    <div class="voix" id="voix" hidden>
+      <button id="bouton-dicter" type="button" hidden>Dicter</button>
+      <span class="voix-etat" id="voix-etat" aria-live="polite"></span>
+    </div>
+
     <!-- L'envoi ne se fait pas par Entrée (CADRAGE.md, critère 6 : « Entrée insère une
          nouvelle ligne ; l'envoi se fait par un autre moyen »). Un champ qui n'obéit
          pas à ce qu'on attend de lui doit donc le dire à l'écran, sinon il ment. -->
@@ -374,6 +397,157 @@ async function appel(methode, chemin, corps) {
       : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
   }
   return donnees;
+}
+
+// ---- La voix (phase 16, US-28 à US-30) -----------------------------------
+// Deux services du réseau privé, deux gestes, et une règle qui passe avant les
+// deux : **ne jamais perdre ce qui est déjà écrit dans la zone de message**.
+// Un service vocal éteint ne coûte pas une phrase tapée — l'échec part par la
+// zone de refus, celle qui sert à tous les gestes, et la zone de message n'est
+// remplie qu'en cas de succès.
+let voixEtat = { dictee: { disponible: false }, ecoute: { disponible: false } };
+// Le dernier fil rendu, pour retrouver le texte d'un tour au clic sur
+// « Écouter » : le bouton ne porte qu'un index, pas le texte — une réponse
+// entière dans un attribut HTML serait échappée une seconde fois pour rien.
+let dernierFil = { tours: [] };
+
+async function chargerVoix() {
+  // Une absence de voix n'est pas une panne : l'interface marche sans, donc
+  // l'échec de cette requête ne s'annonce pas. Au pire, aucun bouton.
+  try {
+    voixEtat = await appel("GET", "/voix");
+  } catch (e) {
+    voixEtat = { dictee: { disponible: false }, ecoute: { disponible: false } };
+  }
+  const barre = document.getElementById("voix");
+  const dicter = document.getElementById("bouton-dicter");
+  if (!barre || !dicter) return;
+  // `hidden` et non un style : le bouton absent ne prend pas le focus clavier.
+  dicter.hidden = !(voixEtat.dictee && voixEtat.dictee.disponible);
+  barre.hidden = dicter.hidden;
+}
+
+// L'état de la voix se dit à côté de ses boutons : « Transcription en cours »
+// n'est pas un refus, c'est un progrès, et il n'a rien à faire dans la zone
+// d'erreur. Les **échecs**, eux, prennent la même zone que tous les autres.
+function direVoix(texte) {
+  const zone = document.getElementById("voix-etat");
+  if (zone) zone.textContent = texte || "";
+}
+
+// `fetch` directement, et non `appel` : `appel` parle JSON, ceci est un son.
+// Le refus, lui, se lève exactement comme ailleurs (`Refus` porte le message du
+// serveur, qui nomme déjà le service) — c'est ce qui fait que la voix n'a pas
+// ses propres règles d'erreur.
+async function appelAudio(chemin, corps, entetes) {
+  let rep;
+  try {
+    rep = await fetch(chemin, {
+      method: "POST",
+      headers: Object.assign({ "Authorization": "Bearer " + jeton }, entetes),
+      body: corps,
+    });
+  } catch (e) {
+    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
+      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  }
+  if (!rep.ok) {
+    const donnees = await rep.json().catch(() => null);
+    throw new Refus(rep.status, donnees && donnees.erreur
+      ? donnees.erreur
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+  }
+  return rep;
+}
+
+// Envoie un son au service de reconnaissance vocale et pose le texte rendu.
+function envoyerDictee(blob, nom) {
+  return tenter(async () => {
+    direVoix("Transcription en cours…");
+    const rep = await appelAudio("/voix/dictee", blob, {
+      "Content-Type": blob.type || "application/octet-stream",
+      "X-Nom-Fichier": nom || "dictee.webm",
+    });
+    const donnees = await rep.json();
+    const champ = document.getElementById("instruction");
+    if (champ && donnees && donnees.texte) {
+      // On **ajoute** au lieu de remplacer : si une phrase était déjà tapée,
+      // dicter la suite ne doit pas l'effacer.
+      champ.value = champ.value.trim()
+        ? champ.value.replace(/\s+$/, "") + " " + donnees.texte
+        : donnees.texte;
+      champ.dispatchEvent(new Event("input"));
+    }
+    direVoix("Dictée transcrite.");
+  });
+}
+
+// Le micro n'existe qu'en contexte sûr (HTTPS ou localhost) et l'interface est
+// servie en HTTP sur le réseau : là, dicter n'est pas possible, et le dire vaut
+// mieux que d'afficher un bouton qui ne fait rien. Une dictée par fichier
+// rejoindra ce chemin quand l'interface sera servie en HTTPS — pas avant, parce
+// qu'un sélecteur de fichier dans cette page est interdit par l'US-4.
+async function dicter() {
+  // `typeof` et non `navigator.` : cette page tourne aussi dans le harnais de
+  // test, où il n'y a pas de navigateur — une référence nue y ferait un rejet
+  // non attrapé, alors que l'absence de micro est un cas normal.
+  const micro = typeof navigator !== "undefined" && navigator.mediaDevices
+    && navigator.mediaDevices.getUserMedia
+    && typeof window !== "undefined" && window.MediaRecorder && window.isSecureContext;
+  if (!micro) {
+    direVoix("Le micro n'est disponible qu'en HTTPS ou sur localhost : ici, dicter n'est pas possible.");
+    return;
+  }
+  let flux;
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    // Micro refusé (permission, matériel absent) : on le dit, sans appel serveur.
+    direVoix("Le micro n'est pas accessible : " + (e && e.message ? e.message : "refusé") + ".");
+    return;
+  }
+  const morceaux = [];
+  const enregistreur = new MediaRecorder(flux);
+  enregistreur.ondataavailable = (e) => { if (e.data && e.data.size) morceaux.push(e.data); };
+  enregistreur.onstop = () => {
+    flux.getTracks().forEach((p) => p.stop());  // le micro s'éteint vraiment
+    const blob = new Blob(morceaux, { type: enregistreur.mimeType || "audio/webm" });
+    envoyerDictee(blob, "dictee.webm");
+  };
+  enregistreur.start();
+  direVoix("Parlez… un second clic arrête et transcrit.");
+  const bouton = document.getElementById("bouton-dicter");
+  if (bouton) {
+    bouton.textContent = "Arrêter";
+    bouton.onclick = () => {
+      bouton.textContent = "Dicter";
+      bouton.onclick = dicter;
+      enregistreur.stop();
+    };
+    return;
+  }
+  enregistreur.stop();
+}
+
+// Lit une réponse. Le son ne touche jamais le disque : une URL d'objet, jouée,
+// puis révoquée — un tour relu ne doit pas rester en mémoire de la page.
+function ecouter(index) {
+  return tenter(async () => {
+    const tour = (dernierFil.tours || [])[index];
+    if (!tour || !tour.reponse) return;
+    direVoix("Préparation de la lecture…");
+    const rep = await appelAudio(
+      "/voix/ecoute",
+      JSON.stringify({ texte: tour.reponse }),
+      { "Content-Type": "application/json" },
+    );
+    const son = await rep.blob();
+    const url = URL.createObjectURL(son);
+    const audio = new Audio(url);
+    audio.onended = () => URL.revokeObjectURL(url);
+    await audio.play();
+    direVoix("");
+  });
 }
 
 // Un refus s'annonce **une fois**, au même endroit, quel que soit le geste qui l'a
@@ -806,7 +980,13 @@ function rendreTour(tour, index, agentSession) {
   const entete = tour.agent && tour.agent !== agentSession
     ? `Tâche — délégué à ${echapper(tour.agent)}`
     : "Tâche";
-  let html = `<div class="panel"><div class="panel-head">${entete}</div>`;
+  let html = `<div class="panel"><div class="panel-head">${entete}`;
+  // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
+  // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
+  if (tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible) {
+    html += `<button class="ecouter" type="button" data-ecouter="${index}">Écouter</button>`;
+  }
+  html += `</div>`;
 
   if (tour.raisonnement) {
     html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
@@ -1055,6 +1235,9 @@ if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilR
 // un envoi refusé, quand rien n'avait été créé.
 function rendreTache(etat, aucuneSession = false) {
   const zone = document.getElementById("tache");
+  // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
+  // tour par son index sans le recopier dans le HTML.
+  dernierFil = etat;
   const composition = rendreComposition(etat);
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
@@ -1081,14 +1264,21 @@ function rendreTache(etat, aucuneSession = false) {
 // avec plusieurs tours en parallèle, un index désignerait le mauvais.
 document.getElementById("tache").addEventListener("click", (e) => {
   const bouton = e.target.closest("[data-decision]");
-  if (!bouton) return;
-  tenter(async () => {
-    await appel("POST", `/sessions/${idSessionCourante}/permission`, {
-      id: bouton.dataset.permission,
-      accepte: bouton.dataset.decision === "accepter",
+  if (bouton) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/permission`, {
+        id: bouton.dataset.permission,
+        accepte: bouton.dataset.decision === "accepter",
+      });
+      await rafraichir();
     });
-    await rafraichir();
-  });
+    return;
+  }
+  // « Écouter » (phase 16) passe par **ce** routeur, pas par un second
+  // écouteur : la liste des tours est reconstruite à chaque rendu, et deux
+  // écouteurs sur la même zone finiraient par se contredire.
+  const ecoute = e.target.closest("[data-ecouter]");
+  if (ecoute) ecouter(Number(ecoute.dataset.ecouter));
 });
 
 function rafraichir() {
@@ -1564,6 +1754,17 @@ document.getElementById("bouton-lancer").onclick = () => {
     champ.value = "";
   });
 };
+
+// ---- Le câblage de la voix (phase 16) -----------------------------------
+// `onclick` posé ici et non dans le HTML : la page n'a qu'un point d'entrée, et
+// c'est déjà le choix tenu par les autres boutons du même bloc.
+// `return` : la promesse de `dicter` doit remonter jusqu'au routeur de gestes,
+// qui l'attend. Sans ça, un refus du micro rejetterait hors de tout `catch`.
+document.getElementById("bouton-dicter").onclick = () => dicter();
+// Un seul écouteur pour tous les boutons « Écouter » : ils naissent à chaque
+// rendu du fil, et en poser un par bouton les abandonnerait au rendu suivant.
+
+chargerVoix();
 
 document.getElementById("bouton-appairer").onclick = () => {
   const bloc = document.getElementById("appairage");

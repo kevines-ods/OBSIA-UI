@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les vingt et une suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les vingt-deux suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -89,6 +89,12 @@ jobs:
           # borne ; un terminal mort rend 404 au lieu de mentir ; `exit 4` se lit
           # dans la fin du flux, et l'état ne prétend pas qu'il est encore ouvert.
           python3 tests/test_phase15_terminal_http.py
+          # La voix (phase 16) : deux services du réseau privé, aucun d'eux
+          # n'existant encore. Sans adresse, les deux commandes sont dites
+          # indisponibles ; avec, l'aller-retour est éprouvé contre deux
+          # serveurs témoins ; éteints, le refus nomme le service. Aucune
+          # dépendance n'est entrée dans le dépôt pour autant (critère 12).
+          python3 tests/test_phase16_voix.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de
