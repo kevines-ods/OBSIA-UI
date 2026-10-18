@@ -125,8 +125,11 @@ from pathlib import Path
 
 LARGEUR_BUREAU = 1280
 LARGEUR_TELEPHONE = 390
-#: Hauteur d'un écran de téléphone : la capture du téléphone montre un écran.
-HAUTEUR_ECRAN_TELEPHONE = 780
+#: Hauteur d'un écran de téléphone : la capture du téléphone montre un écran,
+#: l'app seule, sans le chapeau de la maquette. 844 px est la hauteur utile d'un
+#: téléphone réel (iPhone 14, 390 × 844) : à 780 px, la barre d'état de l'app
+#: (qui finit à 963 px à 390 px de large) restait hors de l'image.
+HAUTEUR_ECRAN_TELEPHONE = 844
 #: Largeur minimale qu'accepte une fenêtre Chromium sans interface.
 FENETRE_MINIMALE = 500
 #: Hauteur de fenêtre de la passe de mesure : plus haute que n'importe quelle
@@ -287,16 +290,26 @@ def feuille_de_decoupe(capture: Capture, indice_section: int) -> str:
       que leur contenu change d'un pixel.
 
     La seule différence entre les deux recettes de hauteur est donc la hauteur
-    demandée à la capture, pas la découpe : le téléphone montre les 780 premiers
-    pixels de la même section, à la même place.
+    demandée à la capture, pas la découpe. Pour le téléphone, on photographie
+    l'**app seule**, sans le chapeau de la maquette (`h1` et note) : c'est un
+    écran, pas une page de documentation, et c'est la seule façon que la barre
+    d'état — qui porte la jauge et la bascule de mode — entre dans l'image. Au
+    cadre de 780 px, elle restait sous la ligne de coupe (mesuré le 2026-10-18 :
+    l'app fait 801 px de haut à 390 px de large, la barre finissait à 963).
     """
     cible = f"body > section:nth-of-type({indice_section})"
+    chapeau = (
+        f"{cible} > :not(.app) {{ display: none !important; }}"
+        if capture.ecran is not None
+        else ""
+    )
     return f"""
 html {{ margin: 0 !important; padding: 0 !important; background: #ffffff !important; }}
 body {{ margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important;
         width: {capture.largeur}px !important; }}
 body > * {{ display: none !important; }}
 {cible} {{ display: block !important; margin-top: 0 !important; margin-bottom: 0 !important; }}
+{chapeau}
 *, *::before, *::after {{ animation: none !important; transition: none !important; }}
 """
 
