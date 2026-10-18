@@ -182,14 +182,15 @@ point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descend
 refus d'écrire hors zone est tenu par un script de la suite : il s'exécute pour de
 bon, il ne se contente pas d'exister.
 
-Coûts remesurés le 2026-10-18, après la phase 15 : compilation **≈ 0,13 s**, les
-**vingt et une** suites **≈ 31,9 s**, l'émulateur d'écran **≈ 0,15 s**, la
-couverture **≈ 36,8 s** (90,5 % des instructions, 1596/1763). Les deux suites
-ajoutées en portent **≈ 2,1 s** et **≈ 1,1 s** : la première ouvre de vrais
-shells dans de vrais pseudo-terminaux et les referme, la seconde monte le
-serveur et traverse les routes du terminal. Le seuil, lui, ne bouge pas : on
-ne l'abaisse pas parce qu'un module neuf est plus cher à couvrir, et le
-terminal est couvert comme le reste (91,1 % de `terminal.py`).
+Coûts remesurés le 2026-10-18, après les corrections de la relecture de la phase
+15 : compilation **≈ 0,13 s**, les **vingt et une** suites **≈ 32,7 s**,
+l'émulateur d'écran **≈ 0,15 s**, la couverture **≈ 36,8 s** (90,7 % des
+instructions, 1614/1780). Les deux suites ajoutées en portent **≈ 2,6 s** et
+**≈ 1,1 s** : la première ouvre de vrais shells dans de vrais pseudo-terminaux
+et les referme, la seconde monte le serveur et traverse les routes du terminal.
+Le seuil, lui, ne bouge pas : on ne l'abaisse pas parce qu'un module neuf est
+plus cher à couvrir, et le terminal est couvert comme le reste (92,8 % de
+`terminal.py`).
 
 Coûts remesurés le 2026-10-18, après la phase 13 : compilation **≈ 0,07 s**, les
 **dix-sept** suites **≈ 26,9 s**, la couverture **≈ 31 s** (90,4 % des

@@ -606,6 +606,12 @@ cache le tiroir sans rien tuer, et rouvrir rejoue l'historique ; le bouton
 **Fermer** du tiroir, lui, tue le shell. Un tiroir caché n'est pas un terminal
 fermé, et l'interface ne confond jamais les deux.
 
+Quand le shell sort de lui-même (`exit`), le tiroir reste ouvert et l'annonce —
+« le shell s'est terminé — code 0 » — plutôt que de se taire ou de se refermer
+sous les doigts. **Fermer** reste le geste qui range : il vide le registre même
+si le shell est déjà mort. C'est le même bouton pour la même intention, et il
+n'a pas à savoir dans quel état on le presse.
+
 ---
 
 ## 14. Les états, sans panique silencieuse (US-17/18/19, US-24)
