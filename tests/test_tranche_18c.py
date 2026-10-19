@@ -96,6 +96,17 @@ def main():
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
+            verifier(f"{app} : aucune entrée ne porte un rôle de menu (motif disclosure, aria-pressed valide)",
+                     not o.get("roles"), str(o.get("roles")))
+            ts = g("tab-sort")
+            verifier(f"{app} : Tab qui quitte la liste la referme", not ts.get("menuOuvert") and ts.get("focus") not in entrees, str(ts))
+            verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),
+                     str(g("appairer-choisi")))
+            so = g("simple-ouvert")
+            verifier(f"{app} : en mode simple, la liste n'offre qu'Appairer, et y place le focus",
+                     so.get("entrees") == ["bouton-appairer"] and so.get("focus") == "bouton-appairer", str(so))
+            verifier(f"{app} : en mode simple, ↓ sur une seule entrée y reste", g("simple-descend").get("focus") == "bouton-appairer",
+                     str(g("simple-descend")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

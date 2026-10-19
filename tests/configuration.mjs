@@ -36,6 +36,7 @@ const ETAT = `(() => {
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
+    roles: [...document.querySelectorAll("#menu-configuration [role]")].map((e) => e.getAttribute("role")),
   };
 })()`;
 
@@ -85,6 +86,31 @@ async function main() {
     await touche("Enter", "Enter", 13);
     await attendre(500);
     await releve("clavier-choisi");
+    // Tab quitte la liste : elle se referme.
+    await evaluer(`document.getElementById("bouton-configuration").focus()`);
+    await touche("Enter", "Enter", 13);
+    await touche("Tab", "Tab", 9);
+    await touche("Tab", "Tab", 9);
+    await touche("Tab", "Tab", 9);
+    await touche("Tab", "Tab", 9);
+    await releve("tab-sort");
+    // Appairer, depuis la liste.
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await evaluer(`document.getElementById("bouton-appairer").click()`);
+    await attendre(800);
+    await releve("appairer-choisi");
+    // Mode simple : MCP et Équipes y sont masqués, Appairer reste seul.
+    await evaluer(`document.getElementById("mode-simple").click()`);
+    await attendre(400);
+    await evaluer(`document.getElementById("bouton-configuration").focus()`);
+    await touche("Enter", "Enter", 13);
+    await releve("simple-ouvert");
+    await touche("ArrowDown", "ArrowDown", 40);
+    await releve("simple-descend");
+    await touche("Escape", "Escape", 27);
+    await evaluer(`document.getElementById("mode-complet").click()`);
+    await attendre(300);
   }
 }
 

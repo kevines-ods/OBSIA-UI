@@ -356,11 +356,16 @@
            serait un travail inachevé présenté comme fini. Les trois boutons
            gardent leur identifiant : ils ouvrent les mêmes panneaux qu'avant. -->
       <div class="menu-config">
-        <button id="bouton-configuration" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
-        <div id="menu-configuration" role="menu" aria-labelledby="bouton-configuration" hidden>
-          <button id="bouton-mcp" type="button" role="menuitem" aria-pressed="false">MCP</button>
-          <button id="bouton-equipes" type="button" role="menuitem" aria-pressed="false">Équipes</button>
-          <button id="bouton-appairer" type="button" role="menuitem" aria-pressed="false">Appairer</button>
+        <!-- Motif « disclosure » : un bouton qui déplie une liste de boutons
+             ordinaires, et non un `role="menu"`, qui engagerait tout le contrat
+             clavier d'un menu d'application (relecture de la PR #58). Les
+             boutons gardent leur rôle : `aria-pressed` y dit lequel a son
+             panneau ouvert. -->
+        <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
+        <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
+          <button id="bouton-mcp" type="button" aria-pressed="false">MCP</button>
+          <button id="bouton-equipes" type="button" aria-pressed="false">Équipes</button>
+          <button id="bouton-appairer" type="button" aria-pressed="false">Appairer</button>
         </div>
       </div>
     </div>
@@ -2078,7 +2083,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   })
   .catch(() => {});
 
-// Le sous-menu « Configuration » (phase 18, US-45). Bouton + menu : Entrée ou
+// Le sous-menu « Configuration » (phase 18, US-45). Bouton + liste : Entrée ou
 // clic l'ouvrent sur la première entrée, ↑ ↓ circulent, Échap ferme et rend le
 // focus au bouton, un clic ailleurs ferme. Choisir une entrée ouvre son panneau
 // — le même qu'avant — et ferme le menu.
@@ -2086,14 +2091,14 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   const bouton = document.getElementById("bouton-configuration");
   const menu = document.getElementById("menu-configuration");
   const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-appairer": "appairage" };
-  const entrees = () => [...menu.querySelectorAll("[role=menuitem]")].filter((e) => getComputedStyle(e).display !== "none");
+  const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     bouton.setAttribute("aria-expanded", "false");
     if (rendreFocus) bouton.focus();
   };
   const ouvrir = () => {
-    for (const e of entrees()) {
+    for (const e of menu.querySelectorAll("button")) {
       const panneau = document.getElementById(panneauDe[e.id]);
       e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
     }
@@ -2103,16 +2108,22 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     if (premiere) premiere.focus();
   };
   bouton.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? ouvrir() : fermer(true); });
-  menu.addEventListener("click", (e) => { if (e.target.closest("[role=menuitem]")) fermer(false); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("button")) fermer(false); });
   menu.addEventListener("keydown", (e) => {
     const liste = entrees();
     const i = liste.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); fermer(true); }
+    else if (!liste.length) return;
     else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
   });
   bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) fermer(true); });
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
+  // Le focus qui quitte le bouton et la liste — Tab, Maj+Tab — referme la liste :
+  // elle ne reste pas flottante au-dessus d'une barre qu'on parcourt ailleurs.
+  menu.parentElement.addEventListener("focusout", (e) => {
+    if (!menu.hidden && e.relatedTarget && !menu.parentElement.contains(e.relatedTarget)) fermer(false);
+  });
 })();
 
 chargerSessions();
