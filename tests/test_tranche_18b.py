@@ -213,8 +213,15 @@ def main():
 
     # Juste après un redémarrage, avant toute liste : le nom par défaut reste
     # distinct de ceux du disque (constat n°4).
-    premier = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
-    second = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+    # L'heure est figée : à cheval sur deux minutes, les deux noms différeraient
+    # même sans le correctif, et le test passerait pour rien.
+    vraie_heure = module_session.time.time
+    module_session.time.time = lambda: 1_790_000_000.0
+    try:
+        premier = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+        second = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+    finally:
+        module_session.time.time = vraie_heure
     verifier("après un redémarrage, une conversation neuve ne reprend pas le nom d'une conversation du disque",
              premier.nom != second.nom, f"{premier.nom!r} / {second.nom!r}")
     shutil.rmtree(dossier_m, ignore_errors=True)
