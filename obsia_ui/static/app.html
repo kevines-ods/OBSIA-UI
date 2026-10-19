@@ -70,6 +70,8 @@
     flex-wrap: wrap; justify-content: flex-end; min-width: 0;
   }
   #selecteur-sessions { max-width: 100%; }
+  button.icone { padding: 8px 10px; line-height: 1; }
+  button:disabled { opacity: .45; cursor: default; }
   select, input, textarea, button {
     font-family: "Inter"; font-size: .88rem; background: var(--surface-2);
     color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
@@ -242,6 +244,8 @@
      des sessions et « + session » disparaissent aussi — le fil est unique, et
      c'est celui qu'on retrouve à la réouverture (US-36). */
   body[data-mode="simple"] #selecteur-sessions,
+  body[data-mode="simple"] #bouton-renommer,
+  body[data-mode="simple"] #bouton-supprimer,
   body[data-mode="simple"] #bouton-nouvelle,
   body[data-mode="simple"] #bouton-chantiers,
   body[data-mode="simple"] #bouton-equipes,
@@ -323,7 +327,13 @@
   <div class="topbar">
     <h1>OBSIA-UI</h1>
     <div class="topbar-actions">
-      <select id="selecteur-sessions"></select>
+      <select id="selecteur-sessions" aria-label="Conversation"></select>
+      <!-- Renommer et supprimer la conversation choisie (phase 18, US-40, US-41).
+           Le choix reste une liste native — sur téléphone, c'est le sélecteur du
+           système, le plus facile à toucher —, et les deux gestes agissent sur
+           la conversation qu'elle montre. -->
+      <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled>✎</button>
+      <button id="bouton-supprimer" type="button" class="icone" aria-label="Supprimer la conversation" title="Supprimer la conversation" disabled>🗑</button>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-equipes">Équipes</button>
       <button id="bouton-mcp">MCP</button>
@@ -1828,6 +1838,8 @@ function choisirSession(id) {
   document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
+  document.getElementById("bouton-renommer").disabled = false;
+  document.getElementById("bouton-supprimer").disabled = false;
   if (source) source.close();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
   source.onmessage = rafraichir;
@@ -1838,7 +1850,12 @@ function chargerSessions() {
   return tenter(async () => {
     const { sessions } = await appel("GET", "/sessions");
     const sel = document.getElementById("selecteur-sessions");
-    sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.agent)} · ${echapper(s.modele)}</option>`).join("");
+    // Le nom de la conversation (US-40) — et non plus « agent · modèle », que
+    // deux conversations du même agent partageaient.
+    sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</option>`).join("");
+    // Réécrire les options ramène la liste sur la première : on la remet sur
+    // la conversation ouverte.
+    if (idSessionCourante && sessions.some(s => s.id === idSessionCourante)) sel.value = idSessionCourante;
     // Réouverture (US-36) : on rend **le fil où l'on était**, pas le premier de
     // la liste. Un identifiant mémorisé qui n'existe plus — session effacée,
     // autre profil — ne condamne rien : on retombe sur le premier disponible.
@@ -1869,6 +1886,37 @@ function chargerSessions() {
 }
 
 document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e.target.value);
+
+// Renommer (US-40) : le dialogue natif, qui a un vrai champ sur téléphone.
+// Annuler ne fait rien ; un refus du serveur (nom vide, trop long) s'affiche.
+document.getElementById("bouton-renommer").onclick = () => tenter(async () => {
+  if (!idSessionCourante) return;
+  const sel = document.getElementById("selecteur-sessions");
+  const actuel = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
+  const nom = prompt("Nouveau nom de la conversation", actuel);
+  if (nom === null) return;
+  await appel("POST", `/sessions/${idSessionCourante}/nom`, { nom });
+  await chargerSessions();
+});
+
+// Supprimer (US-41) : après confirmation seulement. Seul le fil de
+// l'interface disparaît — le coffre n'est pas touché, et l'écran le dit. Si
+// c'était la conversation ouverte, on bascule sur une autre, ou sur l'état vide
+// quand il n'en reste aucune (US-17).
+document.getElementById("bouton-supprimer").onclick = () => tenter(async () => {
+  if (!idSessionCourante) return;
+  const sel = document.getElementById("selecteur-sessions");
+  const nom = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "cette conversation";
+  if (!confirm(`Supprimer « ${nom} » ?\nSon fil est effacé de l'interface ; aucune note du coffre n'est touchée.`)) return;
+  await appel("POST", `/sessions/${idSessionCourante}/suppression`, {});
+  if (source) { source.close(); source = null; }
+  idSessionCourante = null;
+  document.getElementById("instruction").disabled = true;
+  document.getElementById("bouton-lancer").disabled = true;
+  document.getElementById("bouton-renommer").disabled = true;
+  document.getElementById("bouton-supprimer").disabled = true;
+  await chargerSessions();
+});
 
 // Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
 // chaque ouverture du panneau : un agent installé — ou retiré — pendant que la

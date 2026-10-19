@@ -499,7 +499,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     200,
                     {
                         "sessions": [
-                            {"id": s.id, "agent": s.agent, "modele": s.modele}
+                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele, "cree": s.cree}
                             for s in magasin.lister()
                         ]
                     },
@@ -1124,6 +1124,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._reinitialiser(morceaux[1])
                 return
 
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "nom":
+                self._renommer(morceaux[1], corps)
+                return
+
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "suppression":
+                self._supprimer(morceaux[1])
+                return
+
             self._json(404, {"erreur": "route inconnue"})
 
         def _dicter(self) -> None:
@@ -1212,6 +1220,36 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(409, {"erreur": str(exc)})
                 return
             self._json(200, {"tours_retires": retires})
+
+        def _renommer(self, id_session: str, corps: dict) -> None:
+            """Renomme une conversation (US-40, phase 18) — dans l'état de
+            l'interface seulement, jamais dans le coffre (critère 16)."""
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            if not isinstance(corps.get("nom"), str):
+                self._json(400, {"erreur": "le nom manque : envoyez {\"nom\": \"…\"}"})
+                return
+            try:
+                nom = magasin.renommer(session, corps["nom"])
+            except ValueError as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(200, {"nom": nom})
+
+        def _supprimer(self, id_session: str) -> None:
+            """Supprime une conversation du dossier de données (US-41, phase 18).
+            409 tant qu'un tour tourne, avec la raison, comme « repartir à zéro »."""
+            try:
+                trouvee = magasin.supprimer(id_session)
+            except FilOccupe as exc:
+                self._json(409, {"erreur": str(exc)})
+                return
+            if not trouvee:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            self._json(200, {"supprimee": id_session})
 
         def _decider_permission(self, id_session: str, corps: dict) -> None:
             """Transmet la décision de l'utilisateur à l'agent qui l'attend.

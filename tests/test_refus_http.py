@@ -102,10 +102,14 @@ GESTES_ATTENDUS = [
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
     "bouton-reinitialiser:click",
+    # Phase 18 : renommer et supprimer la conversation ouverte. Deux écritures
+    # dans l'état de l'interface : refusées, elles nomment leur route.
+    "bouton-renommer:click",
     # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.
     "bouton-seuil:click",
+    "bouton-supprimer:click",
     # Phase 15 : le tiroir du terminal. Trois gestes, tous les trois des écritures
     # (ouvrir, frapper, fermer) : refusés, ils doivent nommer leur route comme les
     # autres. Le terminal n'est jamais requis par un parcours, mais un geste qui se

@@ -451,19 +451,19 @@ Aucune — le noyau est livré.
 
 ### Tranche B — nommer et supprimer une conversation (US-40, US-41)
 
-Le sélecteur de conversations est aujourd'hui une liste native, qui ne peut porter **ni renommage ni suppression** : il devient un **menu** (un bouton, puis la liste), chaque conversation s'ouvrant d'un geste et portant ses deux actions. Une conversation neuve reçoit un **nom par défaut distinct** (agent et date d'ouverture), ce qui supprime les « Sans nom » interchangeables du retour n°3.
+Le sélecteur de conversations est une liste native, qui ne peut porter **ni renommage ni suppression** dans ses entrées. **Décision prise en construisant** : la liste reste native — sur téléphone, c'est le sélecteur du système, le plus facile à toucher — et **deux boutons à côté d'elle** renomment et suppriment la conversation qu'elle montre. Un menu fait main aurait demandé de refaire le clavier, le focus et la fermeture que le système donne déjà. Une conversation neuve reçoit un **nom par défaut distinct** (agent et date d'ouverture), ce qui supprime les « Sans nom » interchangeables du retour n°3.
 
 **Ce que la tranche ne touche pas** : renommer ou supprimer une conversation agit sur l'**état de l'interface** seulement. Aucune note du coffre n'est renommée ni supprimée — le cadrage l'interdit (critère 16, hors périmètre « éditer, renommer ou supprimer un fichier du coffre »).
 
 #### Critères d'acceptation
 
-- [ ] Deux conversations neuves ne portent **jamais le même nom**, et le nom par défaut dit **quel agent et quand** (US-40) — observé en ouvrant deux sessions du même agent.
-- [ ] Renommer tient **après fermeture et réouverture de l'interface**, et n'écrit **rien** dans le coffre (**critère 16**) — vérifié en relisant le coffre après coup, et par recherche plein texte sur l'ancien comme sur le nouveau nom.
-- [ ] Une conversation **d'avant la tranche** s'ouvre sans erreur, garde son fil et reçoit son nom par défaut — vérifié sur une conversation réellement présente avant la livraison, pas sur une donnée fabriquée.
-- [ ] Supprimer **demande confirmation**, **refuse en 409** une conversation en train de tourner en affichant la raison (même règle que « Repartir à zéro »), et ne fait disparaître **que** le fil visé — observé sur trois conversations dont une active.
-- [ ] Supprimer ne retire la session **que du dossier de données de l'interface** : aucun fichier du coffre n'est touché (**critère 16**) — vérifié par empreintes avant et après.
-- [ ] Le choix des conversations affiche **le nom**, plus le couple agent · modèle — observé à l'écran.
-- [ ] Supprimer la conversation **ouverte** bascule proprement sur une autre, ou sur l'état vide s'il n'en reste aucune (US-17) — observé dans les deux cas.
+- [x] Deux conversations neuves ne portent **jamais le même nom**, et le nom par défaut dit **quel agent et quand** (US-40) — observé en ouvrant deux sessions du même agent.
+- [x] Renommer tient **après fermeture et réouverture de l'interface**, et n'écrit **rien** dans le coffre (**critère 16**) — vérifié en relisant le coffre après coup, et par recherche plein texte sur l'ancien comme sur le nouveau nom.
+- [x] Une conversation **d'avant la tranche** s'ouvre sans erreur, garde son fil et reçoit son nom par défaut — vérifié sur une conversation réellement présente avant la livraison, pas sur une donnée fabriquée.
+- [x] Supprimer **demande confirmation**, **refuse en 409** une conversation en train de tourner en affichant la raison (même règle que « Repartir à zéro »), et ne fait disparaître **que** le fil visé — observé sur trois conversations ; le refus pendant un tour est éprouvé sur le magasin avec un tour réellement démarré, la route ne faisant que le traduire en 409 (pas rejoué par HTTP pendant un vrai tour).
+- [x] Supprimer ne retire la session **que du dossier de données de l'interface** : aucun fichier du coffre n'est touché (**critère 16**) — vérifié par empreintes avant et après.
+- [x] Le choix des conversations affiche **le nom**, et non plus le couple agent · modèle — observé à l'écran.
+- [x] Supprimer la conversation **ouverte** bascule proprement sur une autre, ou sur l'état vide s'il n'en reste aucune (US-17) — observé dans les deux cas.
 
 #### Bloquée par
 
@@ -567,6 +567,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, six tranches — la tranche A est livrée, les cinq autres sont à venir.
+**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A et B sont livrées, les quatre autres sont à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*

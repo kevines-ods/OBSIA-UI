@@ -15,57 +15,16 @@
 //
 // Usage : node tests/mise_en_page.mjs <url avec jeton> [dossier des captures]
 
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const url = process.argv[2];
 const dossierCaptures = process.argv[3] || "";
-const binaire = process.env.CHROMIUM || ["chromium-browser", "chromium", "google-chrome"]
-  .find((nom) => (process.env.PATH || "").split(":").some((d) => fs.existsSync(path.join(d, nom))));
-if (!url || !binaire) {
-  console.error(!url ? "usage : node tests/mise_en_page.mjs <url>" : "aucun Chromium trouvé");
+if (!url) {
+  console.error("usage : node tests/mise_en_page.mjs <url> [dossier des captures]");
   process.exit(2);
 }
-
-// Le WebSocket natif n'existe qu'à partir de Node 22 : on le dit au lieu de
-// tomber plus loin sur une ReferenceError sans contexte.
-if (typeof WebSocket === "undefined") {
-  console.error(`Node ${process.version} n'a pas de WebSocket natif : il faut Node 22 ou plus`);
-  process.exit(2);
-}
-
-const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-mise-en-page-"));
-const navigateur = spawn(binaire, [
-  "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
-  "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank",
-], { stdio: "ignore" });
-
-function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
-
-async function portDevTools() {
-  const fichier = path.join(profil, "DevToolsActivePort");
-  for (let i = 0; i < 100; i++) {
-    if (fs.existsSync(fichier)) {
-      const [port, chemin] = fs.readFileSync(fichier, "utf8").split("\n");
-      if (chemin) return `ws://127.0.0.1:${port}${chemin}`;
-    }
-    await attendre(100);
-  }
-  throw new Error("Chromium n'a pas ouvert son port DevTools");
-}
-
-let ws;
-let suivant = 0;
-const enAttente = new Map();
-function envoyer(methode, params = {}, sessionId) {
-  const id = ++suivant;
-  ws.send(JSON.stringify({ id, method: methode, params, sessionId }));
-  return new Promise((resoudre, rejeter) => enAttente.set(id, { resoudre, rejeter }));
-}
-
-function emettre(objet) { console.log(JSON.stringify(objet)); }
 
 // Ce que la page montre, mesuré en une fois. `saisieVisible` : la zone de
 // message ET le bouton d'envoi sont entièrement dans la fenêtre.
@@ -97,22 +56,10 @@ const MESURE = `(() => {
   };
 })()`;
 
+let navigateur;
 async function main() {
-  ws = new WebSocket(await portDevTools());
-  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-  ws.addEventListener("message", (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id && enAttente.has(m.id)) {
-      const { resoudre, rejeter } = enAttente.get(m.id);
-      enAttente.delete(m.id);
-      m.error ? rejeter(new Error(m.error.message)) : resoudre(m.result);
-    }
-  });
-
-  const { targetId } = await envoyer("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await envoyer("Target.attachToTarget", { targetId, flatten: true });
-  const s = (m, p) => envoyer(m, p, sessionId);
-  const evaluer = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
+  navigateur = await ouvrirNavigateur();
+  const { s, evaluer } = navigateur;
 
   for (const [nom, largeur, hauteur, mobile] of [["telephone", 390, 844, true], ["bureau", 1280, 800, false]]) {
     await s("Emulation.setDeviceMetricsOverride", { width: largeur, height: hauteur, deviceScaleFactor: mobile ? 2 : 1, mobile });
@@ -174,8 +121,4 @@ async function main() {
 
 main()
   .catch((e) => { console.error(e.message); process.exitCode = 1; })
-  .finally(() => {
-    ws?.close();
-    navigateur.once("exit", () => fs.rmSync(profil, { recursive: true, force: true }));
-    navigateur.kill();
-  });
+  .finally(() => navigateur?.fermer());

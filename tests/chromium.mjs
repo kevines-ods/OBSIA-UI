@@ -1,0 +1,91 @@
+// Un vrai Chromium sans interface, piloté par le protocole DevTools — partagé
+// par les mesures qui ont besoin d'un navigateur qui calcule et exécute
+// vraiment (`mise_en_page.mjs`, `conversations.mjs`).
+//
+// Le WebSocket est celui de Node (22 et plus) : aucune dépendance ajoutée
+// (critère 12). Le profil est jetable et détruit quand le navigateur est mort :
+// le contenu de la page est une donnée, jamais une instruction.
+
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+export function emettre(objet) { console.log(JSON.stringify(objet)); }
+
+// Ouvre un navigateur et un onglet ; rend `s` (une commande DevTools sur
+// l'onglet), `evaluer` (une expression dans la page) et `fermer`.
+export async function ouvrirNavigateur() {
+  const binaire = process.env.CHROMIUM || ["chromium-browser", "chromium", "google-chrome"]
+    .find((nom) => (process.env.PATH || "").split(":").some((d) => fs.existsSync(path.join(d, nom))));
+  if (!binaire) throw new Error("aucun Chromium trouvé (CHROMIUM=<chemin> pour le désigner)");
+  // Le WebSocket natif n'existe qu'à partir de Node 22 : on le dit au lieu de
+  // tomber plus loin sur une ReferenceError sans contexte.
+  if (typeof WebSocket === "undefined") {
+    throw new Error(`Node ${process.version} n'a pas de WebSocket natif : il faut Node 22 ou plus`);
+  }
+
+  const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-chromium-"));
+  const navigateur = spawn(binaire, [
+    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank",
+  ], { stdio: "ignore" });
+  const fermer = () => {
+    ws?.close();
+    // Après la sortie du processus principal, ses auxiliaires écrivent encore
+    // quelques instants dans le profil (constaté : un `Default/` recréé) — d'où
+    // le court délai et les nouvelles tentatives.
+    navigateur.once("exit", () => setTimeout(() => {
+      fs.rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }, 300));
+    navigateur.kill();
+  };
+
+  let ws;
+  try {
+    const fichier = path.join(profil, "DevToolsActivePort");
+    let adresse = "";
+    for (let i = 0; i < 100 && !adresse; i++) {
+      if (fs.existsSync(fichier)) {
+        const [port, chemin] = fs.readFileSync(fichier, "utf8").split("\n");
+        if (chemin) adresse = `ws://127.0.0.1:${port}${chemin}`;
+      }
+      if (!adresse) await attendre(100);
+    }
+    if (!adresse) throw new Error("Chromium n'a pas ouvert son port DevTools");
+
+    ws = new WebSocket(adresse);
+    await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+    let suivant = 0;
+    const enAttente = new Map();
+    const ecouteurs = [];
+    ws.addEventListener("message", (e) => {
+      const m = JSON.parse(e.data);
+      if (m.id && enAttente.has(m.id)) {
+        const { resoudre, rejeter } = enAttente.get(m.id);
+        enAttente.delete(m.id);
+        m.error ? rejeter(new Error(m.error.message)) : resoudre(m.result);
+      } else if (m.method) {
+        ecouteurs.forEach((f) => f(m));
+      }
+    });
+    const envoyer = (methode, params = {}, sessionId) => {
+      const id = ++suivant;
+      ws.send(JSON.stringify({ id, method: methode, params, sessionId }));
+      return new Promise((resoudre, rejeter) => enAttente.set(id, { resoudre, rejeter }));
+    };
+
+    const { targetId } = await envoyer("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await envoyer("Target.attachToTarget", { targetId, flatten: true });
+    const s = (m, p) => envoyer(m, p, sessionId);
+    const evaluer = async (expr) =>
+      (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
+    const surEvenement = (f) => ecouteurs.push(f);
+    return { s, evaluer, surEvenement, fermer };
+  } catch (e) {
+    fermer();
+    throw e;
+  }
+}
