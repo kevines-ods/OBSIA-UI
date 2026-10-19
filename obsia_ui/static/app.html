@@ -41,22 +41,25 @@
   #zone-fil { overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: grid; gap: var(--space-3); align-content: start; }
   /* Les panneaux ne repoussent plus la saisie : sur téléphone, un tiroir
      superposé au fil ; au-delà de 900 px, une colonne à droite du fil. Le
-     tiroir n'apparaît que si un panneau y est ouvert — les panneaux s'ouvrent
-     par un `display: block` posé en ligne par le script, et c'est ce que lit
-     `:has()`. */
+     tiroir n'apparaît que si un panneau y est ouvert : c'est la classe
+     `ouvert`, posée par le script d'après l'affichage **calculé** de ses
+     panneaux — pas d'après la façon dont ils s'ouvrent, ni par `:has()`. */
   #tiroirs {
     display: none; position: absolute; inset: 0; z-index: 5; overflow-y: auto;
     background: var(--bg); gap: var(--space-3); align-content: start;
   }
-  #tiroirs:has(> [style*="block"]) { display: grid; }
+  #tiroirs.ouvert { display: grid; }
   @media (min-width: 900px) {
     main { max-width: 1200px; }
-    .corps:has(#tiroirs > [style*="block"]) { grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-3); }
+    .corps.tiroir-ouvert { grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-3); }
     #tiroirs { position: static; min-height: 0; }
   }
   /* Sur téléphone, la barre d'état doit rester courte : l'aide du seuil, déjà
-     portée par le libellé du champ (`aria-describedby`), ne s'affiche plus. */
-  @media (max-width: 699px) { #seuil-aide { display: none; } }
+     portée par le champ (`aria-describedby`), n'est plus que lue, pas vue. */
+  /* Masquée à l'œil seulement : un lecteur d'écran garde la description. */
+  @media (max-width: 699px) {
+    #seuil-aide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
 
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
   /* La rangée d'actions se replie au lieu de pousser la page. Le style vivait en
@@ -1959,16 +1962,32 @@ document.getElementById("bouton-appairer").onclick = () => {
 };
 
 // Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas
-// remonté pour relire : on ne l'arrache pas à la lecture.
+// remonté pour relire : on ne l'arrache pas à la lecture. Le seuil est court
+// (8 px) pour qu'on puisse remonter d'une ligne pendant qu'une réponse arrive.
+// On observe toute la zone, refus compris : un refus qui apparaît au-dessus du
+// fil le pousse vers le bas, et il doit y être ramené.
 (() => {
   const zone = document.getElementById("zone-fil");
   let colle = true;
   zone.addEventListener("scroll", () => {
-    colle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 40;
+    colle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 8;
   });
   new MutationObserver(() => {
     if (colle) zone.scrollTop = zone.scrollHeight;
-  }).observe(document.getElementById("tache"), { childList: true, subtree: true, characterData: true });
+  }).observe(zone, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style"] });
+})();
+
+// Le tiroir s'affiche si l'un de ses panneaux est affiché — quelle que soit la
+// façon dont il l'a été (relecture de la PR #54, constat n°3).
+(() => {
+  const tiroirs = document.getElementById("tiroirs");
+  const accorder = () => {
+    const ouvert = [...tiroirs.children].some((p) => getComputedStyle(p).display !== "none");
+    tiroirs.classList.toggle("ouvert", ouvert);
+    tiroirs.parentElement?.classList.toggle("tiroir-ouvert", ouvert);
+  };
+  new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
+  accorder();
 })();
 
 // Le terminal est éteint par défaut côté serveur (US-47) : sa route répond

@@ -12,6 +12,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # Node 22 au moins : `tests/mise_en_page.mjs` pilote Chromium par le
+      # WebSocket **natif** de Node (sans dépendance), absent du Node 20 que
+      # l'image fournit par défaut (relecture de la PR #54, constat n°1).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
       - name: Les vingt-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher

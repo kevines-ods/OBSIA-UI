@@ -29,6 +29,13 @@ if (!url || !binaire) {
   process.exit(2);
 }
 
+// Le WebSocket natif n'existe qu'à partir de Node 22 : on le dit au lieu de
+// tomber plus loin sur une ReferenceError sans contexte.
+if (typeof WebSocket === "undefined") {
+  console.error(`Node ${process.version} n'a pas de WebSocket natif : il faut Node 22 ou plus`);
+  process.exit(2);
+}
+
 const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-mise-en-page-"));
 const navigateur = spawn(binaire, [
   "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
@@ -85,6 +92,8 @@ const MESURE = `(() => {
     filAuDessus: rf.top < rs.top,
     url: location.href,
     boutonTerminal: !!document.getElementById("bouton-terminal"),
+    tiroirVisible: getComputedStyle(document.getElementById("tiroirs")).display !== "none"
+      && document.getElementById("tiroirs").getBoundingClientRect().height > 0,
   };
 })()`;
 
@@ -128,6 +137,18 @@ async function main() {
     emettre({ scenario: `${nom}:fil-long`, ...(await evaluer(MESURE)),
       filEnBas: await evaluer(`(() => { const z = document.getElementById("zone-fil"); return !!z && z.scrollHeight - z.scrollTop - z.clientHeight < 4; })()`) });
 
+    // Un refus apparaît au-dessus du fil : le fil, collé en bas, y reste.
+    await evaluer(`(() => { const r = document.getElementById("refus"); r.textContent = "refus de démonstration\\n".repeat(6); r.style.display = "block"; })()`);
+    await attendre(200);
+    emettre({ scenario: `${nom}:refus-affiche`,
+      filEnBas: await evaluer(`(() => { const z = document.getElementById("zone-fil"); return z.scrollHeight - z.scrollTop - z.clientHeight < 4; })()`) });
+    await evaluer(`document.getElementById("refus").style.display = "none"`);
+
+    // Sans session, la page ouvre d'elle-même les chantiers : on part d'un
+    // tiroir vide pour que « refermé » veuille dire quelque chose.
+    await evaluer(`[...document.getElementById("tiroirs").children].forEach((p) => { p.style.display = "none"; })`);
+    await attendre(200);
+
     // Chaque panneau ouvert ne fait jamais sortir la saisie de l'écran.
     for (const bouton of ["bouton-chantiers", "bouton-equipes", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer"]) {
       await evaluer(`document.getElementById("${bouton}")?.click()`);
@@ -155,6 +176,6 @@ main()
   .catch((e) => { console.error(e.message); process.exitCode = 1; })
   .finally(() => {
     ws?.close();
+    navigateur.once("exit", () => fs.rmSync(profil, { recursive: true, force: true }));
     navigateur.kill();
-    setTimeout(() => fs.rmSync(profil, { recursive: true, force: true }), 300);
   });

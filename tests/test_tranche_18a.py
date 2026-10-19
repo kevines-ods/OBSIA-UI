@@ -130,6 +130,11 @@ def main():
 
         for m in mesures:
             nom = m["scenario"]
+            if ":panneau-" in nom:
+                ouvert = ":panneau-ouvert:" in nom
+                verifier(f"{nom} : le tiroir est {'visible' if ouvert else 'refermé'}", m.get("tiroirVisible") is ouvert)
+            if "largeurPage" not in m:
+                continue
             verifier(f"{nom} : aucun défilement horizontal", m["largeurPage"] <= m["largeurVue"],
                      f"{m['largeurPage']} px de page pour {m['largeurVue']} px de vue")
             verifier(f"{nom} : saisie et Envoyer visibles sans remonter", m["saisieVisible"])
@@ -145,6 +150,8 @@ def main():
             verifier(f"{appareil} : la saisie prend toute la largeur (même largeur qu'Envoyer)", m.get("saisiePleineLargeur"))
             verifier(f"{appareil} : l'adresse ne porte plus le jeton", "token=" not in m.get("url", "token="), m.get("url", ""))
             verifier(f"{appareil} : terminal éteint, son bouton est absent", m.get("boutonTerminal") is False)
+            verifier(f"{appareil} : un refus affiché au-dessus du fil ne le décroche pas du bas",
+                     par_scenario.get(f"{appareil}:refus-affiche", {}).get("filEnBas"))
             verifier(f"{appareil} : un fil long est descendu au dernier message",
                      par_scenario.get(f"{appareil}:fil-long", {}).get("filEnBas"))
     finally:
