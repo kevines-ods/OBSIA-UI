@@ -23,6 +23,7 @@ Deux choses, donc :
 from __future__ import annotations
 
 import os
+import threading
 from typing import Iterable
 
 from . import vault
@@ -74,20 +75,65 @@ def regles_du_contrat(chemin_coffre: str) -> list[str]:
 
 def _description_de_competence(chemin_coffre: str, nom: str) -> str:
     dossier = os.path.join(chemin_coffre, "OBSIA", "IA", "skills")
+    illisible = False
     for chemin in (os.path.join(dossier, f"{nom}.md"), os.path.join(dossier, nom, f"{nom}.md")):
         try:
             with open(chemin, encoding="utf-8") as f:
                 champs, _ = vault.lire_frontmatter(f.read())
-        except (OSError, ValueError):
+        except OSError:
+            continue
+        except ValueError:
+            illisible = True
             continue
         description = champs.get("description")
         if isinstance(description, str) and description:
             return _couper(description, DESCRIPTION_MAX)
-    return "(fiche introuvable dans le coffre)"
+    return "(fiche illisible dans le coffre)" if illisible else "(fiche introuvable dans le coffre)"
+
+
+def _empreinte(chemin_coffre: str, agent: vault.Agent) -> tuple:
+    """Ce dont le message dépend, à l'état du disque : la fiche (déjà relue par
+    l'appelant), et la date de modification du contrat et de chaque fiche de
+    compétence. Un `stat` par fichier, pas une lecture."""
+    ia = os.path.join(chemin_coffre, "OBSIA", "IA")
+    chemins = [os.path.join(ia, "system", "VAULT-CONTRACT.md")]
+    for nom in agent.skills:
+        chemins += [os.path.join(ia, "skills", f"{nom}.md"), os.path.join(ia, "skills", nom, f"{nom}.md")]
+    dates = []
+    for chemin in chemins:
+        try:
+            dates.append(os.stat(chemin).st_mtime_ns)
+        except OSError:
+            dates.append(None)
+    return (chemin_coffre, agent.nom, agent.corps, tuple(agent.skills), tuple(dates))
+
+
+#: Le dernier message composé par agent, avec son empreinte. La jauge relit la
+#: session à chaque morceau d'une réponse en direct (relecture de la PR #57,
+#: constat n°1) : recomposer le message — le contrat entier et une fiche par
+#: compétence — vingt fois par seconde ne changerait rien au résultat. Le cache
+#: ne fige rien : la moindre modification d'une fiche change son empreinte, et le
+#: message est recomposé au tour suivant, comme avant.
+_CACHE: dict[tuple, tuple] = {}
+_VERROU_CACHE = threading.Lock()
 
 
 def prompt_systeme(chemin_coffre: str, agent: vault.Agent) -> str:
-    """La fiche de l'agent, puis le contexte OBSIA compact — relu maintenant."""
+    """La fiche de l'agent, puis le contexte OBSIA compact — relu dès qu'un des
+    fichiers dont il dépend a changé."""
+    empreinte = _empreinte(chemin_coffre, agent)
+    cle = (chemin_coffre, agent.nom)
+    with _VERROU_CACHE:
+        connu = _CACHE.get(cle)
+    if connu and connu[0] == empreinte:
+        return connu[1]
+    message = _composer(chemin_coffre, agent)
+    with _VERROU_CACHE:
+        _CACHE[cle] = (empreinte, message)
+    return message
+
+
+def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     parties = [agent.corps.strip(), "---", "Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi)."]
     regles = regles_du_contrat(chemin_coffre)
     if regles:
@@ -103,8 +149,13 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
 
     Ne repartent que les tours **aboutis** — terminés, sans erreur, avec une
     réponse : un tour en échec n'a rien dit au modèle, le lui faire croire le
-    tromperait. Les tours d'un autre agent (délégation) ne repartent pas :
-    c'est sa conversation, pas celle-ci.
+    tromperait. Les tours d'un autre agent (délégation, coéquipier d'une
+    équipe) ne repartent pas : chaque agent direct a sa propre conversation,
+    et un délégué ne sait que ce que dit l'instruction qu'on lui confie —
+    décision écrite au plan (phase 18, tranche MÉMOIRE).
+
+    Limite connue : un tour réussi dont **l'enregistrement** a échoué porte
+    cette erreur et ne repart donc pas, alors que sa réponse est à l'écran.
     """
     messages = []
     for tour in tours:

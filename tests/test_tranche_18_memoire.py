@@ -83,6 +83,11 @@ class FauxServeur:
                     return self._json({"capabilities": capacites})
                 faux.recus.append(corps)
                 rang = len(faux.recus)
+                dernier_message = (corps.get("messages") or [{}])[-1].get("content", "")
+                if dernier_message == "ÉCHOUE":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 self.send_response(200)
                 if sorte == "openai":
                     self.send_header("Content-Type", "text/event-stream")
@@ -213,6 +218,38 @@ def main():
         systeme4 = openai.recus[-1]["messages"][0]["content"]
         verifier("modifier une compétence dans le coffre change le message du tour suivant, sans redémarrer",
                  "Description changée dans le coffre." in systeme4 and "Choisir où chercher" not in systeme4)
+
+        # Un tour en échec ne repart pas (relecture de la PR #57) ; un 404 se
+        # dit comme une réponse, pas comme un serveur absent.
+        rate = tour(sid, "ÉCHOUE")
+        verifier("un 404 du serveur se dit comme une réponse, pas « ne répond pas »",
+                 "a répondu HTTP 404" in (rate.get("erreur") or "") and "ne répond pas" not in (rate.get("erreur") or ""),
+                 rate.get("erreur", ""))
+        tour(sid, "Après l'échec")
+        contenus = [m["content"] for m in openai.recus[-1]["messages"]]
+        verifier("un tour en échec ne repart pas dans l'historique", "ÉCHOUE" not in contenus, str(contenus[-3:]))
+
+        # Une session ACP sans nom d'agent est refusée nettement.
+        statut, rep = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp"})
+        verifier("une session ACP sans nom d'agent est refusée en le disant (400)",
+                 statut == 400 and "par son nom" in rep.get("erreur", ""), f"{statut} {rep}")
+
+        # Le message système n'est pas recomposé quand rien n'a changé.
+        from obsia_ui import memoire, vault as module_vault
+        agent_lu = module_vault.lire_agent(coffre, "assistant")
+        premier_message = memoire.prompt_systeme(coffre, agent_lu)
+        appels = []
+        compose = memoire._composer
+        memoire._composer = lambda *a: appels.append(1) or compose(*a)
+        try:
+            memoire.prompt_systeme(coffre, agent_lu)
+            verifier("sans changement dans le coffre, le message n'est pas recomposé", not appels)
+            time.sleep(0.01)
+            ecrire_skill("recherche", "Encore une description.")
+            nouveau = memoire.prompt_systeme(coffre, agent_lu)
+            verifier("une fiche modifiée fait recomposer le message", appels and "Encore une description." in nouveau)
+        finally:
+            memoire._composer = compose
 
         # -- 3. repartir à zéro ------------------------------------------------
         appel("POST", f"/sessions/{sid}/reinitialisation", {})

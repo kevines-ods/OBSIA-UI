@@ -56,6 +56,19 @@ class Fournisseur:
 def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> FournisseurInjoignable:
     """Le message lisible d'un serveur de modèles qui ne répond pas (phase 18) :
     l'adresse, puis la cause en mots — jamais `<urlopen error [Errno 111] …>`."""
+    pour = f" (modèle « {modele} »)" if modele else ""
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        # Une erreur HTTP est une **réponse** : le serveur est là, c'est la
+        # demande qui ne lui convient pas (relecture de la PR #57, constat n°3).
+        # Dire « ne répond pas » enverrait chercher une panne qui n'existe pas.
+        if code in (401, 403):
+            sens = "la clé est refusée"
+        elif code == 404:
+            sens = "ce modèle ou cette route n'existe pas chez lui — le fournisseur choisi correspond-il à ce serveur ?"
+        else:
+            sens = "la demande a été refusée"
+        return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
     cause = getattr(exc, "reason", exc)
     if isinstance(cause, ConnectionRefusedError):
         texte = "connexion refusée (rien n'écoute à cette adresse)"
@@ -63,5 +76,4 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> Fourniss
         texte = "pas de réponse dans le délai"
     else:
         texte = getattr(cause, "strerror", None) or str(cause)
-    pour = f" (modèle « {modele} »)" if modele else ""
     return FournisseurInjoignable(f"Le serveur de modèles ne répond pas sur {adresse}{pour} — {texte}.")

@@ -1092,6 +1092,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # premier que le serveur annonce, cherché au premier tour —
                 # créer une session ne dépend pas d'un serveur qui répond.
                 modele = (corps.get("modele") or "").strip()
+                if fournisseur == "acp" and not modele:
+                    # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
+                    # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
+                    self._json(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+                    return
                 try:
                     vault.lire_agent(config.chemin_coffre, agent)
                 except vault.AgentIntrouvable as exc:
@@ -1437,7 +1442,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                                 "ouvrez une session en en précisant un."))
                             return
                         choisi = annonces[0]
-                        if session.modele == "":
+                        # Seul un tour de l'agent de la session fixe le modèle de
+                        # la session : un tour délégué porte le sien, et ne doit
+                        # jamais l'écrire à sa place.
+                        if session.modele == "" and tour.agent in ("", session.agent):
                             magasin.fixer_modele(session, choisi)
                     fournisseur_obj = _construire_fournisseur(
                         config,
