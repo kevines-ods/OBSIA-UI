@@ -1,5 +1,9 @@
 # Secrets et configuration locale — jamais versionnés
 .env
+# Toute copie de .env porte le jeton : sauvegardes datées (.env.backup.*),
+# variantes locales… Seul le gabarit, sans valeur, est versionné.
+.env.*
+!.env.example
 *.local
 
 # État des sessions — données d'exécution, pas du code
