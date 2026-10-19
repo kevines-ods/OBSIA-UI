@@ -39,8 +39,10 @@ def charger() -> Config:
     jeton = os.environ.get("OBSIA_UI_TOKEN", "")
     if not jeton:
         print(
-            "OBSIA_UI_TOKEN n'est pas défini — copier .env.example en .env "
-            "et le remplir avant de démarrer.",
+            "OBSIA_UI_TOKEN n'est pas défini — exporter les variables "
+            "d'environnement avant de démarrer (export OBSIA_UI_TOKEN=…, ou "
+            "set -a puis . ./.env). Le serveur ne lit pas .env lui-même : "
+            "seul le shell le source.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -65,7 +67,8 @@ def charger() -> Config:
         # forcément la même que OBSIA_UI_HOST (0.0.0.0 n'est pas une
         # adresse qu'un autre appareil peut composer). À défaut, on
         # retombe sur OBSIA_UI_HOST : correct en local, à corriger dans
-        # .env pour un vrai appairage depuis le téléphone (README).
+        # l'environnement pour un vrai appairage depuis le téléphone
+        # (README).
         hote_public=os.environ.get(
             "OBSIA_UI_PUBLIC_HOST", os.environ.get("OBSIA_UI_HOST", "127.0.0.1")
         ),
