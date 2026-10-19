@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from typing import Iterator
 
-from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
+from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau, serveur_muet
 
 
 class OpenAICompatProvider(Fournisseur):
@@ -35,13 +35,28 @@ class OpenAICompatProvider(Fournisseur):
         self.modele = modele
         self.delai_connexion = delai_connexion
 
-    def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
+    def modeles(self) -> list[str]:
+        requete = urllib.request.Request(
+            f"{self.base_url}/models", headers={"Authorization": f"Bearer {self.cle_api}"}
+        )
+        try:
+            with urllib.request.urlopen(requete, timeout=self.delai_connexion) as reponse:
+                return [m.get("id", "") for m in json.loads(reponse.read()).get("data", []) if m.get("id")]
+        except (urllib.error.URLError, OSError) as exc:
+            raise serveur_muet(self.base_url, exc) from exc
+        except ValueError:
+            return []
+
+    def repondre(
+        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
+    ) -> Iterator[Morceau]:
         charge = json.dumps(
             {
                 "model": self.modele,
                 "stream": True,
                 "messages": [
                     {"role": "system", "content": prompt_systeme},
+                    *(historique or []),
                     {"role": "user", "content": instruction},
                 ],
             }
@@ -60,9 +75,7 @@ class OpenAICompatProvider(Fournisseur):
         try:
             reponse = urllib.request.urlopen(requete, timeout=self.delai_connexion)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
-            raise FournisseurInjoignable(
-                f"Le modèle « {self.modele} » ({self.base_url}) ne répond pas : {exc}"
-            ) from exc
+            raise serveur_muet(self.base_url, exc, self.modele) from exc
 
         try:
             with reponse:

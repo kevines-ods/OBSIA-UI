@@ -283,6 +283,13 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "session_renommee", "nom": propre})
         return propre
 
+    def fixer_modele(self, session: Session, modele: str) -> None:
+        """Retient le modèle choisi au premier tour d'une session ouverte sans
+        modèle (phase 18) : le premier que le serveur annonçait alors."""
+        with self._verrou:
+            session.modele = modele
+        self._sauvegarder(session)
+
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
         et rend `False` si elle n'existe pas.

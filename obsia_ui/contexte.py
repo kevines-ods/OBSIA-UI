@@ -13,11 +13,11 @@ comptent aussi : la session les a portés.
 **Ce qui n'est pas compté.** Le raisonnement du modèle : il ne lui est pas renvoyé, il
 n'occupe donc pas sa fenêtre.
 
-**Ce que ce compte n'est pas, et qui doit être dit.** L'interface ne rejoue pas le fil
-à un fournisseur direct (ollama, compatible OpenAI) : pour ces fournisseurs, elle
-n'envoie au tour présent que le corps et la nouvelle instruction, et le compte est donc
-une **borne haute** de ce qui part réellement. Le sens de l'erreur est celui qu'on
-veut : on prévient trop tôt, jamais trop tard. Pour un agent qui, lui, garde la
+**Ce que ce compte suit de près.** Depuis la phase 18 (tranche MÉMOIRE), l'interface
+renvoie le fil à un fournisseur direct (ollama, compatible OpenAI) : le message système
+— la fiche **et** le contexte OBSIA compact — puis les tours précédents. Le compte est
+donc ce qui part au prochain envoi, à une approximation près : un tour en échec ou
+délégué est compté ici mais ne repart pas. Pour un agent qui garde lui-même la
 conversation (ACP), le compte est ce que le modèle a sous les yeux.
 
 Compter sur la session entière plutôt que sur le dernier envoi est un choix, pas une

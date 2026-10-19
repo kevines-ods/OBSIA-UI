@@ -260,7 +260,10 @@ class AcpProvider(Fournisseur):
 
     # ------------------------------------------------------------- protocole
 
-    def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
+    def repondre(
+        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
+    ) -> Iterator[Morceau]:
+        # `historique` est ignoré : l'agent ACP garde lui-même sa conversation.
         try:
             processus = subprocess.Popen(
                 [self.commande, *self.arguments],

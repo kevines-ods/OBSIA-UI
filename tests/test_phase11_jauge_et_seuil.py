@@ -303,11 +303,9 @@ def main() -> int:
         f"{usage_apres.get('caracteres')}, qui vaut ce qui est parti plus la réponse seule",
     )
 
-    # Le second tour rend visible le choix de comptage, et son coût : l'interface ne
-    # rejoue **pas** le fil au fournisseur direct, mais le compte grandit quand même
-    # de tout le premier tour. C'est voulu (le critère 14 demande un repère qui
-    # suive la session) et c'est une borne haute pour ce fournisseur : on prévient
-    # trop tôt, jamais trop tard. Si cette ligne tombe, la décision a changé.
+    # Le second tour : depuis la phase 18 (tranche MÉMOIRE), l'interface **rejoue**
+    # le fil au fournisseur direct. Le second envoi porte donc le premier tour, et le
+    # compte suit ce qui part — il n'est plus une borne haute.
     seconde_instruction = "Et maintenant ?"
     requete("POST", f"{base}/sessions/{session['id']}/tours", jeton, {"instruction": seconde_instruction})
     fin = time.time() + 10.0
@@ -319,16 +317,18 @@ def main() -> int:
     messages_2 = (fake_ollama.DERNIER_CORPS or {}).get("messages") or []
     parti_2 = sum(len(m.get("content") or "") for m in messages_2)
     usage_2 = (apres_2 or {}).get("usage_contexte") or {}
+    premier = len(tour_rendu.get("instruction") or "") + len(reponse_rendue)
     verifier(
-        "le second envoi ne porte toujours que le corps et la nouvelle instruction",
-        parti_2 == len(prompt_systeme) + len(seconde_instruction),
-        f"parti {parti_2}, attendu {len(prompt_systeme) + len(seconde_instruction)}",
+        "le second envoi porte le corps, le premier tour et la nouvelle instruction (phase 18)",
+        parti_2 == len(prompt_systeme) + premier + len(seconde_instruction),
+        f"parti {parti_2}, attendu {len(prompt_systeme) + premier + len(seconde_instruction)}",
     )
+    reponse_2 = ((apres_2 or {}).get("tours") or [{}, {}])[1].get("reponse") or ""
     verifier(
-        "le compte, lui, a grandi de tout le premier tour — le repère suit la session",
-        usage_2.get("caracteres", 0) > parti_2 and usage_2.get("tours") == 2,
-        f"compté {usage_2.get('caracteres')} pour {usage_2.get('tours')} tours, "
-        f"alors que {parti_2} caractères sont partis",
+        "le compte vaut ce qui est parti au second envoi, plus la réponse reçue",
+        usage_2.get("caracteres") == parti_2 + len(reponse_2) and usage_2.get("tours") == 2,
+        f"compté {usage_2.get('caracteres')} pour {usage_2.get('tours')} tours ; "
+        f"parti {parti_2} + réponse {len(reponse_2)}",
     )
 
     # --- la page réellement servie est exécutée ----------------------------
