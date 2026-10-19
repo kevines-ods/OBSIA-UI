@@ -478,6 +478,7 @@ La tranche envoie **tout l'historique de la session** (système, puis tours alte
 #### Critères d'acceptation
 
 - [ ] Au **3ᵉ tour**, la requête envoyée contient les **deux tours précédents** (US-46) — vérifié avec le faux serveur compatible des tests.
+- [ ] Le contexte compact est **relu dans le coffre à chaque envoi**, jamais figé dans l'interface : modifier une compétence ou une fiche d'agent dans le coffre change le message système **au tour suivant, sans redémarrer** — vérifié sur un coffre de test (contrôle de cap du 2026-10-19).
 - [ ] La jauge de contexte compte **ce qui part réellement**, et sa description est mise à jour — vérifié en comparant jauge et requête.
 - [ ] « Repartir à zéro » **vide** l'historique renvoyé — vérifié au tour suivant.
 - [ ] Sans modèle précisé, la session part sur **un modèle que le fournisseur annonce**, jamais un nom écrit dans le dépôt — vérifié contre un fournisseur qui n'a pas l'ancien défaut.
