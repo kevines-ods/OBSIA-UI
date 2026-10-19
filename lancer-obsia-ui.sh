@@ -25,6 +25,10 @@
 #   ./lancer-obsia-ui.sh            démarre, ou redémarre proprement
 #   ./lancer-obsia-ui.sh stop       arrête l'instance lancée par ce script
 #   ./lancer-obsia-ui.sh statut     dit s'il tourne, sur quel port
+#   ./lancer-obsia-ui.sh nouveau-jeton
+#                                   tire un jeton fort, l'écrit dans .env,
+#                                   l'affiche avec l'adresse prête, et relance
+#                                   — pour ne plus jamais éditer .env à la main
 #
 # Répartition : le jeton et les adresses des fournisseurs (modèles, voix)
 # restent dans .env ; l'écoute réseau vit dans les réglages ci-dessous —
@@ -71,6 +75,87 @@ attendre_arret() {
     kill -9 "$pid" 2>/dev/null || true
 }
 
+# Tire un jeton au hasard du noyau : 43 caractères, 256 bits. Python d'abord
+# (il est là dès que le venv existe), openssl en repli — jamais $RANDOM, qui
+# n'est pas fait pour ça. Le repli garde l'alphabet [A-Za-z0-9_-] pour que la
+# valeur reste une affectation shell sûre dans .env : ni espace, ni guillemet,
+# ni $, ni fin de ligne.
+tirer_jeton() {
+    if [ -x "$VENV/bin/python" ]; then
+        "$VENV/bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))'
+    elif command -v python3 >/dev/null; then
+        python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+    elif command -v openssl >/dev/null; then
+        # 48 octets du noyau ; il en reste au moins 43 caractères, très
+        # au-dessus de 128 bits.
+        openssl rand -base64 48 | tr -d '=+/' | tr -d '\n' | cut -c1-43
+    else
+        return 1
+    fi
+}
+
+# Écrit le jeton dans .env : remplace la ligne OBSIA_UI_TOKEN, l'ajoute si elle
+# manque, ne touche à rien d'autre. Le jeton ne passe par AUCUNE ligne de
+# commande (ps la lirait) : tout se fait dans le shell, ligne par ligne. Le
+# fichier neuf est renommé sur l'ancien — jamais de .env à moitié écrit, même
+# si la machine s'arrête au mauvais moment.
+ecrire_jeton_env() {
+    local jeton=$1 tmp trouve="" ligne
+    [ -w .env ] || return 1
+    mkdir -p data
+    tmp=$(mktemp data/.env.neuf.XXXXXX) || return 1
+    while IFS= read -r ligne || [ -n "$ligne" ]; do
+        if [ -z "$trouve" ] && [[ $ligne == "OBSIA_UI_TOKEN="* ]]; then
+            printf 'OBSIA_UI_TOKEN=%s\n' "$jeton"
+            trouve=1
+        else
+            printf '%s\n' "$ligne"
+        fi
+    done < .env > "$tmp"
+    [ -n "$trouve" ] || printf 'OBSIA_UI_TOKEN=%s\n' "$jeton" >> "$tmp"
+    chmod --reference=.env "$tmp" 2>/dev/null || true
+    mv -f "$tmp" .env || { rm -f "$tmp"; return 1; }
+}
+
+# `nouveau-jeton` : tirer, écrire, afficher, relancer. C'est le seul endroit où
+# le jeton s'affiche, et il y passe sur la sortie standard seulement — jamais
+# dans data/serveur.log, qui ne reçoit que la sortie du serveur. .env étant
+# relu à chaque lancement, l'afficher ne fait que rendre recopiable ce que
+# .env contient déjà.
+nouveau_jeton() {
+    local jeton
+    jeton=$(tirer_jeton) || jeton=""
+    case "$jeton" in
+    "" | *[!A-Za-z0-9_-]*)
+        echo "Aucun jeton n'a pu être tiré ici (ni python3, ni openssl) — .env est intact." >&2
+        echo "  Installer l'un des deux, puis relancer cette commande." >&2
+        exit 1
+        ;;
+    esac
+    # 43 caractères attendus ; en dessous de 32, le tirage n'est pas celui prévu.
+    if [ "${#jeton}" -lt 32 ]; then
+        echo "Le jeton tiré ne fait que ${#jeton} caractères — .env est intact." >&2
+        exit 1
+    fi
+    ecrire_jeton_env "$jeton" || {
+        echo "L'écriture dans .env a échoué — .env n'a pas été modifié." >&2
+        exit 1
+    }
+    echo
+    echo "Nouveau jeton — écrit dans .env (jamais versionné, jamais dans le journal) :"
+    echo
+    echo "    $jeton"
+    echo
+    echo "Adresse à ouvrir depuis un autre appareil :"
+    echo "    http://$HOTE_PUBLIC:$PORT/?token=$jeton"
+    echo
+    echo "Il ne s'affiche qu'ici : le journal du serveur n'en garde rien. Un"
+    echo "navigateur le retient au premier chargement de cette adresse — c'est"
+    echo "ce qui remplace la saisie du jeton à la main sur un téléphone."
+    echo
+}
+
+
 case "$commande" in
 stop)
     if pid=$(pid_enregistre); then
@@ -96,10 +181,10 @@ statut)
     fi
     exit 0
     ;;
-lancer)
+lancer | nouveau-jeton)
     ;;
 *)
-    echo "Usage : $0 [lancer|stop|statut]" >&2
+    echo "Usage : $0 [lancer|stop|statut|nouveau-jeton]" >&2
     exit 1
     ;;
 esac
@@ -116,6 +201,18 @@ if grep -q $'\r' .env; then
     echo "serait faussée. Le convertir d'abord : dos2unix .env" >&2
     exit 1
 fi
+
+# 1 bis. Le jeton se tire à neuf AVANT la lecture de sa valeur : cette commande
+#        existe précisément pour les cas où il est vide ou trop court, et
+#        refuser pour cette raison serait un cercle. Elle réécrit .env, montre
+#        le résultat, puis relance — un seul geste, celui qu'on peut taper
+#        depuis un téléphone.
+if [ "$commande" = nouveau-jeton ]; then
+    nouveau_jeton
+    echo "Redémarrage avec le nouveau jeton…"
+    exec "$0" lancer
+fi
+
 erreur_env=$(mktemp)
 set -a
 if ! . ./.env 2>"$erreur_env"; then
@@ -132,6 +229,15 @@ rm -f "$erreur_env"
     echo "OBSIA_UI_TOKEN est vide dans .env." >&2
     exit 1
 }
+
+# Un jeton court se devine sur le réseau privé et laisse entrer dans le coffre :
+# on le dit ici, sans l'afficher ni le remplacer — le choix reste à l'humain, et
+# la commande qui le corrige tient en un mot.
+if [ "${#OBSIA_UI_TOKEN}" -lt 24 ]; then
+    echo "ATTENTION : le jeton de .env ne fait que ${#OBSIA_UI_TOKEN} caractères — trop court."
+    echo "  En tirer un de 43, l'écrire dans .env et relancer, en une commande :"
+    echo "    ./$(basename "$0") nouveau-jeton"
+fi
 
 # Une divergence entre .env et les réglages du script se dit — les réglages
 # font foi, mais elle doit s'entendre au lieu de se découvrir. Une variable
@@ -287,5 +393,6 @@ fi
 
 echo
 echo "Interface :   http://$HOTE_PUBLIC:$PORT/?token=<le jeton de .env>"
+echo "Jeton perdu ? ./$(basename "$0") nouveau-jeton en tire un, l'affiche et relance"
 echo "Journal :     $JOURNAL"
 echo "Arrêter :     ./$(basename "$0") stop"

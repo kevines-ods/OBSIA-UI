@@ -188,6 +188,11 @@ compilation **≈ 0,12 s**, les **vingt-trois** suites **≈ 36,0 s**, l'émulat
 suite ajoutée en porte **≈ 1,2 s** : elle rejoue la page sous `node` — le scénario
 « les deux modes » compte pour l'essentiel — et monte un serveur à coffre jetable
 pour vérifier qu'un premier fil en mode simple part sur `assistant`, sans chantier.
+La suite du **jeton** (2026-10-19) porte **≈ 2,6 s** — trois mesures : 2,59, 2,59 et
+2,62 s — et les suites passent donc à **vingt-quatre** (≈ 38,6 s au total) : elle
+lance cinq fois le vrai script de lancement, sur un dossier et un port jetables,
+donc cinq serveurs qu'elle arrête à la fin. Aucune ligne Python de `obsia_ui/`
+n'étant touchée, le dénominateur de la couverture reste celui de la phase 17.
 Le dénominateur de la couverture **ne bouge pas** : la phase 17 n'ajoute aucune
 ligne Python dans `obsia_ui/` (elle ajoute du CSS et du JavaScript, que la mesure
 ne compte pas) ; le 90,9 % est donc le même relevé qu'après la phase 16, et il faut
