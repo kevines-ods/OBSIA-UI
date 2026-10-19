@@ -80,6 +80,12 @@ SCENARIOS_ATTENDUS = [
 GESTES_ATTENDUS = [
     "bouton-appairer:click",
     "bouton-chantiers:click",
+    # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
+    # (ouvrir, fermer, parcourir) : ils ne demandent rien au serveur, et sont
+    # éprouvés ici pour qu'aucune exception ne s'en échappe ; ce qu'ils font est
+    # mesuré dans Chromium par `tests/test_tranche_18c.py`.
+    "bouton-configuration:click",
+    "bouton-configuration:keydown",
     "bouton-creer:click",
     # Phase 16 : le seul geste de la voix qui parte d'un clic. Il est **local**
     # quand le micro manque (pas de contexte sûr, pas de `MediaRecorder`), et
@@ -126,6 +132,8 @@ GESTES_ATTENDUS = [
     "fichiers:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     "mcp:click",
+    "menu-configuration:click",
+    "menu-configuration:keydown",
     # Phase 17 : la bascule de mode. Deux gestes **locaux**, comme le seuil : ils
     # ne demandent rien au serveur et ne peuvent donc pas être refusés — mais ils
     # sont des gestes de la page, et changer de mode ne doit jamais laisser
@@ -141,6 +149,7 @@ GESTES_ATTENDUS = [
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne
     # s'en échappe, et dans `tests/test_tranche_18a.py` pour ce qu'il fait.
+    "zone-configuration:focusout",
     "zone-fil:scroll",
 ]
 

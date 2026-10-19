@@ -485,7 +485,7 @@ La tranche envoie **tout l'historique de la session** (système, puis tours alte
 - [x] « Repartir à zéro » **vide** l'historique renvoyé — vérifié au tour suivant.
 - [x] Sans modèle précisé, la session part sur **un modèle que le fournisseur annonce**, cherché au premier tour (créer une session ne dépend pas d'un serveur qui répond) et retenu ensuite, jamais un nom écrit dans le dépôt — vérifié contre un fournisseur qui n'a pas l'ancien défaut.
 - [x] Un fournisseur injoignable donne un **message lisible qui le nomme**, et aucun bloc de tâche vide ne reste — observé en coupant le serveur.
-- [ ] Relecture adverse et contrôle de cap passés avant fusion.
+- [x] Relecture adverse et contrôle de cap passés avant fusion (PR #57).
 
 #### Bloquée par
 
@@ -499,10 +499,12 @@ La barre du haut porte aujourd'hui sept commandes. Les panneaux de configuration
 
 #### Critères d'acceptation
 
-- [ ] MCP, Équipes et Appairer ne sont plus **en direct** dans la barre du haut mais **dans un seul sous-menu « Configuration »**, et chaque entrée ouvre **le même panneau qu'avant** (US-45) — les scénarios MCP, équipes et appairage des suites existantes restent verts, et les trois panneaux sont ouverts dans un navigateur.
-- [ ] Le sélecteur de conversations, Chantiers, Fichiers, Terminal et « + session » sont **inchangés, à la même place** (US-45) — observé côte à côte avant et après.
-- [ ] **Aucune entrée ne mène à un écran vide** : celles qui n'existent pas encore ne sont pas encore là — vérifié en ouvrant chaque entrée.
-- [ ] Le sous-menu se ferme au clavier (**Échap**) et au clic ailleurs, et reste **atteignable et parcourable au clavier** — observé sans souris, et l'état de l'entrée ouverte est lisible (US-45).
+- [x] MCP, Équipes et Appairer ne sont plus **en direct** dans la barre du haut mais **dans un seul sous-menu « Configuration »**, et chaque entrée ouvre **le même panneau qu'avant** (US-45) — les scénarios MCP, équipes et appairage des suites existantes restent verts, et les trois panneaux sont ouverts dans un navigateur.
+- [x] Le sélecteur de conversations, Chantiers, Fichiers, Terminal et « + session » sont **inchangés, à la même place** (US-45) — observé côte à côte avant et après.
+- [x] **Aucune entrée ne mène à un écran vide** : celles qui n'existent pas encore ne sont pas encore là — vérifié en ouvrant chaque entrée.
+- [x] Le sous-menu se ferme au clavier (**Échap**) et au clic ailleurs, et reste **atteignable et parcourable au clavier** — observé sans souris, et l'état de l'entrée ouverte est lisible (US-45).
+
+**Mesuré à la livraison** (dans Chromium) : la barre d'actions tient sur **une ligne** à 1280 px et sur **deux lignes** à 390 px (conversations et ses deux gestes, Chantiers, Fichiers, « + session », Configuration). La feuille de route du 2026-10-19 demandait une seule ligne sur téléphone ; ce critère n'avait pas été reporté au plan, et il n'est **pas** tenu : il faudrait raccourcir des commandes que le retour n°8 garde telles quelles. À trancher par l'utilisateur.
 
 #### Bloquée par
 
@@ -569,6 +571,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A et B sont livrées, les quatre autres sont à venir.
+**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A, B, MÉMOIRE et C sont livrées, D et E sont à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
