@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from typing import Iterator
 
-from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau, serveur_muet
+from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau, serveur_muet, coupure
 
 
 class OpenAICompatProvider(Fournisseur):
@@ -99,6 +99,4 @@ class OpenAICompatProvider(Fournisseur):
                     if texte:
                         yield Morceau(type="reponse", texte=texte)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
-            raise FournisseurInjoignable(
-                f"Le modèle « {self.modele} » ({self.base_url}) a coupé la connexion : {exc}"
-            ) from exc
+            raise coupure(self.base_url, self.modele, self.delai_connexion, exc) from exc

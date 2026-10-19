@@ -9,10 +9,13 @@ Ce que cette suite prouve :
   1. `OBSIA_UI_DELAI_MODELE` règle le délai des deux fournisseurs directs ;
      45 s par défaut ; une valeur illisible ou nulle est refusée au démarrage,
      en la nommant.
-  2. Un serveur qui met plus longtemps que l'ancien délai à répondre, mais
-     moins que le délai réglé, donne sa réponse.
+  2. C'est le délai réglé qui gouverne : un serveur qui répond sous lui donne
+     sa réponse, au-delà l'erreur le dit — à l'attente de la réponse comme au
+     silence entre deux morceaux d'une réponse déjà commencée.
   3. `OBSIA_UI_MODELE_PAR_DEFAUT` est le modèle d'une session ouverte sans
-     modèle — avant « le premier annoncé », qui reste le repli.
+     modèle — avant « le premier annoncé », qui reste le repli ; s'il n'est pas
+     annoncé, le tour le dit en nommant les modèles annoncés, et la session ne
+     le retient pas.
 
 Usage : python3 tests/test_reglages_modele.py
 """
@@ -60,12 +63,21 @@ def main():
             self.wfile.write(corps)
 
         def do_POST(self):
+            try:
+                self._repondre()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # le client a renoncé après son délai : c'est ce qu'on éprouve
+
+        def _repondre(self):
             recus.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             time.sleep(lenteur["s"])
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            self.wfile.write(b'data: {"choices":[{"delta":{"content":"arrive"}}]}\n\ndata: [DONE]\n\n')
+            self.wfile.write(b'data: {"choices":[{"delta":{"content":"arrive"}}]}\n\n')
+            self.wfile.flush()
+            time.sleep(lenteur.get("silence", 0.0))
+            self.wfile.write(b'data: {"choices":[{"delta":{"content":" encore"}}]}\n\ndata: [DONE]\n\n')
 
         def log_message(self, *a):
             pass
@@ -89,7 +101,7 @@ def main():
         for nom in ("ollama", "openai_compat"):
             f = server._construire_fournisseur(cfg, nom, "m")
             verifier(f"{nom} reçoit le délai réglé", f.delai_connexion == 45.0, str(f.delai_connexion))
-        for mauvais in ("abc", "0", "-3"):
+        for mauvais in ("abc", "0", "-3", "nan", "inf"):
             r = subprocess.run([sys.executable, "-c", "from obsia_ui import config; config.charger()"],
                                cwd=RACINE, env={**os.environ, "OBSIA_UI_DELAI_MODELE": mauvais}, capture_output=True, text=True)
             verifier(f"un délai illisible ou nul ({mauvais!r}) est refusé au démarrage, en le nommant",
@@ -125,7 +137,7 @@ def main():
                 break
             time.sleep(0.05)
         verifier("un serveur qui répond en 2,5 s, sous le délai réglé de 4 s, donne sa réponse",
-                 tour.get("reponse") == "arrive" and not tour.get("erreur"), str(tour))
+                 tour.get("reponse") == "arrive encore" and not tour.get("erreur"), str(tour))
         verifier("sans modèle, la session part sur OBSIA_UI_MODELE_PAR_DEFAUT, pas sur le premier annoncé",
                  recus and recus[-1].get("model") == "lfm2.5", str(recus[-1].get("model") if recus else None))
 
@@ -137,8 +149,36 @@ def main():
                 break
             time.sleep(0.05)
         verifier("au-delà du délai réglé, l'erreur le dit lisiblement",
-                 "pas de réponse dans le délai" in (tours[-1].get("erreur") or "") or "délai" in (tours[-1].get("erreur") or ""),
-                 tours[-1].get("erreur", ""))
+                 "pas de réponse dans le délai" in (tours[-1].get("erreur") or ""), tours[-1].get("erreur", ""))
+
+        def dernier_tour(attendus):
+            for _ in range(300):
+                tours = appel("GET", f"/sessions/{s['id']}")[1].get("tours", [])
+                if len(tours) == attendus and tours[-1].get("termine"):
+                    return tours[-1]
+                time.sleep(0.05)
+            return {}
+
+        lenteur["s"], lenteur["silence"] = 0.0, 6.0
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Silence au milieu"})
+        coupe = dernier_tour(3)
+        verifier("un silence entre deux morceaux, au-delà du délai, est dit aussi",
+                 coupe.get("reponse") == "arrive" and "s'est tu au milieu de sa réponse" in (coupe.get("erreur") or ""), str(coupe))
+        lenteur["silence"] = 0.0
+        srv.shutdown()
+        srv.server_close()
+
+        os.environ["OBSIA_UI_MODELE_PAR_DEFAUT"] = "lfm2-5"
+        srv = server.construire_serveur(config.charger())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        port = srv.server_address[1]
+        _, s = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat"})
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Bonjour"})
+        faux_defaut = dernier_tour(1)
+        verifier("un modèle par défaut que le serveur n'annonce pas est dit, avec les modèles annoncés",
+                 "lfm2-5" in (faux_defaut.get("erreur") or "") and "lfm2.5" in (faux_defaut.get("erreur") or ""),
+                 faux_defaut.get("erreur", ""))
+        verifier("et la session ne le retient pas", appel("GET", f"/sessions/{s['id']}")[1].get("modele") == "")
         srv.shutdown()
         srv.server_close()
     finally:

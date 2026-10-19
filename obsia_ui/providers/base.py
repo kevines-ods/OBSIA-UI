@@ -79,3 +79,15 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> Fourniss
     else:
         texte = getattr(cause, "strerror", None) or str(cause)
     return FournisseurInjoignable(f"Le serveur de modèles ne répond pas sur {adresse}{pour} — {texte}.")
+
+
+def coupure(adresse: str, modele: str, delai: float, exc: BaseException) -> FournisseurInjoignable:
+    """Le message lisible d'une réponse interrompue en cours de route : un
+    silence plus long que le délai réglé, ou une connexion fermée."""
+    if isinstance(exc, TimeoutError) or "timed out" in str(exc):
+        return FournisseurInjoignable(
+            f"Le modèle « {modele} » ({adresse}) s'est tu au milieu de sa réponse : aucun "
+            f"nouveau morceau dans le délai de {delai:g} s (OBSIA_UI_DELAI_MODELE)."
+        )
+    cause = getattr(exc, "strerror", None) or str(exc)
+    return FournisseurInjoignable(f"Le modèle « {modele} » ({adresse}) a coupé la connexion en cours de réponse — {cause}.")

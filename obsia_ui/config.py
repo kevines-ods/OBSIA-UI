@@ -5,6 +5,7 @@ rôle.
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass
@@ -76,7 +77,9 @@ def charger() -> Config:
         delai_modele = float(brut) if brut else 45.0
     except ValueError:
         delai_modele = -1.0
-    if delai_modele <= 0:
+    # `nan` et `inf` se lisent comme des nombres, mais aucun socket ne les
+    # accepte : refusés ici plutôt qu'au premier envoi (relecture de la PR #59).
+    if not math.isfinite(delai_modele) or delai_modele <= 0:
         print(
             f"OBSIA_UI_DELAI_MODELE vaut {brut!r} : il faut un nombre de secondes "
             "plus grand que zéro (45 par défaut si la variable est vide).",

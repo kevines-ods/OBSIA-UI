@@ -1445,17 +1445,27 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         # Le modèle par défaut réglé dans l'environnement, sinon
                         # le premier que le serveur annonce ; retenu dans la
                         # session pour les tours suivants (phase 18).
+                        annonces = _construire_fournisseur(config, fournisseur, "").modeles()
                         if config.modele_par_defaut:
-                            choisi = config.modele_par_defaut
-                        else:
-                            annonces = _construire_fournisseur(config, fournisseur, "").modeles()
-                            if not annonces:
+                            # Le défaut réglé n'est retenu que si le serveur
+                            # l'annonce : une coquille dans `.env` ne doit pas
+                            # devenir une session bloquée sur un modèle qui
+                            # n'existe pas (relecture de la PR #59).
+                            if annonces and config.modele_par_defaut not in annonces:
                                 magasin.terminer_tour(session, tour, erreur=(
-                                    "Le serveur de modèles n'annonce aucun modèle : "
-                                    "ouvrez une session en en précisant un, ou réglez "
-                                    "OBSIA_UI_MODELE_PAR_DEFAUT."))
+                                    f"OBSIA_UI_MODELE_PAR_DEFAUT vaut « {config.modele_par_defaut} », "
+                                    "que le serveur de modèles n'annonce pas. Modèles annoncés : "
+                                    + ", ".join(annonces) + "."))
                                 return
+                            choisi = config.modele_par_defaut
+                        elif annonces:
                             choisi = annonces[0]
+                        else:
+                            magasin.terminer_tour(session, tour, erreur=(
+                                "Le serveur de modèles n'annonce aucun modèle : "
+                                "ouvrez une session en en précisant un, ou réglez "
+                                "OBSIA_UI_MODELE_PAR_DEFAUT."))
+                            return
                         # Seul un tour de l'agent de la session fixe le modèle de
                         # la session : un tour délégué porte le sien, et ne doit
                         # jamais l'écrire à sa place.
