@@ -419,15 +419,19 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 ## Phase 18 — Les huit retours du 2026-10-19
 
-**User stories** : US-38 à US-45 — huit stories entrées au cadrage le 2026-10-19, toutes issues du même test utilisateur, chacune traçant son numéro de retour d'origine. US-10 (chaque agent reste sur le modèle choisi pour lui) est **reprise** par la tranche E : elle était déjà au cadrage mais n'a jamais été réalisée pour les agents en ligne de commande.
+**User stories** : US-38 à US-45 — huit stories entrées au cadrage le 2026-10-19, toutes issues du même test utilisateur, chacune traçant son numéro de retour d'origine — et US-46, US-47, issues de l'audit du dépôt mené le même jour. US-10 (chaque agent reste sur le modèle choisi pour lui) est **reprise** par la tranche E : elle était déjà au cadrage mais n'a jamais été réalisée pour les agents en ligne de commande.
 
-### Découpage en cinq tranches
+### Découpage en six tranches
 
-Cinq **tranches verticales, livrables séparément, une PR chacune**, dans cet ordre — du geste le plus court au plus lourd. Chacune traverse toute la chaîne (écran, serveur, état conservé), se démontre seule dans un navigateur, et repasse le plancher de qualité. Aucune ne prépare la suivante en laissant du travail inachevé à l'écran.
+Ordre : A → B → MÉMOIRE → C → D → E. La tranche **MÉMOIRE** vient de l'audit et passe **avant D** : sans elle, une clé enregistrée en D donnerait un agent qui oublie chaque message précédent, et ce défaut serait pris pour un défaut de D.
 
-### Tranche A — le fil au-dessus, la saisie en dessous (US-39, US-42)
+Six **tranches verticales, livrables séparément, une PR chacune**, dans cet ordre. Chacune traverse toute la chaîne (écran, serveur, état conservé), se démontre seule dans un navigateur, et repasse le plancher de qualité. Aucune ne prépare la suivante en laissant du travail inachevé à l'écran.
 
-Aujourd'hui la zone de message est **au-dessus** du fil et le bouton d'envoi **à côté d'elle**, ce qui lui mange la largeur (retours n°2 et n°5). Le fil passe au-dessus ; sous lui, la zone de message occupe **toute la largeur** ; le bouton d'envoi passe **sous** la zone.
+### Tranche A — le fil au-dessus, la saisie en dessous (US-39, US-42, US-47)
+
+Aujourd'hui la zone de message est **au-dessus** du fil et le bouton d'envoi **à côté d'elle**, ce qui lui mange la largeur (retours n°2 et n°5). Le fil passe au-dessus ; sous lui, la zone de message occupe **toute la largeur** ; le bouton d'envoi passe **sous** la zone. La saisie et la barre d'état sont **fixées en bas**, le fil défile seul et descend au dernier message ; les panneaux ne repoussent plus la saisie (tiroir superposé sur téléphone, colonne latérale sur grand écran, comme le système de design le prévoit déjà). Le panneau MCP est remis en forme (marges, description repliée sur une ligne).
+
+Trois correctifs de sécurité relevés par l'audit vont avec (US-47) : le terminal est **désactivé par défaut** et ne s'active que par un réglage explicite ; le jeton est **retiré de l'adresse** dès qu'il est lu ; sa comparaison se fait **en temps constant**.
 
 #### Critères d'acceptation
 
@@ -435,6 +439,11 @@ Aujourd'hui la zone de message est **au-dessus** du fil et le bouton d'envoi **�
 - [ ] Entrée ajoute une ligne, le collage de plusieurs lignes garde ses retours à la ligne, l'envoi se fait par le bouton (**critère 6**, US-11) — non-régression : la suite de la phase 8 reste verte.
 - [ ] L'ordre est **le même en mode simple et en mode complet** (US-35, **critère 15**) — observé en basculant dans les deux sens, sans rien recharger.
 - [ ] Le fil vide garde son état (US-17) et la zone de message reste utilisable quand le fil est vide — observé à l'ouverture d'une session neuve.
+- [ ] À **390 px** de large : aucun défilement horizontal ; saisie et envoi visibles **sans remonter**, y compris quand un agent pose une question — observé dans un navigateur.
+- [ ] Ouvrir puis fermer un panneau ne fait **jamais sortir la saisie de l'écran** — observé pour chaque panneau, en largeur téléphone.
+- [ ] Sans activation explicite, les routes du terminal répondent **404** et son bouton est **absent** ; activé, il fonctionne comme avant (US-47) — vérifié dans les deux états.
+- [ ] Après chargement, l'adresse **ne contient plus le jeton** (US-47) — observé dans la barre d'adresse et l'historique.
+- [ ] Les captures téléphone et bureau du système de design sont **refaites depuis l'application réelle**, plus des maquettes.
 
 #### Bloquée par
 
@@ -451,8 +460,29 @@ Le sélecteur de conversations est aujourd'hui une liste native, qui ne peut por
 - [ ] Deux conversations neuves ne portent **jamais le même nom**, et le nom par défaut dit **quel agent et quand** (US-40) — observé en ouvrant deux sessions du même agent.
 - [ ] Renommer tient **après fermeture et réouverture de l'interface**, et n'écrit **rien** dans le coffre (**critère 16**) — vérifié en relisant le coffre après coup, et par recherche plein texte sur l'ancien comme sur le nouveau nom.
 - [ ] Une conversation **d'avant la tranche** s'ouvre sans erreur, garde son fil et reçoit son nom par défaut — vérifié sur une conversation réellement présente avant la livraison, pas sur une donnée fabriquée.
-- [ ] Supprimer **demande confirmation**, **refuse** une conversation en train de tourner, et ne fait disparaître **que** le fil visé — observé sur trois conversations dont une active.
+- [ ] Supprimer **demande confirmation**, **refuse en 409** une conversation en train de tourner en affichant la raison (même règle que « Repartir à zéro »), et ne fait disparaître **que** le fil visé — observé sur trois conversations dont une active.
+- [ ] Supprimer ne retire la session **que du dossier de données de l'interface** : aucun fichier du coffre n'est touché (**critère 16**) — vérifié par empreintes avant et après.
+- [ ] Le choix des conversations affiche **le nom**, plus le couple agent · modèle — observé à l'écran.
 - [ ] Supprimer la conversation **ouverte** bascule proprement sur une autre, ou sur l'état vide s'il n'en reste aucune (US-17) — observé dans les deux cas.
+
+#### Bloquée par
+
+Aucune.
+
+### Tranche MÉMOIRE — des fournisseurs directs utilisables (US-46)
+
+Aujourd'hui, un fournisseur direct (modèle local ou API compatible) ne reçoit que la fiche de l'agent et le **dernier message** : ni l'historique, ni le contrat, ni les compétences de l'agent. Le modèle par défaut est écrit en dur et n'existe pas sur la machine réelle, si bien que le premier envoi échoue, avec une erreur brute à l'écran.
+
+La tranche envoie **tout l'historique de la session** (système, puis tours alternés), et un **contexte OBSIA compact** dans le message système : la fiche de l'agent, les règles essentielles du contrat, la liste des compétences de l'agent sur une ligne chacune — jamais le contrat et les index entiers (environ 61 000 caractères, trop pour un modèle local). Le modèle par défaut devient **le premier réellement disponible** chez le fournisseur, ou l'interface le demande. Une erreur se dit **lisiblement** (« le serveur de modèles ne répond pas sur … ») et le bloc de tâche vide disparaît. La demande de raisonnement séparé n'est envoyée qu'aux modèles qui la prennent en charge — à vérifier sur une vraie instance, non vérifié à l'audit.
+
+#### Critères d'acceptation
+
+- [ ] Au **3ᵉ tour**, la requête envoyée contient les **deux tours précédents** (US-46) — vérifié avec le faux serveur compatible des tests.
+- [ ] La jauge de contexte compte **ce qui part réellement**, et sa description est mise à jour — vérifié en comparant jauge et requête.
+- [ ] « Repartir à zéro » **vide** l'historique renvoyé — vérifié au tour suivant.
+- [ ] Sans modèle précisé, la session part sur **un modèle que le fournisseur annonce**, jamais un nom écrit dans le dépôt — vérifié contre un fournisseur qui n'a pas l'ancien défaut.
+- [ ] Un fournisseur injoignable donne un **message lisible qui le nomme**, et aucun bloc de tâche vide ne reste — observé en coupant le serveur.
+- [ ] Relecture adverse et contrôle de cap passés avant fusion.
 
 #### Bloquée par
 
@@ -496,7 +526,7 @@ Un panneau **Fournisseurs** permet d'enregistrer un fournisseur (nom, adresse, c
 
 #### Bloquée par
 
-Tranche C (son entrée dans le sous-menu).
+Tranche C (son entrée dans le sous-menu) et tranche MÉMOIRE (un fournisseur enregistré doit donner un agent qui se souvient).
 
 ### Tranche E — les agents et leur modèle (US-43, US-38, US-10)
 
@@ -521,7 +551,9 @@ Les trois ponts **exposent donc un choix de modèle réel**, et le protocole —
 - [ ] L'**agent de base** se choisit **parmi ceux que le coffre déclare** : aucun champ où saisir un rôle à la main (hors périmètre « inventer des rôles ») — vérifié à l'écran et dans le contenu envoyé à l'interface.
 - [ ] Supprimer ou renommer une version **ne touche pas** l'agent du coffre dont elle est issue, ni aucune note du coffre (**critère 16**) — vérifié en relisant le coffre après coup.
 - [ ] La liste des modèles **vient de l'outil choisi**, jamais d'une liste écrite dans le dépôt — vérifié en changeant d'outil : la liste change avec lui.
-- [ ] Un outil qui **n'expose aucun modèle** le **dit** et ne montre aucun choix — vérifié avec un outil simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
+- [ ] Une version dont l'agent de base **a disparu du coffre** est signalée **orpheline**, jamais supprimée en silence — vérifié en retirant l'agent d'un coffre de test.
+- [ ] Deux versions d'un même agent **tournent en même temps** dans deux sessions — observé.
+- [ ] Un outil qui **n'expose aucun modèle** le **dit**, laisse la **saisie libre**, et ne montre aucun choix — vérifié avec un outil simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
 - [ ] Un modèle **qui n'existe plus** est refusé par l'outil : l'interface **le dit** et **retombe sur le modèle par défaut** de l'outil **sans casser la session** — observé en forçant un modèle périmé.
 - [ ] Un **aller-retour réel** sur un modèle bon marché montre que le choix **agit** — la limite du protocole est franchie, ou le critère reste **ouvert** et le carnet le dit.
 - [ ] Le sous-menu « Configuration » réunit alors **les cinq entrées**, et la barre du haut ne porte plus que les commandes restantes (**US-45 accomplie**) — observé à l'écran.
@@ -534,6 +566,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, cinq tranches à venir — aucune n'est cochée.
+**Phase 18 : ouverte le 2026-10-19**, six tranches à venir — aucune n'est cochée.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
