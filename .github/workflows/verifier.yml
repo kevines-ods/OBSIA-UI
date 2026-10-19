@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les vingt-huit suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les vingt-neuf suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -134,6 +134,9 @@ jobs:
           # « Configuration », mesuré dans Chromium — mêmes panneaux qu'avant,
           # Échap, clic ailleurs, parcours au clavier.
           python3 tests/test_tranche_18c.py
+          # Le délai d'attente du modèle (45 s par défaut) et le modèle par
+          # défaut, réglables dans l'environnement ; un délai illisible refusé.
+          python3 tests/test_reglages_modele.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de
