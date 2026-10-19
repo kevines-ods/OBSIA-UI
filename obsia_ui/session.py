@@ -177,6 +177,10 @@ class MagasinDeSessions:
         chantier servi et la composition rangée — jamais l'endroit où l'agent
         travaille, qui reste la racine du coffre.
         """
+        # Les conversations du disque d'abord : juste après un redémarrage, la
+        # mémoire est vide, et le nom par défaut doit être distinct de **tous**
+        # les noms pris, pas seulement de ceux déjà relus (constat n°4).
+        self.lister()
         maintenant = time.time()
         session = Session(
             id=uuid.uuid4().hex,
@@ -218,9 +222,13 @@ class MagasinDeSessions:
         abîmée ne doit pas cacher toutes les autres.
         """
         for nom in sorted(os.listdir(self.dossier_donnees)):
-            if not nom.endswith(".json"):
+            # Seuls les documents nommés par un identifiant de session (32
+            # chiffres hexadécimaux) en sont : le dossier porte aussi l'état
+            # d'autres réglages (`mcp.json`…), qu'il ne faut jamais adopter
+            # comme conversation (relecture de la PR #55, constat n°3).
+            id_session = nom[: -len(".json")] if nom.endswith(".json") else ""
+            if len(id_session) != 32 or any(c not in "0123456789abcdef" for c in id_session):
                 continue
-            id_session = nom[: -len(".json")]
             with self._verrou:
                 connue = id_session in self._sessions
             if not connue:
@@ -317,7 +325,16 @@ class MagasinDeSessions:
         try:
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
                 json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
-            os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
+            # Sous le verrou, et seulement si la session est encore au magasin :
+            # une conversation supprimée pendant qu'un tour finissait, ou pendant
+            # un renommage, ne doit pas être **recréée** par l'écriture qui
+            # suit (relecture de la PR #55, constat n°1). `supprimer` retire la
+            # session et son fichier sous ce même verrou.
+            with self._verrou:
+                if session.id not in self._sessions:
+                    os.remove(temporaire)
+                    return
+                os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
         except BaseException:
             # Un temporaire ne doit pas survivre à une écriture avortée : ce
             # serait un fichier de plus, invisible, dans le dossier des sessions.

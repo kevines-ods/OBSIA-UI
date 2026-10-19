@@ -187,6 +187,38 @@ def main():
     verifier("le refus dit pourquoi", "en cours" in raison, raison)
     verifier("la conversation occupée est toujours là", magasin.obtenir(occupee.id) is not None)
 
+    # Une conversation supprimée ne revient pas : ni la fin d'un tour, ni un
+    # renommage arrivé trop tard ne recréent son document (constat n°1).
+    dossier_m = tempfile.mkdtemp(prefix="obsia-18b-resurrection-")
+    magasin = module_session.MagasinDeSessions(dossier_m)
+    vivante = magasin.creer(agent="assistant", fournisseur="ollama", modele="m")
+    tour = magasin.demarrer_tour(vivante, "Un tour qui finira après la suppression.")
+    magasin.terminer_tour(vivante, tour)
+    magasin.supprimer(vivante.id)
+    magasin._sauvegarder(vivante)  # l'écriture d'un tour qui finissait
+    try:
+        magasin.renommer(vivante, "trop tard")
+    except ValueError:
+        pass
+    verifier("une écriture tardive ne recrée pas une conversation supprimée",
+             not os.path.exists(os.path.join(dossier_m, f"{vivante.id}.json")), str(os.listdir(dossier_m)))
+    verifier("aucun temporaire n'est laissé derrière", not [n for n in os.listdir(dossier_m) if n.endswith(".tmp")])
+
+    # Un autre état du dossier, qui ressemble à une session, n'est pas adopté
+    # (constat n°3).
+    with open(os.path.join(dossier_m, "mcp.json"), "w", encoding="utf-8") as f:
+        json.dump({"id": "x", "agent": "a", "fournisseur": "ollama", "modele": "m"}, f)
+    verifier("un autre document JSON du dossier n'est pas pris pour une conversation",
+             all(s.id != "x" for s in module_session.MagasinDeSessions(dossier_m).lister()))
+
+    # Juste après un redémarrage, avant toute liste : le nom par défaut reste
+    # distinct de ceux du disque (constat n°4).
+    premier = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+    second = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+    verifier("après un redémarrage, une conversation neuve ne reprend pas le nom d'une conversation du disque",
+             premier.nom != second.nom, f"{premier.nom!r} / {second.nom!r}")
+    shutil.rmtree(dossier_m, ignore_errors=True)
+
     verifier("le coffre n'a pas changé (empreintes avant et après)", empreintes(coffre) == avant)
 
     # -- 6. la page --------------------------------------------------------

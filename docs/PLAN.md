@@ -460,9 +460,9 @@ Le sélecteur de conversations est une liste native, qui ne peut porter **ni ren
 - [x] Deux conversations neuves ne portent **jamais le même nom**, et le nom par défaut dit **quel agent et quand** (US-40) — observé en ouvrant deux sessions du même agent.
 - [x] Renommer tient **après fermeture et réouverture de l'interface**, et n'écrit **rien** dans le coffre (**critère 16**) — vérifié en relisant le coffre après coup, et par recherche plein texte sur l'ancien comme sur le nouveau nom.
 - [x] Une conversation **d'avant la tranche** s'ouvre sans erreur, garde son fil et reçoit son nom par défaut — vérifié sur une conversation réellement présente avant la livraison, pas sur une donnée fabriquée.
-- [x] Supprimer **demande confirmation**, **refuse en 409** une conversation en train de tourner en affichant la raison (même règle que « Repartir à zéro »), et ne fait disparaître **que** le fil visé — observé sur trois conversations dont une active.
+- [x] Supprimer **demande confirmation**, **refuse en 409** une conversation en train de tourner en affichant la raison (même règle que « Repartir à zéro »), et ne fait disparaître **que** le fil visé — observé sur trois conversations ; le refus pendant un tour est éprouvé sur le magasin avec un tour réellement démarré, la route ne faisant que le traduire en 409 (pas rejoué par HTTP pendant un vrai tour).
 - [x] Supprimer ne retire la session **que du dossier de données de l'interface** : aucun fichier du coffre n'est touché (**critère 16**) — vérifié par empreintes avant et après.
-- [x] Le choix des conversations affiche **le nom**, plus le couple agent · modèle — observé à l'écran.
+- [x] Le choix des conversations affiche **le nom**, et non plus le couple agent · modèle — observé à l'écran.
 - [x] Supprimer la conversation **ouverte** bascule proprement sur une autre, ou sur l'état vide s'il n'en reste aucune (US-17) — observé dans les deux cas.
 
 #### Bloquée par
