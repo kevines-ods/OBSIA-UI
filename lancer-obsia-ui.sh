@@ -100,13 +100,22 @@ tirer_jeton() {
 # fichier neuf est renommé sur l'ancien — jamais de .env à moitié écrit, même
 # si la machine s'arrête au mauvais moment.
 ecrire_jeton_env() {
-    local jeton=$1 tmp trouve="" ligne
+    local jeton=$1 tmp trouve="" ligne nu
     [ -w .env ] || return 1
     mkdir -p data
     tmp=$(mktemp data/.env.neuf.XXXXXX) || return 1
     while IFS= read -r ligne || [ -n "$ligne" ]; do
-        if [ -z "$trouve" ] && [[ $ligne == "OBSIA_UI_TOKEN="* ]]; then
-            printf 'OBSIA_UI_TOKEN=%s\n' "$jeton"
+        # Une affectation peut s'écrire « OBSIA_UI_TOKEN=… », « export
+        # OBSIA_UI_TOKEN=… » ou indentée : on reconnaît les trois formes et on
+        # garde le préfixe de chaque ligne tel quel. Toutes les lignes trouvées
+        # reçoivent le même jeton neuf : ne remplacer que la première laisserait
+        # un ancien jeton dormir dans le fichier, en contradiction avec le neuf
+        # — et l'écraser sans le remplacer laisserait le fichier se contredire.
+        nu=${ligne#"${ligne%%[![:space:]]*}"}
+        nu=${nu#export}
+        nu=${nu#"${nu%%[![:space:]]*}"}
+        if [[ $nu == "OBSIA_UI_TOKEN="* ]]; then
+            printf '%sOBSIA_UI_TOKEN=%s\n' "${ligne%%OBSIA_UI_TOKEN=*}" "$jeton"
             trouve=1
         else
             printf '%s\n' "$ligne"

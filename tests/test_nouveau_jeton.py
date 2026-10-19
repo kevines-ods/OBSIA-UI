@@ -136,8 +136,9 @@ class NouveauJeton(unittest.TestCase):
 
     def jeton_env(self) -> str | None:
         for ligne in self.env.read_text(encoding="utf-8").splitlines():
-            if ligne.startswith("OBSIA_UI_TOKEN="):
-                return ligne.split("=", 1)[1]
+            valeur = ligne.removeprefix("export ").strip()
+            if valeur.startswith("OBSIA_UI_TOKEN="):
+                return valeur.split("=", 1)[1]
         return None
 
     def journal(self) -> str:
@@ -193,6 +194,36 @@ class NouveauJeton(unittest.TestCase):
         self.assertIn("OBSIA-UI", journal)
         self.assertNotIn(jeton, journal)
         self.assertNotIn(FAIBLE, journal)
+
+    def test_export_et_indentation_reconnus_sans_ancien_jeton_dormant(self):
+        """Les trois formes d'affectation, et pas une seule ligne laissée en arrière.
+
+        Ne reconnaître que « OBSIA_UI_TOKEN=… » laisserait « export
+        OBSIA_UI_TOKEN=… » intact : l'ancien jeton dormirait dans le fichier,
+        en contradiction avec le neuf. Le préfixe de chaque ligne est gardé.
+        """
+        self.env.write_text(
+            "# .env du test\n"
+            "OBSIA_UI_MODELES_CLE=cle-factice\n"
+            f"export  OBSIA_UI_TOKEN={FAIBLE}\n"
+            f"    OBSIA_UI_TOKEN={FAIBLE}\n",
+            encoding="utf-8",
+        )
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+
+        jeton = self.jeton_env()
+        self.assertIsNotNone(jeton)
+        self.assertGreaterEqual(len(jeton), 32)
+        contenu = self.env.read_text(encoding="utf-8")
+        self.assertEqual(contenu.count("OBSIA_UI_TOKEN="), 2)
+        self.assertIn(f"export  OBSIA_UI_TOKEN={jeton}", contenu)
+        self.assertIn(f"    OBSIA_UI_TOKEN={jeton}", contenu)
+        # L'ancien jeton n'est plus nulle part : ni en valeur, ni en doublon.
+        self.assertNotIn(FAIBLE, contenu)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={jeton}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 401)
 
     def test_ligne_ajoutee_quand_elle_manque(self):
         self.env.write_text("# aucun jeton ici\nOBSIA_UI_MODELES_CLE=cle-factice\n")
