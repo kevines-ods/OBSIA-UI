@@ -435,15 +435,15 @@ Trois correctifs de sécurité relevés par l'audit vont avec (US-47) : le termi
 
 #### Critères d'acceptation
 
-- [ ] Le fil s'affiche **au-dessus** et la zone de message **en dessous**, la zone prenant toute la largeur disponible et le bouton d'envoi étant **sous** elle, jamais à côté (US-39, US-42) — observé dans un navigateur **en fenêtre étroite (téléphone) et large** : le bouton ne réduit la largeur de saisie dans aucune des deux.
-- [ ] Entrée ajoute une ligne, le collage de plusieurs lignes garde ses retours à la ligne, l'envoi se fait par le bouton (**critère 6**, US-11) — non-régression : la suite de la phase 8 reste verte.
-- [ ] L'ordre est **le même en mode simple et en mode complet** (US-35, **critère 15**) — observé en basculant dans les deux sens, sans rien recharger.
-- [ ] Le fil vide garde son état (US-17) et la zone de message reste utilisable quand le fil est vide — observé à l'ouverture d'une session neuve.
-- [ ] À **390 px** de large : aucun défilement horizontal ; saisie et envoi visibles **sans remonter**, y compris quand un agent pose une question — observé dans un navigateur.
-- [ ] Ouvrir puis fermer un panneau ne fait **jamais sortir la saisie de l'écran** — observé pour chaque panneau, en largeur téléphone.
-- [ ] Sans activation explicite, les routes du terminal répondent **404** et son bouton est **absent** ; activé, il fonctionne comme avant (US-47) — vérifié dans les deux états.
-- [ ] Après chargement, l'adresse **ne contient plus le jeton** (US-47) — observé dans la barre d'adresse et l'historique.
-- [ ] Les captures téléphone et bureau du système de design sont **refaites depuis l'application réelle**, plus des maquettes.
+- [x] Le fil s'affiche **au-dessus** et la zone de message **en dessous**, la zone prenant toute la largeur disponible et le bouton d'envoi étant **sous** elle, jamais à côté (US-39, US-42) — observé dans un navigateur **en fenêtre étroite (téléphone) et large** : le bouton ne réduit la largeur de saisie dans aucune des deux.
+- [x] Entrée ajoute une ligne, le collage de plusieurs lignes garde ses retours à la ligne, l'envoi se fait par le bouton (**critère 6**, US-11) — non-régression : la suite de la phase 8 reste verte.
+- [x] L'ordre est **le même en mode simple et en mode complet** (US-35, **critère 15**) — observé en basculant dans les deux sens, sans rien recharger.
+- [x] Le fil vide garde son état (US-17) et la zone de message reste utilisable quand le fil est vide — observé à l'ouverture d'une session neuve.
+- [x] À **390 px** de large : aucun défilement horizontal ; saisie et envoi visibles **sans remonter**, y compris quand un agent pose une question — observé dans un navigateur.
+- [x] Ouvrir puis fermer un panneau ne fait **jamais sortir la saisie de l'écran** — observé pour chaque panneau, en largeur téléphone.
+- [x] Sans activation explicite, les routes du terminal répondent **404** et son bouton est **absent** ; activé, il fonctionne comme avant (US-47) — vérifié dans les deux états.
+- [x] Après chargement, l'adresse **ne contient plus le jeton** (US-47) — observé dans la barre d'adresse et l'historique.
+- [x] Les captures téléphone et bureau du système de design sont **refaites depuis l'application réelle**, plus des maquettes — produites par la suite de la tranche elle-même, dans un vrai Chromium.
 
 #### Bloquée par
 
@@ -567,6 +567,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, six tranches à venir — aucune n'est cochée.
+**Phase 18 : ouverte le 2026-10-19**, six tranches — la tranche A est livrée, les cinq autres sont à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*

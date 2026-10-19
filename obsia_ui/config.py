@@ -33,6 +33,11 @@ class Config:
     # Un service vocal local est rapide ; un service qui ne répond pas en 30 s
     # ne répondra pas, et l'écran ne doit pas rester bloqué dessus.
     voix_delai: float = 30.0
+    # Le terminal (US-16) ouvre un shell sur la machine à quiconque tient le
+    # jeton : il est **éteint par défaut** et ne s'allume que par
+    # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
+    # page ne montre pas son bouton.
+    terminal_actif: bool = False
 
 
 def charger() -> Config:
@@ -78,6 +83,7 @@ def charger() -> Config:
         # ce moment-là seulement, providers/openai_compat.py).
         openai_base_url=os.environ.get("OBSIA_UI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
         openai_cle_api=os.environ.get("OBSIA_UI_OPENAI_API_KEY", ""),
+        terminal_actif=os.environ.get("OBSIA_UI_TERMINAL", "") == "1",
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
         tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),
         stt_modele=os.environ.get("OBSIA_UI_STT_MODELE", "whisper-1"),

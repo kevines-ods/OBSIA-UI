@@ -257,6 +257,13 @@ function ouvrirPage(plan, depart = {}) {
     setTimeout,
     clearTimeout,
     location: { search: "?token=jeton-de-test" },
+    // Phase 18 (US-47) : la page retire le jeton de l'adresse dès qu'elle l'a lu.
+    // Le harnais retient l'adresse réécrite au lieu de la jeter.
+    history: { adresses: [], replaceState(_etat, _titre, adresse) { this.adresses.push(adresse); } },
+    // Phase 18 (US-39) : le fil descend seul au dernier message. Sans géométrie,
+    // il n'y a rien à faire défiler : la mesure vit dans `mise_en_page.mjs`,
+    // sous un vrai Chromium.
+    MutationObserver: class { observe() {} disconnect() {} },
     localStorage: {
       _d: { ...(depart.stockage || {}) },
       getItem(k) {

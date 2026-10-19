@@ -61,6 +61,8 @@ def main():
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = donnees
+    # éteint par défaut depuis la phase 18 (US-47) : cette suite l'allume
+    os.environ["OBSIA_UI_TERMINAL"] = "1"
 
     from obsia_ui import config, server
 
