@@ -500,7 +500,7 @@ Tranche C (son entrée dans le sous-menu).
 
 ### Tranche E — les agents et leur modèle (US-43, US-38, US-10)
 
-Un panneau **Agents** dit **où** configurer un agent et, pour chacun, **sur quel pont il tourne** (`claude`, `opencode`, `vibe`) et **avec quel modèle** — et le conserve d'une session à l'autre (retours n°1 et n°6, US-10 enfin tenue pour les agents en ligne de commande).
+Un panneau **Agents** permet de créer **plusieurs versions nommées d'un agent que le coffre déclare** — « assistant (claude) », « assistant (local) » —, chacune gardant le rôle de cet agent mais avec **son propre outil** (pont ACP ou fournisseur direct) et **son propre modèle**, et de les retrouver ensuite **dans le choix de la conversation** (retours n°1 et n°6, US-43, US-10 enfin tenue pour les agents en ligne de commande).
 
 **Ce que le protocole permet réellement — mesuré avant d'écrire cette tranche**, sur cette machine, le 2026-10-19, avec les trois ponts :
 
@@ -512,15 +512,17 @@ Un panneau **Agents** dit **où** configurer un agent et, pour chacun, **sur que
 
 Les trois ponts **exposent donc un choix de modèle réel**, et le protocole — dont le SDK officiel définit cette catégorie et cette méthode — **accepte** qu'on la change. La détection est donc réelle, jamais simulée. **La limite, dite franchement** : le protocole prouve que le pont **retient** le modèle demandé ; il ne prouve pas, vu de l'extérieur, que les jetons servis viennent bien de ce modèle-là. La tranche ne se contente donc pas de relire la valeur : son dernier critère exige un **aller-retour réel** sur un modèle bon marché.
 
-**Une décision à valider** : le panneau **ne crée pas de rôle d'agent**. Il **liste** les agents que le coffre déclare et attache à chacun un pont et un modèle ; ce réglage vit dans le dossier de données de l'interface, jamais dans le coffre ni dans le dépôt. Créer un **rôle** reste une note du coffre — le cadrage l'a mis hors périmètre (« inventer des rôles, des agents ou des compétences »), et la réponse au retour n°6 est d'abord **de dire où c'est**, pas de déplacer l'écriture. L'écran l'écrit en une phrase, à l'endroit où on la cherche.
+**La décision, tranchée par l'utilisateur le 2026-10-19** : le panneau **ne crée pas de rôle**, mais il crée **des versions** d'un rôle existant. Une version porte un **nom** (celui qu'on verra dans le choix de la conversation), l'**agent de base** pris parmi ceux que le coffre déclare, un **outil** (un pont ACP, ou un fournisseur direct quand le modèle s'obtient par une clé) et un **modèle**. Deux versions d'un même agent de base coexistent sans se confondre — c'est le cas d'usage : « assistant (claude) » et « assistant (local) » font le même travail avec deux outils différents. Le réglage vit dans le **dossier de données de l'interface**, jamais dans le coffre ni dans le dépôt, et **aucun rôle n'est inventé** : la liste des agents de base vient du coffre, on n'y saisit pas un rôle à la main. Le cadrage reste donc tenu (« inventer des rôles, des agents ou des compétences » hors périmètre), et l'écran **dit où vit un rôle**, à l'endroit où on le cherche. Supprimer une version **ne touche pas** l'agent du coffre dont elle est issue.
 
 #### Critères d'acceptation
 
-- [ ] Choisir un modèle pour un agent, puis **ouvrir une nouvelle session sur cet agent**, applique ce modèle : la valeur **relue après l'ouverture** est celle choisie (US-10, US-38) — montré sur **les trois ponts**, pas seulement sur celui qui a servi au développement.
-- [ ] La liste des modèles **vient du pont**, jamais d'une liste écrite dans le dépôt — vérifié en changeant de pont : la liste change avec lui.
-- [ ] Un pont qui **n'expose aucun modèle** le **dit** et ne montre aucun choix — vérifié avec un pont simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
-- [ ] Un modèle **qui n'existe plus** est refusé par le pont : l'interface **le dit** et **retombe sur le modèle par défaut** du pont **sans casser la session** — observé en forçant un modèle périmé.
-- [ ] Le panneau **dit où vit un rôle d'agent**, et n'écrit **ni dans le coffre ni dans le dépôt** (**critère 16**, hors périmètre « inventer des agents ») — vérifié par recherche plein texte dans les deux.
+- [ ] On crée **deux versions d'un même agent** — nom, agent de base, outil, modèle — « assistant (claude) » et « assistant (local) », et **les deux coexistent** en restant distinctes par leur nom (US-43) — observé à l'écran, et relu après redémarrage de l'interface.
+- [ ] Chaque version **apparaît dans le choix de la conversation**, et une session ouverte sur elle emploie **son** outil et **son** modèle : la valeur **relue après l'ouverture** est celle de la version choisie (US-10, US-38) — montré sur **deux ponts différents**, pas seulement sur celui qui a servi au développement.
+- [ ] L'**agent de base** se choisit **parmi ceux que le coffre déclare** : aucun champ où saisir un rôle à la main (hors périmètre « inventer des rôles ») — vérifié à l'écran et dans le contenu envoyé à l'interface.
+- [ ] Supprimer ou renommer une version **ne touche pas** l'agent du coffre dont elle est issue, ni aucune note du coffre (**critère 16**) — vérifié en relisant le coffre après coup.
+- [ ] La liste des modèles **vient de l'outil choisi**, jamais d'une liste écrite dans le dépôt — vérifié en changeant d'outil : la liste change avec lui.
+- [ ] Un outil qui **n'expose aucun modèle** le **dit** et ne montre aucun choix — vérifié avec un outil simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
+- [ ] Un modèle **qui n'existe plus** est refusé par l'outil : l'interface **le dit** et **retombe sur le modèle par défaut** de l'outil **sans casser la session** — observé en forçant un modèle périmé.
 - [ ] Un **aller-retour réel** sur un modèle bon marché montre que le choix **agit** — la limite du protocole est franchie, ou le critère reste **ouvert** et le carnet le dit.
 - [ ] Le sous-menu « Configuration » réunit alors **les cinq entrées**, et la barre du haut ne porte plus que les commandes restantes (**US-45 accomplie**) — observé à l'écran.
 

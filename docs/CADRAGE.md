@@ -137,7 +137,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-40** — En tant qu'utilisateur, je veux **renommer** une conversation, afin de retrouver la bonne quand plusieurs portent le même nom. *Retour n°3.*
 - **US-41** — En tant qu'utilisateur, je veux **supprimer** une conversation devenue inutile, afin que la liste reste courte et lisible. *Retour n°4.*
 - **US-42** — En tant qu'utilisateur, je veux que la zone de message occupe **toute la largeur** de l'écran et que le bouton d'envoi soit **sous** elle, afin de disposer d'un vrai espace pour écrire. *Retour n°5.*
-- **US-43** — En tant qu'utilisateur, je veux **un endroit qui dise où configurer un agent**, et sur quel pont (`claude`, `opencode`, `vibe`) il tourne, afin de comprendre comment faire travailler un assistant avec l'un ou l'autre. *Retour n°6.*
+- **US-43** — En tant qu'utilisateur, je veux **créer plusieurs versions nommées d'un agent existant** — « assistant (claude) », « assistant (local) » —, chacune gardant le rôle de l'agent du coffre mais avec **son propre outil** (pont ACP ou fournisseur direct) et **son propre modèle**, afin de faire travailler le même assistant sur l'un ou l'autre sans dupliquer le rôle. *Retour n°6.*
 - **US-44** — En tant qu'utilisateur, je veux **enregistrer une clé d'API une seule fois** chez un fournisseur, afin de ne pas la ressaisir à chaque session. *Retour n°7.*
 - **US-45** — En tant qu'utilisateur, je veux que les panneaux de configuration soient **regroupés dans un sous-menu « Configuration »**, afin que la barre du haut reste courte. *Retour n°8.*
 
