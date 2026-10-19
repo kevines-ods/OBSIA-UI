@@ -149,6 +149,7 @@ GESTES_ATTENDUS = [
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne
     # s'en échappe, et dans `tests/test_tranche_18a.py` pour ce qu'il fait.
+    "zone-configuration:focusout",
     "zone-fil:scroll",
 ]
 

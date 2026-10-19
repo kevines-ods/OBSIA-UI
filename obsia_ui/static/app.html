@@ -355,7 +355,7 @@
            arrivent avec les tranches D et E : une entrée vers un écran vide
            serait un travail inachevé présenté comme fini. Les trois boutons
            gardent leur identifiant : ils ouvrent les mêmes panneaux qu'avant. -->
-      <div class="menu-config">
+      <div class="menu-config" id="zone-configuration">
         <!-- Motif « disclosure » : un bouton qui déplie une liste de boutons
              ordinaires, et non un `role="menu"`, qui engagerait tout le contrat
              clavier d'un menu d'application (relecture de la PR #58). Les
@@ -2121,8 +2121,9 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
   // Le focus qui quitte le bouton et la liste — Tab, Maj+Tab — referme la liste :
   // elle ne reste pas flottante au-dessus d'une barre qu'on parcourt ailleurs.
-  menu.parentElement.addEventListener("focusout", (e) => {
-    if (!menu.hidden && e.relatedTarget && !menu.parentElement.contains(e.relatedTarget)) fermer(false);
+  const zone = document.getElementById("zone-configuration");
+  zone.addEventListener("focusout", (e) => {
+    if (!menu.hidden && e.relatedTarget && !zone.contains(e.relatedTarget)) fermer(false);
   });
 })();
 

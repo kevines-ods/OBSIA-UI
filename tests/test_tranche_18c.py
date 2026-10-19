@@ -73,7 +73,7 @@ def main():
             verifier(f"{app} : MCP, Équipes et Appairer ne sont plus en direct dans la barre",
                      not any(e in o.get("directs", []) for e in entrees) and not o.get("entrees"), str(o))
             verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
-                     "bouton-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
+                     "zone-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
             verifier(f"{app} : les autres commandes restent en direct",
                      all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-chantiers", "bouton-fichiers", "bouton-nouvelle"]),
                      str(o.get("directs")))
