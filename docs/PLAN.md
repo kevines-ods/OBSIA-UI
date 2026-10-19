@@ -1,10 +1,12 @@
 # Plan — OBSIA-UI
 
-> Cadrage source : docs/CADRAGE.md — **37 user stories, 16 critères de succès**.
+> Cadrage source : docs/CADRAGE.md — **45 user stories, 16 critères de succès**.
 >
 > **Révision du 2026-10-15.** Les quatre phases livrées portaient les numéros du cadrage d'avant la vision ; elles sont **re-mappées** ci-dessous sur le cadrage actuel. Les phases **5 à 17** sont ajoutées : leur découpage, leurs intitulés et leurs dépendances sont ceux **validés par Kev le 2026-10-15**, leurs critères d'acceptation sont dérivés ici du cadrage. Trois corrections d'exactitude au passage : le premier fournisseur n'est pas Ollama en local, le serveur a une adresse, et le chemin d'écriture suit le critère 16 révisé.
 >
 > **Deux conventions de lecture.** (1) **Toutes les phases 5 à 17 s'exercent dans le noyau déjà livré** (phases 1 à 4) : la colonne « Bloquée par » ne cite donc que les dépendances *entre tranches qui restent à construire*, et « aucune » veut dire « rien d'autre que le noyau ». (2) Les phases **1 à 4 décrivent l'état livré tel qu'il était**, y compris là où une phase ultérieure le remplace — c'est le cas du chemin d'écriture (phase 6).
+>
+> **Révision du 2026-10-19.** Les huit retours du test utilisateur du même jour deviennent les stories **US-38 à US-45** au cadrage, et la **phase 18** ci-dessous. Ses cinq tranches sont livrables séparément et dans cet ordre. Une décision structurante est **révisée** par sa tranche D, et une autre **rouverte** : la clé d'un fournisseur cesse de vivre uniquement dans une variable d'environnement (voir la dernière puce des décisions structurantes) ; le « choix des fournisseurs pris en charge en premier », renoncé au cadrage, est rouvert — l'utilisateur demande explicitement à enregistrer une clé DeepSeek ou autre. Les deux conventions de lecture valent aussi pour elle : une tranche « bloquée par aucune » n'attend rien d'autre que le noyau livré.
 
 ## Décisions structurantes
 
@@ -16,7 +18,7 @@
 - **Écriture dans le coffre** : toute action proposée par un modèle est vérifiée **côté serveur**, jamais fait confiance au modèle seul, contre les zones autorisées par le §2 du contrat (`brouillon/`, `mémoire/<agent>/`). Cette vérification est **attachée à la session**, jamais à l'agent partagé entre sessions — le scénario exact de la fuite de droits déjà rencontrée dans un projet précédent (AIo) ne doit pas se reproduire ici.
   **L'interface, elle, n'écrit rien.** Le seul chemin d'écriture est le fil : on demande à un agent d'agir, et c'est **l'agent qui agit**, avec ses propres outils, dans les règles du coffre. L'interface **ne transmet qu'un accord ou un refus** (critère 16 révisé). La phase 6 n'est donc pas la première tranche qui touche l'écriture : c'est la première qui la **déplace**. Le chemin livré en phase 1 — où l'interface appliquait l'action validée, le serveur vérifiant les zones *avant même la validation* — **est remplacé par la phase 6**, et les critères des phases 1 à 4 qui le décrivent restent cochés comme trace de ce qui a été livré. Deux chemins d'écriture neufs et anciens ne doivent pas coexister : c'est la phase 6 qui referme le premier.
 - **Où tourne le serveur** : sur **`ia`** — la VM du réseau privé, `100.64.0.6` —, pas sur le poste de travail. C'est là que s'exécutent les agents en ligne de commande (phase 5) et le terminal (phase 15) ; l'interface se rejoint depuis n'importe quel appareil du réseau privé. La porte 6 avait laissé ce point ouvert ; il est tranché.
-- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. **Ce que désigne le mot « Ollama » dans ce document** : ce qui a été construit en septembre — un fournisseur `ollama` et une variable `OLLAMA_HOST`, qui, eux, existent et fonctionnent —, jamais un service qui tournerait ici ; la bascule vers llama-swap date du 2026-10-05. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt.
+- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. **Ce que désigne le mot « Ollama » dans ce document** : ce qui a été construit en septembre — un fournisseur `ollama` et une variable `OLLAMA_HOST`, qui, eux, existent et fonctionnent —, jamais un service qui tournerait ici ; la bascule vers llama-swap date du 2026-10-05. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt. **Révisé le 2026-10-19 (tranche D de la phase 18)** : une clé peut aussi être **enregistrée une fois pour toutes** dans le dossier de données de l'interface — droits `600`, hors du dépôt et hors du coffre, jamais rendue en clair par l'interface ni journalisée —, la variable d'environnement restant le repli quand aucune clé n'est enregistrée. Ce qui **ne change pas** : aucune clé n'entre jamais dans le dépôt ni dans une note du coffre.
 
 ---
 
@@ -415,6 +417,121 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 ---
 
+## Phase 18 — Les huit retours du 2026-10-19
+
+**User stories** : US-38 à US-45 — huit stories entrées au cadrage le 2026-10-19, toutes issues du même test utilisateur, chacune traçant son numéro de retour d'origine. US-10 (chaque agent reste sur le modèle choisi pour lui) est **reprise** par la tranche E : elle était déjà au cadrage mais n'a jamais été réalisée pour les agents en ligne de commande.
+
+### Découpage en cinq tranches
+
+Cinq **tranches verticales, livrables séparément, une PR chacune**, dans cet ordre — du geste le plus court au plus lourd. Chacune traverse toute la chaîne (écran, serveur, état conservé), se démontre seule dans un navigateur, et repasse le plancher de qualité. Aucune ne prépare la suivante en laissant du travail inachevé à l'écran.
+
+### Tranche A — le fil au-dessus, la saisie en dessous (US-39, US-42)
+
+Aujourd'hui la zone de message est **au-dessus** du fil et le bouton d'envoi **à côté d'elle**, ce qui lui mange la largeur (retours n°2 et n°5). Le fil passe au-dessus ; sous lui, la zone de message occupe **toute la largeur** ; le bouton d'envoi passe **sous** la zone.
+
+#### Critères d'acceptation
+
+- [ ] Le fil s'affiche **au-dessus** et la zone de message **en dessous**, la zone prenant toute la largeur disponible et le bouton d'envoi étant **sous** elle, jamais à côté (US-39, US-42) — observé dans un navigateur **en fenêtre étroite (téléphone) et large** : le bouton ne réduit la largeur de saisie dans aucune des deux.
+- [ ] Entrée ajoute une ligne, le collage de plusieurs lignes garde ses retours à la ligne, l'envoi se fait par le bouton (**critère 6**, US-11) — non-régression : la suite de la phase 8 reste verte.
+- [ ] L'ordre est **le même en mode simple et en mode complet** (US-35, **critère 15**) — observé en basculant dans les deux sens, sans rien recharger.
+- [ ] Le fil vide garde son état (US-17) et la zone de message reste utilisable quand le fil est vide — observé à l'ouverture d'une session neuve.
+
+#### Bloquée par
+
+Aucune — le noyau est livré.
+
+### Tranche B — nommer et supprimer une conversation (US-40, US-41)
+
+Le sélecteur de conversations est aujourd'hui une liste native, qui ne peut porter **ni renommage ni suppression** : il devient un **menu** (un bouton, puis la liste), chaque conversation s'ouvrant d'un geste et portant ses deux actions. Une conversation neuve reçoit un **nom par défaut distinct** (agent et date d'ouverture), ce qui supprime les « Sans nom » interchangeables du retour n°3.
+
+**Ce que la tranche ne touche pas** : renommer ou supprimer une conversation agit sur l'**état de l'interface** seulement. Aucune note du coffre n'est renommée ni supprimée — le cadrage l'interdit (critère 16, hors périmètre « éditer, renommer ou supprimer un fichier du coffre »).
+
+#### Critères d'acceptation
+
+- [ ] Deux conversations neuves ne portent **jamais le même nom**, et le nom par défaut dit **quel agent et quand** (US-40) — observé en ouvrant deux sessions du même agent.
+- [ ] Renommer tient **après fermeture et réouverture de l'interface**, et n'écrit **rien** dans le coffre (**critère 16**) — vérifié en relisant le coffre après coup, et par recherche plein texte sur l'ancien comme sur le nouveau nom.
+- [ ] Une conversation **d'avant la tranche** s'ouvre sans erreur, garde son fil et reçoit son nom par défaut — vérifié sur une conversation réellement présente avant la livraison, pas sur une donnée fabriquée.
+- [ ] Supprimer **demande confirmation**, **refuse** une conversation en train de tourner, et ne fait disparaître **que** le fil visé — observé sur trois conversations dont une active.
+- [ ] Supprimer la conversation **ouverte** bascule proprement sur une autre, ou sur l'état vide s'il n'en reste aucune (US-17) — observé dans les deux cas.
+
+#### Bloquée par
+
+Aucune.
+
+### Tranche C — le sous-menu Configuration (US-45)
+
+La barre du haut porte aujourd'hui sept commandes. Les panneaux de configuration passent dans **un sous-menu « Configuration »** : MCP, Équipes, Agents, Appairer, Fournisseurs (retour n°8). **Les autres boutons restent tels quels** : le sélecteur de conversations, Chantiers, Fichiers, Terminal et « + session ».
+
+**Une décision de dosage** : la tranche C pose le sous-menu avec **les seules entrées qui existent alors** — MCP, Équipes, Appairer. Les tranches D et E y ajoutent chacune la leur. Aucune entrée ne mène à un écran vide : le plancher interdit de faire passer un travail inachevé pour fini, et une entrée morte serait exactement cela. À la fin de la phase, les cinq entrées y sont.
+
+#### Critères d'acceptation
+
+- [ ] MCP, Équipes et Appairer ne sont plus **en direct** dans la barre du haut mais **dans un seul sous-menu « Configuration »**, et chaque entrée ouvre **le même panneau qu'avant** (US-45) — les scénarios MCP, équipes et appairage des suites existantes restent verts, et les trois panneaux sont ouverts dans un navigateur.
+- [ ] Le sélecteur de conversations, Chantiers, Fichiers, Terminal et « + session » sont **inchangés, à la même place** (US-45) — observé côte à côte avant et après.
+- [ ] **Aucune entrée ne mène à un écran vide** : celles qui n'existent pas encore ne sont pas encore là — vérifié en ouvrant chaque entrée.
+- [ ] Le sous-menu se ferme au clavier (**Échap**) et au clic ailleurs, et reste **atteignable et parcourable au clavier** — observé sans souris, et l'état de l'entrée ouverte est lisible (US-45).
+
+#### Bloquée par
+
+Aucune.
+
+### Tranche D — les fournisseurs, la clé enregistrée une fois (US-44)
+
+Un panneau **Fournisseurs** permet d'enregistrer un fournisseur (nom, adresse, clé), de l'éprouver, de le modifier et d'effacer sa clé — une fois, plus à chaque session (retour n°7). Il rejoint le sous-menu de la tranche C.
+
+**Contrat du secret, non négociable** : une clé d'API est un secret (contrat du coffre, §4). Elle vit **uniquement dans le dossier de données de l'interface**, dans un fichier en droits **`600`** ; elle n'entre **jamais** dans le dépôt ni dans une note du coffre ; l'interface ne la rend **jamais en clair** (elle dit seulement qu'une clé est présente, éventuellement ses **quatre derniers caractères**) et ne l'écrit **jamais** dans un journal, y compris quand une requête échoue.
+
+**Décision révisée** : la décision structurante « la clé vient d'une variable d'environnement, jamais d'ailleurs » est **amendée ici** — la variable d'environnement reste le **repli** quand aucune clé n'est enregistrée. Il n'y a donc jamais deux sources actives à la fois, et l'écran dit **laquelle** des deux est effective, sans jamais en montrer la valeur.
+
+#### Critères d'acceptation
+
+- [ ] Un fournisseur s'enregistre **une fois** et sert **après redémarrage de l'interface sans ressaisie** (US-44) — observé en redémarrant réellement, puis en obtenant une réponse du fournisseur.
+- [ ] La clé **n'apparaît jamais en entier** : la lecture ne rend qu'un « présente » et **au plus quatre caractères** ; un appel direct à l'interface ne la rend pas non plus — vérifié en lisant la réponse brute, pas seulement l'écran.
+- [ ] **Aucun journal ne contient la clé**, y compris après une requête refusée par le fournisseur — vérifié par recherche de la valeur dans les journaux produits pendant le test.
+- [ ] Le fichier de clés est **`600`** ; s'il ne l'est pas au démarrage, l'interface **le signale nommément** sans bloquer — vérifié en élargissant les droits d'une copie.
+- [ ] La clé n'est **ni dans le dépôt ni dans le coffre** (**critère 16**) — vérifié par recherche plein texte dans les deux après enregistrement.
+- [ ] Éprouver une clé dit **si elle répond, sans l'afficher** ; un échec **nomme le fournisseur**, jamais la clé — observé avec une clé fausse.
+- [ ] Effacer une clé la **retire vraiment** et le fournisseur retombe sur l'environnement, ou devient inutilisable en le **nommant** (US-18) — observé dans les deux cas.
+- [ ] Aucune dépendance n'entre au fichier de dépendances (**critère 12**) — le fichier est **identique** avant et après.
+
+#### Bloquée par
+
+Tranche C (son entrée dans le sous-menu).
+
+### Tranche E — les agents et leur modèle (US-43, US-38, US-10)
+
+Un panneau **Agents** dit **où** configurer un agent et, pour chacun, **sur quel pont il tourne** (`claude`, `opencode`, `vibe`) et **avec quel modèle** — et le conserve d'une session à l'autre (retours n°1 et n°6, US-10 enfin tenue pour les agents en ligne de commande).
+
+**Ce que le protocole permet réellement — mesuré avant d'écrire cette tranche**, sur cette machine, le 2026-10-19, avec les trois ponts :
+
+| Pont | Expose une option de modèle ? | Valeurs proposées | Changer la valeur | Valeur inventée |
+| --- | --- | --- | --- | --- |
+| `opencode` | oui (catégorie « modèle ») | 10 | accepté, la valeur est relue | **refusée** |
+| `vibe` | oui | 8 | accepté, la valeur est relue | **refusée** |
+| `claude` | oui | 13 | accepté, la valeur est relue | **refusée** |
+
+Les trois ponts **exposent donc un choix de modèle réel**, et le protocole — dont le SDK officiel définit cette catégorie et cette méthode — **accepte** qu'on la change. La détection est donc réelle, jamais simulée. **La limite, dite franchement** : le protocole prouve que le pont **retient** le modèle demandé ; il ne prouve pas, vu de l'extérieur, que les jetons servis viennent bien de ce modèle-là. La tranche ne se contente donc pas de relire la valeur : son dernier critère exige un **aller-retour réel** sur un modèle bon marché.
+
+**Une décision à valider** : le panneau **ne crée pas de rôle d'agent**. Il **liste** les agents que le coffre déclare et attache à chacun un pont et un modèle ; ce réglage vit dans le dossier de données de l'interface, jamais dans le coffre ni dans le dépôt. Créer un **rôle** reste une note du coffre — le cadrage l'a mis hors périmètre (« inventer des rôles, des agents ou des compétences »), et la réponse au retour n°6 est d'abord **de dire où c'est**, pas de déplacer l'écriture. L'écran l'écrit en une phrase, à l'endroit où on la cherche.
+
+#### Critères d'acceptation
+
+- [ ] Choisir un modèle pour un agent, puis **ouvrir une nouvelle session sur cet agent**, applique ce modèle : la valeur **relue après l'ouverture** est celle choisie (US-10, US-38) — montré sur **les trois ponts**, pas seulement sur celui qui a servi au développement.
+- [ ] La liste des modèles **vient du pont**, jamais d'une liste écrite dans le dépôt — vérifié en changeant de pont : la liste change avec lui.
+- [ ] Un pont qui **n'expose aucun modèle** le **dit** et ne montre aucun choix — vérifié avec un pont simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
+- [ ] Un modèle **qui n'existe plus** est refusé par le pont : l'interface **le dit** et **retombe sur le modèle par défaut** du pont **sans casser la session** — observé en forçant un modèle périmé.
+- [ ] Le panneau **dit où vit un rôle d'agent**, et n'écrit **ni dans le coffre ni dans le dépôt** (**critère 16**, hors périmètre « inventer des agents ») — vérifié par recherche plein texte dans les deux.
+- [ ] Un **aller-retour réel** sur un modèle bon marché montre que le choix **agit** — la limite du protocole est franchie, ou le critère reste **ouvert** et le carnet le dit.
+- [ ] Le sous-menu « Configuration » réunit alors **les cinq entrées**, et la barre du haut ne porte plus que les commandes restantes (**US-45 accomplie**) — observé à l'écran.
+
+#### Bloquée par
+
+Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles d'un fournisseur direct, réutilisée ici pour la seconde voie).
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-*Les phases 5 à 17 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
+**Phase 18 : ouverte le 2026-10-19**, cinq tranches à venir — aucune n'est cochée.
+
+*Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
