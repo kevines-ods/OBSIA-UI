@@ -29,9 +29,12 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 
 ```bash
 cp .env.example .env      # puis remplir OBSIA_UI_TOKEN, OBSIA_VAULT_PATH, OBSIA_UI_PUBLIC_HOST
+set -a; . ./.env; set +a  # le serveur ne lit que l'environnement : c'est le shell qui lit .env
 pip install -r requirements.txt     # une seule dépendance : segno, pour le QR (docs/STACK.md)
 python3 -m obsia_ui
 ```
+
+`set -a` exporte pour la commande suivante ce que le fichier définit ; sans lui, un `.env` posé à côté n'est jamais lu et le serveur s'arrête en nommant la variable qui manque. Sur la VM, `./lancer-obsia-ui.sh` le source déjà — voir plus bas.
 
 Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone : bouton **Appairer** dans l'interface, ou directement `GET /appairage` (jeton requis) pour l'URL et le QR.
 

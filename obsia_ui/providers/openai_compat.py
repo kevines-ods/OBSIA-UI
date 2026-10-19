@@ -27,7 +27,8 @@ class OpenAICompatProvider(Fournisseur):
             # erreur réseau qui masquerait qu'il manque juste une clé
             raise FournisseurMalConfigure(
                 f"Aucune clé configurée pour le fournisseur API (modèle « {modele} »). "
-                "Renseigner OBSIA_UI_OPENAI_API_KEY dans .env."
+                "Exporter OBSIA_UI_OPENAI_API_KEY avant de démarrer "
+                "(voir .env.example)."
             )
         self.base_url = base_url.rstrip("/")
         self.cle_api = cle_api
