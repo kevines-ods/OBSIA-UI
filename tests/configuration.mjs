@@ -1,0 +1,93 @@
+// Le sous-menu « Configuration », dans un vrai Chromium (phase 18, tranche C).
+// Ne juge rien : une ligne JSON par état observé, `test_tranche_18c.py` compare.
+//
+// Les gestes clavier passent par `Input.dispatchKeyEvent` — de vraies touches,
+// pas des événements fabriqués dans la page — pour que la navigation au clavier
+// soit éprouvée comme une personne sans souris la ferait.
+//
+// Usage : node tests/configuration.mjs <url avec jeton>
+
+import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+
+const url = process.argv[2];
+if (!url) {
+  console.error("usage : node tests/configuration.mjs <url>");
+  process.exit(2);
+}
+
+const ETAT = `(() => {
+  const vu = (id) => { const e = document.getElementById(id); if (!e) return false;
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+  const barre = document.querySelector(".topbar-actions");
+  const directs = [...barre.children].filter((e) => getComputedStyle(e).display !== "none")
+    .map((e) => e.id || (e.querySelector("button") || {}).id || "");
+  // Une ligne = un groupe d'éléments dont les centres sont à moins de 12 px :
+  // compter les hauts ferait une ligne de plus par différence de hauteur.
+  const centres = [...barre.children].filter((e) => e.getBoundingClientRect().height > 0)
+    .map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }).sort((a, b) => a - b);
+  const lignesVues = centres.filter((c, i) => i === 0 || c - centres[i - 1] > 12).length;
+  const bouton = document.getElementById("bouton-configuration");
+  return {
+    directs,
+    lignes: lignesVues,
+    menuOuvert: vu("menu-configuration"),
+    expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
+    entrees: ["bouton-mcp", "bouton-equipes", "bouton-appairer"].filter(vu),
+    focus: document.activeElement ? document.activeElement.id : "",
+    panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
+    coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
+  };
+})()`;
+
+let navigateur;
+async function main() {
+  navigateur = await ouvrirNavigateur();
+  const { s, evaluer } = navigateur;
+  const touche = async (key, code, keyCode) => {
+    // Entrée porte son caractère : c'est lui qui active un bouton, comme au clavier.
+    const texte = key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {};
+    await s("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode, ...texte });
+    await s("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
+    await attendre(150);
+  };
+  for (const [nom, largeur, hauteur, mobile] of [["telephone", 390, 844, true], ["bureau", 1280, 800, false]]) {
+    await s("Emulation.setDeviceMetricsOverride", { width: largeur, height: hauteur, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    await s("Page.navigate", { url });
+    await attendre(1500);
+    // On part d'un tiroir vide : sans session, la page ouvre les chantiers.
+    await evaluer(`[...document.getElementById("tiroirs").children].forEach((p) => { p.style.display = "none"; })`);
+    await attendre(200);
+    const releve = async (scenario) => emettre({ scenario: `${nom}:${scenario}`, ...(await evaluer(ETAT)) });
+
+    await releve("ouverture");
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await releve("menu-ouvert");
+    await evaluer(`document.getElementById("bouton-mcp").click()`);
+    await attendre(600);
+    await releve("mcp-choisi");
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await releve("menu-rouvert");
+    await touche("Escape", "Escape", 27);
+    await releve("echap");
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await evaluer(`document.getElementById("zone-fil").dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
+    await attendre(200);
+    await releve("clic-ailleurs");
+    // Au clavier seul : le focus sur le bouton, Entrée ouvre, ↓ descend, Entrée choisit.
+    await evaluer(`document.getElementById("bouton-configuration").focus()`);
+    await touche("Enter", "Enter", 13);
+    await releve("clavier-ouvert");
+    await touche("ArrowDown", "ArrowDown", 40);
+    await releve("clavier-descend");
+    await touche("Enter", "Enter", 13);
+    await attendre(500);
+    await releve("clavier-choisi");
+  }
+}
+
+main()
+  .catch((e) => { console.error(e.message); process.exitCode = 1; })
+  .finally(() => navigateur?.fermer());

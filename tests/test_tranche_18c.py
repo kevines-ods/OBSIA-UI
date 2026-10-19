@@ -1,0 +1,114 @@
+"""Phase 18, tranche C — le sous-menu « Configuration » (US-45).
+
+Ce que cette suite prouve, dans un vrai Chromium, à 390 et 1280 px :
+
+  1. MCP, Équipes et Appairer ne sont plus en direct dans la barre du haut,
+     mais dans **un seul sous-menu « Configuration »** ; les autres commandes
+     (conversations, Chantiers, Fichiers, « + session ») restent en direct.
+  2. Chaque entrée ouvre **le même panneau qu'avant**, et ferme le menu ;
+     rouvert, le menu **coche** l'entrée dont le panneau est ouvert.
+  3. Le menu se ferme par **Échap** (le focus revient au bouton) et par un
+     **clic ailleurs**.
+  4. Il est **parcourable au clavier** : Entrée l'ouvre et place le focus sur la
+     première entrée, ↓ descend, Entrée choisit.
+  5. Aucune entrée ne mène à un écran vide : il n'y a que les trois qui existent.
+
+Elle mesure aussi le nombre de lignes de la barre d'actions, pour le dire.
+
+Usage : python3 tests/test_tranche_18c.py
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, RACINE)
+
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    marque = "OK " if condition else "ÉCHEC"
+    print(f"[{marque}] {nom}" + (f" — {detail}" if detail else ""))
+    if not condition:
+        ECHECS.append(nom)
+    return condition
+
+
+def main():
+    coffre = tempfile.mkdtemp(prefix="obsia-18c-coffre-")
+    donnees = tempfile.mkdtemp(prefix="obsia-18c-donnees-")
+    os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"), exist_ok=True)
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: assistant\ndescription: un agent pour la suite\nread_only: true\n---\n\nBonjour.\n")
+    jeton = "jeton-tranche-18c"
+    os.environ.update({
+        "OBSIA_UI_TOKEN": jeton, "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+    })
+    from obsia_ui import config, server
+
+    srv = server.construire_serveur(config.charger())
+    fil = threading.Thread(target=srv.serve_forever, daemon=True)
+    fil.start()
+    time.sleep(0.2)
+    try:
+        sortie = subprocess.run(
+            ["node", os.path.join(RACINE, "tests", "configuration.mjs"), f"http://127.0.0.1:{srv.server_address[1]}/?token={jeton}"],
+            capture_output=True, text=True, timeout=240,
+        )
+        m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
+            return
+        entrees = ["bouton-mcp", "bouton-equipes", "bouton-appairer"]
+        for app in ("telephone", "bureau"):
+            g = lambda s: m.get(f"{app}:{s}", {})
+            o = g("ouverture")
+            verifier(f"{app} : MCP, Équipes et Appairer ne sont plus en direct dans la barre",
+                     not any(e in o.get("directs", []) for e in entrees) and not o.get("entrees"), str(o))
+            verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
+                     "bouton-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
+            verifier(f"{app} : les autres commandes restent en direct",
+                     all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-chantiers", "bouton-fichiers", "bouton-nouvelle"]),
+                     str(o.get("directs")))
+            mo = g("menu-ouvert")
+            verifier(f"{app} : ouvert, le menu montre exactement les trois entrées qui existent",
+                     mo.get("menuOuvert") and mo.get("expanded") == "true" and sorted(mo.get("entrees", [])) == sorted(entrees), str(mo))
+            mc = g("mcp-choisi")
+            verifier(f"{app} : MCP ouvre le même panneau qu'avant, et ferme le menu",
+                     mc.get("panneaux") == ["mcp"] and not mc.get("menuOuvert"), str(mc))
+            verifier(f"{app} : rouvert, le menu coche l'entrée dont le panneau est ouvert",
+                     g("menu-rouvert").get("coche") == ["bouton-mcp"], str(g("menu-rouvert")))
+            e = g("echap")
+            verifier(f"{app} : Échap ferme le menu et rend le focus au bouton",
+                     not e.get("menuOuvert") and e.get("focus") == "bouton-configuration" and e.get("expanded") == "false", str(e))
+            verifier(f"{app} : un clic ailleurs ferme le menu", not g("clic-ailleurs").get("menuOuvert"), str(g("clic-ailleurs")))
+            k = g("clavier-ouvert")
+            verifier(f"{app} : au clavier, Entrée ouvre le menu sur sa première entrée",
+                     k.get("menuOuvert") and k.get("focus") == "bouton-mcp", str(k))
+            verifier(f"{app} : ↓ passe à l'entrée suivante", g("clavier-descend").get("focus") == "bouton-equipes", str(g("clavier-descend")))
+            kc = g("clavier-choisi")
+            verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
+                     "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
+            print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        fil.join(timeout=5)
+        shutil.rmtree(coffre, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+    if ECHECS:
+        print(f"\n{len(ECHECS)} échec(s).")
+        sys.exit(1)
+    print("\nTranche 18C : tout est vert.")
+
+
+if __name__ == "__main__":
+    main()

@@ -70,6 +70,17 @@
     flex-wrap: wrap; justify-content: flex-end; min-width: 0;
   }
   #selecteur-sessions { max-width: 100%; }
+  .menu-config { position: relative; }
+  #menu-configuration {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 12rem;
+    display: grid; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  #menu-configuration[hidden] { display: none; }
+  #menu-configuration button { border: 0; background: transparent; text-align: left; font-weight: 500; }
+  #menu-configuration button:hover, #menu-configuration button:focus-visible { background: var(--surface-2); }
+  /* L'entrée dont le panneau est ouvert se lit : coche et `aria-pressed`. */
+  #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   button.icone { padding: 8px 10px; line-height: 1; }
   button:disabled { opacity: .45; cursor: default; }
   select, input, textarea, button {
@@ -335,12 +346,23 @@
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled>✎</button>
       <button id="bouton-supprimer" type="button" class="icone" aria-label="Supprimer la conversation" title="Supprimer la conversation" disabled>🗑</button>
       <button id="bouton-chantiers">Chantiers</button>
-      <button id="bouton-equipes">Équipes</button>
-      <button id="bouton-mcp">MCP</button>
       <button id="bouton-fichiers">Fichiers</button>
       <button id="bouton-terminal">Terminal</button>
       <button id="bouton-nouvelle">+ session</button>
-      <button id="bouton-appairer">Appairer</button>
+      <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
+           panneaux qu'on règle une fois, hors du chemin de tous les jours. Il
+           ne porte que les entrées qui existent — Agents et Fournisseurs
+           arrivent avec les tranches D et E : une entrée vers un écran vide
+           serait un travail inachevé présenté comme fini. Les trois boutons
+           gardent leur identifiant : ils ouvrent les mêmes panneaux qu'avant. -->
+      <div class="menu-config">
+        <button id="bouton-configuration" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
+        <div id="menu-configuration" role="menu" aria-labelledby="bouton-configuration" hidden>
+          <button id="bouton-mcp" type="button" role="menuitem" aria-pressed="false">MCP</button>
+          <button id="bouton-equipes" type="button" role="menuitem" aria-pressed="false">Équipes</button>
+          <button id="bouton-appairer" type="button" role="menuitem" aria-pressed="false">Appairer</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2055,6 +2077,43 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     }
   })
   .catch(() => {});
+
+// Le sous-menu « Configuration » (phase 18, US-45). Bouton + menu : Entrée ou
+// clic l'ouvrent sur la première entrée, ↑ ↓ circulent, Échap ferme et rend le
+// focus au bouton, un clic ailleurs ferme. Choisir une entrée ouvre son panneau
+// — le même qu'avant — et ferme le menu.
+(() => {
+  const bouton = document.getElementById("bouton-configuration");
+  const menu = document.getElementById("menu-configuration");
+  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-appairer": "appairage" };
+  const entrees = () => [...menu.querySelectorAll("[role=menuitem]")].filter((e) => getComputedStyle(e).display !== "none");
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    bouton.setAttribute("aria-expanded", "false");
+    if (rendreFocus) bouton.focus();
+  };
+  const ouvrir = () => {
+    for (const e of entrees()) {
+      const panneau = document.getElementById(panneauDe[e.id]);
+      e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
+    }
+    menu.hidden = false;
+    bouton.setAttribute("aria-expanded", "true");
+    const premiere = entrees()[0];
+    if (premiere) premiere.focus();
+  };
+  bouton.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? ouvrir() : fermer(true); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("[role=menuitem]")) fermer(false); });
+  menu.addEventListener("keydown", (e) => {
+    const liste = entrees();
+    const i = liste.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); fermer(true); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
+  });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) fermer(true); });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
+})();
 
 chargerSessions();
 </script>
