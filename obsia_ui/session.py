@@ -74,6 +74,14 @@ class Session:
     # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
     # une session sans équipe n'a pas de composition, elle a un agent.
     equipe: dict | None = None
+    # Le nom de la conversation (phase 18, US-40) : libre et modifiable. Une
+    # conversation neuve reçoit un nom par défaut **distinct** — agent, date et
+    # heure —, pour que deux conversations du même agent ne se confondent plus.
+    # Un document d'avant la tranche n'en a pas : il le reçoit à la lecture.
+    nom: str = ""
+    # Quand la conversation a été ouverte (secondes depuis l'époque). 0 pour un
+    # document d'avant la tranche, que `lister` date alors par son premier tour.
+    cree: float = 0.0
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -96,6 +104,8 @@ class Session:
             tours=tours,
             chantier=d.get("chantier", ""),
             equipe=d.get("equipe"),
+            nom=d.get("nom", ""),
+            cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
         )
 
 
@@ -109,13 +119,22 @@ class FilOccupe(Exception):
     Le refus est donc bruyant, et il dit combien de tours attendre.
     """
 
-    def __init__(self, en_cours: int):
+    def __init__(self, en_cours: int, geste: str = "vider"):
         self.en_cours = en_cours
-        super().__init__(
-            f"{en_cours} tour{'s' if en_cours > 1 else ''} encore en cours sur cette "
-            "session : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
-            "Attendez qu'il ait terminé, puis repartez à zéro."
-        )
+        tours = f"{en_cours} tour{'s' if en_cours > 1 else ''} encore en cours sur cette session"
+        if geste == "supprimer":
+            # Même règle pour la suppression (phase 18, US-41) : supprimer sous
+            # une réponse en train de s'écrire la perdrait de la même façon.
+            message = (f"{tours} : la conversation ne se supprime pas pendant qu'un agent "
+                       "écrit sa réponse. Attendez qu'il ait terminé, puis supprimez-la.")
+        else:
+            message = (f"{tours} : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis repartez à zéro.")
+        super().__init__(message)
+
+
+#: Au-delà, un nom ne tient plus dans le choix des conversations d'un téléphone.
+NOM_MAX = 120
 
 
 class MagasinDeSessions:
@@ -158,6 +177,7 @@ class MagasinDeSessions:
         chantier servi et la composition rangée — jamais l'endroit où l'agent
         travaille, qui reste la racine du coffre.
         """
+        maintenant = time.time()
         session = Session(
             id=uuid.uuid4().hex,
             agent=agent,
@@ -165,8 +185,10 @@ class MagasinDeSessions:
             modele=modele,
             chantier=chantier,
             equipe=equipe,
+            cree=maintenant,
         )
         with self._verrou:
+            session.nom = self._nom_par_defaut(agent, maintenant)
             self._sessions[session.id] = session
         self._sauvegarder(session)
         return session
@@ -186,8 +208,95 @@ class MagasinDeSessions:
         return session
 
     def lister(self) -> list[Session]:
+        """Toutes les conversations du dossier de données, de la plus ancienne à
+        la plus récente.
+
+        Lues **sur le disque** autant qu'en mémoire : avant la phase 18, seule la
+        mémoire comptait, et la liste revenait vide après chaque redémarrage du
+        serveur — les conversations existaient encore, mais plus rien ne les
+        montrait. Un document illisible est sauté, pas fatal : une conversation
+        abîmée ne doit pas cacher toutes les autres.
+        """
+        for nom in sorted(os.listdir(self.dossier_donnees)):
+            if not nom.endswith(".json"):
+                continue
+            id_session = nom[: -len(".json")]
+            with self._verrou:
+                connue = id_session in self._sessions
+            if not connue:
+                try:
+                    self.obtenir(id_session)
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+        a_nommer = []
         with self._verrou:
-            return list(self._sessions.values())
+            for session in self._sessions.values():
+                if not session.nom:
+                    if not session.cree:
+                        try:
+                            session.cree = os.path.getmtime(self._chemin(session.id))
+                        except OSError:
+                            session.cree = time.time()
+                    session.nom = self._nom_par_defaut(session.agent, session.cree)
+                    a_nommer.append(session)
+            sessions = sorted(self._sessions.values(), key=lambda s: s.cree)
+        # Le nom donné à un document d'avant la tranche est écrit tout de suite :
+        # sinon il pourrait changer d'un redémarrage à l'autre.
+        for session in a_nommer:
+            self._sauvegarder(session)
+        return sessions
+
+    def _nom_par_defaut(self, agent: str, instant: float) -> str:
+        """« agent — jj/mm hh:mm », suivi de « (2) », « (3) »… si ce nom est déjà
+        porté. À appeler sous le verrou : la liste des noms pris doit être celle du
+        moment où l'on choisit."""
+        base = f"{agent} — {time.strftime('%d/%m %H:%M', time.localtime(instant))}"
+        pris = {s.nom for s in self._sessions.values()}
+        nom, rang = base, 2
+        while nom in pris:
+            nom, rang = f"{base} ({rang})", rang + 1
+        return nom
+
+    def renommer(self, session: Session, nom: str) -> str:
+        """Donne un nom libre à la conversation (US-40) et le rend nettoyé.
+
+        N'agit que sur l'état de l'interface : aucune note du coffre n'est
+        renommée (critère 16). Un nom vide ou trop long est refusé
+        (`ValueError`), avec sa raison.
+        """
+        propre = " ".join(str(nom).split())
+        if not propre:
+            raise ValueError("le nom est vide : écrivez au moins un caractère")
+        if len(propre) > NOM_MAX:
+            raise ValueError(f"le nom dépasse {NOM_MAX} caractères ({len(propre)})")
+        with self._verrou:
+            session.nom = propre
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "session_renommee", "nom": propre})
+        return propre
+
+    def supprimer(self, id_session: str) -> bool:
+        """Retire la conversation du dossier de données de l'interface (US-41)
+        et rend `False` si elle n'existe pas.
+
+        **Rien d'autre** n'est touché : ni le coffre (critère 16), ni les autres
+        conversations. Refuse tant qu'un tour tourne (`FilOccupe`), pour la même
+        raison que « repartir à zéro ». Ni archive ni corbeille : la confirmation
+        est demandée par l'écran, avant.
+        """
+        if self.obtenir(id_session) is None:
+            return False
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(id_session, 0)
+            if en_vol:
+                raise FilOccupe(en_vol, geste="supprimer")
+            self._sessions.pop(id_session, None)
+            try:
+                os.remove(self._chemin(id_session))
+            except FileNotFoundError:
+                pass
+        self._publier(id_session, {"type": "session_supprimee"})
+        return True
 
     def _sauvegarder(self, session: Session) -> None:
         chemin = self._chemin(session.id)

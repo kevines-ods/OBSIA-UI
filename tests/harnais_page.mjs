@@ -270,6 +270,11 @@ function ouvrirPage(plan, depart = {}) {
     // il n'y a rien à faire défiler : la mesure vit dans `mise_en_page.mjs`,
     // sous un vrai Chromium.
     MutationObserver: class { observe() {} disconnect() {} },
+    // Phase 18 : renommer ouvre `prompt`, supprimer ouvre `confirm`. Le harnais
+    // répond oui, avec un nom : c'est le chemin qui part vers le serveur, donc
+    // celui dont le refus doit s'afficher.
+    prompt: () => "un nom du harnais",
+    confirm: () => true,
     getComputedStyle: (el) => ({ display: (el && el.style && el.style.display) || "" }),
     localStorage: {
       _d: { ...(depart.stockage || {}) },

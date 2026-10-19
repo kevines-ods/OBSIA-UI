@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les vingt-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les vingt-six suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -122,6 +122,10 @@ jobs:
           # saisie pleine largeur, Envoyer dessous, rien qui sorte de l'écran
           # quand un panneau s'ouvre, jeton retiré de l'adresse.
           python3 tests/test_tranche_18a.py
+          # Phase 18, tranche B : renommer et supprimer une conversation — noms
+          # par défaut distincts, nom qui survit au redémarrage, 409 pendant un
+          # tour, coffre intact (empreintes), et les gestes rejoués dans Chromium.
+          python3 tests/test_tranche_18b.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de
