@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import json
 import os
 import queue
@@ -191,7 +192,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             recu = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
             if not recu:
                 recu = parse_qs(urlparse(self.path).query).get("token", [""])[0]
-            return recu == config.jeton
+            # En temps constant (US-47) : une comparaison `==` s'arrête au
+            # premier caractère faux, et sa durée dit combien étaient justes.
+            return hmac.compare_digest(recu.encode("utf-8"), config.jeton.encode("utf-8"))
 
         def send_response(self, code, message=None):
             # Retenu pour le filet d'erreur : une fois l'en-tête parti, on ne
@@ -443,6 +446,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             # ----------------------------------------------------- terminal
+            # Éteint par défaut (US-47) : ses routes n'existent pas.
+            if morceaux and morceaux[0] == "terminal" and not config.terminal_actif:
+                self._json(404, {"erreur": "le terminal est éteint sur ce serveur (OBSIA_UI_TERMINAL=1 l'allume)"})
+                return
             # US-16 : le terminal de l'utilisateur sur `ia`. Il n'est **jamais**
             # requis pour le reste, et l'interface ne l'annonce à aucun agent :
             # ce sont deux routes pour **lui**, pas une capacité ACP.
@@ -943,6 +950,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # son. Passer par le lecteur JSON le déclarerait illisible et
                 # renverrait 400 sur une dictée parfaitement valide.
                 self._dicter()
+                return
+
+            if morceaux and morceaux[0] == "terminal" and not config.terminal_actif:
+                self._json(404, {"erreur": "le terminal est éteint sur ce serveur (OBSIA_UI_TERMINAL=1 l'allume)"})
                 return
 
             corps = self._corps_json()

@@ -15,14 +15,51 @@
     --ok: #34D399; --warn: #FBBF24; --error: #F87171;
     --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
   }
+  /* Les barres de défilement et les contrôles natifs suivent le thème sombre :
+     sans lui, le fil qui défile seul (phase 18) montrait une piste blanche. */
+  :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; padding: var(--space-4) var(--space-3); }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; }
   h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
   /* La colonne unique de `main` prenait le `min-content` de son contenu : la
      rangée de boutons de la barre supérieure élargissait donc toute la page
      (645 px de contenu pour 390 px de vue, mesuré dans le navigateur le
      2026-10-18). `minmax(0, 1fr)` borne la colonne à la place disponible. */
   main { max-width: 720px; margin: 0 auto; display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+
+  /* La coque (DESIGN §6, phase 18, US-39, US-42) : la page tient dans l'écran.
+     En haut la barre, au milieu le fil — seul à défiler —, en bas la saisie
+     puis la barre d'état, qui ne bougent jamais. Avant, la saisie était
+     au-dessus du fil et il fallait remonter pour répondre à une question de
+     l'agent (retour n°2). `100dvh` et non `100vh` : sur téléphone, la barre
+     d'adresse qui se replie ne doit pas pousser la saisie hors de l'écran. */
+  main {
+    height: 100vh; height: 100dvh; padding: var(--space-2) var(--space-3);
+    gap: var(--space-2); grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .corps { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  #zone-fil { overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: grid; gap: var(--space-3); align-content: start; }
+  /* Les panneaux ne repoussent plus la saisie : sur téléphone, un tiroir
+     superposé au fil ; au-delà de 900 px, une colonne à droite du fil. Le
+     tiroir n'apparaît que si un panneau y est ouvert : c'est la classe
+     `ouvert`, posée par le script d'après l'affichage **calculé** de ses
+     panneaux — pas d'après la façon dont ils s'ouvrent, ni par `:has()`. */
+  #tiroirs {
+    display: none; position: absolute; inset: 0; z-index: 5; overflow-y: auto;
+    background: var(--bg); gap: var(--space-3); align-content: start;
+  }
+  #tiroirs.ouvert { display: grid; }
+  @media (min-width: 900px) {
+    main { max-width: 1200px; }
+    .corps.tiroir-ouvert { grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-3); }
+    #tiroirs { position: static; min-height: 0; }
+  }
+  /* Sur téléphone, la barre d'état doit rester courte : l'aide du seuil, déjà
+     portée par le champ (`aria-describedby`), n'est plus que lue, pas vue. */
+  /* Masquée à l'œil seulement : un lecteur d'écran garde la description. */
+  @media (max-width: 699px) {
+    #seuil-aide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
 
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
   /* La rangée d'actions se replie au lieu de pousser la page. Le style vivait en
@@ -74,8 +111,9 @@
   .agents-cli .sans-pont { color: var(--warn); }
 
   .lancer-bloc { display: grid; gap: var(--space-2); }
-  .lancer-row { display: flex; gap: var(--space-2); align-items: flex-end; }
-  .lancer-row input, .lancer-row textarea { flex: 1; }
+  /* La saisie prend toute la largeur, « Envoyer » passe dessous (retour n°5). */
+  .lancer-row { display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
+  .lancer-row textarea { max-height: 30vh; }
 
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
@@ -171,7 +209,11 @@
 
   /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
      un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
-  .serveurs-mcp { list-style: none; margin: 0; padding: 0; }
+  .serveurs-mcp { list-style: none; margin: 0; padding: 0 var(--space-3); }
+  .serveurs-mcp li > div { min-width: 0; }
+  /* La description tient sur une ligne ; le texte entier reste au survol. */
+  .serveurs-mcp .description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mcp .note-mcp { margin: var(--space-2) var(--space-3) var(--space-3); }
   .serveurs-mcp li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
   .serveurs-mcp li:first-child { border-top: 0; }
   .serveurs-mcp .nom { font-weight: 600; }
@@ -292,7 +334,18 @@
     </div>
   </div>
 
-  <div id="appairage" class="panel"></div>
+  <div class="corps">
+  <div id="zone-fil">
+  <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
+       panneau entièrement, et un refus écrit dedans disparaîtrait au premier
+       rendu — c'est-à-dire avant d'avoir été lu. -->
+  <div class="erreur" id="refus" style="display:none;"></div>
+
+  <div id="tache"></div>
+  </div>
+
+  <aside id="tiroirs">
+  <div id="appairage" class="panel" style="display:none;"></div>
 
   <div id="chantiers" class="panel" style="display:none;"></div>
 
@@ -338,6 +391,8 @@
     </div>
     <div id="agents-cli" class="agents-cli"></div>
   </div>
+  </aside>
+  </div>
 
   <div class="lancer-bloc">
     <div class="lancer-row">
@@ -367,13 +422,6 @@
     <p class="aide" id="aide-envoi">Entrée ajoute une ligne · le bouton « Envoyer » lance la tâche.</p>
   </div>
 
-  <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
-       panneau entièrement, et un refus écrit dedans disparaîtrait au premier
-       rendu — c'est-à-dire avant d'avoir été lu. -->
-  <div class="erreur" id="refus" style="display:none;"></div>
-
-  <div id="tache"></div>
-
   <!-- La barre d'état, **hors du fil par construction** : sous lui, jamais dedans.
        Elle porte la jauge (le repère qui suit la session), le seuil, qui n'existe
        que si quelqu'un le fixe à la main, et « repartir à zéro », qui vide le fil
@@ -402,6 +450,14 @@
 const params = new URLSearchParams(location.search);
 let jeton = params.get("token") || localStorage.getItem("obsia_ui_token") || "";
 if (jeton) localStorage.setItem("obsia_ui_token", jeton);
+// Le jeton quitte l'adresse dès qu'il est lu (US-47) : une capture d'écran,
+// l'historique ou un partage de lien ne le montrent plus. Il reste dans le
+// stockage local, d'où la page le relit.
+if (params.has("token")) {
+  params.delete("token");
+  const reste = params.toString();
+  history.replaceState(null, "", location.pathname + (reste ? "?" + reste : "") + location.hash);
+}
 let idSessionCourante = null;
 let source = null;
 // Le dernier état reçu, gardé pour redessiner sans redemander au serveur quand c'est
@@ -759,7 +815,7 @@ function chargerMcp() {
         <li>
           <div>
             <div class="nom">${echapper(s.nom)}</div>
-            <div class="ou">${echapper(s.description || "sans description")}</div>
+            <div class="ou description" title="${attribut(s.description || "")}">${echapper(s.description || "sans description")}</div>
             <div class="ou">${echapper(s.transport || "transport non déclaré")}${
               s.permission === "elevated" ? " · droits élevés" : ""
             }${s.actif ? raisonServeur(s) : " · inactif"}</div>
@@ -768,7 +824,7 @@ function chargerMcp() {
             s.configurable ? "" : ' disabled title="Aucune entrée dans mcp.example.json"'
           }>${s.actif ? "Désactiver" : "Activer"}</button>
         </li>`).join("")}</ul>
-      <div class="ou" style="margin-top: var(--space-2);">
+      <div class="ou note-mcp">
         Activer n'embarque le serveur que dans <strong>cette</strong> interface :
         aucune fiche du coffre n'est modifiée.
       </div>`;
@@ -1904,6 +1960,47 @@ document.getElementById("bouton-appairer").onclick = () => {
     bloc.style.display = "block";
   });
 };
+
+// Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas
+// remonté pour relire : on ne l'arrache pas à la lecture. Le seuil est court
+// (8 px) pour qu'on puisse remonter d'une ligne pendant qu'une réponse arrive.
+// On observe toute la zone, refus compris : un refus qui apparaît au-dessus du
+// fil le pousse vers le bas, et il doit y être ramené.
+(() => {
+  const zone = document.getElementById("zone-fil");
+  let colle = true;
+  zone.addEventListener("scroll", () => {
+    colle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 8;
+  });
+  new MutationObserver(() => {
+    if (colle) zone.scrollTop = zone.scrollHeight;
+  }).observe(zone, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style"] });
+})();
+
+// Le tiroir s'affiche si l'un de ses panneaux est affiché — quelle que soit la
+// façon dont il l'a été (relecture de la PR #54, constat n°3).
+(() => {
+  const tiroirs = document.getElementById("tiroirs");
+  const accorder = () => {
+    const ouvert = [...tiroirs.children].some((p) => getComputedStyle(p).display !== "none");
+    tiroirs.classList.toggle("ouvert", ouvert);
+    tiroirs.parentElement?.classList.toggle("tiroir-ouvert", ouvert);
+  };
+  new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
+  accorder();
+})();
+
+// Le terminal est éteint par défaut côté serveur (US-47) : sa route répond
+// alors 404, et la page retire le bouton et le tiroir — un bouton qui n'ouvre
+// rien serait une porte peinte sur un mur.
+fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
+  .then((rep) => {
+    if (rep.status === 404) {
+      document.getElementById("bouton-terminal")?.remove();
+      document.getElementById("terminal")?.remove();
+    }
+  })
+  .catch(() => {});
 
 chargerSessions();
 </script>
