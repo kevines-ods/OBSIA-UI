@@ -30,8 +30,52 @@ class Morceau:
 
 
 class Fournisseur:
-    def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
+    def repondre(
+        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
+    ) -> Iterator[Morceau]:
         """Doit lever FournisseurInjoignable si le modèle ne répond pas —
         jamais laisser une exception réseau brute remonter telle quelle.
+
+        `historique` (phase 18, US-46) : les tours précédents de la session,
+        en messages `user`/`assistant` alternés, à placer entre le message
+        système et la nouvelle instruction. Un fournisseur qui garde lui-même
+        la conversation (ACP) l'ignore.
         """
         raise NotImplementedError
+
+    def modeles(self) -> list[str]:
+        """Les modèles que le serveur annonce, dans son ordre (phase 18) — pour
+        choisir un modèle par défaut **réellement disponible** plutôt qu'un nom
+        écrit dans le dépôt. Lève FournisseurInjoignable si le serveur ne
+        répond pas. Un fournisseur qui n'annonce pas ses modèles (ACP, où le
+        « modèle » est l'agent lancé) rend une liste vide : l'appelant le dit
+        alors au lieu d'en inventer un."""
+        return []
+
+
+def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> FournisseurInjoignable:
+    """Le message lisible d'un serveur de modèles qui ne répond pas (phase 18) :
+    l'adresse, puis la cause en mots — jamais `<urlopen error [Errno 111] …>`."""
+    pour = f" (modèle « {modele} »)" if modele else ""
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        # Une erreur HTTP est une **réponse** : le serveur est là, c'est la
+        # demande qui ne lui convient pas (relecture de la PR #57, constat n°3).
+        # Dire « ne répond pas » enverrait chercher une panne qui n'existe pas.
+        if code in (401, 403):
+            sens = "la clé est refusée"
+        elif code == 404:
+            sens = "ce modèle ou cette route n'existe pas chez lui — le fournisseur choisi correspond-il à ce serveur ?"
+        elif code >= 500:
+            sens = "il est en difficulté (surcharge ou erreur interne) — réessayez dans un instant"
+        else:
+            sens = "la demande a été refusée"
+        return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
+    cause = getattr(exc, "reason", exc)
+    if isinstance(cause, ConnectionRefusedError):
+        texte = "connexion refusée (rien n'écoute à cette adresse)"
+    elif isinstance(cause, TimeoutError) or "timed out" in str(cause):
+        texte = "pas de réponse dans le délai"
+    else:
+        texte = getattr(cause, "strerror", None) or str(cause)
+    return FournisseurInjoignable(f"Le serveur de modèles ne répond pas sur {adresse}{pour} — {texte}.")

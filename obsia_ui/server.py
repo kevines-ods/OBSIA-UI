@@ -61,7 +61,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
+from . import agents_cli, chantiers, coffre, contexte, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -600,10 +600,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             dernier envoi, est écrit dans `obsia_ui/contexte.py` — un seul endroit.
             """
             try:
-                corps = vault.lire_agent(config.chemin_coffre, session.agent).corps
+                agent = vault.lire_agent(config.chemin_coffre, session.agent)
             except (vault.AgentIntrouvable, vault.FicheIllisible,
                     vault.CoffreIntrouvable):
-                corps = None
+                return contexte.usage(None, session.tours)
+            # Ce qui part vraiment comme message système : pour un fournisseur
+            # direct, la fiche **et** le contexte OBSIA compact (phase 18).
+            if session.fournisseur in memoire.DIRECTS:
+                corps = memoire.prompt_systeme(config.chemin_coffre, agent)
+            else:
+                corps = agent.corps
             return contexte.usage(corps, session.tours)
 
         def _presence_des_agents(self, session: Session) -> dict:
@@ -1082,7 +1088,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         return
                 agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
                 fournisseur = corps.get("fournisseur", "ollama")
-                modele = corps.get("modele", "llama3")
+                # Plus de modèle écrit en dur (phase 18) : vide, il sera le
+                # premier que le serveur annonce, cherché au premier tour —
+                # créer une session ne dépend pas d'un serveur qui répond.
+                modele = (corps.get("modele") or "").strip()
+                if fournisseur == "acp" and not modele:
+                    # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
+                    # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
+                    self._json(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+                    return
                 try:
                     vault.lire_agent(config.chemin_coffre, agent)
                 except vault.AgentIntrouvable as exc:
@@ -1416,18 +1430,51 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return self._demander_permission(session, tour, demande)
 
             def travailler():
+                choisi = modele
+                if fournisseur == "acp" and not choisi:
+                    # Même refus qu'à la création, pour un tour né d'une
+                    # délégation : sans nom, il n'y a pas d'agent à lancer.
+                    magasin.terminer_tour(session, tour, erreur=(
+                        "Un agent en ligne de commande se lance par son nom : "
+                        "la délégation n'en donnait aucun."))
+                    return
                 try:
+                    if not choisi and fournisseur in memoire.DIRECTS:
+                        # Le premier modèle annoncé par le serveur, retenu dans la
+                        # session pour les tours suivants (phase 18).
+                        annonces = _construire_fournisseur(config, fournisseur, "").modeles()
+                        if not annonces:
+                            magasin.terminer_tour(session, tour, erreur=(
+                                "Le serveur de modèles n'annonce aucun modèle : "
+                                "ouvrez une session en en précisant un."))
+                            return
+                        choisi = annonces[0]
+                        # Seul un tour de l'agent de la session fixe le modèle de
+                        # la session : un tour délégué porte le sien, et ne doit
+                        # jamais l'écrire à sa place.
+                        if session.modele == "" and tour.agent in ("", session.agent):
+                            magasin.fixer_modele(session, choisi)
                     fournisseur_obj = _construire_fournisseur(
                         config,
                         fournisseur,
-                        modele,
+                        choisi,
                         demander_permission=demander_permission,
                     )
-                except FournisseurMalConfigure as exc:
+                except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
                 try:
-                    for morceau in fournisseur_obj.repondre(agent.corps, tour.instruction):
+                    if fournisseur in memoire.DIRECTS:
+                        # Un fournisseur direct ne garde rien : l'historique et le
+                        # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
+                        flux = fournisseur_obj.repondre(
+                            memoire.prompt_systeme(config.chemin_coffre, agent),
+                            tour.instruction,
+                            historique=memoire.historique(session.tours, tour, agent.nom),
+                        )
+                    else:
+                        flux = fournisseur_obj.repondre(agent.corps, tour.instruction)
+                    for morceau in flux:
                         if morceau.type == "raisonnement":
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         else:

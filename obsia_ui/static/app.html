@@ -395,7 +395,7 @@
         <option value="openai_compat">API compatible OpenAI</option>
         <option value="acp">Agent en ligne de commande (ACP)</option>
       </select>
-      <input id="nouveau-modele" list="agents-cli-liste" placeholder="modèle (ex. llama3)" value="llama3">
+      <input id="nouveau-modele" list="agents-cli-liste" placeholder="modèle (vide : le premier disponible)" value="">
       <datalist id="agents-cli-liste"></datalist>
       <button class="accent" id="bouton-creer">Créer</button>
     </div>
@@ -1086,6 +1086,12 @@ function rappelerEquipe(nom) {
 }
 
 function rendreTour(tour, index, agentSession) {
+  // Un tour qui a échoué sans rien recevoir ne laisse pas de bloc « Tâche »
+  // vide à l'écran : seule l'erreur se montre, avec ce qu'on avait demandé
+  // (phase 18, tranche MÉMOIRE).
+  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation) {
+    return `<div class="erreur">${echapper(tour.erreur)}<div class="aide">Demandé : ${echapper(tour.instruction || "")}</div></div>`;
+  }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
   // seul le nombre de fois qu'on l'appelle change. `agentSession` permet de
@@ -1968,7 +1974,7 @@ document.getElementById("bouton-creer").onclick = () => {
   return tenter(async () => {
     const agent = document.getElementById("nouveau-agent").value;
     const fournisseur = document.getElementById("nouveau-fournisseur").value;
-    const modele = document.getElementById("nouveau-modele").value || "llama3";
+    const modele = document.getElementById("nouveau-modele").value || "";
     const session = await appel("POST", "/sessions", { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();

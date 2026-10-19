@@ -1,0 +1,173 @@
+"""Ce qu'un fournisseur direct reçoit pour qu'un agent soit utilisable (phase 18,
+tranche MÉMOIRE, US-46).
+
+Avant cette tranche, Ollama et les API compatibles OpenAI ne recevaient que la
+fiche de l'agent et le **dernier message** : un agent qui oublie tout à chaque
+tour, et qui ne sait rien d'OBSIA. Les agents ACP, eux, chargent leur cerveau
+depuis la racine du coffre et gardent leur conversation : rien ici ne les
+concerne.
+
+Deux choses, donc :
+
+- **Le message système** : la fiche de l'agent, puis un **contexte OBSIA
+  compact** — les règles du contrat (titre et première phrase de chaque
+  section) et la liste des compétences de l'agent, une ligne chacune. Jamais le
+  contrat ni les index entiers : ils pèsent environ 61 000 caractères, trop
+  pour un modèle local. Ce contexte est **relu dans le coffre à chaque envoi**,
+  jamais figé dans l'interface : une compétence modifiée se voit au tour
+  suivant (condition posée par le contrôle de cap du 2026-10-19).
+- **L'historique** : les tours précédents de la session, en messages
+  `user`/`assistant` alternés.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from typing import Iterable
+
+from . import vault
+
+#: Les fournisseurs qui ne gardent pas la conversation : c'est à l'interface de
+#: la leur renvoyer.
+DIRECTS = ("ollama", "openai_compat")
+
+#: Une première phrase plus longue est coupée : le contexte doit rester compact.
+PHRASE_MAX = 240
+#: Une description de compétence plus longue est coupée, pour la même raison.
+DESCRIPTION_MAX = 200
+
+
+def _couper(texte: str, borne: int) -> str:
+    texte = " ".join(texte.split())
+    return texte if len(texte) <= borne else texte[: borne - 1].rstrip() + "…"
+
+
+def _premiere_phrase(lignes: list[str]) -> str:
+    for ligne in lignes:
+        propre = ligne.strip().lstrip("-*>").strip()
+        if not propre or propre.startswith(("|", "```", "#")):
+            continue
+        fin = propre.find(". ")
+        return _couper(propre if fin == -1 else propre[: fin + 1], PHRASE_MAX)
+    return ""
+
+
+def regles_du_contrat(chemin_coffre: str) -> list[str]:
+    """« titre : première phrase », une par section `## ` du contrat."""
+    chemin = os.path.join(chemin_coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md")
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            lignes = f.read().splitlines()
+    except OSError:
+        return []
+    regles, titre, corps = [], None, []
+    for ligne in lignes + ["## "]:
+        if ligne.startswith("## "):
+            if titre:
+                phrase = _premiere_phrase(corps)
+                regles.append(f"{titre} : {phrase}" if phrase else titre)
+            titre, corps = ligne[3:].strip(), []
+        elif titre is not None:
+            corps.append(ligne)
+    return regles
+
+
+def _description_de_competence(chemin_coffre: str, nom: str) -> str:
+    dossier = os.path.join(chemin_coffre, "OBSIA", "IA", "skills")
+    illisible = False
+    for chemin in (os.path.join(dossier, f"{nom}.md"), os.path.join(dossier, nom, f"{nom}.md")):
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                champs, _ = vault.lire_frontmatter(f.read())
+        except OSError:
+            continue
+        except ValueError:
+            illisible = True
+            continue
+        description = champs.get("description")
+        if isinstance(description, str) and description:
+            return _couper(description, DESCRIPTION_MAX)
+    return "(fiche illisible dans le coffre)" if illisible else "(fiche introuvable dans le coffre)"
+
+
+def _empreinte(chemin_coffre: str, agent: vault.Agent) -> tuple:
+    """Ce dont le message dépend, à l'état du disque : la fiche (déjà relue par
+    l'appelant), et la date de modification et la taille du contrat et de chaque fiche de
+    compétence. Un `stat` par fichier, pas une lecture."""
+    ia = os.path.join(chemin_coffre, "OBSIA", "IA")
+    chemins = [os.path.join(ia, "system", "VAULT-CONTRACT.md")]
+    for nom in agent.skills:
+        chemins += [os.path.join(ia, "skills", f"{nom}.md"), os.path.join(ia, "skills", nom, f"{nom}.md")]
+    dates = []
+    for chemin in chemins:
+        try:
+            etat = os.stat(chemin)
+            # La taille en plus de la date : une copie qui préserve les dates
+            # (Syncthing, rsync -a) ne passe pas inaperçue pour autant.
+            dates.append((etat.st_mtime_ns, etat.st_size))
+        except OSError:
+            dates.append(None)
+    return (chemin_coffre, agent.nom, agent.corps, tuple(agent.skills), tuple(dates))
+
+
+#: Le dernier message composé par agent, avec son empreinte. La jauge relit la
+#: session à chaque morceau d'une réponse en direct (relecture de la PR #57,
+#: constat n°1) : recomposer le message — le contrat entier et une fiche par
+#: compétence — vingt fois par seconde ne changerait rien au résultat. Le cache
+#: ne fige rien : la moindre modification d'une fiche change son empreinte, et le
+#: message est recomposé au tour suivant, comme avant.
+_CACHE: dict[tuple, tuple] = {}
+_VERROU_CACHE = threading.Lock()
+
+
+def prompt_systeme(chemin_coffre: str, agent: vault.Agent) -> str:
+    """La fiche de l'agent, puis le contexte OBSIA compact — relu dès qu'un des
+    fichiers dont il dépend a changé."""
+    empreinte = _empreinte(chemin_coffre, agent)
+    cle = (chemin_coffre, agent.nom)
+    with _VERROU_CACHE:
+        connu = _CACHE.get(cle)
+    if connu and connu[0] == empreinte:
+        return connu[1]
+    message = _composer(chemin_coffre, agent)
+    with _VERROU_CACHE:
+        _CACHE[cle] = (empreinte, message)
+    return message
+
+
+def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
+    parties = [agent.corps.strip(), "---", "Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi)."]
+    regles = regles_du_contrat(chemin_coffre)
+    if regles:
+        parties.append("Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md) :\n" + "\n".join(f"- {r}" for r in regles))
+    if agent.skills:
+        lignes = [f"- {nom} — {_description_de_competence(chemin_coffre, nom)}" for nom in agent.skills]
+        parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/) :\n" + "\n".join(lignes))
+    return "\n\n".join(p for p in parties if p)
+
+
+def historique(tours: Iterable, courant, agent: str) -> list[dict]:
+    """Les tours précédents de cet agent, en messages alternés.
+
+    Ne repartent que les tours **aboutis** — terminés, sans erreur, avec une
+    réponse : un tour en échec n'a rien dit au modèle, le lui faire croire le
+    tromperait. Les tours d'un autre agent (délégation, coéquipier d'une
+    équipe) ne repartent pas : chaque agent direct a sa propre conversation,
+    et un délégué ne sait que ce que dit l'instruction qu'on lui confie —
+    décision écrite au plan (phase 18, tranche MÉMOIRE).
+
+    Limite connue : un tour réussi dont **l'enregistrement** a échoué porte
+    cette erreur et ne repart donc pas, alors que sa réponse est à l'écran.
+    """
+    messages = []
+    for tour in tours:
+        if tour is courant:
+            break
+        if not tour.termine or tour.erreur or not tour.reponse:
+            continue
+        if tour.agent and tour.agent != agent:
+            continue
+        messages.append({"role": "user", "content": tour.instruction})
+        messages.append({"role": "assistant", "content": tour.reponse})
+    return messages

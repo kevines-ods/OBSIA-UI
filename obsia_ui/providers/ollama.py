@@ -1,7 +1,9 @@
 """Fournisseur Ollama — HTTP local, bibliothèque standard uniquement
-(urllib), streaming NDJSON. `think: true` demande le raisonnement séparé
-quand le modèle le fournit (ex. deepseek-r1) ; un modèle qui ne le fournit
-pas (ex. llama3) laisse le champ absent, et c'est l'appelant qui traduit
+(urllib), streaming NDJSON. `think: true` demande le raisonnement séparé, et
+n'est envoyé qu'aux modèles qui annoncent la capacité `thinking` dans
+`/api/show` (phase 18) — Ollama refuse la requête entière d'un modèle qui ne
+sait pas réfléchir. Un modèle qui ne fournit pas de raisonnement laisse le
+champ absent, et c'est l'appelant qui traduit
 cette absence en message explicite (US-8, décision produit du cadrage) —
 pas ce fournisseur, qui ne fait que relayer ce qu'Ollama envoie.
 """
@@ -14,7 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Iterator
 
-from .base import Fournisseur, FournisseurInjoignable, Morceau
+from .base import Fournisseur, FournisseurInjoignable, Morceau, serveur_muet
 
 
 class OllamaProvider(Fournisseur):
@@ -23,18 +25,47 @@ class OllamaProvider(Fournisseur):
         self.modele = modele
         self.delai_connexion = delai_connexion
 
-    def repondre(self, prompt_systeme: str, instruction: str) -> Iterator[Morceau]:
-        charge = json.dumps(
-            {
-                "model": self.modele,
-                "stream": True,
-                "think": True,
-                "messages": [
-                    {"role": "system", "content": prompt_systeme},
-                    {"role": "user", "content": instruction},
-                ],
-            }
-        ).encode("utf-8")
+    def _sait_reflechir(self) -> bool:
+        """Le modèle annonce-t-il `thinking` ? Toute réponse inattendue vaut
+        non : sans `think`, on perd au pire le raisonnement séparé ; avec un
+        `think` de trop, on perd la réponse entière. (Non éprouvé sur une vraie
+        instance Ollama : la forme de `/api/show` vient de sa documentation.)"""
+        requete = urllib.request.Request(
+            f"{self.hote}/api/show",
+            data=json.dumps({"model": self.modele}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(requete, timeout=self.delai_connexion) as reponse:
+                return "thinking" in (json.loads(reponse.read()).get("capabilities") or [])
+        except (urllib.error.URLError, OSError, ValueError, AttributeError):
+            return False
+
+    def modeles(self) -> list[str]:
+        try:
+            with urllib.request.urlopen(f"{self.hote}/api/tags", timeout=self.delai_connexion) as reponse:
+                return [m.get("name", "") for m in json.loads(reponse.read()).get("models", []) if m.get("name")]
+        except (urllib.error.URLError, OSError) as exc:
+            raise serveur_muet(self.hote, exc) from exc
+        except ValueError:
+            return []
+
+    def repondre(
+        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
+    ) -> Iterator[Morceau]:
+        corps = {
+            "model": self.modele,
+            "stream": True,
+            "messages": [
+                {"role": "system", "content": prompt_systeme},
+                *(historique or []),
+                {"role": "user", "content": instruction},
+            ],
+        }
+        if self._sait_reflechir():
+            corps["think"] = True
+        charge = json.dumps(corps).encode("utf-8")
 
         requete = urllib.request.Request(
             f"{self.hote}/api/chat",
@@ -46,9 +77,7 @@ class OllamaProvider(Fournisseur):
         try:
             reponse = urllib.request.urlopen(requete, timeout=self.delai_connexion)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
-            raise FournisseurInjoignable(
-                f"Le modèle « {self.modele} » (Ollama, {self.hote}) ne répond pas : {exc}"
-            ) from exc
+            raise serveur_muet(self.hote, exc, self.modele) from exc
 
         try:
             with reponse:

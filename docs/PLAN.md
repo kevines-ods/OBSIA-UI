@@ -475,14 +475,16 @@ Aujourd'hui, un fournisseur direct (modèle local ou API compatible) ne reçoit 
 
 La tranche envoie **tout l'historique de la session** (système, puis tours alternés), et un **contexte OBSIA compact** dans le message système : la fiche de l'agent, les règles essentielles du contrat, la liste des compétences de l'agent sur une ligne chacune — jamais le contrat et les index entiers (environ 61 000 caractères, trop pour un modèle local). Le modèle par défaut devient **le premier réellement disponible** chez le fournisseur, ou l'interface le demande. Une erreur se dit **lisiblement** (« le serveur de modèles ne répond pas sur … ») et le bloc de tâche vide disparaît. La demande de raisonnement séparé n'est envoyée qu'aux modèles qui la prennent en charge — à vérifier sur une vraie instance, non vérifié à l'audit.
 
+**Décisions prises en construisant.** Seuls les tours **aboutis** de l'agent repartent : un tour en échec n'a rien dit au modèle, et les tours d'un autre agent — délégué ou coéquipier d'une équipe — sont sa conversation à lui ; un délégué ne sait donc que ce que dit l'instruction qu'on lui confie. Le message système est recomposé dès qu'une des fiches dont il dépend change (date de modification), pas à chaque lecture de la jauge.
+
 #### Critères d'acceptation
 
-- [ ] Au **3ᵉ tour**, la requête envoyée contient les **deux tours précédents** (US-46) — vérifié avec le faux serveur compatible des tests.
-- [ ] Le contexte compact est **relu dans le coffre à chaque envoi**, jamais figé dans l'interface : modifier une compétence ou une fiche d'agent dans le coffre change le message système **au tour suivant, sans redémarrer** — vérifié sur un coffre de test (contrôle de cap du 2026-10-19).
-- [ ] La jauge de contexte compte **ce qui part réellement**, et sa description est mise à jour — vérifié en comparant jauge et requête.
-- [ ] « Repartir à zéro » **vide** l'historique renvoyé — vérifié au tour suivant.
-- [ ] Sans modèle précisé, la session part sur **un modèle que le fournisseur annonce**, jamais un nom écrit dans le dépôt — vérifié contre un fournisseur qui n'a pas l'ancien défaut.
-- [ ] Un fournisseur injoignable donne un **message lisible qui le nomme**, et aucun bloc de tâche vide ne reste — observé en coupant le serveur.
+- [x] Au **3ᵉ tour**, la requête envoyée contient les **deux tours précédents** (US-46) — vérifié avec le faux serveur compatible des tests.
+- [x] Le contexte compact est **relu dans le coffre à chaque envoi**, jamais figé dans l'interface : modifier une compétence ou une fiche d'agent dans le coffre change le message système **au tour suivant, sans redémarrer** — vérifié sur un coffre de test (contrôle de cap du 2026-10-19).
+- [x] La jauge de contexte compte **ce qui part réellement**, et sa description est mise à jour — vérifié en comparant jauge et requête.
+- [x] « Repartir à zéro » **vide** l'historique renvoyé — vérifié au tour suivant.
+- [x] Sans modèle précisé, la session part sur **un modèle que le fournisseur annonce**, cherché au premier tour (créer une session ne dépend pas d'un serveur qui répond) et retenu ensuite, jamais un nom écrit dans le dépôt — vérifié contre un fournisseur qui n'a pas l'ancien défaut.
+- [x] Un fournisseur injoignable donne un **message lisible qui le nomme**, et aucun bloc de tâche vide ne reste — observé en coupant le serveur.
 - [ ] Relecture adverse et contrôle de cap passés avant fusion.
 
 #### Bloquée par
