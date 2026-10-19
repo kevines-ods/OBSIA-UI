@@ -14,7 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les vingt-trois suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les vingt-quatre suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -102,6 +102,14 @@ jobs:
           # sans chantier (US-35, US-36). Et les deux règles CSS qui empêchent
           # le débordement à 390 px ne peuvent plus disparaître en silence.
           python3 tests/test_phase17_modes.py
+          # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
+          # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes
+          # et droits du fichier gardés, aucun fichier temporaire laissé —,
+          # affiche l'adresse complète prête à coller, et relance ; le serveur
+          # **relancé** accepte ensuite le nouveau jeton et refuse l'ancien, et
+          # le jeton n'entre jamais dans `data/serveur.log`. Le test copie le
+          # vrai script sur un port jetable : aucun `uv`, aucun état réel touché.
+          python3 tests/test_nouveau_jeton.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de
