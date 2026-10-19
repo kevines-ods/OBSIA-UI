@@ -128,6 +128,21 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-35** — En tant qu'utilisateur, je veux passer d'un mode simple — le fil, rien d'autre, **ouvert sur l'agent `assistant` au niveau du coffre, jamais dans un chantier** — à un mode complet — équipes, chantier, sessions, MCP, terminal — par un seul geste, afin de me servir de l'interface sans apprendre tout son vocabulaire. *Ce qu'il ne fait jamais, c'est **choisir** un chantier : un fil où l'on est entré par bascule reste le même fil, et le rouvrir le rend tel quel (US-36, critère 15).*
 - **US-36** — En tant qu'utilisateur, je veux que l'interface se rouvre dans le mode où je l'ai laissée, afin de ne pas rebasculer à chaque ouverture.
 
+**Retours de test du 2026-10-19**
+
+*Huit manques relevés à l'usage, consignés à la suite du test utilisateur du même jour. Chacun porte son numéro de retour d'origine, pour que le plan et le carnet s'y renvoient sans ambiguïté.*
+
+- **US-38** — En tant qu'utilisateur, je veux que l'interface me propose les modèles qu'un agent sait servir, afin d'en choisir un sans avoir à en taper le nom de mémoire. *Retour n°1.*
+- **US-39** — En tant qu'utilisateur, je veux que le fil des échanges s'affiche **au-dessus** de la zone de message, afin de lire la conversation dans le sens où elle se déroule. *Retour n°2.*
+- **US-40** — En tant qu'utilisateur, je veux **renommer** une conversation, afin de retrouver la bonne quand plusieurs portent le même nom. *Retour n°3.*
+- **US-41** — En tant qu'utilisateur, je veux **supprimer** une conversation devenue inutile, afin que la liste reste courte et lisible. *Retour n°4.*
+- **US-42** — En tant qu'utilisateur, je veux que la zone de message occupe **toute la largeur** de l'écran et que le bouton d'envoi soit **sous** elle, afin de disposer d'un vrai espace pour écrire. *Retour n°5.*
+- **US-43** — En tant qu'utilisateur, je veux **créer plusieurs versions nommées d'un agent existant** — « assistant (claude) », « assistant (local) » —, chacune gardant le rôle de l'agent du coffre mais avec **son propre outil** (pont ACP ou fournisseur direct) et **son propre modèle**, afin de faire travailler le même assistant sur l'un ou l'autre sans dupliquer le rôle. *Retour n°6.*
+- **US-44** — En tant qu'utilisateur, je veux **enregistrer une clé d'API une seule fois** chez un fournisseur, afin de ne pas la ressaisir à chaque session. *Retour n°7.*
+- **US-45** — En tant qu'utilisateur, je veux que les panneaux de configuration soient **regroupés dans un sous-menu « Configuration »**, afin que la barre du haut reste courte. *Retour n°8.*
+- **US-46** — En tant qu'utilisateur, je veux qu'un agent servi par un fournisseur direct (modèle local ou API) **se souvienne des échanges précédents de la session** et parte du **premier modèle réellement disponible**, afin qu'une clé enregistrée donne un agent utilisable et non un agent qui oublie chaque message. *Constat de l'audit du 2026-10-19, préalable au retour n°7.*
+- **US-47** — En tant qu'utilisateur, je veux que le terminal ne soit **ouvert que si je l'ai activé** et que le jeton d'accès **ne reste pas affiché dans l'adresse**, afin qu'un téléphone prêté ou une capture d'écran n'ouvre pas ma machine. *Constat de l'audit du 2026-10-19, livré avec la tranche A.*
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès

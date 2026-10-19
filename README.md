@@ -144,7 +144,7 @@ La première version est fonctionnelle et couverte par les tests ci-dessus : plu
 
 L'interface visible est `obsia_ui/static/app.html` (sobre, sombre, polices auto-hébergées), conforme à `docs/DESIGN.md`.
 
-**La suite** — les quatre phases de `docs/PLAN.md` correspondent au cadrage d'origine. Le cadrage a été refait depuis, à partir de la vision du projet ; les prochaines tranches partent de `docs/CADRAGE.md` tel qu'il est aujourd'hui, pas de ces phases.
+**La suite** — `docs/PLAN.md` compte dix-huit phases : les dix-sept premières sont livrées, la phase 18 (retours du test mobile du 2026-10-19) est ouverte.
 
 ## Licence
 
