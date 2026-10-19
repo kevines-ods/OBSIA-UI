@@ -1431,6 +1431,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             def travailler():
                 choisi = modele
+                if fournisseur == "acp" and not choisi:
+                    # Même refus qu'à la création, pour un tour né d'une
+                    # délégation : sans nom, il n'y a pas d'agent à lancer.
+                    magasin.terminer_tour(session, tour, erreur=(
+                        "Un agent en ligne de commande se lance par son nom : "
+                        "la délégation n'en donnait aucun."))
+                    return
                 try:
                     if not choisi and fournisseur in memoire.DIRECTS:
                         # Le premier modèle annoncé par le serveur, retenu dans la

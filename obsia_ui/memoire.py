@@ -93,7 +93,7 @@ def _description_de_competence(chemin_coffre: str, nom: str) -> str:
 
 def _empreinte(chemin_coffre: str, agent: vault.Agent) -> tuple:
     """Ce dont le message dépend, à l'état du disque : la fiche (déjà relue par
-    l'appelant), et la date de modification du contrat et de chaque fiche de
+    l'appelant), et la date de modification et la taille du contrat et de chaque fiche de
     compétence. Un `stat` par fichier, pas une lecture."""
     ia = os.path.join(chemin_coffre, "OBSIA", "IA")
     chemins = [os.path.join(ia, "system", "VAULT-CONTRACT.md")]
@@ -102,7 +102,10 @@ def _empreinte(chemin_coffre: str, agent: vault.Agent) -> tuple:
     dates = []
     for chemin in chemins:
         try:
-            dates.append(os.stat(chemin).st_mtime_ns)
+            etat = os.stat(chemin)
+            # La taille en plus de la date : une copie qui préserve les dates
+            # (Syncthing, rsync -a) ne passe pas inaperçue pour autant.
+            dates.append((etat.st_mtime_ns, etat.st_size))
         except OSError:
             dates.append(None)
     return (chemin_coffre, agent.nom, agent.corps, tuple(agent.skills), tuple(dates))

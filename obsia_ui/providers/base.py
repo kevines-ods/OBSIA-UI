@@ -66,6 +66,8 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> Fourniss
             sens = "la clé est refusée"
         elif code == 404:
             sens = "ce modèle ou cette route n'existe pas chez lui — le fournisseur choisi correspond-il à ce serveur ?"
+        elif code >= 500:
+            sens = "il est en difficulté (surcharge ou erreur interne) — réessayez dans un instant"
         else:
             sens = "la demande a été refusée"
         return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
