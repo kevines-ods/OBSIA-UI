@@ -170,7 +170,7 @@ jobs:
   #
   # Deux choses qui ne se voient pas dans ces lignes-ci :
   #
-  # 1. Le garde vit dans le dépôt OBSIA (`IA/skills/plancher-qualite/`), pas ici :
+  # 1. Le garde vit dans le dépôt OBSIA-atelier (`IA/skills/plancher-qualite/`), pas ici :
   #    on ne le recopie pas — une copie se désynchronise de la règle, et c'est la
   #    règle qui juge. Il se lit donc à sa source, avec un jeton en lecture seule
   #    sur ce dépôt-là (secret `OBSIA_LECTURE`). Tant qu'il manque, ce travail est
@@ -178,7 +178,7 @@ jobs:
   #    et un contrôle qui se saute se lit comme un vert.
   # 2. C'est un demi-verrou : la *définition* de ce workflow, GitHub la lit dans la
   #    tête de la PR, qui peut donc réécrire ces lignes-ci. Et la règle est lue sur
-  #    la `main` d'OBSIA, pas sur une base de ce dépôt : là-bas, un changement de
+  #    la `main` d'OBSIA-atelier, pas sur une base de ce dépôt : là-bas, un changement de
   #    règle s'applique ici sans pull request ici. La relecture humaine reste la
   #    dernière marche.
   plancher:
