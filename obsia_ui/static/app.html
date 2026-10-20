@@ -103,7 +103,12 @@
     #panneau-gauche.ouvert-mobile.replie #bouton-plus-session { display: revert; }
     #replier-gauche { display: none; }
   }
-  @media (min-width: 900px) { #bouton-nouvelle { display: none; } }
+  /* Chantiers et « + session » font doublon avec le panneau des conversations
+     (son « + » et sa liste de chantiers), au bureau comme dans le tiroir du
+     téléphone : retirés de la barre, qui revient à deux lignes sur téléphone
+     (décision de l'utilisateur, 2026-10-20). Les boutons restent dans la page :
+     leurs gestes servent toujours, par le panneau. */
+  #bouton-nouvelle, #bouton-chantiers { display: none; }
   body[data-mode="simple"] #panneau-gauche,
   body[data-mode="simple"] #bouton-conversations { display: none !important; }
   /* Sur téléphone, la barre d'état doit rester courte : l'aide du seuil, déjà

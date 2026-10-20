@@ -118,6 +118,8 @@ def main():
         verifier("390 : aucun défilement horizontal", t.get("largeurPage", 999) <= 390, str(t.get("largeurPage")))
         sa = t.get("saisie") or {}
         verifier("390 : la saisie est visible sans remonter", sa.get("vu") and sa.get("b", 9999) <= 844, str(sa))
+        verifier("390 : la barre du haut tient sur deux lignes (Chantiers et « + session » sont dans le tiroir)",
+                 t.get("lignesBarre") == 2, str(t.get("lignesBarre")))
         verifier("390 : le panneau de gauche est caché et ☰ est là", not (t.get("gauche") or {}).get("vu") and (t.get("menu") or {}).get("vu"),
                  f"{t.get('gauche')} · ☰ {t.get('menu')}")
         to = m.get("390:tiroir-ouvert", {})

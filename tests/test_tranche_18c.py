@@ -75,10 +75,9 @@ def main():
             verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
                      "zone-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
             verifier(f"{app} : les autres commandes restent en direct",
-                     all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-chantiers", "bouton-fichiers"]
-                         # Sur grand écran, « + session » est remplacé par le « + » du panneau
-                         # des conversations (tranche F).
-                         + (["bouton-nouvelle"] if app == "telephone" else [])),
+                     # Chantiers et « + session » vivent désormais dans le panneau des
+                     # conversations, au bureau comme au téléphone (tranche F).
+                     all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-fichiers"]),
                      str(o.get("directs")))
             mo = g("menu-ouvert")
             verifier(f"{app} : ouvert, le menu montre exactement les entrées qui existent (Fournisseurs depuis la tranche D)",
