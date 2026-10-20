@@ -1600,6 +1600,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     texte_propre, delegation_brute = delegation_module.extraire_delegation(
                         tour.reponse
                     )
+                    if memoire.est_direct(fournisseur):
+                        # Un appel d'outil écrit par un modèle sans outils se
+                        # lit comme tel, au lieu d'un marqueur brut.
+                        texte_propre = memoire.neutraliser_appels_outils(texte_propre)
                     magasin.finaliser_reponse(session, tour, texte_propre)
 
                     if delegation_brute is not None and autoriser_delegation:
