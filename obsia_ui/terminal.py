@@ -220,8 +220,13 @@ class Terminal:
             pass
 
         self._fil.join(timeout=DELAI_ARRET)
-        self._recolter(DELAI_ARRET)
+        # Le code, s'il vient d'être ramassé (un `exit` juste avant « Fermer »),
+        # est gardé : même règle que la sortie naturelle — jamais mort en jetant
+        # un code qu'on tient (relecture de la PR #66).
+        code = self._recolter(DELAI_ARRET)
         with self._verrou:
+            if code is not None and self._code is None:
+                self._code = code
             # Le terminal est fermé de notre côté : qu'on ait réussi à tuer le
             # shell ou non, il n'est plus utilisable, et le dire vivant serait
             # mentir à la route qui s'apprête à rendre la main.
