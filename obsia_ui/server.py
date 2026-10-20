@@ -139,9 +139,11 @@ def _construire_fournisseur(
     sauraient pas appeler.
     """
     if fournisseur == "ollama":
-        return OllamaProvider(config.ollama_host, modele)
+        return OllamaProvider(config.ollama_host, modele, delai_connexion=config.delai_modele)
     if fournisseur == "openai_compat":
-        return OpenAICompatProvider(config.openai_base_url, config.openai_cle_api, modele)
+        return OpenAICompatProvider(
+            config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele
+        )
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
         # de travail est **la racine du coffre**, et rien d'autre.
@@ -1440,15 +1442,30 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return
                 try:
                     if not choisi and fournisseur in memoire.DIRECTS:
-                        # Le premier modèle annoncé par le serveur, retenu dans la
+                        # Le modèle par défaut réglé dans l'environnement, sinon
+                        # le premier que le serveur annonce ; retenu dans la
                         # session pour les tours suivants (phase 18).
                         annonces = _construire_fournisseur(config, fournisseur, "").modeles()
-                        if not annonces:
+                        if config.modele_par_defaut:
+                            # Le défaut réglé n'est retenu que si le serveur
+                            # l'annonce : une coquille dans `.env` ne doit pas
+                            # devenir une session bloquée sur un modèle qui
+                            # n'existe pas (relecture de la PR #59).
+                            if annonces and config.modele_par_defaut not in annonces:
+                                magasin.terminer_tour(session, tour, erreur=(
+                                    f"OBSIA_UI_MODELE_PAR_DEFAUT vaut « {config.modele_par_defaut} », "
+                                    "que le serveur de modèles n'annonce pas. Modèles annoncés : "
+                                    + ", ".join(annonces) + "."))
+                                return
+                            choisi = config.modele_par_defaut
+                        elif annonces:
+                            choisi = annonces[0]
+                        else:
                             magasin.terminer_tour(session, tour, erreur=(
                                 "Le serveur de modèles n'annonce aucun modèle : "
-                                "ouvrez une session en en précisant un."))
+                                "ouvrez une session en en précisant un, ou réglez "
+                                "OBSIA_UI_MODELE_PAR_DEFAUT."))
                             return
-                        choisi = annonces[0]
                         # Seul un tour de l'agent de la session fixe le modèle de
                         # la session : un tour délégué porte le sien, et ne doit
                         # jamais l'écrire à sa place.

@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Iterator
 
-from .base import Fournisseur, FournisseurInjoignable, Morceau, serveur_muet
+from .base import Fournisseur, FournisseurInjoignable, Morceau, serveur_muet, coupure
 
 
 class OllamaProvider(Fournisseur):
@@ -99,6 +99,4 @@ class OllamaProvider(Fournisseur):
                     if objet.get("done"):
                         break
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
-            raise FournisseurInjoignable(
-                f"Le modèle « {self.modele} » (Ollama, {self.hote}) a coupé la connexion : {exc}"
-            ) from exc
+            raise coupure(self.hote, self.modele, self.delai_connexion, exc) from exc

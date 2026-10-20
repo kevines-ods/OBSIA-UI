@@ -5,6 +5,7 @@ rôle.
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass
@@ -38,6 +39,16 @@ class Config:
     # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
     # page ne montre pas son bouton.
     terminal_actif: bool = False
+    # Combien de secondes on attend un morceau de réponse d'un fournisseur direct
+    # avant de dire qu'il ne répond pas (phase 18). Sur une machine sans carte
+    # graphique, un modèle met plusieurs dizaines de secondes à se charger à sa
+    # première activation : l'ancien délai figé à 10 s faisait échouer chaque
+    # premier envoi. `OBSIA_UI_DELAI_MODELE`.
+    delai_modele: float = 45.0
+    # Le modèle d'une session ouverte sans en préciser un, avant « le premier
+    # que le serveur annonce » — qui peut être le plus lourd de la machine.
+    # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
+    modele_par_defaut: str = ""
 
 
 def charger() -> Config:
@@ -57,6 +68,21 @@ def charger() -> Config:
         print(
             "OBSIA_VAULT_PATH n'est pas défini — pointer vers la racine du "
             "coffre parent (le dossier qui contient OBSIA/).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    brut = os.environ.get("OBSIA_UI_DELAI_MODELE", "").strip()
+    try:
+        delai_modele = float(brut) if brut else 45.0
+    except ValueError:
+        delai_modele = -1.0
+    # `nan` et `inf` se lisent comme des nombres, mais aucun socket ne les
+    # accepte : refusés ici plutôt qu'au premier envoi (relecture de la PR #59).
+    if not math.isfinite(delai_modele) or delai_modele <= 0:
+        print(
+            f"OBSIA_UI_DELAI_MODELE vaut {brut!r} : il faut un nombre de secondes "
+            "plus grand que zéro (45 par défaut si la variable est vide).",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -84,6 +110,8 @@ def charger() -> Config:
         openai_base_url=os.environ.get("OBSIA_UI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
         openai_cle_api=os.environ.get("OBSIA_UI_OPENAI_API_KEY", ""),
         terminal_actif=os.environ.get("OBSIA_UI_TERMINAL", "") == "1",
+        delai_modele=delai_modele,
+        modele_par_defaut=os.environ.get("OBSIA_UI_MODELE_PAR_DEFAUT", "").strip(),
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
         tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),
         stt_modele=os.environ.get("OBSIA_UI_STT_MODELE", "whisper-1"),
