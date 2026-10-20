@@ -1,0 +1,148 @@
+"""Les versions nommées d'un agent du coffre (phase 18, tranche E, US-43).
+
+Une version **ne crée pas de rôle** : elle reprend un agent que le coffre
+déclare — son rôle, son prompt, ses zones d'écriture — et lui donne **un outil**
+et **un modèle**. « assistant (claude) » et « assistant (local) » font le même
+travail avec deux outils différents ; c'est tout le retour n°6.
+
+Ce que ce module tient :
+
+- le réglage vit dans `versions.json`, au **dossier de données** de
+  l'interface — jamais dans le coffre, jamais dans le dépôt ;
+- le nom d'une version est **unique** : c'est lui qu'on voit au choix de la
+  conversation, deux versions du même nom ne se distingueraient plus ;
+- ce module ne lit pas le coffre. Que l'agent de base existe, que l'outil soit
+  connu : c'est le serveur qui le vérifie, avec ce qu'il sait du coffre et de la
+  machine. Supprimer une version ne touche donc **rien** d'autre que ce fichier.
+
+Un outil s'écrit `acp:<agent en ligne de commande>` pour un pont ACP, ou par le
+nom d'un fournisseur direct (`ollama`, `openai_compat`, `enregistre:<id>`).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+import uuid
+
+FICHIER = "versions.json"
+#: Préfixe d'un outil qui est un pont ACP : `acp:opencode`.
+PREFIXE_ACP = "acp:"
+NOM_MAX = 60
+
+
+class VersionInvalide(ValueError):
+    """Une version mal formée — la raison dit quoi corriger."""
+
+
+class VersionsIllisibles(Exception):
+    """Le fichier existe mais ne se lit pas. Jamais lu comme vide : la
+    prochaine écriture effacerait toutes les versions sans un mot (même règle
+    que les fournisseurs, relecture de la PR #60)."""
+
+
+def vers_session(version: dict) -> tuple[str, str, str]:
+    """`(fournisseur, modele, modele_outil)` d'une session ouverte sur la
+    version. Pour un pont ACP, le « modèle » d'une session est le nom de
+    l'agent en ligne de commande (docs/ACP.md) : le modèle choisi part donc dans
+    `modele_outil`, que le pont reçoit par le protocole."""
+    outil = version["outil"]
+    if outil.startswith(PREFIXE_ACP):
+        return "acp", outil[len(PREFIXE_ACP):], version.get("modele", "")
+    return outil, version.get("modele", ""), ""
+
+
+class Registre:
+    def __init__(self, dossier_donnees: str):
+        self.chemin = os.path.join(dossier_donnees, FICHIER)
+        self._verrou = threading.Lock()
+
+    def _lire(self) -> list[dict]:
+        try:
+            with open(self.chemin, encoding="utf-8") as f:
+                donnees = json.load(f)
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError) as exc:
+            raise VersionsIllisibles(
+                f"Le fichier des versions d'agents {self.chemin} ne se lit pas ({type(exc).__name__}). "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+            ) from exc
+        if not isinstance(donnees, dict) or not isinstance(donnees.get("versions", []), list):
+            raise VersionsIllisibles(
+                f"Le fichier des versions d'agents {self.chemin} n'a pas la forme attendue. "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+            )
+        return [v for v in donnees.get("versions", []) if isinstance(v, dict) and v.get("id")]
+
+    def _ecrire(self, versions: list[dict]) -> None:
+        dossier = os.path.dirname(self.chemin)
+        os.makedirs(dossier, exist_ok=True)
+        descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".versions.", suffix=".tmp")
+        try:
+            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+                json.dump({"versions": versions}, f, ensure_ascii=False, indent=2)
+            os.replace(temporaire, self.chemin)
+        except BaseException:
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+            raise
+
+    def lister(self) -> list[dict]:
+        with self._verrou:
+            return self._lire()
+
+    def obtenir(self, identifiant: str) -> dict | None:
+        return next((v for v in self.lister() if v["id"] == identifiant), None)
+
+    @staticmethod
+    def _nom(nom: object) -> str:
+        if not isinstance(nom, str) or not nom.strip():
+            raise VersionInvalide("Une version porte un nom : c'est lui qu'on choisit à l'ouverture d'une conversation.")
+        nom = " ".join(nom.split())
+        if len(nom) > NOM_MAX:
+            raise VersionInvalide(f"Le nom d'une version tient en {NOM_MAX} caractères.")
+        return nom
+
+    @staticmethod
+    def _deja_pris(versions: list[dict], nom: str, sauf: str = "") -> bool:
+        return any(v["nom"].casefold() == nom.casefold() and v["id"] != sauf for v in versions)
+
+    def creer(self, nom: object, agent: str, outil: str, modele: object) -> dict:
+        """`agent` et `outil` arrivent **déjà vérifiés** par le serveur."""
+        nom = self._nom(nom)
+        modele = modele.strip() if isinstance(modele, str) else ""
+        with self._verrou:
+            versions = self._lire()
+            if self._deja_pris(versions, nom):
+                raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
+            version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele}
+            versions.append(version)
+            self._ecrire(versions)
+        return version
+
+    def renommer(self, identifiant: str, nom: object) -> dict | None:
+        nom = self._nom(nom)
+        with self._verrou:
+            versions = self._lire()
+            version = next((v for v in versions if v["id"] == identifiant), None)
+            if version is None:
+                return None
+            if self._deja_pris(versions, nom, sauf=identifiant):
+                raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
+            version["nom"] = nom
+            self._ecrire(versions)
+        return version
+
+    def supprimer(self, identifiant: str) -> bool:
+        with self._verrou:
+            versions = self._lire()
+            restantes = [v for v in versions if v["id"] != identifiant]
+            if len(restantes) == len(versions):
+                return False
+            self._ecrire(restantes)
+        return True

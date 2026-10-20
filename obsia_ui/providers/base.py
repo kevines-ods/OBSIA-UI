@@ -25,7 +25,9 @@ class FournisseurMalConfigure(Exception):
 
 @dataclass(frozen=True)
 class Morceau:
-    type: Literal["raisonnement", "reponse"]
+    # « avis » (phase 18, tranche E) : ce que l'interface doit **dire** du tour
+    # sans que ce soit la parole de l'agent — un modèle refusé par le pont.
+    type: Literal["raisonnement", "reponse", "avis"]
     texte: str
 
 

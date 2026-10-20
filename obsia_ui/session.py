@@ -43,6 +43,9 @@ class Tour:
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
     permission: dict | None = None
+    # Ce que l'interface dit du tour sans que ce soit la parole de l'agent
+    # (phase 18, tranche E) : un modèle refusé par le pont, et celui retenu.
+    avis: list[str] = field(default_factory=list)
     # Demande d'agir d'un agent (phase 6, US-14) — l'agent demande, l'interface
     # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
     # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
@@ -82,6 +85,14 @@ class Session:
     # Quand la conversation a été ouverte (secondes depuis l'époque). 0 pour un
     # document d'avant la tranche, que `lister` date alors par son premier tour.
     cree: float = 0.0
+    # La version d'agent sur laquelle la conversation est ouverte (phase 18,
+    # tranche E, US-43) : son **nom**, pour l'écran, et le modèle qu'elle
+    # demande au pont ACP (`modele` y porte l'agent lancé, docs/ACP.md). Vides
+    # pour une session ouverte sans version. Copiés ici, et non relus de la
+    # version : renommer ou supprimer une version ne change pas une
+    # conversation déjà ouverte.
+    version: str = ""
+    modele_outil: str = ""
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -106,6 +117,8 @@ class Session:
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
+            version=d.get("version", ""),
+            modele_outil=d.get("modele_outil", ""),
         )
 
 
@@ -171,6 +184,8 @@ class MagasinDeSessions:
         modele: str,
         chantier: str = "",
         equipe: dict | None = None,
+        version: str = "",
+        modele_outil: str = "",
     ) -> Session:
         """`chantier` et `equipe` sont facultatifs : une session ouverte à la main
         n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
@@ -190,6 +205,8 @@ class MagasinDeSessions:
             chantier=chantier,
             equipe=equipe,
             cree=maintenant,
+            version=version,
+            modele_outil=modele_outil,
         )
         with self._verrou:
             session.nom = self._nom_par_defaut(agent, maintenant)
@@ -370,6 +387,11 @@ class MagasinDeSessions:
         self._publier(
             session.id, {"type": "raisonnement", "morceau": morceau}
         )
+
+    def ajouter_avis(self, session: Session, tour: Tour, avis: str) -> None:
+        with self._verrou:
+            tour.avis.append(avis)
+        self._publier(session.id, {"type": "avis", "avis": avis})
 
     def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:
         with self._verrou:

@@ -48,6 +48,26 @@ RAISONNEMENT = "Je réfléchis à la demande."
 #: La panne demandée, ou la chaîne vide (comportement normal).
 PANNE = os.environ.get("FAKE_ACP_PANNE", "")
 
+#: Phase 18, tranche E : les modèles que ce faux pont **expose**, séparés par
+#: des virgules, le premier étant son défaut. La forme est celle relevée le
+#: 2026-10-20 sur `opencode acp` et `vibe-acp` : une option `category: "model"`
+#: dans `configOptions`, changée par `session/set_config_option`, une valeur
+#: inconnue refusée en `-32602`. Sans la variable, aucune option n'est exposée
+#: et rien ne change pour les autres suites. Avec elle, la réponse **nomme le
+#: modèle courant** : c'est ce qui permet de prouver que le choix agit.
+MODELES = [m for m in os.environ.get("FAKE_ACP_MODELES", "").split(",") if m]
+ETAT = {"modele": MODELES[0] if MODELES else ""}
+
+
+def options_de_config() -> list:
+    if not MODELES:
+        return []
+    return [{
+        "id": "model", "name": "Model", "category": "model", "type": "select",
+        "currentValue": ETAT["modele"],
+        "options": [{"value": m, "name": m} for m in MODELES],
+    }]
+
 
 def erreur(identifiant, code: int, message: str) -> None:
     envoyer({"jsonrpc": "2.0", "id": identifiant, "error": {"code": code, "message": message}})
@@ -144,8 +164,16 @@ def traiter(message: dict) -> None:
         journaliser(message.get("params"))
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
-            "result": {"sessionId": "faux-session-1", "configOptions": []},
+            "result": {"sessionId": "faux-session-1", "configOptions": options_de_config()},
         })
+    elif methode == "session/set_config_option":
+        params = message.get("params") or {}
+        journaliser({"set_config_option": params})
+        if params.get("configId") != "model" or params.get("value") not in MODELES:
+            erreur(identifiant, -32602, f"Invalid params: model not found: {params.get('value')}")
+            return
+        ETAT["modele"] = params["value"]
+        envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": options_de_config()}})
     elif methode == "session/prompt":
         if PANNE == "erreur_tour":
             erreur(identifiant, -32000, "tour refusé (simulé)")
@@ -262,7 +290,7 @@ def traiter(message: dict) -> None:
                 {"type": "text", "text": REPONSE},
             ]
             if PANNE == "contenu_liste"
-            else {"type": "text", "text": REPONSE}
+            else {"type": "text", "text": REPONSE + (f" [modèle {ETAT['modele']}]" if MODELES else "")}
         )
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
