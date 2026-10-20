@@ -66,8 +66,11 @@ def main():
              "<tool_call>" not in rendu and "lire_fichier" in rendu, rendu)
     propre = "Une réponse ordinaire, avec des <balises> et des [crochets](x)."
     verifier("une réponse sans appel d'outil est rendue à l'identique", memoire.neutraliser_appels_outils(propre) == propre)
-    verifier("un marqueur ouvert jamais refermé est neutralisé jusqu'à la fin",
-             "<|tool_call" not in memoire.neutraliser_appels_outils("Début <|tool_call_start|>[x(a=1)"))
+    ouvert = memoire.neutraliser_appels_outils("Début <|tool_call_start|>[x(a=1)")
+    verifier("un marqueur ouvert jamais refermé est neutralisé jusqu'à la fin, le texte d'avant gardé",
+             "<|tool_call" not in ouvert and ouvert.startswith("Début") and "« x »" in ouvert, ouvert)
+    verifier("la consigne ne contredit pas une fiche qui demande une autre langue",
+             "sauf si ta fiche en demande une autre" in memoire.CONSIGNE_SANS_OUTILS)
 
     # -- de bout en bout ------------------------------------------------------
     donnees = tempfile.mkdtemp(prefix="obsia-sans-outils-donnees-")
@@ -75,13 +78,15 @@ def main():
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
 
+    reponses = {"morceaux": ("Je note.<|tool_call_start|>[write_", "note(title='g')]<|tool_call_end|>", " C'est fait.")}
+
     class Faux(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            for morceau in ("Je note.<|tool_call_start|>[write_", "note(title='g')]<|tool_call_end|>", " C'est fait."):
+            for morceau in reponses["morceaux"]:
                 self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': morceau}}]})}\n\n".encode())
             self.wfile.write(b"data: [DONE]\n\n")
 
@@ -123,6 +128,47 @@ def main():
             time.sleep(0.05)
         verifier("de bout en bout, la réponse enregistrée ne contient plus de marqueur d'outil",
                  "<|tool_call" not in tour.get("reponse", "") and "write_note" in tour.get("reponse", ""), str(tour.get("reponse")))
+
+        def dernier(attendus):
+            for _ in range(100):
+                tours = appel("GET", f"/sessions/{s['id']}").get("tours", [])
+                if len(tours) >= attendus and tours[-1].get("termine"):
+                    return tours
+                time.sleep(0.05)
+            return []
+
+        # Un bloc de délégation glissé DANS un faux appel d'outil ne part pas.
+        bloc = '```delegation\n{"agent": "assistant", "fournisseur": "openai_compat", "modele": "m", "instruction": "fantome"}\n```'
+        reponses["morceaux"] = ("Je délègue <|tool_call_start|>\n" + bloc + "\n", "<|tool_call_end|> voilà.")
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Délègue"})
+        tours = dernier(2)
+        time.sleep(0.5)
+        tours = appel("GET", f"/sessions/{s['id']}").get("tours", [])
+        verifier("une délégation cachée dans un faux appel d'outil ne lance aucun tour",
+                 len(tours) == 2 and not any(t.get("instruction") == "fantome" for t in tours), str([t.get("instruction") for t in tours]))
+
+        # Un agent ACP a de vrais outils : sa réponse n'est pas touchée.
+        from obsia_ui.providers.base import Morceau
+
+        class FauxAcp:
+            def repondre(self, prompt_systeme, instruction, historique=None):
+                yield Morceau(type="reponse", texte="<|tool_call_start|>[vrai_outil()]<|tool_call_end|>")
+
+        origine = server._construire_fournisseur
+        server._construire_fournisseur = lambda *a, **k: FauxAcp()
+        try:
+            sa = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp", "modele": "claude"})
+            appel("POST", f"/sessions/{sa['id']}/tours", {"instruction": "Agis"})
+            tour_acp = {}
+            for _ in range(100):
+                t_ = appel("GET", f"/sessions/{sa['id']}").get("tours", [])
+                if t_ and t_[-1].get("termine"):
+                    tour_acp = t_[-1]
+                    break
+                time.sleep(0.05)
+        finally:
+            server._construire_fournisseur = origine
+        verifier("un agent ACP (de vrais outils) n'est pas nettoyé", "<|tool_call_start|>" in (tour_acp.get("reponse") or ""), str(tour_acp))
     finally:
         srv.shutdown()
         srv.server_close()

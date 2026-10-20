@@ -45,7 +45,8 @@ def est_direct(fournisseur: str) -> bool:
 #: outils qui n'existent pas (constaté sur la VM avec lfm2.5 : `write_note`).
 CONSIGNE_SANS_OUTILS = (
     "Dans cette conversation, tu n'as pas d'outils : tu ne peux ni lire ni écrire de fichier, "
-    "ni appeler de fonction. Réponds en texte, en français, sauf si l'on te demande une autre langue."
+    "ni appeler de fonction. Réponds en texte, dans la langue de la conversation — en français "
+    "par défaut —, sauf si ta fiche en demande une autre."
 )
 
 #: Une première phrase plus longue est coupée : le contexte doit rester compact.
@@ -202,7 +203,12 @@ _NOM_OUTIL = re.compile(r'"name"\s*:\s*"([\w.-]+)"|([A-Za-z_][\w.-]*)\s*\(')
 def neutraliser_appels_outils(texte: str) -> str:
     """Remplace chaque appel d'outil écrit par le modèle par une phrase lisible
     qui nomme l'outil ; le reste du texte est rendu tel quel. Un fournisseur
-    direct n'a pas d'outils : l'appel n'a rien fait, l'écran le dit."""
+    direct n'a pas d'outils : l'appel n'a rien fait, l'écran le dit.
+
+    Limite connue : une réponse qui **cite** ces marqueurs, pour les expliquer,
+    est neutralisée de la même façon — distinguer citer d'appeler n'est pas à
+    la portée d'un motif. Le nom d'outil est le premier `"name"` du corps, sinon
+    le premier `identifiant(` : il peut se tromper, sans conséquence."""
     def phrase(trouve: re.Match) -> str:
         corps = trouve.group(1) if trouve.group(1) is not None else (trouve.group(2) or "")
         nom = _NOM_OUTIL.search(corps)
