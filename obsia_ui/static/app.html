@@ -408,7 +408,7 @@
         <input id="fournisseur-adresse" placeholder="adresse (ex. https://api.deepseek.com/v1)" autocomplete="off" inputmode="url">
         <input id="fournisseur-cle" type="password" placeholder="clé d'API" autocomplete="off">
         <button class="accent" id="bouton-enregistrer-fournisseur" type="button">Enregistrer</button>
-        <p class="aide">La clé reste sur le serveur, dans un fichier lisible par vous seul — ni dans le coffre, ni dans le dépôt. Sans clé enregistrée, OBSIA_UI_OPENAI_API_KEY sert de repli.</p>
+        <p class="aide">La clé reste sur le serveur, dans un fichier lisible par vous seul — ni dans le coffre, ni dans le dépôt. Sans clé enregistrée, OBSIA_UI_OPENAI_API_KEY ne sert de repli qu'à un fournisseur de même adresse que OBSIA_UI_OPENAI_BASE_URL : la clé d'un service ne part jamais chez un autre.</p>
       </div>
     </div>
   </div>

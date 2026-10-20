@@ -149,18 +149,23 @@ def _construire_fournisseur(
         # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
         # vient du fichier 600 du dossier de données, sinon de l'environnement.
         # Les erreurs nomment le fournisseur, jamais la clé.
-        enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
-            fournisseur[len(module_fournisseurs.PREFIXE):]
-        )
+        try:
+            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
+                fournisseur[len(module_fournisseurs.PREFIXE):]
+            )
+        except module_fournisseurs.FournisseursIllisibles as exc:
+            raise FournisseurMalConfigure(str(exc)) from exc
         if enregistre is None:
             raise FournisseurMalConfigure(
                 "Ce fournisseur n'est plus enregistré : il a été supprimé du panneau Fournisseurs."
             )
-        cle = enregistre.get("cle") or config.openai_cle_api
+        cle, _ = module_fournisseurs.Registre.cle_effective(
+            enregistre, config.openai_cle_api, config.openai_base_url
+        )
         if not cle:
             raise FournisseurMalConfigure(
                 f"Le fournisseur « {enregistre['nom']} » n'a pas de clé : enregistrez-en une au "
-                "panneau Fournisseurs (ou dans OBSIA_UI_OPENAI_API_KEY)."
+                "panneau Fournisseurs."
             )
         return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele)
     if fournisseur == "acp":
@@ -207,6 +212,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # dans le journal, sans bloquer (tranche D) ; l'écran le redit.
     if registre_fournisseurs.avertissement_droits():
         print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
+    env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -521,10 +527,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             if morceaux == ["fournisseurs"]:
-                self._json(200, {
-                    "fournisseurs": registre_fournisseurs.lister(config.openai_cle_api),
-                    "avertissement": registre_fournisseurs.avertissement_droits(),
-                })
+                try:
+                    liste = registre_fournisseurs.lister(*env_fournisseurs)
+                except module_fournisseurs.FournisseursIllisibles as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, {"fournisseurs": liste, "avertissement": registre_fournisseurs.avertissement_droits()})
                 return
 
             if morceaux == ["sessions"]:
@@ -1275,14 +1283,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         def _fournisseurs(self, suite: list[str], corps: dict) -> None:
             """Enregistrer, éprouver, effacer la clé, supprimer (tranche D).
             Aucune réponse ne porte la clé : seulement son état (`public`)."""
-            env = config.openai_cle_api
+            try:
+                self._fournisseurs_geste(suite, corps)
+            except module_fournisseurs.FournisseursIllisibles as exc:
+                self._json(500, {"erreur": str(exc)})
+
+        def _fournisseurs_geste(self, suite: list[str], corps: dict) -> None:
+            env = env_fournisseurs
             if not suite:
                 try:
                     cree = registre_fournisseurs.enregistrer(corps.get("nom"), corps.get("adresse"), corps.get("cle"))
                 except module_fournisseurs.FournisseurInvalide as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
-                self._json(201, registre_fournisseurs.public(cree, env))
+                self._json(201, registre_fournisseurs.public(cree, *env))
                 return
             if len(suite) != 2:
                 self._json(404, {"erreur": "route inconnue"})
@@ -1299,7 +1313,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 if efface is None:
                     self._json(404, {"erreur": "fournisseur introuvable"})
                 else:
-                    self._json(200, registre_fournisseurs.public(efface, env))
+                    self._json(200, registre_fournisseurs.public(efface, *env))
                 return
             if geste == "epreuve":
                 enregistre = registre_fournisseurs.obtenir(identifiant)

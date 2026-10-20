@@ -30,10 +30,19 @@ FICHIER = "fournisseurs.json"
 #: enregistré : `enregistre:<id>`.
 PREFIXE = "enregistre:"
 NOM_MAX = 60
+#: Une clé plus courte se lirait presque entière dans ses quatre derniers
+#: caractères : elle est refusée (relecture de la PR #60).
+CLE_MIN = 12
 
 
 class FournisseurInvalide(ValueError):
     """Un fournisseur mal formé — la raison dit quoi corriger."""
+
+
+class FournisseursIllisibles(Exception):
+    """Le fichier des fournisseurs existe mais ne se lit pas. Jamais lu comme
+    vide : la prochaine écriture effacerait alors toutes les clés sans un mot
+    (relecture de la PR #60). Le message nomme le fichier."""
 
 
 class Registre:
@@ -49,8 +58,16 @@ class Registre:
                 donnees = json.load(f)
         except FileNotFoundError:
             return []
-        except (OSError, ValueError):
-            return []
+        except (OSError, ValueError) as exc:
+            raise FournisseursIllisibles(
+                f"Le fichier des fournisseurs {self.chemin} ne se lit pas ({type(exc).__name__}). "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré : vos clés y sont peut-être encore."
+            ) from exc
+        if not isinstance(donnees, dict) or not isinstance(donnees.get("fournisseurs", []), list):
+            raise FournisseursIllisibles(
+                f"Le fichier des fournisseurs {self.chemin} n'a pas la forme attendue. "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+            )
         return [d for d in donnees.get("fournisseurs", []) if isinstance(d, dict) and d.get("id")]
 
     def _ecrire(self, fournisseurs: list[dict]) -> None:
@@ -86,25 +103,35 @@ class Registre:
     # --- ce qu'on montre --------------------------------------------------
 
     @staticmethod
-    def _etat_cle(fournisseur: dict, cle_environnement: str) -> dict:
+    def cle_effective(fournisseur: dict, cle_environnement: str, adresse_environnement: str) -> tuple[str, str]:
+        """(clé, source) — la clé du fichier, sinon celle de l'environnement
+        **seulement si le fournisseur pointe la même adresse** que
+        `OBSIA_UI_OPENAI_BASE_URL` : la clé d'un service ne part jamais chez un
+        autre (relecture de la PR #60)."""
         cle = fournisseur.get("cle") or ""
         if cle:
-            return {"presente": True, "fin": cle[-4:], "source": "fichier"}
-        if cle_environnement:
-            return {"presente": True, "fin": cle_environnement[-4:], "source": "environnement"}
-        return {"presente": False, "fin": "", "source": "aucune"}
+            return cle, "fichier"
+        meme_service = fournisseur.get("adresse", "").rstrip("/") == (adresse_environnement or "").rstrip("/")
+        if cle_environnement and meme_service:
+            return cle_environnement, "environnement"
+        return "", "aucune"
 
-    def public(self, fournisseur: dict, cle_environnement: str = "") -> dict:
+    def public(self, fournisseur: dict, cle_environnement: str = "", adresse_environnement: str = "") -> dict:
+        cle, source = self.cle_effective(fournisseur, cle_environnement, adresse_environnement)
         return {
             "id": fournisseur["id"],
             "nom": fournisseur.get("nom", ""),
             "adresse": fournisseur.get("adresse", ""),
-            "cle": self._etat_cle(fournisseur, cle_environnement),
+            "cle": {"presente": bool(cle), "fin": cle[-4:] if len(cle) >= CLE_MIN else "", "source": source},
         }
 
-    def lister(self, cle_environnement: str = "") -> list[dict]:
+    def lister(self, cle_environnement: str = "", adresse_environnement: str = "") -> list[dict]:
         with self._verrou:
-            return [self.public(f, cle_environnement) for f in self._lire()]
+            return [self.public(f, cle_environnement, adresse_environnement) for f in self._lire()]
+
+    # Toutes les écritures passent par l'instance unique du serveur, dont le
+    # verrou couvre lire-modifier-écrire ; une autre instance ne fait que lire,
+    # et `os.replace` lui rend l'ancien ou le nouveau fichier entier.
 
     def obtenir(self, identifiant: str) -> dict | None:
         """Le fournisseur **avec sa clé** — pour construire la connexion, jamais
@@ -124,11 +151,18 @@ class Registre:
             raise FournisseurInvalide(f"le nom dépasse {NOM_MAX} caractères")
         if not re.match(r"^https?://[^\s/]+", adresse):
             raise FournisseurInvalide("l'adresse doit commencer par http:// ou https:// (ex. https://api.deepseek.com/v1)")
+        if "@" in adresse.split("://", 1)[1].split("/", 1)[0]:
+            # Une clé glissée dans l'adresse (https://clé@hôte/…) sortirait par
+            # ce champ, qui s'affiche : elle va dans le champ clé.
+            raise FournisseurInvalide("l'adresse ne doit pas contenir d'identifiant ni de clé (pas de « @ ») : mettez la clé dans son champ")
         return nom, adresse
 
     def enregistrer(self, nom: object, adresse: object, cle: object) -> dict:
         nom, adresse = self._valider(nom, adresse)
-        fournisseur = {"id": uuid.uuid4().hex[:12], "nom": nom, "adresse": adresse, "cle": str(cle or "").strip()}
+        cle = str(cle or "").strip()
+        if cle and len(cle) < CLE_MIN:
+            raise FournisseurInvalide(f"la clé est trop courte ({len(cle)} caractères, {CLE_MIN} au moins) : vérifiez qu'elle est entière")
+        fournisseur = {"id": uuid.uuid4().hex[:12], "nom": nom, "adresse": adresse, "cle": cle}
         with self._verrou:
             tous = self._lire()
             tous.append(fournisseur)

@@ -42,6 +42,10 @@ RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
 
 SECRET = "sk-SECRET-tranche-d-1234abcd"
+#: La sortie d'erreur du processus entier, capturée du début à la fin de la
+#: suite (`__main__`) — serveurs, fils de travail compris : c'est elle qui, en
+#: production, devient `data/serveur.log`.
+JOURNAL = io.StringIO()
 SECRET_ENV = "sk-ENVIRONNEMENT-9999wxyz"
 ECHECS = []
 
@@ -122,7 +126,7 @@ def main():
         os.environ.pop(v, None)
     from obsia_ui import config, server
 
-    journal = io.StringIO()
+    journal = JOURNAL
     reponses = []
     etat = {"port": 0, "srv": None}
 
@@ -169,6 +173,10 @@ def main():
                                   ({"nom": "X", "adresse": "ftp://ailleurs", "cle": "x"}, "adresse qui n'est pas http(s)")]:
                 statut, rep = appel("POST", "/fournisseurs", corps)
                 verifier(f"un fournisseur mal formé est refusé en 400 ({raison})", statut == 400 and rep.get("erreur"), f"{statut} {rep}")
+            for corps, raison in [({"nom": "X", "adresse": adresse, "cle": "court-1234"}, "clé de moins de 12 caractères"),
+                                  ({"nom": "X", "adresse": adresse.replace("http://", f"http://{SECRET}@"), "cle": ""}, "clé glissée dans l'adresse")]:
+                statut, rep = appel("POST", "/fournisseurs", corps)
+                verifier(f"refusé en 400 : {raison}", statut == 400 and rep.get("erreur"), f"{statut} {rep}")
 
             chemin = os.path.join(donnees, "fournisseurs.json")
             verifier("la clé vit dans le dossier de données de l'interface", os.path.isfile(chemin))
@@ -225,10 +233,21 @@ def main():
             verifier("une session sur ce fournisseur échoue en le nommant", "DeepSeek" in (sans_cle.get("erreur") or ""), str(sans_cle))
             arreter()
 
-            demarrer(dataclasses.replace(config.charger(), openai_cle_api=SECRET_ENV))
+            # La clé d'environnement ne part jamais chez un autre service.
+            demarrer(dataclasses.replace(config.charger(), openai_cle_api=SECRET_ENV, openai_base_url="https://api.openai.com/v1"))
             _, liste = appel("GET", "/fournisseurs")
             ligne = next(x for x in liste["fournisseurs"] if x["id"] == fid)
-            verifier("avec la variable d'environnement, le fournisseur retombe sur elle, et le dit",
+            verifier("une clé d'environnement d'un autre service n'est pas prêtée au fournisseur",
+                     ligne["cle"]["source"] == "aucune", str(ligne["cle"]))
+            avant = len(cles_recues)
+            croise = tour(s["id"], "Clé d'un autre service")
+            verifier("… et ne lui est jamais envoyée", f"Bearer {SECRET_ENV}" not in cles_recues[avant:] and croise.get("erreur"), str(croise))
+            arreter()
+
+            demarrer(dataclasses.replace(config.charger(), openai_cle_api=SECRET_ENV, openai_base_url=adresse))
+            _, liste = appel("GET", "/fournisseurs")
+            ligne = next(x for x in liste["fournisseurs"] if x["id"] == fid)
+            verifier("avec la variable d'environnement du même service, le fournisseur retombe sur elle, et le dit",
                      ligne["cle"] == {"presente": True, "fin": "wxyz", "source": "environnement"}, str(ligne["cle"]))
             reponse = tour(s["id"], "Par l'environnement")
             verifier("… et sert avec elle", reponse.get("reponse") == "distant" and f"Bearer {SECRET_ENV}" in cles_recues, str(reponse))
@@ -251,12 +270,27 @@ def main():
                 verifier("la création d'une session propose les fournisseurs enregistrés",
                          f"enregistre:{f2['id']}" in m["ajoute"].get("optionsFournisseur", []), str(m["ajoute"].get("optionsFournisseur")))
             arreter()
+
+            # Un fichier illisible n'est jamais lu comme vide : rien n'y est écrit.
+            with open(chemin, "w", encoding="utf-8") as fichier:
+                fichier.write('{"fournisseurs": [ {"id": "abc", "cle": "' + SECRET + '"')
+            demarrer(config.charger())
+            statut, rep = appel("GET", "/fournisseurs")
+            verifier("un fichier de fournisseurs illisible est dit en le nommant (500), pas lu comme vide",
+                     statut == 500 and "fournisseurs.json" in rep.get("erreur", ""), f"{statut} {rep}")
+            statut, rep = appel("POST", "/fournisseurs", {"nom": "Nouveau", "adresse": adresse, "cle": "sk-une-autre-cle-0000"})
+            with open(chemin, encoding="utf-8") as fichier:
+                intact = SECRET in fichier.read()
+            verifier("… et enregistrer est refusé sans écraser le fichier", statut == 500 and intact, f"{statut} {rep}")
+            arreter()
     finally:
         faux.shutdown()
         faux.server_close()
 
     # -- le secret, cherché partout où il ne doit pas être ---------------------
     verifier("aucune réponse HTTP ne contient la clé", not any(SECRET in r or SECRET_ENV in r for r in reponses))
+    verifier("le journal a bien capturé la sortie d'erreur du serveur (sinon la recherche ne prouverait rien)",
+             "fournisseurs.json" in journal.getvalue())
     verifier("le journal du serveur (sortie d'erreur) ne contient pas la clé",
              SECRET not in journal.getvalue() and SECRET_ENV not in journal.getvalue())
     verifier("la clé n'est pas dans le coffre", not contient_secret(coffre, [SECRET]), contient_secret(coffre, [SECRET]))
@@ -274,4 +308,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with contextlib.redirect_stderr(JOURNAL):
+        try:
+            main()
+        finally:
+            sys.stderr.flush()

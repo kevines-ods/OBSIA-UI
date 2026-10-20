@@ -529,7 +529,7 @@ Un panneau **Fournisseurs** permet d'enregistrer un fournisseur (nom, adresse, c
 - [x] Effacer une clé la **retire vraiment** et le fournisseur retombe sur l'environnement, ou devient inutilisable en le **nommant** (US-18) — observé dans les deux cas.
 - [x] Aucune dépendance n'entre au fichier de dépendances (**critère 12**) — le fichier est **identique** avant et après.
 
-**Décision prise en construisant.** Un fournisseur enregistré est une API compatible OpenAI (nom, adresse, clé) ; il s'ajoute aux trois fournisseurs d'origine à la création d'une session. Sans clé enregistrée, il prend `OBSIA_UI_OPENAI_API_KEY`. Le panneau est masqué en mode simple, comme MCP.
+**Décision prise en construisant.** Un fournisseur enregistré est une API compatible OpenAI (nom, adresse, clé) ; il s'ajoute aux trois fournisseurs d'origine à la création d'une session. Sans clé enregistrée, il ne prend `OBSIA_UI_OPENAI_API_KEY` que s'il pointe **la même adresse** que `OBSIA_UI_OPENAI_BASE_URL` — la clé d'un service ne part jamais chez un autre (relecture de la PR #60, qui resserre la décision révisée ci-dessus). Une clé de moins de 12 caractères, ou glissée dans l'adresse (`@`), est refusée ; un fichier de fournisseurs illisible n'est jamais lu comme vide. Le panneau est masqué en mode simple, comme MCP.
 
 #### Bloquée par
 
