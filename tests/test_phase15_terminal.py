@@ -328,6 +328,30 @@ def main():
             preciser(fini.code_sortie == 3, f"code rendu : {fini.code_sortie!r}"),
         )
 
+        # -- 8ter. jamais « mort » sans son code, même sous charge ----------
+        # La récolte du code est ralentie exprès : avant le correctif, le
+        # terminal se disait mort AVANT d'avoir rangé le code, et un lecteur
+        # tombant entre les deux lisait None (vu sous charge, 2 fois sur 3).
+        class RecolteLente(terminal.Terminal):
+            def _recolter(self, delai):
+                time.sleep(0.3)
+                return super()._recolter(delai)
+
+        lent = RecolteLente(shell="/bin/sh")
+        ouverts.append(lent)
+        lent.ecrire(b"exit 4\n")
+        vus_sans_code = 0
+        fin = time.time() + 10
+        while time.time() < fin and lent.vivant:
+            time.sleep(0.005)
+        if not lent.vivant and lent.code_sortie is None:
+            vus_sans_code += 1
+        verifier(
+            "le shell n'est jamais vu mort sans son code de sortie, même quand la récolte traîne",
+            not lent.vivant and vus_sans_code == 0 and lent.code_sortie == 4,
+            f"vivant={lent.vivant}, code={lent.code_sortie!r}",
+        )
+
         # -- 8bis. un shell qui sort en laissant un petit-fils derrière -----
         # `sleep 30 &` hérite du pseudo-terminal : Linux ne rend donc jamais
         # EIO, puisque le dernier enfant du terminal, lui, est vivant. Sans
