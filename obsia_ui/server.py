@@ -1597,9 +1597,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # (Le bloc ```action, lui, a disparu avec la phase 6 : ce
                     # n'est plus à l'interface d'écrire, et il n'y a plus rien
                     # à extraire — cf. docs/ACP.md, relevé du 2026-10-15.)
-                    texte_propre, delegation_brute = delegation_module.extraire_delegation(
-                        tour.reponse
-                    )
+                    # Un appel d'outil écrit par un modèle sans outils se lit comme
+                    # tel, au lieu d'un marqueur brut — et il est neutralisé
+                    # **avant** d'extraire la délégation : un bloc de délégation
+                    # glissé dans un faux appel d'outil ne doit pas partir pour de
+                    # vrai pendant que l'écran dit « rien n'a été fait »
+                    # (relecture de la PR #61). Une délégation écrite à côté reste.
+                    brut = tour.reponse
+                    if memoire.est_direct(fournisseur):
+                        brut = memoire.neutraliser_appels_outils(brut)
+                    texte_propre, delegation_brute = delegation_module.extraire_delegation(brut)
                     magasin.finaliser_reponse(session, tour, texte_propre)
 
                     if delegation_brute is not None and autoriser_delegation:

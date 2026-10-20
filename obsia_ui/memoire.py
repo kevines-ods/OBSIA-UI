@@ -23,6 +23,7 @@ Deux choses, donc :
 from __future__ import annotations
 
 import os
+import re
 import threading
 from typing import Iterable
 
@@ -38,6 +39,15 @@ def est_direct(fournisseur: str) -> bool:
     enregistré (`enregistre:<id>`, phase 18, tranche D) — une API compatible
     OpenAI, qui ne garde pas la conversation."""
     return fournisseur in DIRECTS or fournisseur.startswith("enregistre:")
+
+#: En tête du message système d'un fournisseur direct : il ne peut que parler.
+#: Sans elle, un modèle à qui l'on décrit des compétences « appelle » des
+#: outils qui n'existent pas (constaté sur la VM avec lfm2.5 : `write_note`).
+CONSIGNE_SANS_OUTILS = (
+    "Dans cette conversation, tu n'as pas d'outils : tu ne peux ni lire ni écrire de fichier, "
+    "ni appeler de fonction. Réponds en texte, dans la langue de la conversation — en français "
+    "par défaut —, sauf si ta fiche en demande une autre."
+)
 
 #: Une première phrase plus longue est coupée : le contexte doit rester compact.
 PHRASE_MAX = 240
@@ -144,7 +154,7 @@ def prompt_systeme(chemin_coffre: str, agent: vault.Agent) -> str:
 
 
 def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
-    parties = [agent.corps.strip(), "---", "Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi)."]
+    parties = [CONSIGNE_SANS_OUTILS, agent.corps.strip(), "---", "Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi)."]
     regles = regles_du_contrat(chemin_coffre)
     if regles:
         parties.append("Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md) :\n" + "\n".join(f"- {r}" for r in regles))
@@ -178,3 +188,30 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
         messages.append({"role": "user", "content": tour.instruction})
         messages.append({"role": "assistant", "content": tour.reponse})
     return messages
+
+
+#: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM
+#: (`<|tool_call_start|>…<|tool_call_end|>`) et balises `<tool_call>…</tool_call>`
+#: (Qwen, Hermes…). Un marqueur ouvert jamais refermé court jusqu'à la fin.
+_APPELS = re.compile(
+    r"<\|tool_call_start\|>(.*?)(?:<\|tool_call_end\|>|$)|<tool_call>(.*?)(?:</tool_call>|$)",
+    re.DOTALL,
+)
+_NOM_OUTIL = re.compile(r'"name"\s*:\s*"([\w.-]+)"|([A-Za-z_][\w.-]*)\s*\(')
+
+
+def neutraliser_appels_outils(texte: str) -> str:
+    """Remplace chaque appel d'outil écrit par le modèle par une phrase lisible
+    qui nomme l'outil ; le reste du texte est rendu tel quel. Un fournisseur
+    direct n'a pas d'outils : l'appel n'a rien fait, l'écran le dit.
+
+    Limite connue : une réponse qui **cite** ces marqueurs, pour les expliquer,
+    est neutralisée de la même façon — distinguer citer d'appeler n'est pas à
+    la portée d'un motif. Le nom d'outil est le premier `"name"` du corps, sinon
+    le premier `identifiant(` : il peut se tromper, sans conséquence."""
+    def phrase(trouve: re.Match) -> str:
+        corps = trouve.group(1) if trouve.group(1) is not None else (trouve.group(2) or "")
+        nom = _NOM_OUTIL.search(corps)
+        outil = (nom.group(1) or nom.group(2)) if nom else "inconnu"
+        return f" [Le modèle a voulu utiliser l'outil « {outil} », qui n'existe pas ici : rien n'a été fait.] "
+    return _APPELS.sub(phrase, texte).strip() if _APPELS.search(texte) else texte
