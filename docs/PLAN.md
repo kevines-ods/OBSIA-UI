@@ -421,11 +421,11 @@ Phases 7, 8, 9, 10, 11, 13, 14 et 15.
 
 **User stories** : US-38 à US-45 — huit stories entrées au cadrage le 2026-10-19, toutes issues du même test utilisateur, chacune traçant son numéro de retour d'origine — et US-46, US-47, issues de l'audit du dépôt mené le même jour. US-10 (chaque agent reste sur le modèle choisi pour lui) est **reprise** par la tranche E : elle était déjà au cadrage mais n'a jamais été réalisée pour les agents en ligne de commande.
 
-### Découpage en six tranches
+### Découpage en sept tranches
 
-Ordre : A → B → MÉMOIRE → C → D → E. La tranche **MÉMOIRE** vient de l'audit et passe **avant D** : sans elle, une clé enregistrée en D donnerait un agent qui oublie chaque message précédent, et ce défaut serait pris pour un défaut de D.
+Ordre : A → B → MÉMOIRE → C → D → F → E. La tranche **F** (coque grand écran) est ajoutée le 2026-10-20 après un test sur poste de bureau, et passe avant E à la demande de l'utilisateur. La tranche **MÉMOIRE** vient de l'audit et passe **avant D** : sans elle, une clé enregistrée en D donnerait un agent qui oublie chaque message précédent, et ce défaut serait pris pour un défaut de D.
 
-Six **tranches verticales, livrables séparément, une PR chacune**, dans cet ordre. Chacune traverse toute la chaîne (écran, serveur, état conservé), se démontre seule dans un navigateur, et repasse le plancher de qualité. Aucune ne prépare la suivante en laissant du travail inachevé à l'écran.
+Sept **tranches verticales, livrables séparément, une PR chacune**, dans cet ordre. Chacune traverse toute la chaîne (écran, serveur, état conservé), se démontre seule dans un navigateur, et repasse le plancher de qualité. Aucune ne prépare la suivante en laissant du travail inachevé à l'écran.
 
 ### Tranche A — le fil au-dessus, la saisie en dessous (US-39, US-42, US-47)
 
@@ -535,6 +535,34 @@ Un panneau **Fournisseurs** permet d'enregistrer un fournisseur (nom, adresse, c
 
 Tranche C (son entrée dans le sous-menu) et tranche MÉMOIRE (un fournisseur enregistré doit donner un agent qui se souvient).
 
+### Tranche F — la coque grand écran, adaptée au téléphone (US-48)
+
+**Pourquoi maintenant** — retour de test du 2026-10-20 sur un poste de bureau à 2560 px : la page ne prenait qu'une part de la largeur, et voir à la fois la conversation, ses fichiers et les réglages demandait d'ouvrir et fermer des panneaux. La coque à trois zones de la décision de design (coffre à gauche, fil au centre, serveurs et fichiers à droite) n'avait jamais été construite. **Elle passe avant la tranche E**, décision de l'utilisateur : elle règle un usage quotidien, et la tranche E ajoutera son entrée dans un écran déjà réorganisé.
+
+**Grand écran** (au-delà d'environ 900 px, la page occupant **toute la largeur**) :
+
+- **À gauche, un panneau rétractable** : les chantiers en cours et les sessions simples, ensemble — les conversations en cours. Un **« + »** à côté du titre crée une session (il remplace « + session » de la barre du haut) ; renommer et supprimer sont sur chaque ligne ; un clic ouvre la conversation.
+- **Au centre, le fil** et la saisie, à une largeur de lecture confortable — pas une ligne de 2 000 px.
+- **À droite, un panneau rétractable** : en haut les réglages ouverts (sous-menu Configuration), **en dessous, à la suite**, les fichiers du coffre et le fichier ouvert.
+- L'état replié ou ouvert de chaque panneau est **retenu** d'une ouverture à l'autre.
+
+**Téléphone** — la même organisation, adaptée, sans défaire la tranche A : le fil et la saisie restent en plein écran ; le panneau de gauche devient un **tiroir** ouvert par un bouton ☰ ; le panneau de droite garde le comportement des tiroirs superposés.
+
+#### Critères d'acceptation
+
+- [ ] À **2560 px**, la page occupe toute la largeur : le panneau de gauche, le fil et le panneau de droite sont visibles ensemble, sans bande vide sur les côtés — mesuré dans un navigateur, à 1280, 1920 et 2560 px, avec captures.
+- [ ] Le panneau de gauche liste **les chantiers en cours et les sessions simples**, et chacune s'ouvre d'un geste ; le **« + »** crée une session ; renommer et supprimer y marchent comme dans la tranche B (US-40, US-41) — observé.
+- [ ] Le fil garde une **largeur de lecture bornée** quel que soit l'écran — mesuré.
+- [ ] Dans le panneau de droite, un fichier ouvert s'affiche **sous** les réglages ouverts, sans les remplacer — observé avec un réglage et un fichier ouverts ensemble.
+- [ ] Chaque panneau se **replie et se rouvre** d'un geste, au clavier aussi, et son état **survit à un rechargement** — observé.
+- [ ] À **390 px**, le fil et la saisie restent en plein écran, sans défilement horizontal, saisie visible sans remonter (non-régression de la tranche A) ; le panneau de gauche s'ouvre en tiroir par ☰ et se ferme par Échap ou un clic à côté — mesuré.
+- [ ] Le **mode simple** reste ce que dit le cadrage : un fil, sans chantier nommé (US-35) — le panneau de gauche n'y apparaît pas — observé.
+- [ ] Aucune dépendance ajoutée (**critère 12**).
+
+#### Bloquée par
+
+Aucune — les tranches A à D sont livrées.
+
 ### Tranche E — les agents et leur modèle (US-43, US-38, US-10)
 
 Un panneau **Agents** permet de créer **plusieurs versions nommées d'un agent que le coffre déclare** — « assistant (claude) », « assistant (local) » —, chacune gardant le rôle de cet agent mais avec **son propre outil** (pont ACP ou fournisseur direct) et **son propre modèle**, et de les retrouver ensuite **dans le choix de la conversation** (retours n°1 et n°6, US-43, US-10 enfin tenue pour les agents en ligne de commande).
@@ -573,6 +601,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A, B, MÉMOIRE, C et D sont livrées, E est à venir.
+**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C et D sont livrées ; F puis E sont à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
