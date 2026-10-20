@@ -32,7 +32,7 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-mcp", "bouton-equipes", "bouton-appairer"].filter(vu),
+    entrees: ["bouton-mcp", "bouton-equipes", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),

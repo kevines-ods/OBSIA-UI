@@ -93,11 +93,15 @@ GESTES_ATTENDUS = [
     # rejette rien hors de l'écran. La dictée réelle se prouve à la main, le
     # carnet de la phase 16 dit où.
     "bouton-dicter:click",
+    "bouton-enregistrer-fournisseur:click",
     "bouton-equipes:click",
     # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
     # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
     # les autres : lire un fichier n'est pas une raison de se taire sur un échec.
     "bouton-fichiers:click",
+    # Phase 18, tranche D : le panneau Fournisseurs — l'ouvrir (une lecture) et
+    # ses gestes d'écriture (enregistrer, éprouver, effacer la clé, supprimer).
+    "bouton-fournisseurs:click",
     "bouton-lancer:click",
     # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
@@ -130,6 +134,7 @@ GESTES_ATTENDUS = [
     # parente du panneau, pas par une poignée propre. Son chemin attendu est
     # éprouvé dans le harnais (relecture de la PR #43, point (c)).
     "fichiers:click",
+    "fournisseurs:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     "mcp:click",
     "menu-configuration:click",

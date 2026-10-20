@@ -1,0 +1,155 @@
+"""Les fournisseurs enregistrés une fois pour toutes (phase 18, tranche D, US-44).
+
+Un fournisseur porte un nom, une adresse (une API compatible OpenAI : DeepSeek,
+Mistral, OpenRouter, un serveur local…) et une clé. Une clé d'API est un secret
+(contrat du coffre, §4) ; ce module en tient le contrat, non négociable :
+
+- elle vit **uniquement** dans `fournisseurs.json`, au dossier de données de
+  l'interface, en droits **600** — jamais dans le dépôt, jamais dans le coffre ;
+- elle n'est **jamais rendue** : `public()` dit seulement si une clé est
+  présente, d'où elle vient, et ses quatre derniers caractères ;
+- elle n'entre dans **aucun message** : les erreurs nomment le fournisseur.
+
+La variable d'environnement `OBSIA_UI_OPENAI_API_KEY` reste le **repli** quand
+un fournisseur n'a pas de clé enregistrée : jamais deux sources actives à la
+fois, et `public()` dit laquelle est effective.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import tempfile
+import threading
+import uuid
+
+FICHIER = "fournisseurs.json"
+#: Préfixe du champ `fournisseur` d'une session qui utilise un fournisseur
+#: enregistré : `enregistre:<id>`.
+PREFIXE = "enregistre:"
+NOM_MAX = 60
+
+
+class FournisseurInvalide(ValueError):
+    """Un fournisseur mal formé — la raison dit quoi corriger."""
+
+
+class Registre:
+    def __init__(self, dossier_donnees: str):
+        self.chemin = os.path.join(dossier_donnees, FICHIER)
+        self._verrou = threading.Lock()
+
+    # --- lecture et écriture du fichier -----------------------------------
+
+    def _lire(self) -> list[dict]:
+        try:
+            with open(self.chemin, encoding="utf-8") as f:
+                donnees = json.load(f)
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            return []
+        return [d for d in donnees.get("fournisseurs", []) if isinstance(d, dict) and d.get("id")]
+
+    def _ecrire(self, fournisseurs: list[dict]) -> None:
+        dossier = os.path.dirname(self.chemin)
+        os.makedirs(dossier, exist_ok=True)
+        # Le temporaire naît en 600 (`mkstemp`) : la clé n'est jamais, même un
+        # instant, dans un fichier lisible par d'autres.
+        descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".fournisseurs.", suffix=".tmp")
+        try:
+            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+                json.dump({"fournisseurs": fournisseurs}, f, ensure_ascii=False, indent=2)
+            os.chmod(temporaire, 0o600)
+            os.replace(temporaire, self.chemin)
+        except BaseException:
+            try:
+                os.remove(temporaire)
+            except OSError:
+                pass
+            raise
+
+    def avertissement_droits(self) -> str:
+        """Un message si le fichier est lisible par d'autres que son
+        propriétaire — dit, jamais bloquant ; vide sinon."""
+        try:
+            mode = stat.S_IMODE(os.stat(self.chemin).st_mode)
+        except OSError:
+            return ""
+        if mode & 0o077:
+            return (f"Le fichier de clés {self.chemin} est en {oct(mode)[2:]} : il devrait être en 600 "
+                    f"(lisible par vous seul). Corrigez avec : chmod 600 {self.chemin}")
+        return ""
+
+    # --- ce qu'on montre --------------------------------------------------
+
+    @staticmethod
+    def _etat_cle(fournisseur: dict, cle_environnement: str) -> dict:
+        cle = fournisseur.get("cle") or ""
+        if cle:
+            return {"presente": True, "fin": cle[-4:], "source": "fichier"}
+        if cle_environnement:
+            return {"presente": True, "fin": cle_environnement[-4:], "source": "environnement"}
+        return {"presente": False, "fin": "", "source": "aucune"}
+
+    def public(self, fournisseur: dict, cle_environnement: str = "") -> dict:
+        return {
+            "id": fournisseur["id"],
+            "nom": fournisseur.get("nom", ""),
+            "adresse": fournisseur.get("adresse", ""),
+            "cle": self._etat_cle(fournisseur, cle_environnement),
+        }
+
+    def lister(self, cle_environnement: str = "") -> list[dict]:
+        with self._verrou:
+            return [self.public(f, cle_environnement) for f in self._lire()]
+
+    def obtenir(self, identifiant: str) -> dict | None:
+        """Le fournisseur **avec sa clé** — pour construire la connexion, jamais
+        pour une réponse."""
+        with self._verrou:
+            return next((f for f in self._lire() if f["id"] == identifiant), None)
+
+    # --- ce qu'on change --------------------------------------------------
+
+    @staticmethod
+    def _valider(nom: object, adresse: object) -> tuple[str, str]:
+        nom = " ".join(str(nom or "").split())
+        adresse = str(adresse or "").strip().rstrip("/")
+        if not nom:
+            raise FournisseurInvalide("le nom est vide")
+        if len(nom) > NOM_MAX:
+            raise FournisseurInvalide(f"le nom dépasse {NOM_MAX} caractères")
+        if not re.match(r"^https?://[^\s/]+", adresse):
+            raise FournisseurInvalide("l'adresse doit commencer par http:// ou https:// (ex. https://api.deepseek.com/v1)")
+        return nom, adresse
+
+    def enregistrer(self, nom: object, adresse: object, cle: object) -> dict:
+        nom, adresse = self._valider(nom, adresse)
+        fournisseur = {"id": uuid.uuid4().hex[:12], "nom": nom, "adresse": adresse, "cle": str(cle or "").strip()}
+        with self._verrou:
+            tous = self._lire()
+            tous.append(fournisseur)
+            self._ecrire(tous)
+        return fournisseur
+
+    def effacer_cle(self, identifiant: str) -> dict | None:
+        with self._verrou:
+            tous = self._lire()
+            trouve = next((f for f in tous if f["id"] == identifiant), None)
+            if trouve is None:
+                return None
+            trouve["cle"] = ""
+            self._ecrire(tous)
+            return trouve
+
+    def supprimer(self, identifiant: str) -> bool:
+        with self._verrou:
+            tous = self._lire()
+            restants = [f for f in tous if f["id"] != identifiant]
+            if len(restants) == len(tous):
+                return False
+            self._ecrire(restants)
+            return True
