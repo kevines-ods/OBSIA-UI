@@ -28,6 +28,11 @@ const ETAT = `(() => {
     courante: document.getElementById("selecteur-sessions").value,
     nouvelleOuverte: getComputedStyle(document.getElementById("nouvelle-session")).display !== "none",
     focus: document.activeElement ? document.activeElement.id : "",
+    lignesBarre: (() => {
+      const centres = [...document.querySelector(".topbar-actions").children].filter((e) => e.getBoundingClientRect().height > 0)
+        .map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }).sort((x, y) => x - y);
+      return centres.filter((c, i) => i === 0 || c - centres[i - 1] > 12).length;
+    })(),
   };
 })()`;
 
