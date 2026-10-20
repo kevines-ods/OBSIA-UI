@@ -64,6 +64,15 @@ async function main() {
   await evaluer(`document.querySelector('#liste-sessions [data-ouvrir-session="${ids[ids.length - 1]}"]').click()`);
   await attendre(600);
   emettre({ scenario: "2560:conversation-ouverte", visee: ids[ids.length - 1], ...(await evaluer(ETAT)) });
+  // Renommer puis supprimer, depuis le panneau, une conversation qui n'est pas
+  // la courante.
+  const autre = ids[0];
+  await evaluer(`window.prompt = () => "Renommée depuis le panneau"; document.querySelector('#liste-sessions [data-renommer-session="${autre}"]').click()`);
+  await attendre(600);
+  emettre({ scenario: "2560:renommee-panneau", autre, noms: await evaluer(`[...document.querySelectorAll("#liste-sessions [data-ouvrir-session]")].map((b) => b.textContent)`), ...(await evaluer(ETAT)) });
+  await evaluer(`window.confirm = () => true; document.querySelector('#liste-sessions [data-supprimer-session="${autre}"]').click()`);
+  await attendre(800);
+  emettre({ scenario: "2560:supprimee-panneau", autre, ...(await evaluer(ETAT)) });
   await evaluer(`document.getElementById("bouton-plus-session").click()`);
   await attendre(600);
   emettre({ scenario: "2560:plus", ...(await evaluer(ETAT)) });

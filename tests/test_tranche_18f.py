@@ -94,6 +94,13 @@ def main():
         c = m.get("2560:conversation-ouverte", {})
         verifier("une conversation s'ouvre d'un geste depuis la liste", c.get("courante") == c.get("visee"), f"{c.get('courante')} / {c.get('visee')}")
         verifier("le « + » ouvre la création d'une session", m.get("2560:plus", {}).get("nouvelleOuverte"))
+        rn = m.get("2560:renommee-panneau", {})
+        verifier("renommer depuis le panneau une conversation non courante change son nom",
+                 "Renommée depuis le panneau" in rn.get("noms", []) and rn.get("courante") != rn.get("autre"), str(rn.get("noms")))
+        sp = m.get("2560:supprimee-panneau", {})
+        verifier("supprimer depuis le panneau une conversation non courante la retire, sans changer la courante",
+                 sp.get("autre") not in sp.get("sessions", []) and len(sp.get("sessions", [])) == 1 and sp.get("courante") == c.get("visee"),
+                 f"{sp.get('sessions')} · courante {sp.get('courante')}")
         r = m.get("2560:gauche-repliee", {})
         verifier("au clavier, le panneau de gauche se replie (bande étroite, liste cachée)",
                  (r.get("gauche") or {}).get("l", 999) <= 60 and r.get("focus") == "replier-gauche",
@@ -114,8 +121,10 @@ def main():
         verifier("390 : le panneau de gauche est caché et ☰ est là", not (t.get("gauche") or {}).get("vu") and (t.get("menu") or {}).get("vu"),
                  f"{t.get('gauche')} · ☰ {t.get('menu')}")
         to = m.get("390:tiroir-ouvert", {})
-        verifier("390 : ☰ ouvre le tiroir des conversations", (to.get("gauche") or {}).get("vu") and len(to.get("sessions", [])) == 2, str(to.get("gauche")))
-        verifier("390 : Échap ferme le tiroir", not (m.get("390:tiroir-echap", {}).get("gauche") or {}).get("vu"))
+        verifier("390 : ☰ ouvre le tiroir des conversations (une seule reste : l autre a été supprimée plus haut)", (to.get("gauche") or {}).get("vu") and len(to.get("sessions", [])) == 1, str(to.get("gauche")))
+        verifier("390 : Échap ferme le tiroir et rend le focus au ☰",
+                 not (m.get("390:tiroir-echap", {}).get("gauche") or {}).get("vu") and m.get("390:tiroir-echap", {}).get("focus") == "bouton-conversations",
+                 str(m.get("390:tiroir-echap", {}).get("focus")))
         verifier("390 : un clic à côté ferme le tiroir", not (m.get("390:tiroir-clic-ailleurs", {}).get("gauche") or {}).get("vu"))
     finally:
         srv.shutdown()

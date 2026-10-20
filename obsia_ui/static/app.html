@@ -71,6 +71,10 @@
     #tiroirs.replie { width: 44px; }
     #tiroirs > .poignee { display: block; justify-self: start; }
     #tiroirs.replie { overflow: hidden; }
+    /* `visibility` et non `display: none` : `accorder()` lit l'affichage
+       calculé des panneaux — en `display: none`, le tiroir perdrait `.ouvert`
+       et la bande de 44 px partirait avec sa poignée, sans moyen de rouvrir.
+       `visibility: hidden` retire aussi les panneaux de la tabulation. */
     #tiroirs.replie > .panel { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; }
   }
   #panneau-gauche {
@@ -2365,7 +2369,6 @@ function appliquerPanneaux() {
   const droite = document.getElementById("tiroirs");
   gauche.classList.toggle("replie", !!etat.gauche);
   droite.classList.toggle("replie", !!etat.droite);
-  if (droite.parentElement) droite.parentElement.classList.toggle("droite-repliee", !!etat.droite);
   const bg = document.getElementById("replier-gauche");
   bg.setAttribute("aria-expanded", etat.gauche ? "false" : "true");
   bg.textContent = etat.gauche ? "⟩" : "⟨";
@@ -2393,7 +2396,11 @@ document.getElementById("bouton-conversations").onclick = (e) => {
   tiroirConversations(!document.getElementById("panneau-gauche").classList.contains("ouvert-mobile"));
 };
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) tiroirConversations(false);
+  if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) {
+    tiroirConversations(false);
+    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert.
+    document.getElementById("bouton-conversations").focus();
+  }
 });
 document.addEventListener("click", (e) => {
   const gauche = document.getElementById("panneau-gauche");
