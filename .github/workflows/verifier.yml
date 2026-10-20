@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les trente et une suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les trente-deux suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -144,6 +144,11 @@ jobs:
           # Un fournisseur direct n'a pas d'outils : la consigne ouvre son message
           # système, et un appel d'outil inventé se lit au lieu d'un marqueur brut.
           python3 tests/test_directs_sans_outils.py
+          # Phase 18, tranche F : la coque grand écran — conversations à gauche,
+          # fil borné au centre, réglages puis fichiers à droite, panneaux
+          # repliables et retenus, tiroir ☰ sur téléphone — mesurée dans Chromium
+          # à 2560, 1920, 1280 et 390 px.
+          python3 tests/test_tranche_18f.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de

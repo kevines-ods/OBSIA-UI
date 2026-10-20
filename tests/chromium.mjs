@@ -30,7 +30,11 @@ export async function ouvrirNavigateur() {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-chromium-"));
   const navigateur = spawn(binaire, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank",
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu",
+    // Sans cela, chaque page quittée reste en cache avec son flux SSE ouvert :
+    // au troisième rechargement, les six connexions par hôte sont prises et
+    // les requêtes suivantes attendent sans fin (constaté en tranche F).
+    "--disable-features=BackForwardCache", "about:blank",
   ], { stdio: "ignore" });
   const fermer = () => {
     ws?.close();

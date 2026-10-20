@@ -550,14 +550,16 @@ Tranche C (son entrée dans le sous-menu) et tranche MÉMOIRE (un fournisseur en
 
 #### Critères d'acceptation
 
-- [ ] À **2560 px**, la page occupe toute la largeur : le panneau de gauche, le fil et le panneau de droite sont visibles ensemble, sans bande vide sur les côtés — mesuré dans un navigateur, à 1280, 1920 et 2560 px, avec captures.
-- [ ] Le panneau de gauche liste **les chantiers en cours et les sessions simples**, et chacune s'ouvre d'un geste ; le **« + »** crée une session ; renommer et supprimer y marchent comme dans la tranche B (US-40, US-41) — observé.
-- [ ] Le fil garde une **largeur de lecture bornée** quel que soit l'écran — mesuré.
-- [ ] Dans le panneau de droite, un fichier ouvert s'affiche **sous** les réglages ouverts, sans les remplacer — observé avec un réglage et un fichier ouverts ensemble.
-- [ ] Chaque panneau se **replie et se rouvre** d'un geste, au clavier aussi, et son état **survit à un rechargement** — observé.
-- [ ] À **390 px**, le fil et la saisie restent en plein écran, sans défilement horizontal, saisie visible sans remonter (non-régression de la tranche A) ; le panneau de gauche s'ouvre en tiroir par ☰ et se ferme par Échap ou un clic à côté — mesuré.
-- [ ] Le **mode simple** reste ce que dit le cadrage : un fil, sans chantier nommé (US-35) — le panneau de gauche n'y apparaît pas — observé.
-- [ ] Aucune dépendance ajoutée (**critère 12**).
+- [x] À **2560 px**, la page occupe toute la largeur : le panneau de gauche, le fil et le panneau de droite sont visibles ensemble, sans bande vide sur les côtés — mesuré dans un navigateur, à 1280, 1920 et 2560 px, avec captures.
+- [x] Le panneau de gauche liste **les chantiers en cours et les sessions simples**, et chacune s'ouvre d'un geste ; le **« + »** crée une session ; renommer et supprimer y marchent comme dans la tranche B (US-40, US-41) — observé.
+- [x] Le fil garde une **largeur de lecture bornée** quel que soit l'écran — mesuré.
+- [x] Dans le panneau de droite, un fichier ouvert s'affiche **sous** les réglages ouverts, sans les remplacer — observé avec un réglage et un fichier ouverts ensemble.
+- [x] Chaque panneau se **replie et se rouvre** d'un geste, au clavier aussi, et son état **survit à un rechargement** — observé.
+- [x] À **390 px**, le fil et la saisie restent en plein écran, sans défilement horizontal, saisie visible sans remonter (non-régression de la tranche A) ; le panneau de gauche s'ouvre en tiroir par ☰ et se ferme par Échap ou un clic à côté — mesuré.
+- [x] Le **mode simple** reste ce que dit le cadrage : un fil, sans chantier nommé (US-35) — le panneau de gauche n'y apparaît pas — observé.
+- [x] Aucune dépendance ajoutée (**critère 12**).
+
+**Mesuré à la livraison.** Sur téléphone, le bouton ☰ s'ajoute à la barre du haut, qui passe de deux à **trois lignes** ; Chantiers et « + session » y font désormais doublon avec le tiroir. À trancher par l'utilisateur. Captures réelles : 2560, 1280 et 390 px, tiroir ouvert compris.
 
 #### Bloquée par
 
@@ -601,6 +603,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C et D sont livrées ; F puis E sont à venir.
+**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C, D et F sont livrées ; E est à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
