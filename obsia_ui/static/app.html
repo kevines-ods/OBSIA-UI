@@ -219,6 +219,9 @@
      ouvert — constaté dans le navigateur, pas déduit. */
   body[data-mode="simple"] #bouton-mcp,
   body[data-mode="simple"] #mcp { display: none !important; }
+  /* Les fournisseurs aussi (phase 18, tranche D) : un réglage, pas un usage. */
+  body[data-mode="simple"] #bouton-fournisseurs,
+  body[data-mode="simple"] #fournisseurs { display: none !important; }
 
   /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
      un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
@@ -366,6 +369,7 @@
           <button id="bouton-mcp" type="button" aria-pressed="false">MCP</button>
           <button id="bouton-equipes" type="button" aria-pressed="false">Équipes</button>
           <button id="bouton-appairer" type="button" aria-pressed="false">Appairer</button>
+          <button id="bouton-fournisseurs" type="button" aria-pressed="false">Fournisseurs</button>
         </div>
       </div>
     </div>
@@ -389,6 +393,25 @@
   <div id="equipes" class="panel" style="display:none;"></div>
 
   <div id="mcp" class="panel" style="display:none;"></div>
+
+  <!-- Les fournisseurs (phase 18, tranche D, US-44) : une clé enregistrée une
+       fois. Elle part au serveur, qui la garde dans un fichier 600 du dossier de
+       données ; la page ne la relit jamais — elle n'en montre que les quatre
+       derniers caractères, et le champ se vide après l'envoi. -->
+  <div id="fournisseurs" class="panel" style="display:none;">
+    <div class="panel-head">Fournisseurs — une clé enregistrée une fois</div>
+    <div class="panel-body">
+      <p class="aide" id="fournisseurs-avertissement" hidden></p>
+      <ul class="serveurs-mcp" id="liste-fournisseurs"></ul>
+      <div class="lancer-bloc" style="margin-top: var(--space-3);">
+        <input id="fournisseur-nom" placeholder="nom (ex. DeepSeek)" autocomplete="off">
+        <input id="fournisseur-adresse" placeholder="adresse (ex. https://api.deepseek.com/v1)" autocomplete="off" inputmode="url">
+        <input id="fournisseur-cle" type="password" placeholder="clé d'API" autocomplete="off">
+        <button class="accent" id="bouton-enregistrer-fournisseur" type="button">Enregistrer</button>
+        <p class="aide">La clé reste sur le serveur, dans un fichier lisible par vous seul — ni dans le coffre, ni dans le dépôt. Sans clé enregistrée, OBSIA_UI_OPENAI_API_KEY ne sert de repli qu'à un fournisseur de même adresse que OBSIA_UI_OPENAI_BASE_URL : la clé d'un service ne part jamais chez un autre.</p>
+      </div>
+    </div>
+  </div>
 
   <div id="fichiers" class="panel" style="display:none;"></div>
 
@@ -1991,6 +2014,17 @@ document.getElementById("bouton-nouvelle").onclick = () => {
     document.getElementById("nouveau-agent").innerHTML =
       agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
     await chargerAgentsCli();
+    // Les fournisseurs enregistrés s'ajoutent aux trois d'origine (tranche D).
+    const { fournisseurs } = await appel("GET", "/fournisseurs");
+    const choix = document.getElementById("nouveau-fournisseur");
+    [...choix.querySelectorAll("option[data-enregistre]")].forEach((o) => o.remove());
+    for (const f of fournisseurs) {
+      const option = document.createElement("option");
+      option.value = `enregistre:${f.id}`;
+      option.dataset.enregistre = "1";
+      option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
+      choix.appendChild(option);
+    }
   });
 };
 
@@ -2090,7 +2124,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
 (() => {
   const bouton = document.getElementById("bouton-configuration");
   const menu = document.getElementById("menu-configuration");
-  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-appairer": "appairage" };
+  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
   const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
   const fermer = (rendreFocus) => {
     menu.hidden = true;
@@ -2126,6 +2160,78 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     if (!menu.hidden && e.relatedTarget && !zone.contains(e.relatedTarget)) fermer(false);
   });
 })();
+
+// Le panneau Fournisseurs (phase 18, tranche D). La liste ne montre jamais une
+// clé : seulement d'où elle vient et ses quatre derniers caractères.
+function decrireCle(cle) {
+  if (cle.source === "fichier") return `clé enregistrée …${echapper(cle.fin)}`;
+  if (cle.source === "environnement") return `clé de l'environnement …${echapper(cle.fin)}`;
+  return "aucune clé";
+}
+
+function chargerFournisseurs() {
+  return tenter(async () => {
+    const { fournisseurs, avertissement } = await appel("GET", "/fournisseurs");
+    const alerte = document.getElementById("fournisseurs-avertissement");
+    alerte.hidden = !avertissement;
+    alerte.textContent = avertissement || "";
+    document.getElementById("liste-fournisseurs").innerHTML = fournisseurs.length
+      ? fournisseurs.map((f) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(f.nom)}</div>
+            <div class="ou description" title="${attribut(f.adresse)}">${echapper(f.adresse)}</div>
+            <div class="ou">${decrireCle(f.cle)}</div>
+            <div class="ou" data-epreuve="${attribut(f.id)}"></div>
+          </div>
+          <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="epreuve">Éprouver</button>
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="effacement-cle"${f.cle.source === "fichier" ? "" : " disabled"}>Effacer la clé</button>
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="suppression">Supprimer</button>
+          </div>
+        </li>`).join("")
+      : `<li><div class="ou">Aucun fournisseur enregistré.</div></li>`;
+  });
+}
+
+document.getElementById("bouton-fournisseurs").onclick = () => {
+  const bloc = document.getElementById("fournisseurs");
+  if (bloc.style.display === "block") { bloc.style.display = "none"; return undefined; }
+  bloc.style.display = "block";
+  return chargerFournisseurs();
+};
+
+document.getElementById("bouton-enregistrer-fournisseur").onclick = () => tenter(async () => {
+  const champCle = document.getElementById("fournisseur-cle");
+  const corps = {
+    nom: document.getElementById("fournisseur-nom").value,
+    adresse: document.getElementById("fournisseur-adresse").value,
+    cle: champCle.value,
+  };
+  // Le champ se vide avant même la réponse : la clé ne reste pas dans la page.
+  champCle.value = "";
+  await appel("POST", "/fournisseurs", corps);
+  document.getElementById("fournisseur-nom").value = "";
+  document.getElementById("fournisseur-adresse").value = "";
+  await chargerFournisseurs();
+});
+
+document.getElementById("fournisseurs").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-fournisseur]");
+  if (!bouton) return undefined;
+  const id = bouton.dataset.fournisseur;
+  const geste = bouton.dataset.geste;
+  if (geste === "suppression" && !confirm("Supprimer ce fournisseur et sa clé ?")) return undefined;
+  return tenter(async () => {
+    const rep = await appel("POST", `/fournisseurs/${id}/${geste}`, {});
+    if (geste === "epreuve") {
+      const cible = document.querySelector(`[data-epreuve="${id}"]`);
+      if (cible) cible.textContent = rep.repond ? `répond — ${rep.modeles.length} modèle(s) annoncé(s)` : rep.erreur;
+      return;
+    }
+    await chargerFournisseurs();
+  });
+});
 
 chargerSessions();
 </script>

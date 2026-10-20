@@ -32,6 +32,13 @@ from . import vault
 #: la leur renvoyer.
 DIRECTS = ("ollama", "openai_compat")
 
+
+def est_direct(fournisseur: str) -> bool:
+    """Un fournisseur direct : les deux d'origine, et tout fournisseur
+    enregistré (`enregistre:<id>`, phase 18, tranche D) — une API compatible
+    OpenAI, qui ne garde pas la conversation."""
+    return fournisseur in DIRECTS or fournisseur.startswith("enregistre:")
+
 #: Une première phrase plus longue est coupée : le contexte doit rester compact.
 PHRASE_MAX = 240
 #: Une description de compétence plus longue est coupée, pour la même raison.

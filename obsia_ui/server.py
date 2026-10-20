@@ -50,6 +50,7 @@ import base64
 import binascii
 import hmac
 import json
+import sys
 import os
 import queue
 import threading
@@ -61,7 +62,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
+from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -144,6 +145,29 @@ def _construire_fournisseur(
         return OpenAICompatProvider(
             config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele
         )
+    if fournisseur.startswith(module_fournisseurs.PREFIXE):
+        # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
+        # vient du fichier 600 du dossier de données, sinon de l'environnement.
+        # Les erreurs nomment le fournisseur, jamais la clé.
+        try:
+            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
+                fournisseur[len(module_fournisseurs.PREFIXE):]
+            )
+        except module_fournisseurs.FournisseursIllisibles as exc:
+            raise FournisseurMalConfigure(str(exc)) from exc
+        if enregistre is None:
+            raise FournisseurMalConfigure(
+                "Ce fournisseur n'est plus enregistré : il a été supprimé du panneau Fournisseurs."
+            )
+        cle, _ = module_fournisseurs.Registre.cle_effective(
+            enregistre, config.openai_cle_api, config.openai_base_url
+        )
+        if not cle:
+            raise FournisseurMalConfigure(
+                f"Le fournisseur « {enregistre['nom']} » n'a pas de clé : enregistrez-en une au "
+                "panneau Fournisseurs."
+            )
+        return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
         # de travail est **la racine du coffre**, et rien d'autre.
@@ -183,6 +207,12 @@ def _agent_equipe_json(a: equipes.AgentEquipe) -> dict:
 
 def construire_serveur(config: Config) -> ThreadingHTTPServer:
     magasin = MagasinDeSessions(config.dossier_donnees)
+    registre_fournisseurs = module_fournisseurs.Registre(config.dossier_donnees)
+    # Des droits trop larges sur le fichier de clés se disent au démarrage,
+    # dans le journal, sans bloquer (tranche D) ; l'écran le redit.
+    if registre_fournisseurs.avertissement_droits():
+        print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
+    env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -496,6 +526,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 return
 
+            if morceaux == ["fournisseurs"]:
+                try:
+                    liste = registre_fournisseurs.lister(*env_fournisseurs)
+                except module_fournisseurs.FournisseursIllisibles as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, {"fournisseurs": liste, "avertissement": registre_fournisseurs.avertissement_droits()})
+                return
+
             if morceaux == ["sessions"]:
                 self._json(
                     200,
@@ -608,7 +647,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return contexte.usage(None, session.tours)
             # Ce qui part vraiment comme message système : pour un fournisseur
             # direct, la fiche **et** le contexte OBSIA compact (phase 18).
-            if session.fournisseur in memoire.DIRECTS:
+            if memoire.est_direct(session.fournisseur):
                 corps = memoire.prompt_systeme(config.chemin_coffre, agent)
             else:
                 corps = agent.corps
@@ -1140,6 +1179,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._reinitialiser(morceaux[1])
                 return
 
+            if morceaux and morceaux[0] == "fournisseurs":
+                self._fournisseurs(morceaux[1:], corps)
+                return
+
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "nom":
                 self._renommer(morceaux[1], corps)
                 return
@@ -1236,6 +1279,55 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(409, {"erreur": str(exc)})
                 return
             self._json(200, {"tours_retires": retires})
+
+        def _fournisseurs(self, suite: list[str], corps: dict) -> None:
+            """Enregistrer, éprouver, effacer la clé, supprimer (tranche D).
+            Aucune réponse ne porte la clé : seulement son état (`public`)."""
+            try:
+                self._fournisseurs_geste(suite, corps)
+            except module_fournisseurs.FournisseursIllisibles as exc:
+                self._json(500, {"erreur": str(exc)})
+
+        def _fournisseurs_geste(self, suite: list[str], corps: dict) -> None:
+            env = env_fournisseurs
+            if not suite:
+                try:
+                    cree = registre_fournisseurs.enregistrer(corps.get("nom"), corps.get("adresse"), corps.get("cle"))
+                except module_fournisseurs.FournisseurInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                self._json(201, registre_fournisseurs.public(cree, *env))
+                return
+            if len(suite) != 2:
+                self._json(404, {"erreur": "route inconnue"})
+                return
+            identifiant, geste = suite
+            if geste == "suppression":
+                if registre_fournisseurs.supprimer(identifiant):
+                    self._json(200, {"supprime": identifiant})
+                else:
+                    self._json(404, {"erreur": "fournisseur introuvable"})
+                return
+            if geste == "effacement-cle":
+                efface = registre_fournisseurs.effacer_cle(identifiant)
+                if efface is None:
+                    self._json(404, {"erreur": "fournisseur introuvable"})
+                else:
+                    self._json(200, registre_fournisseurs.public(efface, *env))
+                return
+            if geste == "epreuve":
+                enregistre = registre_fournisseurs.obtenir(identifiant)
+                if enregistre is None:
+                    self._json(404, {"erreur": "fournisseur introuvable"})
+                    return
+                try:
+                    modeles = _construire_fournisseur(config, module_fournisseurs.PREFIXE + identifiant, "").modeles()
+                except (FournisseurInjoignable, FournisseurMalConfigure) as exc:
+                    self._json(200, {"repond": False, "erreur": f"« {enregistre['nom']} » : {exc}"})
+                    return
+                self._json(200, {"repond": True, "modeles": modeles})
+                return
+            self._json(404, {"erreur": "route inconnue"})
 
         def _renommer(self, id_session: str, corps: dict) -> None:
             """Renomme une conversation (US-40, phase 18) — dans l'état de
@@ -1441,7 +1533,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         "la délégation n'en donnait aucun."))
                     return
                 try:
-                    if not choisi and fournisseur in memoire.DIRECTS:
+                    if not choisi and memoire.est_direct(fournisseur):
                         # Le modèle par défaut réglé dans l'environnement, sinon
                         # le premier que le serveur annonce ; retenu dans la
                         # session pour les tours suivants (phase 18).
@@ -1481,7 +1573,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
                 try:
-                    if fournisseur in memoire.DIRECTS:
+                    if memoire.est_direct(fournisseur):
                         # Un fournisseur direct ne garde rien : l'historique et le
                         # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
                         flux = fournisseur_obj.repondre(

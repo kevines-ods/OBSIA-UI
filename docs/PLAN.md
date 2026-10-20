@@ -520,14 +520,16 @@ Un panneau **Fournisseurs** permet d'enregistrer un fournisseur (nom, adresse, c
 
 #### Critères d'acceptation
 
-- [ ] Un fournisseur s'enregistre **une fois** et sert **après redémarrage de l'interface sans ressaisie** (US-44) — observé en redémarrant réellement, puis en obtenant une réponse du fournisseur.
-- [ ] La clé **n'apparaît jamais en entier** : la lecture ne rend qu'un « présente » et **au plus quatre caractères** ; un appel direct à l'interface ne la rend pas non plus — vérifié en lisant la réponse brute, pas seulement l'écran.
-- [ ] **Aucun journal ne contient la clé**, y compris après une requête refusée par le fournisseur — vérifié par recherche de la valeur dans les journaux produits pendant le test.
-- [ ] Le fichier de clés est **`600`** ; s'il ne l'est pas au démarrage, l'interface **le signale nommément** sans bloquer — vérifié en élargissant les droits d'une copie.
-- [ ] La clé n'est **ni dans le dépôt ni dans le coffre** (**critère 16**) — vérifié par recherche plein texte dans les deux après enregistrement.
-- [ ] Éprouver une clé dit **si elle répond, sans l'afficher** ; un échec **nomme le fournisseur**, jamais la clé — observé avec une clé fausse.
-- [ ] Effacer une clé la **retire vraiment** et le fournisseur retombe sur l'environnement, ou devient inutilisable en le **nommant** (US-18) — observé dans les deux cas.
-- [ ] Aucune dépendance n'entre au fichier de dépendances (**critère 12**) — le fichier est **identique** avant et après.
+- [x] Un fournisseur s'enregistre **une fois** et sert **après redémarrage de l'interface sans ressaisie** (US-44) — observé en redémarrant réellement, puis en obtenant une réponse du fournisseur.
+- [x] La clé **n'apparaît jamais en entier** : la lecture ne rend qu'un « présente » et **au plus quatre caractères** ; un appel direct à l'interface ne la rend pas non plus — vérifié en lisant la réponse brute, pas seulement l'écran.
+- [x] **Aucun journal ne contient la clé**, y compris après une requête refusée par le fournisseur — vérifié par recherche de la valeur dans les journaux produits pendant le test.
+- [x] Le fichier de clés est **`600`** ; s'il ne l'est pas au démarrage, l'interface **le signale nommément** sans bloquer — vérifié en élargissant les droits d'une copie.
+- [x] La clé n'est **ni dans le dépôt ni dans le coffre** (**critère 16**) — vérifié par recherche plein texte dans les deux après enregistrement.
+- [x] Éprouver une clé dit **si elle répond, sans l'afficher** ; un échec **nomme le fournisseur**, jamais la clé — observé avec une clé fausse.
+- [x] Effacer une clé la **retire vraiment** et le fournisseur retombe sur l'environnement, ou devient inutilisable en le **nommant** (US-18) — observé dans les deux cas.
+- [x] Aucune dépendance n'entre au fichier de dépendances (**critère 12**) — le fichier est **identique** avant et après.
+
+**Décision prise en construisant.** Un fournisseur enregistré est une API compatible OpenAI (nom, adresse, clé) ; il s'ajoute aux trois fournisseurs d'origine à la création d'une session. Sans clé enregistrée, il ne prend `OBSIA_UI_OPENAI_API_KEY` que s'il pointe **la même adresse** que `OBSIA_UI_OPENAI_BASE_URL` — la clé d'un service ne part jamais chez un autre (relecture de la PR #60, qui resserre la décision révisée ci-dessus). Une clé de moins de 12 caractères, ou glissée dans l'adresse (`@`), est refusée ; un fichier de fournisseurs illisible n'est jamais lu comme vide. Le panneau est masqué en mode simple, comme MCP.
 
 #### Bloquée par
 
@@ -571,6 +573,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A, B, MÉMOIRE et C sont livrées, D et E sont à venir.
+**Phase 18 : ouverte le 2026-10-19**, six tranches — les tranches A, B, MÉMOIRE, C et D sont livrées, E est à venir.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*

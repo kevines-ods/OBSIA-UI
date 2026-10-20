@@ -66,7 +66,7 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
-        entrees = ["bouton-mcp", "bouton-equipes", "bouton-appairer"]
+        entrees = ["bouton-mcp", "bouton-equipes", "bouton-appairer", "bouton-fournisseurs"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
             o = g("ouverture")
@@ -78,7 +78,7 @@ def main():
                      all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-chantiers", "bouton-fichiers", "bouton-nouvelle"]),
                      str(o.get("directs")))
             mo = g("menu-ouvert")
-            verifier(f"{app} : ouvert, le menu montre exactement les trois entrées qui existent",
+            verifier(f"{app} : ouvert, le menu montre exactement les entrées qui existent (Fournisseurs depuis la tranche D)",
                      mo.get("menuOuvert") and mo.get("expanded") == "true" and sorted(mo.get("entrees", [])) == sorted(entrees), str(mo))
             mc = g("mcp-choisi")
             verifier(f"{app} : MCP ouvre le même panneau qu'avant, et ferme le menu",
