@@ -86,6 +86,10 @@ GESTES_ATTENDUS = [
     # mesuré dans Chromium par `tests/test_tranche_18c.py`.
     "bouton-configuration:click",
     "bouton-configuration:keydown",
+    # Phase 18, tranche F : la coque grand écran. Ouvrir le tiroir des
+    # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
+    # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
+    "bouton-conversations:click",
     "bouton-creer:click",
     # Phase 16 : le seul geste de la voix qui parte d'un clic. Il est **local**
     # quand le micro manque (pas de contexte sûr, pas de `MediaRecorder`), et
@@ -108,6 +112,7 @@ GESTES_ATTENDUS = [
     # dossier de données de l'interface, jamais dans le coffre.
     "bouton-mcp:click",
     "bouton-nouvelle:click",
+    "bouton-plus-session:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
@@ -146,6 +151,9 @@ GESTES_ATTENDUS = [
     # dans `tests/test_phase17_modes.py` pour ce qu'ils font vraiment.
     "mode-complet:click",
     "mode-simple:click",
+    "panneau-gauche:click",
+    "replier-droite:click",
+    "replier-gauche:click",
     "selecteur-sessions:change",
     "tache:click",
     "terminal-fermer:click",

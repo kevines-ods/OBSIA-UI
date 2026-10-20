@@ -49,11 +49,59 @@
     background: var(--bg); gap: var(--space-3); align-content: start;
   }
   #tiroirs.ouvert { display: grid; }
+  /* La coque grand écran (phase 18, tranche F, US-48) : toute la largeur,
+     les conversations à gauche, le fil au centre à une largeur de lecture
+     bornée, les réglages puis les fichiers à droite. Les deux panneaux se
+     replient en une bande étroite ; leur état est retenu par appareil. */
+  #panneau-gauche { display: none; }
+  #bouton-conversations { display: none; }
+  #tache, #refus, .lancer-bloc { width: 100%; max-width: 920px; margin-inline: auto; }
+  #tiroirs > .poignee { display: none; }
   @media (min-width: 900px) {
-    main { max-width: 1200px; }
-    .corps.tiroir-ouvert { grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-3); }
-    #tiroirs { position: static; min-height: 0; }
+    /* Trois colonnes : le panneau de droite a la sienne, sur toute la hauteur,
+       comme celui de gauche — la saisie reste ainsi centrée sous le fil. */
+    main { max-width: none; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); }
+    .topbar { grid-column: 1 / -1; }
+    #panneau-gauche { display: flex; grid-column: 1; grid-row: 2 / 5; }
+    .corps { display: contents; }
+    #zone-fil { grid-column: 2; grid-row: 2; }
+    .lancer-bloc { grid-column: 2; grid-row: 3; }
+    .barre-etat { grid-column: 2; grid-row: 4; }
+    #tiroirs { position: static; min-height: 0; grid-column: 3; grid-row: 2 / 5; width: clamp(320px, 26vw, 560px); }
+    #tiroirs.replie { width: 44px; }
+    #tiroirs > .poignee { display: block; justify-self: start; }
+    #tiroirs.replie { overflow: hidden; }
+    #tiroirs.replie > .panel { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; }
   }
+  #panneau-gauche {
+    flex-direction: column; gap: var(--space-2); width: 260px; min-height: 0; overflow-y: auto;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: var(--space-2);
+  }
+  #panneau-gauche .tete-gauche { display: flex; align-items: center; gap: var(--space-2); }
+  #panneau-gauche .titre { flex: 1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  #panneau-gauche .sous-titre { margin-top: var(--space-2); font-size: .72rem; color: var(--text-muted); }
+  #panneau-gauche ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  #panneau-gauche li { display: flex; align-items: center; gap: 4px; }
+  #panneau-gauche li .nom-conv { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
+  #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
+  #panneau-gauche.replie { width: 44px; padding: var(--space-2) 4px; }
+  #panneau-gauche.replie .titre, #panneau-gauche.replie .contenu-gauche, #panneau-gauche.replie #bouton-plus-session { display: none; }
+  /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
+  @media (max-width: 899px) {
+    #bouton-conversations { display: inline-block; }
+    #panneau-gauche.ouvert-mobile {
+      display: flex; position: fixed; inset: 0 auto 0 0; width: min(85vw, 320px); z-index: 30;
+      border-radius: 0; box-shadow: 0 0 32px rgba(0,0,0,.6);
+    }
+    #panneau-gauche.ouvert-mobile.replie .titre, #panneau-gauche.ouvert-mobile.replie .contenu-gauche,
+    #panneau-gauche.ouvert-mobile.replie #bouton-plus-session { display: revert; }
+    #replier-gauche { display: none; }
+  }
+  @media (min-width: 900px) { #bouton-nouvelle { display: none; } }
+  body[data-mode="simple"] #panneau-gauche,
+  body[data-mode="simple"] #bouton-conversations { display: none !important; }
   /* Sur téléphone, la barre d'état doit rester courte : l'aide du seuil, déjà
      portée par le champ (`aria-describedby`), n'est plus que lue, pas vue. */
   /* Masquée à l'œil seulement : un lecteur d'écran garde la description. */
@@ -82,6 +130,8 @@
   /* L'entrée dont le panneau est ouvert se lit : coche et `aria-pressed`. */
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   button.icone { padding: 8px 10px; line-height: 1; }
+  /* Icônes dessinées, pas des émojis : elles s'affichent sans police d'émojis. */
+  .icone-svg { display: block; }
   button:disabled { opacity: .45; cursor: default; }
   select, input, textarea, button {
     font-family: "Inter"; font-size: .88rem; background: var(--surface-2);
@@ -245,6 +295,9 @@
   body[data-mode="simple"] #bouton-fichiers,
   body[data-mode="simple"] #fichiers { display: none !important; }
 
+  /* Les fichiers s'affichent **sous** les réglages ouverts, sans les
+     remplacer (tranche F) : dernier du tiroir, quel que soit l'ordre du DOM. */
+  #tiroirs > #fichiers { order: 99; }
   #fichiers .chemin { font-family: "JetBrains Mono", monospace; font-size: .8rem; word-break: break-all; }
 
   /* Le terminal (US-16) est un outil d'atelier au même titre que les fichiers du
@@ -341,13 +394,14 @@
   <div class="topbar">
     <h1>OBSIA-UI</h1>
     <div class="topbar-actions">
+      <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
       <select id="selecteur-sessions" aria-label="Conversation"></select>
       <!-- Renommer et supprimer la conversation choisie (phase 18, US-40, US-41).
            Le choix reste une liste native — sur téléphone, c'est le sélecteur du
            système, le plus facile à toucher —, et les deux gestes agissent sur
            la conversation qu'elle montre. -->
-      <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled>✎</button>
-      <button id="bouton-supprimer" type="button" class="icone" aria-label="Supprimer la conversation" title="Supprimer la conversation" disabled>🗑</button>
+      <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+      <button id="bouton-supprimer" type="button" class="icone" aria-label="Supprimer la conversation" title="Supprimer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-fichiers">Fichiers</button>
       <button id="bouton-terminal">Terminal</button>
@@ -375,6 +429,23 @@
     </div>
   </div>
 
+  <!-- Les conversations en cours (phase 18, tranche F, US-48) : sessions et
+       chantiers, ensemble. Sur grand écran, un panneau rétractable ; sur
+       téléphone, un tiroir ouvert par ☰. -->
+  <aside id="panneau-gauche" aria-label="Conversations en cours">
+    <div class="tete-gauche">
+      <button id="replier-gauche" type="button" class="geste" aria-expanded="true" aria-controls="panneau-gauche" aria-label="Replier les conversations" title="Replier les conversations">⟨</button>
+      <span class="titre">Conversations</span>
+      <button id="bouton-plus-session" type="button" class="geste" aria-label="Nouvelle session" title="Nouvelle session">+</button>
+    </div>
+    <div class="contenu-gauche">
+      <div class="sous-titre">Sessions</div>
+      <ul id="liste-sessions"></ul>
+      <div class="sous-titre">Chantiers en cours</div>
+      <ul id="liste-chantiers-gauche"></ul>
+    </div>
+  </aside>
+
   <div class="corps">
   <div id="zone-fil">
   <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
@@ -386,6 +457,7 @@
   </div>
 
   <aside id="tiroirs">
+  <button id="replier-droite" type="button" class="poignee geste" aria-expanded="true" aria-controls="tiroirs" aria-label="Replier les réglages et les fichiers" title="Replier les réglages et les fichiers">⟩</button>
   <div id="appairage" class="panel" style="display:none;"></div>
 
   <div id="chantiers" class="panel" style="display:none;"></div>
@@ -519,6 +591,9 @@ if (params.has("token")) {
   history.replaceState(null, "", location.pathname + (reste ? "?" + reste : "") + location.hash);
 }
 let idSessionCourante = null;
+// La dernière liste des conversations reçue : le panneau de gauche la redessine
+// sans redemander au serveur quand seule la conversation courante change.
+let derniereListeSessions = [];
 let source = null;
 // Le dernier état reçu, gardé pour redessiner sans redemander au serveur quand c'est
 // un réglage local (le seuil) qui change — pas la session.
@@ -1447,7 +1522,12 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
 // choisit pas de chantier : `appliquerMode` ne fait que changer le décor.
 for (const [id, mode] of [["mode-complet", "complet"], ["mode-simple", "simple"]]) {
   const bouton = document.getElementById(id);
-  if (bouton) bouton.onclick = () => appliquerMode(mode);
+  if (bouton) bouton.onclick = () => {
+    appliquerMode(mode);
+    // Revenu en mode complet, le panneau de gauche relit les chantiers en cours.
+    if (mode === "complet") return chargerChantiersGauche();
+    return undefined;
+  };
 }
 
 // Le mode est posé sur le document dès le premier rendu, pour qu'aucune jauge ne
@@ -1883,6 +1963,7 @@ document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
 function choisirSession(id) {
   idSessionCourante = id;
+  rendreConversations();
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
@@ -1909,6 +1990,8 @@ function chargerSessions() {
     // Le nom de la conversation (US-40) — et non plus « agent · modèle », que
     // deux conversations du même agent partageaient.
     sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</option>`).join("");
+    derniereListeSessions = sessions;
+    rendreConversations();
     // Réécrire les options ramène la liste sur la première : on la remet sur
     // la conversation ouverte.
     if (idSessionCourante && sessions.some(s => s.id === idSessionCourante)) sel.value = idSessionCourante;
@@ -1945,34 +2028,46 @@ document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e
 
 // Renommer (US-40) : le dialogue natif, qui a un vrai champ sur téléphone.
 // Annuler ne fait rien ; un refus du serveur (nom vide, trop long) s'affiche.
-document.getElementById("bouton-renommer").onclick = () => tenter(async () => {
-  if (!idSessionCourante) return;
-  const sel = document.getElementById("selecteur-sessions");
-  const actuel = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
-  const nom = prompt("Nouveau nom de la conversation", actuel);
-  if (nom === null) return;
-  await appel("POST", `/sessions/${idSessionCourante}/nom`, { nom });
-  await chargerSessions();
-});
+// Le nom affiché d'une conversation, d'après la dernière liste reçue.
+function nomDeSession(id) {
+  const s = derniereListeSessions.find((x) => x.id === id);
+  return s ? (s.nom || `${s.agent} · ${s.modele}`) : "cette conversation";
+}
+
+function renommerSession(id) {
+  return tenter(async () => {
+    if (!id) return;
+    const nom = prompt("Nouveau nom de la conversation", nomDeSession(id));
+    if (nom === null) return;
+    await appel("POST", `/sessions/${id}/nom`, { nom });
+    await chargerSessions();
+  });
+}
+
+document.getElementById("bouton-renommer").onclick = () => renommerSession(idSessionCourante);
 
 // Supprimer (US-41) : après confirmation seulement. Seul le fil de
 // l'interface disparaît — le coffre n'est pas touché, et l'écran le dit. Si
 // c'était la conversation ouverte, on bascule sur une autre, ou sur l'état vide
 // quand il n'en reste aucune (US-17).
-document.getElementById("bouton-supprimer").onclick = () => tenter(async () => {
-  if (!idSessionCourante) return;
-  const sel = document.getElementById("selecteur-sessions");
-  const nom = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "cette conversation";
-  if (!confirm(`Supprimer « ${nom} » ?\nSon fil est effacé de l'interface ; aucune note du coffre n'est touchée.`)) return;
-  await appel("POST", `/sessions/${idSessionCourante}/suppression`, {});
-  if (source) { source.close(); source = null; }
-  idSessionCourante = null;
-  document.getElementById("instruction").disabled = true;
-  document.getElementById("bouton-lancer").disabled = true;
-  document.getElementById("bouton-renommer").disabled = true;
-  document.getElementById("bouton-supprimer").disabled = true;
-  await chargerSessions();
-});
+function supprimerSession(id) {
+  return tenter(async () => {
+    if (!id) return;
+    if (!confirm(`Supprimer « ${nomDeSession(id)} » ?\nSon fil est effacé de l'interface ; aucune note du coffre n'est touchée.`)) return;
+    await appel("POST", `/sessions/${id}/suppression`, {});
+    if (id === idSessionCourante) {
+      if (source) { source.close(); source = null; }
+      idSessionCourante = null;
+      document.getElementById("instruction").disabled = true;
+      document.getElementById("bouton-lancer").disabled = true;
+      document.getElementById("bouton-renommer").disabled = true;
+      document.getElementById("bouton-supprimer").disabled = true;
+    }
+    await chargerSessions();
+  });
+}
+
+document.getElementById("bouton-supprimer").onclick = () => supprimerSession(idSessionCourante);
 
 // Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
 // chaque ouverture du panneau : un agent installé — ou retiré — pendant que la
@@ -2097,7 +2192,7 @@ document.getElementById("bouton-appairer").onclick = () => {
 (() => {
   const tiroirs = document.getElementById("tiroirs");
   const accorder = () => {
-    const ouvert = [...tiroirs.children].some((p) => getComputedStyle(p).display !== "none");
+    const ouvert = [...tiroirs.children].some((p) => !(p.classList && p.classList.contains("poignee")) && getComputedStyle(p).display !== "none");
     tiroirs.classList.toggle("ouvert", ouvert);
     tiroirs.parentElement?.classList.toggle("tiroir-ouvert", ouvert);
   };
@@ -2232,6 +2327,98 @@ document.getElementById("fournisseurs").addEventListener("click", (e) => {
     await chargerFournisseurs();
   });
 });
+
+// --- La coque grand écran (phase 18, tranche F, US-48) ---------------------
+// Le panneau de gauche : les sessions et les chantiers en cours, ensemble.
+function rendreConversations() {
+  const liste = document.getElementById("liste-sessions");
+  liste.innerHTML = derniereListeSessions.length
+    ? derniereListeSessions.map((s) => `
+      <li>
+        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+      </li>`).join("")
+    : `<li><span class="aide">Aucune session — « + » pour en ouvrir une.</span></li>`;
+}
+
+function chargerChantiersGauche() {
+  // Le mode simple ne nomme aucun chantier et ne les demande pas (US-35).
+  if (modeDeLInterface() === "simple") return undefined;
+  return tenter(async () => {
+    const { chantiers } = await appel("GET", "/chantiers");
+    document.getElementById("liste-chantiers-gauche").innerHTML = chantiers.length
+      ? chantiers.map((c) => `<li><button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}" title="${attribut(c.dossier)}">${echapper(c.nom)}</button></li>`).join("")
+      : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
+  });
+}
+
+// Replié ou ouvert : retenu par appareil, comme le mode (une préférence
+// d'affichage — la perdre ne perd rien).
+const CLE_PANNEAUX = "obsia_ui_panneaux";
+function etatPanneaux() {
+  try { return JSON.parse(localStorage.getItem(CLE_PANNEAUX) || "{}") || {}; } catch (e) { return {}; }
+}
+function appliquerPanneaux() {
+  const etat = etatPanneaux();
+  const gauche = document.getElementById("panneau-gauche");
+  const droite = document.getElementById("tiroirs");
+  gauche.classList.toggle("replie", !!etat.gauche);
+  droite.classList.toggle("replie", !!etat.droite);
+  if (droite.parentElement) droite.parentElement.classList.toggle("droite-repliee", !!etat.droite);
+  const bg = document.getElementById("replier-gauche");
+  bg.setAttribute("aria-expanded", etat.gauche ? "false" : "true");
+  bg.textContent = etat.gauche ? "⟩" : "⟨";
+  const bd = document.getElementById("replier-droite");
+  bd.setAttribute("aria-expanded", etat.droite ? "false" : "true");
+  bd.textContent = etat.droite ? "⟨" : "⟩";
+}
+function basculerPanneau(cote) {
+  const etat = etatPanneaux();
+  etat[cote] = !etat[cote];
+  localStorage.setItem(CLE_PANNEAUX, JSON.stringify(etat));
+  appliquerPanneaux();
+}
+document.getElementById("replier-gauche").onclick = () => basculerPanneau("gauche");
+document.getElementById("replier-droite").onclick = () => basculerPanneau("droite");
+
+// Sur téléphone : le tiroir des conversations, ouvert par ☰, fermé par Échap
+// ou un clic à côté.
+function tiroirConversations(ouvrir) {
+  document.getElementById("panneau-gauche").classList.toggle("ouvert-mobile", ouvrir);
+  document.getElementById("bouton-conversations").setAttribute("aria-expanded", ouvrir ? "true" : "false");
+}
+document.getElementById("bouton-conversations").onclick = (e) => {
+  if (e && e.stopPropagation) e.stopPropagation();
+  tiroirConversations(!document.getElementById("panneau-gauche").classList.contains("ouvert-mobile"));
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) tiroirConversations(false);
+});
+document.addEventListener("click", (e) => {
+  const gauche = document.getElementById("panneau-gauche");
+  if (gauche.classList.contains("ouvert-mobile") && e.target && e.target.closest && !e.target.closest("#panneau-gauche")) tiroirConversations(false);
+});
+
+document.getElementById("bouton-plus-session").onclick = () => {
+  const bloc = document.getElementById("nouvelle-session");
+  tiroirConversations(false);
+  if (bloc.style.display !== "block") return document.getElementById("bouton-nouvelle").onclick();
+  return undefined;
+};
+
+document.getElementById("panneau-gauche").addEventListener("click", (e) => {
+  const cible = e.target.closest ? e.target.closest("button") : null;
+  if (!cible || !cible.dataset) return undefined;
+  if (cible.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(cible.dataset.ouvrirSession); }
+  if (cible.dataset.renommerSession) return renommerSession(cible.dataset.renommerSession);
+  if (cible.dataset.supprimerSession) return supprimerSession(cible.dataset.supprimerSession);
+  if (cible.dataset.chantier) { tiroirConversations(false); return ouvrirChantier(cible.dataset.chantier); }
+  return undefined;
+});
+
+appliquerPanneaux();
+chargerChantiersGauche();
 
 chargerSessions();
 </script>
