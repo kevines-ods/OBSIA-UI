@@ -261,12 +261,14 @@ class Terminal:
                 break
             self._ajouter(morceau)
 
-        with self._verrou:
-            self._vivant = False
+        # Le code d'abord, puis « mort », sous le même verrou : dans l'autre
+        # ordre, un lecteur pouvait voir le shell mort sans son code (constaté
+        # sous charge : `code_sortie` à None juste après `vivant` faux).
         code = self._recolter(DELAI_ARRET)
-        if code is not None:
-            with self._verrou:
+        with self._verrou:
+            if code is not None:
                 self._code = code
+            self._vivant = False
 
     def _recolter(self, delai: float) -> int | None:
         """Attend la fin du shell, bornée, et rend son code — ou None s'il traîne.
