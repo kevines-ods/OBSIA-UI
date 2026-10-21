@@ -603,7 +603,24 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 ---
 
+## Phase 19 — retours de test, série 2 (US-49, US-50, US-51)
+
+Cinq retours relevés le 2026-10-21 après le déploiement de la phase 18 (n°9 à 13), tous petits, livrés **en une seule PR**. Le n°9 rendait l'interface inutilisable : un panneau long était **coupé** et ne défilait pas. Cause mesurée dans Chromium avant de corriger : dans la grille du tiroir, un panneau en `overflow: hidden` se laissait écraser à la hauteur restante (807 px de contenu dans 214 px, à 390 px de large).
+
+**Décisions de l'utilisateur, prises avant de construire** : la bascule Complet / Simple **part dans Configuration** avec le seuil, dans une section « Contexte » qui reste atteignable en mode simple ; seule la **corbeille du haut** est retirée, le crayon reste.
+
+#### Critères d'acceptation
+
+- [x] Un panneau long (MCP, Agents, Contexte) n'est **jamais coupé** et son dernier élément vient à l'écran ; le tiroir défile — mesuré à 390 et 1280 px, sur un coffre de trente serveurs (US-49).
+- [x] Le titre est « OBSIA » ; la phrase sous « Envoyer » a disparu ; la corbeille du haut a disparu et le crayon reste (US-50) — observé.
+- [x] Sous le fil ne restent que le chiffre du contexte et l'icône ↻, nommée pour un lecteur d'écran ; la bascule et le seuil vivent dans la section Contexte de Configuration, atteignable aussi en mode simple, d'où l'on revient en complet (US-50) — observé.
+- [x] ↻ demande « Êtes-vous sûr de vouloir réinitialiser le contexte ? » ; « Annuler » **n'envoie rien** au serveur, confirmer réinitialise (US-51) — vérifié sur les requêtes réellement parties.
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
+
+**Phase 19 : construite le 2026-10-21**, une seule PR.
 
 **Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C, D et F sont livrées ; E est construite, son aller-retour réel reste à faire.
 

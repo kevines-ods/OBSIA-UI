@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OBSIA-UI</title>
+<title>OBSIA</title>
 <style>
   @font-face { font-family: "Space Grotesk"; src: url("./fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
   @font-face { font-family: "Inter"; src: url("./fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
@@ -49,6 +49,11 @@
     background: var(--bg); gap: var(--space-3); align-content: start;
   }
   #tiroirs.ouvert { display: grid; }
+  /* Chaque panneau prend la hauteur de son contenu, et c'est le tiroir qui
+     défile (phase 19, retour n°9). Sans cela, un panneau en `overflow: hidden`
+     — tous le sont, pour leurs coins arrondis — se laissait écraser par la
+     grille à la hauteur restante, et son bas était coupé sans défilement. */
+  #tiroirs { grid-auto-rows: max-content; }
   /* La coque grand écran (phase 18, tranche F, US-48) : toute la largeur,
      les conversations à gauche, le fil au centre à une largeur de lecture
      bornée, les réglages puis les fichiers à droite. Les deux panneaux se
@@ -263,13 +268,13 @@
   .barre-etat .seuil input { width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; }
   .barre-etat .seuil button { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; cursor: pointer; }
   .barre-etat .seuil button:hover { border-color: var(--text-muted); }
-  /* « Repartir à zéro » (phase 12, US-27) : un geste, pas un repère — il reste donc
-     visible dans les deux modes, à l'inverse de la jauge. Il vit dans cette barre parce
-     que c'est ici qu'on lit le compte du contexte, donc ici qu'on veut agir dessus ; et
-     parce qu'elle accueille déjà un réglage à la main. Il ne demande rien avant : le
-     cadrage en fait « le geste le plus proche de fermer puis rouvrir », et c'est le
-     carnet du chantier, pas ce fil, qui garde ce qui compte. */
-  .barre-etat .reinitialiser { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-family: inherit; font-size: inherit; cursor: pointer; }
+  /* Réinitialiser le contexte (phase 12, US-27) : un geste, pas un repère — il reste
+     donc visible dans les deux modes. Il vit dans cette barre parce que c'est ici qu'on
+     lit le compte du contexte, donc ici qu'on veut agir dessus. Depuis la phase 19
+     (retour n°11, US-51), c'est une icône ↻ qui **demande confirmation** avant d'agir :
+     petite, elle se touchait par mégarde. */
+  .reglages-contexte { white-space: normal; display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .barre-etat .reinitialiser { font-size: 1rem; line-height: 1; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-family: inherit; cursor: pointer; }
   .barre-etat .reinitialiser:hover { border-color: var(--text-muted); color: var(--text); }
   /* En mode simple, la jauge n'est pas affichée (critère 14) — mais l'alerte du seuil,
      elle, reste due : elle vit dans le fil, pas ici. */
@@ -330,7 +335,6 @@
      c'est celui qu'on retrouve à la réouverture (US-36). */
   body[data-mode="simple"] #selecteur-sessions,
   body[data-mode="simple"] #bouton-renommer,
-  body[data-mode="simple"] #bouton-supprimer,
   body[data-mode="simple"] #bouton-nouvelle,
   body[data-mode="simple"] #bouton-chantiers,
   body[data-mode="simple"] #bouton-equipes,
@@ -410,16 +414,15 @@
 <body data-mode="complet">
 <main>
   <div class="topbar">
-    <h1>OBSIA-UI</h1>
+    <h1>OBSIA</h1>
     <div class="topbar-actions">
       <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
       <select id="selecteur-sessions" aria-label="Conversation"></select>
-      <!-- Renommer et supprimer la conversation choisie (phase 18, US-40, US-41).
-           Le choix reste une liste native — sur téléphone, c'est le sélecteur du
-           système, le plus facile à toucher —, et les deux gestes agissent sur
-           la conversation qu'elle montre. -->
+      <!-- Renommer la conversation choisie (phase 18, US-40). Le choix reste une
+           liste native — sur téléphone, le sélecteur du système. La corbeille
+           voisine est partie en phase 19 (retour n°13) : elle doublait celle de
+           chaque ligne du panneau des conversations. -->
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      <button id="bouton-supprimer" type="button" class="icone" aria-label="Supprimer la conversation" title="Supprimer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-fichiers">Fichiers</button>
       <button id="bouton-terminal">Terminal</button>
@@ -436,6 +439,7 @@
              panneau ouvert. -->
         <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
         <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
+          <button id="bouton-contexte" type="button" aria-pressed="false">Contexte</button>
           <button id="bouton-mcp" type="button" aria-pressed="false">MCP</button>
           <button id="bouton-equipes" type="button" aria-pressed="false">Équipes</button>
           <button id="bouton-agents" type="button" aria-pressed="false">Agents</button>
@@ -523,6 +527,27 @@
     </div>
   </div>
 
+  <!-- Le contexte et l'affichage (phase 19, retour n°11) : la bascule de mode
+       et le seuil de la jauge, sortis de la barre sous le fil. Atteignable aussi
+       en mode simple — c'est d'ici qu'on revient en complet. La bascule garde son
+       contrat (US-36) : `aria-pressed` porte l'état vrai. -->
+  <div id="contexte" class="panel" style="display:none;">
+    <div class="panel-head">Contexte et affichage</div>
+    <div class="panel-body reglages-contexte">
+      <span class="bascule" role="group" aria-label="Mode d'affichage">
+        <button id="mode-complet" type="button" aria-pressed="true">Complet</button>
+        <button id="mode-simple" type="button" aria-pressed="false">Simple</button>
+      </span>
+      <span class="seuil" id="reglage-seuil">
+        <label for="seuil">seuil d'alerte du contexte</label>
+        <input id="seuil" type="number" min="1" step="1" inputmode="numeric" placeholder="caractères"
+               aria-describedby="seuil-aide">
+        <button id="bouton-seuil" type="button">Fixer</button>
+        <span id="seuil-aide" class="aide">laisser vide pour effacer</span>
+      </span>
+    </div>
+  </div>
+
   <div id="fichiers" class="panel" style="display:none;"></div>
 
   <!-- Le terminal de l'utilisateur sur la machine (US-16). Un tiroir, jamais dans
@@ -592,7 +617,6 @@
     <!-- L'envoi ne se fait pas par Entrée (CADRAGE.md, critère 6 : « Entrée insère une
          nouvelle ligne ; l'envoi se fait par un autre moyen »). Un champ qui n'obéit
          pas à ce qu'on attend de lui doit donc le dire à l'écran, sinon il ment. -->
-    <p class="aide" id="aide-envoi">Entrée ajoute une ligne · le bouton « Envoyer » lance la tâche.</p>
   </div>
 
   <!-- La barre d'état, **hors du fil par construction** : sous lui, jamais dedans.
@@ -601,21 +625,9 @@
        sans fermer la session (phase 12, US-27). -->
   <div class="barre-etat" id="barre-etat">
     <span class="jauge" id="jauge"></span>
-    <!-- La bascule de mode (US-36) : un seul geste, au même endroit dans les deux
-         modes. `aria-pressed` porte l'état vrai — c'est lui que lit le CSS, et
-         c'est lui qu'un lecteur d'écran annonce. -->
-    <span class="bascule" role="group" aria-label="Mode d'affichage">
-      <button id="mode-complet" type="button" aria-pressed="true">Complet</button>
-      <button id="mode-simple" type="button" aria-pressed="false">Simple</button>
-    </span>
-    <button class="reinitialiser" id="bouton-reinitialiser" type="button">Repartir à zéro</button>
-    <span class="seuil" id="reglage-seuil">
-      <label for="seuil">seuil</label>
-      <input id="seuil" type="number" min="1" step="1" inputmode="numeric" placeholder="caractères"
-             aria-describedby="seuil-aide">
-      <button id="bouton-seuil" type="button">Fixer</button>
-      <span id="seuil-aide" class="aide">laisser vide pour effacer</span>
-    </span>
+    <!-- Réinitialiser le contexte (phase 19, retour n°11) : une icône, et une
+         question avant d'agir — un appui malencontreux effaçait le fil. -->
+    <button class="reinitialiser" id="bouton-reinitialiser" type="button" aria-label="Réinitialiser le contexte" title="Réinitialiser le contexte">↻</button>
   </div>
 </main>
 
@@ -1550,14 +1562,15 @@ document.getElementById("bouton-seuil").addEventListener("click", () => {
   if (dernierEtat) rendreTache(dernierEtat);
 });
 
-// « Repartir à zéro » (phase 12, US-27, critère 11) : le fil s'efface, la session
-// reste — même identifiant, même agent, même chantier, mêmes droits ; seul le
-// contexte repart de zéro. Aucune question posée avant : le cadrage en fait « le
-// geste le plus proche de fermer puis rouvrir », et c'est le carnet du chantier, pas
-// ce fil, qui garde ce qui compte. Un refus du serveur — un tour tourne encore —
-// n'est pas avalé : `appel` lève, et la zone de refus le dit.
+// Réinitialiser le contexte (phase 12, US-27, critère 11) : le fil s'efface, la
+// session reste — même identifiant, même agent, même chantier, mêmes droits ; seul
+// le contexte repart de zéro. Depuis la phase 19 (retour n°11), une question est
+// posée avant : le bouton est devenu une petite icône, et un appui malencontreux
+// effaçait le fil. Un refus du serveur — un tour tourne encore — n'est pas avalé :
+// `appel` lève, et la zone de refus le dit.
 document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!idSessionCourante) return;
+  if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
     await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
     await rafraichir();
@@ -2023,7 +2036,6 @@ function choisirSession(id) {
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   document.getElementById("bouton-renommer").disabled = false;
-  document.getElementById("bouton-supprimer").disabled = false;
   if (source) source.close();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
   source.onmessage = rafraichir;
@@ -2108,13 +2120,10 @@ function supprimerSession(id) {
       document.getElementById("instruction").disabled = true;
       document.getElementById("bouton-lancer").disabled = true;
       document.getElementById("bouton-renommer").disabled = true;
-      document.getElementById("bouton-supprimer").disabled = true;
     }
     await chargerSessions();
   });
 }
-
-document.getElementById("bouton-supprimer").onclick = () => supprimerSession(idSessionCourante);
 
 // Les agents en ligne de commande de la machine (Phase 5, US-32). Relus à
 // chaque ouverture du panneau : un agent installé — ou retiré — pendant que la
@@ -2272,7 +2281,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
 (() => {
   const bouton = document.getElementById("bouton-configuration");
   const menu = document.getElementById("menu-configuration");
-  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-agents": "agents", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
+  const panneauDe = { "bouton-contexte": "contexte", "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-agents": "agents", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
   const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
   const fermer = (rendreFocus) => {
     menu.hidden = true;
@@ -2446,6 +2455,13 @@ function chargerModelesDeLOutil() {
 }
 
 document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
+
+// La section Contexte (phase 19, retour n°11) : rien à charger, les réglages
+// qu'elle porte gardent leurs propres gestes.
+document.getElementById("bouton-contexte").onclick = () => {
+  const bloc = document.getElementById("contexte");
+  bloc.style.display = bloc.style.display === "block" ? "none" : "block";
+};
 
 document.getElementById("bouton-agents").onclick = () => {
   const bloc = document.getElementById("agents");

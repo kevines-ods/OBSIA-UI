@@ -136,8 +136,12 @@ def main() -> int:
         f"balise trouvée : {balise_du_document(page, 'bouton-reinitialiser')!r}",
     )
     verifier(
+        # Depuis la phase 19 (retour n°11), le bouton est une icône ↻ : c'est
+        # son nom accessible qui dit ce qu'il fait, à l'écran (au survol) comme
+        # pour un lecteur d'écran.
         "le bouton dit ce qu'il fait",
-        texte_du_bouton(page, "bouton-reinitialiser") == "Repartir à zéro",
+        re.search(r'id="bouton-reinitialiser"[^>]*aria-label="Réinitialiser le contexte"', page) is not None
+        and re.search(r'id="bouton-reinitialiser"[^>]*title="Réinitialiser le contexte"', page) is not None,
         f"texte lu : {texte_du_bouton(page, 'bouton-reinitialiser')!r}",
     )
     # Un `<button>` sans `type` dans un formulaire soumet la page : le geste

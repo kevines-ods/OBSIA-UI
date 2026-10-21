@@ -66,7 +66,7 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
-        entrees = ["bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"]
+        entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
             o = g("ouverture")
@@ -93,8 +93,8 @@ def main():
             verifier(f"{app} : un clic ailleurs ferme le menu", not g("clic-ailleurs").get("menuOuvert"), str(g("clic-ailleurs")))
             k = g("clavier-ouvert")
             verifier(f"{app} : au clavier, Entrée ouvre le menu sur sa première entrée",
-                     k.get("menuOuvert") and k.get("focus") == "bouton-mcp", str(k))
-            verifier(f"{app} : ↓ passe à l'entrée suivante", g("clavier-descend").get("focus") == "bouton-equipes", str(g("clavier-descend")))
+                     k.get("menuOuvert") and k.get("focus") == "bouton-contexte", str(k))
+            verifier(f"{app} : ↓ passe à l'entrée suivante", g("clavier-descend").get("focus") == "bouton-mcp", str(g("clavier-descend")))
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
@@ -105,9 +105,9 @@ def main():
             verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),
                      str(g("appairer-choisi")))
             so = g("simple-ouvert")
-            verifier(f"{app} : en mode simple, la liste n'offre qu'Appairer, et y place le focus",
-                     so.get("entrees") == ["bouton-appairer"] and so.get("focus") == "bouton-appairer", str(so))
-            verifier(f"{app} : en mode simple, ↓ sur une seule entrée y reste", g("simple-descend").get("focus") == "bouton-appairer",
+            verifier(f"{app} : en mode simple, la liste n'offre que Contexte et Appairer, focus sur la première",
+                     so.get("entrees") == ["bouton-contexte", "bouton-appairer"] and so.get("focus") == "bouton-contexte", str(so))
+            verifier(f"{app} : en mode simple, ↓ passe à Appairer", g("simple-descend").get("focus") == "bouton-appairer",
                      str(g("simple-descend")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:

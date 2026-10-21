@@ -93,7 +93,7 @@ def main() -> int:
     verifier(
         "la page se sert (200) et l'onglet porte le nom du projet (`<title>`, "
         "pas seulement le titre visible dans la page)",
-        code == 200 and b"<title>OBSIA-UI</title>" in corps,
+        code == 200 and b"<title>OBSIA</title>" in corps,
         f"code={code}",
     )
 

@@ -32,7 +32,7 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
+    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
@@ -83,14 +83,17 @@ async function main() {
     await releve("clavier-ouvert");
     await touche("ArrowDown", "ArrowDown", 40);
     await releve("clavier-descend");
+    // Contexte est en tête depuis la phase 19 : un ↓ de plus mène à Équipes,
+    // l'entrée que ce scénario choisit depuis toujours.
+    await touche("ArrowDown", "ArrowDown", 40);
     await touche("Enter", "Enter", 13);
     await attendre(500);
     await releve("clavier-choisi");
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
-    // Une tabulation par entrée (cinq depuis la tranche E), plus celle qui sort.
-    for (let i = 0; i < 5; i += 1) await touche("Tab", "Tab", 9);
+    // Une tabulation par entrée (six depuis la phase 19), plus celle qui sort.
+    for (let i = 0; i < 6; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);
@@ -98,7 +101,8 @@ async function main() {
     await evaluer(`document.getElementById("bouton-appairer").click()`);
     await attendre(800);
     await releve("appairer-choisi");
-    // Mode simple : MCP et Équipes y sont masqués, Appairer reste seul.
+    // Mode simple : MCP et Équipes y sont masqués ; restent Contexte (d'où l'on
+    // revient en complet, phase 19) et Appairer.
     await evaluer(`document.getElementById("mode-simple").click()`);
     await attendre(400);
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
