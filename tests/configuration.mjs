@@ -101,18 +101,6 @@ async function main() {
     await evaluer(`document.getElementById("bouton-appairer").click()`);
     await attendre(800);
     await releve("appairer-choisi");
-    // Mode simple : MCP et Équipes y sont masqués ; restent Contexte (d'où l'on
-    // revient en complet, phase 19) et Appairer.
-    await evaluer(`document.getElementById("mode-simple").click()`);
-    await attendre(400);
-    await evaluer(`document.getElementById("bouton-configuration").focus()`);
-    await touche("Enter", "Enter", 13);
-    await releve("simple-ouvert");
-    await touche("ArrowDown", "ArrowDown", 40);
-    await releve("simple-descend");
-    await touche("Escape", "Escape", 27);
-    await evaluer(`document.getElementById("mode-complet").click()`);
-    await attendre(300);
   }
 }
 

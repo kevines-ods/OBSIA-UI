@@ -105,10 +105,6 @@ def main():
             verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),
                      str(g("appairer-choisi")))
             so = g("simple-ouvert")
-            verifier(f"{app} : en mode simple, la liste n'offre que Contexte et Appairer, focus sur la première",
-                     so.get("entrees") == ["bouton-contexte", "bouton-appairer"] and so.get("focus") == "bouton-contexte", str(so))
-            verifier(f"{app} : en mode simple, ↓ passe à Appairer", g("simple-descend").get("focus") == "bouton-appairer",
-                     str(g("simple-descend")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

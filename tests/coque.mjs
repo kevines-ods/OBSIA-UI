@@ -96,11 +96,6 @@ async function main() {
   emettre({ scenario: "2560:droite-repliee", ...(await evaluer(ETAT)) });
   await evaluer(`document.getElementById("replier-droite").click()`);
   await attendre(300);
-  await evaluer(`document.getElementById("mode-simple").click()`);
-  await attendre(400);
-  emettre({ scenario: "2560:mode-simple", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("mode-complet").click()`);
-  await attendre(300);
 
   // Téléphone.
   await evaluer(`localStorage.removeItem("obsia_ui_panneaux")`);

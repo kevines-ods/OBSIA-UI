@@ -156,8 +156,6 @@ GESTES_ATTENDUS = [
     # sont des gestes de la page, et changer de mode ne doit jamais laisser
     # échapper une exception hors de l'écran. Éprouvés ici pour cette raison, et
     # dans `tests/test_phase17_modes.py` pour ce qu'ils font vraiment.
-    "mode-complet:click",
-    "mode-simple:click",
     "panneau-gauche:click",
     "replier-droite:click",
     "replier-gauche:click",

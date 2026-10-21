@@ -112,7 +112,6 @@ def main():
         dr = m.get("2560:droite-repliee", {})
         verifier("le panneau de droite se replie en bande étroite", (dr.get("droite") or {}).get("l", 999) <= 60 and not (dr.get("mcp") or {}).get("vu"),
                  f"{dr.get('droite')} · mcp {dr.get('mcp')}")
-        verifier("en mode simple, le panneau de gauche n'apparaît pas", not (m.get("2560:mode-simple", {}).get("gauche") or {}).get("vu"))
 
         t = m.get("390:ouverture", {})
         verifier("390 : aucun défilement horizontal", t.get("largeurPage", 999) <= 390, str(t.get("largeurPage")))

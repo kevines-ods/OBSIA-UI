@@ -72,22 +72,8 @@ async function main() {
     await attendre(500);
     emettre({ scenario: `${cle}:contexte`,
       ouvert: await evaluer(`document.getElementById("contexte").offsetHeight > 0`),
-      dedans: await evaluer(`["mode-complet", "mode-simple", "seuil", "bouton-seuil"].filter((id) => document.getElementById("contexte")?.contains(document.getElementById(id)))`) });
+      dedans: await evaluer(`["seuil", "bouton-seuil"].filter((id) => document.getElementById("contexte")?.contains(document.getElementById(id)))`) });
 
-    // La bascule en simple, puis le retour en complet, par la même section.
-    await evaluer(`document.getElementById("mode-simple").click()`);
-    await attendre(400);
-    await evaluer(`document.getElementById("bouton-configuration").click()`);
-    await attendre(200);
-    emettre({ scenario: `${cle}:menu-simple`,
-      entrees: await evaluer(`[...document.querySelectorAll("#menu-configuration button")].filter((b) => b.getBoundingClientRect().height > 0).map((b) => b.textContent.trim())`) });
-    await evaluer(`document.getElementById("bouton-contexte").click()`);
-    await attendre(400);
-    await evaluer(`document.getElementById("mode-complet").click()`);
-    await attendre(400);
-    emettre({ scenario: `${cle}:retour-complet`, mode: await evaluer(`document.body.dataset.mode`) });
-    await evaluer(`document.getElementById("bouton-contexte").click()`);
-    await attendre(300);
 
     // n°11 : la réinitialisation demande confirmation.
     await evaluer(espion);

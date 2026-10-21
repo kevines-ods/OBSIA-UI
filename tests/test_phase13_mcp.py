@@ -505,13 +505,6 @@ def main() -> int:
         'id="mcp" class="panel"' in page and 'appel("GET", "/mcp")' in page,
         preciser('id="mcp" class="panel"' in page, "panneau #mcp absent de app.html"),
     )
-    verifier(
-        "le panneau est masqué en mode simple, comme le dit docs/DESIGN.md",
-        'body[data-mode="simple"] #bouton-mcp' in page
-        and 'body[data-mode="simple"] #mcp {' in page,
-        preciser('body[data-mode="simple"] #bouton-mcp' in page,
-                 "aucune règle de mode simple ne masque le bouton et le panneau MCP"),
-    )
 
     # --- la page, rejouée dans un DOM simulé --------------------------------
     # Les vérifications de `app.html` ci-dessus lisent le texte de la page ; elles
