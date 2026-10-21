@@ -11,7 +11,8 @@
      test apparaît dans Configuration et se place.
   5. À 390 px : le fil en plein écran, sans débordement, la saisie visible, les
      conversations rangées (☰), MCP en tiroir.
-  6. Un coffre sans serveur MCP : le module le dit, la page reste utilisable.
+  6. Un module dont la fonction manque le dit dans son cadre — un coffre sans
+     serveur MCP, un coffre sans agents — et la page reste utilisable.
   7. Aucune dépendance ajoutée (critère 12).
   8. Relecture : Échap referme le menu Configuration sans emporter le tiroir ;
      le ✕ range le terminal seul ouvert (sans tuer son shell) ; Échap tapé
@@ -148,6 +149,41 @@ def main():
         texte_mcp = ((vu.get("tiroir:mcp", {}).get("ouvert") or {}).get("texte") or "")
         verifier("6. un coffre sans serveur MCP : le module le dit dans son cadre",
                  "Le coffre ne déclare aucun serveur MCP." in texte_mcp, texte_mcp[:120])
+
+        # Le second cas du critère : un coffre **sans agents**. Le module le dit
+        # dans son cadre, et la page reste debout — second serveur, coffre vide.
+        coffre_vide = tempfile.mkdtemp(prefix="obsia-20b-vide-")
+        donnees_vides = tempfile.mkdtemp(prefix="obsia-20b-vide-donnees-")
+        os.makedirs(os.path.join(coffre_vide, "OBSIA", "IA", "agents"))
+        os.environ.update({"OBSIA_VAULT_PATH": coffre_vide, "OBSIA_UI_DATA": donnees_vides})
+        with contextlib.redirect_stderr(io.StringIO()):
+            srv_vide = server.construire_serveur(config.charger())
+        fil_vide = threading.Thread(target=srv_vide.serve_forever, daemon=True)
+        fil_vide.start()
+        try:
+            port_vide = srv_vide.server_address[1]
+            sortie_vide = subprocess.run([node, os.path.join(ICI, "phase20b_agents_vide.mjs"),
+                                         f"http://127.0.0.1:{port_vide}/?token=j"],
+                                        capture_output=True, text=True, timeout=120)
+            vu_vide = {}
+            for ligne in sortie_vide.stdout.splitlines():
+                try:
+                    o = json.loads(ligne)
+                except ValueError:
+                    continue
+                vu_vide[o.get("scenario")] = o
+            av = vu_vide.get("agents-vide", {})
+            texte_agents = av.get("texte") or ""
+            verifier("6. un coffre sans agents : le module Agents le dit dans son cadre",
+                     "Le coffre ne déclare aucun agent" in texte_agents, texte_agents[:120])
+            verifier("6. … la page reste debout, le module s'ouvre en tiroir",
+                     av.get("pageDebout") is True and av.get("vu") is True and av.get("dansLeTiroir") is True, str(av))
+        finally:
+            srv_vide.shutdown()
+            srv_vide.server_close()
+            fil_vide.join(timeout=5)
+            shutil.rmtree(coffre_vide, ignore_errors=True)
+            shutil.rmtree(donnees_vides, ignore_errors=True)
 
         with open(os.path.join(RACINE, "requirements.txt"), "rb") as f:
             verifier("7. aucune dépendance ajoutée (critère 12)", f.read() == dependances_avant)

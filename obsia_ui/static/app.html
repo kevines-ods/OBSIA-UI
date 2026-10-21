@@ -2388,7 +2388,12 @@ function chargerVersions() {
             <button type="button" data-version="${attribut(v.id)}" data-geste="suppression">Supprimer</button>
           </div>
         </li>`).join("")
-      : `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`;
+      // Un module dont la fonction manque le dit dans son cadre (critère de la
+      // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
+      // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
+      : agents.length
+        ? `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`
+        : `<li><div class="ou">Le coffre ne déclare aucun agent — une version reprend le rôle d'un agent du coffre.</div></li>`;
     const choixAgent = document.getElementById("version-agent");
     const agentAvant = choixAgent.value;
     choixAgent.innerHTML = agents.map((a) => `<option value="${attribut(a)}">${echapper(a)}</option>`).join("");

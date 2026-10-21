@@ -109,7 +109,8 @@ jobs:
           # Phase 20, tranche B : le socle des modules — deux colonnes par défaut
           # à 1280, 1920 et 2560 px, chaque entrée de Configuration en tiroir
           # temporaire refermé par Échap, partage égal de la hauteur, un module
-          # déclaré une seule fois ; un module à la fois à 390 px.
+          # déclaré une seule fois ; un module à la fois à 390 px ; un module
+          # dont la fonction manque le dit (sans serveur MCP, sans agents).
           python3 tests/test_phase20b.py
           # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
           # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes

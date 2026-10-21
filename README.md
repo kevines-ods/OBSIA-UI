@@ -126,7 +126,7 @@ python3 tests/test_tranche_18e.py         # versions d'agents : outil et modèle
 python3 tests/test_phase19.py              # série 2 : panneaux qui défilent, section Contexte, ↻ confirmé, titre OBSIA, corbeille du haut retirée
 python3 tests/test_phase16_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
 python3 tests/test_phase20a.py          # le mode simple retiré : rien de caché, fil neuf sur assistant, largeur bornée à 390 px
-python3 tests/test_phase20b.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, un module à la fois au téléphone
+python3 tests/test_phase20b.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, absence dite (MCP, agents), un module à la fois au téléphone
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur
 python3 tests/test_plancher_couverture.py

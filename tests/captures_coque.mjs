@@ -11,7 +11,7 @@ const capture = async (nom) => {
   fs.writeFileSync(path.join(dossier, nom), Buffer.from(data, "base64"));
 };
 try {
-  for (const [largeur, hauteur, mobile] of [[2560, 1300, false], [1280, 800, false], [390, 844, true]]) {
+  for (const [largeur, hauteur, mobile] of [[2560, 1300, false], [1920, 1080, false], [1280, 800, false], [390, 844, true]]) {
     await n.s("Emulation.setDeviceMetricsOverride", { width: largeur, height: hauteur, deviceScaleFactor: mobile ? 2 : 1, mobile });
     await n.s("Page.navigate", { url });
     await attendre(1500);
