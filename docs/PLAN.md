@@ -647,13 +647,13 @@ Chaque contenu existant (sessions et chantiers, fil, MCP, agents, fournisseurs, 
 
 #### Critères d'acceptation
 
-- [ ] À 1280, 1920 et 2560 px, la page montre deux colonnes — sessions et chantiers, puis le fil —, sans bande vide ni défilement horizontal — mesuré, avec captures.
-- [ ] Chaque entrée de Configuration ouvre son module en tiroir temporaire, qui se referme d'un geste (et par Échap) sans changer la disposition — observé pour chaque entrée.
-- [ ] Les modules d'une même colonne se partagent la hauteur à parts égales, et chacun défile en lui-même s'il dépasse — mesuré avec deux modules longs dans une colonne.
-- [ ] À 390 px, le fil est en plein écran et les autres modules s'ouvrent en tiroir ; aucun défilement horizontal ; la saisie reste visible — mesuré.
-- [ ] Un module dont la fonction manque (aucun serveur MCP, coffre sans agents) le dit dans son cadre, et la page reste utilisable — vérifié sur un coffre de test.
-- [ ] Ajouter un module demande de le déclarer **une seule fois** — vérifié par un module de test déclaré dans la suite, qui apparaît dans Configuration et se place sans autre changement.
-- [ ] Aucune dépendance ajoutée (**critère 12**).
+- [x] À 1280, 1920 et 2560 px, la page montre deux colonnes — sessions et chantiers, puis le fil —, sans bande vide ni défilement horizontal — mesuré, avec captures. *(Observé, PR #72 : `tests/test_phase20b.py` mesure les trois largeurs dans un vrai Chromium — colonnes, couverture de la largeur, débordement nul ; captures au dépôt `docs/design/captures/coque-2560.png`, `coque-1920.png`, `coque-1280.png`, et au coffre `0-PROJETS/OBSIA-UI/captures/`.)*
+- [x] Chaque entrée de Configuration ouvre son module en tiroir temporaire, qui se referme d'un geste (et par Échap) sans changer la disposition — observé pour chaque entrée. *(Observé, PR #72 : les six entrées éprouvées par la suite — tiroir à droite par-dessus le fil, refermé par Échap, disposition intacte ; et Échap sur le menu referme le menu sans emporter le tiroir — relecture, constat 1 corrigé.)*
+- [x] Les modules d'une même colonne se partagent la hauteur à parts égales, et chacun défile en lui-même s'il dépasse — mesuré avec deux modules longs dans une colonne. *(Observé, PR #72 : deux modules longs — `essai`, `essai-2` — dans la colonne des conversations, hauteurs égales à 2 px près, chacun défilant en lui-même.)*
+- [x] À 390 px, le fil est en plein écran et les autres modules s'ouvrent en tiroir ; aucun défilement horizontal ; la saisie reste visible — mesuré. *(Observé, PR #72 : le fil occupe la largeur, la saisie visible, les conversations rangées derrière ☰, MCP en tiroir, débordement nul.)*
+- [x] Un module dont la fonction manque (aucun serveur MCP, coffre sans agents) le dit dans son cadre, et la page reste utilisable — vérifié sur un coffre de test. *(Observé, PR #72 : les deux cas mesurés — « Le coffre ne déclare aucun serveur MCP. » et « Le coffre ne déclare aucun agent… », ce dernier par un second serveur au coffre vide, `tests/phase20b_agents_vide.mjs`, la page restant debout.)*
+- [x] Ajouter un module demande de le déclarer **une seule fois** — vérifié par un module de test déclaré dans la suite, qui apparaît dans Configuration et se place sans autre changement. *(Observé, PR #72 : les modules d'essai, déclarés dans la suite, apparaissent dans Configuration et se placent sans autre changement.)*
+- [x] Aucune dépendance ajoutée (**critère 12**). *(Observé, PR #72 : `requirements.txt` inchangé, éprouvé par la suite.)*
 
 #### Bloquée par
 
@@ -695,7 +695,7 @@ Tranche C.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches, aucune construite.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C (le menu Apparence) et D (une disposition par chantier) à construire.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

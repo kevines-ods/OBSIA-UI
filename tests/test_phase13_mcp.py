@@ -496,9 +496,14 @@ def main() -> int:
     with open(PAGE, encoding="utf-8") as f:
         page = f.read()
     verifier(
-        "un bouton « MCP » ouvre le panneau depuis la barre du haut",
-        'id="bouton-mcp"' in page and "MCP" in page,
-        preciser('id="bouton-mcp"' in page, "bouton-mcp absent de app.html"),
+        "le module MCP est déclaré une fois — son entrée de Configuration en naît",
+        # Depuis la phase 20, l'entrée naît du registre des modules : on exige sa
+        # déclaration, qui fait naître le bouton `bouton-mcp` dans Configuration.
+        # Le geste lui-même — cliquer et charger — est éprouvé plus bas, rejoué
+        # dans la page (scénario « serveurs MCP »), et dans un vrai Chromium par
+        # tests/test_phase20b.py ; cette assertion-ci ne lit que la déclaration.
+        '{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page,
+        preciser('{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page, "le module MCP n'est pas déclaré dans app.html"),
     )
     verifier(
         "le panneau des serveurs MCP existe et lit GET /mcp",

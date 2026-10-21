@@ -35,17 +35,32 @@
      d'adresse qui se replie ne doit pas pousser la saisie hors de l'écran. */
   main {
     height: 100vh; height: 100dvh; padding: var(--space-2) var(--space-3);
-    gap: var(--space-2); grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: var(--space-2); grid-template-rows: auto minmax(0, 1fr);
   }
-  .corps { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  #zone-fil { overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: grid; gap: var(--space-3); align-content: start; }
-  /* Les panneaux ne repoussent plus la saisie : sur téléphone, un tiroir
-     superposé au fil ; au-delà de 900 px, une colonne à droite du fil. Le
-     tiroir n'apparaît que si un panneau y est ouvert : c'est la classe
-     `ouvert`, posée par le script d'après l'affichage **calculé** de ses
-     panneaux — pas d'après la façon dont ils s'ouvrent, ni par `:has()`. */
+  /* La disposition (phase 20, US-52) : sous la barre, une grille de colonnes
+     dont les largeurs viennent d'une disposition toute faite, posées par le
+     script. Dans une colonne, les modules se partagent la hauteur à parts
+     égales et chacun défile en lui-même : ni collision, ni trou. */
+  #disposition { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
+  /* Une grille à rangées égales, et non un flex : la base `0` d'un flex
+     n'absorbe pas le rembourrage d'un module, et deux modules voisins
+     différaient de 16 px (mesuré). */
+  .colonne { display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--space-2); min-height: 0; min-width: 0; }
+  .colonne > .module { min-height: 0; overflow-y: auto; }
+  /* Un panneau placé reste affiché : le `display` en ligne que posent ses
+     gestes d'ouverture ne le retire pas de sa colonne. */
+  .colonne > .panel.module { display: block !important; }
+  .colonne > #panneau-gauche { width: auto; display: flex; }
+  /* Le fil : les échanges défilent, la saisie et la barre d'état restent en
+     bas. Le tiroir temporaire se pose sur la zone des échanges. */
+  #module-fil { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--space-2); overflow: hidden; min-height: 0; }
+  #zone-fil { grid-row: 1; grid-column: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain; display: grid; gap: var(--space-3); align-content: start; }
+  /* Le tiroir temporaire (US-55) : il n'apparaît que si un module y est
+     ouvert — la classe `ouvert`, posée par le script d'après l'affichage
+     **calculé** de ses panneaux. Sur téléphone il couvre la zone des échanges ;
+     sur grand écran, il se pose à droite, par-dessus le fil. */
   #tiroirs {
-    display: none; position: absolute; inset: 0; z-index: 5; overflow-y: auto;
+    display: none; grid-row: 1; grid-column: 1; z-index: 5; overflow-y: auto; min-height: 0;
     background: var(--bg); gap: var(--space-3); align-content: start;
   }
   #tiroirs.ouvert { display: grid; }
@@ -54,33 +69,16 @@
      — tous le sont, pour leurs coins arrondis — se laissait écraser par la
      grille à la hauteur restante, et son bas était coupé sans défilement. */
   #tiroirs { grid-auto-rows: max-content; }
-  /* La coque grand écran (phase 18, tranche F, US-48) : toute la largeur,
-     les conversations à gauche, le fil au centre à une largeur de lecture
-     bornée, les réglages puis les fichiers à droite. Les deux panneaux se
-     replient en une bande étroite ; leur état est retenu par appareil. */
+  #tiroirs > .poignee { justify-self: end; }
   #panneau-gauche { display: none; }
   #bouton-conversations { display: none; }
   #tache, #refus, .lancer-bloc { width: 100%; max-width: 920px; margin-inline: auto; }
-  #tiroirs > .poignee { display: none; }
   @media (min-width: 900px) {
-    /* Trois colonnes : le panneau de droite a la sienne, sur toute la hauteur,
-       comme celui de gauche — la saisie reste ainsi centrée sous le fil. */
-    main { max-width: none; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); }
-    .topbar { grid-column: 1 / -1; }
-    #panneau-gauche { display: flex; grid-column: 1; grid-row: 2 / 5; }
-    .corps { display: contents; }
-    #zone-fil { grid-column: 2; grid-row: 2; }
-    .lancer-bloc { grid-column: 2; grid-row: 3; }
-    .barre-etat { grid-column: 2; grid-row: 4; }
-    #tiroirs { position: static; min-height: 0; grid-column: 3; grid-row: 2 / 5; width: clamp(320px, 26vw, 560px); }
-    #tiroirs.replie { width: 44px; }
-    #tiroirs > .poignee { display: block; justify-self: start; }
-    #tiroirs.replie { overflow: hidden; }
-    /* `visibility` et non `display: none` : `accorder()` lit l'affichage
-       calculé des panneaux — en `display: none`, le tiroir perdrait `.ouvert`
-       et la bande de 44 px partirait avec sa poignée, sans moyen de rouvrir.
-       `visibility: hidden` retire aussi les panneaux de la tabulation. */
-    #tiroirs.replie > .panel { visibility: hidden; position: absolute; width: 1px; height: 1px; overflow: hidden; }
+    main { max-width: none; }
+    #tiroirs {
+      justify-self: end; width: clamp(320px, 40%, 560px); padding: var(--space-2);
+      border: 1px solid var(--border); border-radius: var(--radius); box-shadow: -12px 0 32px rgba(0,0,0,.45);
+    }
   }
   #panneau-gauche {
     flex-direction: column; gap: var(--space-2); width: 260px; min-height: 0; overflow-y: auto;
@@ -95,8 +93,6 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
   #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
-  #panneau-gauche.replie { width: 44px; padding: var(--space-2) 4px; }
-  #panneau-gauche.replie .titre, #panneau-gauche.replie .contenu-gauche, #panneau-gauche.replie #bouton-plus-session { display: none; }
   /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
   @media (max-width: 899px) {
     #bouton-conversations { display: inline-block; }
@@ -104,9 +100,6 @@
       display: flex; position: fixed; inset: 0 auto 0 0; width: min(85vw, 320px); z-index: 30;
       border-radius: 0; box-shadow: 0 0 32px rgba(0,0,0,.6);
     }
-    #panneau-gauche.ouvert-mobile.replie .titre, #panneau-gauche.ouvert-mobile.replie .contenu-gauche,
-    #panneau-gauche.ouvert-mobile.replie #bouton-plus-session { display: revert; }
-    #replier-gauche { display: none; }
   }
   /* Chantiers et « + session » font doublon avec le panneau des conversations
      (son « + » et sa liste de chantiers), au bureau comme dans le tiroir du
@@ -362,9 +355,8 @@
       <button id="bouton-terminal">Terminal</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
-           panneaux qu'on règle une fois, hors du chemin de tous les jours. Ses
-           cinq entrées sont là depuis la tranche E : MCP, Équipes, Agents,
-           Appairer, Fournisseurs. Chaque bouton ouvre son panneau. -->
+           panneaux qu'on règle une fois, hors du chemin de tous les jours.
+           Chaque entrée ouvre son module ; ses entrées viennent du registre. -->
       <div class="menu-config" id="zone-configuration">
         <!-- Motif « disclosure » : un bouton qui déplie une liste de boutons
              ordinaires, et non un `role="menu"`, qui engagerait tout le contrat
@@ -373,23 +365,24 @@
              panneau ouvert. -->
         <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
         <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
-          <button id="bouton-contexte" type="button" aria-pressed="false">Contexte</button>
-          <button id="bouton-mcp" type="button" aria-pressed="false">MCP</button>
-          <button id="bouton-equipes" type="button" aria-pressed="false">Équipes</button>
-          <button id="bouton-agents" type="button" aria-pressed="false">Agents</button>
-          <button id="bouton-appairer" type="button" aria-pressed="false">Appairer</button>
-          <button id="bouton-fournisseurs" type="button" aria-pressed="false">Fournisseurs</button>
+          <!-- Les entrées naissent du registre des modules (phase 20) : un
+               module se déclare une fois, et son entrée apparaît ici. -->
         </div>
       </div>
     </div>
   </div>
 
+  <!-- La disposition (phase 20, US-52) : à partir de 900 px, des colonnes de
+       largeur fixe, chacune portant des **modules** qui s'y partagent la hauteur
+       à parts égales. Le script range les modules dans les colonnes d'après la
+       disposition ; sous 900 px, seul le fil est à l'écran (US-54). -->
+  <div id="disposition">
+
   <!-- Les conversations en cours (phase 18, tranche F, US-48) : sessions et
-       chantiers, ensemble. Sur grand écran, un panneau rétractable ; sur
-       téléphone, un tiroir ouvert par ☰. -->
-  <aside id="panneau-gauche" aria-label="Conversations en cours">
+       chantiers, ensemble. Un module de la disposition ; sur téléphone, un
+       tiroir ouvert par ☰. -->
+  <aside id="panneau-gauche" data-module="conversations" aria-label="Conversations en cours">
     <div class="tete-gauche">
-      <button id="replier-gauche" type="button" class="geste" aria-expanded="true" aria-controls="panneau-gauche" aria-label="Replier les conversations" title="Replier les conversations">⟨</button>
       <span class="titre">Conversations</span>
       <button id="bouton-plus-session" type="button" class="geste" aria-label="Nouvelle session" title="Nouvelle session">+</button>
     </div>
@@ -401,7 +394,9 @@
     </div>
   </aside>
 
-  <div class="corps">
+  <!-- Le fil (phase 20) : un module comme les autres, qui porte les échanges, le
+       tiroir temporaire posé par-dessus, la saisie et la barre d'état. -->
+  <section id="module-fil" data-module="fil" aria-label="Le fil">
   <div id="zone-fil">
   <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
        panneau entièrement, et un refus écrit dedans disparaîtrait au premier
@@ -412,7 +407,10 @@
   </div>
 
   <aside id="tiroirs">
-  <button id="replier-droite" type="button" class="poignee geste" aria-expanded="true" aria-controls="tiroirs" aria-label="Replier les réglages et les fichiers" title="Replier les réglages et les fichiers">⟩</button>
+  <!-- Le tiroir temporaire (phase 20, US-55) : un module que la disposition ne
+       place pas s'y ouvre par-dessus le fil, et s'y referme — par ce bouton ou
+       par Échap — sans toucher la disposition. -->
+  <button id="fermer-tiroir" type="button" class="poignee geste" aria-controls="tiroirs" aria-label="Fermer le tiroir" title="Fermer le tiroir">✕</button>
   <div id="appairage" class="panel" style="display:none;"></div>
 
   <div id="chantiers" class="panel" style="display:none;"></div>
@@ -519,7 +517,6 @@
     <div id="agents-cli" class="agents-cli"></div>
   </div>
   </aside>
-  </div>
 
   <div class="lancer-bloc">
     <div class="lancer-row">
@@ -558,6 +555,9 @@
          question avant d'agir — un appui malencontreux effaçait le fil. -->
     <button class="reinitialiser" id="bouton-reinitialiser" type="button" aria-label="Réinitialiser le contexte" title="Réinitialiser le contexte">↻</button>
   </div>
+  </section>
+
+  </div>
 </main>
 
 <script>
@@ -572,6 +572,117 @@ if (params.has("token")) {
   const reste = params.toString();
   history.replaceState(null, "", location.pathname + (reste ? "?" + reste : "") + location.hash);
 }
+// --- Les modules et la disposition (phase 20, US-52 à US-55) ----------------
+// Un module se déclare **une fois** : son identifiant, son titre, l'élément de la
+// page qui le porte et, s'il en a une, son entrée dans Configuration. La
+// disposition dit ensuite où il vit : une disposition toute faite (des largeurs
+// fixes) et, par colonne, la liste ordonnée de ses modules. Un module qu'elle ne
+// place pas s'ouvre, depuis Configuration, dans le tiroir temporaire.
+const MODULES = [];
+const DISPOSITIONS_TOUTES_FAITES = {
+  // Les conversations sur un quart, le fil sur le reste.
+  "deux-fil-large": ["minmax(0, 1fr)", "minmax(0, 3fr)"],
+};
+const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
+let dispositionCourante = DISPOSITION_PAR_DEFAUT;
+
+function moduleDe(id) { return MODULES.find((m) => m.id === id); }
+
+function declarerModule(module) {
+  if (moduleDe(module.id)) return;
+  MODULES.push(module);
+  if (!module.entree) return;
+  // Son entrée dans Configuration naît ici, et nulle part ailleurs. Un module
+  // sans geste propre s'ouvre et se ferme dans le tiroir ; les modules d'origine
+  // posent ensuite leur propre geste sur le même bouton.
+  const bouton = document.createElement("button");
+  bouton.id = module.bouton || `bouton-${module.id}`;
+  bouton.type = "button";
+  bouton.setAttribute("aria-pressed", "false");
+  bouton.textContent = module.titre;
+  bouton.onclick = () => {
+    const el = document.getElementById(module.element);
+    if (el) el.style.display = el.style.display === "block" ? "none" : "block";
+  };
+  document.getElementById("menu-configuration").appendChild(bouton);
+}
+
+for (const m of [
+  { id: "conversations", titre: "Conversations", element: "panneau-gauche" },
+  { id: "fil", titre: "Le fil", element: "module-fil" },
+  { id: "contexte", titre: "Contexte", element: "contexte", entree: true },
+  { id: "mcp", titre: "MCP", element: "mcp", entree: true },
+  { id: "equipes", titre: "Équipes", element: "equipes", entree: true },
+  { id: "agents", titre: "Agents", element: "agents", entree: true },
+  { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer" },
+  { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true },
+  { id: "fichiers", titre: "Fichiers", element: "fichiers" },
+  { id: "chantiers", titre: "Chantiers", element: "chantiers" },
+]) declarerModule(m);
+
+const GRAND_ECRAN = matchMedia("(min-width: 900px)");
+
+// Range les modules d'après une disposition. Sous 900 px, un module à la fois
+// (US-54) : le fil seul à l'écran, les conversations derrière ☰, le reste dans
+// le tiroir. Un module placé garde ses gestes : il change de place, pas de nature.
+function appliquerDisposition(disposition) {
+  dispositionCourante = disposition;
+  const conteneur = document.getElementById("disposition");
+  const tiroirs = document.getElementById("tiroirs");
+  const fil = document.getElementById("module-fil");
+  const gauche = document.getElementById("panneau-gauche");
+  const places = new Set();
+  // Les modules sortent de leurs colonnes **avant** que celles-ci ne partent :
+  // retirer une colonne emporterait les modules qu'elle porte hors de la page.
+  conteneur.querySelectorAll(".colonne").forEach((c) => {
+    while (c.firstElementChild) conteneur.appendChild(c.firstElementChild);
+    c.remove();
+  });
+  if (GRAND_ECRAN.matches) {
+    const largeurs = DISPOSITIONS_TOUTES_FAITES[disposition.preset] || DISPOSITIONS_TOUTES_FAITES["deux-fil-large"];
+    conteneur.style.gridTemplateColumns = largeurs.join(" ");
+    largeurs.forEach((_, i) => {
+      const colonne = document.createElement("div");
+      colonne.className = "colonne";
+      colonne.dataset.colonne = String(i);
+      for (const id of (disposition.colonnes[i] || [])) {
+        const m = moduleDe(id);
+        const el = m && document.getElementById(m.element);
+        if (!el || places.has(id)) continue;
+        el.classList.add("module");
+        el.dataset.module = id;
+        colonne.appendChild(el);
+        places.add(id);
+      }
+      conteneur.appendChild(colonne);
+    });
+  } else {
+    conteneur.style.gridTemplateColumns = "";
+    conteneur.appendChild(gauche);
+    conteneur.appendChild(fil);
+    places.add("fil");
+  }
+  // Ce qui n'est pas placé rentre au tiroir, fermé.
+  for (const m of MODULES) {
+    if (places.has(m.id) || m.id === "fil" || m.id === "conversations") continue;
+    const el = document.getElementById(m.element);
+    if (!el || el.parentElement === tiroirs) continue;
+    el.classList.remove("module");
+    el.style.display = "none";
+    tiroirs.appendChild(el);
+  }
+  if (!places.has("conversations")) {
+    gauche.classList.remove("module");
+    if (gauche.parentElement !== conteneur) conteneur.appendChild(gauche);
+  }
+  if (!places.has("fil")) conteneur.appendChild(fil);
+}
+
+// Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.
+globalThis.obsiaModules = { declarer: declarerModule, appliquer: appliquerDisposition };
+appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+GRAND_ECRAN.addEventListener("change", () => appliquerDisposition(dispositionCourante));
+
 let idSessionCourante = null;
 // La dernière liste des conversations reçue : le panneau de gauche la redessine
 // sans redemander au serveur quand seule la conversation courante change.
@@ -2117,7 +2228,6 @@ document.getElementById("bouton-appairer").onclick = () => {
   const accorder = () => {
     const ouvert = [...tiroirs.children].some((p) => !(p.classList && p.classList.contains("poignee")) && getComputedStyle(p).display !== "none");
     tiroirs.classList.toggle("ouvert", ouvert);
-    tiroirs.parentElement?.classList.toggle("tiroir-ouvert", ouvert);
   };
   new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
   accorder();
@@ -2142,7 +2252,9 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
 (() => {
   const bouton = document.getElementById("bouton-configuration");
   const menu = document.getElementById("menu-configuration");
-  const panneauDe = { "bouton-contexte": "contexte", "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-agents": "agents", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
+  // Les entrées et leurs panneaux viennent du registre des modules (phase 20) :
+  // relu à chaque ouverture, pour qu'un module déclaré plus tard y soit aussi.
+  const panneauDe = () => Object.fromEntries(MODULES.filter((m) => m.entree).map((m) => [m.bouton || `bouton-${m.id}`, m.element]));
   const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
   const fermer = (rendreFocus) => {
     menu.hidden = true;
@@ -2150,8 +2262,9 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     if (rendreFocus) bouton.focus();
   };
   const ouvrir = () => {
+    const panneaux = panneauDe();
     for (const e of menu.querySelectorAll("button")) {
-      const panneau = document.getElementById(panneauDe[e.id]);
+      const panneau = document.getElementById(panneaux[e.id]);
       e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
     }
     menu.hidden = false;
@@ -2164,12 +2277,12 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   menu.addEventListener("keydown", (e) => {
     const liste = entrees();
     const i = liste.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.preventDefault(); fermer(true); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
     else if (!liste.length) return;
     else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
   });
-  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) fermer(true); });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
   // Le focus qui quitte le bouton et la liste — Tab, Maj+Tab — referme la liste :
   // elle ne reste pas flottante au-dessus d'une barre qu'on parcourt ailleurs.
@@ -2275,7 +2388,12 @@ function chargerVersions() {
             <button type="button" data-version="${attribut(v.id)}" data-geste="suppression">Supprimer</button>
           </div>
         </li>`).join("")
-      : `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`;
+      // Un module dont la fonction manque le dit dans son cadre (critère de la
+      // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
+      // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
+      : agents.length
+        ? `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`
+        : `<li><div class="ou">Le coffre ne déclare aucun agent — une version reprend le rôle d'un agent du coffre.</div></li>`;
     const choixAgent = document.getElementById("version-agent");
     const agentAvant = choixAgent.value;
     choixAgent.innerHTML = agents.map((a) => `<option value="${attribut(a)}">${echapper(a)}</option>`).join("");
@@ -2381,33 +2499,32 @@ function chargerChantiersGauche() {
   });
 }
 
-// Replié ou ouvert : retenu par appareil, comme le mode (une préférence
-// d'affichage — la perdre ne perd rien).
-const CLE_PANNEAUX = "obsia_ui_panneaux";
-function etatPanneaux() {
-  try { return JSON.parse(localStorage.getItem(CLE_PANNEAUX) || "{}") || {}; } catch (e) { return {}; }
+// Le tiroir temporaire (phase 20, US-55) se ferme d'un geste — son bouton ✕ ou
+// Échap — sans toucher la disposition : chacun de ses modules ouverts est
+// refermé, et le tiroir disparaît avec le dernier. Le terminal se range comme
+// les autres, sans tuer son shell : son propre « Fermer » le coupe, lui ; le
+// tiroir le laisse vivant (phase 15).
+function fermerTiroir() {
+  const tiroirs = document.getElementById("tiroirs");
+  let ferme = false;
+  for (const p of tiroirs.children) {
+    if (p.classList.contains("poignee") || p.style.display === "none") continue;
+    p.style.display = "none";
+    ferme = true;
+  }
+  return ferme;
 }
-function appliquerPanneaux() {
-  const etat = etatPanneaux();
-  const gauche = document.getElementById("panneau-gauche");
-  const droite = document.getElementById("tiroirs");
-  gauche.classList.toggle("replie", !!etat.gauche);
-  droite.classList.toggle("replie", !!etat.droite);
-  const bg = document.getElementById("replier-gauche");
-  bg.setAttribute("aria-expanded", etat.gauche ? "false" : "true");
-  bg.textContent = etat.gauche ? "⟩" : "⟨";
-  const bd = document.getElementById("replier-droite");
-  bd.setAttribute("aria-expanded", etat.droite ? "false" : "true");
-  bd.textContent = etat.droite ? "⟨" : "⟩";
-}
-function basculerPanneau(cote) {
-  const etat = etatPanneaux();
-  etat[cote] = !etat[cote];
-  localStorage.setItem(CLE_PANNEAUX, JSON.stringify(etat));
-  appliquerPanneaux();
-}
-document.getElementById("replier-gauche").onclick = () => basculerPanneau("gauche");
-document.getElementById("replier-droite").onclick = () => basculerPanneau("droite");
+document.getElementById("fermer-tiroir").onclick = () => fermerTiroir();
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  // Le menu Configuration et le tiroir des conversations gèrent leur propre Échap.
+  if (!document.getElementById("menu-configuration").hidden) return;
+  if (document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) return;
+  // Échap tapé dans le terminal appartient au shell — y annuler une commande :
+  // le tiroir ne se referme pas sous les mains de qui tape.
+  if (e.target && e.target.closest && e.target.closest("#terminal")) return;
+  if (fermerTiroir()) e.preventDefault();
+});
 
 // Sur téléphone : le tiroir des conversations, ouvert par ☰, fermé par Échap
 // ou un clic à côté.
@@ -2448,7 +2565,6 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   return undefined;
 });
 
-appliquerPanneaux();
 chargerChantiersGauche();
 
 chargerSessions();

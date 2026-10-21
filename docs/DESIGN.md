@@ -12,6 +12,8 @@ Aperçu vivant : `docs/design-preview.html` (et ses captures dans `docs/design/`
 
 > **Note du 2026-10-21** — le mode simple décrit plus bas (§9 et mentions éparses) est **supprimé** depuis la phase 20 ; voir l'avertissement en tête du §9.
 
+> **Note du 2026-10-21 (phase 20, tranche B)** — la coque **fixe** décrite en §4 (largeurs 196/216 px) et §6 (trois zones) est **remplacée** par la disposition modulaire : des colonnes de largeurs toutes faites portent des **modules** (défaut : les conversations à gauche, le fil sur le reste) ; un module non placé s'ouvre en **tiroir temporaire** depuis Configuration. Voir les avertissements en tête des §4, §6 et §7.
+
 ## 1. Direction
 
 > Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se
@@ -153,6 +155,13 @@ le panneau de droite s'efface et la barre latérale tombe à **176 px** ; sous 7
 barre latérale s'efface à son tour. C'est pourquoi une entrée d'agent se conçoit pour
 176 px (§7), pas pour 196 : la largeur la plus contrainte est celle qui fait foi.
 
+> **Changé le 2026-10-21 (phase 20, tranche B).** Les largeurs fixes ci-dessus (196 px,
+> 216 px) et ce repli décrivent l'état d'avant : la coque est maintenant une
+> **disposition** — colonnes de largeurs toutes faites, modules qui s'y partagent la
+> hauteur à parts égales. La colonne des conversations est fluide (environ 308 px à
+> 1280, 628 px à 2560), et la contrainte « une entrée d'agent pour 176 px » (§7) n'a
+> plus d'objet. Gardé comme trace des décisions.
+
 **Les deux modes ne changent pas la densité** — même rythme, mêmes hauteurs, même fil. Le
 mode simple **retire des colonnes**, il ne tasse rien et n'agrandit rien. C'est ce qui fait
 qu'on ne se perd pas en basculant : on retrouve son fil au même endroit, à la même place.
@@ -175,6 +184,13 @@ compris : **aucune information ne se lit uniquement dans une animation**.
 ---
 
 ## 6. La coque de l'écran
+
+> **Changé le 2026-10-21 (phase 20, tranche B).** Les trois zones fixes décrites dans
+> cette section sont l'état d'avant : la page se construit désormais à partir d'une
+> **disposition** (défaut : deux colonnes — les conversations, puis le fil), et chaque
+> contenu est un **module** ; un module non placé s'ouvre en **tiroir temporaire**
+> depuis Configuration, refermé d'un geste sans toucher la disposition. Les panneaux
+> ne se replient plus : le tiroir se referme. Gardé comme trace des décisions.
 
 Trois zones : à gauche le **coffre** (chantiers, sessions, équipes), au centre le **fil**,
 à droite les **serveurs**, et sous ceux-ci les **fichiers du coffre** (§11). En bas, une
@@ -204,6 +220,11 @@ bouton plein.
 ---
 
 ## 7. Deux agents d'une même équipe, en même temps (US-9)
+
+> **Note du 2026-10-21 (phase 20, tranche B)** — la contrainte de **176 px** citée plus
+> bas décrit la barre latérale fixe d'avant la disposition modulaire ; la colonne des
+> conversations est maintenant fluide. La règle des deux lignes reste celle du composant
+> — une entrée d'agent se conçoit lisible étroite —, gardée telle quelle.
 
 Une équipe a plusieurs agents, avec un ordre et des rôles ; **deux peuvent travailler en
 même temps**. Le design sépare deux choses que l'on confond vite :
