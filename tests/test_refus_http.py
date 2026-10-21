@@ -90,6 +90,8 @@ GESTES_ATTENDUS = [
     # mesuré dans Chromium par `tests/test_tranche_18c.py`.
     "bouton-configuration:click",
     "bouton-configuration:keydown",
+    # Phase 19 : ouvrir la section Contexte (rien n'y part au serveur).
+    "bouton-contexte:click",
     # Phase 18, tranche F : la coque grand écran. Ouvrir le tiroir des
     # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
     # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
@@ -122,14 +124,14 @@ GESTES_ATTENDUS = [
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
     "bouton-reinitialiser:click",
-    # Phase 18 : renommer et supprimer la conversation ouverte. Deux écritures
-    # dans l'état de l'interface : refusées, elles nomment leur route.
+    # Phase 18 : renommer la conversation ouverte, une écriture dans l'état de
+    # l'interface : refusée, elle nomme sa route. Sa suppression passe, depuis la
+    # phase 19, par la ligne du panneau de gauche (`panneau-gauche:click`).
     "bouton-renommer:click",
     # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.
     "bouton-seuil:click",
-    "bouton-supprimer:click",
     # Phase 15 : le tiroir du terminal. Trois gestes, tous les trois des écritures
     # (ouvrir, frapper, fermer) : refusés, ils doivent nommer leur route comme les
     # autres. Le terminal n'est jamais requis par un parcours, mais un geste qui se

@@ -50,16 +50,16 @@ async function main() {
   await attendre(600);
   await releve("renommee");
 
-  await evaluer(`window.confirm = () => false; document.getElementById("bouton-supprimer").click()`);
+  await evaluer(`window.confirm = () => false; document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
   await attendre(600);
   await releve("suppression-refusee-sans-confirmation");
 
   const supprimee = await evaluer(`document.getElementById("selecteur-sessions").value`);
-  await evaluer(`window.confirm = () => true; document.getElementById("bouton-supprimer").click()`);
+  await evaluer(`window.confirm = () => true; document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
   await attendre(800);
   await releve("supprimee-ouverte", { supprimee });
 
-  await evaluer(`document.getElementById("bouton-supprimer").click()`);
+  await evaluer(`document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
   await attendre(800);
   await releve("plus-aucune");
 }

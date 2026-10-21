@@ -154,11 +154,13 @@ def controler_la_largeur(html):
 #    `aria-pressed` — ce que lit le CSS et ce qu'annonce un lecteur d'écran.
 # --------------------------------------------------------------------------
 def controler_la_bascule(html):
-    barre = html.split('id="barre-etat"', 1)[-1] if 'id="barre-etat"' in html else ""
+    # Depuis la phase 19 (retour n°11), la bascule vit dans la section
+    # « Contexte » de Configuration, atteignable dans les deux modes.
+    section = html.split('<div id="contexte"', 1)[-1].split("</div>\n  </div>", 1)[0] if '<div id="contexte"' in html else ""
     verifier(
-        "la bascule vit dans la barre d'état",
-        'id="mode-complet"' in barre and 'id="mode-simple"' in barre,
-        "les deux options sont absentes de la barre d'état",
+        "la bascule vit dans la section Contexte",
+        'id="mode-complet"' in section and 'id="mode-simple"' in section,
+        "les deux options sont absentes de la section Contexte",
     )
     verifier(
         "la bascule offre exactement les deux modes",

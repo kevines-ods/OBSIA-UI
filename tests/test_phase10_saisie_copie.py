@@ -147,13 +147,14 @@ def main() -> int:
         f"balise déclarée : <{balise}>" if balise else "aucun élément ne porte id=\"instruction\"",
     )
 
-    # « l'envoi se fait par un autre moyen, **indiqué à l'écran** » : si Entrée
-    # n'envoie pas, il faut que l'écran le dise, sinon le champ ment.
-    texte_aide = texte_de_l_element(page, "aide-envoi")
+    # « l'envoi se fait par un autre moyen, **indiqué à l'écran** » : depuis la
+    # phase 19 (retour n°10), la phrase d'aide est retirée à la demande de
+    # l'utilisateur, et c'est le bouton « Envoyer », juste sous le champ, qui
+    # porte seul l'indication. On exige donc ce bouton, et l'absence de la phrase.
     verifier(
-        "le geste d'envoi est indiqué à l'écran",
-        len(texte_aide) >= 10 and "Entrée" in texte_aide and "Envoyer" in texte_aide,
-        f"aide lue : {texte_aide!r}" if texte_aide else "aucune aide visible (id=\"aide-envoi\")",
+        "le geste d'envoi est indiqué à l'écran par le bouton « Envoyer »",
+        texte_de_l_element(page, "bouton-lancer") == "Envoyer" and not texte_de_l_element(page, "aide-envoi"),
+        f"bouton lu : {texte_de_l_element(page, 'bouton-lancer')!r}, phrase : {texte_de_l_element(page, 'aide-envoi')!r}",
     )
 
     # « le fil affiché n'empêche ni la sélection ni la copie ». Aucun DOM simulé
