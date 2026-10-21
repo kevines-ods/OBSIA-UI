@@ -2,6 +2,11 @@
 // un vrai Chromium. Ne juge rien : une ligne JSON par état, `test_phase20b.py`
 // compare.
 //
+// Constats de la relecture, éprouvés ici : Échap referme le menu Configuration
+// sans emporter le tiroir ; le ✕ range le terminal quand il est seul ouvert ;
+// Échap tapé dans la saisie du terminal reste au shell ; le module MCP dit
+// son absence dans son cadre.
+//
 // Usage : node tests/phase20b.mjs <url avec jeton>
 
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
@@ -58,7 +63,7 @@ async function main() {
     await attendre(150);
     await evaluer(`document.getElementById(${JSON.stringify(bouton)}).click()`);
     await attendre(800);
-    const ouvert = await evaluer(`(() => { const p = document.getElementById(${JSON.stringify(panneau)}); const r = p.getBoundingClientRect(); return { vu: r.height > 0 && getComputedStyle(p).display !== "none", dansLeTiroir: !!p.closest("#tiroirs"), auDessus: r.left > innerWidth / 2 - 1 }; })()`);
+    const ouvert = await evaluer(`(() => { const p = document.getElementById(${JSON.stringify(panneau)}); const r = p.getBoundingClientRect(); return { vu: r.height > 0 && getComputedStyle(p).display !== "none", dansLeTiroir: !!p.closest("#tiroirs"), auDessus: r.left > innerWidth / 2 - 1, texte: p.textContent.trim().slice(0, 400) }; })()`);
     const pendant = JSON.stringify((await evaluer(DISPOSITION)).colonnes.map((c) => c.modules));
     await evaluer(`document.body.focus()`);
     await touche("Escape", "Escape", 27);
@@ -67,6 +72,40 @@ async function main() {
     const apres = JSON.stringify((await evaluer(DISPOSITION)).colonnes.map((c) => c.modules));
     emettre({ scenario: `tiroir:${panneau}`, ouvert, ferme, dispositionIntacte: pendant === avant && apres === avant });
   }
+
+  // Constat 1 de la relecture : Échap referme le menu Configuration sans
+  // emporter le tiroir. Le focus est DANS le menu — son gestionnaire agit le
+  // premier — et l'événement ne doit pas remonter au document.
+  await evaluer(`document.getElementById("bouton-configuration").click()`);
+  await attendre(150);
+  await evaluer(`document.getElementById("bouton-mcp").click()`);
+  await attendre(800);
+  await evaluer(`document.getElementById("bouton-configuration").click()`);
+  await attendre(150);
+  const avantEchap = await evaluer(`(() => ({ menuOuvert: !document.getElementById("menu-configuration").hidden, focus: document.activeElement ? document.activeElement.id : "", mcpVisible: getComputedStyle(document.getElementById("mcp")).display !== "none" }))()`);
+  await touche("Escape", "Escape", 27);
+  await attendre(300);
+  const apresEchap = await evaluer(`(() => { const p = document.getElementById("mcp"); return { menuFirme: document.getElementById("menu-configuration").hidden, mcpVisible: getComputedStyle(p).display !== "none", tiroirOuvert: document.getElementById("tiroirs").classList.contains("ouvert") }; })()`);
+  emettre({ scenario: "echap-menu", avant: avantEchap, apres: apresEchap });
+
+  // Constat 2 de la relecture : le ✕ range le terminal quand il est seul
+  // ouvert — sans tuer son shell — et Échap tapé dans la saisie du terminal
+  // appartient au shell, pas au tiroir.
+  await evaluer(`document.getElementById("replier-droite").click()`);
+  await attendre(300);
+  await evaluer(`document.getElementById("bouton-terminal").click()`);
+  await attendre(1200);
+  const terminalOuvert = await evaluer(`(() => { const p = document.getElementById("terminal"); return { visible: getComputedStyle(p).display !== "none", tiroirOuvert: document.getElementById("tiroirs").classList.contains("ouvert") }; })()`);
+  await evaluer(`document.getElementById("replier-droite").click()`);
+  await attendre(300);
+  const apresCroix = await evaluer(`(() => { const p = document.getElementById("terminal"); return { visible: getComputedStyle(p).display !== "none", tiroirOuvert: document.getElementById("tiroirs").classList.contains("ouvert") }; })()`);
+  await evaluer(`document.getElementById("bouton-terminal").click()`);
+  await attendre(1200);
+  await evaluer(`document.getElementById("terminal-saisie") && document.getElementById("terminal-saisie").focus()`);
+  await touche("Escape", "Escape", 27);
+  await attendre(300);
+  const apresEchapTerminal = await evaluer(`(() => { const p = document.getElementById("terminal"); return { visible: getComputedStyle(p).display !== "none" }; })()`);
+  emettre({ scenario: "terminal", ouvert: terminalOuvert, croix: apresCroix, echap: apresEchapTerminal });
 
   // Un module de test, déclaré **une seule fois**, et deux modules longs dans une
   // même colonne : ils se partagent la hauteur à parts égales, chacun défile.

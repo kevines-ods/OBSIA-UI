@@ -13,6 +13,9 @@
      conversations rangées (☰), MCP en tiroir.
   6. Un coffre sans serveur MCP : le module le dit, la page reste utilisable.
   7. Aucune dépendance ajoutée (critère 12).
+  8. Relecture : Échap referme le menu Configuration sans emporter le tiroir ;
+     le ✕ range le terminal seul ouvert (sans tuer son shell) ; Échap tapé
+     dans le terminal reste au shell ; le module MCP dit son absence.
 
 Usage : python3 tests/test_phase20b.py
 """
@@ -52,7 +55,7 @@ def main():
         dependances_avant = f.read()
 
     os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
-                       "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees})
+                       "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "OBSIA_UI_TERMINAL": "1"})
     from obsia_ui import config, server
 
     with contextlib.redirect_stderr(io.StringIO()):
@@ -106,6 +109,22 @@ def main():
             verifier(f"2. {panneau} se referme par Échap, et la disposition n'a pas bougé",
                      t.get("ferme") is True and t.get("dispositionIntacte") is True, str(t))
 
+        em = vu.get("echap-menu", {})
+        av = em.get("avant") or {}
+        ap = em.get("apres") or {}
+        verifier("8. avant Échap : le menu est ouvert, le focus dedans, MCP visible dans le tiroir",
+                 av.get("menuOuvert") is True and av.get("focus") == "bouton-contexte" and av.get("mcpVisible") is True, str(em))
+        verifier("8. Échap referme le menu Configuration sans emporter le tiroir",
+                 ap.get("menuFirme") is True and ap.get("mcpVisible") is True and ap.get("tiroirOuvert") is True, str(em))
+
+        t = vu.get("terminal", {})
+        verifier("8. le terminal s'ouvre dans le tiroir",
+                 (t.get("ouvert") or {}).get("visible") is True and (t.get("ouvert") or {}).get("tiroirOuvert") is True, str(t))
+        verifier("8. le ✕ range le terminal quand il est seul ouvert — le tiroir se ferme",
+                 (t.get("croix") or {}).get("visible") is False and (t.get("croix") or {}).get("tiroirOuvert") is False, str(t))
+        verifier("8. Échap tapé dans le terminal reste au shell — le tiroir ne se referme pas",
+                 (t.get("echap") or {}).get("visible") is True, str(t))
+
         m = vu.get("module-declare", {})
         verifier("4. le module déclaré une seule fois apparaît dans Configuration", "Essai" in (m.get("entrees") or []), str(m.get("entrees")))
         verifier("4. … et se place dans une colonne",
@@ -122,6 +141,9 @@ def main():
         verifier("5. 390 px : MCP s'ouvre en tiroir", (t.get("mcp") or {}).get("vu") is True and (t.get("mcp") or {}).get("dansLeTiroir") is True, str(t.get("mcp")))
         verifier("6. un coffre sans serveur MCP : le module s'ouvre quand même, page utilisable",
                  (vu.get("tiroir:mcp", {}).get("ouvert") or {}).get("vu") is True)
+        texte_mcp = ((vu.get("tiroir:mcp", {}).get("ouvert") or {}).get("texte") or "")
+        verifier("6. un coffre sans serveur MCP : le module le dit dans son cadre",
+                 "Le coffre ne déclare aucun serveur MCP." in texte_mcp, texte_mcp[:120])
 
         with open(os.path.join(RACINE, "requirements.txt"), "rb") as f:
             verifier("7. aucune dépendance ajoutée (critère 12)", f.read() == dependances_avant)

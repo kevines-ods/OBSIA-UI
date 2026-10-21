@@ -93,8 +93,6 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
   #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
-  #panneau-gauche.replie { width: 44px; padding: var(--space-2) 4px; }
-  #panneau-gauche.replie .titre, #panneau-gauche.replie .contenu-gauche, #panneau-gauche.replie #bouton-plus-session { display: none; }
   /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
   @media (max-width: 899px) {
     #bouton-conversations { display: inline-block; }
@@ -102,8 +100,6 @@
       display: flex; position: fixed; inset: 0 auto 0 0; width: min(85vw, 320px); z-index: 30;
       border-radius: 0; box-shadow: 0 0 32px rgba(0,0,0,.6);
     }
-    #panneau-gauche.ouvert-mobile.replie .titre, #panneau-gauche.ouvert-mobile.replie .contenu-gauche,
-    #panneau-gauche.ouvert-mobile.replie #bouton-plus-session { display: revert; }
   }
   /* Chantiers et « + session » font doublon avec le panneau des conversations
      (son « + » et sa liste de chantiers), au bureau comme dans le tiroir du
@@ -2232,7 +2228,6 @@ document.getElementById("bouton-appairer").onclick = () => {
   const accorder = () => {
     const ouvert = [...tiroirs.children].some((p) => !(p.classList && p.classList.contains("poignee")) && getComputedStyle(p).display !== "none");
     tiroirs.classList.toggle("ouvert", ouvert);
-    tiroirs.parentElement?.classList.toggle("tiroir-ouvert", ouvert);
   };
   new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
   accorder();
@@ -2267,8 +2262,9 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     if (rendreFocus) bouton.focus();
   };
   const ouvrir = () => {
+    const panneaux = panneauDe();
     for (const e of menu.querySelectorAll("button")) {
-      const panneau = document.getElementById(panneauDe()[e.id]);
+      const panneau = document.getElementById(panneaux[e.id]);
       e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
     }
     menu.hidden = false;
@@ -2281,12 +2277,12 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   menu.addEventListener("keydown", (e) => {
     const liste = entrees();
     const i = liste.indexOf(document.activeElement);
-    if (e.key === "Escape") { e.preventDefault(); fermer(true); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
     else if (!liste.length) return;
     else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
   });
-  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) fermer(true); });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
   // Le focus qui quitte le bouton et la liste — Tab, Maj+Tab — referme la liste :
   // elle ne reste pas flottante au-dessus d'une barre qu'on parcourt ailleurs.
@@ -2500,13 +2496,14 @@ function chargerChantiersGauche() {
 
 // Le tiroir temporaire (phase 20, US-55) se ferme d'un geste — son bouton ✕ ou
 // Échap — sans toucher la disposition : chacun de ses modules ouverts est
-// refermé, et le tiroir disparaît avec le dernier.
+// refermé, et le tiroir disparaît avec le dernier. Le terminal se range comme
+// les autres, sans tuer son shell : son propre « Fermer » le coupe, lui ; le
+// tiroir le laisse vivant (phase 15).
 function fermerTiroir() {
   const tiroirs = document.getElementById("tiroirs");
   let ferme = false;
   for (const p of tiroirs.children) {
     if (p.classList.contains("poignee") || p.style.display === "none") continue;
-    if (p.id === "terminal") continue;  // le terminal a son propre « Fermer », qui coupe le shell
     p.style.display = "none";
     ferme = true;
   }
@@ -2518,6 +2515,9 @@ document.addEventListener("keydown", (e) => {
   // Le menu Configuration et le tiroir des conversations gèrent leur propre Échap.
   if (!document.getElementById("menu-configuration").hidden) return;
   if (document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) return;
+  // Échap tapé dans le terminal appartient au shell — y annuler une commande :
+  // le tiroir ne se referme pas sous les mains de qui tape.
+  if (e.target && e.target.closest && e.target.closest("#terminal")) return;
   if (fermerTiroir()) e.preventDefault();
 });
 
