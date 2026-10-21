@@ -8,32 +8,47 @@
 # l'endroit où l'écoute réseau se règle : il la fixe, la vérifie, et la
 # teste depuis l'extérieur.
 #
-# Ce qu'il fait, dans l'ordre :
+# Qui sert, qui relance : une unité systemd **utilisateur** (aucun sudo, la
+# session persiste par linger). L'unité appelle ce script en mode `service`,
+# qui sert au premier plan — et systemd la relance si elle meurt
+# (Restart=on-failure). Le serveur vit ainsi dans **son propre cgroup**,
+# pas dans celui d'un terminal ni d'un autre service : une fin de session ne
+# l'emporte plus, et une mort silencieuse se voit dans `systemctl --user`.
+#
+# Ce qu'il fait :
 #   1. lit le jeton dans .env (jamais versionné — .gitignore) — et refuse
 #      AVANT de toucher à l'instance en cours si .env ne se lit pas ;
 #   2. fixe l'écoute réseau (réglages ci-dessous) ;
 #   3. s'assure que le venv existe — /tmp est vidé à chaque redémarrage,
 #      il est recréé ici via uv (quelques secondes) ;
 #   4. vérifie que le service de modèles répond, et le dit sinon ;
-#   5. (re)démarre le serveur en arrière-plan — journal data/serveur.log,
-#      pid data/serveur.pid ;
-#   6. attend qu'il réponde, puis le teste depuis une autre machine : sans
+#   5. (re)démarre l'unité utilisateur — relancer doit toujours marcher ;
+#   6. attend qu'elle réponde, puis la teste depuis une autre machine : sans
 #      droits, c'est le seul moyen de voir le pare-feu — la commande à
 #      lancer est affichée s'il bloque.
 #
 # Usage :
 #   ./lancer-obsia-ui.sh            démarre, ou redémarre proprement
-#   ./lancer-obsia-ui.sh stop       arrête l'instance lancée par ce script
-#   ./lancer-obsia-ui.sh statut     dit s'il tourne, sur quel port
+#   ./lancer-obsia-ui.sh stop       arrête l'unité
+#   ./lancer-obsia-ui.sh statut     dit si elle tourne, sur quel port
+#   ./lancer-obsia-ui.sh installer-unite
+#                                   écrit l'unité utilisateur (dans
+#                                   ~/.config/systemd/user), l'active au
+#                                   démarrage de la session, et la lance —
+#                                   une fois par installation
+#   ./lancer-obsia-ui.sh service    (interne) sert au premier plan : c'est
+#                                   ce que l'unité lance
 #   ./lancer-obsia-ui.sh nouveau-jeton
 #                                   tire un jeton fort, l'écrit dans .env,
 #                                   l'affiche avec l'adresse prête, et relance
 #                                   — pour ne plus jamais éditer .env à la main
 #
 # Répartition : le jeton et les adresses des fournisseurs (modèles, voix)
-# restent dans .env ; l'écoute réseau vit dans les réglages ci-dessous —
-# ce sont eux qui s'appliquent. Le .env est SOURCÉ comme du shell : n'y
-# mettre que des affectations — le serveur, lui, ne lit que l'environnement.
+# restent dans .env — les secrets ne sont JAMAIS écrits dans l'unité, le mode
+# `service` relit .env à chaque démarrage. L'écoute réseau vit dans les
+# réglages ci-dessous — ce sont eux qui s'appliquent. Le .env est SOURCÉ comme
+# du shell : n'y mettre que des affectations — le serveur, lui, ne lit que
+# l'environnement.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -49,36 +64,27 @@ VENV="/tmp/venv-obsia-ui"
 HOTE_TEST="proxmox"        # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
-SOURCE_TAILNET="100.64.0.0/10"  # plage source des connexions à autoriser
+SOURCE_TAILNET="100.64.0.0/10"   # plage source des connexions à autoriser
 JOURNAL="data/serveur.log"
-PIDFILE="data/serveur.pid"
+# L'unité systemd qui sert l'interface (utilisateur, pas système) : le
+# déploiement la pilote par lancer/stop/statut, systemd la relance.
+NOM_UNITE="obsia-ui"
 # -------------------------------------------------------------------------
+
+REPERTOIRE="$(pwd)"
+CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
 commande="${1:-lancer}"
 
-# Le pid enregistré tourne-t-il encore, et est-ce bien le serveur ?
-pid_enregistre() {
-    [ -f "$PIDFILE" ] || return 1
-    local pid
-    pid=$(cat "$PIDFILE" 2>/dev/null) || return 1
-    kill -0 "$pid" 2>/dev/null || return 1
-    ps -p "$pid" -o cmd= 2>/dev/null | grep -q obsia_ui || return 1
-    echo "$pid"
-}
-
-attendre_arret() {
-    local pid=$1 _
-    for _ in $(seq 1 20); do
-        kill -0 "$pid" 2>/dev/null || return 0
-        sleep 0.25
-    done
-    kill -9 "$pid" 2>/dev/null || true
+# L'unité est-elle installée ? `cat` rend 4 quand le fichier n'existe pas.
+unite_installee() {
+    systemctl --user cat "$NOM_UNITE.service" >/dev/null 2>&1
 }
 
 # Tire un jeton au hasard du noyau : 43 caractères, 256 bits. Python d'abord
 # (il est là dès que le venv existe), openssl en repli — jamais $RANDOM, qui
-# n'est pas fait pour ça. Le repli garde l'alphabet [A-Za-z0-9_-] pour que la
-# valeur reste une affectation shell sûre dans .env : ni espace, ni guillemet,
+# n'est pas fait pour ça. Le repli garde l'alphabet [A-Za-z0-9_-] pour que
+# la valeur reste une affectation shell sûre dans .env : ni espace, ni guillemet,
 # ni $, ni fin de ligne.
 tirer_jeton() {
     if [ -x "$VENV/bin/python" ]; then
@@ -167,21 +173,28 @@ nouveau_jeton() {
 
 case "$commande" in
 stop)
-    if pid=$(pid_enregistre); then
-        kill "$pid"
-        attendre_arret "$pid"
-        echo "Arrêté (pid $pid)."
+    if unite_installee; then
+        systemctl --user stop "$NOM_UNITE.service"
+        echo "Arrêté (unité $NOM_UNITE.service)."
     else
-        echo "Rien à arrêter."
+        echo "Rien à arrêter : l'unité $NOM_UNITE.service n'est pas installée."
     fi
-    rm -f "$PIDFILE"
     exit 0
     ;;
 statut)
-    if pid=$(pid_enregistre); then
-        echo "En cours (pid $pid)."
+    if unite_installee; then
+        # is-active rend un code non nul sur « inactive » : c'est une réponse,
+        # pas un échec de la commande.
+        etat="$(systemctl --user is-active "$NOM_UNITE.service" || true)"
+        pid="$(systemctl --user show "$NOM_UNITE.service" -p MainPID --value)"
+        if [ "$etat" = "active" ] && [ -n "$pid" ] && [ "$pid" != "0" ]; then
+            echo "En cours (unité $NOM_UNITE.service, pid $pid)."
+        else
+            echo "Arrêté (unité $NOM_UNITE.service, état : $etat)."
+        fi
     else
-        echo "Arrêté."
+        echo "Arrêté — l'unité $NOM_UNITE.service n'est pas installée ici."
+        echo "  ./$(basename "$0") installer-unite l'écrit, puis la lance."
     fi
     if curl -m 2 -s -o /dev/null "http://127.0.0.1:$PORT/"; then
         echo "Quelque chose répond sur le port $PORT (jeton exigé)."
@@ -190,10 +203,10 @@ statut)
     fi
     exit 0
     ;;
-lancer | nouveau-jeton)
+lancer | nouveau-jeton | installer-unite | service)
     ;;
 *)
-    echo "Usage : $0 [lancer|stop|statut|nouveau-jeton]" >&2
+    echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton]" >&2
     exit 1
     ;;
 esac
@@ -228,7 +241,7 @@ if ! . ./.env 2>"$erreur_env"; then
     set +a
     echo ".env ne se source pas — souvent une valeur avec un espace non protégé :" >&2
     sed 's/^/  /' "$erreur_env" >&2
-    echo "Une valeur qui contient un espace se cite : CLE=\"valeur avec espace\"." >&2
+    echo 'Une valeur qui contient un espace se cite : CLE="valeur avec espace".' >&2
     rm -f "$erreur_env"
     exit 1
 fi
@@ -283,22 +296,8 @@ for outil in ss curl; do
     }
 done
 
-# 2. Arrêter l'instance précédente de ce script — relancer doit toujours marcher.
-if pid=$(pid_enregistre); then
-    kill "$pid"
-    attendre_arret "$pid"
-    rm -f "$PIDFILE"
-    echo "Instance précédente arrêtée (pid $pid) — relance propre."
-fi
-
-# 3. Le port doit être libre.
-if ss -tlnH "sport = :$PORT" | grep -q .; then
-    echo "Le port $PORT est déjà occupé par un autre processus — voir :" >&2
-    echo "  ss -tlnp 'sport = :$PORT'" >&2
-    exit 1
-fi
-
-# 4. L'écoute réseau — les réglages en tête de ce script font foi.
+# L'écoute réseau et le venv : communes au mode `service` (ce que l'unité
+# lance) et à ce qui prépare un démarrage.
 export OBSIA_UI_HOST="$HOTE"
 export OBSIA_UI_PORT="$PORT"
 export OBSIA_UI_PUBLIC_HOST="$HOTE_PUBLIC"
@@ -306,10 +305,7 @@ export OBSIA_VAULT_PATH="$CHEMIN_COFFRE"
 export OBSIA_UI_OPENAI_BASE_URL="${OBSIA_UI_OPENAI_BASE_URL:-$URL_MODELES}"
 export OBSIA_UI_OPENAI_API_KEY="${OBSIA_UI_OPENAI_API_KEY:-$CLE_API}"
 
-echo "Écoute : $HOTE:$PORT — adresse publique : http://$HOTE_PUBLIC:$PORT/"
-echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
-
-# 5. Le venv — /tmp est vidé à chaque redémarrage.
+# Le venv — /tmp est vidé à chaque redémarrage.
 if [ ! -x "$VENV/bin/python" ]; then
     echo "Le venv $VENV est absent (effacé au redémarrage ?) — recréation via uv, quelques secondes…"
     command -v uv >/dev/null || {
@@ -321,7 +317,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     uv pip install --python "$VENV/bin/python" -r requirements.txt
 fi
 
-# 6. Le service de modèles — prévenu avant de lancer, pas après.
+# Le service de modèles — prévenu avant de lancer, pas après.
 if curl -m 4 -s -o /dev/null "$OBSIA_UI_OPENAI_BASE_URL/models"; then
     echo "Service de modèles joignable : $OBSIA_UI_OPENAI_BASE_URL"
 else
@@ -329,32 +325,95 @@ else
     echo "  (l'adresse se corrige dans .env, ligne OBSIA_UI_OPENAI_BASE_URL)" >&2
 fi
 
-# 7. Lancement en arrière-plan — le SSH peut se fermer, le serveur reste.
-# PYTHONUNBUFFERED : sans lui, la sortie redirigée attend son tampon plein —
-# un journal qui ne dit rien pendant qu'on le lit.
-export PYTHONUNBUFFERED=1
+# Le journal existe avant tout démarrage : l'unité y écrit en `append:`,
+# qui crée le fichier mais pas son dossier.
 mkdir -p data
 : >>"$JOURNAL"
-nohup "$VENV/bin/python" -m obsia_ui >>"$JOURNAL" 2>&1 &
-pid=$!
-# Le pidfile n'est écrit qu'une fois le serveur confirmé vivant et répondant
-# (juste après la boucle) : deux lancements concurrents ne doivent pas pouvoir
-# écraser le pid du survivant avec celui d'un perdant mort au bind.
 
-# 8. Attendre la réponse locale — un serveur qui meurt doit dire pourquoi, et un
-# 200 venu du processus d'un autre lancement ne doit pas compter pour le nôtre.
+# ── service : servir au premier plan — c'est ce que l'unité lance ─────────
+# Aucun arrêt, aucun pidfile, aucun pare-feu ici : systemd possède le cycle
+# de vie de l'unité ; les contrôles de pare-feu sont l'affaire de `lancer`.
+if [ "$commande" = service ]; then
+    echo "Écoute : $HOTE:$PORT — adresse publique : http://$HOTE_PUBLIC:$PORT/"
+    echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
+    # PYTHONUNBUFFERED : sans lui, la sortie redirigée attend son tampon
+    # plein — un journal qui ne dit rien pendant qu'on le lit.
+    export PYTHONUNBUFFERED=1
+    exec "$VENV/bin/python" -m obsia_ui
+fi
+
+# ── installer-unite : écrire l'unité, l'activer, la lancer ────────────────
+# Aucun secret n'y entre : le mode `service` relit .env à chaque démarrage.
+# Régénérer au même endroit après un démarrage du dossier — l'unité garde les
+# chemins d'installation.
+if [ "$commande" = installer-unite ]; then
+    mkdir -p "$CHEMIN_UNITES"
+    neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
+    cat >"$neuve" <<FIN
+# OBSIA-UI — unité utilisateur, générée par lancer-obsia-ui.sh installer-unite.
+# Les secrets restent dans .env : le mode « service » ci-dessous les lit à
+# chaque démarrage — aucun secret n'est écrit ici. Après un déménagement du
+# dossier, relancer installer-unite : l'unité garde les chemins d'installation.
+[Unit]
+Description=OBSIA-UI — interface du coffre
+
+[Service]
+Type=simple
+WorkingDirectory=${REPERTOIRE}
+ExecStart=${REPERTOIRE}/lancer-obsia-ui.sh service
+# Une mort inattendue se relance ; un arrêt demandé (systemctl stop) ne boucle pas.
+Restart=on-failure
+RestartSec=2
+# Le journal du serveur reste data/serveur.log — ses bannières sont horodatées.
+StandardOutput=append:${REPERTOIRE}/${JOURNAL}
+StandardError=append:${REPERTOIRE}/${JOURNAL}
+
+[Install]
+WantedBy=default.target
+FIN
+    mv -f "$neuve" "$CHEMIN_UNITES/$NOM_UNITE.service"
+    systemctl --user daemon-reload
+    # Active au démarrage de la session utilisateur (linger fait vivre la
+    # session même déconnecté) — puis lance tout de suite.
+    systemctl --user enable "$NOM_UNITE.service"
+    systemctl --user restart "$NOM_UNITE.service"
+    echo "Unité $NOM_UNITE.service écrite dans $CHEMIN_UNITES — activée au démarrage de la session, et lancée."
+    echo "La piloter : ./$(basename "$0") statut | stop | lancer"
+    exit 0
+fi
+
+# ── lancer : (re)démarrer l'unité, attendre qu'elle réponde, éprouver le pare-feu ──
+if ! unite_installee; then
+    echo "L'unité utilisateur $NOM_UNITE.service n'est pas installée — rien n'a été lancé." >&2
+    echo "Une seule commande l'écrit (dans $CHEMIN_UNITES, sans sudo) et démarre l'interface :" >&2
+    echo "  ./$(basename "$0") installer-unite" >&2
+    exit 1
+fi
+
+# `restart` et pas `start` : relancer doit toujours marcher, y compris sur une
+# unité déjà active (elle repart proprement) ou en échec (elle repart quand même).
+systemctl --user restart "$NOM_UNITE.service"
+
+echo "Écoute : $HOTE:$PORT — adresse publique : http://$HOTE_PUBLIC:$PORT/"
+echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
+
+# Attendre la réponse locale — une unité qui meurt doit dire pourquoi, et un
+# 200 venu du processus d'un autre démarrage ne doit pas compter pour le nôtre.
 adresse="http://127.0.0.1:$PORT/"
 repondu=""
-for _ in $(seq 1 40); do
-    if ! kill -0 "$pid" 2>/dev/null; then
-        echo "Le serveur s'est arrêté en démarrant — fin du journal :" >&2
+for _ in $(seq 1 160); do
+    etat="$(systemctl --user is-active "$NOM_UNITE.service" 2>/dev/null || true)"
+    if [ "$etat" = "failed" ] || [ "$etat" = "inactive" ]; then
+        echo "L'unité $NOM_UNITE.service est « $etat » — fin du journal :" >&2
         tail -5 "$JOURNAL" >&2
         exit 1
     fi
     if curl -m 1 -s -o /dev/null "$adresse"; then
-        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire.
-        notre_pid=$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
-        if [ "$notre_pid" = "$pid" ]; then
+        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire,
+        # et l'unité dit le sien : ils doivent être le même.
+        pid_unite="$(systemctl --user show "$NOM_UNITE.service" -p MainPID --value)"
+        notre_pid="$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
+        if [ -n "$pid_unite" ] && [ -n "$notre_pid" ] && [ "$pid_unite" = "$notre_pid" ]; then
             repondu=1
             break
         fi
@@ -362,21 +421,15 @@ for _ in $(seq 1 40); do
     sleep 0.25
 done
 if [ -z "$repondu" ]; then
-    echo "Le serveur ne répond pas sur $adresse — fin du journal :" >&2
+    echo "Le serveur ne répond pas sur $adresse — état de l'unité :" >&2
+    systemctl --user status "$NOM_UNITE.service" --no-pager -l 2>&1 | head -10 >&2
+    echo "Fin du journal :" >&2
     tail -5 "$JOURNAL" >&2
-    # Le laisser vivre donnerait un serveur que ce script ne gère pas (aucun
-    # pidfile) et un port que plus rien ne libère : c'est le pid connu, on arrête.
-    if kill "$pid" 2>/dev/null; then
-        echo "Il a été arrêté (pid $pid) : aucune instance ne reste en arrière." >&2
-    else
-        echo "Il n'a pas pu être arrêté (pid $pid) : arrêtez-le à la main." >&2
-    fi
     exit 1
 fi
-echo "$pid" >"$PIDFILE"
 echo "Le serveur répond sur $adresse (jeton exigé sur chaque requête)."
 
-# 9. Le pare-feu, éprouvé depuis l'extérieur.
+# Le pare-feu, éprouvé depuis l'extérieur.
 if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
     reponse=$(ssh -o ConnectTimeout=4 -o BatchMode=yes "$HOTE_TEST" \
         "curl -m 5 -s -o /dev/null -w '%{http_code}' http://$HOTE_PUBLIC:$PORT/ || true" \
@@ -403,5 +456,6 @@ fi
 echo
 echo "Interface :   http://$HOTE_PUBLIC:$PORT/?token=<le jeton de .env>"
 echo "Jeton perdu ? ./$(basename "$0") nouveau-jeton en tire un, l'affiche et relance"
+echo "Unité :       $NOM_UNITE.service (systemctl --user) — statut : ./$(basename "$0") statut"
 echo "Journal :     $JOURNAL"
 echo "Arrêter :     ./$(basename "$0") stop"
