@@ -104,7 +104,6 @@ def main():
             verifier(f"{app} : Tab qui quitte la liste la referme", not ts.get("menuOuvert") and ts.get("focus") not in entrees, str(ts))
             verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),
                      str(g("appairer-choisi")))
-            so = g("simple-ouvert")
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

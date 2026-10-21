@@ -288,8 +288,7 @@ function ouvrirPage(plan, depart = {}) {
         delete this._d[k];
       },
     },
-    // Le `<body>` est là où la page pose son mode (`data-mode`). Sans lui, la règle
-    // « en mode simple, la jauge n'est pas affichée » n'aurait nulle part où se lire.
+    // Le `<body>` du document simulé : la page y lit et y pose des attributs.
     document: {
       body: elementVide("body"),
       getElementById(id) {
@@ -651,7 +650,8 @@ async function scenarioSaisieMultiLignes() {
 // L'usage du contexte vient du serveur ; le seuil, lui, ne quitte pas l'appareil.
 // Ce scénario rejoue les trois états que le cadrage distingue : sans seuil (la jauge
 // existe et n'avertit de rien), avec seuil (l'alerte arrive **avant** la limite), et
-// en mode simple (la jauge disparaît, l'alerte reste dans le fil).
+// sur un appareil qui avait retenu l'ancien mode simple (la jauge s'affiche, l'alerte
+// reste dans le fil).
 const MILLIERS = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
 
 async function scenarioJaugeEtSeuil() {

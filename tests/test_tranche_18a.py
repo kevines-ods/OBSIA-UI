@@ -120,7 +120,7 @@ def main():
             return
         par_scenario = {m["scenario"]: m for m in mesures}
         for appareil in ("telephone", "bureau"):
-            attendus = [f"{appareil}:ouverture", f"{appareil}:mode-simple", f"{appareil}:fil-long"] + [
+            attendus = [f"{appareil}:ouverture", f"{appareil}:fil-long"] + [
                 f"{appareil}:panneau-{etat}:{b}"
                 for b in ("bouton-chantiers", "bouton-equipes", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer")
                 for etat in ("ouvert", "ferme")
@@ -141,9 +141,6 @@ def main():
             verifier(f"{nom} : barre d'état visible", m["barreVisible"])
 
         for appareil in ("telephone", "bureau"):
-            simple = par_scenario.get(f"{appareil}:mode-simple", {})
-            verifier(f"{appareil} : en mode simple aussi, le fil est au-dessus et Envoyer sous la saisie",
-                     simple.get("filAuDessus") and simple.get("envoyerSousSaisie") and simple.get("saisiePleineLargeur"))
             m = par_scenario.get(f"{appareil}:ouverture", {})
             verifier(f"{appareil} : le fil est au-dessus de la saisie", m.get("filAuDessus"))
             verifier(f"{appareil} : Envoyer est sous la saisie", m.get("envoyerSousSaisie"))

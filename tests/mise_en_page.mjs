@@ -66,12 +66,6 @@ async function main() {
     await s("Page.navigate", { url });
     await attendre(1500);
     emettre({ scenario: `${nom}:ouverture`, ...(await evaluer(MESURE)) });
-    // Le même ordre en mode simple (critère 15) : on bascule, on mesure, on revient.
-    await evaluer(`document.getElementById("mode-simple").click()`);
-    await attendre(300);
-    emettre({ scenario: `${nom}:mode-simple`, ...(await evaluer(MESURE)) });
-    await evaluer(`document.getElementById("mode-complet").click()`);
-    await attendre(300);
 
     // Un fil long, comme après une question de l'agent : la saisie doit rester
     // visible sans remonter, et le fil doit être descendu au dernier message.
