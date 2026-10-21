@@ -5,10 +5,9 @@
         1280 px ;
   n°10  la phrase sous « Envoyer » a disparu ;
   n°11  sous le fil ne restent que le **chiffre du contexte** et un bouton
-        icône ↻ ; la bascule de mode et le seuil vivent dans une section
-        « Contexte » de Configuration, atteignable **aussi en mode simple** (sans
-        quoi on ne reviendrait plus en complet) ; réinitialiser **demande
-        confirmation**, et « Annuler » n'envoie rien ;
+        icône ↻ ; le seuil vit dans une section « Contexte » de Configuration
+        (la bascule de mode y vivait aussi, jusqu'à la phase 20) ; réinitialiser
+        **demande confirmation**, et « Annuler » n'envoie rien ;
   n°12  le titre est « OBSIA » ;
   n°13  la corbeille du haut a disparu ; le crayon reste.
 
@@ -117,15 +116,10 @@ def main():
             entrees = vu.get(f"{cle}:menu", {}).get("entrees")
             verifier(f"{cle} : n°11, Configuration porte une section « Contexte »",
                      entrees == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs"], str(entrees))
-            verifier(f"{cle} : n°11, la bascule et le seuil vivent dans la section Contexte",
+            verifier(f"{cle} : n°11, le seuil vit dans la section Contexte (la bascule est partie en phase 20)",
                      vu.get(f"{cle}:contexte", {}).get("ouvert") is True
-                     and vu.get(f"{cle}:contexte", {}).get("dedans") == ["mode-complet", "mode-simple", "seuil", "bouton-seuil"],
+                     and vu.get(f"{cle}:contexte", {}).get("dedans") == ["seuil", "bouton-seuil"],
                      str(vu.get(f"{cle}:contexte")))
-            verifier(f"{cle} : en mode simple, Contexte reste atteignable (on peut revenir en complet)",
-                     vu.get(f"{cle}:menu-simple", {}).get("entrees") == ["Contexte", "Appairer"],
-                     str(vu.get(f"{cle}:menu-simple")))
-            verifier(f"{cle} : … et le retour en complet se fait par elle",
-                     vu.get(f"{cle}:retour-complet", {}).get("mode") == "complet", str(vu.get(f"{cle}:retour-complet")))
             annulee = vu.get(f"{cle}:raz-annulee", {})
             verifier(f"{cle} : n°11, réinitialiser demande « Êtes-vous sûr de vouloir réinitialiser le contexte ? »",
                      annulee.get("questions") == ["Êtes-vous sûr de vouloir réinitialiser le contexte ?"], str(annulee))

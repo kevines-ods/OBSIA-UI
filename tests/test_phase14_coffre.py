@@ -472,29 +472,6 @@ def main():
         a_bouton = 'id="bouton-fichiers"' in page and 'id="fichiers"' in page
         verifier("la page a un bouton et un panneau pour les fichiers du coffre", a_bouton,
                  preciser(a_bouton, "bouton-fichiers ou panneau #fichiers absent"))
-        mode_simple = (
-            'body[data-mode="simple"] #bouton-fichiers' in page
-            and 'body[data-mode="simple"] #fichiers' in page
-        )
-        verifier("le mode simple masque le bouton et le panneau, comme le cadrage le demande",
-                 mode_simple, preciser(mode_simple, "règles de mode simple absentes"))
-        # La règle du mode doit battre le `display: block` que le script pose **en
-        # ligne** sur le panneau : une déclaration en ligne gagne sur la feuille de
-        # style. Sans `!important`, le panneau restait visible en mode simple dès
-        # qu'il avait été ouvert — constaté dans le navigateur (carnet, phase 14).
-        # On lit la déclaration qui suit le sélecteur, pas le fichier entier : un
-        # `!important` posé ailleurs ne compte pas.
-        # Les deux panneaux d'atelier, pas seulement le nouveau : le défaut était
-        # le même sur celui de la phase 13, il a été corrigé dans le même geste.
-        perdues = []
-        for selecteur in ('body[data-mode="simple"] #fichiers',
-                          'body[data-mode="simple"] #mcp'):
-            position = page.find(selecteur)
-            declaration = page[position:position + 120] if position >= 0 else ""
-            if "!important" not in declaration:
-                perdues.append(selecteur)
-        verifier("la règle du mode simple l'emporte sur le style posé en ligne par le script",
-                 not perdues, preciser(not perdues, f"règles sans !important : {perdues}"))
         lit = '"/coffre?chemin="' in page and '"/coffre/fichier?chemin="' in page
         verifier("la page appelle les deux routes de lecture, et elles seules", lit,
                  preciser(lit, "appels de lecture absents"))

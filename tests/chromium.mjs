@@ -84,8 +84,18 @@ export async function ouvrirNavigateur() {
     const { targetId } = await envoyer("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await envoyer("Target.attachToTarget", { targetId, flatten: true });
     const s = (m, p) => envoyer(m, p, sessionId);
-    const evaluer = async (expr) =>
-      (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
+    // Une exception levée dans la page **remonte** au lieu d'être avalée : sans
+    // cela, un clic sur un bouton disparu échouait en silence et le scénario
+    // suivant mesurait la page ordinaire sous une étiquette qui mentait
+    // (relecture de la PR #71).
+    const evaluer = async (expr) => {
+      const r = await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) {
+        const e = r.exceptionDetails;
+        throw new Error(`exception dans la page : ${(e.exception && e.exception.description) || e.text} — expression : ${expr.slice(0, 160)}`);
+      }
+      return r.result.value;
+    };
     const surEvenement = (f) => ecouteurs.push(f);
     return { s, evaluer, surEvenement, fermer };
   } catch (e) {

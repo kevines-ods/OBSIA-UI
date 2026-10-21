@@ -114,8 +114,6 @@
      (décision de l'utilisateur, 2026-10-20). Les boutons restent dans la page :
      leurs gestes servent toujours, par le panneau. */
   #bouton-nouvelle, #bouton-chantiers { display: none; }
-  body[data-mode="simple"] #panneau-gauche,
-  body[data-mode="simple"] #bouton-conversations { display: none !important; }
   /* Sur téléphone, la barre d'état doit rester courte : l'aide du seuil, déjà
      portée par le champ (`aria-describedby`), n'est plus que lue, pas vue. */
   /* Masquée à l'œil seulement : un lecteur d'écran garde la description. */
@@ -268,34 +266,13 @@
   .barre-etat .seuil input { width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; }
   .barre-etat .seuil button { padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); font-family: inherit; font-size: inherit; cursor: pointer; }
   .barre-etat .seuil button:hover { border-color: var(--text-muted); }
-  /* Réinitialiser le contexte (phase 12, US-27) : un geste, pas un repère — il reste
-     donc visible dans les deux modes. Il vit dans cette barre parce que c'est ici qu'on
+  /* Réinitialiser le contexte (phase 12, US-27) : un geste, pas un repère. Il vit dans cette barre parce que c'est ici qu'on
      lit le compte du contexte, donc ici qu'on veut agir dessus. Depuis la phase 19
      (retour n°11, US-51), c'est une icône ↻ qui **demande confirmation** avant d'agir :
      petite, elle se touchait par mégarde. */
   .reglages-contexte { white-space: normal; display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
   .barre-etat .reinitialiser { font-size: 1rem; line-height: 1; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-family: inherit; cursor: pointer; }
   .barre-etat .reinitialiser:hover { border-color: var(--text-muted); color: var(--text); }
-  /* En mode simple, la jauge n'est pas affichée (critère 14) — mais l'alerte du seuil,
-     elle, reste due : elle vit dans le fil, pas ici. */
-  body[data-mode="simple"] .barre-etat .jauge { display: none; }
-
-  /* Les serveurs MCP sont un outil d'atelier : le mode simple ne les montre pas
-     (docs/DESIGN.md). Le panneau ET son bouton — laisser un bouton qui n'ouvre
-     rien serait une porte peinte sur un mur.
-     `!important` sur le panneau : il s'ouvre par un `display: block` posé **en
-     ligne** par le script, et une déclaration en ligne bat la feuille de style.
-     Sans lui, la règle du mode était perdante dès que le panneau avait été
-     ouvert — constaté dans le navigateur, pas déduit. */
-  body[data-mode="simple"] #bouton-mcp,
-  body[data-mode="simple"] #mcp { display: none !important; }
-  /* Les fournisseurs aussi (phase 18, tranche D) : un réglage, pas un usage. */
-  body[data-mode="simple"] #bouton-fournisseurs,
-  body[data-mode="simple"] #fournisseurs,
-  /* Les versions d'agents aussi (tranche E) : on les règle, on ne les vit pas. */
-  body[data-mode="simple"] #bouton-agents,
-  body[data-mode="simple"] #agents { display: none !important; }
-
   /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
      un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
   .serveurs-mcp { list-style: none; margin: 0; padding: 0 var(--space-3); }
@@ -309,53 +286,10 @@
   .serveurs-mcp .raison { color: var(--warn); font-size: .85rem; }
   .serveurs-mcp .muet { font-family: "JetBrains Mono", monospace; font-size: .78rem; }
 
-  /* Les fichiers du coffre, en lecture seule, et masqués en mode simple : le
-     cadrage l'écrit noir sur blanc (« le mode simple ne montre pas l'accès aux
-     fichiers du coffre, US-37 »). Le panneau ET son bouton : un bouton qui
-     n'ouvre rien serait une porte peinte sur un mur.
-     `!important` pour la même raison que ci-dessus : le panneau s'ouvre par un
-     `display: block` posé en ligne par le script. */
-  body[data-mode="simple"] #bouton-fichiers,
-  body[data-mode="simple"] #fichiers { display: none !important; }
-
   /* Les fichiers s'affichent **sous** les réglages ouverts, sans les
      remplacer (tranche F) : dernier du tiroir, quel que soit l'ordre du DOM. */
   #tiroirs > #fichiers { order: 99; }
   #fichiers .chemin { font-family: "JetBrains Mono", monospace; font-size: .8rem; word-break: break-all; }
-
-  /* Le terminal (US-16) est un outil d'atelier au même titre que les fichiers du
-     coffre : le mode simple ne le montre pas. `!important` pour la même raison
-     que ci-dessus — le panneau s'ouvre par un `display: block` posé en ligne. */
-  body[data-mode="simple"] #bouton-terminal,
-  body[data-mode="simple"] #terminal { display: none !important; }
-
-  /* Le mode simple ne choisit pas de chantier et ne le nomme pas (US-35) : ni la
-     liste, ni l'accès aux chantiers, ni le nom du chantier dans le fil. La liste
-     des sessions et « + session » disparaissent aussi — le fil est unique, et
-     c'est celui qu'on retrouve à la réouverture (US-36). */
-  body[data-mode="simple"] #selecteur-sessions,
-  body[data-mode="simple"] #bouton-renommer,
-  body[data-mode="simple"] #bouton-nouvelle,
-  body[data-mode="simple"] #bouton-chantiers,
-  body[data-mode="simple"] #bouton-equipes,
-  body[data-mode="simple"] .composition-chantier,
-  body[data-mode="simple"] #chantiers,
-  body[data-mode="simple"] #equipes { display: none !important; }
-
-  /* La bascule de mode (US-36) : deux options dans un même cadre, le trait fort
-     (docs/DESIGN.md §5) — le cadre dit que les deux appartiennent au même geste. */
-  .barre-etat .bascule {
-    display: inline-flex; border: 1px solid var(--text-muted); border-radius: 6px;
-    overflow: hidden; padding: 0;
-  }
-  .barre-etat .bascule button {
-    border: 0; border-radius: 0; background: transparent; color: var(--text-muted);
-    padding: 7px 12px; font-size: .78rem; font-family: "JetBrains Mono", monospace;
-  }
-  .barre-etat .bascule button[aria-pressed="true"] {
-    background: var(--accent); color: var(--accent-text-on);
-  }
-  .barre-etat .bascule button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   .terminal-ecran {
     min-height: 12rem; max-height: 45vh; overflow: auto; margin: 0;
@@ -411,7 +345,7 @@
   .alerte-contexte .compte { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
 </style>
 </head>
-<body data-mode="complet">
+<body>
 <main>
   <div class="topbar">
     <h1>OBSIA</h1>
@@ -527,17 +461,12 @@
     </div>
   </div>
 
-  <!-- Le contexte et l'affichage (phase 19, retour n°11) : la bascule de mode
-       et le seuil de la jauge, sortis de la barre sous le fil. Atteignable aussi
-       en mode simple — c'est d'ici qu'on revient en complet. La bascule garde son
-       contrat (US-36) : `aria-pressed` porte l'état vrai. -->
+  <!-- Le contexte (phase 19, retour n°11) : le seuil de la jauge, sorti de la
+       barre sous le fil. La bascule de mode qui vivait ici est partie avec le mode
+       simple (phase 20, tranche A). -->
   <div id="contexte" class="panel" style="display:none;">
-    <div class="panel-head">Contexte et affichage</div>
+    <div class="panel-head">Contexte</div>
     <div class="panel-body reglages-contexte">
-      <span class="bascule" role="group" aria-label="Mode d'affichage">
-        <button id="mode-complet" type="button" aria-pressed="true">Complet</button>
-        <button id="mode-simple" type="button" aria-pressed="false">Simple</button>
-      </span>
       <span class="seuil" id="reglage-seuil">
         <label for="seuil">seuil d'alerte du contexte</label>
         <input id="seuil" type="number" min="1" step="1" inputmode="numeric" placeholder="caractères"
@@ -551,7 +480,7 @@
   <div id="fichiers" class="panel" style="display:none;"></div>
 
   <!-- Le terminal de l'utilisateur sur la machine (US-16). Un tiroir, jamais dans
-       un parcours, absent du mode simple : rien n'y renvoie, et tout le reste
+       un parcours : rien n'y renvoie, et tout le reste
        fonctionne sans lui. La phrase sur les écrans plein écran n'est pas une
        précaution de style : notre rendu est partiel, et le dire évite de laisser
        croire que `vim` a cassé l'interface. -->
@@ -1403,12 +1332,7 @@ function rendreComposition(etat) {
       <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
       <ol class="equipe-rappel">${rangs}</ol>
       ${alerte}
-      ${modeDeLInterface() === "simple"
-        // Le mode simple ne nomme jamais le chantier (US-35). La ligne n'est pas
-        // rendue du tout, au lieu d'être cachée : ce qui reste dans le document
-        // finit toujours par être lu par quelqu'un.
-        ? ""
-        : `<div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>`}
+      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
     </div>`;
 }
 
@@ -1418,28 +1342,15 @@ function rendreComposition(etat) {
 // **seuil**, lui, ne quitte jamais cet appareil : c'est une décision de la personne
 // devant l'écran, pas de la machine qui héberge la session.
 const CLE_SEUIL = "obsia.seuil";
-// Le mode est rangé **sur l'appareil**, pas dans le coffre : c'est un réglage de
-// regard, pas un fait du projet (docs/DESIGN.md §10). Il se rouvre tel qu'on l'a
-// laissé, sans qu'aucune note n'ait à le savoir.
-const CLE_MODE = "obsia.mode";
-// Le fil qu'on rouvre : le dernier ouvert. Rangé à côté du mode, pour la même
-// raison — c'est une commodité de cet appareil, pas une donnée du coffre.
+// Le mode simple est supprimé (phase 20, tranche A) : la clé qu'il rangeait sur
+// l'appareil est effacée au chargement, pour qu'aucun reste ne survive.
+try { localStorage.removeItem("obsia.mode"); } catch (_) { /* rien à effacer */ }
+// Le fil qu'on rouvre : le dernier ouvert. Rangé sur l'appareil — c'est une
+// commodité de cet appareil, pas une donnée du coffre (docs/DESIGN.md §10).
 const CLE_SESSION = "obsia.session";
 // À partir de quelle part du seuil on prévient. Prévenir *à* la limite serait
 // prévenir trop tard : le critère 11 demande l'alerte **avant**.
 const PART_DE_L_ALERTE = 0.8;
-
-// La dernière mesure de contexte connue, pour que la jauge se rallume **juste**
-// quand on repasse en mode complet, sans attendre un nouveau tour.
-let dernierUsage = null;
-
-function modeDeLInterface() {
-  try {
-    return localStorage.getItem(CLE_MODE) === "simple" ? "simple" : "complet";
-  } catch (_) {
-    return "complet";
-  }
-}
 
 function sessionMemorisee() {
   try {
@@ -1456,28 +1367,6 @@ function memoriserSession(id) {
   } catch (_) { /* tant pis : on rouvrira le premier fil */ }
 }
 
-// L'état vrai de la bascule vit dans `aria-pressed` : le CSS le lit, un lecteur
-// d'écran l'annonce, et le contrôle l'interroge sans deviner une classe.
-// Basculer ne touche **ni au fil, ni à la session, ni à l'agent, ni au chantier**
-// (critère 15) : seul le décor change, et rien n'est rechargé.
-function appliquerMode(mode) {
-  const choisi = mode === "simple" ? "simple" : "complet";
-  try {
-    localStorage.setItem(CLE_MODE, choisi);
-  } catch (_) { /* le mode tient pour cette page, il ne survivra pas à la fermeture */ }
-  document.body.dataset.mode = choisi;
-  const complet = document.getElementById("mode-complet");
-  const simple = document.getElementById("mode-simple");
-  if (complet) complet.setAttribute("aria-pressed", choisi === "simple" ? "false" : "true");
-  if (simple) simple.setAttribute("aria-pressed", choisi === "simple" ? "true" : "false");
-  // La jauge se réaffiche avec la mesure déjà connue : `afficherJauge` lit le
-  // mode, il faut donc que le mode soit posé avant l'appel.
-  afficherJauge(dernierUsage);
-  // Le fil se redessine depuis le dernier état connu, sans aucune requête : c'est
-  // ce qui retire (ou remet) le nom du chantier de la composition. Aucun tour
-  // n'est rejoué, aucun agent n'est rappelé.
-  if (dernierEtat) rendreTache(dernierEtat);
-}
 
 function seuilFixe() {
   try {
@@ -1507,7 +1396,6 @@ function grouper(n) {
 function afficherJauge(usage) {
   const jauge = document.getElementById("jauge");
   if (!jauge) return;
-  jauge.style.display = modeDeLInterface() === "simple" ? "none" : "";
   if (!usage || usage.caracteres === null || usage.caracteres === undefined) {
     jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
     return;
@@ -1577,22 +1465,6 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   });
 };
 
-// La bascule de mode (phase 17, US-36, critère 15) : un seul geste, et rien
-// d'autre ne bouge. On ne recharge pas le fil, on ne crée pas de session, on ne
-// choisit pas de chantier : `appliquerMode` ne fait que changer le décor.
-for (const [id, mode] of [["mode-complet", "complet"], ["mode-simple", "simple"]]) {
-  const bouton = document.getElementById(id);
-  if (bouton) bouton.onclick = () => {
-    appliquerMode(mode);
-    // Revenu en mode complet, le panneau de gauche relit les chantiers en cours.
-    if (mode === "complet") return chargerChantiersGauche();
-    return undefined;
-  };
-}
-
-// Le mode est posé sur le document dès le premier rendu, pour qu'aucune jauge ne
-// clignote avant de disparaître en mode simple.
-appliquerMode(modeDeLInterface());
 // Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.
 const seuilRanger = seuilFixe();
 if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilRanger);
@@ -1611,8 +1483,7 @@ function rendreTache(etat, aucuneSession = false) {
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
   afficherJauge(etat.usage_contexte);
-  dernierUsage = etat.usage_contexte;
-  // L'alerte du seuil, elle, entre dans le fil — et y reste dans les deux modes.
+  // L'alerte du seuil, elle, entre dans le fil.
   const alerteContexte = alerteDeContexte(etat.usage_contexte);
   if (!etat.tours || etat.tours.length === 0) {
     const vide = aucuneSession
@@ -2028,7 +1899,7 @@ function choisirSession(id) {
   // endroit où une session devient la session courante.
   memoriserSession(id);
   // La liste suit toujours la session courante : elle peut être choisie par un
-  // autre chemin que le sélecteur (fil créé en mode simple, réouverture).
+  // autre chemin que le sélecteur (fil créé sans chantier, réouverture).
   const sel = document.getElementById("selecteur-sessions");
   if (sel) sel.value = id;
   document.getElementById("chantiers").style.display = "none";
@@ -2065,16 +1936,6 @@ function chargerSessions() {
       // redessinerait la session qu'on vient de quitter.
       dernierEtat = { tours: [] };
       rendreTache(dernierEtat, true);  // US-6 : aucune session du tout, pas seulement « pas de tour »
-      if (modeDeLInterface() === "simple") {
-        // Un premier fil, en mode simple, part du coffre sur `assistant` et sans
-        // chantier (US-35) : on ne demande rien à la personne, et on n'ouvre pas
-        // les chantiers qu'elle ne verrait pas.
-        await appel("POST", "/sessions", {});
-        // On relit la liste : c'est elle qui choisit le fil, comme partout
-        // ailleurs, et l'identifiant neuf y est désormais mémorisé.
-        await chargerSessions();
-        return;
-      }
       // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
@@ -2512,8 +2373,6 @@ function rendreConversations() {
 }
 
 function chargerChantiersGauche() {
-  // Le mode simple ne nomme aucun chantier et ne les demande pas (US-35).
-  if (modeDeLInterface() === "simple") return undefined;
   return tenter(async () => {
     const { chantiers } = await appel("GET", "/chantiers");
     document.getElementById("liste-chantiers-gauche").innerHTML = chantiers.length

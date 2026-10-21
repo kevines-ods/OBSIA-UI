@@ -11,7 +11,7 @@ qui porte deux conversations et un chantier en cours :
   4. Un fichier ouvert s'affiche sous les réglages ouverts, sans les remplacer.
   5. Chaque panneau se replie et se rouvre (au clavier pour la gauche), et
      l'état survit à un rechargement.
-  6. Mode simple : le panneau de gauche n'apparaît pas.
+  6. (Retiré en phase 20 avec le mode simple.)
   7. À 390 px : pas de défilement horizontal, saisie visible, le panneau de
      gauche est un tiroir ouvert par ☰, fermé par Échap ou un clic à côté.
 
@@ -112,7 +112,6 @@ def main():
         dr = m.get("2560:droite-repliee", {})
         verifier("le panneau de droite se replie en bande étroite", (dr.get("droite") or {}).get("l", 999) <= 60 and not (dr.get("mcp") or {}).get("vu"),
                  f"{dr.get('droite')} · mcp {dr.get('mcp')}")
-        verifier("en mode simple, le panneau de gauche n'apparaît pas", not (m.get("2560:mode-simple", {}).get("gauche") or {}).get("vu"))
 
         t = m.get("390:ouverture", {})
         verifier("390 : aucun défilement horizontal", t.get("largeurPage", 999) <= 390, str(t.get("largeurPage")))

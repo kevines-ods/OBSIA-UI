@@ -10,6 +10,8 @@ Aperçu vivant : `docs/design-preview.html` (et ses captures dans `docs/design/`
 
 ---
 
+> **Note du 2026-10-21** — le mode simple décrit plus bas (§9 et mentions éparses) est **supprimé** depuis la phase 20 ; voir l'avertissement en tête du §9.
+
 ## 1. Direction
 
 > Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se
@@ -298,6 +300,8 @@ lecteur d'écran sans une ligne de script.
 ---
 
 ## 9. Les deux modes (US-35, US-36, critère 15)
+
+> **Retiré le 2026-10-21 (phase 20, tranche A).** Le mode simple est supprimé : la disposition modulaire de la phase 20 le remplace (cadrage, « L'interface modulaire »). Cette section, et les mentions du mode simple ailleurs dans ce document (§4, §10, §11, §13, §17), décrivent l'état d'avant ; elles sont gardées comme trace des décisions.
 
 Un seul geste dans la barre d'état bascule entre **simple** et **complet**, et l'interface
 se rouvre dans le dernier mode utilisé.
