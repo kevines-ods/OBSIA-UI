@@ -78,6 +78,10 @@ SCENARIOS_ATTENDUS = [
 #: confrontée à celle que le harnais relève **dans la page réelle** : un geste
 #: ajouté sans être ajouté ici fait tomber le test au lieu de passer inaperçu.
 GESTES_ATTENDUS = [
+    # Phase 18, tranche E : le panneau Agents — renommer et supprimer une
+    # version passent par le panneau lui-même.
+    "agents:click",
+    "bouton-agents:click",
     "bouton-appairer:click",
     "bouton-chantiers:click",
     # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
@@ -90,6 +94,7 @@ GESTES_ATTENDUS = [
     # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
     # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
     "bouton-conversations:click",
+    "bouton-creer-version:click",
     "bouton-creer:click",
     # Phase 16 : le seul geste de la voix qui parte d'un clic. Il est **local**
     # quand le micro manque (pas de contexte sûr, pas de `MediaRecorder`), et
@@ -158,6 +163,8 @@ GESTES_ATTENDUS = [
     "tache:click",
     "terminal-fermer:click",
     "terminal-saisie:keydown",
+    # Tranche E : changer d'outil interroge le serveur sur ses modèles.
+    "version-outil:change",
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne

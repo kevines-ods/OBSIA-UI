@@ -164,6 +164,12 @@
   .reasoning-fold summary::before { content: "▸ "; }
   .reasoning-fold[open] summary::before { content: "▾ "; }
   .reasoning-fold .reasoning-body { padding: 0 var(--space-3) var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .8rem; color: var(--text-muted); white-space: pre-wrap; }
+  .avis-tour { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .8rem; border-left: 3px solid var(--warn); color: var(--text-muted); }
+  /* Un panneau de réglages se compose de balises, pas de texte d'agent : les
+     retours à la ligne du gabarit n'ont pas à s'y voir (tranche E). */
+  #agents .panel-body { white-space: normal; }
+  #agents .lancer-bloc { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .statut-orpheline { font-size: .72rem; padding: 0 4px; color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; }
   .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
@@ -280,7 +286,10 @@
   body[data-mode="simple"] #mcp { display: none !important; }
   /* Les fournisseurs aussi (phase 18, tranche D) : un réglage, pas un usage. */
   body[data-mode="simple"] #bouton-fournisseurs,
-  body[data-mode="simple"] #fournisseurs { display: none !important; }
+  body[data-mode="simple"] #fournisseurs,
+  /* Les versions d'agents aussi (tranche E) : on les règle, on ne les vit pas. */
+  body[data-mode="simple"] #bouton-agents,
+  body[data-mode="simple"] #agents { display: none !important; }
 
   /* Un serveur MCP muet est nommé, avec la raison constatée — jamais « en panne » :
      un outil qui ne répond pas n'est pas l'interface qui tombe (US-24). */
@@ -416,11 +425,9 @@
       <button id="bouton-terminal">Terminal</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
-           panneaux qu'on règle une fois, hors du chemin de tous les jours. Il
-           ne porte que les entrées qui existent — Agents et Fournisseurs
-           arrivent avec les tranches D et E : une entrée vers un écran vide
-           serait un travail inachevé présenté comme fini. Les trois boutons
-           gardent leur identifiant : ils ouvrent les mêmes panneaux qu'avant. -->
+           panneaux qu'on règle une fois, hors du chemin de tous les jours. Ses
+           cinq entrées sont là depuis la tranche E : MCP, Équipes, Agents,
+           Appairer, Fournisseurs. Chaque bouton ouvre son panneau. -->
       <div class="menu-config" id="zone-configuration">
         <!-- Motif « disclosure » : un bouton qui déplie une liste de boutons
              ordinaires, et non un `role="menu"`, qui engagerait tout le contrat
@@ -431,6 +438,7 @@
         <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
           <button id="bouton-mcp" type="button" aria-pressed="false">MCP</button>
           <button id="bouton-equipes" type="button" aria-pressed="false">Équipes</button>
+          <button id="bouton-agents" type="button" aria-pressed="false">Agents</button>
           <button id="bouton-appairer" type="button" aria-pressed="false">Appairer</button>
           <button id="bouton-fournisseurs" type="button" aria-pressed="false">Fournisseurs</button>
         </div>
@@ -494,6 +502,27 @@
     </div>
   </div>
 
+  <!-- Les agents et leur modèle (phase 18, tranche E, US-43) : des **versions**
+       d'un agent que le coffre déclare, chacune avec son outil et son modèle.
+       L'agent de base se choisit dans une liste — aucun champ n'en invente un —,
+       et la liste des modèles vient de l'outil choisi, jamais de la page. -->
+  <div id="agents" class="panel" style="display:none;">
+    <div class="panel-head">Agents — une version par outil et par modèle</div>
+    <div class="panel-body">
+      <p class="aide">Une version reprend le rôle d'un agent du coffre ; le rôle lui-même vit dans <span class="path">OBSIA/IA/agents/</span>. Renommer ou supprimer une version ne touche pas l'agent.</p>
+      <ul class="serveurs-mcp" id="liste-versions"></ul>
+      <div class="lancer-bloc" style="margin-top: var(--space-3);">
+        <input id="version-nom" placeholder="nom (ex. assistant (local))" autocomplete="off">
+        <select id="version-agent" aria-label="Agent de base"></select>
+        <select id="version-outil" aria-label="Outil"></select>
+        <select id="version-modele-choix" aria-label="Modèle" hidden></select>
+        <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
+        <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
+        <button class="accent" id="bouton-creer-version" type="button">Créer la version</button>
+      </div>
+    </div>
+  </div>
+
   <div id="fichiers" class="panel" style="display:none;"></div>
 
   <!-- Le terminal de l'utilisateur sur la machine (US-16). Un tiroir, jamais dans
@@ -520,6 +549,9 @@
   <div id="nouvelle-session" class="panel" style="display:none;">
     <div class="panel-head">Nouvelle session</div>
     <div class="panel-body" style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
+      <!-- Une version (tranche E) apporte agent, outil et modèle : choisie, elle
+           fait foi, et les trois champs suivants ne servent plus. -->
+      <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
       <select id="nouveau-agent"></select>
       <select id="nouveau-fournisseur">
         <option value="ollama">Ollama (local)</option>
@@ -1246,6 +1278,12 @@ function rendreTour(tour, index, agentSession) {
     html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
   } else if (tour.termine) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
+  }
+
+  // Ce que l'interface dit du tour sans que ce soit la parole de l'agent
+  // (tranche E) : un modèle refusé par le pont, et celui qu'il a gardé.
+  for (const avis of tour.avis || []) {
+    html += `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
   }
 
   html += `<div class="panel-body">${echapper(tour.reponse) || "…"}</div></div>`;
@@ -2129,6 +2167,11 @@ document.getElementById("bouton-nouvelle").onclick = () => {
       option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
       choix.appendChild(option);
     }
+    // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
+    // se choisit pas : son agent a quitté le coffre.
+    const { versions } = await appel("GET", "/versions");
+    document.getElementById("nouveau-version").innerHTML = `<option value="">— sans version —</option>`
+      + versions.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
   });
 };
 
@@ -2137,10 +2180,11 @@ document.getElementById("bouton-nouvelle").onclick = () => {
 // permise) laisse le panneau ouvert, avec la raison — on corrige et on réessaie.
 document.getElementById("bouton-creer").onclick = () => {
   return tenter(async () => {
+    const version = document.getElementById("nouveau-version").value;
     const agent = document.getElementById("nouveau-agent").value;
     const fournisseur = document.getElementById("nouveau-fournisseur").value;
     const modele = document.getElementById("nouveau-modele").value || "";
-    const session = await appel("POST", "/sessions", { agent, fournisseur, modele });
+    const session = await appel("POST", "/sessions", version ? { version } : { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
     choisirSession(session.id);
@@ -2228,7 +2272,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
 (() => {
   const bouton = document.getElementById("bouton-configuration");
   const menu = document.getElementById("menu-configuration");
-  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
+  const panneauDe = { "bouton-mcp": "mcp", "bouton-equipes": "equipes", "bouton-agents": "agents", "bouton-appairer": "appairage", "bouton-fournisseurs": "fournisseurs" };
   const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
   const fermer = (rendreFocus) => {
     menu.hidden = true;
@@ -2335,6 +2379,106 @@ document.getElementById("fournisseurs").addEventListener("click", (e) => {
     }
     await chargerFournisseurs();
   });
+});
+
+// Le panneau Agents (phase 18, tranche E, US-43). Les agents de base et les
+// outils viennent du serveur — le coffre et la machine —, et la liste des
+// modèles de l'outil choisi, sondée à chaque changement d'outil.
+function decrireOutil(outils, id) {
+  const o = outils.find((x) => x.id === id);
+  return o ? o.nom : id;
+}
+
+function chargerVersions() {
+  return tenter(async () => {
+    const { versions, agents, outils } = await appel("GET", "/versions");
+    document.getElementById("liste-versions").innerHTML = versions.length
+      ? versions.map((v) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</div>
+            <div class="ou">${echapper(v.agent)} · ${echapper(decrireOutil(outils, v.outil))} · ${v.modele ? echapper(v.modele) : "modèle de l'outil"}</div>
+            ${v.orpheline ? `<div class="ou">L'agent « ${echapper(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.</div>` : ""}
+          </div>
+          <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
+            <button type="button" data-version="${attribut(v.id)}" data-geste="renommage" data-nom="${attribut(v.nom)}">Renommer</button>
+            <button type="button" data-version="${attribut(v.id)}" data-geste="suppression">Supprimer</button>
+          </div>
+        </li>`).join("")
+      : `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`;
+    const choixAgent = document.getElementById("version-agent");
+    const agentAvant = choixAgent.value;
+    choixAgent.innerHTML = agents.map((a) => `<option value="${attribut(a)}">${echapper(a)}</option>`).join("");
+    if (agents.includes(agentAvant)) choixAgent.value = agentAvant;
+    const choixOutil = document.getElementById("version-outil");
+    const outilAvant = choixOutil.value;
+    choixOutil.innerHTML = outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}</option>`).join("");
+    if (outils.some((o) => o.id === outilAvant)) choixOutil.value = outilAvant;
+    else await chargerModelesDeLOutil();
+  });
+}
+
+function chargerModelesDeLOutil() {
+  const outil = document.getElementById("version-outil").value;
+  const choix = document.getElementById("version-modele-choix");
+  const libre = document.getElementById("version-modele-libre");
+  const etat = document.getElementById("version-modeles-etat");
+  choix.hidden = true;
+  libre.hidden = true;
+  if (!outil) { etat.textContent = ""; return undefined; }
+  etat.textContent = "Interrogation de l'outil…";
+  return tenter(async () => {
+    const rep = await appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`);
+    // Une réponse arrivée après un autre changement d'outil ne s'affiche pas.
+    if (document.getElementById("version-outil").value !== outil) return;
+    if (rep.expose) {
+      choix.innerHTML = `<option value="">défaut de l'outil (${echapper(rep.defaut || "?")})</option>`
+        + rep.modeles.map((m) => `<option value="${attribut(m)}">${echapper(m)}</option>`).join("");
+      choix.hidden = false;
+      etat.textContent = `${rep.modeles.length} modèle(s) proposé(s) par l'outil.`;
+    } else {
+      // Aucun choix décoratif : l'outil n'en expose pas, on le dit, et la
+      // saisie reste libre.
+      libre.hidden = false;
+      etat.textContent = rep.repond === false ? rep.erreur : rep.message;
+    }
+  });
+}
+
+document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
+
+document.getElementById("bouton-agents").onclick = () => {
+  const bloc = document.getElementById("agents");
+  if (bloc.style.display === "block") { bloc.style.display = "none"; return undefined; }
+  bloc.style.display = "block";
+  return chargerVersions();
+};
+
+document.getElementById("bouton-creer-version").onclick = () => tenter(async () => {
+  const choix = document.getElementById("version-modele-choix");
+  const modele = choix.hidden ? document.getElementById("version-modele-libre").value : choix.value;
+  await appel("POST", "/versions", {
+    nom: document.getElementById("version-nom").value,
+    agent: document.getElementById("version-agent").value,
+    outil: document.getElementById("version-outil").value,
+    modele,
+  });
+  document.getElementById("version-nom").value = "";
+  document.getElementById("version-modele-libre").value = "";
+  await chargerVersions();
+});
+
+document.getElementById("agents").addEventListener("click", (e) => {
+  const bouton = e.target.closest ? e.target.closest("[data-version]") : null;
+  if (!bouton) return undefined;
+  const id = bouton.dataset.version;
+  if (bouton.dataset.geste === "suppression") {
+    if (!confirm("Supprimer cette version ? L'agent du coffre n'est pas touché.")) return undefined;
+    return tenter(async () => { await appel("POST", `/versions/${id}/suppression`, {}); await chargerVersions(); });
+  }
+  const nom = prompt("Nouveau nom de la version :", bouton.dataset.nom || "");
+  if (nom === null) return undefined;
+  return tenter(async () => { await appel("POST", `/versions/${id}/renommage`, { nom }); await chargerVersions(); });
 });
 
 // --- La coque grand écran (phase 18, tranche F, US-48) ---------------------

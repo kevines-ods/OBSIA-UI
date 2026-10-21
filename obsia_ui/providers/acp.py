@@ -161,6 +161,28 @@ def _resultat_de_permission(
     return {"outcome": {"outcome": "selected", "optionId": identifiant}}
 
 
+def option_de_modele(options) -> Optional[dict]:
+    """L'option de catégorie « model » parmi les `configOptions` d'une
+    session, ou `None` si le pont n'en expose pas : `{"id", "defaut",
+    "modeles"}`. Les valeurs peuvent venir **groupées** (le protocole le
+    permet) : elles sont mises à plat, dans l'ordre du pont."""
+    if not isinstance(options, list):
+        return None
+    for option in options:
+        if not isinstance(option, dict) or option.get("category") != "model" or not option.get("id"):
+            continue
+        valeurs: list[str] = []
+        for entree in option.get("options") or []:
+            if not isinstance(entree, dict):
+                continue
+            groupe = entree.get("options")
+            for v in groupe if isinstance(groupe, list) else [entree]:
+                if isinstance(v, dict) and isinstance(v.get("value"), str):
+                    valeurs.append(v["value"])
+        return {"id": option["id"], "defaut": str(option.get("currentValue") or ""), "modeles": valeurs}
+    return None
+
+
 class AcpProvider(Fournisseur):
     """Lance `nom_agent` et lui fait tenir un tour par ACP."""
 
@@ -170,6 +192,7 @@ class AcpProvider(Fournisseur):
         dossier_travail: Optional[str] = None,
         demander_permission: Optional[Callable[[dict], Optional[bool]]] = None,
         serveurs_mcp: Optional[list[dict]] = None,
+        modele_outil: str = "",
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -237,6 +260,14 @@ class AcpProvider(Fournisseur):
         #: — le cas de tous les fournisseurs montés sans interface — vaut
         #: « aucun serveur », jamais « tous ».
         self.serveurs_mcp = list(serveurs_mcp or [])
+        #: Le modèle demandé **au pont** (phase 18, tranche E, US-10) — à ne
+        #: pas confondre avec `nom`, l'agent lancé. Vide : le défaut du pont.
+        #: Il part par le protocole (`session/set_config_option`, catégorie
+        #: « model »), relevé le 2026-10-20 sur `opencode acp` et `vibe-acp`.
+        self.modele = (modele_outil or "").strip()
+        #: Posé par `sonder_modeles` seulement : la poignée de main s'arrête
+        #: après `session/new`, sans aucun prompt — donc sans aucun coût.
+        self._sonde: Optional[dict] = None
 
     @property
     def _argv(self) -> str:
@@ -412,7 +443,7 @@ class AcpProvider(Fournisseur):
             except FournisseurInjoignable:
                 pass  # l'agent est parti : il n'attend plus rien
 
-        def attendre_reponse(identifiant: int, delai: float) -> dict:
+        def attendre_reponse(identifiant: int, delai: float, tolerer_erreur: bool = False) -> dict:
             while True:
                 # **Le troisième visage du même échec, et le plus trompeur.**
                 # Les deux autres chemins de la poignée de main disent où
@@ -448,6 +479,10 @@ class AcpProvider(Fournisseur):
                     continue  # notification de mise en route, ou réponse d'un autre
                 if "error" in message:
                     detail = (message["error"] or {}).get("message", "sans détail")
+                    if tolerer_erreur:
+                        # Un refus attendu (un modèle inconnu du pont) : l'appelant
+                        # le dit et continue, le tour n'est pas perdu pour autant.
+                        return {"_erreur": str(detail)}
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » a répondu une erreur : "
                         f"{detail}.{self._ou_regarder()}{ce_que_le_pont_dit()}"
@@ -496,6 +531,13 @@ class AcpProvider(Fournisseur):
                     f"{ce_que_le_pont_dit()}"
                 )
 
+            option = option_de_modele(ouverture.get("configOptions"))
+            if self._sonde is not None:
+                self._sonde.update(option or {})
+                return
+            if self.modele:
+                yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
+
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
             envoyer(
                 {
@@ -538,6 +580,48 @@ class AcpProvider(Fournisseur):
                     yield morceau
         finally:
             self._arreter(processus)
+
+    def _choisir_modele(self, option, id_session_acp, envoyer, attendre_reponse) -> Iterator[Morceau]:
+        """Demande au pont le modèle de la version. Rien de ce qui suit ne
+        fait échouer le tour : un pont sans choix de modèle, ou qui refuse
+        celui-ci, garde son défaut — et le tour **le dit** (un avis), au lieu
+        de laisser croire que le choix a été tenu."""
+        if option is None:
+            yield Morceau("avis", (
+                f"« {self.nom} » n'expose aucun choix de modèle : le modèle « {self.modele} » "
+                "n'a pas pu lui être demandé, il travaille sur le sien."))
+            return
+        envoyer({
+            "jsonrpc": "2.0", "id": 4, "method": "session/set_config_option",
+            "params": {"sessionId": id_session_acp, "configId": option["id"], "value": self.modele},
+        })
+        resultat = attendre_reponse(4, self.delai_poignee, tolerer_erreur=True)
+        if "_erreur" in resultat:
+            yield Morceau("avis", (
+                f"« {self.nom} » a refusé le modèle « {self.modele} » ({resultat['_erreur']}) : "
+                f"ce tour tourne sur son modèle par défaut, « {option['defaut']} »."))
+            return
+        relu = option_de_modele(resultat.get("configOptions"))
+        if relu is not None and relu["defaut"] != self.modele:
+            # Le pont a répondu sans erreur mais n'a pas retenu la valeur :
+            # on dit ce qu'il a gardé, on n'affirme pas ce qu'on a demandé.
+            yield Morceau("avis", (
+                f"« {self.nom} » a gardé le modèle « {relu['defaut']} » au lieu de « {self.modele} »."))
+
+    def sonder_modeles(self) -> dict:
+        """Les modèles que le pont expose, sans lui envoyer de prompt :
+        `{"expose": bool, "modeles": [...], "defaut": str}`. Lève
+        FournisseurInjoignable si la poignée de main échoue."""
+        self._sonde = {}
+        try:
+            for _ in self.repondre("", ""):
+                pass
+            option = self._sonde
+        finally:
+            self._sonde = None
+        if not option:
+            return {"expose": False, "modeles": [], "defaut": ""}
+        return {"expose": True, "modeles": option["modeles"], "defaut": option["defaut"]}
 
     @staticmethod
     def _morceau(message: dict) -> Optional[Morceau]:

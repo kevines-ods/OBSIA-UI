@@ -32,7 +32,7 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-mcp", "bouton-equipes", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
+    entrees: ["bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
@@ -89,10 +89,8 @@ async function main() {
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
-    await touche("Tab", "Tab", 9);
-    await touche("Tab", "Tab", 9);
-    await touche("Tab", "Tab", 9);
-    await touche("Tab", "Tab", 9);
+    // Une tabulation par entrée (cinq depuis la tranche E), plus celle qui sort.
+    for (let i = 0; i < 5; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);

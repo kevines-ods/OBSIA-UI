@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les trente-deux suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les trente-trois suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -149,6 +149,11 @@ jobs:
           # repliables et retenus, tiroir ☰ sur téléphone — mesurée dans Chromium
           # à 2560, 1920, 1280 et 390 px.
           python3 tests/test_tranche_18f.py
+          # Phase 18, tranche E : les versions nommées d'un agent du coffre, leur
+          # outil et leur modèle — modèle demandé au pont ACP par le protocole,
+          # sur deux ponts, refus du pont dit sans casser le tour, orpheline
+          # gardée, panneau Agents dans Chromium.
+          python3 tests/test_tranche_18e.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de

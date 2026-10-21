@@ -62,7 +62,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, voix
+from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -123,6 +123,7 @@ def _construire_fournisseur(
     fournisseur: str,
     modele: str,
     demander_permission: Callable[[dict], bool | None] | None = None,
+    modele_outil: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -185,6 +186,9 @@ def _construire_fournisseur(
             dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
             serveurs_mcp=_serveurs_mcp_actifs(config),
+            # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est
+            # déjà pris par le nom de l'agent à lancer.
+            modele_outil=modele_outil,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
@@ -213,6 +217,25 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     if registre_fournisseurs.avertissement_droits():
         print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
     env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
+    registre_versions = module_versions.Registre(config.dossier_donnees)
+
+    def outils_connus() -> list[dict]:
+        """Les outils qu'une version peut prendre (tranche E), relus à chaque
+        appel : les ponts ACP **pilotables** sur cette machine, puis les
+        fournisseurs directs. Un pont absent n'est pas proposé — une version
+        qui ne pourrait jamais tourner serait un choix décoratif."""
+        outils = [
+            {"id": module_versions.PREFIXE_ACP + a.nom, "nom": f"{a.nom} (ACP)"}
+            for a in agents_cli.detecter() if a.pilotable
+        ]
+        outils += [{"id": "ollama", "nom": "Ollama (local)"},
+                   {"id": "openai_compat", "nom": "API compatible OpenAI"}]
+        try:
+            outils += [{"id": module_fournisseurs.PREFIXE + f["id"], "nom": f["nom"]}
+                       for f in registre_fournisseurs.lister(*env_fournisseurs)]
+        except module_fournisseurs.FournisseursIllisibles:
+            pass  # le panneau Fournisseurs le dit déjà ; ses outils manquent ici
+        return outils
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -462,6 +485,28 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 return
 
+            if morceaux == ["versions"]:
+                # Les versions d'agents (tranche E), chacune dite **orpheline**
+                # quand son agent de base a quitté le coffre : relu à chaque
+                # appel, jamais supprimée en silence.
+                try:
+                    declares = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+                    liste = registre_versions.lister()
+                except (vault.CoffreIntrouvable, vault.FicheIllisible, module_versions.VersionsIllisibles) as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, {
+                    "versions": [{**v, "orpheline": v["agent"] not in declares} for v in liste],
+                    "agents": declares,
+                    "outils": outils_connus(),
+                })
+                return
+
+            if morceaux == ["outils", "modeles"]:
+                outil = parse_qs(urlparse(self.path).query).get("outil", [""])[0]
+                self._modeles_d_un_outil(outil)
+                return
+
             if morceaux == ["agents-cli"]:
                 # relu à chaque appel : un agent installé ou retiré pendant que
                 # le service tourne doit se voir sans rien relancer (US-32)
@@ -540,7 +585,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     200,
                     {
                         "sessions": [
-                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele, "cree": s.cree}
+                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele, "cree": s.cree, "version": s.version}
                             for s in magasin.lister()
                         ]
                     },
@@ -1100,6 +1145,40 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(201, self._session_json(session))
                     return
 
+                # Une **version** d'agent (tranche E) apporte tout : l'agent de
+                # base, l'outil et le modèle. Elle fait foi, comme une équipe.
+                id_version = corps.get("version")
+                if id_version is not None:
+                    version = registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
+                    if version is None:
+                        self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+                        return
+                    try:
+                        vault.lire_agent(config.chemin_coffre, version["agent"])
+                    except vault.AgentIntrouvable:
+                        self._json(400, {"erreur": (
+                            f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
+                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où on peut la supprimer.")})
+                        return
+                    except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                        self._json(500, {"erreur": str(exc)})
+                        return
+                    # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
+                    # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
+                    # suivi d'un premier tour en échec (relecture de la PR #67).
+                    if not self._outil_valide(version["outil"]):
+                        self._json(400, {"erreur": (
+                            f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                            f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
+                        return
+                    fournisseur, modele, modele_outil = module_versions.vers_session(version)
+                    session = magasin.creer(
+                        version["agent"], fournisseur, modele,
+                        version=version["nom"], modele_outil=modele_outil,
+                    )
+                    self._json(201, self._session_json(session))
+                    return
+
                 # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
                 # carnet, donc sans qu'on ait à le nommer (US-3). Il est
                 # identifié par son carnet, pris dans la liste servie par
@@ -1177,6 +1256,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 and morceaux[2] == "reinitialisation"
             ):
                 self._reinitialiser(morceaux[1])
+                return
+
+            if morceaux and morceaux[0] == "versions":
+                try:
+                    self._versions(morceaux[1:], corps)
+                except module_versions.VersionsIllisibles as exc:
+                    self._json(500, {"erreur": str(exc)})
                 return
 
             if morceaux and morceaux[0] == "fournisseurs":
@@ -1326,6 +1412,83 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(200, {"repond": False, "erreur": f"« {enregistre['nom']} » : {exc}"})
                     return
                 self._json(200, {"repond": True, "modeles": modeles})
+                return
+            self._json(404, {"erreur": "route inconnue"})
+
+        def _outil_valide(self, outil: object) -> str:
+            """L'outil s'il est connu de cette machine, sinon la chaîne vide."""
+            if not isinstance(outil, str):
+                return ""
+            return outil if any(o["id"] == outil for o in outils_connus()) else ""
+
+        def _modeles_d_un_outil(self, outil: str) -> None:
+            """Les modèles que **l'outil** annonce (tranche E) — jamais une liste
+            écrite dans le dépôt. Un pont ACP est sondé par sa poignée de main,
+            sans prompt ; un fournisseur direct, par sa liste de modèles."""
+            if not self._outil_valide(outil):
+                self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {outil} »."})
+                return
+            fournisseur, nom_agent, _ = module_versions.vers_session({"outil": outil, "modele": ""})
+            try:
+                if fournisseur == "acp":
+                    sonde = _construire_fournisseur(config, "acp", nom_agent).sonder_modeles()
+                else:
+                    annonces = _construire_fournisseur(config, fournisseur, "").modeles()
+                    sonde = {"expose": bool(annonces), "modeles": annonces, "defaut": annonces[0] if annonces else ""}
+            except (FournisseurInjoignable, FournisseurMalConfigure) as exc:
+                self._json(200, {"repond": False, "erreur": str(exc), "expose": False, "modeles": []})
+                return
+            if not sonde["expose"]:
+                sonde["message"] = "Cet outil n'expose aucun choix de modèle : saisissez-en un à la main, ou laissez vide pour son défaut."
+            self._json(200, {"repond": True, **sonde})
+
+        def _versions(self, suite: list[str], corps: dict) -> None:
+            """Créer, renommer, supprimer une version d'agent (tranche E). Aucun
+            de ces gestes n'ouvre un fichier du coffre : seulement
+            `versions.json`, au dossier de données (critère 16)."""
+            if not suite:
+                agent = corps.get("agent")
+                try:
+                    if not isinstance(agent, str):
+                        raise vault.AgentIntrouvable("Une version reprend un agent du coffre : choisissez-le dans la liste.")
+                    vault.lire_agent(config.chemin_coffre, agent)
+                except vault.AgentIntrouvable as exc:
+                    self._json(400, {"erreur": f"{exc} Une version ne crée pas de rôle : elle reprend un agent que le coffre déclare."})
+                    return
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                outil = self._outil_valide(corps.get("outil"))
+                if not outil:
+                    self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+                    return
+                try:
+                    cree = registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"))
+                except module_versions.VersionInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                self._json(201, cree)
+                return
+            if len(suite) != 2:
+                self._json(404, {"erreur": "route inconnue"})
+                return
+            identifiant, geste = suite
+            if geste == "suppression":
+                if registre_versions.supprimer(identifiant):
+                    self._json(200, {"supprime": identifiant})
+                else:
+                    self._json(404, {"erreur": "version introuvable"})
+                return
+            if geste == "renommage":
+                try:
+                    renommee = registre_versions.renommer(identifiant, corps.get("nom"))
+                except module_versions.VersionInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                if renommee is None:
+                    self._json(404, {"erreur": "version introuvable"})
+                else:
+                    self._json(200, renommee)
                 return
             self._json(404, {"erreur": "route inconnue"})
 
@@ -1495,11 +1658,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             tour = magasin.demarrer_tour(session, instruction)
             self._json(202, {"tour": {"instruction": instruction}})
             self._executer_tour(
-                session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True
+                session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True,
+                modele_outil=session.modele_outil,
             )
 
         def _executer_tour(
-            self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool
+            self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool,
+            modele_outil: str = "",
         ) -> None:
             """Fait vraiment tourner un tour — sur son propre thread, pour
             l'appel direct (un tour lancé par l'utilisateur) comme pour un
@@ -1568,6 +1733,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         fournisseur,
                         choisi,
                         demander_permission=demander_permission,
+                        modele_outil=modele_outil,
                     )
                 except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
@@ -1586,6 +1752,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     for morceau in flux:
                         if morceau.type == "raisonnement":
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
+                        elif morceau.type == "avis":
+                            magasin.ajouter_avis(session, tour, morceau.texte)
                         else:
                             magasin.ajouter_reponse(session, tour, morceau.texte)
 

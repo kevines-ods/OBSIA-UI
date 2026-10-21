@@ -583,17 +583,19 @@ Les trois ponts **exposent donc un choix de modèle réel**, et le protocole —
 
 #### Critères d'acceptation
 
-- [ ] On crée **deux versions d'un même agent** — nom, agent de base, outil, modèle — « assistant (claude) » et « assistant (local) », et **les deux coexistent** en restant distinctes par leur nom (US-43) — observé à l'écran, et relu après redémarrage de l'interface.
-- [ ] Chaque version **apparaît dans le choix de la conversation**, et une session ouverte sur elle emploie **son** outil et **son** modèle : la valeur **relue après l'ouverture** est celle de la version choisie (US-10, US-38) — montré sur **deux ponts différents**, pas seulement sur celui qui a servi au développement.
-- [ ] L'**agent de base** se choisit **parmi ceux que le coffre déclare** : aucun champ où saisir un rôle à la main (hors périmètre « inventer des rôles ») — vérifié à l'écran et dans le contenu envoyé à l'interface.
-- [ ] Supprimer ou renommer une version **ne touche pas** l'agent du coffre dont elle est issue, ni aucune note du coffre (**critère 16**) — vérifié en relisant le coffre après coup.
-- [ ] La liste des modèles **vient de l'outil choisi**, jamais d'une liste écrite dans le dépôt — vérifié en changeant d'outil : la liste change avec lui.
-- [ ] Une version dont l'agent de base **a disparu du coffre** est signalée **orpheline**, jamais supprimée en silence — vérifié en retirant l'agent d'un coffre de test.
-- [ ] Deux versions d'un même agent **tournent en même temps** dans deux sessions — observé.
-- [ ] Un outil qui **n'expose aucun modèle** le **dit**, laisse la **saisie libre**, et ne montre aucun choix — vérifié avec un outil simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
-- [ ] Un modèle **qui n'existe plus** est refusé par l'outil : l'interface **le dit** et **retombe sur le modèle par défaut** de l'outil **sans casser la session** — observé en forçant un modèle périmé.
+- [x] On crée **deux versions d'un même agent** — nom, agent de base, outil, modèle — « assistant (claude) » et « assistant (local) », et **les deux coexistent** en restant distinctes par leur nom (US-43) — observé à l'écran, et relu après redémarrage de l'interface.
+- [x] Chaque version **apparaît dans le choix de la conversation**, et une session ouverte sur elle emploie **son** outil et **son** modèle : la valeur **relue après l'ouverture** est celle de la version choisie (US-10, US-38) — montré sur **deux ponts différents**, pas seulement sur celui qui a servi au développement.
+- [x] L'**agent de base** se choisit **parmi ceux que le coffre déclare** : aucun champ où saisir un rôle à la main (hors périmètre « inventer des rôles ») — vérifié à l'écran et dans le contenu envoyé à l'interface.
+- [x] Supprimer ou renommer une version **ne touche pas** l'agent du coffre dont elle est issue, ni aucune note du coffre (**critère 16**) — vérifié en relisant le coffre après coup.
+- [x] La liste des modèles **vient de l'outil choisi**, jamais d'une liste écrite dans le dépôt — vérifié en changeant d'outil : la liste change avec lui.
+- [x] Une version dont l'agent de base **a disparu du coffre** est signalée **orpheline**, jamais supprimée en silence — vérifié en retirant l'agent d'un coffre de test.
+- [x] Deux versions d'un même agent **tournent en même temps** dans deux sessions — observé.
+- [x] Un outil qui **n'expose aucun modèle** le **dit**, laisse la **saisie libre**, et ne montre aucun choix — vérifié avec un outil simulé dans les tests, et aucun choix décoratif n'est laissé à l'écran.
+- [x] Un modèle **qui n'existe plus** est refusé par l'outil : l'interface **le dit** et **retombe sur le modèle par défaut** de l'outil **sans casser la session** — observé en forçant un modèle périmé.
 - [ ] Un **aller-retour réel** sur un modèle bon marché montre que le choix **agit** — la limite du protocole est franchie, ou le critère reste **ouvert** et le carnet le dit.
-- [ ] Le sous-menu « Configuration » réunit alors **les cinq entrées**, et la barre du haut ne porte plus que les commandes restantes (**US-45 accomplie**) — observé à l'écran.
+- [x] Le sous-menu « Configuration » réunit alors **les cinq entrées**, et la barre du haut ne porte plus que les commandes restantes (**US-45 accomplie**) — observé à l'écran.
+
+**Observé à la livraison (2026-10-20).** La suite de la tranche monte deux faux ponts qui exposent leurs modèles **sous la forme relevée le même jour sur les vrais** `opencode acp` et `vibe-acp` (option de catégorie « modèle », changée par le protocole, valeur inconnue refusée) : chaque version tourne sur **son** modèle, sur les deux ponts, en même temps, et un modèle périmé retombe sur le défaut du pont avec un avis dans le fil. Le panneau Agents est rejoué dans un vrai Chromium, captures à 1280 et 390 px. **Reste ouvert** : l'aller-retour réel sur un vrai modèle, qui demande l'accord de l'utilisateur pour un appel réseau.
 
 #### Bloquée par
 
@@ -603,6 +605,6 @@ Tranche C (son entrée dans le sous-menu) et tranche D (détection des modèles 
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C, D et F sont livrées ; E est à venir.
+**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C, D et F sont livrées ; E est construite, son aller-retour réel reste à faire.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
