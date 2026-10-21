@@ -54,8 +54,6 @@ async function main() {
 
   for (const largeur of [2560, 1920, 1280]) {
     await ouvrir(largeur, 1300, false);
-    await evaluer(`localStorage.removeItem("obsia_ui_panneaux")`);
-    await ouvrir(largeur, 1300, false);
     await evaluer(`document.getElementById("bouton-mcp").click()`);
     await attendre(500);
     await evaluer(`document.getElementById("bouton-fichiers").click()`);
@@ -81,24 +79,14 @@ async function main() {
   await evaluer(`document.getElementById("bouton-plus-session").click()`);
   await attendre(600);
   emettre({ scenario: "2560:plus", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("replier-gauche").focus()`);
-  await touche("Enter", "Enter", 13);
-  emettre({ scenario: "2560:gauche-repliee", ...(await evaluer(ETAT)) });
-  await ouvrir(2560, 1300, false);
-  emettre({ scenario: "2560:apres-rechargement", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("replier-gauche").click()`);
-  await attendre(300);
-  emettre({ scenario: "2560:gauche-rouverte", ...(await evaluer(ETAT)) });
+  // Phase 20 : le tiroir de droite est temporaire — son ✕ le ferme.
   await evaluer(`document.getElementById("bouton-mcp").click()`);
   await attendre(500);
   await evaluer(`document.getElementById("replier-droite").click()`);
   await attendre(300);
-  emettre({ scenario: "2560:droite-repliee", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("replier-droite").click()`);
-  await attendre(300);
+  emettre({ scenario: "2560:tiroir-ferme", ...(await evaluer(ETAT)) });
 
   // Téléphone.
-  await evaluer(`localStorage.removeItem("obsia_ui_panneaux")`);
   await ouvrir(390, 844, true);
   emettre({ scenario: "390:ouverture", ...(await evaluer(ETAT)) });
   await evaluer(`document.getElementById("bouton-conversations").click()`);

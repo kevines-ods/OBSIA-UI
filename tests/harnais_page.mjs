@@ -85,7 +85,32 @@ function elementVide(id) {
     // `mise_en_page.mjs`, sous un vrai Chromium.
     children: [],
     parentElement: null,
-    classList: { _c: new Set(), toggle(c, oui) { oui ? this._c.add(c) : this._c.delete(c); }, contains(c) { return this._c.has(c); } },
+    firstElementChild: null,
+    // Phase 20 : la page range ses modules et bâtit son menu depuis un registre —
+    // elle crée des éléments, en déplace, en retire. Le minimum pour qu'elle le
+    // fasse sans géométrie ; la mesure vit sous un vrai Chromium.
+    appendChild(enfant) {
+      if (enfant.parentElement && enfant.parentElement.children) {
+        enfant.parentElement.children = enfant.parentElement.children.filter((e) => e !== enfant);
+      }
+      this.children = [...this.children, enfant];
+      enfant.parentElement = this;
+      return enfant;
+    },
+    remove() {
+      if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((e) => e !== this);
+      this.parentElement = null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    classList: {
+      _c: new Set(),
+      toggle(c, oui) { (oui === undefined ? !this._c.has(c) : oui) ? this._c.add(c) : this._c.delete(c); },
+      contains(c) { return this._c.has(c); },
+      add(c) { this._c.add(c); },
+      remove(c) { this._c.delete(c); },
+    },
   };
 }
 
@@ -276,6 +301,9 @@ function ouvrirPage(plan, depart = {}) {
     prompt: () => "un nom du harnais",
     confirm: () => true,
     getComputedStyle: (el) => ({ display: (el && el.style && el.style.display) || "" }),
+    // Sans géométrie, l'écran est petit : la page s'y range « un module à la
+    // fois » (phase 20), comme sur téléphone.
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     localStorage: {
       _d: { ...(depart.stockage || {}) },
       getItem(k) {
@@ -295,19 +323,17 @@ function ouvrirPage(plan, depart = {}) {
         if (!elements[id]) elements[id] = elementVide(id);
         return elements[id];
       },
+      // Un élément créé par la page : il échappe son texte comme un vrai (c'est
+      // ainsi que la page échappe le sien), et il se retrouve par son
+      // identifiant dès qu'on lui en donne un — comme dans un vrai document.
       createElement() {
-        return {
-          _t: "",
-          set textContent(v) {
-            this._t = v;
-          },
-          get textContent() {
-            return this._t;
-          },
-          get innerHTML() {
-            return echapperHtml(this._t);
-          },
-        };
+        const el = elementVide("");
+        let texte = "";
+        let ident = "";
+        Object.defineProperty(el, "textContent", { get: () => texte, set: (v) => { texte = String(v); } });
+        Object.defineProperty(el, "innerHTML", { get: () => echapperHtml(texte), set: (v) => { texte = String(v); } });
+        Object.defineProperty(el, "id", { get: () => ident, set: (v) => { ident = String(v); elements[ident] = el; } });
+        return el;
       },
       addEventListener() {},
     },

@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les trente-quatre suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les trente-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -106,6 +106,11 @@ jobs:
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui
           # empêchent le débordement à 390 px, reprises de la phase 17.
           python3 tests/test_phase20a.py
+          # Phase 20, tranche B : le socle des modules — deux colonnes par défaut
+          # à 1280, 1920 et 2560 px, chaque entrée de Configuration en tiroir
+          # temporaire refermé par Échap, partage égal de la hauteur, un module
+          # déclaré une seule fois ; un module à la fois à 390 px.
+          python3 tests/test_phase20b.py
           # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
           # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes
           # et droits du fichier gardés, aucun fichier temporaire laissé —,

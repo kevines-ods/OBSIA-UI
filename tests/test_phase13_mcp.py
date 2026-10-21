@@ -497,8 +497,10 @@ def main() -> int:
         page = f.read()
     verifier(
         "un bouton « MCP » ouvre le panneau depuis la barre du haut",
-        'id="bouton-mcp"' in page and "MCP" in page,
-        preciser('id="bouton-mcp"' in page, "bouton-mcp absent de app.html"),
+        # Depuis la phase 20, l'entrée naît du registre des modules : on exige sa
+        # déclaration, qui fait naître le bouton `bouton-mcp` dans Configuration.
+        '{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page,
+        preciser('{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page, "le module MCP n'est pas déclaré dans app.html"),
     )
     verifier(
         "le panneau des serveurs MCP existe et lit GET /mcp",

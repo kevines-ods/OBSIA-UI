@@ -153,7 +153,6 @@ GESTES_ATTENDUS = [
     "menu-configuration:keydown",
     "panneau-gauche:click",
     "replier-droite:click",
-    "replier-gauche:click",
     "selecteur-sessions:change",
     "tache:click",
     "terminal-fermer:click",

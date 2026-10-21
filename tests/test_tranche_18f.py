@@ -9,8 +9,8 @@ qui porte deux conversations et un chantier en cours :
      une conversation s'y ouvre d'un geste ; le « + » ouvre la création.
   3. Le fil garde une largeur de lecture bornée.
   4. Un fichier ouvert s'affiche sous les réglages ouverts, sans les remplacer.
-  5. Chaque panneau se replie et se rouvre (au clavier pour la gauche), et
-     l'état survit à un rechargement.
+  5. (Phase 20 : le repli des panneaux est parti ; le tiroir de droite se ferme
+     par son ✕.)
   6. (Retiré en phase 20 avec le mode simple.)
   7. À 390 px : pas de défilement horizontal, saisie visible, le panneau de
      gauche est un tiroir ouvert par ☰, fermé par Échap ou un clic à côté.
@@ -79,9 +79,11 @@ def main():
             verifier(f"{largeur} : la page occupe toute la largeur (moins de 40 px de marge en tout)",
                      o.get("main", {}).get("d", 0) - o.get("main", {}).get("g", 0) >= largeur - 40, str(o.get("main")))
             verifier(f"{largeur} : aucun défilement horizontal", o.get("largeurPage", 0) <= largeur)
-            verifier(f"{largeur} : panneau de gauche, fil et panneau de droite visibles ensemble, dans cet ordre",
-                     g.get("vu") and d.get("vu") and fl.get("vu") and g.get("d", 0) <= fl.get("g", 0) and fl.get("d", 0) <= d.get("g", 0) + 1,
-                     f"gauche {g} · fil {fl} · droite {d}")
+            # Phase 20 : la colonne de droite est devenue le tiroir temporaire, posé
+            # par-dessus le fil ; restent côte à côte les conversations puis le fil.
+            verifier(f"{largeur} : le panneau des conversations et le fil côte à côte, dans cet ordre",
+                     g.get("vu") and fl.get("vu") and g.get("d", 0) <= fl.get("g", 0),
+                     f"gauche {g} · fil {fl}")
             verifier(f"{largeur} : le fil garde une largeur de lecture bornée (≤ {LECTURE_MAX} px)", 0 < fl.get("l", 0) <= LECTURE_MAX, str(fl))
             mcp, fi = o.get("mcp") or {}, o.get("fichiers") or {}
             verifier(f"{largeur} : le fichier s'affiche sous les réglages ouverts, sans les remplacer",
@@ -101,17 +103,11 @@ def main():
         verifier("supprimer depuis le panneau une conversation non courante la retire, sans changer la courante",
                  sp.get("autre") not in sp.get("sessions", []) and len(sp.get("sessions", [])) == 1 and sp.get("courante") == c.get("visee"),
                  f"{sp.get('sessions')} · courante {sp.get('courante')}")
-        r = m.get("2560:gauche-repliee", {})
-        verifier("au clavier, le panneau de gauche se replie (bande étroite, liste cachée)",
-                 (r.get("gauche") or {}).get("l", 999) <= 60 and r.get("focus") == "replier-gauche",
-                 str(r.get("gauche")))
-        verifier("le repli survit à un rechargement", (m.get("2560:apres-rechargement", {}).get("gauche") or {}).get("l", 999) <= 60,
-                 str(m.get("2560:apres-rechargement", {}).get("gauche")))
-        verifier("le panneau de gauche se rouvre", (m.get("2560:gauche-rouverte", {}).get("gauche") or {}).get("l", 0) >= 200,
-                 str(m.get("2560:gauche-rouverte", {}).get("gauche")))
-        dr = m.get("2560:droite-repliee", {})
-        verifier("le panneau de droite se replie en bande étroite", (dr.get("droite") or {}).get("l", 999) <= 60 and not (dr.get("mcp") or {}).get("vu"),
-                 f"{dr.get('droite')} · mcp {dr.get('mcp')}")
+        # Le repli des panneaux (tranche F) est parti en phase 20 : les largeurs
+        # viennent de la disposition. Le tiroir de droite se ferme par son ✕.
+        tf = m.get("2560:tiroir-ferme", {})
+        verifier("le ✕ ferme le tiroir et le module qu'il portait",
+                 not (tf.get("droite") or {}).get("vu") and not (tf.get("mcp") or {}).get("vu"), f"{tf.get('droite')} · mcp {tf.get('mcp')}")
 
         t = m.get("390:ouverture", {})
         verifier("390 : aucun défilement horizontal", t.get("largeurPage", 999) <= 390, str(t.get("largeurPage")))
