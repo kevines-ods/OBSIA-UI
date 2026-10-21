@@ -27,9 +27,14 @@ il pilote une unité **utilisateur**, une par test, jetable :
 Ce qu'ils ne prouvent pas : que le hasard est bon (on ne le tord pas), ni le
 pare-feu de la machine, qui se vérifie depuis l'extérieur.
 
-Sans gestionnaire utilisateur systemd (un conteneur de CI, une session sans
-D-Bus utilisateur), la suite le **dit** et se saute : ces tests éprouvent
-l'unité, pas autre chose.
+Deux classes, deux territoires. Les **refus du lanceur** (`.env` absent, fins
+de ligne Windows, usage) refusent avant de toucher à quelque unité que ce
+soit : ils tournent **partout**, y compris sans systemd — un refus qui se
+saute n'est plus un refus. Les **épreuves de l'unité** (et du serveur qu'elle
+sert) ont besoin d'un gestionnaire utilisateur systemd : sans lui — un
+conteneur de CI, une session sans D-Bus utilisateur, une image sans
+`systemctl` — elles se sautent en le **disant**. Un test qui ne peut pas
+tourner n'est pas un vert, c'est un mensonge.
 
 Les réglages du script sont réécrits dans la copie de test : le script fait foi
 sur ses réglages, c'est voulu — un réglage renommé fait donc échouer ce test
@@ -80,18 +85,26 @@ def code_http(adresse: str) -> int:
 
 
 def exiger_gestionnaire_utilisateur() -> None:
-    """Sans gestionnaire utilisateur systemd, ces tests ne peuvent rien prouver.
+    """Sans gestionnaire utilisateur systemd, l'unité ne peut pas être éprouvée.
 
-    L'unité vit sous `systemctl --user` : un conteneur sans systemd, ou une
-    session sans D-Bus utilisateur, n'en a pas. La suite le dit et se saute —
-    un test qui ne peut pas tourner n'est pas un vert, c'est un mensonge.
+    Trois absences se disent ici, et toutes se sautent en le disant : pas de
+    `systemctl` sur la machine (une image python:* minimale, par exemple —
+    l'exécutable manque, ce n'est pas un échec du test) ; un conteneur sans
+    systemd ; une session sans D-Bus utilisateur. Un test qui ne peut pas
+    tourner n'est pas un vert, c'est un mensonge.
     """
-    essai = subprocess.run(
-        ["systemctl", "--user", "is-system-running"],
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    try:
+        essai = subprocess.run(
+            ["systemctl", "--user", "is-system-running"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except FileNotFoundError:
+        raise unittest.SkipTest(
+            "systemctl est introuvable sur cette machine — "
+            "l'unité ne peut pas être éprouvée"
+        ) from None
     sortie = essai.stdout + essai.stderr
     if "running" not in sortie and "degraded" not in sortie:
         premiere_ligne = sortie.strip().splitlines()[0] if sortie.strip() else "silence"
@@ -101,14 +114,20 @@ def exiger_gestionnaire_utilisateur() -> None:
         )
 
 
-class NouveauJeton(unittest.TestCase):
+class OutilsDuLanceur(unittest.TestCase):
+    """Un dossier, un port, un script réécrit : l'outillage commun.
+
+    Rien ici n'exige systemd ni n'installe d'unité — chaque classe fille
+    décide de son territoire : refus partout, épreuves d'unité là où un
+    gestionnaire utilisateur vit.
+    """
+
     def setUp(self):
-        exiger_gestionnaire_utilisateur()
         self.dossier = Path(tempfile.mkdtemp(prefix="obsia-ui-jeton-"))
         self.addCleanup(shutil.rmtree, self.dossier, True)
         self.port = port_libre()
-        # Une unité jetable par test, portant le nom du dossier temporaire :
-        # ni l'unité réelle de la machine, ni son nom, ne sont touchés.
+        # Le nom d'une éventuelle unité jetable : celui du dossier, pour
+        # qu'aucune classe ne touche à l'unité réelle de la machine.
         self.nom_unite = self.dossier.name
         self.script = self.dossier / "lancer-obsia-ui.sh"
         self.script.write_text(self._script_de_test(), encoding="utf-8")
@@ -116,11 +135,8 @@ class NouveauJeton(unittest.TestCase):
         self.env = self.dossier / ".env"
         self.env.write_text(ENV_TEST, encoding="utf-8")
         self.env.chmod(0o600)
-        # LIFO : l'arrêt du serveur puis la désinstallation de l'unité passent
-        # avant l'effacement du dossier.
-        self.addCleanup(self._desinstaller_unite)
+        # LIFO : l'arrêt du serveur passe avant l'effacement du dossier.
         self.addCleanup(self._arreter)
-        self.installer_unite()
 
     # ------------------------------------------------------------ outillage
 
@@ -192,6 +208,57 @@ class NouveauJeton(unittest.TestCase):
 
     def journal(self) -> str:
         return (self.dossier / "data" / "serveur.log").read_text(encoding="utf-8")
+
+
+class RefusDuLanceur(OutilsDuLanceur):
+    """Les refus du lanceur : ils tombent avant toute unité, ils tournent partout.
+
+    Chacun refuse AVANT de toucher à une unité : aucun gestionnaire utilisateur
+    n'est requis, aucun n'est installé, et même `systemctl` peut manquer à la
+    machine. Sauter ces refus sur une machine sans systemd laisserait croire
+    qu'ils passent alors qu'ils n'ont pas tourné — un refus qui se saute
+    n'est plus un refus.
+    """
+
+    def test_env_absent_refuse_sans_le_creer(self):
+        self.env.unlink()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn(".env est absent", resultat.stderr)
+        self.assertFalse(self.env.exists())
+
+    def test_fins_de_ligne_windows_refusees_avant_toute_ecriture(self):
+        self.env.write_bytes(b"OBSIA_UI_TOKEN=ab12\r\nOBSIA_UI_MODELES_CLE=x\r\n")
+        avant = self.env.read_bytes()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("CRLF", resultat.stderr)
+        self.assertEqual(self.env.read_bytes(), avant)
+
+    def test_usage_nomme_la_commande(self):
+        resultat = self.lancer("inconnue")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("nouveau-jeton", resultat.stderr)
+
+
+class UniteSystemd(OutilsDuLanceur):
+    """Le jeton servi par l'unité, et l'unité elle-même.
+
+    Ces épreuves pilotent une unité **utilisateur** jetable (une par test,
+    portant le nom du dossier temporaire — ni l'unité réelle de la machine,
+    ni son nom, ne sont touchés). Sans gestionnaire utilisateur systemd, elles
+    se sautent en le disant (exiger_gestionnaire_utilisateur, en setUp).
+    """
+
+    def setUp(self):
+        super().setUp()
+        exiger_gestionnaire_utilisateur()
+        # LIFO : la désinstallation de l'unité passe avant l'arrêt du serveur,
+        # qui passe avant l'effacement du dossier.
+        self.addCleanup(self._desinstaller_unite)
+        self.installer_unite()
 
     # --------------------------------------------- systemd : l'unité jetable
 
@@ -414,28 +481,6 @@ class NouveauJeton(unittest.TestCase):
         self.assertIn("OBSIA_UI_MODELES_CLE=cle-factice", contenu)
         self.assertEqual(contenu.splitlines()[-1], f"OBSIA_UI_TOKEN={jeton}")
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={jeton}"), 200)
-
-    def test_env_absent_refuse_sans_le_creer(self):
-        self.env.unlink()
-
-        resultat = self.lancer("nouveau-jeton")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn(".env est absent", resultat.stderr)
-        self.assertFalse(self.env.exists())
-
-    def test_fins_de_ligne_windows_refusees_avant_toute_ecriture(self):
-        self.env.write_bytes(b"OBSIA_UI_TOKEN=ab12\r\nOBSIA_UI_MODELES_CLE=x\r\n")
-        avant = self.env.read_bytes()
-
-        resultat = self.lancer("nouveau-jeton")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn("CRLF", resultat.stderr)
-        self.assertEqual(self.env.read_bytes(), avant)
-
-    def test_usage_nomme_la_commande(self):
-        resultat = self.lancer("inconnue")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn("nouveau-jeton", resultat.stderr)
 
 
 if __name__ == "__main__":
