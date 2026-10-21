@@ -618,10 +618,87 @@ Cinq retours relevés le 2026-10-21 après le déploiement de la phase 18 (n°9 
 
 ---
 
+## Phase 20 — l'interface modulaire (US-52 à US-55)
+
+La page devient faite de **modules** placés dans les colonnes d'une **disposition toute faite**, réglée par chantier ou par session ; le **mode simple est supprimé**. Accord validé par l'utilisateur le 2026-10-21, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « L'interface modulaire »).
+
+### Découpage en quatre tranches
+
+Ordre : A → B → C → D, une PR chacune, tests d'abord, mesure dans un vrai Chromium. Chaque tranche laisse l'interface entière et utilisable ; aucune n'affiche un réglage qui n'agit pas encore.
+
+### Tranche A — retirer le mode simple
+
+La bascule, la section qui la porte dans Contexte, les règles d'affichage propres au mode simple et le mode retenu par appareil disparaissent. Ce qui reste : un fil neuf ouvert sans chantier part du coffre, sur `assistant` ; la jauge du contexte s'affiche toujours.
+
+#### Critères d'acceptation
+
+- [ ] Plus aucune bascule de mode à l'écran, ni dans Configuration ; un appareil qui avait retenu « simple » s'ouvre normalement, sans erreur ni écran vide — observé dans Chromium avec un stockage amorcé à « simple ».
+- [ ] Un fil neuf ouvert sans chantier part toujours du coffre, sur `assistant` (US-53) — vérifié côté serveur.
+- [ ] La jauge du contexte et ↻ sont visibles en permanence ; le seuil se règle toujours dans la section Contexte — observé.
+- [ ] Les suites qui éprouvaient le mode simple sont retirées ou réécrites, chacune nommée dans la PR avec sa raison ; le plancher reste vert.
+
+#### Bloquée par
+
+Aucune.
+
+### Tranche B — le socle des modules et la disposition par défaut
+
+Chaque contenu existant (sessions et chantiers, fil, MCP, agents, fournisseurs, équipes, fichiers, contexte, appairage) devient un **module** déclaré une fois. La page se construit à partir d'une **disposition** — une disposition toute faite et, par colonne, la liste ordonnée de ses modules. Seule la **disposition par défaut** existe encore : deux colonnes, sessions et chantiers à gauche, le fil sur le reste. Un module non placé s'ouvre depuis Configuration en **tiroir temporaire** (US-55). Au téléphone, **un module à la fois** : le fil en plein écran, les autres en tiroir (US-54).
+
+#### Critères d'acceptation
+
+- [ ] À 1280, 1920 et 2560 px, la page montre deux colonnes — sessions et chantiers, puis le fil —, sans bande vide ni défilement horizontal — mesuré, avec captures.
+- [ ] Chaque entrée de Configuration ouvre son module en tiroir temporaire, qui se referme d'un geste (et par Échap) sans changer la disposition — observé pour chaque entrée.
+- [ ] Les modules d'une même colonne se partagent la hauteur à parts égales, et chacun défile en lui-même s'il dépasse — mesuré avec deux modules longs dans une colonne.
+- [ ] À 390 px, le fil est en plein écran et les autres modules s'ouvrent en tiroir ; aucun défilement horizontal ; la saisie reste visible — mesuré.
+- [ ] Un module dont la fonction manque (aucun serveur MCP, coffre sans agents) le dit dans son cadre, et la page reste utilisable — vérifié sur un coffre de test.
+- [ ] Ajouter un module demande de le déclarer **une seule fois** — vérifié par un module de test déclaré dans la suite, qui apparaît dans Configuration et se place sans autre changement.
+- [ ] Aucune dépendance ajoutée (**critère 12**).
+
+#### Bloquée par
+
+Tranche A.
+
+### Tranche C — le menu Apparence
+
+Un menu **Apparence** dans Configuration choisit la disposition toute faite (deux colonnes fil large, trois colonnes fil au centre, trois égales, quatre égales, une colonne le fil seul) et place chaque module dans une colonne, dans un ordre. Le réglage s'applique tout de suite et reste celui de **tous** les chantiers tant qu'il n'est pas propre à l'un (tranche D).
+
+#### Critères d'acceptation
+
+- [ ] Chaque disposition toute faite donne ses largeurs à l'écran — mesuré pour les cinq à 1280 et 2560 px.
+- [ ] Placer, déplacer, retirer et ordonner un module se fait depuis Apparence, au clavier aussi, sans glisser-déposer obligatoire — observé.
+- [ ] Une disposition sans le fil reste refusée ou signalée : la conversation ne disparaît jamais sans un mot — vérifié.
+- [ ] Le réglage survit à un rechargement et à un redémarrage du serveur ; il vit au dossier de données de l'interface et n'écrit rien dans le coffre (**critère 16**) — vérifié en relisant le coffre.
+- [ ] « Une colonne, le fil seul » rend l'écran épuré de l'ancien mode simple — observé.
+
+#### Bloquée par
+
+Tranche B.
+
+### Tranche D — une disposition par chantier
+
+Modifier l'apparence dans un chantier ou une session lui donne **sa propre copie** ; les autres gardent le défaut. « Revenir à la disposition par défaut » efface la copie (US-53).
+
+#### Critères d'acceptation
+
+- [ ] Deux chantiers réglés différemment gardent chacun leur disposition, d'une ouverture à l'autre et après redémarrage — observé.
+- [ ] Un chantier jamais réglé suit la disposition par défaut, y compris quand celle-ci change — observé.
+- [ ] « Revenir au défaut » efface la copie et rend la disposition par défaut — observé.
+- [ ] Un chantier dont la disposition est perdue ou illisible s'ouvre sur le défaut, et le dit — vérifié en corrompant le fichier.
+- [ ] Au téléphone, l'ordre des modules suit la disposition du chantier ouvert (US-54) — observé.
+
+#### Bloquée par
+
+Tranche C.
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 19 : construite le 2026-10-21**, une seule PR.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches, aucune construite.
 
-**Phase 18 : ouverte le 2026-10-19**, sept tranches — les tranches A, B, MÉMOIRE, C, D et F sont livrées ; E est construite, son aller-retour réel reste à faire.
+**Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
+
+**Phase 18 : livrée le 2026-10-21**, sept tranches — A, B, MÉMOIRE, C, D, F et E, toutes fusionnées ; l'aller-retour réel de la tranche E est fait.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
