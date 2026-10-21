@@ -1,4 +1,4 @@
-"""Le jeton se renouvelle en une commande — et il sert vraiment ensuite.
+"""Le jeton se renouvelle en une commande — et l'unité sert vraiment ensuite.
 
 Ce que ces tests prouvent, de bout en bout, sur un vrai serveur lancé dans un
 dossier temporaire avec un .env de test :
@@ -11,20 +11,44 @@ dossier temporaire avec un .env de test :
 - un jeton court est signalé au lancement, sans être affiché ni remplacé ;
 - les refus (pas de .env, fins de ligne Windows) tombent avant toute écriture.
 
+Et, depuis l'unité systemd : le lanceur ne fait plus tourner un `nohup` —
+il pilote une unité **utilisateur**, une par test, jetable :
+
+- `installer-unite` écrit l'unité **sans aucun secret** (ni jeton, ni ligne
+  du jeton, ni clé) : le mode `service` les lit dans .env à chaque démarrage ;
+- l'interface vit dans **son propre cgroup** — celui de son unité, pas
+  celui d'un autre service — et un crash la relance : un `kill -9` du
+  serveur ne laisse pas l'interface morte ;
+- `lancer` démarre, `stop` arrête, `statut` dit la vérité — et sans l'unité
+  installée, `lancer` dit quoi faire au lieu d'échouer en silence ;
+- le serveur **horodate ses bannières** dans data/serveur.log : une fenêtre
+  de mort se date au prochain constat.
+
 Ce qu'ils ne prouvent pas : que le hasard est bon (on ne le tord pas), ni le
 pare-feu de la machine, qui se vérifie depuis l'extérieur.
+
+Deux classes, deux territoires. Les **refus du lanceur** (`.env` absent, fins
+de ligne Windows, usage) refusent avant de toucher à quelque unité que ce
+soit : ils tournent **partout**, y compris sans systemd — un refus qui se
+saute n'est plus un refus. Les **épreuves de l'unité** (et du serveur qu'elle
+sert) ont besoin d'un gestionnaire utilisateur systemd : sans lui — un
+conteneur de CI, une session sans D-Bus utilisateur, une image sans
+`systemctl` — elles se sautent en le **disant**. Un test qui ne peut pas
+tourner n'est pas un vert, c'est un mensonge.
 
 Les réglages du script sont réécrits dans la copie de test : le script fait foi
 sur ses réglages, c'est voulu — un réglage renommé fait donc échouer ce test
 bruyamment plutôt que de le laisser passer à côté.
 """
 
+import os
 import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -60,11 +84,51 @@ def code_http(adresse: str) -> int:
             return exc.code
 
 
-class NouveauJeton(unittest.TestCase):
+def exiger_gestionnaire_utilisateur() -> None:
+    """Sans gestionnaire utilisateur systemd, l'unité ne peut pas être éprouvée.
+
+    Trois absences se disent ici, et toutes se sautent en le disant : pas de
+    `systemctl` sur la machine (une image python:* minimale, par exemple —
+    l'exécutable manque, ce n'est pas un échec du test) ; un conteneur sans
+    systemd ; une session sans D-Bus utilisateur. Un test qui ne peut pas
+    tourner n'est pas un vert, c'est un mensonge.
+    """
+    try:
+        essai = subprocess.run(
+            ["systemctl", "--user", "is-system-running"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except FileNotFoundError:
+        raise unittest.SkipTest(
+            "systemctl est introuvable sur cette machine — "
+            "l'unité ne peut pas être éprouvée"
+        ) from None
+    sortie = essai.stdout + essai.stderr
+    if "running" not in sortie and "degraded" not in sortie:
+        premiere_ligne = sortie.strip().splitlines()[0] if sortie.strip() else "silence"
+        raise unittest.SkipTest(
+            f"aucun gestionnaire utilisateur systemd ici ({premiere_ligne}) — "
+            "l'unité ne peut pas être éprouvée"
+        )
+
+
+class OutilsDuLanceur(unittest.TestCase):
+    """Un dossier, un port, un script réécrit : l'outillage commun.
+
+    Rien ici n'exige systemd ni n'installe d'unité — chaque classe fille
+    décide de son territoire : refus partout, épreuves d'unité là où un
+    gestionnaire utilisateur vit.
+    """
+
     def setUp(self):
         self.dossier = Path(tempfile.mkdtemp(prefix="obsia-ui-jeton-"))
         self.addCleanup(shutil.rmtree, self.dossier, True)
         self.port = port_libre()
+        # Le nom d'une éventuelle unité jetable : celui du dossier, pour
+        # qu'aucune classe ne touche à l'unité réelle de la machine.
+        self.nom_unite = self.dossier.name
         self.script = self.dossier / "lancer-obsia-ui.sh"
         self.script.write_text(self._script_de_test(), encoding="utf-8")
         self.script.chmod(0o755)
@@ -102,6 +166,7 @@ class NouveauJeton(unittest.TestCase):
             "CHEMIN_COFFRE": str(coffre),
             "URL_MODELES": f"http://127.0.0.1:{port_libre()}/v1",
             "HOTE_TEST": "",
+            "NOM_UNITE": self.nom_unite,
         }
         for nom, valeur in reglages.items():
             texte, combien = re.subn(
@@ -143,6 +208,183 @@ class NouveauJeton(unittest.TestCase):
 
     def journal(self) -> str:
         return (self.dossier / "data" / "serveur.log").read_text(encoding="utf-8")
+
+
+class RefusDuLanceur(OutilsDuLanceur):
+    """Les refus du lanceur : ils tombent avant toute unité, ils tournent partout.
+
+    Chacun refuse AVANT de toucher à une unité : aucun gestionnaire utilisateur
+    n'est requis, aucun n'est installé, et même `systemctl` peut manquer à la
+    machine. Sauter ces refus sur une machine sans systemd laisserait croire
+    qu'ils passent alors qu'ils n'ont pas tourné — un refus qui se saute
+    n'est plus un refus.
+    """
+
+    def test_env_absent_refuse_sans_le_creer(self):
+        self.env.unlink()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn(".env est absent", resultat.stderr)
+        self.assertFalse(self.env.exists())
+
+    def test_fins_de_ligne_windows_refusees_avant_toute_ecriture(self):
+        self.env.write_bytes(b"OBSIA_UI_TOKEN=ab12\r\nOBSIA_UI_MODELES_CLE=x\r\n")
+        avant = self.env.read_bytes()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("CRLF", resultat.stderr)
+        self.assertEqual(self.env.read_bytes(), avant)
+
+    def test_usage_nomme_la_commande(self):
+        resultat = self.lancer("inconnue")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("nouveau-jeton", resultat.stderr)
+
+
+class UniteSystemd(OutilsDuLanceur):
+    """Le jeton servi par l'unité, et l'unité elle-même.
+
+    Ces épreuves pilotent une unité **utilisateur** jetable (une par test,
+    portant le nom du dossier temporaire — ni l'unité réelle de la machine,
+    ni son nom, ne sont touchés). Sans gestionnaire utilisateur systemd, elles
+    se sautent en le disant (exiger_gestionnaire_utilisateur, en setUp).
+    """
+
+    def setUp(self):
+        super().setUp()
+        exiger_gestionnaire_utilisateur()
+        # LIFO : la désinstallation de l'unité passe avant l'arrêt du serveur,
+        # qui passe avant l'effacement du dossier.
+        self.addCleanup(self._desinstaller_unite)
+        self.installer_unite()
+
+    # --------------------------------------------- systemd : l'unité jetable
+
+    def _systemctl(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["systemctl", "--user", *args],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def chemin_unite(self) -> Path:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        return base / "systemd" / "user" / f"{self.nom_unite}.service"
+
+    def installer_unite(self) -> None:
+        resultat = self.lancer("installer-unite")
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        self.assertTrue(self.chemin_unite().exists(), "l'unité doit exister après installer-unite")
+
+    def _desinstaller_unite(self) -> None:
+        unite = f"{self.nom_unite}.service"
+        self._systemctl("stop", unite)
+        self._systemctl("disable", unite)
+        if self.chemin_unite().exists():
+            self.chemin_unite().unlink()
+        self._systemctl("daemon-reload")
+
+    def pid_du_service(self) -> int:
+        for _ in range(40):
+            pid = int(
+                self._systemctl(
+                    "show", f"{self.nom_unite}.service", "-p", "MainPID", "--value"
+                ).stdout.strip()
+                or 0
+            )
+            if pid:
+                return pid
+            time.sleep(0.25)
+        self.fail("l'unité n'a jamais pris de pid principal")
+
+    def attendre_reprise(self, ancien: int, jeton: str) -> int:
+        """Attend que l'unité relancée serve à nouveau, sur un pid neuf."""
+        for _ in range(80):
+            pid = int(
+                self._systemctl(
+                    "show", f"{self.nom_unite}.service", "-p", "MainPID", "--value"
+                ).stdout.strip()
+                or 0
+            )
+            if pid and pid != ancien:
+                # Pendant la reprise, la connexion peut être refusée le temps
+                # du redémarrage : ce n'est pas un échec, c'est l'attente.
+                try:
+                    if code_http(f"http://127.0.0.1:{self.port}/?token={jeton}") == 200:
+                        return pid
+                except OSError:
+                    pass
+            time.sleep(0.25)
+        self.fail("le serveur n'a pas été relancé après le crash")
+
+    def test_unite_sans_secret_propre_cgroup_et_relance_automatique(self):
+        """Ce que l'unité doit être — prouvé sur l'unité jetable, pas lue.
+
+        Aucun secret n'y est écrit (le mode `service` les lit dans .env), le
+        serveur vit dans **son** cgroup, et un crash ne le laisse pas mort :
+        systemd le relance, et l'interface répond à nouveau.
+        """
+        unite = self.chemin_unite().read_text(encoding="utf-8")
+        # Aucun secret : ni le jeton de test, ni la ligne du jeton, ni la clé.
+        self.assertNotIn(FAIBLE, unite)
+        self.assertNotIn("OBSIA_UI_TOKEN", unite)
+        self.assertNotIn("OBSIA_UI_OPENAI_API_KEY", unite)
+        # Ce qu'elle doit déclarer : relance, et le lanceur en mode service.
+        self.assertIn("Restart=on-failure", unite)
+        self.assertIn("lancer-obsia-ui.sh service", unite)
+        self.assertIn(f"WorkingDirectory={self.dossier}", unite)
+
+        # Le serveur démarre et répond.
+        self.assertEqual(self.lancer().returncode, 0)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 200)
+
+        # Son propre cgroup : le nom de l'unité, pas celui d'un autre service.
+        pid = self.pid_du_service()
+        cgroup = Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8")
+        self.assertIn(f"{self.nom_unite}.service", cgroup)
+
+        # Un crash ne laisse pas l'interface morte : l'unité relance le serveur.
+        os.kill(pid, 9)
+        pid_neuf = self.attendre_reprise(pid, FAIBLE)
+        self.assertNotEqual(pid_neuf, pid)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 200)
+
+    def test_stop_arrete_lunite_et_statut_le_dit(self):
+        self.assertEqual(self.lancer().returncode, 0)
+        self.assertEqual(self.lancer("stop").returncode, 0)
+        self.assertEqual(
+            self._systemctl("is-active", f"{self.nom_unite}.service").stdout.strip(),
+            "inactive",
+        )
+        # Arrêté, ça se ferme : plus rien n'écoute le port.
+        with socket.socket() as prise:
+            prise.settimeout(2)
+            with self.assertRaises(OSError):
+                prise.connect(("127.0.0.1", self.port))
+        statut = self.lancer("statut")
+        self.assertIn("Arrêté", statut.stdout + statut.stderr)
+
+    def test_lancer_sans_unite_dit_quoi_faire(self):
+        self._desinstaller_unite()
+        resultat = self.lancer()
+        self.assertNotEqual(resultat.returncode, 0)
+        sortie = resultat.stdout + resultat.stderr
+        self.assertIn("installer-unite", sortie)
+        # Le message seul : rien n'a été installé en coulisses.
+        self.assertFalse(self.chemin_unite().exists())
+
+    def test_le_serveur_horodate_ses_bannieres(self):
+        """Une fenêtre de mort doit se dater au journal (bannière horodatée)."""
+        self.assertEqual(self.lancer().returncode, 0)
+        bannieres = [ligne for ligne in self.journal().splitlines() if "à l'écoute" in ligne]
+        self.assertTrue(bannieres, "aucune bannière dans le journal du serveur")
+        self.assertRegex(
+            bannieres[-1],
+            r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} — .*OBSIA-UI.*à l'écoute",
+        )
 
     # --------------------------------------------------------------- tests
 
@@ -239,28 +481,6 @@ class NouveauJeton(unittest.TestCase):
         self.assertIn("OBSIA_UI_MODELES_CLE=cle-factice", contenu)
         self.assertEqual(contenu.splitlines()[-1], f"OBSIA_UI_TOKEN={jeton}")
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={jeton}"), 200)
-
-    def test_env_absent_refuse_sans_le_creer(self):
-        self.env.unlink()
-
-        resultat = self.lancer("nouveau-jeton")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn(".env est absent", resultat.stderr)
-        self.assertFalse(self.env.exists())
-
-    def test_fins_de_ligne_windows_refusees_avant_toute_ecriture(self):
-        self.env.write_bytes(b"OBSIA_UI_TOKEN=ab12\r\nOBSIA_UI_MODELES_CLE=x\r\n")
-        avant = self.env.read_bytes()
-
-        resultat = self.lancer("nouveau-jeton")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn("CRLF", resultat.stderr)
-        self.assertEqual(self.env.read_bytes(), avant)
-
-    def test_usage_nomme_la_commande(self):
-        resultat = self.lancer("inconnue")
-        self.assertNotEqual(resultat.returncode, 0)
-        self.assertIn("nouveau-jeton", resultat.stderr)
 
 
 if __name__ == "__main__":

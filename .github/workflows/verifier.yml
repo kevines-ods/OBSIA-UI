@@ -114,7 +114,15 @@ jobs:
           # affiche l'adresse complète prête à coller, et relance ; le serveur
           # **relancé** accepte ensuite le nouveau jeton et refuse l'ancien, et
           # le jeton n'entre jamais dans `data/serveur.log`. Le test copie le
-          # vrai script sur un port jetable : aucun `uv`, aucun état réel touché.
+          # vrai script sur un port et une unité jetables : aucun `uv`, aucun
+          # état réel touché — et l'unité est éprouvée pour de vrai : aucun
+          # secret écrit dedans, cgroup à elle, crash relancé, `stop`/`statut`
+          # qui disent vrai, message de `lancer` sans l'unité, bannière du
+          # journal horodatée. Deux territoires : les épreuves de l'unité se
+          # sautent — en le disant — sans gestionnaire utilisateur systemd
+          # (un conteneur de CI, une image sans systemctl) ; les refus du
+          # lanceur (.env absent, fins de ligne Windows, usage), eux, tournent
+          # partout : un refus qui se saute n'est plus un refus.
           python3 tests/test_nouveau_jeton.py
           # Phase 18, tranche A : le terminal éteint par défaut (404 sur toutes
           # ses routes), le jeton comparé en temps constant, et la mise en page

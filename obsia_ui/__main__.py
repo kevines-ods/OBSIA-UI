@@ -6,13 +6,18 @@ un modèle Ollama, l'état suivi en direct (SSE) et persistant. Rien d'autre
 encore (multi-sessions, QR : tranche 1c).
 """
 
+from datetime import datetime
+
 from . import config, server
 
 
 def main() -> None:
     cfg = config.charger()
     serveur = server.construire_serveur(cfg)
-    print(f"OBSIA-UI (tranche 1a) à l'écoute sur http://{cfg.hote}:{cfg.port}")
+    # Horodatée, la bannière date aussi les arrêts : rien n'écrit la mort d'un
+    # serveur, mais la bannière suivante borne la fenêtre dans le journal.
+    instant = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"{instant} — OBSIA-UI (tranche 1a) à l'écoute sur http://{cfg.hote}:{cfg.port}")
     try:
         serveur.serve_forever()
     except KeyboardInterrupt:
