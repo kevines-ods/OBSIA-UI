@@ -75,7 +75,12 @@ class Registre:
                 f"Le fichier des versions d'agents {self.chemin} n'a pas la forme attendue. "
                 "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
             )
-        return [v for v in donnees.get("versions", []) if isinstance(v, dict) and v.get("id")]
+        # Une entrée incomplète — écrite à la main, ou venue d'une fusion — est
+        # ignorée plutôt que de faire tomber chaque geste (relecture de la PR #67).
+        return [
+            v for v in donnees.get("versions", [])
+            if isinstance(v, dict) and all(isinstance(v.get(c), str) and v.get(c) for c in ("id", "nom", "agent", "outil"))
+        ]
 
     def _ecrire(self, versions: list[dict]) -> None:
         dossier = os.path.dirname(self.chemin)

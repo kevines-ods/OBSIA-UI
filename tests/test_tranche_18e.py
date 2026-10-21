@@ -286,8 +286,34 @@ def main():
         statut, refus = appel("POST", "/sessions", {"version": v_orph["id"]})
         verifier("une version orpheline ne s'ouvre pas en session, en le disant",
                  statut == 400 and "contradicteur" in refus.get("erreur", ""), f"{statut} {refus}")
+        # Un outil disparu (relecture de la PR #67, n°3) : même traitement que
+        # l'agent disparu — refusé à l'ouverture en le disant, pas un 201 suivi
+        # d'un premier tour en échec.
+        _, f = appel("POST", "/fournisseurs", {"nom": "Éphémère", "adresse": "http://127.0.0.1:9/v1",
+                                                "cle": "sk-test-ephemere-0000"})
+        _, v_f = appel("POST", "/versions", {"nom": "assistant (éphémère)", "agent": "assistant",
+                                              "outil": f"enregistre:{f['id']}", "modele": "m"})
+        appel("POST", f"/fournisseurs/{f['id']}/suppression", {})
+        statut, refus = appel("POST", "/sessions", {"version": v_f.get("id", "")})
+        verifier("une version dont l'outil a disparu ne s'ouvre pas, en nommant l'outil",
+                 statut == 400 and "outil" in refus.get("erreur", ""), f"{statut} {refus}")
+        appel("POST", f"/versions/{v_f.get('id', '')}/suppression", {})
         statut, refus = appel("POST", "/sessions", {"version": "inconnue"})
         verifier("une version inconnue est refusée", statut == 400, f"{statut} {refus}")
+        # Une entrée sans nom, écrite à la main dans versions.json (relecture de
+        # la PR #67) : ignorée à la lecture, elle ne fait pas tomber la création.
+        chemin_versions = os.path.join(donnees, "versions.json")
+        with open(chemin_versions, encoding="utf-8") as fichier:
+            brut = json.load(fichier)
+        brut["versions"].append({"id": "sans-nom", "agent": "assistant", "outil": "acp:vibe"})
+        with open(chemin_versions, "w", encoding="utf-8") as fichier:
+            json.dump(brut, fichier)
+        statut, rep = appel("POST", "/versions", {"nom": "assistant (après édition)", "agent": "assistant",
+                                                   "outil": "acp:vibe", "modele": ""})
+        verifier("une entrée sans nom dans versions.json ne fait pas tomber la création",
+                 statut == 201, f"{statut} {rep}")
+        appel("POST", f"/versions/{rep.get('id', '')}/suppression", {})
+
         # -- 10. la page (le coffre est encore privé de `contradicteur`) ------
         node = shutil.which("node", path="/usr/bin:/usr/local/bin")
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):

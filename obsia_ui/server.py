@@ -1163,6 +1163,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                         self._json(500, {"erreur": str(exc)})
                         return
+                    # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
+                    # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
+                    # suivi d'un premier tour en échec (relecture de la PR #67).
+                    if not self._outil_valide(version["outil"]):
+                        self._json(400, {"erreur": (
+                            f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                            f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
+                        return
                     fournisseur, modele, modele_outil = module_versions.vers_session(version)
                     session = magasin.creer(
                         version["agent"], fournisseur, modele,
