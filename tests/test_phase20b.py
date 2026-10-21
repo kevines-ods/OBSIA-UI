@@ -5,8 +5,8 @@
      sans bande vide ni défilement horizontal.
   2. Chaque entrée de Configuration ouvre son module en tiroir temporaire, par-
      dessus le fil, qui se referme par Échap sans toucher la disposition.
-  3. Deux modules dans une même colonne se partagent la hauteur à parts égales,
-     et chacun défile en lui-même.
+  3. Deux modules **longs** dans une même colonne se partagent la hauteur à
+     parts égales, et chacun défile en lui-même.
   4. Ajouter un module demande de le déclarer une seule fois : le module de
      test apparaît dans Configuration et se place.
   5. À 390 px : le fil en plein écran, sans débordement, la saisie visible, les
@@ -126,13 +126,17 @@ def main():
                  (t.get("echap") or {}).get("visible") is True, str(t))
 
         m = vu.get("module-declare", {})
-        verifier("4. le module déclaré une seule fois apparaît dans Configuration", "Essai" in (m.get("entrees") or []), str(m.get("entrees")))
-        verifier("4. … et se place dans une colonne",
-                 [c.get("modules") for c in m.get("colonnes") or []] == [["conversations", "essai"], ["fil"]], str(m.get("colonnes")))
-        verifier("3. deux modules d'une même colonne se partagent la hauteur à parts égales",
-                 m.get("memeColonne") is True and abs((m.get("hautConv") or 0) - (m.get("hautEssai") or -99)) <= 2,
-                 f"{m.get('hautConv')} / {m.get('hautEssai')}")
-        verifier("3. … et un module long défile en lui-même", m.get("essaiDefile") is True, str(m.get("essaiDefile")))
+        verifier("4. les modules déclarés une seule fois apparaissent dans Configuration",
+                 "Essai" in (m.get("entrees") or []) and "Essai 2" in (m.get("entrees") or []), str(m.get("entrees")))
+        verifier("4. … et se placent dans une colonne",
+                 [c.get("modules") for c in m.get("colonnes") or []] == [["conversations", "essai", "essai-2"], ["fil"]], str(m.get("colonnes")))
+        verifier("3. deux modules longs d'une même colonne se partagent la hauteur à parts égales",
+                 m.get("memeColonne") is True and abs((m.get("hautEssai") or 0) - (m.get("hautEssai2") or -99)) <= 2
+                 and abs((m.get("hautConv") or 0) - (m.get("hautEssai") or -99)) <= 2,
+                 f"{m.get('hautConv')} / {m.get('hautEssai')} / {m.get('hautEssai2')}")
+        verifier("3. … et chacun des deux défile en lui-même",
+                 m.get("essaiDefile") is True and m.get("essai2Defile") is True,
+                 f"{m.get('essaiDefile')} / {m.get('essai2Defile')}")
 
         t = vu.get("390", {})
         verifier("5. 390 px : le fil occupe la largeur, sans débordement, la saisie visible",

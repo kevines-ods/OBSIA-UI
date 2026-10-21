@@ -91,12 +91,12 @@ async function main() {
   // Constat 2 de la relecture : le ✕ range le terminal quand il est seul
   // ouvert — sans tuer son shell — et Échap tapé dans la saisie du terminal
   // appartient au shell, pas au tiroir.
-  await evaluer(`document.getElementById("replier-droite").click()`);
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
   await evaluer(`document.getElementById("bouton-terminal").click()`);
   await attendre(1200);
   const terminalOuvert = await evaluer(`(() => { const p = document.getElementById("terminal"); return { visible: getComputedStyle(p).display !== "none", tiroirOuvert: document.getElementById("tiroirs").classList.contains("ouvert") }; })()`);
-  await evaluer(`document.getElementById("replier-droite").click()`);
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
   const apresCroix = await evaluer(`(() => { const p = document.getElementById("terminal"); return { visible: getComputedStyle(p).display !== "none", tiroirOuvert: document.getElementById("tiroirs").classList.contains("ouvert") }; })()`);
   await evaluer(`document.getElementById("bouton-terminal").click()`);
@@ -110,24 +110,33 @@ async function main() {
   // Un module de test, déclaré **une seule fois**, et deux modules longs dans une
   // même colonne : ils se partagent la hauteur à parts égales, chacun défile.
   await evaluer(`(() => {
-    const el = document.createElement("div");
-    el.id = "essai"; el.className = "panel";
-    el.innerHTML = '<div class="panel-head">Essai</div><div class="panel-body">' + "ligne<br>".repeat(200) + "</div>";
-    el.style.display = "none";
-    document.getElementById("tiroirs").appendChild(el);
-    obsiaModules.declarer({ id: "essai", titre: "Essai", element: "essai", entree: true });
+    const faire = (id, titre) => {
+      const el = document.createElement("div");
+      el.id = id; el.className = "panel";
+      el.innerHTML = '<div class="panel-head">' + titre + '</div><div class="panel-body">' + "ligne<br>".repeat(200) + "</div>";
+      el.style.display = "none";
+      document.getElementById("tiroirs").appendChild(el);
+      obsiaModules.declarer({ id, titre, element: id, entree: true });
+    };
+    faire("essai", "Essai");
+    faire("essai-2", "Essai 2");
   })()`);
   await evaluer(`document.getElementById("bouton-configuration").click()`);
   await attendre(150);
   const entrees = await evaluer(`[...document.querySelectorAll("#menu-configuration button")].map((b) => b.textContent.trim())`);
   await touche("Escape", "Escape", 27);
-  await evaluer(`obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations", "essai"], ["fil"]] })`);
+  await evaluer(`obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations", "essai", "essai-2"], ["fil"]] })`);
   await attendre(500);
   const partage = await evaluer(`(() => {
     const a = document.getElementById("panneau-gauche").getBoundingClientRect();
     const e = document.getElementById("essai");
+    const e2 = document.getElementById("essai-2");
     const b = e.getBoundingClientRect();
-    return { hautConv: Math.round(a.height), hautEssai: Math.round(b.height), essaiDefile: e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY !== "hidden", memeColonne: e.parentElement === document.getElementById("panneau-gauche").parentElement };
+    const b2 = e2.getBoundingClientRect();
+    return { hautConv: Math.round(a.height), hautEssai: Math.round(b.height), hautEssai2: Math.round(b2.height),
+      essaiDefile: e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY !== "hidden",
+      essai2Defile: e2.scrollHeight > e2.clientHeight && getComputedStyle(e2).overflowY !== "hidden",
+      memeColonne: e.parentElement === document.getElementById("panneau-gauche").parentElement && e2.parentElement === e.parentElement };
   })()`);
   emettre({ scenario: "module-declare", entrees, ...partage, ...(await evaluer(DISPOSITION)) });
 

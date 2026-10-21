@@ -695,7 +695,7 @@ Tranche C.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches, aucune construite.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) en PR (#72), C (le menu Apparence) et D (une disposition par chantier) à construire.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

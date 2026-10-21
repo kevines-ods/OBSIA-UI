@@ -410,7 +410,7 @@
   <!-- Le tiroir temporaire (phase 20, US-55) : un module que la disposition ne
        place pas s'y ouvre par-dessus le fil, et s'y referme — par ce bouton ou
        par Échap — sans toucher la disposition. -->
-  <button id="replier-droite" type="button" class="poignee geste" aria-controls="tiroirs" aria-label="Fermer le tiroir" title="Fermer le tiroir">✕</button>
+  <button id="fermer-tiroir" type="button" class="poignee geste" aria-controls="tiroirs" aria-label="Fermer le tiroir" title="Fermer le tiroir">✕</button>
   <div id="appairage" class="panel" style="display:none;"></div>
 
   <div id="chantiers" class="panel" style="display:none;"></div>
@@ -2509,7 +2509,7 @@ function fermerTiroir() {
   }
   return ferme;
 }
-document.getElementById("replier-droite").onclick = () => fermerTiroir();
+document.getElementById("fermer-tiroir").onclick = () => fermerTiroir();
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   // Le menu Configuration et le tiroir des conversations gèrent leur propre Échap.

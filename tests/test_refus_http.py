@@ -139,6 +139,10 @@ GESTES_ATTENDUS = [
     "bouton-terminal:click",
     "chantiers:click",
     "equipes:click",
+    # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
+    # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par
+    # `tests/test_phase20b.py`.
+    "fermer-tiroir:click",
     # Phase 14 : un geste de lecture du coffre (bouton-fichiers est plus haut dans
     # l'ordre alphabétique). Refusé, il doit nommer sa route comme les autres.
     # Le geste « remonter » de la même tranche n'est **pas** ici : cette liste est
@@ -152,7 +156,6 @@ GESTES_ATTENDUS = [
     "menu-configuration:click",
     "menu-configuration:keydown",
     "panneau-gauche:click",
-    "replier-droite:click",
     "selecteur-sessions:change",
     "tache:click",
     "terminal-fermer:click",

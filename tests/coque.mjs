@@ -82,7 +82,7 @@ async function main() {
   // Phase 20 : le tiroir de droite est temporaire — son ✕ le ferme.
   await evaluer(`document.getElementById("bouton-mcp").click()`);
   await attendre(500);
-  await evaluer(`document.getElementById("replier-droite").click()`);
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
   emettre({ scenario: "2560:tiroir-ferme", ...(await evaluer(ETAT)) });
 
