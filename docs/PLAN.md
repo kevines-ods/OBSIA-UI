@@ -659,7 +659,23 @@ Chaque contenu existant (sessions et chantiers, fil, MCP, agents, fournisseurs, 
 
 Tranche A.
 
-### Tranche C — le menu Apparence
+### Tranche C1 — le registre complété
+
+Avant le menu Apparence, le registre des modules doit pouvoir tout porter. Trois décisions de l'utilisateur (2026-10-21 et 2026-10-22) : **chaque module fournit son chargeur à la déclaration** — ce qui charge son contenu vit avec lui, jamais dans un aiguillage central ; **le terminal devient un module** comme les autres, avec son chargeur propre ; **un module placé ne se referme pas** — il vit dans sa colonne, et ce qui le fait partir, c'est le retirer de la disposition (tranche C2). La fermeture reste le geste du tiroir temporaire.
+
+#### Critères d'acceptation
+
+- [ ] Une déclaration sans chargeur est **refusée** par le registre, avec un message qui nomme le module — vérifié ; chaque module existant déclare le sien, et son contenu s'affiche comme avant.
+- [ ] Le terminal est **déclaré au registre** : son entrée de Configuration naît de la déclaration, il s'ouvre en tiroir, et son shell, son flux et le rejeu de l'écran se comportent comme avant — observé.
+- [ ] L'entrée de Configuration d'un module **placé** dit vrai : elle ne prétend ni l'ouvrir ni le fermer (état lisible, aucun geste mort) — vérifié pour un module placé et un module en tiroir.
+- [ ] Sur un coffre qui ne déclare aucun agent, « Créer la version » est **inactif et dit pourquoi**, au lieu d'un refus après coup — vérifié sur un coffre vide.
+- [ ] Échap tapé dans la saisie du terminal appartient au shell et ne referme pas le tiroir — **écrit ici** et gardé par une suite.
+
+#### Bloquée par
+
+Tranche B.
+
+### Tranche C2 — le menu Apparence
 
 Un menu **Apparence** dans Configuration choisit la disposition toute faite (deux colonnes fil large, trois colonnes fil au centre, trois égales, quatre égales, une colonne le fil seul) et place chaque module dans une colonne, dans un ordre. Le réglage s'applique tout de suite et reste celui de **tous** les chantiers tant qu'il n'est pas propre à l'un (tranche D).
 
@@ -673,7 +689,7 @@ Un menu **Apparence** dans Configuration choisit la disposition toute faite (deu
 
 #### Bloquée par
 
-Tranche B.
+Tranche C1.
 
 ### Tranche D — une disposition par chantier
 
@@ -689,13 +705,13 @@ Modifier l'apparence dans un chantier ou une session lui donne **sa propre copie
 
 #### Bloquée par
 
-Tranche C.
+Tranche C2.
 
 ---
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C (le menu Apparence) et D (une disposition par chantier) à construire.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété), C2 (le menu Apparence) et D (une disposition par chantier) à construire.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 
