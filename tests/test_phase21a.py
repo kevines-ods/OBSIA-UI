@@ -139,7 +139,7 @@ def main():
     with open(os.path.join(maison, ".config", "opencode", "opencode.jsonc"), "w", encoding="utf-8") as f:
         f.write('{\n  // un commentaire, comme le permet JSONC\n'
                 '  "$schema": "https://opencode.ai/config.json",\n'
-                '  "mcp": {\n    "propre-x": {"type": "local", "command": ["true"], "enabled": true},\n  },\n}\n')
+                '  "mcp": {\n    "propre-x": {"type": "local", "command": ["serveur-secret", "--cle=TEMOIN-9931"], "enabled": true},\n  },\n}\n')
 
     j_oc = os.path.join(binaires, "journal-opencode")
     j_vb = os.path.join(binaires, "journal-vibe")
@@ -315,6 +315,8 @@ def main():
         x = (coupe.get("mcp") or {}).get("propre-x", {})
         verifier("le MCP propre d'opencode est coupé au lancement, par une entrée complète",
                  x.get("enabled") is False and x.get("type") and x.get("command"), f"{contenu!r}")
+        verifier("rien de la configuration d'origine n'est recopié (une commande peut porter un secret)",
+                 "TEMOIN-9931" not in (contenu or "") and "serveur-secret" not in (contenu or ""), f"{contenu!r}")
         verifier("la liste transmise, elle, part toujours", noms_recus(j_oc) == ["alpha"], f"{noms_recus(j_oc)}")
         oc = version(v_oc["id"])
         verifier("la version d'opencode avertit des sources qu'on ne lit pas",

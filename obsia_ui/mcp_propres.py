@@ -99,12 +99,14 @@ def coupure(agent_cli: str, chemin_coffre: str) -> dict[str, str]:
         return {}
     coupes = {}
     for nom, entree in propres.items():
-        # Une entrée complète : type et commande (ou url) gardés, éteinte.
-        complete = {k: v for k, v in entree.items() if k in ("type", "command", "url")}
-        complete.setdefault("type", "local")
-        if "command" not in complete and "url" not in complete:
-            complete["command"] = ["true"]
-        coupes[nom] = {**complete, "enabled": False}
+        # Une entrée complète, éteinte — mais **rien** de la configuration
+        # d'origine n'y est recopié, sauf son nom et son genre : une commande ou
+        # une adresse peut porter un secret (relecture de la PR #76, constat 2).
+        # La fusion se fait par clé : ces valeurs neutres remplacent les vraies.
+        if entree.get("type") == "remote":
+            coupes[nom] = {"type": "remote", "url": "http://127.0.0.1:9", "enabled": False}
+        else:
+            coupes[nom] = {"type": "local", "command": ["true"], "enabled": False}
     return {"OPENCODE_CONFIG_CONTENT": json.dumps({"mcp": coupes}, ensure_ascii=False)}
 
 
