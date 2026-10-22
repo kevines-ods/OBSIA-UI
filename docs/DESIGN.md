@@ -611,8 +611,10 @@ silence n'a pas de cas particulier.
 
 ## 13. Le terminal (US-16)
 
-Un **tiroir** : un bouton discret dans la barre du haut, **absent du mode simple**,
-jamais dans un parcours. Rien ne renvoie jamais vers lui.
+Un **module** (phase 20, tranche C1) : déclaré au registre comme les autres, son
+entrée vit dans **Configuration** — plus dans la barre du haut —, et il s'ouvre dans
+le tiroir temporaire. Jamais dans un parcours ; rien ne renvoie jamais vers lui.
+Terminal éteint côté serveur, l'entrée et le module disparaissent ensemble.
 
 Ce qu'il est, tel qu'il a été livré : le terminal **de Kev sur `ia`**, pas un
 terminal d'agent. Il s'ouvre en un geste, il exécute ce qu'on lui tape, et il
@@ -626,10 +628,17 @@ n'est pas rendu est ignoré franchement — un fond n'est jamais pris pour une
 couleur de texte, un attribut non géré ne peint rien de travers — parce qu'un
 terminal qui invente est pire qu'un terminal qui avoue.
 
-Deux gestes distincts, nommés distinctement : cliquer à nouveau sur **Terminal**
-cache le tiroir sans rien tuer, et rouvrir rejoue l'historique ; le bouton
-**Fermer** du tiroir, lui, tue le shell. Un tiroir caché n'est pas un terminal
-fermé, et l'interface ne confond jamais les deux.
+Deux gestes distincts, nommés distinctement. **Ranger** — l'entrée Terminal de
+Configuration choisie à nouveau, le ✕ du tiroir ou Échap : trois chemins, un seul
+état — cache le terminal et coupe le flux de son écran, **sans tuer le shell** ;
+rouvrir rejoue l'historique. Le bouton **Fermer** du panneau, lui, tue le shell. Un
+terminal rangé n'est pas un terminal fermé, et l'interface ne confond jamais les
+deux. Échap tapé **dans la saisie** du terminal appartient au shell : il ne range
+rien.
+
+Comme tout module, il fournit son **chargeur** à sa déclaration — lancer ou
+retrouver le shell, rejouer l'écran — et ce chargeur remplit, il ne décide pas :
+rangé pendant qu'il se charge, le terminal reste rangé quand la réponse arrive.
 
 Quand le shell sort de lui-même (`exit`), le tiroir reste ouvert et l'annonce —
 « le shell s'est terminé — code 0 » — plutôt que de se taire ou de se refermer

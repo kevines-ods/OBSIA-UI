@@ -115,6 +115,13 @@ def main():
              (t.get("rejeu") or {}).get("visible") is True and "c1-21" in ((t.get("rejeu") or {}).get("texte") or ""),
              ((t.get("rejeu") or {}).get("texte") or "")[-200:])
 
+    verifier("2. le ✕ du tiroir coupe aussi le flux du terminal (relecture #74, constat 2)",
+             t.get("fluxApresCroix") is True, str(t.get("fluxApresCroix")))
+    c = vu.get("course", {})
+    verifier("2. refermé pendant son chargement, le terminal ne se rouvre pas seul (relecture #74, constat 1)",
+             c.get("visible") is False and c.get("tiroirOuvert") is False, str(c)[:300])
+    verifier("2. … et son flux n'est pas resté ouvert", c.get("flux") == "coupé", str(c.get("flux")))
+
     p = vu.get("place", {})
     pl = p.get("place") or {}
     verifier("3. un module placé est chargé à son arrivée à l'écran",

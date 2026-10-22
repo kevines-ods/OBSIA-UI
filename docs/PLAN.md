@@ -665,11 +665,11 @@ Avant le menu Apparence, le registre des modules doit pouvoir tout porter. Trois
 
 #### Critères d'acceptation
 
-- [ ] Une déclaration sans chargeur est **refusée** par le registre, avec un message qui nomme le module — vérifié ; chaque module existant déclare le sien, et son contenu s'affiche comme avant.
-- [ ] Le terminal est **déclaré au registre** : son entrée de Configuration naît de la déclaration, il s'ouvre en tiroir, et son shell, son flux et le rejeu de l'écran se comportent comme avant — observé.
-- [ ] L'entrée de Configuration d'un module **placé** dit vrai : elle ne prétend ni l'ouvrir ni le fermer (état lisible, aucun geste mort) — vérifié pour un module placé et un module en tiroir.
-- [ ] Sur un coffre qui ne déclare aucun agent, « Créer la version » est **inactif et dit pourquoi**, au lieu d'un refus après coup — vérifié sur un coffre vide.
-- [ ] Échap tapé dans la saisie du terminal appartient au shell et ne referme pas le tiroir — **écrit ici** et gardé par une suite.
+- [x] Une déclaration sans chargeur est **refusée** par le registre, avec un message qui nomme le module — vérifié ; chaque module existant déclare le sien, et son contenu s'affiche comme avant. *Observé le 2026-10-22 : `tests/test_phase20c1.py`, groupe 1 — le refus nomme `sans-chargeur`, aucune entrée n'en naît, les onze modules déclarent leur chargeur.*
+- [x] Le terminal est **déclaré au registre** : son entrée de Configuration naît de la déclaration, il s'ouvre en tiroir, et son shell, son flux et le rejeu de l'écran se comportent comme avant — observé. *Observé le 2026-10-22 : groupe 2 — entrée dans Configuration et plus dans la barre, tiroir, shell qui répond, rejeu à la réouverture ; ranger par l'entrée ou par le ✕ coupe le flux, et refermé pendant son chargement il reste rangé (relecture #74, constats 1 et 2).*
+- [x] L'entrée de Configuration d'un module **placé** dit vrai : elle ne prétend ni l'ouvrir ni le fermer (état lisible, aucun geste mort) — vérifié pour un module placé et un module en tiroir. *Observé le 2026-10-22 : groupe 3 — MCP placé, chargé à son arrivée, entrée « · placé » sans `aria-pressed`, la choisir ne le ferme pas ; Équipes en tiroir bascule `false` → `true`.*
+- [x] Sur un coffre qui ne déclare aucun agent, « Créer la version » est **inactif et dit pourquoi**, au lieu d'un refus après coup — vérifié sur un coffre vide. *Observé le 2026-10-22 : groupe 4, second serveur au coffre vide — bouton inactif, raison visible.*
+- [x] Échap tapé dans la saisie du terminal appartient au shell et ne referme pas le tiroir — **écrit ici** et gardé par une suite. *Observé le 2026-10-22 : groupe 2, et `tests/test_phase20b.py`.*
 
 #### Bloquée par
 
@@ -711,7 +711,7 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété), C2 (le menu Apparence) et D (une disposition par chantier) à construire.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) construite et en relecture (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

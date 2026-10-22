@@ -50,7 +50,11 @@ const MESURE = `(() => {
     saisiePleineLargeur: Math.abs(rs.width - re.width) <= 1,
     filAuDessus: rf.top < rs.top,
     url: location.href,
+    // Depuis la tranche C1, le terminal est un module : éteint, son entrée de
+    // Configuration et sa déclaration au registre disparaissent ensemble —
+    // après la réponse 404 de GET /terminal, que l'attente de l'épreuve couvre.
     boutonTerminal: !!document.getElementById("bouton-terminal"),
+    terminalAuRegistre: obsiaModules.liste().some((m) => m.id === "terminal"),
     tiroirVisible: getComputedStyle(document.getElementById("tiroirs")).display !== "none"
       && document.getElementById("tiroirs").getBoundingClientRect().height > 0,
   };

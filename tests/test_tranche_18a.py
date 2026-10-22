@@ -146,7 +146,8 @@ def main():
             verifier(f"{appareil} : Envoyer est sous la saisie", m.get("envoyerSousSaisie"))
             verifier(f"{appareil} : la saisie prend toute la largeur (même largeur qu'Envoyer)", m.get("saisiePleineLargeur"))
             verifier(f"{appareil} : l'adresse ne porte plus le jeton", "token=" not in m.get("url", "token="), m.get("url", ""))
-            verifier(f"{appareil} : terminal éteint, son bouton est absent", m.get("boutonTerminal") is False)
+            verifier(f"{appareil} : terminal éteint, son entrée de Configuration est absente et il quitte le registre",
+                     m.get("boutonTerminal") is False and m.get("terminalAuRegistre") is False)
             verifier(f"{appareil} : un refus affiché au-dessus du fil ne le décroche pas du bas",
                      par_scenario.get(f"{appareil}:refus-affiche", {}).get("filEnBas"))
             verifier(f"{appareil} : un fil long est descendu au dernier message",

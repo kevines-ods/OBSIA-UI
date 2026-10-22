@@ -83,14 +83,26 @@ async function main() {
   await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
   const range = await evaluer(ETAT("terminal", "bouton-terminal"));
+  // Relecture #74, constat 2 : le ✕ range le terminal **et** coupe son flux,
+  // comme l'entrée — trois gestes qui rangent, un seul état.
+  const fluxApresCroix = await evaluer(`sourceTerminal === null`);
   await ouvrirMenu();
   await evaluer(`document.getElementById("bouton-terminal").click()`);
   await attendre(1500);
   const rejeu = await evaluer(ETAT("terminal", "bouton-terminal"));
-  emettre({ scenario: "terminal", ouvert, shell, echap, range, rejeu,
+  emettre({ scenario: "terminal", ouvert, shell, echap, range, rejeu, fluxApresCroix,
     barreDuHaut: await evaluer(`!!document.querySelector(".topbar-actions > #bouton-terminal")`) });
   await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
+
+  // Relecture #74, constat 1 : refermer pendant le chargement — le module ne
+  // se rouvre pas quand la réponse arrive, et son flux ne reste pas ouvert.
+  await ouvrirMenu();
+  await evaluer(`(document.getElementById("bouton-terminal").click(), document.getElementById("bouton-terminal").click())`);
+  await attendre(1500);
+  emettre({ scenario: "course", ...(await evaluer(ETAT("terminal", "bouton-terminal"))),
+    flux: await evaluer(`sourceTerminal === null ? "coupé" : "ouvert"`),
+    tiroirOuvert: await evaluer(`document.getElementById("tiroirs").classList.contains("ouvert")`) });
 
   // 3. Un module placé : son contenu est chargé à son arrivée à l'écran, et son
   // entrée dit vrai — ni ouvrir ni fermer.

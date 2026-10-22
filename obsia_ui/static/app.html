@@ -618,6 +618,33 @@ function estPlace(module) {
   return !!el && !!el.parentElement && el.parentElement.classList.contains("colonne");
 }
 
+// Ranger un module : le cacher et couper ce qu'il dit couper. Le seul chemin —
+// l'entrée, le ✕ ou Échap du tiroir, la disposition qui le renvoie au tiroir :
+// trois gestes qui rangent, un seul état (relecture #74, constat 2). Le compteur
+// de gestes dit à un chargement encore en vol qu'il arrive trop tard.
+function rangerModule(module) {
+  const el = document.getElementById(module.element);
+  module.gestes = (module.gestes || 0) + 1;
+  if (el) el.style.display = "none";
+  if (module.fermer) module.fermer();
+}
+
+// Ouvrir un module : l'afficher, puis le charger. Le chargeur remplit, il ne
+// décide pas si le module est ouvert : refermé pendant le chargement, le module
+// reste fermé quand la réponse arrive (relecture #74, constat 1).
+function ouvrirModule(module) {
+  const el = document.getElementById(module.element);
+  const geste = (module.gestes = (module.gestes || 0) + 1);
+  if (el) el.style.display = "block";
+  return Promise.resolve(module.charger()).then((r) => {
+    if (module.gestes !== geste && el && !estPlace(module)) {
+      el.style.display = "none";
+      if (module.fermer) module.fermer();
+    }
+    return r;
+  });
+}
+
 // Le geste d'une entrée. Un module placé vit dans sa colonne : on l'amène sous
 // les yeux, on ne le ferme pas — c'est le retirer de la disposition qui le fait
 // partir (tranche C2). Un module en tiroir s'ouvre — chargé — ou se range.
@@ -629,12 +656,8 @@ function basculerModule(id) {
     if (el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
     return undefined;
   }
-  if (el.style.display === "block") {
-    el.style.display = "none";
-    return module.fermer ? module.fermer() : undefined;
-  }
-  el.style.display = "block";
-  return module.charger();
+  if (el.style.display === "block") return rangerModule(module);
+  return ouvrirModule(module);
 }
 
 // Les chargeurs sont appelés au geste, jamais à la déclaration : les fonctions
@@ -689,7 +712,9 @@ function appliquerDisposition(disposition) {
         // Un module qui arrive à l'écran depuis le tiroir est chargé (8.4) ;
         // il est affiché par la disposition, pas par un geste.
         if (el.style.display === "none" || el.parentElement === tiroirs) arrivants.push(m);
-        if (m.entree) el.style.display = "block";
+        // Le filet de l'ancien `!important` : tout panneau placé est affiché,
+        // qu'il ait une entrée ou non (relecture #74, constat 4).
+        if (id !== "conversations" && id !== "fil") el.style.display = "block";
         el.classList.add("module");
         el.dataset.module = id;
         colonne.appendChild(el);
@@ -709,7 +734,7 @@ function appliquerDisposition(disposition) {
     const el = document.getElementById(m.element);
     if (!el || el.parentElement === tiroirs) continue;
     el.classList.remove("module");
-    el.style.display = "none";
+    if (el.style.display !== "none") rangerModule(m);
     tiroirs.appendChild(el);
   }
   if (!places.has("conversations")) {
@@ -1697,14 +1722,7 @@ document.getElementById("chantiers").addEventListener("click", (e) => {
   if (bouton) ouvrirChantier(bouton.dataset.chantier);
 });
 
-document.getElementById("bouton-chantiers").onclick = () => {
-  const bloc = document.getElementById("chantiers");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    chargerChantiers();
-  }
-};
+document.getElementById("bouton-chantiers").onclick = () => basculerModule("chantiers");
 
 // un seul écouteur pour toute la liste des équipes, comme pour les chantiers
 document.getElementById("equipes").addEventListener("click", (e) => {
@@ -1725,17 +1743,9 @@ document.getElementById("mcp").onclick = (e) => {
 
 
 document.getElementById("fichiers").onclick = surCoffre;
-document.getElementById("bouton-fichiers").onclick = () => {
-  const bloc = document.getElementById("fichiers");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    // On rouvre toujours à la racine : une position mémorisée mais invisible
-    // change le sens du premier clic, et une position qu'on ne peut pas
-    // expliquer est une position qu'on ne peut pas corriger.
-    return ouvrirCoffre();
-  }
-};
+// On rouvre toujours à la racine — son chargeur, `ouvrirCoffre` : une position
+// mémorisée mais invisible change le sens du premier clic.
+document.getElementById("bouton-fichiers").onclick = () => basculerModule("fichiers");
 
 // --- le terminal (Phase 15, US-16) -----------------------------------------
 //
@@ -2533,14 +2543,17 @@ function chargerChantiersGauche() {
 // Le tiroir temporaire (phase 20, US-55) se ferme d'un geste — son bouton ✕ ou
 // Échap — sans toucher la disposition : chacun de ses modules ouverts est
 // refermé, et le tiroir disparaît avec le dernier. Le terminal se range comme
-// les autres, sans tuer son shell : son propre « Fermer » le coupe, lui ; le
-// tiroir le laisse vivant (phase 15).
+// les autres — par `rangerModule`, comme depuis son entrée : son flux est
+// coupé, son shell reste vivant et l'écran se rejouera ; son propre « Fermer »
+// tue le shell, lui (phase 15).
 function fermerTiroir() {
   const tiroirs = document.getElementById("tiroirs");
   let ferme = false;
-  for (const p of tiroirs.children) {
+  for (const p of [...tiroirs.children]) {
     if (p.classList.contains("poignee") || p.style.display === "none") continue;
-    p.style.display = "none";
+    const module = MODULES.find((m) => m.element === p.id);
+    if (module) rangerModule(module);
+    else p.style.display = "none";
     ferme = true;
   }
   return ferme;
