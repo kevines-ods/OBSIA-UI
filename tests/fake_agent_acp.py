@@ -133,6 +133,10 @@ def journaliser(params) -> None:
     chemin = os.environ.get("FAKE_ACP_JOURNAL")
     if not chemin:
         return
+    # Phase 21 : ce qu'on a coupé de la configuration propre d'opencode passe
+    # par l'environnement, pas par le protocole — on le consigne à côté.
+    if os.environ.get("FAKE_ACP_JOURNAL_ENV"):
+        params = {**params, "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT")}
     try:
         with open(chemin, "a", encoding="utf-8") as f:
             f.write(json.dumps(params, ensure_ascii=False) + "\n")

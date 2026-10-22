@@ -193,6 +193,7 @@ class AcpProvider(Fournisseur):
         demander_permission: Optional[Callable[[dict], Optional[bool]]] = None,
         serveurs_mcp: Optional[list[dict]] = None,
         modele_outil: str = "",
+        environnement: Optional[dict[str, str]] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -216,6 +217,9 @@ class AcpProvider(Fournisseur):
             )
 
         self.nom = nom_agent
+        #: Ajouté à l'environnement du pont (phase 21) : la coupure des MCP
+        #: propres d'opencode passe par là, pas par le protocole.
+        self.environnement = dict(environnement or {})
         #: Le pont n'est pas toujours installé : quand l'interpréteur va le
         #: chercher, la poignée de main inclut un téléchargement (docs/ACP.md).
         self.a_la_demande = agent.mode_pont == "à la demande"
@@ -313,6 +317,7 @@ class AcpProvider(Fournisseur):
                 errors="replace",
                 bufsize=1,
                 cwd=self.dossier_travail,
+                env={**os.environ, **self.environnement} if self.environnement else None,
             )
         except OSError as exc:
             raise FournisseurInjoignable(

@@ -92,6 +92,9 @@ class Session:
     # version : renommer ou supprimer une version ne change pas une
     # conversation déjà ouverte.
     version: str = ""
+    #: L'identifiant de la version (phase 21) : ses MCP se relisent à chaque
+    #: tour — décocher agit au tour suivant. Vide : aucune version, aucun MCP.
+    version_id: str = ""
     modele_outil: str = ""
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
@@ -118,6 +121,7 @@ class Session:
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
             version=d.get("version", ""),
+            version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
         )
 
@@ -186,6 +190,7 @@ class MagasinDeSessions:
         equipe: dict | None = None,
         version: str = "",
         modele_outil: str = "",
+        version_id: str = "",
     ) -> Session:
         """`chantier` et `equipe` sont facultatifs : une session ouverte à la main
         n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
@@ -207,6 +212,7 @@ class MagasinDeSessions:
             cree=maintenant,
             version=version,
             modele_outil=modele_outil,
+            version_id=version_id,
         )
         with self._verrou:
             session.nom = self._nom_par_defaut(agent, maintenant)

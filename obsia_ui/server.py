@@ -62,7 +62,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, permissions, terminal, vault, versions as module_versions, voix
+from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, permissions, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -104,18 +104,44 @@ POLICES = {
 }
 
 
-def _serveurs_mcp_actifs(config: Config) -> list[dict]:
-    """Les serveurs MCP actifs, déjà traduits pour l'agent (phase 13).
+NOTE_MCP = (
+    "On choisit les MCP par version d'agent, au module Agents : un agent lancé "
+    "sans version n'a aucun MCP. Ce module contrôle seulement ce que le coffre "
+    "déclare, sa configuration, et s'il répond."
+)
+MCP_GRISE_DIRECT = (
+    "Seules les versions qui passent par ACP reçoivent des MCP : l'interface ne "
+    "fait pas le client MCP. Pour un modèle local outillé, créez une version sur "
+    "un agent ACP (opencode) réglé sur ce modèle."
+)
 
-    Le flux du cadrage s'arrête ici : **le coffre déclare** (les fiches),
-    **l'interface traduit** (ce module), **l'agent consomme** (`session/new`).
-    Ce que le coffre ne déclare pas ne part pas ; ce que l'utilisateur n'a pas
-    activé ne part pas non plus. Un coffre ou un état illisible lève, et le
-    tour échoue en le nommant plutôt que de partir avec une liste vide — une
-    liste vide dirait « aucun outil déclaré », ce qui serait faux.
+
+def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]]:
+    """`(valides, disparus)` des MCP cochés sur une version (phase 21).
+
+    Un MCP ne part que s'il est **encore** déclaré par l'agent, a sa fiche et
+    son entrée au gabarit ; sinon il est rangé dans `disparus`, avec la raison
+    qu'on dira sur la version. Un coffre ou un gabarit illisible lève, comme
+    avant : une liste vide dirait « aucun outil », ce qui serait faux.
     """
-    actifs = set(mcp.EtatMcp(config.dossier_donnees).actifs())
-    return mcp.configurer([s for s in mcp.lister(config.chemin_coffre) if s.nom in actifs])
+    if not version.get("mcp"):
+        return [], {}
+    try:
+        declares = set(vault.lire_agent(config.chemin_coffre, version["agent"]).mcp)
+    except vault.AgentIntrouvable:
+        declares = set()
+    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+    valides, disparus = [], {}
+    for nom in version["mcp"]:
+        if nom not in declares:
+            disparus[nom] = f"l'agent « {version['agent']} » ne le déclare plus"
+        elif nom not in serveurs:
+            disparus[nom] = f"sa fiche n'existe plus dans {mcp.DOSSIER_FICHES}/"
+        elif not serveurs[nom].configurable:
+            disparus[nom] = f"il n'a plus d'entrée dans {mcp.GABARIT}"
+        else:
+            valides.append(serveurs[nom])
+    return valides, disparus
 
 
 def _construire_fournisseur(
@@ -124,6 +150,7 @@ def _construire_fournisseur(
     modele: str,
     demander_permission: Callable[[dict], bool | None] | None = None,
     modele_outil: str = "",
+    serveurs_mcp: list[dict] | None = None,
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -185,7 +212,11 @@ def _construire_fournisseur(
             modele,
             dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
-            serveurs_mcp=_serveurs_mcp_actifs(config),
+            # Phase 21 : les MCP sont ceux de la **version** de la session,
+            # passés par l'appelant ; sans version, aucun. Les MCP propres de
+            # l'agent, eux, sont coupés quand on sait le faire.
+            serveurs_mcp=serveurs_mcp or [],
+            environnement=mcp_propres.coupure(modele, config.chemin_coffre),
             # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est
             # déjà pris par le nom de l'agent à lancer.
             modele_outil=modele_outil,
@@ -408,7 +439,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # qu'on ait rien à faire ici, et aucune route n'écrit de fiche.
                 try:
                     serveurs = mcp.lister(config.chemin_coffre)
-                    actifs = mcp.EtatMcp(config.dossier_donnees).actifs()
                 except mcp.McpIllisible as exc:
                     # Une fiche qu'on n'a pas su lire n'est pas une fiche
                     # absente : répondre une liste plus courte ferait croire à
@@ -417,27 +447,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return
                 listing = []
                 for serveur in serveurs:
-                    actif = serveur.nom in actifs
-                    joignable = None
-                    raison = ""
-                    if actif:
-                        # On n'éprouve que ce qu'on embarque : éprouver un
-                        # serveur inactif ferait payer un délai pour un outil
-                        # qui ne partira pas (US-24).
-                        joignable, raison = mcp.eprouver(serveur)
+                    # Phase 21 (US-57) : le module contrôle — plus d'état
+                    # « actif », l'activation vit sur les versions. On éprouve
+                    # tout serveur configuré : c'est ce qu'on vient voir ici.
+                    joignable, raison = mcp.eprouver(serveur) if serveur.configurable else (None, "")
                     listing.append(
                         {
                             "nom": serveur.nom,
                             "description": serveur.description,
                             "transport": serveur.transport,
                             "permission": serveur.permission,
-                            "actif": actif,
                             "configurable": serveur.configurable,
                             "joignable": joignable,
                             "raison": raison,
                         }
                     )
-                self._json(200, {"serveurs": listing})
+                self._json(200, {"serveurs": listing, "note": NOTE_MCP})
                 return
 
             if morceaux == ["coffre"] or morceaux == ["coffre", "fichier"]:
@@ -495,11 +520,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 except (vault.CoffreIntrouvable, vault.FicheIllisible, module_versions.VersionsIllisibles) as exc:
                     self._json(500, {"erreur": str(exc)})
                     return
-                self._json(200, {
-                    "versions": [{**v, "orpheline": v["agent"] not in declares} for v in liste],
-                    "agents": declares,
-                    "outils": outils_connus(),
-                })
+                try:
+                    self._json(200, {
+                        "versions": [self._version_json(v, declares) for v in liste],
+                        "agents": declares,
+                        "outils": outils_connus(),
+                        "defaut": registre_versions.defaut(),
+                    })
+                except mcp.McpIllisible as exc:
+                    self._json(500, {"erreur": str(exc)})
                 return
 
             if morceaux == ["outils", "modeles"]:
@@ -973,56 +1002,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # tourner — il est à l'utilisateur, pas à l'onglet qui l'a ouvert.
                 pass
 
-        def _basculer_mcp(self, nom_brut: str, activer: bool) -> None:
-            """Active ou désactive un serveur MCP pour cette interface (US-23).
-
-            Trois refus explicites, tous nommés : un nom que le coffre ne
-            déclare pas (404 — l'interface n'invente pas de serveur), une fiche
-            sans entrée dans le gabarit (409 — le coffre déclare le serveur mais
-            ne dit pas comment le lancer, et ce n'est pas à l'interface de le
-            deviner), un coffre ou un état illisible (500 avec le fichier fautif).
-            """
-            nom = unquote(nom_brut)
-            try:
-                serveurs = {serveur.nom: serveur for serveur in mcp.lister(config.chemin_coffre)}
-                etat = mcp.EtatMcp(config.dossier_donnees)
-            except mcp.McpIllisible as exc:
-                self._json(500, {"erreur": str(exc)})
-                return
-
-            serveur = serveurs.get(nom)
-            if serveur is None:
-                self._json(
-                    404,
-                    {
-                        "erreur": (
-                            f"Serveur MCP inconnu : {nom!r}. L'interface ne "
-                            "propose que ceux que le coffre déclare, dans "
-                            f"{mcp.DOSSIER_FICHES}/."
-                        )
-                    },
-                )
-                return
-
-            if activer and not serveur.configurable:
-                self._json(
-                    409,
-                    {
-                        "erreur": (
-                            f"Le serveur « {nom} » est déclaré mais n'a pas de "
-                            f"configuration de lancement : aucune entrée « {nom} » "
-                            f"dans {mcp.DOSSIER_FICHES}/{mcp.GABARIT}. Complétez "
-                            "le gabarit du coffre — l'interface n'écrit pas de fiche."
-                        )
-                    },
-                )
-                return
-
-            actifs = etat.activer(nom) if activer else etat.desactiver(nom)
-            self._json(200, {"actifs": actifs, "nom": nom, "actif": activer})
-
-        # ----------------------------------------------------------- POST
-
         def do_POST(self):
             try:
                 self._traiter_post()
@@ -1071,7 +1050,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # de ces deux routes n'ouvre un fichier du coffre en écriture —
                 # l'état va dans le dossier de données, et la fiche reste
                 # intacte (critère 10).
-                self._basculer_mcp(morceaux[1], morceaux[2] == "activation")
+                # Phase 21 (US-57) : l'activation pour toute l'interface n'existe
+                # plus — on la dit partie, et où elle vit désormais.
+                self._json(410, {"erreur": (
+                    "Les MCP ne s'activent plus pour toute l'interface : on les coche "
+                    "sur une version d'agent, au module Agents.")})
                 return
 
             if morceaux == ["sessions"]:
@@ -1148,6 +1131,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # Une **version** d'agent (tranche E) apporte tout : l'agent de
                 # base, l'outil et le modèle. Elle fait foi, comme une équipe.
                 id_version = corps.get("version")
+                # Un fil neuf sans rien de désigné s'ouvre sur la version par
+                # défaut, si l'utilisateur en a choisi une (US-59).
+                if id_version is None and not any(
+                    k in corps for k in ("agent", "chantier", "equipe", "fournisseur", "modele")
+                ):
+                    id_version = registre_versions.defaut() or None
                 if id_version is not None:
                     version = registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
                     if version is None:
@@ -1175,6 +1164,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     session = magasin.creer(
                         version["agent"], fournisseur, modele,
                         version=version["nom"], modele_outil=modele_outil,
+                        version_id=version["id"],
                     )
                     self._json(201, self._session_json(session))
                     return
@@ -1442,6 +1432,75 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 sonde["message"] = "Cet outil n'expose aucun choix de modèle : saisissez-en un à la main, ou laissez vide pour son défaut."
             self._json(200, {"repond": True, **sonde})
 
+        def _version_json(self, v: dict, declares: list[str]) -> dict:
+            """Une version telle que le module Agents la montre (phase 21) :
+            ce qu'elle propose, ce qui est grisé et pourquoi, ce qui est tombé.
+            Les disparitions constatées ici sont **rangées** : la coche s'efface
+            et l'avis reste, jusqu'à ce que l'utilisateur recoche."""
+            orpheline = v["agent"] not in declares
+            acp = v["outil"].startswith(module_versions.PREFIXE_ACP)
+            proposes = []
+            if acp and not orpheline:
+                _, disparus = _mcp_de_version(config, v)
+                if disparus:
+                    registre_versions.noter_disparus(v["id"], disparus)
+                    v = registre_versions.obtenir(v["id"]) or v
+                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+                for nom in vault.lire_agent(config.chemin_coffre, v["agent"]).mcp:
+                    s = serveurs.get(nom)
+                    proposes.append({
+                        "nom": nom,
+                        "configurable": bool(s and s.configurable),
+                        "raison": "" if s and s.configurable else (
+                            f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
+                    })
+            agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+            return {
+                **v,
+                "orpheline": orpheline,
+                "mcp_proposes": proposes,
+                "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
+                "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
+            }
+
+        def _regler_mcp(self, identifiant: str, noms) -> None:
+            """Cocher les MCP d'une version (US-56). Le refus a lieu **ici**, à
+            la coche, en nommant ce qui manque — jamais en pleine conversation."""
+            version = registre_versions.obtenir(identifiant)
+            if version is None:
+                self._json(404, {"erreur": "version introuvable"})
+                return
+            if not isinstance(noms, list) or not all(isinstance(n, str) for n in noms):
+                self._json(400, {"erreur": "Les MCP d'une version s'envoient en liste de noms."})
+                return
+            if not version["outil"].startswith(module_versions.PREFIXE_ACP):
+                self._json(400, {"erreur": MCP_GRISE_DIRECT})
+                return
+            try:
+                declares = vault.lire_agent(config.chemin_coffre, version["agent"]).mcp
+                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+            except vault.AgentIntrouvable:
+                self._json(400, {"erreur": f"La version est orpheline : l'agent « {version['agent']} » n'est plus déclaré."})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible, mcp.McpIllisible) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            for nom in noms:
+                if nom not in declares:
+                    self._json(400, {"erreur": (
+                        f"L'agent « {version['agent']} » ne déclare pas le MCP « {nom} » : une version "
+                        "n'en prend jamais d'autres. L'ajouter à l'agent se fait dans le coffre.")})
+                    return
+                if nom not in serveurs:
+                    self._json(400, {"erreur": f"Le MCP « {nom} » n'a pas de fiche dans {mcp.DOSSIER_FICHES}/."})
+                    return
+                if not serveurs[nom].configurable:
+                    self._json(400, {"erreur": (
+                        f"Le MCP « {nom} » n'a pas d'entrée dans {mcp.DOSSIER_FICHES}/{mcp.GABARIT} : "
+                        "complétez ce fichier avant de le cocher.")})
+                    return
+            self._json(200, registre_versions.regler_mcp(identifiant, noms))
+
         def _versions(self, suite: list[str], corps: dict) -> None:
             """Créer, renommer, supprimer une version d'agent (tranche E). Aucun
             de ces gestes n'ouvre un fichier du coffre : seulement
@@ -1469,10 +1528,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return
                 self._json(201, cree)
                 return
+            if suite == ["defaut"]:
+                choisie = corps.get("version")
+                if not isinstance(choisie, str) or not registre_versions.fixer_defaut(choisie):
+                    self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
+                    return
+                self._json(200, {"defaut": registre_versions.defaut()})
+                return
             if len(suite) != 2:
                 self._json(404, {"erreur": "route inconnue"})
                 return
             identifiant, geste = suite
+            if geste == "mcp":
+                self._regler_mcp(identifiant, corps.get("mcp"))
+                return
             if geste == "suppression":
                 if registre_versions.supprimer(identifiant):
                     self._json(200, {"supprime": identifiant})
@@ -1728,13 +1797,24 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         # jamais l'écrire à sa place.
                         if session.modele == "" and tour.agent in ("", session.agent):
                             magasin.fixer_modele(session, choisi)
+                    serveurs_mcp = []
+                    if fournisseur == "acp" and session.version_id and tour.agent in ("", session.agent):
+                        version = registre_versions.obtenir(session.version_id)
+                        if version is not None:
+                            valides, disparus = _mcp_de_version(config, version)
+                            registre_versions.noter_disparus(version["id"], disparus)
+                            serveurs_mcp = mcp.configurer(valides)
                     fournisseur_obj = _construire_fournisseur(
                         config,
                         fournisseur,
                         choisi,
                         demander_permission=demander_permission,
                         modele_outil=modele_outil,
+                        serveurs_mcp=serveurs_mcp,
                     )
+                except mcp.McpIllisible as exc:
+                    magasin.terminer_tour(session, tour, erreur=str(exc))
+                    return
                 except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
