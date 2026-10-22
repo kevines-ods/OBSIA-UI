@@ -320,7 +320,7 @@ Phase 11.
 
 ### Ce qu'on livre
 
-Lister les serveurs MCP que **le coffre déclare**, les activer ou les désactiver **pour l'interface** sans toucher aux déclarations, et nommer celui qui ne répond pas.
+Lister les serveurs MCP que **le coffre déclare**, les activer ou les désactiver **pour l'interface** sans toucher aux déclarations, et nommer celui qui ne répond pas. *(Amendé en phase 21 : l'activation passe aux versions, le module ne fait plus que contrôler.)*
 
 ### Critères d'acceptation
 
@@ -618,6 +618,50 @@ Cinq retours relevés le 2026-10-21 après le déploiement de la phase 18 (n°9 
 
 ---
 
+## Phase 21 — les versions portent leurs outils (US-56 à US-59)
+
+Une version d'agent porte ses MCP et son effort de réflexion ; le module MCP ne fait plus que contrôler. Accord validé par l'utilisateur le 2026-10-22, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « Les versions portent leurs outils »). **Passe avant la tranche C2** de la phase 20, et la phase 22 (sous-agents) suit.
+
+Sources lues le 2026-10-22 : `session/new` prend `mcpServers` par session (https://agentclientprotocol.com/protocol/session-setup) ; la documentation **ne dit pas** s'ils remplacent ou s'ajoutent à la configuration propre de l'agent — à mesurer. L'effort passe par une option de session de catégorie `thought_level` (https://agentclientprotocol.com/protocol/session-config-options), si l'agent l'expose.
+
+### Tranche A — les MCP par version (US-56, US-57, US-59)
+
+#### Critères d'acceptation
+
+- [ ] Dans le module **Agents**, le formulaire d'une version porte une case par MCP **que son agent déclare**, aucune cochée au départ ; un MCP non déclaré n'est pas proposé — vérifié sur deux agents aux déclarations différentes. Sur une version à fournisseur direct, les cases sont **grisées avec leur raison** — observé.
+- [ ] Une session ouverte sur une version ACP transmet **exactement** les MCP cochés et encore valides ; sur une version neuve ou un agent sans version, une liste vide — vérifié sur la requête `session/new` réellement partie (critère 17).
+- [ ] Un MCP sans configuration est refusé **à la coche**, en nommant le fichier qui manque ; un MCP coché qui disparaît ensuite (fiche, gabarit, déclaration) est **dit sur la version**, sa coche effacée, et ne revient pas s'il est redéclaré ; la conversation en cours ne casse pas — vérifié pour les trois disparitions.
+- [ ] Le module MCP liste, dit la configuration et l'état de réponse, **n'active plus rien et n'affiche plus d'état « actif »**, et dit qu'un agent sans version n'a aucun MCP — observé.
+- [ ] L'ancien réglage global (`mcp.json`) n'est **plus lu** — ni transmis ni affiché — et ne casse pas le démarrage — vérifié avec un dossier de données d'avant la phase.
+- [ ] Une **version par défaut** se choisit dans Configuration ; un fil neuf s'ouvre sur elle et le fil affiche la version en cours ; sans elle, il part sur `assistant` sans MCP et le dit (US-59) — observé.
+- [ ] **Mesuré sur un vrai agent ACP** : la liste transmise remplace-t-elle ou s'ajoute-t-elle à sa configuration propre ? Mesuré sur opencode et claude, le résultat écrit ici ; s'il s'ajoute, l'agent est lancé **sans sa configuration MCP propre** par son réglage documenté (source citée), **seulement si ce réglage n'emporte que les MCP** — mesuré : l'agent ainsi lancé charge encore `CLAUDE.md`/`AGENTS.md` et suit les règles du coffre ; un fichier de réglage éventuel vit au dossier de données de l'interface, jamais dans le coffre. Sinon, ou à défaut de réglage, la version l'avertit (critère 17).
+- [ ] Le réglage vit au dossier de données et n'écrit rien dans le coffre (critère 16) — vérifié en relisant le coffre.
+
+#### Bloquée par
+
+Rien.
+
+### Tranche B — l'effort de réflexion (US-58)
+
+#### Critères d'acceptation
+
+- [ ] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié.
+- [ ] **Avant le code** : les valeurs `thought_level` réellement exposées par opencode et claude sont relevées et écrites ici, avec la valeur envoyée pour chaque niveau ; le levier des API compatibles OpenAI est lu à sa source et cité.
+- [ ] Sur un agent ACP qui expose une option de catégorie `thought_level`, `session/set_config_option` part avec **son `configId`** et la **valeur écrite ci-dessus** — vérifié sur la requête réellement partie, avec un agent émulé ; un niveau sans valeur correspondante est grisé.
+- [ ] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** pour le couple **(agent, modèle)** — les options dépendent du modèle —, retenues au dossier de données ; changer le modèle d'une version la fait repartir de « inconnu » ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent.
+- [ ] Chez Ollama, « faible » envoie sans `think`, « normal » avec, et « élevé » est **dit identique à normal** — vérifié sur la requête partie.
+- [ ] Sur un fournisseur qui n'expose rien, le réglage est **grisé avec sa raison** — observé ; rien n'est envoyé.
+
+#### Bloquée par
+
+Tranche A.
+
+## Phase 22 — les sous-agents à contexte minimal (à interroger)
+
+Décidée le 2026-10-22, **prioritaire après la phase 21** : un agent lance un sous-agent qui part d'un contexte minimal et lit lui-même, au lieu de recevoir une copie du chargement de l'appelant. Exigence déjà posée : **un sous-agent n'agit jamais sans qu'on voie ce qu'il fait** — sa visualisation se décide à l'interrogation. Aucun critère avant elle.
+
+---
+
 ## Phase 20 — l'interface modulaire (US-52 à US-55)
 
 La page devient faite de **modules** placés dans les colonnes d'une **disposition toute faite**, réglée par chantier ou par session ; le **mode simple est supprimé**. Accord validé par l'utilisateur le 2026-10-21, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « L'interface modulaire »).
@@ -689,7 +733,7 @@ Un menu **Apparence** dans Configuration choisit la disposition toute faite (deu
 
 #### Bloquée par
 
-Tranche C1.
+Tranche C1, phase 21 et phase 22 (ordre décidé le 2026-10-22).
 
 ### Tranche D — une disposition par chantier
 
@@ -711,7 +755,9 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) construite et en relecture (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire.
+**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) puis B (l'effort) ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger ; C2 et D attendent les deux.
+
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 
