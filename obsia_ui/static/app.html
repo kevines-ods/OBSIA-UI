@@ -47,9 +47,8 @@
      différaient de 16 px (mesuré). */
   .colonne { display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--space-2); min-height: 0; min-width: 0; }
   .colonne > .module { min-height: 0; overflow-y: auto; }
-  /* Un panneau placé reste affiché : le `display` en ligne que posent ses
-     gestes d'ouverture ne le retire pas de sa colonne. */
-  .colonne > .panel.module { display: block !important; }
+  /* Un panneau placé est affiché par la disposition elle-même ; aucun geste
+     ne le ferme — son entrée de Configuration le dit (tranche C1). */
   .colonne > #panneau-gauche { width: auto; display: flex; }
   /* Le fil : les échanges défilent, la saisie et la barre d'état restent en
      bas. Le tiroir temporaire se pose sur la zone des échanges. */
@@ -134,6 +133,8 @@
   #menu-configuration button:hover, #menu-configuration button:focus-visible { background: var(--surface-2); }
   /* L'entrée dont le panneau est ouvert se lit : coche et `aria-pressed`. */
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
+  #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
   button.icone { padding: 8px 10px; line-height: 1; }
   /* Icônes dessinées, pas des émojis : elles s'affichent sans police d'émojis. */
   .icone-svg { display: block; }
@@ -352,7 +353,6 @@
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-fichiers">Fichiers</button>
-      <button id="bouton-terminal">Terminal</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
            panneaux qu'on règle une fois, hors du chemin de tous les jours.
@@ -455,6 +455,7 @@
         <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
         <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
         <button class="accent" id="bouton-creer-version" type="button">Créer la version</button>
+        <p class="aide" id="version-raison" hidden>Inactif : le coffre ne déclare aucun agent, et une version reprend le rôle d'un agent du coffre.</p>
       </div>
     </div>
   </div>
@@ -574,7 +575,10 @@ if (params.has("token")) {
 }
 // --- Les modules et la disposition (phase 20, US-52 à US-55) ----------------
 // Un module se déclare **une fois** : son identifiant, son titre, l'élément de la
-// page qui le porte et, s'il en a une, son entrée dans Configuration. La
+// page qui le porte, **son chargeur** — ce qui remplit son contenu quand il
+// arrive à l'écran, exigé (tranche C1) : ce qui charge un module vit avec lui,
+// jamais dans un aiguillage central — et, s'il en a une, son entrée dans
+// Configuration. Un `fermer` facultatif dit ce qu'il coupe quand il se range. La
 // disposition dit ensuite où il vit : une disposition toute faite (des largeurs
 // fixes) et, par colonne, la liste ordonnée de ses modules. Un module qu'elle ne
 // place pas s'ouvre, depuis Configuration, dans le tiroir temporaire.
@@ -589,35 +593,95 @@ let dispositionCourante = DISPOSITION_PAR_DEFAUT;
 function moduleDe(id) { return MODULES.find((m) => m.id === id); }
 
 function declarerModule(module) {
+  if (typeof module.charger !== "function") {
+    throw new Error(`module « ${module.id} » déclaré sans chargeur : le registre le refuse`);
+  }
   if (moduleDe(module.id)) return;
   MODULES.push(module);
   if (!module.entree) return;
-  // Son entrée dans Configuration naît ici, et nulle part ailleurs. Un module
-  // sans geste propre s'ouvre et se ferme dans le tiroir ; les modules d'origine
-  // posent ensuite leur propre geste sur le même bouton.
+  // Son entrée dans Configuration naît ici, et nulle part ailleurs, avec le
+  // seul geste qui vaille pour tous : basculer le module dans le tiroir.
   const bouton = document.createElement("button");
   bouton.id = module.bouton || `bouton-${module.id}`;
   bouton.type = "button";
   bouton.setAttribute("aria-pressed", "false");
   bouton.textContent = module.titre;
-  bouton.onclick = () => {
-    const el = document.getElementById(module.element);
-    if (el) el.style.display = el.style.display === "block" ? "none" : "block";
-  };
+  bouton.dataset.titre = module.titre;
+  bouton.onclick = () => basculerModule(module.id);
   document.getElementById("menu-configuration").appendChild(bouton);
 }
 
+// Placé : enfant direct d'une colonne. Le tiroir vit lui-même dans la colonne
+// du fil — y être ne fait pas un module placé.
+function estPlace(module) {
+  const el = document.getElementById(module.element);
+  return !!el && !!el.parentElement && el.parentElement.classList.contains("colonne");
+}
+
+// Ranger un module : le cacher et couper ce qu'il dit couper. Le seul chemin —
+// l'entrée, le ✕ ou Échap du tiroir, la disposition qui le renvoie au tiroir :
+// trois gestes qui rangent, un seul état (relecture #74, constat 2).
+function rangerModule(module) {
+  const el = document.getElementById(module.element);
+  module.ouvert = false;
+  if (el) el.style.display = "none";
+  if (module.fermer) module.fermer();
+}
+
+// Charger un module affiché, sous garde. Seul le geste décide de l'affichage :
+// aucun chargeur n'écrit `display` (relecture #74, constat B). Si le module a
+// été rangé pendant que la réponse était en vol, ce que le chargeur a ouvert
+// tard — le flux du terminal — est coupé à l'arrivée : c'est l'**intention**
+// courante qui compte, pas le nombre de gestes (constat A). `fermer` peut donc
+// passer deux fois pour un rangement — une fois au geste, une fois à l'arrivée ;
+// il doit le supporter.
+function chargerSousGarde(module) {
+  module.ouvert = true;
+  return Promise.resolve(module.charger()).then((r) => {
+    if (!module.ouvert && module.fermer) module.fermer();
+    return r;
+  });
+}
+
+// Ouvrir un module : l'afficher, puis le charger sous garde.
+function ouvrirModule(module) {
+  const el = document.getElementById(module.element);
+  if (el) el.style.display = "block";
+  return chargerSousGarde(module);
+}
+
+// Le geste d'une entrée. Un module placé vit dans sa colonne : on l'amène sous
+// les yeux, on ne le ferme pas — c'est le retirer de la disposition qui le fait
+// partir (tranche C2). Un module en tiroir s'ouvre — chargé — ou se range.
+function basculerModule(id) {
+  const module = moduleDe(id);
+  const el = module && document.getElementById(module.element);
+  if (!el) return undefined;
+  if (estPlace(module)) {
+    if (el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+    return undefined;
+  }
+  if (el.style.display === "block") return rangerModule(module);
+  return ouvrirModule(module);
+}
+
+// Les chargeurs sont appelés au geste, jamais à la déclaration : les fonctions
+// qu'ils nomment sont définies plus bas dans la page.
 for (const m of [
-  { id: "conversations", titre: "Conversations", element: "panneau-gauche" },
-  { id: "fil", titre: "Le fil", element: "module-fil" },
-  { id: "contexte", titre: "Contexte", element: "contexte", entree: true },
-  { id: "mcp", titre: "MCP", element: "mcp", entree: true },
-  { id: "equipes", titre: "Équipes", element: "equipes", entree: true },
-  { id: "agents", titre: "Agents", element: "agents", entree: true },
-  { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer" },
-  { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true },
-  { id: "fichiers", titre: "Fichiers", element: "fichiers" },
-  { id: "chantiers", titre: "Chantiers", element: "chantiers" },
+  { id: "conversations", titre: "Conversations", element: "panneau-gauche", charger: () => chargerSessions() },
+  { id: "fil", titre: "Le fil", element: "module-fil", charger: () => rafraichir() },
+  // Rien à charger : les réglages du contexte gardent leurs propres gestes.
+  { id: "contexte", titre: "Contexte", element: "contexte", entree: true, charger: () => undefined },
+  { id: "mcp", titre: "MCP", element: "mcp", entree: true, charger: () => chargerMcp() },
+  { id: "equipes", titre: "Équipes", element: "equipes", entree: true, charger: () => chargerEquipes() },
+  { id: "agents", titre: "Agents", element: "agents", entree: true, charger: () => chargerVersions() },
+  { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer", charger: () => chargerAppairage() },
+  { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
+  // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
+  // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.
+  { id: "terminal", titre: "Terminal", element: "terminal", entree: true, charger: () => terminalOuvrir(), fermer: () => terminalCouperFlux() },
+  { id: "fichiers", titre: "Fichiers", element: "fichiers", charger: () => ouvrirCoffre() },
+  { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
 ]) declarerModule(m);
 
 const GRAND_ECRAN = matchMedia("(min-width: 900px)");
@@ -632,6 +696,7 @@ function appliquerDisposition(disposition) {
   const fil = document.getElementById("module-fil");
   const gauche = document.getElementById("panneau-gauche");
   const places = new Set();
+  const arrivants = [];
   // Les modules sortent de leurs colonnes **avant** que celles-ci ne partent :
   // retirer une colonne emporterait les modules qu'elle porte hors de la page.
   conteneur.querySelectorAll(".colonne").forEach((c) => {
@@ -649,6 +714,12 @@ function appliquerDisposition(disposition) {
         const m = moduleDe(id);
         const el = m && document.getElementById(m.element);
         if (!el || places.has(id)) continue;
+        // Un module qui arrive à l'écran depuis le tiroir est chargé (8.4) ;
+        // il est affiché par la disposition, pas par un geste.
+        if (el.style.display === "none" || el.parentElement === tiroirs) arrivants.push(m);
+        // Le filet de l'ancien `!important` : tout panneau placé est affiché,
+        // qu'il ait une entrée ou non (relecture #74, constat 4).
+        if (id !== "conversations" && id !== "fil") el.style.display = "block";
         el.classList.add("module");
         el.dataset.module = id;
         colonne.appendChild(el);
@@ -668,7 +739,7 @@ function appliquerDisposition(disposition) {
     const el = document.getElementById(m.element);
     if (!el || el.parentElement === tiroirs) continue;
     el.classList.remove("module");
-    el.style.display = "none";
+    if (el.style.display !== "none") rangerModule(m);
     tiroirs.appendChild(el);
   }
   if (!places.has("conversations")) {
@@ -676,10 +747,19 @@ function appliquerDisposition(disposition) {
     if (gauche.parentElement !== conteneur) conteneur.appendChild(gauche);
   }
   if (!places.has("fil")) conteneur.appendChild(fil);
+  // Après le placement, pour qu'un chargeur trouve son module en place ; en
+  // microtâche (une promesse résolue), pour que les fonctions qu'il appelle soient prêtes au premier
+  // passage, quand la page n'a pas fini de se lire.
+  // Un module retiré entre-temps par une autre disposition n'est pas chargé.
+  Promise.resolve().then(() => arrivants.filter((m) => estPlace(m)).forEach((m) => chargerSousGarde(m)));
 }
 
 // Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.
-globalThis.obsiaModules = { declarer: declarerModule, appliquer: appliquerDisposition };
+globalThis.obsiaModules = {
+  declarer: declarerModule,
+  appliquer: appliquerDisposition,
+  liste: () => MODULES.map((m) => ({ id: m.id, charger: typeof m.charger })),
+};
 appliquerDisposition(DISPOSITION_PAR_DEFAUT);
 GRAND_ECRAN.addEventListener("change", () => appliquerDisposition(dispositionCourante));
 
@@ -963,7 +1043,6 @@ function chargerChantiers() {
       bloc.innerHTML = `<div class="panel-head">Chantiers</div>
         <div class="etat-vide">Le coffre ne porte aucun chantier « en cours ».<br>
         Un carnet passe à « clos » quand le travail est fini : il quitte cette liste tout seul.</div>`;
-      bloc.style.display = "block";
       return;
     }
     // le chantier touché en dernier vient en tête : c'est celui où l'on s'était
@@ -978,7 +1057,6 @@ function chargerChantiers() {
           <button${c.carnet === courant ? ' class="accent"' : ""} data-chantier="${attribut(c.carnet)}">${c.carnet === courant ? "Reprendre" : "Ouvrir"}</button>
         </li>`).join("")}
       </ul>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -1034,7 +1112,6 @@ function chargerMcp() {
           Une fiche s'écrit dans <strong>OBSIA/IA/MCP/</strong>, et son lancement
           dans <strong>mcp.example.json</strong> — jamais depuis l'interface.
         </div>`;
-      bloc.style.display = "block";
       return;
     }
     bloc.innerHTML = `
@@ -1056,7 +1133,6 @@ function chargerMcp() {
         Activer n'embarque le serveur que dans <strong>cette</strong> interface :
         aucune fiche du coffre n'est modifiée.
       </div>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -1131,7 +1207,6 @@ function ouvrirCoffre() {
     const { chemin, parent, entrees } = await appel("GET", "/coffre");
     coffreVue = { chemin, parent, entrees, ouvert: null, message: "" };
     rendreCoffre();
-    document.getElementById("fichiers").style.display = "block";
   });
 }
 
@@ -1146,7 +1221,6 @@ function chargerDossier(chemin) {
       message: "",
     };
     rendreCoffre();
-    document.getElementById("fichiers").style.display = "block";
   });
 }
 
@@ -1253,7 +1327,6 @@ function chargerEquipes() {
           Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
           il l'écrit dans le coffre — elle apparaîtra ici.
         </div>`;
-      bloc.style.display = "block";
       return;
     }
     bloc.innerHTML = `
@@ -1274,7 +1347,6 @@ function chargerEquipes() {
             </li>`).join("")}</ol>
         </li>`).join("")}
       </ul>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -1648,14 +1720,7 @@ document.getElementById("chantiers").addEventListener("click", (e) => {
   if (bouton) ouvrirChantier(bouton.dataset.chantier);
 });
 
-document.getElementById("bouton-chantiers").onclick = () => {
-  const bloc = document.getElementById("chantiers");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    chargerChantiers();
-  }
-};
+document.getElementById("bouton-chantiers").onclick = () => basculerModule("chantiers");
 
 // un seul écouteur pour toute la liste des équipes, comme pour les chantiers
 document.getElementById("equipes").addEventListener("click", (e) => {
@@ -1663,14 +1728,6 @@ document.getElementById("equipes").addEventListener("click", (e) => {
   if (bouton) rappelerEquipe(bouton.dataset.equipe);
 });
 
-document.getElementById("bouton-equipes").onclick = () => {
-  const bloc = document.getElementById("equipes");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    chargerEquipes();
-  }
-};
 
 // Les serveurs MCP : même geste que les équipes — un bouton qui ouvre, un bouton
 // qui referme, et un seul écouteur pour toutes les lignes de la liste. `onclick`
@@ -1682,27 +1739,11 @@ document.getElementById("mcp").onclick = (e) => {
   if (bouton) basculerMcp(bouton.dataset.mcp, bouton.dataset.actif === "1");
 };
 
-document.getElementById("bouton-mcp").onclick = () => {
-  const bloc = document.getElementById("mcp");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    chargerMcp();
-  }
-};
 
 document.getElementById("fichiers").onclick = surCoffre;
-document.getElementById("bouton-fichiers").onclick = () => {
-  const bloc = document.getElementById("fichiers");
-  if (bloc.style.display === "block") {
-    bloc.style.display = "none";
-  } else {
-    // On rouvre toujours à la racine : une position mémorisée mais invisible
-    // change le sens du premier clic, et une position qu'on ne peut pas
-    // expliquer est une position qu'on ne peut pas corriger.
-    return ouvrirCoffre();
-  }
-};
+// On rouvre toujours à la racine — son chargeur, `ouvrirCoffre` : une position
+// mémorisée mais invisible change le sens du premier clic.
+document.getElementById("bouton-fichiers").onclick = () => basculerModule("fichiers");
 
 // --- le terminal (Phase 15, US-16) -----------------------------------------
 //
@@ -1948,19 +1989,20 @@ function terminalRecevoir(message) {
   terminalRedessiner();
 }
 
-function terminalBascule() {
-  const panneau = document.getElementById("terminal");
-  if (panneau.style.display === "block") {
-    panneau.style.display = "none";
-    if (sourceTerminal) {
-      sourceTerminal.close();
-      sourceTerminal = null;
-    }
-    return undefined;
+// Se ranger coupe le flux de l'écran ; le shell, lui, continue (phase 15).
+function terminalCouperFlux() {
+  if (sourceTerminal) {
+    sourceTerminal.close();
+    sourceTerminal = null;
   }
+}
+
+// Le chargeur du module terminal : le shell est lancé (ou retrouvé), l'écran
+// repart vide et se rejoue depuis le début du tampon.
+function terminalOuvrir() {
+  const panneau = document.getElementById("terminal");
   return tenter(async () => {
     await appel("POST", "/terminal", {});
-    panneau.style.display = "block";
     if (sourceTerminal) sourceTerminal.close();
     // On repart du début du tampon : la page qui se rouvre doit montrer ce qui
     // s'est dit pendant qu'elle n'était pas là, pas seulement la suite. Comme on
@@ -1993,13 +2035,12 @@ function terminalFermer() {
       sourceTerminal.close();
       sourceTerminal = null;
     }
-    document.getElementById("terminal").style.display = "none";
+    rangerModule(moduleDe("terminal"));
     terminalRaz();
     terminalRedessiner();
   });
 }
 
-document.getElementById("bouton-terminal").onclick = terminalBascule;
 document.getElementById("terminal-fermer").onclick = terminalFermer;
 document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
@@ -2050,7 +2091,7 @@ function chargerSessions() {
       // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
-      await chargerChantiers();
+      await ouvrirModule(moduleDe("chantiers"));
     }
   });
 }
@@ -2195,15 +2236,13 @@ document.getElementById("bouton-dicter").onclick = () => dicter();
 
 chargerVoix();
 
-document.getElementById("bouton-appairer").onclick = () => {
+function chargerAppairage() {
   const bloc = document.getElementById("appairage");
-  if (bloc.style.display === "block") { bloc.style.display = "none"; return; }
   return tenter(async () => {
     const { url, qr_data_uri } = await appel("GET", "/appairage");
     bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
-    bloc.style.display = "block";
   });
-};
+}
 
 // Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas
 // remonté pour relire : on ne l'arrache pas à la lecture. Le seuil est court
@@ -2241,6 +2280,8 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     if (rep.status === 404) {
       document.getElementById("bouton-terminal")?.remove();
       document.getElementById("terminal")?.remove();
+      const i = MODULES.findIndex((m) => m.id === "terminal");
+      if (i >= 0) MODULES.splice(i, 1);
     }
   })
   .catch(() => {});
@@ -2265,6 +2306,16 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
     const panneaux = panneauDe();
     for (const e of menu.querySelectorAll("button")) {
       const panneau = document.getElementById(panneaux[e.id]);
+      // Un module placé n'est ni ouvert ni fermé : il est placé, et l'entrée
+      // ne prétend pas le contraire (constat 3 de la relecture #72).
+      if (panneau && panneau.parentElement && panneau.parentElement.classList.contains("colonne")) {
+        e.removeAttribute("aria-pressed");
+        e.dataset.etat = "place";
+        e.textContent = `${e.dataset.titre} · placé`;
+        continue;
+      }
+      delete e.dataset.etat;
+      if (e.dataset.titre) e.textContent = e.dataset.titre;
       e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
     }
     menu.hidden = false;
@@ -2325,12 +2376,6 @@ function chargerFournisseurs() {
   });
 }
 
-document.getElementById("bouton-fournisseurs").onclick = () => {
-  const bloc = document.getElementById("fournisseurs");
-  if (bloc.style.display === "block") { bloc.style.display = "none"; return undefined; }
-  bloc.style.display = "block";
-  return chargerFournisseurs();
-};
 
 document.getElementById("bouton-enregistrer-fournisseur").onclick = () => tenter(async () => {
   const champCle = document.getElementById("fournisseur-cle");
@@ -2394,6 +2439,10 @@ function chargerVersions() {
       : agents.length
         ? `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`
         : `<li><div class="ou">Le coffre ne déclare aucun agent — une version reprend le rôle d'un agent du coffre.</div></li>`;
+    // Sans agent, aucune version ne peut naître : le bouton est inactif et le
+    // dit, plutôt qu'un refus après coup (remarque R4).
+    document.getElementById("bouton-creer-version").disabled = !agents.length;
+    document.getElementById("version-raison").hidden = !!agents.length;
     const choixAgent = document.getElementById("version-agent");
     const agentAvant = choixAgent.value;
     choixAgent.innerHTML = agents.map((a) => `<option value="${attribut(a)}">${echapper(a)}</option>`).join("");
@@ -2435,19 +2484,7 @@ function chargerModelesDeLOutil() {
 
 document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
 
-// La section Contexte (phase 19, retour n°11) : rien à charger, les réglages
-// qu'elle porte gardent leurs propres gestes.
-document.getElementById("bouton-contexte").onclick = () => {
-  const bloc = document.getElementById("contexte");
-  bloc.style.display = bloc.style.display === "block" ? "none" : "block";
-};
 
-document.getElementById("bouton-agents").onclick = () => {
-  const bloc = document.getElementById("agents");
-  if (bloc.style.display === "block") { bloc.style.display = "none"; return undefined; }
-  bloc.style.display = "block";
-  return chargerVersions();
-};
 
 document.getElementById("bouton-creer-version").onclick = () => tenter(async () => {
   const choix = document.getElementById("version-modele-choix");
@@ -2502,14 +2539,17 @@ function chargerChantiersGauche() {
 // Le tiroir temporaire (phase 20, US-55) se ferme d'un geste — son bouton ✕ ou
 // Échap — sans toucher la disposition : chacun de ses modules ouverts est
 // refermé, et le tiroir disparaît avec le dernier. Le terminal se range comme
-// les autres, sans tuer son shell : son propre « Fermer » le coupe, lui ; le
-// tiroir le laisse vivant (phase 15).
+// les autres — par `rangerModule`, comme depuis son entrée : son flux est
+// coupé, son shell reste vivant et l'écran se rejouera ; son propre « Fermer »
+// tue le shell, lui (phase 15).
 function fermerTiroir() {
   const tiroirs = document.getElementById("tiroirs");
   let ferme = false;
-  for (const p of tiroirs.children) {
+  for (const p of [...tiroirs.children]) {
     if (p.classList.contains("poignee") || p.style.display === "none") continue;
-    p.style.display = "none";
+    const module = MODULES.find((m) => m.element === p.id);
+    if (module) rangerModule(module);
+    else p.style.display = "none";
     ferme = true;
   }
   return ferme;

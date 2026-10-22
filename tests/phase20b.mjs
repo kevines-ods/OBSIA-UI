@@ -116,7 +116,7 @@ async function main() {
       el.innerHTML = '<div class="panel-head">' + titre + '</div><div class="panel-body">' + "ligne<br>".repeat(200) + "</div>";
       el.style.display = "none";
       document.getElementById("tiroirs").appendChild(el);
-      obsiaModules.declarer({ id, titre, element: id, entree: true });
+      obsiaModules.declarer({ id, titre, element: id, entree: true, charger: () => undefined });
     };
     faire("essai", "Essai");
     faire("essai-2", "Essai 2");
