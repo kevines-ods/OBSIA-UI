@@ -618,13 +618,13 @@ Cinq retours relevés le 2026-10-21 après le déploiement de la phase 18 (n°9 
 
 ---
 
-## Phase 21 — les versions portent leurs outils (US-56, US-57, US-58)
+## Phase 21 — les versions portent leurs outils (US-56 à US-59)
 
 Une version d'agent porte ses MCP et son effort de réflexion ; le module MCP ne fait plus que contrôler. Accord validé par l'utilisateur le 2026-10-22, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « Les versions portent leurs outils »). **Passe avant la tranche C2** de la phase 20, et la phase 22 (sous-agents) suit.
 
 Sources lues le 2026-10-22 : `session/new` prend `mcpServers` par session (https://agentclientprotocol.com/protocol/session-setup) ; la documentation **ne dit pas** s'ils remplacent ou s'ajoutent à la configuration propre de l'agent — à mesurer. L'effort passe par une option de session de catégorie `thought_level` (https://agentclientprotocol.com/protocol/session-config-options), si l'agent l'expose.
 
-### Tranche A — les MCP par version (US-56, US-57)
+### Tranche A — les MCP par version (US-56, US-57, US-59)
 
 #### Critères d'acceptation
 
@@ -634,7 +634,7 @@ Sources lues le 2026-10-22 : `session/new` prend `mcpServers` par session (https
 - [ ] Le module MCP liste, dit la configuration et l'état de réponse, **n'active plus rien et n'affiche plus d'état « actif »**, et dit qu'un agent sans version n'a aucun MCP — observé.
 - [ ] L'ancien réglage global (`mcp.json`) n'est **plus lu** — ni transmis ni affiché — et ne casse pas le démarrage — vérifié avec un dossier de données d'avant la phase.
 - [ ] Une **version par défaut** se choisit dans Configuration ; un fil neuf s'ouvre sur elle et le fil affiche la version en cours ; sans elle, il part sur `assistant` sans MCP et le dit (US-59) — observé.
-- [ ] **Mesuré sur un vrai agent ACP** : la liste transmise remplace-t-elle ou s'ajoute-t-elle à sa configuration propre ? Mesuré sur opencode et claude, le résultat écrit ici ; s'il s'ajoute, l'agent est lancé **sans sa configuration MCP propre** par son réglage documenté (source citée) ; seulement à défaut, la version l'avertit (critère 17).
+- [ ] **Mesuré sur un vrai agent ACP** : la liste transmise remplace-t-elle ou s'ajoute-t-elle à sa configuration propre ? Mesuré sur opencode et claude, le résultat écrit ici ; s'il s'ajoute, l'agent est lancé **sans sa configuration MCP propre** par son réglage documenté (source citée), **seulement si ce réglage n'emporte que les MCP** — mesuré : l'agent ainsi lancé charge encore `CLAUDE.md`/`AGENTS.md` et suit les règles du coffre ; un fichier de réglage éventuel vit au dossier de données de l'interface, jamais dans le coffre. Sinon, ou à défaut de réglage, la version l'avertit (critère 17).
 - [ ] Le réglage vit au dossier de données et n'écrit rien dans le coffre (critère 16) — vérifié en relisant le coffre.
 
 #### Bloquée par
@@ -648,7 +648,7 @@ Rien.
 - [ ] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié.
 - [ ] **Avant le code** : les valeurs `thought_level` réellement exposées par opencode et claude sont relevées et écrites ici, avec la valeur envoyée pour chaque niveau ; le levier des API compatibles OpenAI est lu à sa source et cité.
 - [ ] Sur un agent ACP qui expose une option de catégorie `thought_level`, `session/set_config_option` part avec **son `configId`** et la **valeur écrite ci-dessus** — vérifié sur la requête réellement partie, avec un agent émulé ; un niveau sans valeur correspondante est grisé.
-- [ ] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** de cet agent, retenues au dossier de données ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent.
+- [ ] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** pour le couple **(agent, modèle)** — les options dépendent du modèle —, retenues au dossier de données ; changer le modèle d'une version la fait repartir de « inconnu » ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent.
 - [ ] Chez Ollama, « faible » envoie sans `think`, « normal » avec, et « élevé » est **dit identique à normal** — vérifié sur la requête partie.
 - [ ] Sur un fournisseur qui n'expose rien, le réglage est **grisé avec sa raison** — observé ; rien n'est envoyé.
 
