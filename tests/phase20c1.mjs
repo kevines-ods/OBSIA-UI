@@ -106,12 +106,31 @@ async function main() {
 
   // Contre-relecture #74, constat A : ouvrir, ranger, rouvrir pendant que le
   // premier chargement est en vol — le dernier geste, une ouverture, l'emporte.
-  // Sur Agents, dont le chargeur n'a jamais écrit l'affichage : rien ne
-  // rattrape la course par chance.
-  await ouvrirMenu();
-  await evaluer(`(() => { const b = document.getElementById("bouton-agents"); b.click(); b.click(); b.click(); })()`);
-  await attendre(1500);
-  emettre({ scenario: "reouverture", ...(await evaluer(ETAT("agents", "bouton-agents"))) });
+  // Un module d'épreuve dont **le test** décide quand le chargement répond —
+  // ni réseau ni horloge (recette du contradicteur, passe finale #74 : sur un
+  // vrai module, la première réponse n'arrivait jamais et la course n'existait
+  // pas).
+  await evaluer(`(() => {
+    const d = document.createElement("div");
+    d.id = "module-attente"; d.className = "panel"; d.style.display = "none";
+    document.getElementById("tiroirs").appendChild(d);
+    window.__libere = []; window.__fermes = 0;
+    obsiaModules.declarer({
+      id: "attente", titre: "Attente", element: "module-attente", entree: true,
+      charger: () => new Promise((r) => window.__libere.push(r)),
+      fermer: () => { window.__fermes += 1; },
+    });
+  })()`);
+  for (let i = 0; i < 3; i += 1) {  // ouvrir, ranger, rouvrir
+    await evaluer(`document.getElementById("bouton-attente").click()`);
+    await attendre(100);
+  }
+  await evaluer(`window.__libere.forEach((r) => r())`);
+  await attendre(300);
+  emettre({ scenario: "reouverture", ...(await evaluer(`(() => {
+    const p = document.getElementById("module-attente");
+    return { visible: getComputedStyle(p).display !== "none", fermes: window.__fermes };
+  })()`)) });
   await evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(300);
 

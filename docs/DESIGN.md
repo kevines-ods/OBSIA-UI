@@ -638,10 +638,14 @@ rien.
 
 Comme tout module, il fournit son **chargeur** à sa déclaration — lancer ou
 retrouver le shell, rejouer l'écran — et ce chargeur remplit, il ne décide pas :
-aucun chargeur n'écrit l'affichage, seul le geste le fait. Rangé pendant qu'il se
+aucun chargeur n'ouvre un panneau, seul le geste le fait. Rangé pendant qu'il se
 charge — par son entrée, par le tiroir ou par la disposition —, le terminal reste
-rangé quand la réponse arrive, et le flux ouvert en retard est coupé ; rouvert
-avant la réponse, il reste ouvert.
+rangé quand la réponse arrive, et le flux ouvert en retard est coupé à l'arrivée
+de cette réponse — la garde ne joue que pour un chargeur qui répond ; rouvert
+avant la réponse, il reste ouvert. (Quelques gestes du fil — choisir une session,
+ouvrir un chantier, rappeler une équipe — cachent encore Chantiers et Équipes
+directement, sans passer par le rangement ; sans effet tant que ces modules n'ont
+rien à couper.)
 
 Quand le shell sort de lui-même (`exit`), le tiroir reste ouvert et l'annonce —
 « le shell s'est terminé — code 0 » — plutôt que de se taire ou de se refermer

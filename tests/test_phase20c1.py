@@ -124,7 +124,7 @@ def main():
 
     ro = vu.get("reouverture", {})
     verifier("3. ouvert, rangé, rouvert pendant le chargement : le module est ouvert (contre-relecture #74, A)",
-             ro.get("visible") is True and ro.get("dansLeTiroir") is True, str(ro)[:300])
+             ro.get("visible") is True and ro.get("fermes") == 1, str(ro)[:300])
     rt = vu.get("retrait", {})
     verifier("2. placé puis retiré par la disposition pendant son chargement : il reste rangé, flux coupé (contre-relecture #74, B)",
              rt.get("visible") is False and rt.get("flux") == "coupé" and rt.get("tiroirOuvert") is False, str(rt)[:300])
