@@ -26,6 +26,9 @@ ponts ACP qui consignent ce qu'ils reçoivent :
      entrée complète `enabled: false` — mesuré sur opencode 2.0.32, carnet de
      la phase) ; la version avertit des sources qu'on ne lit pas.
   8. Rien de tout cela n'écrit dans le coffre (critère 16).
+  9. La page, dans un vrai Chromium (`phase21a.mjs`) : cases cochées et
+     inactives, refus à la coche venu à l'écran, version par défaut, version
+     dite dans l'invite du fil, module MCP sans bouton d'activation.
 
 Usage : python3 tests/test_phase21a.py
 """
@@ -321,6 +324,49 @@ def main():
                  bool(vb.get("mcp_avertissement")), f"{vb.get('mcp_avertissement')!r}")
         verifier("rien n'est coupé chez un agent qui n'est pas opencode",
                  not dernier(j_vb).get("_env_opencode"), f"{dernier(j_vb).get('_env_opencode')!r}")
+
+        # -- 9. la page ----------------------------------------------------------
+        import subprocess
+        node = shutil.which("node", path="/usr/bin:/usr/local/bin")
+        if verifier("node est disponible pour l'épreuve de la page", bool(node)):
+            sortie = subprocess.run(
+                [node, os.path.join(ICI, "phase21a.mjs"), f"http://127.0.0.1:{etat['port']}/?token=j",
+                 s_oc["id"], v_oc["id"]],
+                capture_output=True, text=True, timeout=180,
+                env={**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/usr/local/bin", binaires])},
+            )
+            vu = {}
+            for ligne in sortie.stdout.splitlines():
+                with contextlib.suppress(ValueError):
+                    objet = json.loads(ligne)
+                    vu[objet.get("scenario")] = objet
+            verifier("la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "fin" in vu, sortie.stderr[-500:])
+            verifier("le fil dit la version en cours, dans l'invite de la zone de message",
+                     vu.get("fil", {}).get("version") == "Lancer une tâche — version assistant (opencode)…", f"{vu.get('fil')}")
+            cases = {c["nom"]: c for c in vu.get("agents", {}).get("versions", {}).get(v_oc["id"], {}).get("cases", [])}
+            verifier("la version montre une case par MCP de son agent, cochée comme enregistré",
+                     sorted(cases) == ["alpha", "beta", "delta", "gamma"] and cases["alpha"]["coche"]
+                     and not cases["beta"]["coche"], f"{cases}")
+            verifier("un MCP sans configuration a sa case inactive", cases.get("gamma", {}).get("inactif") is True, f"{cases.get('gamma')}")
+            direct = vu.get("agents", {}).get("versions", {}).get(v_dir["id"], {})
+            verifier("une version à fournisseur direct n'a aucune case, et dit pourquoi",
+                     direct.get("cases") == [] and "ACP" in direct.get("texte", ""), f"{direct}")
+            verifier("le choix du défaut propose les versions", v_oc["id"] in vu.get("agents", {}).get("defaut", []))
+            coche = {c["nom"]: c["coche"] for c in vu.get("coche", {}).get("versions", {}).get(v_oc["id"], {}).get("cases", [])}
+            verifier("cocher une case à l'écran l'enregistre",
+                     coche.get("beta") is True and version(v_oc["id"]).get("mcp") == ["alpha", "beta"], f"{coche}")
+            refus = vu.get("refus", {})
+            gamma = {c["nom"]: c["coche"] for c in refus.get("versions", {}).get(v_oc["id"], {}).get("cases", [])}
+            verifier("forcer une case inactive : le refus arrive à l'écran, la case revient décochée",
+                     "mcp.example.json" in refus.get("ecran", "") and gamma.get("gamma") is False
+                     and version(v_oc["id"]).get("mcp") == ["alpha", "beta"], f"{gamma}")
+            verifier("choisir la version par défaut à l'écran l'enregistre",
+                     vu.get("defaut", {}).get("choisi") == v_oc["id"] and appel("GET", "/versions")[1].get("defaut") == v_oc["id"])
+            module = vu.get("mcp", {})
+            verifier("le module MCP n'a plus aucun bouton d'activation, et dit où l'on choisit",
+                     module.get("boutons") == 0 and "sans version" in module.get("texte", ""), f"{module}")
+            appel("POST", "/versions/defaut", {"version": ""})
+            appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": ["alpha"]})
 
         # -- 6. la version par défaut -------------------------------------------
         _, r = appel("POST", "/sessions", {})

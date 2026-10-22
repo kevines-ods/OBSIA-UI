@@ -162,10 +162,10 @@ function donneesPlausibles(methode, chemin) {
     };
   }
   if (chemin === "/mcp") {
-    // Phase 13 : ce que le coffre déclare, et ce que cette interface embarque.
-    // Trois cas dans une seule liste, parce que les trois doivent s'afficher :
-    // un actif éprouvé, un actif muet (dont la raison est nommée), un déclaré
-    // sans configuration (bouton inerte).
+    // Phase 13, contrôlé seulement depuis la phase 21 : ce que le coffre
+    // déclare. Trois cas dans une seule liste, parce que les trois doivent
+    // s'afficher : un serveur qui répond, un muet (dont la raison est nommée),
+    // un déclaré sans configuration.
     return {
       serveurs: [
         {
@@ -173,7 +173,6 @@ function donneesPlausibles(methode, chemin) {
           description: "Lire et écrire dans le coffre.",
           transport: "stdio",
           permission: "normal",
-          actif: true,
           configurable: true,
           joignable: true,
           raison: "",
@@ -183,7 +182,6 @@ function donneesPlausibles(methode, chemin) {
           description: "Piloter un navigateur sans interface.",
           transport: "stdio",
           permission: "elevated",
-          actif: true,
           configurable: true,
           joignable: false,
           raison: "commande absente du PATH : npx",
@@ -193,12 +191,12 @@ function donneesPlausibles(methode, chemin) {
           description: "Déclaré, jamais configuré.",
           transport: "stdio",
           permission: "normal",
-          actif: false,
           configurable: false,
           joignable: null,
           raison: "",
         },
       ],
+      note: "On choisit les MCP par version d'agent, au module Agents : un agent lancé sans version n'a aucun MCP.",
     };
   }
   if (chemin === "/coffre" || chemin === "/coffre?chemin=") {
@@ -981,19 +979,10 @@ async function scenarioServeursMcp() {
 
   const avecClasse = html.includes("serveurs-mcp");
   const nommeMuet = html.includes("chrome-devtools") && html.includes("commande absente du PATH");
-  const inerte = /data-mcp="gisement"[^>]*disabled/.test(html);
+  const sansConfig = /gisement[\s\S]*configuration absente/.test(html);
   const sansPanne = !/panne/i.test(html);
+  const sansBouton = !/<button/.test(html);
   const lit = page.appels.some((a) => a.methode === "GET" && a.chemin === "/mcp");
-
-  await page.evenement("mcp", "click", {
-    target: { closest: () => ({ dataset: { mcp: "coffre-parent", actif: "1" } }) },
-  });
-  const dernier = page.appels.find(
-    (a) => a.methode === "POST" && a.chemin === "/mcp/coffre-parent/desactivation",
-  );
-  // On cherche le POST, pas le dernier appel : le geste relit la liste après
-  // avoir écrit, et c'est un GET qui arrive en dernier — l'ordre est voulu.
-  const geste = dernier ? dernier.methode + " " + dernier.chemin : "(aucun appel)";
 
   return [
     verif("le bouton MCP lit la liste sur le serveur", lit, "le panneau ne l'a pas demandée"),
@@ -1008,19 +997,21 @@ async function scenarioServeursMcp() {
       "panneau : " + html.slice(0, 240),
     ),
     verif(
-      "un serveur déclaré sans configuration ne peut pas être activé",
-      inerte,
-      "aucun bouton inerte trouvé pour gisement",
+      "un serveur déclaré sans configuration le dit",
+      sansConfig,
+      "« configuration absente » non dit pour gisement",
     ),
     verif(
       "un outil qui ne répond pas n'est jamais appelé « en panne »",
       sansPanne,
       "le mot « panne » apparaît dans le panneau",
     ),
+    // Phase 21 (US-57) : le module contrôle, il n'active plus rien.
+    verif("le module n'a plus aucun bouton d'activation", sansBouton, "un bouton reste dans le panneau"),
     verif(
-      "désactiver un serveur part à sa route, avec son nom",
-      geste === "POST /mcp/coffre-parent/desactivation",
-      "parti : " + geste,
+      "il dit qu'un agent sans version n'a aucun MCP",
+      html.includes("sans version"),
+      "la note du serveur n'est pas affichée",
     ),
   ];
 }
@@ -1182,16 +1173,22 @@ const GESTES = [
     cible: "POST /sessions/s1/reinitialisation",
     declencher: (p) => p.cliquer("bouton-reinitialiser"),
   },
-  // Phase 13 : les serveurs MCP. Deux gestes distincts — ouvrir la liste (une
-  // lecture) et embarquer un outil (une écriture, dans le dossier de données de
-  // l'interface seulement).
+  // Phase 13 : les serveurs MCP — ouvrir la liste, une lecture. Depuis la
+  // phase 21, on n'embarque plus un outil ici, mais sur une version.
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },
+  // Phase 21 : cocher un MCP sur une version — une écriture, dans le dossier de
+  // données de l'interface seulement. Les cases se lisent dans le bloc de la
+  // version, que la cible désigne.
   {
-    geste: "mcp:click",
-    cible: "POST /mcp/coffre-parent/desactivation",
+    geste: "agents:change",
+    cible: "POST /versions/v1/mcp",
     declencher: (p) =>
-      p.evenement("mcp", "click", {
-        target: { closest: () => ({ dataset: { mcp: "coffre-parent", actif: "1" } }) },
+      p.evenement("agents", "change", {
+        target: {
+          id: "",
+          dataset: { versionMcp: "v1" },
+          closest: () => ({ querySelectorAll: () => [{ value: "coffre-parent" }] }),
+        },
       }),
   },
   // Phase 14 : deux gestes de **lecture** seulement. Il n'y en a pas de troisième

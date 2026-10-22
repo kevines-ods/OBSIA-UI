@@ -199,7 +199,9 @@ le geste de bascule.
 
 Le panneau des serveurs (US-22) tient en **une ligne par serveur**, avec **trois états** —
 actif, inactif, en échec. On **active ou désactive** ; on **n'écrit aucune fiche** (voir
-§12).
+§12). *Amendé le 2026-10-22 (phase 21) : le panneau ne fait plus que **contrôler** — configuré
+et répond, muet avec sa raison, configuration absente ; on coche les MCP **sur une version
+d'agent**, au module Agents (voir « Ce que la phase 21 a changé » plus bas).*
 
 - **Colonne de gauche** repliable sous 900 px, disparaît sous 700 px (un bouton la
   rappelle dans la barre du haut).
@@ -455,6 +457,21 @@ deux répondent à « où je suis / comment je regarde ».
   le dit en une phrase plutôt que de le laisser deviner.
 - **Rien avant qu'on l'ait décidé** : par défaut aucun serveur n'est actif. Embarquer un
   outil est une décision de l'utilisateur, pas un héritage de la première ouverture.
+
+### Ce que la phase 21 a changé (2026-10-22)
+
+- **Le panneau MCP contrôle, il n'active plus** : plus de bouton, chaque ligne dit
+  « configuré, répond », « ne répond pas » avec sa raison, ou « configuration absente » ; le
+  pied du panneau dit qu'un agent lancé sans version n'a aucun MCP.
+- **Les MCP se cochent sur une version**, au module Agents : une case par MCP que l'agent
+  déclare, aucune cochée au départ, une case **inactive** avec sa raison quand la
+  configuration manque. Une version à fournisseur direct n'a pas de case, et dit pourquoi à
+  la place. Un MCP tombé (fiche, gabarit, déclaration) est nommé sous la version, décoché.
+  Ici, une case plutôt qu'un bouton : on choisit **plusieurs** outils pour une version, et
+  l'état se lit d'un coup d'œil sur la ligne.
+- **La version par défaut** se choisit en tête du module Agents ; un fil neuf s'ouvre sur
+  elle. La version du fil se lit dans l'**invite de la zone de message** (« Lancer une
+  tâche — version … »), pas sous le fil, qui ne garde que le contexte et ↻ (US-50).
 - **Le mode simple ne montre ni le bouton ni le panneau** : c'est un outil d'atelier.
 - Vérifié par `tests/test_phase13_mcp.py` (fiches lues et nommées, fiche illisible nommée,
   traduction dans la forme ACP du protocole, coffre identique octet pour octet après
