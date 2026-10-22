@@ -618,6 +618,43 @@ Cinq retours relevés le 2026-10-21 après le déploiement de la phase 18 (n°9 
 
 ---
 
+## Phase 21 — les versions portent leurs outils (US-56, US-57, US-58)
+
+Une version d'agent porte ses MCP et son effort de réflexion ; le module MCP ne fait plus que contrôler. Accord validé par l'utilisateur le 2026-10-22, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « Les versions portent leurs outils »). **Passe avant la tranche C2** de la phase 20, et la phase 22 (sous-agents) suit.
+
+Sources lues le 2026-10-22 : `session/new` prend `mcpServers` par session (https://agentclientprotocol.com/protocol/session-setup) ; la documentation **ne dit pas** s'ils remplacent ou s'ajoutent à la configuration propre de l'agent — à mesurer. L'effort passe par une option de session de catégorie `thought_level` (https://agentclientprotocol.com/protocol/session-config-options), si l'agent l'expose.
+
+### Tranche A — les MCP par version (US-56, US-57)
+
+#### Critères d'acceptation
+
+- [ ] Une version se règle avec une case par MCP **que son agent déclare**, aucune cochée au départ ; un MCP non déclaré par l'agent n'est pas proposé — vérifié sur deux agents aux déclarations différentes.
+- [ ] Une session ouverte sur une version transmet **exactement** les MCP cochés ; sur une version neuve ou un agent sans version, une liste vide — vérifié sur la requête `session/new` réellement partie (critère 17).
+- [ ] Un MCP coché qui n'a pas de configuration est refusé en nommant le fichier qui manque, comme en phase 13 — vérifié.
+- [ ] Le module MCP liste, dit la configuration et l'état de réponse, **n'active plus rien**, et dit qu'un agent sans version n'a aucun MCP — observé.
+- [ ] L'ancien réglage global (`mcp.json`) ne transmet plus rien et ne casse pas le démarrage — vérifié avec un dossier de données d'avant la phase.
+- [ ] **Mesuré sur un vrai agent ACP** : la liste transmise remplace-t-elle ou s'ajoute-t-elle à sa configuration propre ? Le résultat est écrit ici ; s'il s'ajoute, l'interface le dit sur la version (critère 17).
+- [ ] Le réglage vit au dossier de données et n'écrit rien dans le coffre (critère 16) — vérifié en relisant le coffre.
+
+#### Bloquée par
+
+Rien.
+
+### Tranche B — l'effort de réflexion (US-58)
+
+#### Critères d'acceptation
+
+- [ ] Une version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié.
+- [ ] Sur un agent ACP qui expose une option `thought_level`, le niveau choisi est envoyé par `session/set_config_option` — vérifié sur la requête réellement partie, avec un agent émulé.
+- [ ] Sur un fournisseur direct qui sait couper la réflexion (modèle local), « faible » la coupe — vérifié sur la requête partie.
+- [ ] Sur un agent qui n'expose rien, le réglage est **grisé avec sa raison** — observé ; rien n'est envoyé.
+
+#### Bloquée par
+
+Tranche A.
+
+---
+
 ## Phase 20 — l'interface modulaire (US-52 à US-55)
 
 La page devient faite de **modules** placés dans les colonnes d'une **disposition toute faite**, réglée par chantier ou par session ; le **mode simple est supprimé**. Accord validé par l'utilisateur le 2026-10-21, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « L'interface modulaire »).
@@ -711,7 +748,9 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) construite et en relecture (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire.
+**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) puis B (l'effort) ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger.
+
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 
