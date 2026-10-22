@@ -620,29 +620,34 @@ function estPlace(module) {
 
 // Ranger un module : le cacher et couper ce qu'il dit couper. Le seul chemin —
 // l'entrée, le ✕ ou Échap du tiroir, la disposition qui le renvoie au tiroir :
-// trois gestes qui rangent, un seul état (relecture #74, constat 2). Le compteur
-// de gestes dit à un chargement encore en vol qu'il arrive trop tard.
+// trois gestes qui rangent, un seul état (relecture #74, constat 2).
 function rangerModule(module) {
   const el = document.getElementById(module.element);
-  module.gestes = (module.gestes || 0) + 1;
+  module.ouvert = false;
   if (el) el.style.display = "none";
   if (module.fermer) module.fermer();
 }
 
-// Ouvrir un module : l'afficher, puis le charger. Le chargeur remplit, il ne
-// décide pas si le module est ouvert : refermé pendant le chargement, le module
-// reste fermé quand la réponse arrive (relecture #74, constat 1).
-function ouvrirModule(module) {
-  const el = document.getElementById(module.element);
-  const geste = (module.gestes = (module.gestes || 0) + 1);
-  if (el) el.style.display = "block";
+// Charger un module affiché, sous garde. Seul le geste décide de l'affichage :
+// aucun chargeur n'écrit `display` (relecture #74, constat B). Si le module a
+// été rangé pendant que la réponse était en vol, ce que le chargeur a ouvert
+// tard — le flux du terminal — est coupé à l'arrivée : c'est l'**intention**
+// courante qui compte, pas le nombre de gestes (constat A). `fermer` peut donc
+// passer deux fois pour un rangement — une fois au geste, une fois à l'arrivée ;
+// il doit le supporter.
+function chargerSousGarde(module) {
+  module.ouvert = true;
   return Promise.resolve(module.charger()).then((r) => {
-    if (module.gestes !== geste && el && !estPlace(module)) {
-      el.style.display = "none";
-      if (module.fermer) module.fermer();
-    }
+    if (!module.ouvert && module.fermer) module.fermer();
     return r;
   });
+}
+
+// Ouvrir un module : l'afficher, puis le charger sous garde.
+function ouvrirModule(module) {
+  const el = document.getElementById(module.element);
+  if (el) el.style.display = "block";
+  return chargerSousGarde(module);
 }
 
 // Le geste d'une entrée. Un module placé vit dans sa colonne : on l'amène sous
@@ -745,7 +750,8 @@ function appliquerDisposition(disposition) {
   // Après le placement, pour qu'un chargeur trouve son module en place ; en
   // microtâche (une promesse résolue), pour que les fonctions qu'il appelle soient prêtes au premier
   // passage, quand la page n'a pas fini de se lire.
-  Promise.resolve().then(() => arrivants.forEach((m) => m.charger()));
+  // Un module retiré entre-temps par une autre disposition n'est pas chargé.
+  Promise.resolve().then(() => arrivants.filter((m) => estPlace(m)).forEach((m) => chargerSousGarde(m)));
 }
 
 // Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.
@@ -1037,7 +1043,6 @@ function chargerChantiers() {
       bloc.innerHTML = `<div class="panel-head">Chantiers</div>
         <div class="etat-vide">Le coffre ne porte aucun chantier « en cours ».<br>
         Un carnet passe à « clos » quand le travail est fini : il quitte cette liste tout seul.</div>`;
-      bloc.style.display = "block";
       return;
     }
     // le chantier touché en dernier vient en tête : c'est celui où l'on s'était
@@ -1052,7 +1057,6 @@ function chargerChantiers() {
           <button${c.carnet === courant ? ' class="accent"' : ""} data-chantier="${attribut(c.carnet)}">${c.carnet === courant ? "Reprendre" : "Ouvrir"}</button>
         </li>`).join("")}
       </ul>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -1108,7 +1112,6 @@ function chargerMcp() {
           Une fiche s'écrit dans <strong>OBSIA/IA/MCP/</strong>, et son lancement
           dans <strong>mcp.example.json</strong> — jamais depuis l'interface.
         </div>`;
-      bloc.style.display = "block";
       return;
     }
     bloc.innerHTML = `
@@ -1130,7 +1133,6 @@ function chargerMcp() {
         Activer n'embarque le serveur que dans <strong>cette</strong> interface :
         aucune fiche du coffre n'est modifiée.
       </div>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -1205,7 +1207,6 @@ function ouvrirCoffre() {
     const { chemin, parent, entrees } = await appel("GET", "/coffre");
     coffreVue = { chemin, parent, entrees, ouvert: null, message: "" };
     rendreCoffre();
-    document.getElementById("fichiers").style.display = "block";
   });
 }
 
@@ -1220,7 +1221,6 @@ function chargerDossier(chemin) {
       message: "",
     };
     rendreCoffre();
-    document.getElementById("fichiers").style.display = "block";
   });
 }
 
@@ -1327,7 +1327,6 @@ function chargerEquipes() {
           Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
           il l'écrit dans le coffre — elle apparaîtra ici.
         </div>`;
-      bloc.style.display = "block";
       return;
     }
     bloc.innerHTML = `
@@ -1348,7 +1347,6 @@ function chargerEquipes() {
             </li>`).join("")}</ol>
         </li>`).join("")}
       </ul>`;
-    bloc.style.display = "block";
   });
 }
 
@@ -2005,7 +2003,6 @@ function terminalOuvrir() {
   const panneau = document.getElementById("terminal");
   return tenter(async () => {
     await appel("POST", "/terminal", {});
-    panneau.style.display = "block";
     if (sourceTerminal) sourceTerminal.close();
     // On repart du début du tampon : la page qui se rouvre doit montrer ce qui
     // s'est dit pendant qu'elle n'était pas là, pas seulement la suite. Comme on
@@ -2038,7 +2035,7 @@ function terminalFermer() {
       sourceTerminal.close();
       sourceTerminal = null;
     }
-    document.getElementById("terminal").style.display = "none";
+    rangerModule(moduleDe("terminal"));
     terminalRaz();
     terminalRedessiner();
   });
@@ -2094,7 +2091,7 @@ function chargerSessions() {
       // Aucune session : au lieu d'un espace vide, les chantiers en cours du coffre
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
-      await chargerChantiers();
+      await ouvrirModule(moduleDe("chantiers"));
     }
   });
 }
@@ -2244,7 +2241,6 @@ function chargerAppairage() {
   return tenter(async () => {
     const { url, qr_data_uri } = await appel("GET", "/appairage");
     bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
-    bloc.style.display = "block";
   });
 }
 

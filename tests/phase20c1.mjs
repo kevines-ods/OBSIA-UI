@@ -104,6 +104,29 @@ async function main() {
     flux: await evaluer(`sourceTerminal === null ? "coupé" : "ouvert"`),
     tiroirOuvert: await evaluer(`document.getElementById("tiroirs").classList.contains("ouvert")`) });
 
+  // Contre-relecture #74, constat A : ouvrir, ranger, rouvrir pendant que le
+  // premier chargement est en vol — le dernier geste, une ouverture, l'emporte.
+  // Sur Agents, dont le chargeur n'a jamais écrit l'affichage : rien ne
+  // rattrape la course par chance.
+  await ouvrirMenu();
+  await evaluer(`(() => { const b = document.getElementById("bouton-agents"); b.click(); b.click(); b.click(); })()`);
+  await attendre(1500);
+  emettre({ scenario: "reouverture", ...(await evaluer(ETAT("agents", "bouton-agents"))) });
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
+  await attendre(300);
+
+  // Contre-relecture #74, constat B : la disposition place le terminal (et le
+  // charge), puis le retire pendant ce chargement — il reste rangé, flux coupé.
+  await evaluer(`(() => {
+    obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations", "terminal"], ["fil"]] });
+    // Deux microtâches plus loin : le chargeur est parti, sa réponse pas encore.
+    Promise.resolve().then(() => Promise.resolve()).then(() => obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] }));
+  })()`);
+  await attendre(1500);
+  emettre({ scenario: "retrait", ...(await evaluer(ETAT("terminal", "bouton-terminal"))),
+    flux: await evaluer(`sourceTerminal === null ? "coupé" : "ouvert"`),
+    tiroirOuvert: await evaluer(`document.getElementById("tiroirs").classList.contains("ouvert")`) });
+
   // 3. Un module placé : son contenu est chargé à son arrivée à l'écran, et son
   // entrée dit vrai — ni ouvrir ni fermer.
   await evaluer(`obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations", "mcp"], ["fil"]] })`);

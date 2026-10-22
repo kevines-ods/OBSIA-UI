@@ -122,6 +122,13 @@ def main():
              c.get("visible") is False and c.get("tiroirOuvert") is False, str(c)[:300])
     verifier("2. … et son flux n'est pas resté ouvert", c.get("flux") == "coupé", str(c.get("flux")))
 
+    ro = vu.get("reouverture", {})
+    verifier("3. ouvert, rangé, rouvert pendant le chargement : le module est ouvert (contre-relecture #74, A)",
+             ro.get("visible") is True and ro.get("dansLeTiroir") is True, str(ro)[:300])
+    rt = vu.get("retrait", {})
+    verifier("2. placé puis retiré par la disposition pendant son chargement : il reste rangé, flux coupé (contre-relecture #74, B)",
+             rt.get("visible") is False and rt.get("flux") == "coupé" and rt.get("tiroirOuvert") is False, str(rt)[:300])
+
     p = vu.get("place", {})
     pl = p.get("place") or {}
     verifier("3. un module placé est chargé à son arrivée à l'écran",
