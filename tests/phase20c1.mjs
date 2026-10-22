@@ -1,0 +1,116 @@
+// Phase 20, tranche C1 — le registre complété, dans un vrai Chromium. Ne juge
+// rien : une ligne JSON par état, `test_phase20c1.py` compare.
+//
+// Usage : node tests/phase20c1.mjs <url avec jeton> <plein|vide>
+
+import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+
+const [url, coffre] = process.argv.slice(2);
+if (!url || !coffre) {
+  console.error("usage : node tests/phase20c1.mjs <url> <plein|vide>");
+  process.exit(2);
+}
+
+// L'état d'un panneau et de son entrée dans Configuration.
+const ETAT = (element, entree) => `(() => {
+  const p = document.getElementById(${JSON.stringify(element)});
+  const e = document.getElementById(${JSON.stringify(entree)});
+  const r = p ? p.getBoundingClientRect() : { height: 0 };
+  return {
+    visible: !!p && r.height > 0 && getComputedStyle(p).display !== "none",
+    dansLeTiroir: !!p && !!p.closest("#tiroirs"),
+    dansUneColonne: !!p && !!p.parentElement && p.parentElement.classList.contains("colonne"),
+    texte: p ? p.textContent.trim().slice(0, 600) : "",
+    entree: e ? { pressed: e.getAttribute("aria-pressed"), etat: e.dataset.etat || "", texte: e.textContent.trim(), dansLeMenu: !!e.closest("#menu-configuration") } : null,
+    menuOuvert: !document.getElementById("menu-configuration").hidden,
+  };
+})()`;
+
+let navigateur;
+async function main() {
+  navigateur = await ouvrirNavigateur();
+  const { s, evaluer } = navigateur;
+  const touche = async (key, code, keyCode) => {
+    await s("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode });
+    await s("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
+  };
+  const ouvrirMenu = async () => {
+    if (await evaluer(`document.getElementById("menu-configuration").hidden`)) {
+      await evaluer(`document.getElementById("bouton-configuration").click()`);
+      await attendre(150);
+    }
+  };
+  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await s("Page.navigate", { url });
+  await attendre(1500);
+
+  if (coffre === "vide") {
+    await ouvrirMenu();
+    await evaluer(`document.getElementById("bouton-agents").click()`);
+    await attendre(800);
+    emettre({ scenario: "creer-version", ...(await evaluer(`(() => {
+      const b = document.getElementById("bouton-creer-version");
+      const raison = document.getElementById("version-raison");
+      return { desactive: b.disabled === true, raison: raison ? raison.textContent.trim() : "", raisonVisible: !!raison && !raison.hidden && raison.getBoundingClientRect().height > 0 };
+    })()`)) });
+    return;
+  }
+
+  // 1. Le registre refuse une déclaration sans chargeur, et chaque module
+  // existant en déclare un.
+  emettre({ scenario: "registre", ...(await evaluer(`(() => {
+    let refus = "";
+    try { obsiaModules.declarer({ id: "sans-chargeur", titre: "Sans chargeur", element: "nulle-part", entree: true }); }
+    catch (e) { refus = String(e.message); }
+    const entrees = [...document.querySelectorAll("#menu-configuration button")].map((b) => b.textContent.trim());
+    return { refus, entreeCreee: entrees.some((t) => t.startsWith("Sans chargeur")), modules: obsiaModules.liste() };
+  })()`)) });
+
+  // 2. Le terminal est un module : son entrée est dans Configuration, il s'ouvre
+  // en tiroir, son shell répond, et l'écran se rejoue à la réouverture.
+  await ouvrirMenu();
+  await evaluer(`document.getElementById("bouton-terminal").click()`);
+  await attendre(1200);
+  const ouvert = await evaluer(ETAT("terminal", "bouton-terminal"));
+  await evaluer(`fetch("/terminal/frappe", { method: "POST", headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token"), "Content-Type": "application/json" }, body: JSON.stringify({ octets: btoa("echo c1-$((20+1))\\r") }) })`);
+  await attendre(1500);
+  const shell = await evaluer(ETAT("terminal", "bouton-terminal"));
+  // Échap tapé dans la saisie du terminal appartient au shell.
+  await evaluer(`document.getElementById("terminal-saisie").focus()`);
+  await touche("Escape", "Escape", 27);
+  await attendre(200);
+  const echap = await evaluer(ETAT("terminal", "bouton-terminal"));
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
+  await attendre(300);
+  const range = await evaluer(ETAT("terminal", "bouton-terminal"));
+  await ouvrirMenu();
+  await evaluer(`document.getElementById("bouton-terminal").click()`);
+  await attendre(1500);
+  const rejeu = await evaluer(ETAT("terminal", "bouton-terminal"));
+  emettre({ scenario: "terminal", ouvert, shell, echap, range, rejeu,
+    barreDuHaut: await evaluer(`!!document.querySelector(".topbar-actions > #bouton-terminal")`) });
+  await evaluer(`document.getElementById("fermer-tiroir").click()`);
+  await attendre(300);
+
+  // 3. Un module placé : son contenu est chargé à son arrivée à l'écran, et son
+  // entrée dit vrai — ni ouvrir ni fermer.
+  await evaluer(`obsiaModules.appliquer({ preset: "deux-fil-large", colonnes: [["conversations", "mcp"], ["fil"]] })`);
+  await attendre(1200);
+  const place = await evaluer(ETAT("mcp", "bouton-mcp"));
+  await ouvrirMenu();
+  const placeMenu = await evaluer(ETAT("mcp", "bouton-mcp"));
+  await evaluer(`document.getElementById("bouton-mcp").click()`);
+  await attendre(400);
+  const placeApresClic = await evaluer(ETAT("mcp", "bouton-mcp"));
+  // Un module en tiroir, à côté : son entrée bascule, état lisible.
+  await ouvrirMenu();
+  const tiroirAvant = await evaluer(ETAT("equipes", "bouton-equipes"));
+  await evaluer(`document.getElementById("bouton-equipes").click()`);
+  await attendre(800);
+  await ouvrirMenu();
+  const tiroirOuvert = await evaluer(ETAT("equipes", "bouton-equipes"));
+  emettre({ scenario: "place", place, placeMenu, placeApresClic, tiroirAvant, tiroirOuvert });
+}
+main()
+  .catch((e) => { console.error(e.message); process.exitCode = 1; })
+  .finally(() => navigateur?.fermer());

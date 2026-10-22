@@ -502,8 +502,8 @@ def main() -> int:
         # Le geste lui-même — cliquer et charger — est éprouvé plus bas, rejoué
         # dans la page (scénario « serveurs MCP »), et dans un vrai Chromium par
         # tests/test_phase20b.py ; cette assertion-ci ne lit que la déclaration.
-        '{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page,
-        preciser('{ id: "mcp", titre: "MCP", element: "mcp", entree: true }' in page, "le module MCP n'est pas déclaré dans app.html"),
+        '{ id: "mcp", titre: "MCP", element: "mcp", entree: true, charger: () => chargerMcp() }' in page,
+        preciser('{ id: "mcp", titre: "MCP", element: "mcp", entree: true, charger: () => chargerMcp() }' in page, "le module MCP n'est pas déclaré dans app.html"),
     )
     verifier(
         "le panneau des serveurs MCP existe et lit GET /mcp",
