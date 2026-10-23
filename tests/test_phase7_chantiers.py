@@ -300,10 +300,10 @@ def main() -> int:
     recus: dict = {}
 
     class FauxAcp:
-        # Phase 13 : le fournisseur ACP reçoit aussi les serveurs MCP de la version, et (phase 21) l'environnement qui coupe les MCP propres.
+        # Phase 13 : le fournisseur ACP reçoit aussi les serveurs MCP ; la phase 21 ajoute environnement, effort et noter_effort — reçus par **reglages, que ce double n'éprouve pas.
         # Le double doit accepter l'argument, sinon c'est le double qui casse,
         # pas le code qu'il éprouve.
-        def __init__(self, modele, dossier_travail=None, demander_permission=None, serveurs_mcp=None, modele_outil="", environnement=None):
+        def __init__(self, modele, dossier_travail=None, demander_permission=None, serveurs_mcp=None, modele_outil="", **reglages):
             recus["modele"] = modele
             recus["dossier_travail"] = dossier_travail
             recus["serveurs_mcp"] = serveurs_mcp

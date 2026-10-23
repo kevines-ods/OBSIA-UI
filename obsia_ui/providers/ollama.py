@@ -20,10 +20,14 @@ from .base import Fournisseur, FournisseurInjoignable, Morceau, serveur_muet, co
 
 
 class OllamaProvider(Fournisseur):
-    def __init__(self, hote: str, modele: str, delai_connexion: float = 5.0):
+    def __init__(self, hote: str, modele: str, delai_connexion: float = 5.0, effort: str = "normal"):
         self.hote = hote.rstrip("/")
         self.modele = modele
         self.delai_connexion = delai_connexion
+        #: Phase 21 (US-58). Ollama n'a qu'un levier, `think` oui ou non :
+        #: « aucun » le retire ; les trois autres gardent le comportement
+        #: d'avant — le panneau dit qu'ils sont identiques ici.
+        self.effort = effort
 
     def _sait_reflechir(self) -> bool:
         """Le modèle annonce-t-il `thinking` ? Toute réponse inattendue vaut
@@ -63,7 +67,7 @@ class OllamaProvider(Fournisseur):
                 {"role": "user", "content": instruction},
             ],
         }
-        if self._sait_reflechir():
+        if self.effort != "aucun" and self._sait_reflechir():
             corps["think"] = True
         charge = json.dumps(corps).encode("utf-8")
 

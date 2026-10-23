@@ -2423,6 +2423,19 @@ function blocMcpVersion(v) {
   return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${avertissement}`;
 }
 
+// L'effort de réflexion d'une version (phase 21, tranche B, US-58) : quatre
+// niveaux lisibles, « aucun » coupant la réflexion. Un niveau impossible reste visible, inactif, et dit pourquoi
+// en survol ; un niveau qui ne change rien le dit aussi, dans son libellé.
+const LIBELLES_EFFORT = { aucun: "aucun", faible: "faible", normal: "normal", eleve: "élevé" };
+function choixEffort(v) {
+  const options = ["aucun", "faible", "normal", "eleve"].map((n) => {
+    const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };
+    const note = niveau.possible && niveau.raison ? ` (${niveau.raison})` : "";
+    return `<option value="${n}"${n === v.effort ? " selected" : ""}${niveau.possible ? "" : " disabled"}${niveau.raison ? ` title="${attribut(niveau.raison)}"` : ""}>${LIBELLES_EFFORT[n]}${echapper(note)}</option>`;
+  }).join("");
+  return `<div class="ou mcp-version"><label>effort de réflexion <select data-version-effort="${attribut(v.id)}" aria-label="Effort de réflexion de ${attribut(v.nom)}">${options}</select></label></div>`;
+}
+
 function chargerVersions() {
   return tenter(async () => {
     const { versions, agents, outils, defaut } = await appel("GET", "/versions");
@@ -2438,6 +2451,7 @@ function chargerVersions() {
             <div class="ou">${echapper(v.agent)} · ${echapper(decrireOutil(outils, v.outil))} · ${v.modele ? echapper(v.modele) : "modèle de l'outil"}</div>
             ${v.orpheline ? `<div class="ou">L'agent « ${echapper(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.</div>` : ""}
             ${v.orpheline ? "" : blocMcpVersion(v)}
+            ${v.orpheline ? "" : choixEffort(v)}
           </div>
           <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
             <button type="button" data-version="${attribut(v.id)}" data-geste="renommage" data-nom="${attribut(v.nom)}">Renommer</button>
@@ -2518,6 +2532,13 @@ document.getElementById("agents").onchange = (e) => {
   const cible = e.target;
   if (cible.id === "version-defaut") {
     return tenter(async () => { await appel("POST", "/versions/defaut", { version: cible.value }); await chargerVersions(); });
+  }
+  if (cible.dataset && cible.dataset.versionEffort) {
+    const id = cible.dataset.versionEffort;
+    return tenter(async () => {
+      try { await appel("POST", `/versions/${id}/effort`, { effort: cible.value }); }
+      finally { await chargerVersions(); }
+    });
   }
   if (!cible.dataset || !cible.dataset.versionMcp) return undefined;
   const id = cible.dataset.versionMcp;

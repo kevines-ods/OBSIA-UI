@@ -472,6 +472,12 @@ deux répondent à « où je suis / comment je regarde ».
 - **La version par défaut** se choisit en tête du module Agents ; un fil neuf s'ouvre sur
   elle. La version du fil se lit dans l'**invite de la zone de message** (« Lancer une
   tâche — version … »), pas sous le fil, qui ne garde que le contexte et ↻ (US-50).
+- **L'effort de réflexion** se choisit sous les MCP de la version, dans une liste à quatre
+  niveaux — aucun, faible, normal, élevé. Un niveau impossible reste **visible et inactif**, sa
+  raison en survol (« inconnu tant qu'aucune session… », « n'expose pas ce réglage ») ; un
+  niveau qui ne change rien le dit dans son libellé (Ollama ; et sur un service compatible OpenAI, faible et élevé disent que sur llama.cpp
+  l'effet dépend du modèle). Normal n'envoie
+  rien : c'est le défaut du fournisseur.
 - **Le mode simple ne montre ni le bouton ni le panneau** : c'est un outil d'atelier.
 - Vérifié par `tests/test_phase13_mcp.py` (fiches lues et nommées, fiche illisible nommée,
   traduction dans la forme ACP du protocole, coffre identique octet pour octet après

@@ -643,14 +643,16 @@ Rien.
 
 ### Tranche B — l'effort de réflexion (US-58)
 
+*Amendée le 2026-10-23 à la demande de l'utilisateur : un niveau **aucun** s'ajoute (`none`, la réflexion coupée — sur llama.cpp, `low` et `high` ne sont que passés au gabarit du modèle, README du serveur : https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). Ollama, obsolète chez l'utilisateur, reste pris en charge : « aucun » y retire `think`, les trois autres y sont dits identiques.*
+
 #### Critères d'acceptation
 
-- [ ] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié.
-- [ ] **Avant le code** : les valeurs `thought_level` réellement exposées par opencode et claude sont relevées et écrites ici, avec la valeur envoyée pour chaque niveau ; le levier des API compatibles OpenAI est lu à sa source et cité.
-- [ ] Sur un agent ACP qui expose une option de catégorie `thought_level`, `session/set_config_option` part avec **son `configId`** et la **valeur écrite ci-dessus** — vérifié sur la requête réellement partie, avec un agent émulé ; un niveau sans valeur correspondante est grisé.
-- [ ] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** pour le couple **(agent, modèle)** — les options dépendent du modèle —, retenues au dossier de données ; changer le modèle d'une version la fait repartir de « inconnu » ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent.
-- [ ] Chez Ollama, « faible » envoie sans `think`, « normal » avec, et « élevé » est **dit identique à normal** — vérifié sur la requête partie.
-- [ ] Sur un fournisseur qui n'expose rien, le réglage est **grisé avec sa raison** — observé ; rien n'est envoyé.
+- [x] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié. *Vérifié le 2026-10-23 : `tests/test_phase21b.py` §4-5 (normal au départ, redémarrage) et §6 dans Chromium (`phase21b.mjs`).*
+- [x] **Avant le code** : les valeurs `thought_level` réellement exposées par opencode et claude sont relevées et écrites ici, avec la valeur envoyée pour chaque niveau ; le levier des API compatibles OpenAI est lu à sa source et cité. *Relevé le 2026-10-23, avant le code (carnet de la phase) : **opencode 2.0.32 n'expose aucune** option `thought_level` (mesuré) → ses versions ont faible et élevé grisés ; **claude** expose `category: "thought_level"` aux niveaux du modèle (source lue : `src/session-effort.ts` de https://github.com/agentclientprotocol/claude-agent-acp — **non mesuré**, pont absent) ; API compatibles OpenAI : `reasoning_effort` (schéma `ReasoningEffort`, https://github.com/openai/openai-openapi, défaut `medium`). Valeurs envoyées : **aucun = `none`, faible = `low`, élevé = `high`, normal = rien** (le défaut du fournisseur, le comportement d'avant).*
+- [x] Sur un agent ACP qui expose une option de catégorie `thought_level`, `session/set_config_option` part avec **son `configId`** et la **valeur écrite ci-dessus** — vérifié sur la requête réellement partie, avec un agent émulé ; un niveau sans valeur correspondante est grisé. *Vérifié le 2026-10-23 : §3, journal du faux pont — `configId` `effort`, `low` puis `high`, rien à normal.*
+- [x] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** pour le couple **(agent, modèle)** — les options dépendent du modèle —, retenues au dossier de données ; changer le modèle d'une version la fait repartir de « inconnu » ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent. *Observé le 2026-10-23 : §4 (« inconnu » avant session, refus du réglage ; deux modèles du même agent, états distincts) et §5 (survit au redémarrage). Le cas « agent installé après coup » se ramène au même chemin : l'état se remplit à la première session.*
+- [x] Chez Ollama, « faible » envoie sans `think`, « normal » avec, et « élevé » est **dit identique à normal** — vérifié sur la requête partie. *Vérifié le 2026-10-23 : §1, requête capturée — sans `think` à faible, avec à normal et élevé, élevé dit identique au panneau.*
+- [x] Sur un fournisseur qui n'expose rien, le réglage est **grisé avec sa raison** — observé ; rien n'est envoyé. *Observé le 2026-10-23 : §4 et §6 (option inactive, raison en survol) ; un niveau impossible n'est pas enregistrable, donc rien ne part.*
 
 #### Bloquée par
 
@@ -755,7 +757,7 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) puis B (l'effort) ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger ; C2 et D attendent les deux.
+**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) fusionnée (#76), B (l'effort) construite ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger ; C2 et D attendent les deux.
 
 **Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
 

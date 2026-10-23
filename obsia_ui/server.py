@@ -62,7 +62,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, permissions, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, permissions, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -151,6 +151,8 @@ def _construire_fournisseur(
     demander_permission: Callable[[dict], bool | None] | None = None,
     modele_outil: str = "",
     serveurs_mcp: list[dict] | None = None,
+    effort: str = "normal",
+    noter_effort: Callable[[list[str]], None] | None = None,
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -168,10 +170,11 @@ def _construire_fournisseur(
     sauraient pas appeler.
     """
     if fournisseur == "ollama":
-        return OllamaProvider(config.ollama_host, modele, delai_connexion=config.delai_modele)
+        return OllamaProvider(config.ollama_host, modele, delai_connexion=config.delai_modele, effort=effort)
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(
-            config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele
+            config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele,
+            effort=effort,
         )
     if fournisseur.startswith(module_fournisseurs.PREFIXE):
         # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
@@ -195,7 +198,8 @@ def _construire_fournisseur(
                 f"Le fournisseur « {enregistre['nom']} » n'a pas de clé : enregistrez-en une au "
                 "panneau Fournisseurs."
             )
-        return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele)
+        return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele,
+                                    effort=effort)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
         # de travail est **la racine du coffre**, et rien d'autre.
@@ -217,6 +221,8 @@ def _construire_fournisseur(
             # l'agent, eux, sont coupés quand on sait le faire.
             serveurs_mcp=serveurs_mcp or [],
             environnement=mcp_propres.coupure(modele, config.chemin_coffre),
+            effort=effort,
+            noter_effort=noter_effort,
             # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est
             # déjà pris par le nom de l'agent à lancer.
             modele_outil=modele_outil,
@@ -249,6 +255,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
     env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
     registre_versions = module_versions.Registre(config.dossier_donnees)
+    efforts_exposes = module_efforts.Exposes(config.dossier_donnees)
 
     def outils_connus() -> list[dict]:
         """Les outils qu'une version peut prendre (tranche E), relus à chaque
@@ -1461,7 +1468,26 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "mcp_proposes": proposes,
                 "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
                 "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
+                "effort_niveaux": module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), efforts_exposes),
             }
+
+        def _regler_effort(self, identifiant: str, effort) -> None:
+            """L'effort d'une version (US-58), refusé au réglage s'il ne peut
+            pas être tenu — jamais un réglage qui ne fait rien en silence."""
+            version = registre_versions.obtenir(identifiant)
+            if version is None:
+                self._json(404, {"erreur": "version introuvable"})
+                return
+            if effort not in module_efforts.NIVEAUX:
+                self._json(400, {"erreur": "L'effort se règle sur aucun, faible, normal ou élevé."})
+                return
+            acp = version["outil"].startswith(module_versions.PREFIXE_ACP)
+            agent_cli = version["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+            niveau = module_efforts.niveaux(version["outil"], agent_cli, version.get("modele", ""), efforts_exposes)[effort]
+            if not niveau["possible"]:
+                self._json(400, {"erreur": f"Effort impossible sur cette version : {niveau['raison']}."})
+                return
+            self._json(200, registre_versions.regler_effort(identifiant, effort))
 
         def _regler_mcp(self, identifiant: str, noms) -> None:
             """Cocher les MCP d'une version (US-56). Le refus a lieu **ici**, à
@@ -1541,6 +1567,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             identifiant, geste = suite
             if geste == "mcp":
                 self._regler_mcp(identifiant, corps.get("mcp"))
+                return
+            if geste == "effort":
+                self._regler_effort(identifiant, corps.get("effort"))
                 return
             if geste == "suppression":
                 if registre_versions.supprimer(identifiant):
@@ -1798,12 +1827,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         if session.modele == "" and tour.agent in ("", session.agent):
                             magasin.fixer_modele(session, choisi)
                     serveurs_mcp = []
-                    if fournisseur == "acp" and session.version_id and tour.agent in ("", session.agent):
-                        version = registre_versions.obtenir(session.version_id)
-                        if version is not None:
-                            valides, disparus = _mcp_de_version(config, version)
-                            registre_versions.noter_disparus(version["id"], disparus)
-                            serveurs_mcp = mcp.configurer(valides)
+                    version = (registre_versions.obtenir(session.version_id)
+                               if session.version_id and tour.agent in ("", session.agent) else None)
+                    if version is not None and fournisseur == "acp":
+                        valides, disparus = _mcp_de_version(config, version)
+                        registre_versions.noter_disparus(version["id"], disparus)
+                        serveurs_mcp = mcp.configurer(valides)
+                    # Ce qu'un pont expose en effort se retient par (agent,
+                    # modèle), à chaque session — y compris sans version.
+                    noter_effort = None
+                    if fournisseur == "acp":
+                        agent_cli, modele_pont = choisi, modele_outil
+                        noter_effort = lambda valeurs: efforts_exposes.noter(agent_cli, modele_pont, valeurs)
                     fournisseur_obj = _construire_fournisseur(
                         config,
                         fournisseur,
@@ -1811,6 +1846,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         demander_permission=demander_permission,
                         modele_outil=modele_outil,
                         serveurs_mcp=serveurs_mcp,
+                        effort=version.get("effort", "normal") if version else "normal",
+                        noter_effort=noter_effort,
                     )
                 except mcp.McpIllisible as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))

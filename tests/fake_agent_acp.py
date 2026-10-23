@@ -56,17 +56,32 @@ PANNE = os.environ.get("FAKE_ACP_PANNE", "")
 #: et rien ne change pour les autres suites. Avec elle, la réponse **nomme le
 #: modèle courant** : c'est ce qui permet de prouver que le choix agit.
 MODELES = [m for m in os.environ.get("FAKE_ACP_MODELES", "").split(",") if m]
-ETAT = {"modele": MODELES[0] if MODELES else ""}
+ETAT = {"modele": MODELES[0] if MODELES else "", "effort": ""}
+
+#: Phase 21, tranche B : les niveaux d'effort que ce faux pont **expose**, sous
+#: une option `category: "thought_level"` — la forme lue dans la source du pont
+#: de claude (`src/session-effort.ts`). Sans la variable, aucune option d'effort.
+#: `FAKE_ACP_SANS_EFFORT_POUR` nomme un modèle pour lequel l'option disparaît :
+#: les options dépendent du modèle, et l'interface doit le voir.
+EFFORTS = [e for e in os.environ.get("FAKE_ACP_EFFORTS", "").split(",") if e]
+SANS_EFFORT_POUR = os.environ.get("FAKE_ACP_SANS_EFFORT_POUR", "")
 
 
 def options_de_config() -> list:
-    if not MODELES:
-        return []
-    return [{
-        "id": "model", "name": "Model", "category": "model", "type": "select",
-        "currentValue": ETAT["modele"],
-        "options": [{"value": m, "name": m} for m in MODELES],
-    }]
+    options = []
+    if MODELES:
+        options.append({
+            "id": "model", "name": "Model", "category": "model", "type": "select",
+            "currentValue": ETAT["modele"],
+            "options": [{"value": m, "name": m} for m in MODELES],
+        })
+    if EFFORTS and not (SANS_EFFORT_POUR and ETAT["modele"] == SANS_EFFORT_POUR):
+        options.append({
+            "id": "effort", "name": "Effort", "category": "thought_level", "type": "select",
+            "currentValue": ETAT["effort"] or "default",
+            "options": [{"value": "default", "name": "Default"}] + [{"value": e, "name": e} for e in EFFORTS],
+        })
+    return options
 
 
 def erreur(identifiant, code: int, message: str) -> None:
@@ -173,6 +188,10 @@ def traiter(message: dict) -> None:
     elif methode == "session/set_config_option":
         params = message.get("params") or {}
         journaliser({"set_config_option": params})
+        if params.get("configId") == "effort" and params.get("value") in EFFORTS:
+            ETAT["effort"] = params["value"]
+            envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": options_de_config()}})
+            return
         if params.get("configId") != "model" or params.get("value") not in MODELES:
             erreur(identifiant, -32602, f"Invalid params: model not found: {params.get('value')}")
             return
