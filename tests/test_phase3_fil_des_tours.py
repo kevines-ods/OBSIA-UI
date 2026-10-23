@@ -201,7 +201,18 @@ def main() -> int:
     )
     id_longue = session_longue["id"]
     requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "première étape"})
-    attendre_permissions(base, id_longue, jeton, 1)
+    etat_premier = attendre_permissions(base, id_longue, jeton, 1)
+    # Phase 23 : un tour à la fois par conversation. Le second message attend
+    # la fin du premier — sa demande est tranchée d'abord, puis le second part.
+    code, _ = requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "trop tôt"})
+    verifier("un second message pendant le premier est refusé (409, phase 23)", code == 409, f"reçu {code}")
+    id_demande_0 = etat_premier["tours"][0]["permission"]["id"]
+    code, _ = requete(
+        "POST", f"{base}/sessions/{id_longue}/permission", jeton,
+        {"id": id_demande_0, "accepte": True},
+    )
+    verifier("la décision ciblée sur la demande du tour 0 réussit (200)", code == 200, f"reçu {code}")
+    attendre_n_tours_termines(base, id_longue, jeton, 1, delai=10.0)
     requete("POST", f"{base}/sessions/{id_longue}/tours", jeton, {"instruction": "seconde étape"})
     etat_longue = attendre_permissions(base, id_longue, jeton, 2)
 
@@ -214,21 +225,14 @@ def main() -> int:
     )
     verifier(
         "chaque tour porte sa propre demande de permission, indépendamment de l'autre",
-        etat_longue["tours"][0]["permission"]["statut"] == "en_attente"
+        etat_longue["tours"][0]["permission"]["statut"] == "acceptee"
         and etat_longue["tours"][1]["permission"]["statut"] == "en_attente"
         and etat_longue["tours"][0]["permission"]["id"]
         != etat_longue["tours"][1]["permission"]["id"],
         [t["permission"]["statut"] for t in etat_longue["tours"]],
     )
 
-    # --- accorder la demande du PREMIER tour ne touche pas celle du second ---
-    id_demande_0 = etat_longue["tours"][0]["permission"]["id"]
-    code, _ = requete(
-        "POST", f"{base}/sessions/{id_longue}/permission", jeton,
-        {"id": id_demande_0, "accepte": True},
-    )
-    verifier("la décision ciblée sur la demande du tour 0 réussit (200)", code == 200, f"reçu {code}")
-
+    # --- la demande du premier tour, acceptée, n'a pas touché celle du second ---
     etat_apres = attendre_statut_permission(base, id_longue, jeton, 0, "acceptee")
     verifier(
         "la demande du tour 0 est acceptée, celle du tour 1 reste en attente — "
@@ -255,11 +259,12 @@ def main() -> int:
 
     code, etat_relu = requete("GET", f"{base2}/sessions/{id_longue}", jeton)
     verifier(
-        "le fil complet (2 tours, sort des demandes compris) survit au redémarrage",
+        "le fil complet (2 tours, sort des demandes compris) survit au redémarrage — "
+        "la demande en attente y est dite abandonnée (phase 23)",
         code == 200
         and len(etat_relu["tours"]) == 2
         and etat_relu["tours"][0]["permission"]["statut"] == "acceptee"
-        and etat_relu["tours"][1]["permission"]["statut"] == "en_attente",
+        and etat_relu["tours"][1]["permission"]["statut"] == "abandonnee",
         [t["permission"]["statut"] for t in etat_relu["tours"]] if code == 200 else code,
     )
 

@@ -1,0 +1,119 @@
+"""Une session d'agent par conversation (phase 23).
+
+Mesuré le 2026-10-23 : un processus ACP par tour ne gardait **rien** du tour
+précédent, et chaque message repayait tout le bloc fixe du harness. La réserve
+garde, pour chaque conversation, **le** fournisseur ACP de son agent, vivant
+d'un tour à l'autre.
+
+Ce qu'elle tient :
+
+- un réglage qui change (version, modèle, MCP, effort) relance la session au
+  tour suivant — jamais pendant un tour, puisque le serveur n'en laisse tourner
+  qu'un par conversation ;
+- un agent arrêté, une inactivité au-delà du délai, un redémarrage de
+  l'interface : le tour suivant repart d'une session neuve, **et le dit** ;
+- un tour en cours n'est jamais « inactif » ;
+- supprimer une conversation, repartir à zéro, arrêter l'interface : le pont
+  est refermé.
+
+La mémoire durable vit dans OBSIA (les carnets) : rien n'est repris d'une
+session à l'autre, et c'est dit — l'agent repart sans le contexte interne des
+tours précédents.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Callable
+
+#: Délai d'inactivité par défaut, en secondes (`OBSIA_UI_INACTIVITE_ACP`).
+INACTIVITE_DEFAUT = 30 * 60
+
+
+def avis_session_neuve(raison: str) -> str:
+    return (f"Session neuve : {raison}. L'agent repart sans le contexte des tours "
+            "précédents — la mémoire durable, elle, reste dans OBSIA.")
+
+
+class Reserve:
+    def __init__(self, inactivite: float = INACTIVITE_DEFAUT):
+        self.inactivite = inactivite
+        self._entrees: dict[str, dict] = {}
+        self._raisons: dict[str, str] = {}
+        self._verrou = threading.Lock()
+        self._fin = threading.Event()
+        threading.Thread(target=self._veiller, daemon=True).start()
+
+    def prendre(self, id_session: str, signature: str, fabriquer: Callable, a_deja_parle: bool):
+        """`(fournisseur, avis)` du tour qui commence ; `avis` est `None`
+        quand la session continue."""
+        with self._verrou:
+            entree = self._entrees.pop(id_session, None)
+            raison = None
+            if entree is not None and entree["signature"] != signature:
+                raison = "un réglage de la conversation a changé (version, modèle, MCP ou effort)"
+            elif entree is not None and not entree["fournisseur"].vivant:
+                raison = "l'agent s'était arrêté"
+            elif entree is None:
+                raison = self._raisons.pop(id_session, None) or (
+                    "l'interface a redémarré" if a_deja_parle else None)
+            if raison and entree is not None:
+                entree["fournisseur"].fermer()
+                entree = None
+        if entree is None:
+            fournisseur = fabriquer()
+            fournisseur.persistante = True
+            entree = {"signature": signature, "fournisseur": fournisseur}
+        entree["occupee"] = True
+        entree["dernier"] = time.monotonic()
+        # Un jeton par prise : seul le tour qui a pris l'entrée peut la rendre —
+        # un tour ancien qui finit tard ne libère pas celle d'un tour récent.
+        entree["jeton"] = jeton = object()
+        with self._verrou:
+            self._entrees[id_session] = entree
+        return entree["fournisseur"], (avis_session_neuve(raison) if raison else None), jeton
+
+    def rendre(self, id_session: str, jeton: object = None) -> None:
+        with self._verrou:
+            entree = self._entrees.get(id_session)
+            if entree is not None and (jeton is None or entree.get("jeton") is jeton):
+                entree["occupee"] = False
+                entree["dernier"] = time.monotonic()
+
+    def oublier(self, id_session: str, raison: str = "") -> None:
+        with self._verrou:
+            entree = self._entrees.pop(id_session, None)
+            if raison:
+                self._raisons[id_session] = raison
+        if entree is not None:
+            entree["fournisseur"].fermer()
+
+    def tout_fermer(self) -> None:
+        self._fin.set()
+        with self._verrou:
+            entrees, self._entrees = list(self._entrees.values()), {}
+        for entree in entrees:
+            entree["fournisseur"].fermer()
+
+    def _veiller(self) -> None:
+        pas = max(0.2, min(5.0, self.inactivite / 3))
+        while not self._fin.wait(pas):
+            maintenant = time.monotonic()
+            with self._verrou:
+                endormies = [
+                    sid for sid, e in self._entrees.items()
+                    if not e.get("occupee") and maintenant - e["dernier"] > self.inactivite
+                ]
+            minutes = self.inactivite / 60
+            duree = f"{minutes:g} min" if minutes >= 1 else f"{self.inactivite:g} s"
+            for sid in endormies:
+                # Revérifié sous le verrou : un tour a pu la reprendre entre-temps,
+                # et un tour en cours n'est jamais « inactif ».
+                with self._verrou:
+                    e = self._entrees.get(sid)
+                    if e is None or e.get("occupee") or time.monotonic() - e["dernier"] <= self.inactivite:
+                        continue
+                    self._entrees.pop(sid)
+                    self._raisons[sid] = f"l'agent était inactif depuis plus de {duree}"
+                e["fournisseur"].fermer()
