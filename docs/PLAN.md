@@ -697,21 +697,21 @@ Deux renversements à prouver, sans quoi B1 ne se construit pas : l'interface, q
 
 ### Tranche A — la fiche dans OBSIA (prérequis, hors de ce dépôt)
 
-- [ ] Une fiche `IA/MCP/` décrit l'outil « proposer un sous-agent » (frontmatter du contrat, transport, permission), fusionnée sur OBSIA après relecture de l'utilisateur, du `visionnaire` et du `contradicteur` ; les agents qui y ont droit la déclarent.
+- [x] Une fiche `IA/MCP/` décrit l'outil « proposer un sous-agent » (frontmatter du contrat, transport, permission), fusionnée sur OBSIA après relecture de l'utilisateur, du `visionnaire` et du `contradicteur` ; les agents qui y ont droit la déclarent. *Fusionnée le 2026-10-23 (PR OBSIA #217) : `assistant` et `batisseur` la déclarent.*
 
 ### Tranche B1 — proposer, valider, lancer en lecture, rendre (US-60, US-62, US-63)
 
 #### Critères d'acceptation
 
-- [ ] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`.
-- [ ] Un appel de l'outil affiche une **carte** dans le fil : tâche, chemins, version proposée et ses MCP, droit d'écrire ; la version se change sur la carte — observé dans Chromium.
-- [ ] **Refuser n'envoie rien** et l'agent reçoit « refusé par l'utilisateur » ; valider lance le sous-agent — vérifié sur les processus et les requêtes.
-- [ ] Le sous-agent part d'un **contexte minimal** : la tâche, les chemins, et la **fiche de l'agent** de sa version (`IA/agents/<nom>.md`) — **ni** le contrat **ni** les index — vérifié sur ce que reçoit le pont et sur son dossier de travail.
-- [ ] Sans le droit d'écrire, la barrière de B0 (`write`, `edit`, `shell` à `deny`) est posée à chaque lancement, et les permissions d'écriture sont refusées — vérifié sur l'environnement du pont et sur la requête du modèle.
-- [ ] Le compte rendu revient à l'agent appelant comme réponse de l'outil. **Arrêter** coupe le sous-agent **et répond explicitement** à l'appel en attente (« arrêté par l'utilisateur ») ; un sous-agent qui ne rend rien dans un délai réglable répond « délai dépassé » — l'appel n'est **jamais** laissé pendant, vérifié pour les deux.
-- [ ] Un redémarrage de l'interface pendant un sous-agent : le bloc du fil dit « interrompu par un redémarrage », jamais « en cours » sans processus — vérifié.
-- [ ] Un fil sans version n'a aucun MCP, donc ne peut pas proposer de sous-agent ; une version dont l'agent ne déclare pas l'outil ne peut pas le cocher (règle de la phase 21) — dit au module Agents.
-- [ ] Une seconde proposition pendant qu'un sous-agent tourne **attend** la fin du premier — vérifié.
+- [x] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`. *L'entrée du gabarit (adresse fictive, jeton en placeholder) est remplacée par la vraie adresse de l'interface, `/mcp-interface/<clé>`, où la clé — tirée au hasard, en mémoire — dit la conversation ; le jeton part en en-tête (`tests/test_phase22_b1.py`).*
+- [x] Un appel de l'outil affiche une **carte** dans le fil : tâche, chemins, version proposée et ses MCP, droit d'écrire ; la version se change sur la carte — observé dans Chromium. *Le 2026-10-24, banc local à faux pont : carte, changement de version (ses MCP suivent), validation, « en cours » avec Arrêter, compte rendu replié ; console sans erreur propre à la carte. Les versions dont l'outil n'est pas opencode sont listées, grisées, avec la raison.*
+- [x] **Refuser n'envoie rien** et l'agent reçoit « refusé par l'utilisateur » ; valider lance le sous-agent — vérifié sur les processus et les requêtes.
+- [x] Le sous-agent part d'un **contexte minimal** : la tâche, les chemins, et la **fiche de l'agent** de sa version (`IA/agents/<nom>.md`) — **ni** le contrat **ni** les index — vérifié sur ce que reçoit le pont et sur son dossier de travail. *Dossier de travail : un dossier temporaire vide hors du coffre, retiré à la fin — aucun `CLAUDE.md`/`AGENTS.md` n'y remonte. Il ne reçoit pas l'outil de proposition : pas de chaîne de sous-agents.*
+- [x] Sans le droit d'écrire, la barrière de B0 (`write`, `edit`, `shell` à `deny`) est posée à chaque lancement, et les permissions d'écriture sont refusées — vérifié sur l'environnement du pont et sur la requête du modèle. *Vérifié sur l'environnement du pont (faux pont) ; les demandes de permission ne sont accordées que pour lire (`read`, `search`) dans le coffre. **Non vérifié sur un vrai opencode en B1** : la requête du modèle avait été mesurée en B0 avec la même configuration ; reste à mesurer qu'un opencode lancé hors du coffre lit les chemins absolus qu'on lui donne sans demande refusée.*
+- [x] Le compte rendu revient à l'agent appelant comme réponse de l'outil. **Arrêter** coupe le sous-agent **et répond explicitement** à l'appel en attente (« arrêté par l'utilisateur ») ; un sous-agent qui ne rend rien dans un délai réglable répond « délai dépassé » — l'appel n'est **jamais** laissé pendant, vérifié pour les deux. *Délai réglable par `OBSIA_UI_DELAI_SOUS_AGENT` (600 s par défaut) ; trancher la carte a son propre délai (180 s). Pendant ce temps le pont de l'appelant se tait : son tour ne compte pas ce silence. Limite dite : opencode a tenu l'appel 90 s en B0, au-delà ce n'est pas mesuré.*
+- [x] Un redémarrage de l'interface pendant un sous-agent : le bloc du fil dit « interrompu par un redémarrage », jamais « en cours » sans processus — vérifié.
+- [x] Un fil sans version n'a aucun MCP, donc ne peut pas proposer de sous-agent ; une version dont l'agent ne déclare pas l'outil ne peut pas le cocher (règle de la phase 21) — dit au module Agents.
+- [x] Une seconde proposition pendant qu'un sous-agent tourne **attend** la fin du premier — vérifié. *Sa carte se montre « en file », puis proposée quand la place se libère.*
 
 #### Bloquée par
 

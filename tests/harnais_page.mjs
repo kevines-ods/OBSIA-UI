@@ -1155,6 +1155,24 @@ const GESTES = [
         target: { closest: () => ({ dataset: { permission: "p1", decision: "accepter" } }) },
       }),
   },
+  // Phase 22, B1 : valider un sous-agent ; un refus du serveur doit se lire.
+  {
+    geste: "tache:click",
+    cible: "POST /sessions/s1/sous-agent/c1",
+    declencher: (p) =>
+      p.evenement("tache", "click", {
+        target: { closest: () => ({ dataset: { sousAgent: "c1", geste: "valider" } }) },
+      }),
+  },
+  // Choisir la version sur la carte est local : rien ne part avant « Valider ».
+  {
+    geste: "tache:change",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("tache", "change", {
+        target: { closest: () => ({ dataset: { sousAgentVersion: "c1" }, value: "v2" }) },
+      }),
+  },
   // Geste **local** : fixer le seuil ne demande rien au serveur, et c'est bien ce
   // qu'il prouve. C'est aussi la seule façon de vérifier que le seuil ne part pas.
   {

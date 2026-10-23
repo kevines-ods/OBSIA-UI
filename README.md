@@ -131,6 +131,7 @@ python3 tests/test_phase20c1.py         # le registre complété : chargeur exig
 python3 tests/test_phase21a.py         # les MCP par version : cochés parmi ceux de l'agent, refus à la coche, disparition dite, MCP propres d'opencode coupés, version par défaut, page dans Chromium
 python3 tests/test_phase21b.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_phase23.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
+python3 tests/test_phase22_b1.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, délai, un à la fois, redémarrage
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur
 python3 tests/test_plancher_couverture.py
