@@ -136,6 +136,23 @@ def accordee(reponse: dict) -> bool:
     ).startswith("allow")
 
 
+#: Phase 23 : `FAKE_ACP_EVENEMENTS` nomme un fichier où chaque processus écrit
+#: ses `initialize`, `session/new` et `session/prompt`, avec son pid et le texte
+#: reçu — c'est ce qui prouve qu'une conversation garde **le même** processus.
+EVENEMENTS = os.environ.get("FAKE_ACP_EVENEMENTS", "")
+TOURS = {"n": 0}
+
+
+def evenement(nature: str, texte: str = "") -> None:
+    if not EVENEMENTS:
+        return
+    try:
+        with open(EVENEMENTS, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"pid": os.getpid(), "nature": nature, "texte": texte}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def journaliser(params) -> None:
     """Écrit les `params` de `session/new` dans le fichier de `FAKE_ACP_JOURNAL`.
 
@@ -163,6 +180,8 @@ def traiter(message: dict) -> None:
     methode = message.get("method")
     identifiant = message.get("id")
 
+    if methode in ("initialize", "session/new"):
+        evenement(methode)
     if methode == "initialize":
         if PANNE == "poignee":
             erreur(identifiant, -32603, "échec simulé de la poignée de main")
@@ -198,6 +217,9 @@ def traiter(message: dict) -> None:
         ETAT["modele"] = params["value"]
         envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": options_de_config()}})
     elif methode == "session/prompt":
+        TOURS["n"] += 1
+        evenement("session/prompt", "".join(
+            b.get("text", "") for b in ((message.get("params") or {}).get("prompt") or []) if isinstance(b, dict)))
         if PANNE == "erreur_tour":
             erreur(identifiant, -32000, "tour refusé (simulé)")
             return
@@ -313,7 +335,8 @@ def traiter(message: dict) -> None:
                 {"type": "text", "text": REPONSE},
             ]
             if PANNE == "contenu_liste"
-            else {"type": "text", "text": REPONSE + (f" [modèle {ETAT['modele']}]" if MODELES else "")}
+            else {"type": "text", "text": REPONSE + (f" [modèle {ETAT['modele']}]" if MODELES else "")
+                  + (f" [tour {TOURS['n']}]" if EVENEMENTS else "")}
         )
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",

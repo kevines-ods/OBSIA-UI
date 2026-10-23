@@ -161,6 +161,7 @@ def _resultat_de_permission(
     return {"outcome": {"outcome": "selected", "optionId": identifiant}}
 
 
+
 def option_d_effort(options) -> Optional[dict]:
     """L'option de catégorie « thought_level », ou `None` : `{"id", "valeurs"}`
     (phase 21, tranche B — forme lue dans la source du pont de claude)."""
@@ -296,6 +297,9 @@ class AcpProvider(Fournisseur):
         #: Posé par `sonder_modeles` seulement : la poignée de main s'arrête
         #: après `session/new`, sans aucun prompt — donc sans aucun coût.
         self._sonde: Optional[dict] = None
+        #: Phase 23 : la connexion gardée d'un tour à l'autre, et si on la garde.
+        self._cnx: Optional[dict] = None
+        self.persistante = False
 
     @property
     def _argv(self) -> str:
@@ -322,258 +326,286 @@ class AcpProvider(Fournisseur):
     def repondre(
         self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
     ) -> Iterator[Morceau]:
-        # `historique` est ignoré : l'agent ACP garde lui-même sa conversation.
-        try:
-            processus = subprocess.Popen(
-                [self.commande, *self.arguments],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
-                # elle ne doit jamais se retrouver mêlée aux lignes JSON-RPC,
-                # qui vivent sur la sortie standard. On la **garde** pour
-                # autant (voir `ce_que_le_pont_dit`) : c'est elle qui porte la
-                # vraie raison quand un pont pris à la demande échoue.
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                # un octet non-UTF-8 dans une sortie d'agent ne doit pas se
-                # lire « l'agent s'est arrêté » : on remplace, on continue
-                errors="replace",
-                bufsize=1,
-                cwd=self.dossier_travail,
-                env={**os.environ, **self.environnement} if self.environnement else None,
-            )
-        except OSError as exc:
-            raise FournisseurInjoignable(
-                f"L'agent « {self.nom} » ({self._argv}) n'a pas pu être lancé : {exc}"
-            ) from exc
-
-        lignes: "queue.Queue[Optional[str]]" = queue.Queue()
-
-        def lire() -> None:
-            # lecture sur un fil à part : le générateur rend la main au fur et à
-            # mesure, et un agent qui parle avant qu'on lui demande ne remplit
-            # jamais le tuyau
+        # Phase 23 : la session ACP **survit au tour** quand `persistante` est
+        # vrai — le serveur garde le fournisseur d'une conversation. Mesuré le
+        # 2026-10-23 : un processus par tour ne gardait **rien** du tour d'avant
+        # et repayait tout le bloc fixe du harness à chaque message.
+        cnx = self._cnx
+        if cnx is not None and cnx["processus"].poll() is not None:
+            self.fermer()
+            cnx = None
+        ouverte_ici = cnx is None
+        if ouverte_ici:
             try:
-                for ligne in processus.stdout:  # type: ignore[union-attr]
-                    lignes.put(ligne)
-            except (OSError, ValueError):
-                pass
-            finally:
-                lignes.put(None)  # la sortie s'est fermée — plus rien ne viendra
-
-        threading.Thread(target=lire, daemon=True).start()
-
-        #: Ce que le pont raconte sur sa sortie d'erreur, gardé au fil de l'eau.
-        #: Borné : un pont bavard ne doit pas remplir la mémoire de l'interface,
-        #: et seule la **fin** compte — c'est là qu'est la raison de l'échec.
-        erreurs: "collections.deque[str]" = collections.deque(maxlen=20)
-
-        def lire_erreurs() -> None:
-            try:
-                for ligne in processus.stderr:  # type: ignore[union-attr]
-                    erreurs.append(ligne)
-            except (OSError, ValueError):
-                pass
-
-        threading.Thread(target=lire_erreurs, daemon=True).start()
-
-        def ce_que_le_pont_dit() -> str:
-            """La raison que le pont a donnée, ou rien s'il n'a rien dit.
-
-            `npx` écrit `npm error ENOTFOUND` là, pas sur sa sortie standard :
-            accuser l'agent d'un silence quand le réseau est en cause serait la
-            même faute que celle corrigée deux fois dans ce module.
-            """
-            dites = [ligne.strip() for ligne in erreurs if ligne.strip()]
-            if not dites:
-                return ""
-            return (
-                " Ce que son pont a écrit sur sa sortie d'erreur : "
-                + " / ".join(dites[-5:])
-            )
-
-        def envoyer(message: dict) -> None:
-            try:
-                processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
-                processus.stdin.flush()  # type: ignore[union-attr]
-            except (OSError, ValueError) as exc:
+                processus = subprocess.Popen(
+                    [self.commande, *self.arguments],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
+                    # elle ne doit jamais se retrouver mêlée aux lignes JSON-RPC,
+                    # qui vivent sur la sortie standard. On la **garde** pour
+                    # autant (voir `ce_que_le_pont_dit`) : c'est elle qui porte la
+                    # vraie raison quand un pont pris à la demande échoue.
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    # un octet non-UTF-8 dans une sortie d'agent ne doit pas se
+                    # lire « l'agent s'est arrêté » : on remplace, on continue
+                    errors="replace",
+                    bufsize=1,
+                    cwd=self.dossier_travail,
+                    env={**os.environ, **self.environnement} if self.environnement else None,
+                )
+            except OSError as exc:
                 raise FournisseurInjoignable(
-                    f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
+                    f"L'agent « {self.nom} » ({self._argv}) n'a pas pu être lancé : {exc}"
                 ) from exc
 
-        def prendre(delai: float, ou_regarder: str = "") -> Optional[str]:
-            try:
-                return lignes.get(timeout=delai)
-            except queue.Empty:
-                # `ou_regarder` est **fourni par l'appelant**, jamais décidé ici :
-                # cette fonction ne sait pas qui attend ni pourquoi — elle sert
-                # aussi bien une poignée de main qu'un tour en cours. Elle sait
-                # seulement dire « rien pendant N s. » et rapporter ce que le
-                # pont a écrit. Le mot se place **avant** ce rapport, comme sur
-                # les deux autres chemins d'échec de la poignée de main.
-                raise FournisseurInjoignable(
-                    f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
-                    f"{ou_regarder}{ce_que_le_pont_dit()}"
-                ) from None
+            lignes: "queue.Queue[Optional[str]]" = queue.Queue()
 
-        def message_valide(ligne: str) -> Optional[dict]:
-            try:
-                message = json.loads(ligne)
-            except json.JSONDecodeError:
-                return None  # une ligne parasite ne casse pas le tour
-            return message if isinstance(message, dict) else None
+            def lire() -> None:
+                # lecture sur un fil à part : le générateur rend la main au fur et à
+                # mesure, et un agent qui parle avant qu'on lui demande ne remplit
+                # jamais le tuyau
+                try:
+                    for ligne in processus.stdout:  # type: ignore[union-attr]
+                        lignes.put(ligne)
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    lignes.put(None)  # la sortie s'est fermée — plus rien ne viendra
 
-        def repondre_requete(message: dict) -> None:
-            """Répond à une demande de l'agent — et depuis la phase 6, l'écoute.
+            threading.Thread(target=lire, daemon=True).start()
 
-            Un agent peut **poser une question** au client : une demande ACP
-            porte `method` *et* `id` (`session/request_permission` est la
-            première du genre). Ne pas répondre serait le pire des choix :
-            l'agent attend une réponse qui ne viendra jamais, nous attendons
-            `DELAI_REPONSE`, et l'erreur finit par **accuser l'agent de s'être
-            tu** alors qu'il a parlé le premier.
+            #: Ce que le pont raconte sur sa sortie d'erreur, gardé au fil de l'eau.
+            #: Borné : un pont bavard ne doit pas remplir la mémoire de l'interface,
+            #: et seule la **fin** compte — c'est là qu'est la raison de l'échec.
+            erreurs: "collections.deque[str]" = collections.deque(maxlen=20)
 
-            Deux cas, et un seul est nouveau :
+            def lire_erreurs() -> None:
+                try:
+                    for ligne in processus.stderr:  # type: ignore[union-attr]
+                        erreurs.append(ligne)
+                except (OSError, ValueError):
+                    pass
 
-            - `session/request_permission` — l'agent demande le droit d'agir. On
-              transmet la question à l'interface, qui **décide**, et on lui rend
-              sa décision telle quelle. C'est ensuite **l'agent** qui écrit,
-              avec son propre outil : le client ne touche à aucun fichier.
-              Cet appel **bloque** le tour, et c'est voulu — l'agent attend
-              vraiment, et rien ne doit avancer pendant qu'une écriture est en
-              suspens.
-            - toute autre demande — on ne la connaît pas. On répond « je ne sais
-              pas faire » plutôt que de laisser l'agent attendre, et on le dit
-              sans mentir sur la raison : l'interface ne la traite pas.
-            """
-            demandee = message.get("method")
-            try:
-                if demandee == "session/request_permission":
-                    demande = message.get("params")
+            threading.Thread(target=lire_erreurs, daemon=True).start()
+
+            def ce_que_le_pont_dit() -> str:
+                """La raison que le pont a donnée, ou rien s'il n'a rien dit.
+
+                `npx` écrit `npm error ENOTFOUND` là, pas sur sa sortie standard :
+                accuser l'agent d'un silence quand le réseau est en cause serait la
+                même faute que celle corrigée deux fois dans ce module.
+                """
+                dites = [ligne.strip() for ligne in erreurs if ligne.strip()]
+                if not dites:
+                    return ""
+                return (
+                    " Ce que son pont a écrit sur sa sortie d'erreur : "
+                    + " / ".join(dites[-5:])
+                )
+
+            def envoyer(message: dict) -> None:
+                try:
+                    processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
+                    processus.stdin.flush()  # type: ignore[union-attr]
+                except (OSError, ValueError) as exc:
+                    raise FournisseurInjoignable(
+                        f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
+                    ) from exc
+
+            def prendre(delai: float, ou_regarder: str = "") -> Optional[str]:
+                try:
+                    return lignes.get(timeout=delai)
+                except queue.Empty:
+                    # `ou_regarder` est **fourni par l'appelant**, jamais décidé ici :
+                    # cette fonction ne sait pas qui attend ni pourquoi — elle sert
+                    # aussi bien une poignée de main qu'un tour en cours. Elle sait
+                    # seulement dire « rien pendant N s. » et rapporter ce que le
+                    # pont a écrit. Le mot se place **avant** ce rapport, comme sur
+                    # les deux autres chemins d'échec de la poignée de main.
+                    raise FournisseurInjoignable(
+                        f"L'agent « {self.nom} » n'a rien dit pendant {delai:g} s."
+                        f"{ou_regarder}{ce_que_le_pont_dit()}"
+                    ) from None
+
+            def message_valide(ligne: str) -> Optional[dict]:
+                try:
+                    message = json.loads(ligne)
+                except json.JSONDecodeError:
+                    return None  # une ligne parasite ne casse pas le tour
+                return message if isinstance(message, dict) else None
+
+            def repondre_requete(message: dict) -> None:
+                """Répond à une demande de l'agent — et depuis la phase 6, l'écoute.
+
+                Un agent peut **poser une question** au client : une demande ACP
+                porte `method` *et* `id` (`session/request_permission` est la
+                première du genre). Ne pas répondre serait le pire des choix :
+                l'agent attend une réponse qui ne viendra jamais, nous attendons
+                `DELAI_REPONSE`, et l'erreur finit par **accuser l'agent de s'être
+                tu** alors qu'il a parlé le premier.
+
+                Deux cas, et un seul est nouveau :
+
+                - `session/request_permission` — l'agent demande le droit d'agir. On
+                  transmet la question à l'interface, qui **décide**, et on lui rend
+                  sa décision telle quelle. C'est ensuite **l'agent** qui écrit,
+                  avec son propre outil : le client ne touche à aucun fichier.
+                  Cet appel **bloque** le tour, et c'est voulu — l'agent attend
+                  vraiment, et rien ne doit avancer pendant qu'une écriture est en
+                  suspens.
+                - toute autre demande — on ne la connaît pas. On répond « je ne sais
+                  pas faire » plutôt que de laisser l'agent attendre, et on le dit
+                  sans mentir sur la raison : l'interface ne la traite pas.
+                """
+                demandee = message.get("method")
+                try:
+                    if demandee == "session/request_permission":
+                        demande = message.get("params")
+                        envoyer({
+                            "jsonrpc": "2.0",
+                            "id": message.get("id"),
+                            "result": _resultat_de_permission(
+                                demande if isinstance(demande, dict) else {},
+                                self.demander_permission,
+                            ),
+                        })
+                        return
                     envoyer({
                         "jsonrpc": "2.0",
                         "id": message.get("id"),
-                        "result": _resultat_de_permission(
-                            demande if isinstance(demande, dict) else {},
-                            self.demander_permission,
-                        ),
+                        "error": {
+                            "code": -32601,
+                            "message": f"« {demandee} » n'est pas traitée par "
+                                       f"l'interface.",
+                        },
                     })
-                    return
-                envoyer({
-                    "jsonrpc": "2.0",
-                    "id": message.get("id"),
-                    "error": {
-                        "code": -32601,
-                        "message": f"« {demandee} » n'est pas traitée par "
-                                   f"l'interface.",
-                    },
-                })
-            except FournisseurInjoignable:
-                pass  # l'agent est parti : il n'attend plus rien
+                except FournisseurInjoignable:
+                    pass  # l'agent est parti : il n'attend plus rien
 
-        def attendre_reponse(identifiant: int, delai: float, tolerer_erreur: bool = False) -> dict:
-            while True:
-                # **Le troisième visage du même échec, et le plus trompeur.**
-                # Les deux autres chemins de la poignée de main disent où
-                # regarder ; le délai ne le disait pas.
-                #
-                # Ce que ce chemin attrape n'est **pas** le binaire qui ne
-                # connaît pas sa sous-commande : celui-là **sort**, et il tombe
-                # déjà sur le chemin « s'est arrêté » ci-dessous, qui dit le mot
-                # depuis toujours. Le délai, lui, attrape le pont qui **démarre
-                # et se tait** — une attente d'authentification, une
-                # initialisation qui ne rend jamais la main. C'est là qu'on
-                # cherche le plus mal, parce que rien ne distingue encore un
-                # agent qui ne sait pas faire d'un agent qui n'est pas installé.
-                #
-                # Le mot est demandé **ici**, par le seul appelant qui sache
-                # qu'on attend une poignée de main : `prendre` sert aussi la
-                # lecture d'un tour en cours (`DELAI_REPONSE`), où l'agent a
-                # forcément parlé une fois et où « où regarder » serait **faux**.
-                ligne = prendre(delai, self._ou_regarder())
-                if ligne is None:
+            def attendre_reponse(identifiant: int, delai: float, tolerer_erreur: bool = False) -> dict:
+                while True:
+                    # **Le troisième visage du même échec, et le plus trompeur.**
+                    # Les deux autres chemins de la poignée de main disent où
+                    # regarder ; le délai ne le disait pas.
+                    #
+                    # Ce que ce chemin attrape n'est **pas** le binaire qui ne
+                    # connaît pas sa sous-commande : celui-là **sort**, et il tombe
+                    # déjà sur le chemin « s'est arrêté » ci-dessous, qui dit le mot
+                    # depuis toujours. Le délai, lui, attrape le pont qui **démarre
+                    # et se tait** — une attente d'authentification, une
+                    # initialisation qui ne rend jamais la main. C'est là qu'on
+                    # cherche le plus mal, parce que rien ne distingue encore un
+                    # agent qui ne sait pas faire d'un agent qui n'est pas installé.
+                    #
+                    # Le mot est demandé **ici**, par le seul appelant qui sache
+                    # qu'on attend une poignée de main : `prendre` sert aussi la
+                    # lecture d'un tour en cours (`DELAI_REPONSE`), où l'agent a
+                    # forcément parlé une fois et où « où regarder » serait **faux**.
+                    ligne = prendre(delai, self._ou_regarder())
+                    if ligne is None:
+                        raise FournisseurInjoignable(
+                            f"L'agent « {self.nom} » s'est arrêté avant de répondre "
+                            f"à « {identifiant} ».{self._ou_regarder()}"
+                            f"{ce_que_le_pont_dit()}"
+                        )
+                    message = message_valide(ligne)
+                    if message is None:
+                        continue
+                    if "method" in message and "id" in message:
+                        repondre_requete(message)  # une demande : elle ne restera pas sans réponse
+                        continue
+                    if message.get("id") != identifiant:
+                        continue  # notification de mise en route, ou réponse d'un autre
+                    if "error" in message:
+                        detail = (message["error"] or {}).get("message", "sans détail")
+                        if tolerer_erreur:
+                            # Un refus attendu (un modèle inconnu du pont) : l'appelant
+                            # le dit et continue, le tour n'est pas perdu pour autant.
+                            return {"_erreur": str(detail)}
+                        raise FournisseurInjoignable(
+                            f"L'agent « {self.nom} » a répondu une erreur : "
+                            f"{detail}.{self._ou_regarder()}{ce_que_le_pont_dit()}"
+                        )
+                    resultat = message.get("result")
+                    return resultat if isinstance(resultat, dict) else {}
+
+            cnx = self._cnx = {
+                "processus": processus, "envoyer": envoyer, "prendre": prendre,
+                "message_valide": message_valide, "repondre_requete": repondre_requete,
+                "attendre_reponse": attendre_reponse, "ce_que_le_pont_dit": ce_que_le_pont_dit,
+                "session": "", "prochain": 10,
+            }
+        processus = cnx["processus"]
+        envoyer, prendre = cnx["envoyer"], cnx["prendre"]
+        message_valide, repondre_requete = cnx["message_valide"], cnx["repondre_requete"]
+        attendre_reponse, ce_que_le_pont_dit = cnx["attendre_reponse"], cnx["ce_que_le_pont_dit"]
+        fini = False
+        try:
+            if ouverte_ici:
+                envoyer(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": 1,
+                            # aucune capacité : l'interface ne lit ni n'écrit de
+                            # fichier pour l'agent — il a les siens
+                            "clientCapabilities": {
+                                "fs": {"readTextFile": False, "writeTextFile": False}
+                            },
+                        },
+                    }
+                )
+                attendre_reponse(1, self.delai_poignee)
+
+                envoyer(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "session/new",
+                        "params": {
+                            "cwd": self.dossier_travail,
+                            # Phase 13 : les serveurs MCP que l'utilisateur a activés
+                            # pour cette interface, déjà traduits depuis les fiches
+                            # du coffre. Une liste vide n'est pas un oubli : c'est
+                            # « aucun outil activé », l'état par défaut.
+                            "mcpServers": self.serveurs_mcp,
+                        },
+                    }
+                )
+                ouverture = attendre_reponse(2, self.delai_poignee)
+                id_session_acp = ouverture.get("sessionId")
+                if not id_session_acp:
                     raise FournisseurInjoignable(
-                        f"L'agent « {self.nom} » s'est arrêté avant de répondre "
-                        f"à « {identifiant} ».{self._ou_regarder()}"
+                        f"L'agent « {self.nom} » a ouvert une session sans identifiant."
                         f"{ce_que_le_pont_dit()}"
                     )
-                message = message_valide(ligne)
-                if message is None:
-                    continue
-                if "method" in message and "id" in message:
-                    repondre_requete(message)  # une demande : elle ne restera pas sans réponse
-                    continue
-                if message.get("id") != identifiant:
-                    continue  # notification de mise en route, ou réponse d'un autre
-                if "error" in message:
-                    detail = (message["error"] or {}).get("message", "sans détail")
-                    if tolerer_erreur:
-                        # Un refus attendu (un modèle inconnu du pont) : l'appelant
-                        # le dit et continue, le tour n'est pas perdu pour autant.
-                        return {"_erreur": str(detail)}
-                    raise FournisseurInjoignable(
-                        f"L'agent « {self.nom} » a répondu une erreur : "
-                        f"{detail}.{self._ou_regarder()}{ce_que_le_pont_dit()}"
-                    )
-                resultat = message.get("result")
-                return resultat if isinstance(resultat, dict) else {}
 
-        try:
-            envoyer(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": 1,
-                        # aucune capacité : l'interface ne lit ni n'écrit de
-                        # fichier pour l'agent — il a les siens
-                        "clientCapabilities": {
-                            "fs": {"readTextFile": False, "writeTextFile": False}
-                        },
-                    },
-                }
-            )
-            attendre_reponse(1, self.delai_poignee)
+                option = option_de_modele(ouverture.get("configOptions"))
+                if self._sonde is not None:
+                    self._sonde.update(option or {})
+                    return
+                self._options = ouverture.get("configOptions")
+                if self.modele:
+                    yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
+                yield from self._choisir_effort(id_session_acp, envoyer, attendre_reponse)
 
-            envoyer(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 2,
-                    "method": "session/new",
-                    "params": {
-                        "cwd": self.dossier_travail,
-                        # Phase 13 : les serveurs MCP que l'utilisateur a activés
-                        # pour cette interface, déjà traduits depuis les fiches
-                        # du coffre. Une liste vide n'est pas un oubli : c'est
-                        # « aucun outil activé », l'état par défaut.
-                        "mcpServers": self.serveurs_mcp,
-                    },
-                }
-            )
-            ouverture = attendre_reponse(2, self.delai_poignee)
-            id_session_acp = ouverture.get("sessionId")
-            if not id_session_acp:
-                raise FournisseurInjoignable(
-                    f"L'agent « {self.nom} » a ouvert une session sans identifiant."
-                    f"{ce_que_le_pont_dit()}"
-                )
-
-            option = option_de_modele(ouverture.get("configOptions"))
-            if self._sonde is not None:
-                self._sonde.update(option or {})
-                return
-            self._options = ouverture.get("configOptions")
-            if self.modele:
-                yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
-            yield from self._choisir_effort(id_session_acp, envoyer, attendre_reponse)
-
+                cnx["session"] = id_session_acp
+            id_session_acp = cnx["session"]
+            id_tour = cnx["prochain"]
+            cnx["prochain"] += 1
+            # La fiche de l'agent ne part qu'à l'ouverture : l'agent la garde.
+            if not ouverte_ici:
+                prompt_systeme = ""
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
             envoyer(
                 {
                     "jsonrpc": "2.0",
-                    "id": 3,
+                    "id": id_tour,
                     "method": "session/prompt",
                     "params": {
                         "sessionId": id_session_acp,
@@ -597,20 +629,36 @@ class AcpProvider(Fournisseur):
                     repondre_requete(message)  # une demande : elle ne restera pas sans réponse
                     continue
 
-                if message.get("id") == 3:
+                if message.get("id") == id_tour:
                     if "error" in message:
                         detail = (message["error"] or {}).get("message", "sans détail")
                         raise FournisseurInjoignable(
                             f"L'agent « {self.nom} » n'a pas tenu le tour : {detail}"
                             f"{ce_que_le_pont_dit()}"
                         )
+                    fini = True
                     return  # `stopReason: end_turn` — le tour est fini
 
                 morceau = self._morceau(message)
                 if morceau is not None:
                     yield morceau
         finally:
-            self._arreter(processus)
+            if not (fini and self.persistante):
+                self.fermer()
+
+    def fermer(self) -> None:
+        """Referme la session gardée, s'il y en a une (phase 23)."""
+        cnx, self._cnx = self._cnx, None
+        if cnx is not None:
+            self._arreter(cnx["processus"])
+
+    @property
+    def vivant(self) -> bool:
+        return self._cnx is not None and self._cnx["processus"].poll() is None
+
+    @property
+    def pid(self) -> int:
+        return self._cnx["processus"].pid if self._cnx is not None else 0
 
     def _choisir_modele(self, option, id_session_acp, envoyer, attendre_reponse) -> Iterator[Morceau]:
         """Demande au pont le modèle de la version. Rien de ce qui suit ne

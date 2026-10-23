@@ -49,6 +49,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import atexit
 import json
 import sys
 import os
@@ -62,7 +63,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, permissions, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -256,6 +257,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
     registre_versions = module_versions.Registre(config.dossier_donnees)
     efforts_exposes = module_efforts.Exposes(config.dossier_donnees)
+    # Phase 23 : une session d'agent par conversation, gardée d'un tour à l'autre.
+    try:
+        inactivite = float(os.environ.get("OBSIA_UI_INACTIVITE_ACP", "") or reserve_acp.INACTIVITE_DEFAUT)
+    except ValueError:
+        inactivite = reserve_acp.INACTIVITE_DEFAUT
+    reserve = reserve_acp.Reserve(inactivite)
 
     def outils_connus() -> list[dict]:
         """Les outils qu'une version peut prendre (tranche E), relus à chaque
@@ -1361,6 +1368,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             except FilOccupe as exc:
                 self._json(409, {"erreur": str(exc)})
                 return
+            # Phase 23 : repartir à zéro vide aussi la session de l'agent —
+            # sinon il garderait en tête ce que l'écran vient d'effacer.
+            reserve.oublier(id_session)
             self._json(200, {"tours_retires": retires})
 
         def _fournisseurs(self, suite: list[str], corps: dict) -> None:
@@ -1618,6 +1628,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if not trouvee:
                 self._json(404, {"erreur": "session introuvable"})
                 return
+            reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
             self._json(200, {"supprimee": id_session})
 
         def _decider_permission(self, id_session: str, corps: dict) -> None:
@@ -1753,6 +1764,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(500, {"erreur": str(exc)})
                 return
 
+            # Phase 23 : un tour à la fois par conversation — un second lancé
+            # pendant le premier ouvrirait un second pont pour la même session.
+            if any(not t.termine for t in session.tours):
+                self._json(409, {"erreur": (
+                    "Un message est encore en cours dans cette conversation : "
+                    "attendez sa réponse avant d'en envoyer un autre.")})
+                return
             tour = magasin.demarrer_tour(session, instruction)
             self._json(202, {"tour": {"instruction": instruction}})
             self._executer_tour(
@@ -1786,7 +1804,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # tour — l'agent attend vraiment sa réponse.
                 return self._demander_permission(session, tour, demande)
 
+            etat_reserve = {"garde": False}
+
             def travailler():
+                try:
+                    _travailler()
+                finally:
+                    if etat_reserve["garde"]:
+                        reserve.rendre(session.id)
+
+            def _travailler():
                 choisi = modele
                 if fournisseur == "acp" and not choisi:
                     # Même refus qu'à la création, pour un tour né d'une
@@ -1839,16 +1866,36 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if fournisseur == "acp":
                         agent_cli, modele_pont = choisi, modele_outil
                         noter_effort = lambda valeurs: efforts_exposes.noter(agent_cli, modele_pont, valeurs)
-                    fournisseur_obj = _construire_fournisseur(
-                        config,
-                        fournisseur,
-                        choisi,
-                        demander_permission=demander_permission,
-                        modele_outil=modele_outil,
-                        serveurs_mcp=serveurs_mcp,
-                        effort=version.get("effort", "normal") if version else "normal",
-                        noter_effort=noter_effort,
-                    )
+                    effort = version.get("effort", "normal") if version else "normal"
+
+                    def fabriquer():
+                        return _construire_fournisseur(
+                            config,
+                            fournisseur,
+                            choisi,
+                            demander_permission=demander_permission,
+                            modele_outil=modele_outil,
+                            serveurs_mcp=serveurs_mcp,
+                            effort=effort,
+                            noter_effort=noter_effort,
+                        )
+
+                    # Phase 23 : le tour de l'agent d'une conversation reprend sa
+                    # session ACP ; un tour délégué garde son pont d'un tour.
+                    if fournisseur == "acp" and tour.agent in ("", session.agent):
+                        signature = json.dumps([choisi, modele_outil, serveurs_mcp, effort], sort_keys=True)
+                        a_deja_parle = any(
+                            t is not tour and t.agent in ("", session.agent) for t in session.tours
+                        )
+                        fournisseur_obj, avis_session = reserve.prendre(
+                            session.id, signature, fabriquer, a_deja_parle)
+                        etat_reserve["garde"] = True
+                        fournisseur_obj.demander_permission = demander_permission
+                        fournisseur_obj.noter_effort = noter_effort
+                        if avis_session:
+                            magasin.ajouter_avis(session, tour, avis_session)
+                    else:
+                        fournisseur_obj = fabriquer()
                 except mcp.McpIllisible as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
@@ -1960,4 +2007,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         def log_message(self, format, *args):
             pass
 
-    return ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    serveur = ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    # Phase 23 : arrêter l'interface referme les ponts gardés.
+    fermer_serveur = serveur.server_close
+
+    def server_close():
+        reserve.tout_fermer()
+        fermer_serveur()
+
+    serveur.server_close = server_close
+    atexit.register(reserve.tout_fermer)
+    return serveur
