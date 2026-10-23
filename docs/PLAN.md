@@ -658,9 +658,51 @@ Rien.
 
 Tranche A.
 
-## Phase 22 — les sous-agents à contexte minimal (à interroger)
+## Phase 22 — les sous-agents à contexte minimal (US-60 à US-63)
 
-Décidée le 2026-10-22, **prioritaire après la phase 21** : un agent lance un sous-agent qui part d'un contexte minimal et lit lui-même, au lieu de recevoir une copie du chargement de l'appelant. Exigence déjà posée : **un sous-agent n'agit jamais sans qu'on voie ce qu'il fait** — sa visualisation se décide à l'interrogation. Aucun critère avant elle.
+Un agent propose un sous-agent par un outil MCP que l'interface fournit ; il ne part qu'après validation, se voit dans le fil, lit seulement par défaut. Accord validé le 2026-10-23, contrôle de cap du `visionnaire` : **rapproche** (cadrage, « Les sous-agents »). **Passe avant la tranche C2** de la phase 20.
+
+### Tranche B0 — l'épreuve, avant tout code de produit (relecture de la PR #78)
+
+Deux renversements à prouver, sans quoi B1 ne se construit pas : l'interface, qui **pilote** les ponts, devient aussi **serveur MCP** pour l'un d'eux ; et un sous-agent doit **réellement** ne pas écrire.
+
+- [ ] **Mesuré sur opencode** : un pont ACP se connecte à un serveur MCP http servi par l'interface (jeton), appelle son outil, et l'appel **reste en attente** tant que l'interface n'a pas répondu — sans tomber dans le délai du pont ; la réponse revient au modèle. Transport et forme lus aux sources et cités.
+- [ ] **Mesuré sur opencode** : un sous-agent lancé en lecture ne peut **rien** écrire. Deux barrières, toutes deux éprouvées : les outils d'écriture **coupés** au lancement (`permission`/`tools` par `OPENCODE_CONFIG_CONTENT`, comme la coupure des MCP de la phase 21) **et** toute `request_permission` d'écriture **refusée** par l'interface. Une tentative d'écriture est provoquée et vue échouer, fichier témoin intact. Les autres ponts : non mesurés, la carte le dit et ne propose pas la lecture seule sur eux.
+- [ ] Le résultat est écrit ici ; s'il échoue, la phase revient à l'utilisateur avant B1.
+
+### Tranche A — la fiche dans OBSIA (prérequis, hors de ce dépôt)
+
+- [ ] Une fiche `IA/MCP/` décrit l'outil « proposer un sous-agent » (frontmatter du contrat, transport, permission), fusionnée sur OBSIA après relecture de l'utilisateur, du `visionnaire` et du `contradicteur` ; les agents qui y ont droit la déclarent.
+
+### Tranche B1 — proposer, valider, lancer en lecture, rendre (US-60, US-62, US-63)
+
+#### Critères d'acceptation
+
+- [ ] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`.
+- [ ] Un appel de l'outil affiche une **carte** dans le fil : tâche, chemins, version proposée et ses MCP, droit d'écrire ; la version se change sur la carte — observé dans Chromium.
+- [ ] **Refuser n'envoie rien** et l'agent reçoit « refusé par l'utilisateur » ; valider lance le sous-agent — vérifié sur les processus et les requêtes.
+- [ ] Le sous-agent part d'un **contexte minimal** : la tâche, les chemins, et la **fiche de l'agent** de sa version (`IA/agents/<nom>.md`) — **ni** le contrat **ni** les index — vérifié sur ce que reçoit le pont et sur son dossier de travail.
+- [ ] Sans le droit d'écrire, les deux barrières de B0 sont posées à chaque lancement — vérifié sur l'environnement et les permissions du pont.
+- [ ] Le compte rendu revient à l'agent appelant comme réponse de l'outil. **Arrêter** coupe le sous-agent **et répond explicitement** à l'appel en attente (« arrêté par l'utilisateur ») ; un sous-agent qui ne rend rien dans un délai réglable répond « délai dépassé » — l'appel n'est **jamais** laissé pendant, vérifié pour les deux.
+- [ ] Un redémarrage de l'interface pendant un sous-agent : le bloc du fil dit « interrompu par un redémarrage », jamais « en cours » sans processus — vérifié.
+- [ ] Un fil sans version n'a aucun MCP, donc ne peut pas proposer de sous-agent ; une version dont l'agent ne déclare pas l'outil ne peut pas le cocher (règle de la phase 21) — dit au module Agents.
+- [ ] Une seconde proposition pendant qu'un sous-agent tourne **attend** la fin du premier — vérifié.
+
+#### Bloquée par
+
+Tranches A et B0.
+
+### Tranche B2 — le voir travailler, et le droit d'écrire (US-61, US-62)
+
+#### Critères d'acceptation
+
+- [ ] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — observé dans Chromium.
+- [ ] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — vérifié.
+- [ ] Rien n'est écrit dans le coffre par l'interface (critère 16) — vérifié en relisant le coffre.
+
+#### Bloquée par
+
+Tranche B1.
 
 ---
 
@@ -757,7 +799,9 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) fusionnée (#76), B (l'effort) construite ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger ; C2 et D attendent les deux.
+**Phase 22 : planifiée le 2026-10-23**, quatre tranches — B0 (l'épreuve), A (la fiche dans OBSIA), B1, B2 ; avant la tranche C2. La PR sur OBSIA à trois relectures allonge le cycle : c'est une contrainte assumée, pas un critère.
+
+**Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
 **Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
 
