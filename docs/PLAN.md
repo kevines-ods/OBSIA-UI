@@ -658,9 +658,43 @@ Rien.
 
 Tranche A.
 
-## Phase 22 — les sous-agents à contexte minimal (à interroger)
+## Phase 22 — les sous-agents à contexte minimal (US-60 à US-63)
 
-Décidée le 2026-10-22, **prioritaire après la phase 21** : un agent lance un sous-agent qui part d'un contexte minimal et lit lui-même, au lieu de recevoir une copie du chargement de l'appelant. Exigence déjà posée : **un sous-agent n'agit jamais sans qu'on voie ce qu'il fait** — sa visualisation se décide à l'interrogation. Aucun critère avant elle.
+Un agent propose un sous-agent par un outil MCP que l'interface fournit ; il ne part qu'après validation, se voit dans le fil, lit seulement par défaut. Accord validé le 2026-10-23, contrôle de cap du `visionnaire` : **rapproche** (cadrage, « Les sous-agents »). **Passe avant la tranche C2** de la phase 20.
+
+À vérifier aux sources **avant le code** et écrit ici : le transport MCP que l'interface servira (http, jeton) et sa forme d'outil ; comment un pont ACP lancé pour lire **refuse** une écriture (permission refusée, outils retirés, ou dossier de travail) — mesuré sur opencode.
+
+### Tranche A — la fiche dans OBSIA (prérequis, hors de ce dépôt)
+
+- [ ] Une fiche `IA/MCP/` décrit l'outil « proposer un sous-agent » (frontmatter du contrat, transport, permission), fusionnée sur OBSIA après relecture de l'utilisateur, du `visionnaire` et du `contradicteur` ; les agents qui y ont droit la déclarent.
+
+### Tranche B1 — proposer, valider, lancer en lecture, rendre (US-60, US-62, US-63)
+
+#### Critères d'acceptation
+
+- [ ] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`.
+- [ ] Un appel de l'outil affiche une **carte** dans le fil : tâche, chemins, version proposée et ses MCP, droit d'écrire ; la version se change sur la carte — observé dans Chromium.
+- [ ] **Refuser n'envoie rien** et l'agent reçoit « refusé par l'utilisateur » ; valider lance le sous-agent — vérifié sur les processus et les requêtes.
+- [ ] Le sous-agent part d'un **contexte minimal** (tâche, chemins, ligne de rôle) — vérifié sur ce que reçoit le pont.
+- [ ] Sans le droit d'écrire, **toute tentative d'écriture est refusée** — mesuré sur un vrai agent ACP (opencode).
+- [ ] Le compte rendu revient à l'agent appelant comme réponse de l'outil ; **Arrêter** coupe le sous-agent, et l'agent reçoit « arrêté par l'utilisateur » — vérifié.
+- [ ] Une seconde proposition pendant qu'un sous-agent tourne **attend** la fin du premier — vérifié.
+
+#### Bloquée par
+
+Tranche A.
+
+### Tranche B2 — le voir travailler, et le droit d'écrire (US-61, US-62)
+
+#### Critères d'acceptation
+
+- [ ] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — observé dans Chromium.
+- [ ] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — vérifié.
+- [ ] Rien n'est écrit dans le coffre par l'interface (critère 16) — vérifié en relisant le coffre.
+
+#### Bloquée par
+
+Tranche B1.
 
 ---
 
@@ -757,7 +791,9 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 21 : planifiée le 2026-10-22**, deux tranches — A (les MCP par version) fusionnée (#76), B (l'effort) construite ; elle passe avant la tranche C2. La phase 22 (sous-agents à contexte minimal) suit, à interroger ; C2 et D attendent les deux.
+**Phase 22 : planifiée le 2026-10-23**, trois tranches — A (la fiche dans OBSIA), B1, B2 ; avant la tranche C2.
+
+**Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
 **Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
 
