@@ -391,7 +391,8 @@ class MagasinDeSessions:
                 pass
             raise
 
-    def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None) -> Tour:
+    def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None,
+                      seul: bool = False) -> Tour:
         """`agent` par défaut à celui de la session (un tour lancé par
         l'utilisateur) ; explicite pour un tour né d'une délégation (Phase 4)
         — c'est ce champ, jamais celui de la session, qui décide ensuite des
@@ -399,6 +400,12 @@ class MagasinDeSessions:
         """
         tour = Tour(instruction=instruction, agent=agent or session.agent)
         with self._verrou:
+            # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
+            # pendant qu'un autre tourne — deux messages presque simultanés ne
+            # passent pas tous deux une vérification faite à part.
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if seul and en_vol:
+                raise FilOccupe(en_vol, geste="envoyer")
             session.tours.append(tour)
             self._tours_en_vol[session.id] = self._tours_en_vol.get(session.id, 0) + 1
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})

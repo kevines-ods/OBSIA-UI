@@ -1370,7 +1370,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
             # Phase 23 : repartir à zéro vide aussi la session de l'agent —
             # sinon il garderait en tête ce que l'écran vient d'effacer.
-            reserve.oublier(id_session)
+            reserve.oublier(id_session, raison="la conversation a été remise à zéro")
             self._json(200, {"tours_retires": retires})
 
         def _fournisseurs(self, suite: list[str], corps: dict) -> None:
@@ -1766,12 +1766,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             # Phase 23 : un tour à la fois par conversation — un second lancé
             # pendant le premier ouvrirait un second pont pour la même session.
-            if magasin.tour_en_cours(session.id):
+            try:
+                tour = magasin.demarrer_tour(session, instruction, seul=True)
+            except FilOccupe:
                 self._json(409, {"erreur": (
                     "Un message est encore en cours dans cette conversation : "
                     "attendez sa réponse avant d'en envoyer un autre.")})
                 return
-            tour = magasin.demarrer_tour(session, instruction)
             self._json(202, {"tour": {"instruction": instruction}})
             self._executer_tour(
                 session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True,
@@ -1804,14 +1805,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # tour — l'agent attend vraiment sa réponse.
                 return self._demander_permission(session, tour, demande)
 
-            etat_reserve = {"garde": False}
+            etat_reserve = {"garde": None}
 
             def travailler():
                 try:
                     _travailler()
                 finally:
-                    if etat_reserve["garde"]:
-                        reserve.rendre(session.id)
+                    if etat_reserve["garde"] is not None:
+                        reserve.rendre(session.id, etat_reserve["garde"])
 
             def _travailler():
                 choisi = modele
@@ -1887,9 +1888,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         a_deja_parle = any(
                             t is not tour and t.agent in ("", session.agent) for t in session.tours
                         )
-                        fournisseur_obj, avis_session = reserve.prendre(
+                        fournisseur_obj, avis_session, jeton_reserve = reserve.prendre(
                             session.id, signature, fabriquer, a_deja_parle)
-                        etat_reserve["garde"] = True
+                        etat_reserve["garde"] = jeton_reserve
                         fournisseur_obj.demander_permission = demander_permission
                         fournisseur_obj.noter_effort = noter_effort
                         if avis_session:

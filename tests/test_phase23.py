@@ -194,14 +194,6 @@ def main():
         verifier("le tour suivant repart d'une session neuve et le dit",
                  "[tour 1]" in (t5.get("reponse") or "") and "session neuve" in texte_tour(t5), f"{texte_tour(t5)!r}")
 
-        # -- 5. un tour à la fois ---------------------------------------------
-        avant = len(appel("GET", f"/sessions/{s['id']}")[1].get("tours", []))
-        st1, _ = appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Un."})
-        st2, r2 = appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Deux, trop tôt."})
-        attendre_fin(s["id"], avant)
-        verifier("un message envoyé pendant un tour est refusé (409), en le disant",
-                 st1 == 202 and st2 == 409 and r2.get("erreur"), f"{st1} {st2} {r2}")
-
         # -- 7. deux conversations, deux ponts --------------------------------
         vider()
         tour(s["id"], "Réveil de la première.")
@@ -223,6 +215,10 @@ def main():
         en_attente = appel("GET", f"/sessions/{s3['id']}")[1].get("tours", [])
         verifier("le tour attend bien une permission avant le redémarrage",
                  len(en_attente) > avant and not en_attente[-1].get("termine"), f"{en_attente[-1:]}")
+        # -- 5. un tour à la fois : celui-ci attend une permission, il tourne encore
+        st2, r2 = appel("POST", f"/sessions/{s3['id']}/tours", {"instruction": "Deux, trop tôt."})
+        verifier("un message envoyé pendant un tour est refusé (409), en le disant",
+                 st2 == 409 and r2.get("erreur"), f"{st2} {r2}")
         arreter()
         demarrer()
         relu = appel("GET", f"/sessions/{s3['id']}")[1].get("tours", [])
@@ -250,6 +246,41 @@ def main():
         with contextlib.suppress(Exception):
             arreter()
         shutil.rmtree(racine, ignore_errors=True)
+
+    # -- 9. unitaires : jeton de prise et refus atomique (relecture de la PR #81)
+    from obsia_ui import reserve_acp
+    from obsia_ui.session import FilOccupe, MagasinDeSessions
+
+    class Faux:
+        persistante = False
+        vivant = True
+
+        def fermer(self):
+            self.vivant = False
+
+    r = reserve_acp.Reserve(inactivite=3600)
+    _, _, jeton_ancien = r.prendre("s", "sig-1", Faux, False)
+    r.rendre("s", jeton_ancien)
+    _, _, jeton_neuf = r.prendre("s", "sig-1", Faux, True)
+    r.rendre("s", jeton_ancien)  # un tour ancien qui finit tard
+    verifier("un jeton périmé ne libère pas l'entrée d'un tour en cours",
+             r._entrees["s"]["occupee"] is True)
+    r.rendre("s", jeton_neuf)
+    verifier("le bon jeton la libère", r._entrees["s"]["occupee"] is False)
+    r.tout_fermer()
+
+    dossier = tempfile.mkdtemp(prefix="obsia-23-magasin-")
+    m = MagasinDeSessions(dossier)
+    sm = m.creer("assistant", "acp", "opencode")
+    m.demarrer_tour(sm, "un", seul=True)
+    try:
+        m.demarrer_tour(sm, "deux", seul=True)
+        refuse = False
+    except FilOccupe:
+        refuse = True
+    verifier("le refus d'un second tour se fait sous le verrou qui l'ajouterait",
+             refuse and len(sm.tours) == 1, f"{len(sm.tours)} tour(s)")
+    shutil.rmtree(dossier, ignore_errors=True)
 
     print()
     if ECHECS:

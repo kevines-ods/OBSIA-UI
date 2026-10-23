@@ -67,14 +67,17 @@ class Reserve:
             entree = {"signature": signature, "fournisseur": fournisseur}
         entree["occupee"] = True
         entree["dernier"] = time.monotonic()
+        # Un jeton par prise : seul le tour qui a pris l'entrée peut la rendre —
+        # un tour ancien qui finit tard ne libère pas celle d'un tour récent.
+        entree["jeton"] = jeton = object()
         with self._verrou:
             self._entrees[id_session] = entree
-        return entree["fournisseur"], (avis_session_neuve(raison) if raison else None)
+        return entree["fournisseur"], (avis_session_neuve(raison) if raison else None), jeton
 
-    def rendre(self, id_session: str) -> None:
+    def rendre(self, id_session: str, jeton: object = None) -> None:
         with self._verrou:
             entree = self._entrees.get(id_session)
-            if entree is not None:
+            if entree is not None and (jeton is None or entree.get("jeton") is jeton):
                 entree["occupee"] = False
                 entree["dernier"] = time.monotonic()
 
