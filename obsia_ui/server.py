@@ -1766,7 +1766,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             # Phase 23 : un tour à la fois par conversation — un second lancé
             # pendant le premier ouvrirait un second pont pour la même session.
-            if any(not t.termine for t in session.tours):
+            if magasin.tour_en_cours(session.id):
                 self._json(409, {"erreur": (
                     "Un message est encore en cours dans cette conversation : "
                     "attendez sa réponse avant d'en envoyer un autre.")})

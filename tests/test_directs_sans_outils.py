@@ -151,6 +151,13 @@ def main():
         from obsia_ui.providers.base import Morceau
 
         class FauxAcp:
+            # Phase 23 : la réserve garde le fournisseur d'une conversation.
+            persistante = False
+            vivant = True
+
+            def fermer(self):
+                pass
+
             def repondre(self, prompt_systeme, instruction, historique=None):
                 yield Morceau(type="reponse", texte="<|tool_call_start|>[vrai_outil()]<|tool_call_end|>")
 

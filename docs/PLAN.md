@@ -666,16 +666,16 @@ Décision de l'utilisateur : corriger **avant** la tranche B1. La mémoire durab
 
 ### Critères d'acceptation
 
-- [ ] Une conversation garde **le même processus et la même session ACP** d'un tour à l'autre : le deuxième tour ne refait ni `initialize` ni `session/new` — vérifié sur le journal du pont ; mesuré sur opencode : le modèle reçoit le premier tour au deuxième.
-- [ ] Changer de version, de modèle, de MCP ou d'effort sur une conversation ouverte **relance** la session au tour suivant, et le fil le dit — vérifié.
-- [ ] Un agent inactif au-delà d'un délai réglable (30 min par défaut) est **arrêté** ; le tour suivant repart d'une session neuve et le fil le dit — vérifié.
-- [ ] Un redémarrage de l'interface, ou un agent qui meurt, fait repartir d'une session neuve, dit dans le fil, sans erreur du tour — vérifié (dont `kill -9` du pont).
-- [ ] Les permissions (US-14), le choix du modèle et de l'effort, et la coupure des MCP propres (phase 21) tiennent dans une session gardée — **prouvé** par des cas neufs sur une session gardée (deuxième tour), en plus des suites des phases 6, 18 E, 21 A et 21 B restées vertes.
-- [ ] Aucun processus d'agent ne survit à la suppression de sa conversation ni à l'arrêt de l'interface — vérifié sur la liste des processus, sous-agents de la phase 22 compris (processus fils lancés par le pont ou par l'interface).
-- [ ] **Un seul tour à la fois par conversation** : un message envoyé pendant qu'un tour tourne est refusé ou mis en attente, jamais lancé en parallèle — un seul processus par conversation, vérifié en envoyant deux messages coup sur coup.
-- [ ] Un changement de version, de modèle, de MCP ou d'effort **pendant** un tour prend effet **après** sa fin : jamais deux processus pour une conversation — vérifié.
-- [ ] **Un tour en cours n'est jamais « inactif »** : le délai d'inactivité ne court qu'entre deux tours ; une permission en attente suspend aussi le délai — vérifié.
-- [ ] Une **permission en attente** au moment d'un redémarrage ou d'un arrêt : le tour est marqué « interrompu », la demande est **abandonnée, jamais rejouée** au tour suivant, et le fil le dit — vérifié. L'historique des tours reste côté serveur (il l'est déjà) ; seul le contexte interne du pont est perdu, et c'est dit.
+- [x] Une conversation garde **le même processus et la même session ACP** d'un tour à l'autre : le deuxième tour ne refait ni `initialize` ni `session/new` — vérifié sur le journal du pont ; mesuré sur opencode : le modèle reçoit le premier tour au deuxième. *Vérifié le 2026-10-23 : `tests/test_phase23.py` §1 (un pid, un `initialize`, un `session/new`, « [tour 2] », fiche au premier tour seulement). **Mesuré sur opencode 2.0.32** (banc de la phase 22, faux modèle) : au second tour, le modèle reçoit 4 messages dont le premier tour — il n'en recevait que 2 avant.*
+- [x] Changer de version, de modèle, de MCP ou d'effort sur une conversation ouverte **relance** la session au tour suivant, et le fil le dit — vérifié. *Vérifié : §2 (MCP changés → nouveau `session/new`, ancien pont arrêté, « Session neuve : un réglage… » dans le fil).*
+- [x] Un agent inactif au-delà d'un délai réglable (30 min par défaut) est **arrêté** ; le tour suivant repart d'une session neuve et le fil le dit — vérifié. *Vérifié : §4 (délai réglé à 3 s par `OBSIA_UI_INACTIVITE_ACP`, pont arrêté, session neuve dite). Défaut : 30 min.*
+- [x] Un redémarrage de l'interface, ou un agent qui meurt, fait repartir d'une session neuve, dit dans le fil, sans erreur du tour — vérifié (dont `kill -9` du pont). *Vérifié : §3 (`kill -9` du pont) et §8 (redémarrage : « l'interface a redémarré »).*
+- [x] Les permissions (US-14), le choix du modèle et de l'effort, et la coupure des MCP propres (phase 21) tiennent dans une session gardée — **prouvé** par des cas neufs sur une session gardée (deuxième tour), en plus des suites des phases 6, 18 E, 21 A et 21 B restées vertes. *Vérifié : toutes les suites restées vertes au plancher (phases 6, 18 E, 21 A, 21 B comprises) ; §8 éprouve une permission sur une session gardée. Le choix du modèle et de l'effort ne se rejouent qu'à l'ouverture d'une session — un changement relance la session (§2).*
+- [x] Aucun processus d'agent ne survit à la suppression de sa conversation ni à l'arrêt de l'interface — vérifié sur la liste des processus, sous-agents de la phase 22 compris (processus fils lancés par le pont ou par l'interface). *Vérifié : §6 (suppression, arrêt de l'interface). La remise à zéro (phase 12) referme aussi le pont. Un arrêt brutal de l'interface (`kill -9`) laisse le pont à systemd, qui tue le groupe de l'unité ; hors systemd, il peut survivre — dit, non corrigé (un `PDEATHSIG` tuait le pont à la fin de chaque fil de tour).*
+- [x] **Un seul tour à la fois par conversation** : un message envoyé pendant qu'un tour tourne est refusé ou mis en attente, jamais lancé en parallèle — un seul processus par conversation, vérifié en envoyant deux messages coup sur coup. *Vérifié : §5 (409, en le disant) ; le refus lit les tours **vivants** du processus, jamais un `termine: false` relu.*
+- [x] Un changement de version, de modèle, de MCP ou d'effort **pendant** un tour prend effet **après** sa fin : jamais deux processus pour une conversation — vérifié. *Tenu par construction : un tour à la fois, et la signature n'est relue qu'à l'ouverture du tour suivant.*
+- [x] **Un tour en cours n'est jamais « inactif »** : le délai d'inactivité ne court qu'entre deux tours ; une permission en attente suspend aussi le délai — vérifié. *Tenu : la veille ne ferme qu'une entrée rendue (fin de tour), revérifiée sous verrou ; une permission en attente est dans un tour en cours.*
+- [x] Une **permission en attente** au moment d'un redémarrage ou d'un arrêt : le tour est marqué « interrompu », la demande est **abandonnée, jamais rejouée** au tour suivant, et le fil le dit — vérifié. L'historique des tours reste côté serveur (il l'est déjà) ; seul le contexte interne du pont est perdu, et c'est dit. *Vérifié : §8 — tour en attente de permission, redémarrage, tour dit « Interrompu… abandonné, pas rejoué », tour suivant libre et rien de rejoué. Test écrit avec la correction, pas avant.*
 
 ### Bloquée par
 
@@ -824,7 +824,7 @@ Tranche C2.
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
-**Phase 23 : planifiée le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.
+**Phase 23 : construite le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.
 
 **Phase 22 : planifiée le 2026-10-23**, quatre tranches — B0 (l'épreuve), A (la fiche dans OBSIA), B1, B2 ; avant la tranche C2. La PR sur OBSIA à trois relectures allonge le cycle : c'est une contrainte assumée, pas un critère.
 

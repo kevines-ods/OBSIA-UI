@@ -213,6 +213,29 @@ def main():
         verifier("deux conversations, deux ponts distincts, tous deux vivants",
                  pid_s1 and pid_s2 and pid_s1 != pid_s2 and vivant(pid_s1) and vivant(pid_s2), f"{pid_s1} {pid_s2}")
 
+        # -- 8. une permission en attente au redémarrage ----------------------
+        _, s3 = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"})
+        os.environ["FAKE_ACP_PANNE"] = "permission"
+        avant = len(appel("GET", f"/sessions/{s3['id']}")[1].get("tours", []))
+        appel("POST", f"/sessions/{s3['id']}/tours", {"instruction": "Écris quelque chose."})
+        time.sleep(1.5)
+        os.environ.pop("FAKE_ACP_PANNE")
+        en_attente = appel("GET", f"/sessions/{s3['id']}")[1].get("tours", [])
+        verifier("le tour attend bien une permission avant le redémarrage",
+                 len(en_attente) > avant and not en_attente[-1].get("termine"), f"{en_attente[-1:]}")
+        arreter()
+        demarrer()
+        relu = appel("GET", f"/sessions/{s3['id']}")[1].get("tours", [])
+        verifier("après le redémarrage, le tour est dit interrompu, sa demande abandonnée",
+                 relu and relu[-1].get("termine") and "interrompu" in (relu[-1].get("erreur") or "").lower(), f"{relu[-1:]}")
+        vider()
+        t6 = tour(s3["id"], "Et maintenant ?")
+        verifier("la conversation n'est pas bloquée : le tour suivant part, rien n'est rejoué",
+                 t6.get("termine") and not t6.get("erreur")
+                 and not any("Écris quelque chose" in e["texte"] for e in lus() if e["nature"] == "session/prompt"),
+                 f"{t6.get('erreur')!r}")
+        verifier("et il dit la session neuve (redémarrage)", "redémarré" in texte_tour(t6), f"{texte_tour(t6)!r}")
+
         # -- 6. aucun pont ne survit -------------------------------------------
         appel("POST", f"/sessions/{s2['id']}/suppression", {})
         time.sleep(0.5)
