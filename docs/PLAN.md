@@ -658,6 +658,31 @@ Rien.
 
 Tranche A.
 
+## Phase 23 — une session d'agent par conversation (correction, avant B1)
+
+**Mesuré le 2026-10-23** (carnet de la phase 22) : chaque tour ACP relance l'agent et ouvre une **session neuve** — le modèle ne voit **rien** du tour précédent, et chaque message repaie tout le bloc fixe du harness (≈ 19 300 caractères de système et ≈ 14 000 d'outils sur opencode 2.0.32). Le commentaire « l'agent ACP garde lui-même sa conversation » était faux.
+
+Décision de l'utilisateur : corriger **avant** la tranche B1. La mémoire durable vit dans OBSIA (les carnets) : garder la session vivante sert d'abord l'économie ; après un redémarrage ou une longue inactivité, **repartir d'une session neuve en le disant** suffit — aucune reprise de session à construire.
+
+### Critères d'acceptation
+
+- [ ] Une conversation garde **le même processus et la même session ACP** d'un tour à l'autre : le deuxième tour ne refait ni `initialize` ni `session/new` — vérifié sur le journal du pont ; mesuré sur opencode : le modèle reçoit le premier tour au deuxième.
+- [ ] Changer de version, de modèle, de MCP ou d'effort sur une conversation ouverte **relance** la session au tour suivant, et le fil le dit — vérifié.
+- [ ] Un agent inactif au-delà d'un délai réglable (30 min par défaut) est **arrêté** ; le tour suivant repart d'une session neuve et le fil le dit — vérifié.
+- [ ] Un redémarrage de l'interface, ou un agent qui meurt, fait repartir d'une session neuve, dit dans le fil, sans erreur du tour — vérifié (dont `kill -9` du pont).
+- [ ] Les permissions (US-14), le choix du modèle et de l'effort, et la coupure des MCP propres (phase 21) tiennent dans une session gardée — **prouvé** par des cas neufs sur une session gardée (deuxième tour), en plus des suites des phases 6, 18 E, 21 A et 21 B restées vertes.
+- [ ] Aucun processus d'agent ne survit à la suppression de sa conversation ni à l'arrêt de l'interface — vérifié sur la liste des processus, sous-agents de la phase 22 compris (processus fils lancés par le pont ou par l'interface).
+- [ ] **Un seul tour à la fois par conversation** : un message envoyé pendant qu'un tour tourne est refusé ou mis en attente, jamais lancé en parallèle — un seul processus par conversation, vérifié en envoyant deux messages coup sur coup.
+- [ ] Un changement de version, de modèle, de MCP ou d'effort **pendant** un tour prend effet **après** sa fin : jamais deux processus pour une conversation — vérifié.
+- [ ] **Un tour en cours n'est jamais « inactif »** : le délai d'inactivité ne court qu'entre deux tours ; une permission en attente suspend aussi le délai — vérifié.
+- [ ] Une **permission en attente** au moment d'un redémarrage ou d'un arrêt : le tour est marqué « interrompu », la demande est **abandonnée, jamais rejouée** au tour suivant, et le fil le dit — vérifié. L'historique des tours reste côté serveur (il l'est déjà) ; seul le contexte interne du pont est perdu, et c'est dit.
+
+### Bloquée par
+
+Rien. **Bloque** la tranche B1 de la phase 22.
+
+---
+
 ## Phase 22 — les sous-agents à contexte minimal (US-60 à US-63)
 
 Un agent propose un sous-agent par un outil MCP que l'interface fournit ; il ne part qu'après validation, se voit dans le fil, lit seulement par défaut. Accord validé le 2026-10-23, contrôle de cap du `visionnaire` : **rapproche** (cadrage, « Les sous-agents »). **Passe avant la tranche C2** de la phase 20.
@@ -798,6 +823,8 @@ Tranche C2.
 ---
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
+
+**Phase 23 : planifiée le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.
 
 **Phase 22 : planifiée le 2026-10-23**, quatre tranches — B0 (l'épreuve), A (la fiche dans OBSIA), B1, B2 ; avant la tranche C2. La PR sur OBSIA à trois relectures allonge le cycle : c'est une contrainte assumée, pas un critère.
 
