@@ -274,6 +274,9 @@
   /* La description tient sur une ligne ; le texte entier reste au survol. */
   .serveurs-mcp .description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcp .note-mcp { margin: var(--space-2) var(--space-3) var(--space-3); }
+  /* Les MCP d'une version (phase 21) : des cases sur une ligne qui passe à la ligne. */
+  .mcp-version { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+  .case-mcp { display: inline-flex; gap: var(--space-1); align-items: baseline; }
   .serveurs-mcp li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
   .serveurs-mcp li:first-child { border-top: 0; }
   .serveurs-mcp .nom { font-weight: 600; }
@@ -447,6 +450,11 @@
     <div class="panel-body">
       <p class="aide">Une version reprend le rôle d'un agent du coffre ; le rôle lui-même vit dans <span class="path">OBSIA/IA/agents/</span>. Renommer ou supprimer une version ne touche pas l'agent.</p>
       <ul class="serveurs-mcp" id="liste-versions"></ul>
+      <div class="lancer-bloc" style="margin-top: var(--space-3);">
+        <label for="version-defaut">Un fil neuf s'ouvre sur</label>
+        <select id="version-defaut"></select>
+        <p class="aide">Sans version par défaut, un fil neuf part sur <span class="path">assistant</span>, sans aucun MCP.</p>
+      </div>
       <div class="lancer-bloc" style="margin-top: var(--space-3);">
         <input id="version-nom" placeholder="nom (ex. assistant (local))" autocomplete="off">
         <select id="version-agent" aria-label="Agent de base"></select>
@@ -1081,28 +1089,23 @@ function ouvrirChantier(carnet) {
 // fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
 // le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
 // équipe écrite à l'instant apparaît sans rien recharger.
-// Les serveurs MCP que le coffre déclare (US-22, phase 13).
+// Les serveurs MCP que le coffre déclare (US-22, phase 13), **contrôlés** ici
+// (phase 21, US-57) : ce que le coffre déclare, si la configuration existe, si
+// le serveur répond. On ne les active plus ici — on les coche sur une version
+// d'agent, au module Agents —, et le module le dit.
 //
-// L'interface ne déclare, n'installe et n'en réécrit aucun : elle lit les fiches
-// de `IA/MCP/` par le serveur et les affiche. Activer ou désactiver ne touche
-// qu'à **cette** interface — un fichier dans son dossier de données, jamais une
-// fiche. Le panneau ne propose donc pas de formulaire : il n'y a rien à créer
-// ici, et une case vide à remplir serait un mensonge sur ce que l'interface sait
-// faire.
-//
-// Un serveur activé qui ne répond pas est **nommé** avec la raison constatée
+// Un serveur qui ne répond pas est **nommé** avec la raison constatée
 // (« commande absente du PATH : npx », « ne répond pas sur … »), à sa place dans
-// sa ligne. Ce n'est pas une panne de l'interface ni du modèle : c'est un outil
-// qui manque, et le dire est tout l'objet de l'US-24.
-function raisonServeur(s) {
-  if (!s.actif) return "";
-  if (s.joignable === true) return " · actif, éprouvé";
+// sa ligne : c'est un outil qui manque, pas une panne de l'interface (US-24).
+function etatServeur(s) {
+  if (!s.configurable) return ` · <span class="raison">configuration absente</span> <span class="muet">aucune entrée dans mcp.example.json</span>`;
+  if (s.joignable === true) return " · configuré, répond";
   return ` · <span class="raison">ne répond pas</span> <span class="muet">${echapper(s.raison)}</span>`;
 }
 
 function chargerMcp() {
   return tenter(async () => {
-    const { serveurs } = await appel("GET", "/mcp");
+    const { serveurs, note } = await appel("GET", "/mcp");
     const bloc = document.getElementById("mcp");
     if (!serveurs.length) {
       bloc.innerHTML = `
@@ -1123,25 +1126,10 @@ function chargerMcp() {
             <div class="ou description" title="${attribut(s.description || "")}">${echapper(s.description || "sans description")}</div>
             <div class="ou">${echapper(s.transport || "transport non déclaré")}${
               s.permission === "elevated" ? " · droits élevés" : ""
-            }${s.actif ? raisonServeur(s) : " · inactif"}</div>
+            }${etatServeur(s)}</div>
           </div>
-          <button data-mcp="${attribut(s.nom)}" data-actif="${s.actif ? "1" : "0"}"${
-            s.configurable ? "" : ' disabled title="Aucune entrée dans mcp.example.json"'
-          }>${s.actif ? "Désactiver" : "Activer"}</button>
         </li>`).join("")}</ul>
-      <div class="ou note-mcp">
-        Activer n'embarque le serveur que dans <strong>cette</strong> interface :
-        aucune fiche du coffre n'est modifiée.
-      </div>`;
-  });
-}
-
-// Le geste : une route, un nom, et rien d'autre. Le coffre décide de ce qui
-// existe ; l'interface décide seulement de ce qu'elle embarque.
-function basculerMcp(nom, actif) {
-  return tenter(async () => {
-    await appel("POST", `/mcp/${encodeURIComponent(nom)}/${actif ? "desactivation" : "activation"}`);
-    await chargerMcp();
+      <div class="ou note-mcp" id="note-mcp">${echapper(note || "")}</div>`;
   });
 }
 
@@ -1734,10 +1722,6 @@ document.getElementById("equipes").addEventListener("click", (e) => {
 // et non `addEventListener`, comme les autres gestes de cette page : le harnais
 // (`tests/harnais_page.mjs`) rejoue les gestes déclarés en `on…`, et un écouteur
 // qu'il ne voit pas serait un geste que personne ne vérifie.
-document.getElementById("mcp").onclick = (e) => {
-  const bouton = e.target.closest("[data-mcp]");
-  if (bouton) basculerMcp(bouton.dataset.mcp, bouton.dataset.actif === "1");
-};
 
 
 document.getElementById("fichiers").onclick = surCoffre;
@@ -2191,9 +2175,11 @@ document.getElementById("bouton-nouvelle").onclick = () => {
     }
     // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
     // se choisit pas : son agent a quitté le coffre.
-    const { versions } = await appel("GET", "/versions");
-    document.getElementById("nouveau-version").innerHTML = `<option value="">— sans version —</option>`
+    const { versions, defaut } = await appel("GET", "/versions");
+    document.getElementById("nouveau-version").innerHTML = `<option value="">— sans version, sans MCP —</option>`
       + versions.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
+    // Le formulaire part de la version par défaut (US-59), qu'on peut changer.
+    document.getElementById("nouveau-version").value = defaut || "";
   });
 };
 
@@ -2417,9 +2403,33 @@ function decrireOutil(outils, id) {
   return o ? o.nom : id;
 }
 
+// Les MCP d'une version (phase 21, US-56) : une case par MCP **que son agent
+// déclare**, aucune cochée au départ. Sur un fournisseur direct, rien à cocher :
+// la raison s'affiche à la place. Ce qui est tombé (fiche, gabarit, déclaration)
+// se dit ici, une fois, jusqu'à ce qu'on recoche.
+function blocMcpVersion(v) {
+  if (v.mcp_grise) return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : <span class="muet">${echapper(v.mcp_grise)}</span></div>`;
+  const cases = v.mcp_proposes.length
+    ? v.mcp_proposes.map((m) => `
+        <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
+          <input type="checkbox" data-version-mcp="${attribut(v.id)}" value="${attribut(m.nom)}"${v.mcp.includes(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
+          ${echapper(m.nom)}${m.configurable ? "" : ` <span class="muet">(${echapper(m.raison)})</span>`}
+        </label>`).join("")
+    : `<span class="muet">l'agent « ${echapper(v.agent)} » ne déclare aucun MCP</span>`;
+  const disparus = v.mcp_disparus.length
+    ? `<div class="ou"><span class="raison">MCP retirés</span> ${v.mcp_disparus.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — décochés ; recochez-les quand ils seront revenus.</div>`
+    : "";
+  const avertissement = v.mcp_avertissement ? `<div class="ou muet">${echapper(v.mcp_avertissement)}</div>` : "";
+  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${avertissement}`;
+}
+
 function chargerVersions() {
   return tenter(async () => {
-    const { versions, agents, outils } = await appel("GET", "/versions");
+    const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    const choixDefaut = document.getElementById("version-defaut");
+    choixDefaut.innerHTML = `<option value="">— aucune : assistant, sans MCP —</option>`
+      + versions.filter((v) => !v.orpheline).map((v) => `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("");
+    choixDefaut.value = defaut || "";
     document.getElementById("liste-versions").innerHTML = versions.length
       ? versions.map((v) => `
         <li>
@@ -2427,6 +2437,7 @@ function chargerVersions() {
             <div class="nom">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</div>
             <div class="ou">${echapper(v.agent)} · ${echapper(decrireOutil(outils, v.outil))} · ${v.modele ? echapper(v.modele) : "modèle de l'outil"}</div>
             ${v.orpheline ? `<div class="ou">L'agent « ${echapper(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.</div>` : ""}
+            ${v.orpheline ? "" : blocMcpVersion(v)}
           </div>
           <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
             <button type="button" data-version="${attribut(v.id)}" data-geste="renommage" data-nom="${attribut(v.nom)}">Renommer</button>
@@ -2500,6 +2511,25 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
   await chargerVersions();
 });
 
+// Cocher, décocher : la liste entière de la version part, et le serveur refuse
+// ici — à la coche — un MCP qui ne peut pas partir. Un refus recharge la liste :
+// la case revient à ce qui est vraiment enregistré.
+document.getElementById("agents").onchange = (e) => {
+  const cible = e.target;
+  if (cible.id === "version-defaut") {
+    return tenter(async () => { await appel("POST", "/versions/defaut", { version: cible.value }); await chargerVersions(); });
+  }
+  if (!cible.dataset || !cible.dataset.versionMcp) return undefined;
+  const id = cible.dataset.versionMcp;
+  // Les cases de **cette** version : on les lit dans son bloc, pas dans la page.
+  const bloc = cible.closest ? cible.closest("[data-mcp-de]") : null;
+  const coches = bloc ? [...bloc.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.value) : [];
+  return tenter(async () => {
+    try { await appel("POST", `/versions/${id}/mcp`, { mcp: coches }); }
+    finally { await chargerVersions(); }
+  });
+};
+
 document.getElementById("agents").addEventListener("click", (e) => {
   const bouton = e.target.closest ? e.target.closest("[data-version]") : null;
   if (!bouton) return undefined;
@@ -2515,7 +2545,19 @@ document.getElementById("agents").addEventListener("click", (e) => {
 
 // --- La coque grand écran (phase 18, tranche F, US-48) ---------------------
 // Le panneau de gauche : les sessions et les chantiers en cours, ensemble.
+// La version du fil courant (US-59) : on sait sur quoi l'on travaille — et donc
+// ce que l'on paie en outils. Elle se lit dans l'invite de la zone de message,
+// pas sous le fil, qui ne garde que le contexte et ↻ (US-50).
+function afficherVersionCourante() {
+  const zone = document.getElementById("instruction");
+  const s = derniereListeSessions.find((x) => x.id === idSessionCourante);
+  zone.placeholder = !s ? "Lancer une tâche…"
+    : s.version ? `Lancer une tâche — version ${s.version}…`
+    : `Lancer une tâche — ${s.agent}, sans version, aucun MCP…`;
+}
+
 function rendreConversations() {
+  afficherVersionCourante();
   const liste = document.getElementById("liste-sessions");
   liste.innerHTML = derniereListeSessions.length
     ? derniereListeSessions.map((s) => `

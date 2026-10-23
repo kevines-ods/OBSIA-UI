@@ -5,18 +5,19 @@ Ce que ce fichier prouve, et rien de plus :
 - **la liste vient du coffre** — les fiches de `OBSIA/IA/MCP/`, à l'identique :
   une fiche ajoutée apparaît, une fiche retirée disparaît, une fiche qu'on n'a
   pas su lire est **nommée** au lieu d'être tue ;
-- **l'interface ne réécrit rien** — après activation, désactivation, 404 et
-  refus, les fiches et le gabarit sont **identiques octet pour octet**
+- **l'interface ne réécrit rien** — après lecture et refus, les fiches et le gabarit sont **identiques octet pour octet**
   (`sha256`), et aucun fichier n'est apparu dans le dossier des fiches ;
 - **la traduction est celle du protocole** — forme ACP vérifiée dans le schéma
   officiel (`Stdio` sans champ `type`, `env` et `headers` en **listes** de
   `{name, value}` là où le gabarit du coffre emploie des objets) ;
-- **ce que l'agent reçoit est ce qui est actif** — prouvé en le lui demandant à
+- **ce que l'agent reçoit est ce qu'on lui a donné** — prouvé en le lui demandant à
   lui : le faux agent ACP écrit les `params` de `session/new` qu'il a reçus ;
 - **un serveur muet est nommé, distinct d'un modèle injoignable** — stdio dont
   la commande manque, http dont le port ne répond pas : deux phrases
   différentes, jamais « en panne » ;
-- **l'activation vit dans le dossier de données**, jamais dans le coffre.
+- **le module contrôle, il n'active plus** (phase 21) : plus d'état « actif »,
+  l'activation globale répond 410 ; le choix par version est prouvé par
+  `tests/test_phase21a.py`.
 
 Ce que ce fichier ne prouve pas : que le navigateur **peint** le panneau, ni
 qu'un vrai serveur MCP parle MCP. La page est rejouée dans un DOM simulé
@@ -258,34 +259,13 @@ def main() -> int:
         preciser(inconnu_refuse, "un transport inconnu a été traduit sans rien dire"),
     )
 
-    # --- l'état d'activation -------------------------------------------------
-    etat = mcp.EtatMcp(dossier_donnees)
+    # --- l'activation pour toute l'interface a disparu (phase 21) -----------
+    # Ce qu'une session embarque se choisit par version d'agent :
+    # `tests/test_phase21a.py` le prouve. Ici, on garde que le module ne porte
+    # plus d'état d'activation.
     verifier(
-        "par défaut, aucun serveur n'est actif — embarquer un outil est une décision",
-        etat.actifs() == [],
-        preciser(etat.actifs() == [], f"actifs par défaut : {etat.actifs()}"),
-    )
-    verifier(
-        "aucun fichier d'état n'est créé tant que rien n'est décidé",
-        not os.path.exists(os.path.join(dossier_donnees, "mcp.json")),
-    )
-
-    avant = empreintes(dossier_fiches)
-    actifs = etat.activer("alpha")
-    verifier(
-        "activer un serveur l'écrit dans le dossier de données",
-        actifs == ["alpha"] and os.path.exists(os.path.join(dossier_donnees, "mcp.json")),
-        preciser(actifs == ["alpha"], f"actifs : {actifs}"),
-    )
-    apres = empreintes(dossier_fiches)
-    verifier(
-        "activer ne touche à aucune fiche ni au gabarit — le coffre est intact (critère 10)",
-        avant == apres,
-        preciser(avant == apres, f"fichiers modifiés : {sorted(set(apres) - set(avant)) or 'empreintes différentes'}"),
-    )
-    verifier(
-        "désactiver retire le serveur de la liste des actifs",
-        etat.desactiver("alpha") == [],
+        "le module ne porte plus d'état d'activation globale",
+        not hasattr(mcp, "EtatMcp"),
     )
 
     # --- éprouver : ce qu'on peut prouver sans être un client MCP ------------
@@ -376,63 +356,41 @@ def main() -> int:
     statut, corps = requete("GET", f"{base}/mcp", jeton)
     liste = corps.get("serveurs") or []
     verifier(
-        "GET /mcp rend les serveurs du coffre, aucun actif au départ",
+        "GET /mcp rend les serveurs du coffre, sans état « actif » (phase 21)",
         statut == 200 and [s["nom"] for s in liste] == ["alpha", "beta", "gamma"]
-        and all(s["actif"] is False for s in liste),
+        and all("actif" not in s for s in liste),
         preciser(statut == 200, f"statut {statut}, serveurs {[s.get('nom') for s in liste]}"),
     )
     gamma_http = next((s for s in liste if s["nom"] == "gamma"), {})
     verifier(
-        "le serveur non configurable est montré comme tel, pas caché",
-        gamma_http.get("configurable") is False,
+        "le serveur non configurable est montré comme tel, pas caché, et pas éprouvé",
+        gamma_http.get("configurable") is False and gamma_http.get("joignable") is None,
         preciser(gamma_http.get("configurable") is False, f"gamma : {gamma_http}"),
     )
+    alpha_http = next((s for s in liste if s["nom"] == "alpha"), {})
+    beta_http = next((s for s in liste if s["nom"] == "beta"), {})
     verifier(
-        "un serveur inactif n'est pas éprouvé : ni joignable ni raison inventés",
-        all(s["joignable"] is None and s["raison"] == "" for s in liste),
-        preciser(all(s["joignable"] is None for s in liste), f"liste : {liste}"),
+        "un serveur configuré est éprouvé : alpha répond, beta (port fermé) est nommé muet",
+        alpha_http.get("joignable") is True and beta_http.get("joignable") is False
+        and "ne répond pas" in beta_http.get("raison", ""),
+        preciser(alpha_http.get("joignable") is True, f"alpha : {alpha_http}, beta : {beta_http}"),
+    )
+    verifier(
+        "le module dit qu'un agent sans version n'a aucun MCP",
+        "sans version" in corps.get("note", ""),
+        preciser("sans version" in corps.get("note", ""), f"note : {corps.get('note')!r}"),
     )
 
     statut, corps = requete("POST", f"{base}/mcp/alpha/activation", jeton, {})
     verifier(
-        "POST /mcp/alpha/activation active le serveur et le rend",
-        statut == 200 and corps.get("actifs") == ["alpha"],
-        preciser(statut == 200 and corps.get("actifs") == ["alpha"], f"statut {statut}, corps {corps}"),
-    )
-
-    statut, corps = requete("GET", f"{base}/mcp", jeton)
-    alpha_http = next((s for s in (corps.get("serveurs") or []) if s["nom"] == "alpha"), {})
-    verifier(
-        "un serveur actif est éprouvé et dit joignable",
-        alpha_http.get("actif") is True and alpha_http.get("joignable") is True,
-        preciser(alpha_http.get("actif") is True and alpha_http.get("joignable") is True,
-                 f"alpha : {alpha_http}"),
-    )
-
-    statut, corps = requete("POST", f"{base}/mcp/gamma/activation", jeton, {})
-    verifier(
-        "activer un serveur sans configuration est refusé (409) en nommant le gabarit",
-        statut == 409 and mcp.GABARIT in str(corps.get("erreur", "")),
-        preciser(statut == 409 and mcp.GABARIT in str(corps.get("erreur")), f"statut {statut}, corps {corps}"),
-    )
-
-    statut, corps = requete("POST", f"{base}/mcp/inconnu/activation", jeton, {})
-    verifier(
-        "activer un serveur que le coffre ne déclare pas est refusé (404)",
-        statut == 404,
-        preciser(statut == 404, f"statut {statut}"),
-    )
-
-    statut, corps = requete("POST", f"{base}/mcp/alpha/desactivation", jeton, {})
-    verifier(
-        "désactiver retire le serveur de la liste des actifs",
-        statut == 200 and corps.get("actifs") == [],
-        preciser(statut == 200 and corps.get("actifs") == [], f"statut {statut}, corps {corps}"),
+        "l'activation pour toute l'interface est partie (410), et dit où l'on choisit",
+        statut == 410 and "version" in str(corps.get("erreur", "")),
+        preciser(statut == 410, f"statut {statut}, corps {corps}"),
     )
 
     apres_http = empreintes(dossier_fiches)
     verifier(
-        "après activation, refus et désactivation, le coffre est intact — fichier par fichier",
+        "après lecture et refus, le coffre est intact — fichier par fichier",
         avant_http == apres_http,
         preciser(avant_http == apres_http,
                  f"différence : {sorted(set(apres_http) - set(avant_http)) or 'empreintes'}"),

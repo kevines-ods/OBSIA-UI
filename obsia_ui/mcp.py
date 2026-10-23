@@ -20,9 +20,10 @@ Une fiche sans entrée dans le gabarit est **listée quand même**, avec l'état
 « configuration absente » : la cacher reviendrait à mentir sur ce que le coffre
 déclare. Son activation est refusée, en nommant le fichier qui manque.
 
-L'état d'activation, lui, n'a rien à faire dans le coffre : il vit dans le
-dossier de données de l'interface (`mcp.json`), et vaut « aucun serveur actif »
-par défaut — embarquer un outil est une décision, pas un héritage.
+Ce qu'une session embarque se choisit **par version d'agent** (phase 21,
+`versions.json`), jamais dans le coffre, et vaut « aucun » par défaut —
+embarquer un outil est une décision, pas un héritage. L'ancien `mcp.json`, qui
+activait pour toute l'interface, n'est plus lu.
 """
 
 from __future__ import annotations
@@ -211,50 +212,3 @@ def eprouver(serveur: ServeurMcp, delai: float = DELAI_EPREUVE) -> tuple[bool, s
         except OSError as exc:
             return False, f"ne répond pas sur {adresse.hostname}:{port} ({exc.strerror or exc})"
     return False, f"transport « {genre} » inconnu"
-
-
-class EtatMcp:
-    """L'activation, côté interface — un JSON dans le dossier de données.
-
-    Écrit comme les sessions : fichier temporaire puis `os.replace`, pour
-    qu'un arrêt brutal ne laisse pas un état à moitié écrit.
-    """
-
-    def __init__(self, dossier_donnees: str):
-        self._dossier = dossier_donnees
-        self._chemin = os.path.join(dossier_donnees, "mcp.json")
-
-    def actifs(self) -> list[str]:
-        if not os.path.exists(self._chemin):
-            return []
-        try:
-            with open(self._chemin, encoding="utf-8") as f:
-                contenu = json.load(f)
-        except (OSError, ValueError) as exc:
-            raise McpIllisible(f"{self._chemin} : état d'activation illisible ({exc}).") from exc
-        actifs = contenu.get("actifs", [])
-        return sorted(str(nom) for nom in actifs)
-
-    def _ecrire(self, actifs: list[str]) -> None:
-        os.makedirs(self._dossier, exist_ok=True)
-        descripteur, temporaire = tempfile.mkstemp(dir=self._dossier, prefix=".mcp-", suffix=".tmp")
-        try:
-            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"actifs": sorted(set(actifs))}, f, ensure_ascii=False, indent=2)
-            os.replace(temporaire, self._chemin)
-        except BaseException:
-            if os.path.exists(temporaire):
-                os.unlink(temporaire)
-            raise
-
-    def activer(self, nom: str) -> list[str]:
-        actifs = set(self.actifs())
-        actifs.add(nom)
-        self._ecrire(list(actifs))
-        return sorted(actifs)
-
-    def desactiver(self, nom: str) -> list[str]:
-        actifs = set(self.actifs())
-        actifs.discard(nom)
-        self._ecrire(list(actifs))
-        return sorted(actifs)

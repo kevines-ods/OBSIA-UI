@@ -17,6 +17,12 @@ Ce que ce module tient :
 
 Un outil s'écrit `acp:<agent en ligne de commande>` pour un pont ACP, ou par le
 nom d'un fournisseur direct (`ollama`, `openai_compat`, `enregistre:<id>`).
+
+Phase 21 (US-56, US-59) : une version porte aussi **ses MCP** — `mcp`, la liste
+cochée, vide au départ, et `mcp_disparus`, ce qui en est tombé et pourquoi —, et
+le fichier retient la **version par défaut** d'un fil neuf (`defaut`). Que ces
+MCP soient déclarés par l'agent et configurés, c'est encore le serveur qui le
+vérifie : ce module range, il ne juge pas.
 """
 
 from __future__ import annotations
@@ -60,11 +66,14 @@ class Registre:
         self._verrou = threading.Lock()
 
     def _lire(self) -> list[dict]:
+        return self._lire_tout()["versions"]
+
+    def _lire_tout(self) -> dict:
         try:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
         except FileNotFoundError:
-            return []
+            return {"versions": [], "defaut": ""}
         except (OSError, ValueError) as exc:
             raise VersionsIllisibles(
                 f"Le fichier des versions d'agents {self.chemin} ne se lit pas ({type(exc).__name__}). "
@@ -77,18 +86,32 @@ class Registre:
             )
         # Une entrée incomplète — écrite à la main, ou venue d'une fusion — est
         # ignorée plutôt que de faire tomber chaque geste (relecture de la PR #67).
-        return [
+        versions = [
             v for v in donnees.get("versions", [])
             if isinstance(v, dict) and all(isinstance(v.get(c), str) and v.get(c) for c in ("id", "nom", "agent", "outil"))
         ]
+        # Une version d'avant la phase 21 n'a pas ces champs : elle n'a aucun MCP.
+        for v in versions:
+            if not isinstance(v.get("mcp"), list):
+                v["mcp"] = []
+            if not isinstance(v.get("mcp_disparus"), list):
+                v["mcp_disparus"] = []
+        defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
+        if not any(v["id"] == defaut for v in versions):
+            defaut = ""
+        return {"versions": versions, "defaut": defaut}
 
-    def _ecrire(self, versions: list[dict]) -> None:
+    def _ecrire(self, versions: list[dict], defaut: str | None = None) -> None:
+        if defaut is None:
+            defaut = self._lire_tout()["defaut"]
+        if not any(v["id"] == defaut for v in versions):
+            defaut = ""
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".versions.", suffix=".tmp")
         try:
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"versions": versions}, f, ensure_ascii=False, indent=2)
+                json.dump({"versions": versions, "defaut": defaut}, f, ensure_ascii=False, indent=2)
             os.replace(temporaire, self.chemin)
         except BaseException:
             try:
@@ -125,7 +148,8 @@ class Registre:
             versions = self._lire()
             if self._deja_pris(versions, nom):
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
-            version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele}
+            version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
+                       "mcp": [], "mcp_disparus": []}
             versions.append(version)
             self._ecrire(versions)
         return version
@@ -150,4 +174,46 @@ class Registre:
             if len(restantes) == len(versions):
                 return False
             self._ecrire(restantes)
+        return True
+
+    def regler_mcp(self, identifiant: str, noms: list[str]) -> dict | None:
+        """Les MCP cochés, **déjà vérifiés** par le serveur. Recocher efface
+        l'avis de disparition : l'utilisateur a repris la main."""
+        with self._verrou:
+            versions = self._lire()
+            version = next((v for v in versions if v["id"] == identifiant), None)
+            if version is None:
+                return None
+            version["mcp"] = sorted(set(noms))
+            version["mcp_disparus"] = []
+            self._ecrire(versions)
+        return version
+
+    def noter_disparus(self, identifiant: str, disparus: dict[str, str]) -> None:
+        """Retire de la version les MCP qui ne valent plus, en gardant pourquoi.
+        Leur coche est **effacée** : redéclarés un jour, ils ne reviennent pas
+        seuls (critère 17)."""
+        if not disparus:
+            return
+        with self._verrou:
+            versions = self._lire()
+            version = next((v for v in versions if v["id"] == identifiant), None)
+            if version is None:
+                return
+            version["mcp"] = [m for m in version["mcp"] if m not in disparus]
+            deja = {d.get("nom") for d in version["mcp_disparus"] if isinstance(d, dict)}
+            version["mcp_disparus"] += [{"nom": n, "raison": r} for n, r in sorted(disparus.items()) if n not in deja]
+            self._ecrire(versions)
+
+    def defaut(self) -> str:
+        with self._verrou:
+            return self._lire_tout()["defaut"]
+
+    def fixer_defaut(self, identifiant: str) -> bool:
+        """`""` retire le défaut ; une version inconnue est refusée (`False`)."""
+        with self._verrou:
+            versions = self._lire()
+            if identifiant and not any(v["id"] == identifiant for v in versions):
+                return False
+            self._ecrire(versions, defaut=identifiant)
         return True

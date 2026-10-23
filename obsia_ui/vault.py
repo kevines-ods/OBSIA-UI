@@ -50,6 +50,9 @@ class Agent:
     description: str
     read_only: bool
     skills: list[str] = field(default_factory=list)
+    #: Les serveurs MCP que l'agent déclare (phase 21) : une version n'en
+    #: prend jamais d'autres.
+    mcp: list[str] = field(default_factory=list)
     corps: str = ""  # le reste du fichier après le frontmatter — le prompt de base
 
 
@@ -112,6 +115,17 @@ def lire_frontmatter(texte: str) -> tuple[dict, str]:
     return champs, corps
 
 
+def _liste(valeur) -> list[str]:
+    """Une clé de liste du frontmatter : `- a` sous la clé, ou `[]` écrit sur
+    la ligne (un agent qui ne déclare rien) — jamais une chaîne lue lettre à
+    lettre."""
+    if isinstance(valeur, list):
+        return [v for v in valeur if v]
+    if isinstance(valeur, str) and valeur.strip() not in ("", "[]"):
+        return [v.strip() for v in valeur.strip("[]").split(",") if v.strip()]
+    return []
+
+
 def lister_agents(chemin_coffre: str) -> list[Agent]:
     """Un agent par fichier de IA/agents/*.md — reflète exactement le coffre
     (US-5) : rien n'est mis en cache au-delà de l'appel courant.
@@ -146,6 +160,7 @@ def lister_agents(chemin_coffre: str) -> list[Agent]:
                 # la nommant — refuser bruyamment vaut mieux que deviner.
                 read_only=champs["read_only"] == "true",
                 skills=champs.get("skills", []),
+                mcp=_liste(champs.get("mcp")),
                 corps=corps,
             )
         )

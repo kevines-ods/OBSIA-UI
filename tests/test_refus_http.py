@@ -80,6 +80,8 @@ SCENARIOS_ATTENDUS = [
 GESTES_ATTENDUS = [
     # Phase 18, tranche E : le panneau Agents — renommer et supprimer une
     # version passent par le panneau lui-même.
+    # Phase 21 : cocher les MCP d'une version, choisir la version par défaut.
+    "agents:change",
     "agents:click",
     "bouton-agents:click",
     "bouton-appairer:click",
@@ -152,7 +154,6 @@ GESTES_ATTENDUS = [
     "fichiers:click",
     "fournisseurs:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
-    "mcp:click",
     "menu-configuration:click",
     "menu-configuration:keydown",
     "panneau-gauche:click",
