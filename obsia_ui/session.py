@@ -54,6 +54,10 @@ class Tour:
     # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
     # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
     # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
+    # La carte d'un sous-agent proposé pendant ce tour (phase 22, tranche B1) :
+    # tâche, chemins, versions, et un `statut` — en_file | proposee | en_cours |
+    # termine | refusee | arrete | expiree | erreur | interrompu.
+    sous_agent: dict | None = None
     delegation: dict | None = None
     # statut de la délégation : "acceptee" (l'agent existe, un tour a été
     # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
@@ -121,6 +125,11 @@ class Session:
                     "attente (une permission comprise) est abandonné, pas rejoué.")
                 if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
                     tour.permission = {**tour.permission, "statut": "abandonnee"}
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
+                "en_file", "proposee", "en_cours"
+            ):
+                tour.sous_agent = {**tour.sous_agent, "statut": "interrompu",
+                                   "compte_rendu": "Interrompu par un redémarrage de l'interface."}
         return Session(
             id=d["id"],
             agent=d["agent"],
@@ -609,6 +618,13 @@ class MagasinDeSessions:
             attente["choix"].append(accepte)
             decidee = attente["evenement"]
         decidee.set()
+
+    def poser_sous_agent(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Consigne la carte d'un sous-agent et l'annonce aux écrans."""
+        with self._verrou:
+            tour.sous_agent = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
 
     def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (server.py) avant

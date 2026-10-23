@@ -63,7 +63,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -263,6 +263,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
+    # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
+    pupitre = sous_agents.Pupitre()
+    pupitre.jeton, pupitre.hote = config.jeton, config.hote
 
     def outils_connus() -> list[dict]:
         """Les outils qu'une version peut prendre (tranche E), relus à chaque
@@ -1278,10 +1281,146 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "suppression":
+                pupitre.arreter_session(morceaux[1])
                 self._supprimer(morceaux[1])
                 return
 
+            if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
+                self._mcp_interface(morceaux[1], corps)
+                return
+
+            if len(morceaux) in (4, 5) and morceaux[0] == "sessions" and morceaux[2] == "sous-agent":
+                try:
+                    if len(morceaux) == 5 and morceaux[4] == "arret":
+                        pupitre.arreter(morceaux[1], morceaux[3])
+                    elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
+                        version = corps.get("version")
+                        pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
+                                        version if isinstance(version, str) and version else None)
+                    else:
+                        self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
+                        return
+                except ValueError as exc:
+                    self._json(409, {"erreur": str(exc)})
+                    return
+                self._json(200, {"ok": True})
+                return
+
             self._json(404, {"erreur": "route inconnue"})
+
+        def _mcp_interface(self, cle: str, corps: dict) -> None:
+            """Le serveur MCP de l'interface (phase 22, B1) : un seul outil,
+            `proposer_sous_agent`. Le jeton est déjà vérifié ; la clé dit la
+            conversation."""
+            identifiant = corps.get("id")
+            if identifiant is None:
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            id_session = pupitre.session_de(cle)
+            session = magasin.obtenir(id_session) if id_session else None
+            if session is None:
+                self._json(200, sous_agents.erreur_mcp(identifiant, -32001, "conversation inconnue de l'interface"))
+                return
+            methode = corps.get("method")
+            if methode == "initialize":
+                params = corps.get("params") or {}
+                self._json(200, sous_agents.reponse_mcp(identifiant, {
+                    "protocolVersion": params.get("protocolVersion", "2025-03-26"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "obsia-ui", "version": "1"},
+                }))
+                return
+            if methode == "tools/list":
+                self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [{
+                    "name": sous_agents.NOM_FONCTION,
+                    "description": sous_agents.DESCRIPTION_OUTIL,
+                    "inputSchema": sous_agents.SCHEMA,
+                }]}))
+                return
+            if methode == "ping":
+                self._json(200, sous_agents.reponse_mcp(identifiant, {}))
+                return
+            if methode != "tools/call":
+                self._json(200, sous_agents.erreur_mcp(identifiant, -32601, f"« {methode} » n'est pas servie"))
+                return
+            params = corps.get("params") or {}
+            if params.get("name") != sous_agents.NOM_FONCTION:
+                self._json(200, sous_agents.erreur_mcp(identifiant, -32602, "outil inconnu"))
+                return
+            texte, erreur = self._appel_sous_agent(session, params.get("arguments") or {})
+            self._json(200, sous_agents.reponse_mcp(identifiant, sous_agents.texte_mcp(texte, erreur)))
+
+        def _appel_sous_agent(self, session, arguments: dict) -> tuple[str, bool]:
+            tache = arguments.get("tache")
+            if not isinstance(tache, str) or not tache.strip():
+                return "« tache » est obligatoire : elle doit dire tout ce que le sous-agent doit faire.", True
+            chemins = arguments.get("chemins")
+            absolus, faute = sous_agents.chemins_valides(config.chemin_coffre, chemins)
+            if faute:
+                return faute, True
+            tour = next((t for t in reversed(session.tours)
+                         if not t.termine and t.agent in ("", session.agent)), None)
+            if tour is None:
+                return "aucun tour en cours dans cette conversation.", True
+
+            versions = []
+            for v in registre_versions.lister():
+                ok, raison = sous_agents.lancable(v)
+                versions.append({
+                    "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
+                    "mcp": [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP],
+                    "ecrire": False, "lancable": ok, "raison": raison,
+                })
+            demandee = arguments.get("version")
+            proposee = next((v for v in versions if demandee in (v["nom"], v["id"])), None)
+            carte = {
+                "appelant": session.agent,
+                "tache": tache.strip(),
+                "chemins": list(chemins or []),
+                "version_id": proposee["id"] if proposee else "",
+                "versions": versions,
+            }
+
+            def lancer(dossier: str, version_id: str):
+                version = registre_versions.obtenir(version_id) if version_id else None
+                if version is None:
+                    raise ValueError("aucune version choisie sur la carte")
+                ok, raison = sous_agents.lancable(version)
+                if not ok:
+                    raise ValueError(raison)
+                fiche = vault.lire_agent(config.chemin_coffre, version["agent"]).corps
+                _, nom_cli, modele_outil = module_versions.vers_session(version)
+                valides, _ = _mcp_de_version(config, version)
+                serveurs = mcp.configurer([s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP])
+                coffre_reel = os.path.realpath(config.chemin_coffre)
+
+                def lecture_seule(demande: dict) -> bool:
+                    # Une barrière de plus, jamais comptée seule (B0) : on
+                    # n'accorde que lire, et seulement dans le coffre.
+                    outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
+                    lus = permissions.chemins_demandes(demande)
+                    return (outil.get("kind") in sous_agents.GENRES_DE_LECTURE and bool(lus) and all(
+                        os.path.realpath(c) == coffre_reel or os.path.realpath(c).startswith(coffre_reel + os.sep)
+                        for c in lus))
+
+                fournisseur_sous = AcpProvider(
+                    nom_cli,
+                    dossier_travail=dossier,
+                    demander_permission=lecture_seule,
+                    serveurs_mcp=serveurs,
+                    modele_outil=modele_outil,
+                    environnement=sous_agents.barriere_opencode(mcp_propres.coupure(nom_cli, config.chemin_coffre)),
+                    effort=version.get("effort", "normal"),
+                )
+                prompt, instruction = sous_agents.consigne(
+                    fiche, session.agent, tache.strip(), absolus, config.chemin_coffre)
+                return fournisseur_sous, prompt, instruction
+
+            texte = pupitre.proposer(
+                session.id, lambda c: magasin.poser_sous_agent(session, tour, c), carte, lancer)
+            return texte, False
 
         def _dicter(self) -> None:
             """Un fichier audio entre, du texte sort (US-28, phase 16).
@@ -1860,7 +1999,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if version is not None and fournisseur == "acp":
                         valides, disparus = _mcp_de_version(config, version)
                         registre_versions.noter_disparus(version["id"], disparus)
-                        serveurs_mcp = mcp.configurer(valides)
+                        # L'outil de l'interface part à sa vraie adresse, avec une
+                        # clé propre à la conversation — jamais le gabarit fictif.
+                        serveurs_mcp = [
+                            pupitre.entree_mcp(session.id) if e["name"] == sous_agents.NOM_OUTIL_MCP else e
+                            for e in mcp.configurer(valides)
+                        ]
                     # Ce qu'un pont expose en effort se retient par (agent,
                     # modèle), à chaque session — y compris sans version.
                     noter_effort = None
@@ -1897,6 +2041,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             magasin.ajouter_avis(session, tour, avis_session)
                     else:
                         fournisseur_obj = fabriquer()
+                    if fournisseur == "acp":
+                        fournisseur_obj.attente_externe = lambda: pupitre.occupe_pour(session.id)
                 except mcp.McpIllisible as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
@@ -2012,10 +2158,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # Phase 23 : arrêter l'interface referme les ponts gardés.
     fermer_serveur = serveur.server_close
 
+    pupitre.port = serveur.server_address[1]
+
     def server_close():
+        pupitre.tout_arreter()
         reserve.tout_fermer()
         fermer_serveur()
 
     serveur.server_close = server_close
     atexit.register(reserve.tout_fermer)
+    atexit.register(pupitre.tout_arreter)
     return serveur

@@ -300,6 +300,8 @@ class AcpProvider(Fournisseur):
         #: Phase 23 : la connexion gardée d'un tour à l'autre, et si on la garde.
         self._cnx: Optional[dict] = None
         self.persistante = False
+        #: Phase 22 : vrai tant qu'un sous-agent travaille pour ce tour.
+        self.attente_externe: Optional[Callable[[], bool]] = None
 
     @property
     def _argv(self) -> str:
@@ -615,7 +617,15 @@ class AcpProvider(Fournisseur):
             )
 
             while True:
-                ligne = prendre(DELAI_REPONSE)
+                try:
+                    ligne = prendre(DELAI_REPONSE)
+                except FournisseurInjoignable:
+                    # Phase 22 : l'agent se tait parce qu'il attend la réponse
+                    # d'un sous-agent que l'interface tient — ce silence-là
+                    # n'est pas le sien.
+                    if self.attente_externe is not None and self.attente_externe():
+                        continue
+                    raise
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."

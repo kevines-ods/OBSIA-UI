@@ -142,6 +142,37 @@ def accordee(reponse: dict) -> bool:
 EVENEMENTS = os.environ.get("FAKE_ACP_EVENEMENTS", "")
 TOURS = {"n": 0}
 
+#: Phase 22, tranche B1. `FAKE_ACP_APPEL` (arguments JSON) : si la session a
+#: reçu l'outil « proposer-un-sous-agent », le tour l'appelle **par HTTP**,
+#: comme opencode par `execute`, et sa réponse porte le résultat de l'outil.
+#: Sans l'outil — c'est le sous-agent —, `FAKE_ACP_LENT` le fait traîner et
+#: `FAKE_ACP_SOUS_ECRIT` lui fait demander d'écrire ce fichier.
+OUTIL = "proposer-un-sous-agent"
+SERVEURS = {"liste": []}
+
+
+def appeler_outil(arguments: dict) -> str:
+    import urllib.request
+    entree = next((s for s in SERVEURS["liste"] if s.get("name") == OUTIL), None)
+    entetes = {h["name"]: h["value"] for h in entree.get("headers", [])}
+    entetes["Content-Type"] = "application/json"
+
+    def poster(message: dict) -> dict:
+        requete = urllib.request.Request(entree["url"], data=json.dumps(message).encode(), headers=entetes)
+        with urllib.request.urlopen(requete, timeout=600) as r:
+            brut = r.read()
+        return json.loads(brut) if brut else {}
+
+    poster({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})
+    poster({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    outils = poster({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    evenement("tools/list", json.dumps([o["name"] for o in outils["result"]["tools"]]))
+    reponse = poster({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                      "params": {"name": "proposer_sous_agent", "arguments": arguments}})
+    if "error" in reponse:
+        return "ERREUR " + reponse["error"].get("message", "")
+    return "".join(b.get("text", "") for b in reponse["result"].get("content", []))
+
 
 def evenement(nature: str, texte: str = "") -> None:
     if not EVENEMENTS:
@@ -199,7 +230,8 @@ def traiter(message: dict) -> None:
         if PANNE == "sans_session":
             envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": []}})
             return
-        journaliser(message.get("params"))
+        SERVEURS["liste"] = list((message.get("params") or {}).get("mcpServers") or [])
+        journaliser({**(message.get("params") or {}), "_cwd": os.getcwd(), "_pid": os.getpid()})
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
             "result": {"sessionId": "faux-session-1", "configOptions": options_de_config()},
@@ -307,6 +339,29 @@ def traiter(message: dict) -> None:
                 # d'où la cible écrite ici, et nulle part ailleurs.
                 with open(cible, "w", encoding="utf-8") as f:
                     f.write(contenu)
+        resultat_outil = ""
+        appel = os.environ.get("FAKE_ACP_APPEL")
+        if appel and any(s.get("name") == OUTIL for s in SERVEURS["liste"]):
+            resultat_outil = appeler_outil(json.loads(appel))
+            evenement("resultat_outil", resultat_outil)
+        elif appel:
+            # le sous-agent : il n'a pas l'outil
+            cible = os.environ.get("FAKE_ACP_SOUS_ECRIT")
+            if cible:
+                envoyer({
+                    "jsonrpc": "2.0", "id": 98, "method": "session/request_permission",
+                    "params": {"sessionId": session, "options": [
+                        {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
+                        {"optionId": "reject", "name": "No", "kind": "reject_once"}],
+                        "toolCall": {"toolCallId": "o2", "kind": "edit", "title": "écrire",
+                                     "locations": [{"path": cible}], "rawInput": {"file_path": cible}}},
+                })
+                reponse = attendre_reponse_a(98)
+                if reponse is not None and accordee(reponse):
+                    with open(cible, "w", encoding="utf-8") as f:
+                        f.write("écrit par le sous-agent")
+            import time
+            time.sleep(float(os.environ.get("FAKE_ACP_LENT", "0") or 0))
         if PANNE == "octet":
             # un octet non-UTF-8 dans une ligne : ça ne doit pas ressembler à
             # un agent qui s'est arrêté
@@ -336,7 +391,8 @@ def traiter(message: dict) -> None:
             ]
             if PANNE == "contenu_liste"
             else {"type": "text", "text": REPONSE + (f" [modèle {ETAT['modele']}]" if MODELES else "")
-                  + (f" [tour {TOURS['n']}]" if EVENEMENTS else "")}
+                  + (f" [tour {TOURS['n']}]" if EVENEMENTS else "")
+                  + (f" [outil : {resultat_outil}]" if resultat_outil else "")}
         )
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
