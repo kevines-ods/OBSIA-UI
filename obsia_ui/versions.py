@@ -96,6 +96,8 @@ class Registre:
                 v["mcp"] = []
             if not isinstance(v.get("mcp_disparus"), list):
                 v["mcp_disparus"] = []
+            if v.get("effort") not in ("aucun", "faible", "normal", "eleve"):
+                v["effort"] = "normal"
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
@@ -149,7 +151,7 @@ class Registre:
             if self._deja_pris(versions, nom):
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
             version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
-                       "mcp": [], "mcp_disparus": []}
+                       "mcp": [], "mcp_disparus": [], "effort": "normal"}
             versions.append(version)
             self._ecrire(versions)
         return version
@@ -204,6 +206,17 @@ class Registre:
             deja = {d.get("nom") for d in version["mcp_disparus"] if isinstance(d, dict)}
             version["mcp_disparus"] += [{"nom": n, "raison": r} for n, r in sorted(disparus.items()) if n not in deja]
             self._ecrire(versions)
+
+    def regler_effort(self, identifiant: str, effort: str) -> dict | None:
+        """Le niveau, **déjà vérifié** possible par le serveur (tranche B)."""
+        with self._verrou:
+            versions = self._lire()
+            version = next((v for v in versions if v["id"] == identifiant), None)
+            if version is None:
+                return None
+            version["effort"] = effort
+            self._ecrire(versions)
+        return version
 
     def defaut(self) -> str:
         with self._verrou:

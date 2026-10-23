@@ -161,6 +161,23 @@ def _resultat_de_permission(
     return {"outcome": {"outcome": "selected", "optionId": identifiant}}
 
 
+def option_d_effort(options) -> Optional[dict]:
+    """L'option de catégorie « thought_level », ou `None` : `{"id", "valeurs"}`
+    (phase 21, tranche B — forme lue dans la source du pont de claude)."""
+    if not isinstance(options, list):
+        return None
+    for option in options:
+        if isinstance(option, dict) and option.get("category") == "thought_level" and option.get("id"):
+            valeurs = []
+            for entree in option.get("options") or []:
+                groupe = entree.get("options") if isinstance(entree, dict) else None
+                for v in groupe if isinstance(groupe, list) else [entree]:
+                    if isinstance(v, dict) and isinstance(v.get("value"), str):
+                        valeurs.append(v["value"])
+            return {"id": option["id"], "valeurs": valeurs}
+    return None
+
+
 def option_de_modele(options) -> Optional[dict]:
     """L'option de catégorie « model » parmi les `configOptions` d'une
     session, ou `None` si le pont n'en expose pas : `{"id", "defaut",
@@ -194,6 +211,8 @@ class AcpProvider(Fournisseur):
         serveurs_mcp: Optional[list[dict]] = None,
         modele_outil: str = "",
         environnement: Optional[dict[str, str]] = None,
+        effort: str = "normal",
+        noter_effort: Optional[Callable[[list[str]], None]] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -220,6 +239,11 @@ class AcpProvider(Fournisseur):
         #: Ajouté à l'environnement du pont (phase 21) : la coupure des MCP
         #: propres d'opencode passe par là, pas par le protocole.
         self.environnement = dict(environnement or {})
+        #: Phase 21, tranche B : le niveau demandé, et à qui dire ce que le
+        #: pont expose — pour que le panneau sache, sans deviner.
+        self.effort = effort
+        self.noter_effort = noter_effort
+        self._options = None
         #: Le pont n'est pas toujours installé : quand l'interpréteur va le
         #: chercher, la poignée de main inclut un téléchargement (docs/ACP.md).
         self.a_la_demande = agent.mode_pont == "à la demande"
@@ -540,8 +564,10 @@ class AcpProvider(Fournisseur):
             if self._sonde is not None:
                 self._sonde.update(option or {})
                 return
+            self._options = ouverture.get("configOptions")
             if self.modele:
                 yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
+            yield from self._choisir_effort(id_session_acp, envoyer, attendre_reponse)
 
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
             envoyer(
@@ -606,12 +632,40 @@ class AcpProvider(Fournisseur):
                 f"« {self.nom} » a refusé le modèle « {self.modele} » ({resultat['_erreur']}) : "
                 f"ce tour tourne sur son modèle par défaut, « {option['defaut']} »."))
             return
+        if isinstance(resultat.get("configOptions"), list):
+            # Les options dépendent du modèle : l'effort se lit après ce choix.
+            self._options = resultat["configOptions"]
         relu = option_de_modele(resultat.get("configOptions"))
         if relu is not None and relu["defaut"] != self.modele:
             # Le pont a répondu sans erreur mais n'a pas retenu la valeur :
             # on dit ce qu'il a gardé, on n'affirme pas ce qu'on a demandé.
             yield Morceau("avis", (
                 f"« {self.nom} » a gardé le modèle « {relu['defaut']} » au lieu de « {self.modele} »."))
+
+    def _choisir_effort(self, id_session_acp, envoyer, attendre_reponse) -> Iterator[Morceau]:
+        """Dit ce que le pont expose, puis demande le niveau de la version.
+        « Normal » ne demande rien. Comme pour le modèle, rien ne fait échouer
+        le tour : un niveau que le pont n'expose pas, ou qu'il refuse, se dit."""
+        option = option_d_effort(self._options)
+        if self.noter_effort is not None:
+            self.noter_effort(option["valeurs"] if option else [])
+        valeur = {"aucun": "none", "faible": "low", "eleve": "high"}.get(self.effort)
+        if valeur is None:
+            return
+        if option is None or valeur not in option["valeurs"]:
+            yield Morceau("avis", (
+                f"« {self.nom} » n'expose pas l'effort « {valeur} » pour ce modèle : "
+                "ce tour tourne à son effort par défaut."))
+            return
+        envoyer({
+            "jsonrpc": "2.0", "id": 5, "method": "session/set_config_option",
+            "params": {"sessionId": id_session_acp, "configId": option["id"], "value": valeur},
+        })
+        resultat = attendre_reponse(5, self.delai_poignee, tolerer_erreur=True)
+        if "_erreur" in resultat:
+            yield Morceau("avis", (
+                f"« {self.nom} » a refusé l'effort « {valeur} » ({resultat['_erreur']}) : "
+                "ce tour tourne à son effort par défaut."))
 
     def sonder_modeles(self) -> dict:
         """Les modèles que le pont expose, sans lui envoyer de prompt :

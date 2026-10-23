@@ -20,8 +20,14 @@ from typing import Iterator
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau, serveur_muet, coupure
 
 
+
+#: Les niveaux de l'interface vers les valeurs du schéma `ReasoningEffort`.
+#: « normal » n'y est pas : il n'envoie rien.
+VALEURS_EFFORT = {"aucun": "none", "faible": "low", "eleve": "high"}
+
 class OpenAICompatProvider(Fournisseur):
-    def __init__(self, base_url: str, cle_api: str, modele: str, delai_connexion: float = 10.0):
+    def __init__(self, base_url: str, cle_api: str, modele: str, delai_connexion: float = 10.0,
+                 effort: str = "normal"):
         if not cle_api:
             # vérifié AVANT toute tentative de connexion — jamais une
             # erreur réseau qui masquerait qu'il manque juste une clé
@@ -32,6 +38,10 @@ class OpenAICompatProvider(Fournisseur):
             )
         self.base_url = base_url.rstrip("/")
         self.cle_api = cle_api
+        #: Phase 21 (US-58) : `reasoning_effort` du schéma officiel
+        #: (`ReasoningEffort`, défaut `medium`). « Normal » n'envoie rien : le
+        #: défaut du service, comme avant la phase.
+        self.effort = effort
         self.modele = modele
         self.delai_connexion = delai_connexion
 
@@ -50,17 +60,18 @@ class OpenAICompatProvider(Fournisseur):
     def repondre(
         self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
     ) -> Iterator[Morceau]:
-        charge = json.dumps(
-            {
-                "model": self.modele,
-                "stream": True,
-                "messages": [
-                    {"role": "system", "content": prompt_systeme},
-                    *(historique or []),
-                    {"role": "user", "content": instruction},
-                ],
-            }
-        ).encode("utf-8")
+        corps = {
+            "model": self.modele,
+            "stream": True,
+            "messages": [
+                {"role": "system", "content": prompt_systeme},
+                *(historique or []),
+                {"role": "user", "content": instruction},
+            ],
+        }
+        if self.effort in VALEURS_EFFORT:
+            corps["reasoning_effort"] = VALEURS_EFFORT[self.effort]
+        charge = json.dumps(corps).encode("utf-8")
 
         requete = urllib.request.Request(
             f"{self.base_url}/chat/completions",
