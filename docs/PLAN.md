@@ -670,8 +670,12 @@ Décision de l'utilisateur : corriger **avant** la tranche B1. La mémoire durab
 - [ ] Changer de version, de modèle, de MCP ou d'effort sur une conversation ouverte **relance** la session au tour suivant, et le fil le dit — vérifié.
 - [ ] Un agent inactif au-delà d'un délai réglable (30 min par défaut) est **arrêté** ; le tour suivant repart d'une session neuve et le fil le dit — vérifié.
 - [ ] Un redémarrage de l'interface, ou un agent qui meurt, fait repartir d'une session neuve, dit dans le fil, sans erreur du tour — vérifié (dont `kill -9` du pont).
-- [ ] Les permissions (US-14), le choix du modèle et de l'effort, et la coupure des MCP propres (phase 21) tiennent dans une session gardée — les suites des phases 6, 18 E, 21 A et 21 B restent vertes.
-- [ ] Aucun processus d'agent ne survit à la suppression de sa conversation ni à l'arrêt de l'interface — vérifié sur la liste des processus.
+- [ ] Les permissions (US-14), le choix du modèle et de l'effort, et la coupure des MCP propres (phase 21) tiennent dans une session gardée — **prouvé** par des cas neufs sur une session gardée (deuxième tour), en plus des suites des phases 6, 18 E, 21 A et 21 B restées vertes.
+- [ ] Aucun processus d'agent ne survit à la suppression de sa conversation ni à l'arrêt de l'interface — vérifié sur la liste des processus, sous-agents de la phase 22 compris (processus fils lancés par le pont ou par l'interface).
+- [ ] **Un seul tour à la fois par conversation** : un message envoyé pendant qu'un tour tourne est refusé ou mis en attente, jamais lancé en parallèle — un seul processus par conversation, vérifié en envoyant deux messages coup sur coup.
+- [ ] Un changement de version, de modèle, de MCP ou d'effort **pendant** un tour prend effet **après** sa fin : jamais deux processus pour une conversation — vérifié.
+- [ ] **Un tour en cours n'est jamais « inactif »** : le délai d'inactivité ne court qu'entre deux tours ; une permission en attente suspend aussi le délai — vérifié.
+- [ ] Une **permission en attente** au moment d'un redémarrage ou d'un arrêt : le tour est marqué « interrompu », la demande est **abandonnée, jamais rejouée** au tour suivant, et le fil le dit — vérifié. L'historique des tours reste côté serveur (il l'est déjà) ; seul le contexte interne du pont est perdu, et c'est dit.
 
 ### Bloquée par
 
