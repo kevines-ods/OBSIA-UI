@@ -822,6 +822,115 @@ Tranche C2.
 
 ---
 
+## Phase 24 — retours d'usage de l'interface modulaire (US-64 à US-72)
+
+Huit retours de test utilisateur sur l'interface modulaire livrée (phase 20), découpés en six tranches. Accord validé par l'utilisateur le 2026-10-25, contrôle de cap du `visionnaire` : **rapproche** (décisions au cadrage, « Retours d'usage de l'interface modulaire »).
+
+### Découpage en six tranches
+
+Ordre : E6 → E1 → E3 → E4 → E2 → E5, une PR chacune, tests d'abord, mesure dans un vrai Chromium. Chaque tranche laisse l'interface entière et utilisable.
+
+### Tranche E6 — le fournisseur par défaut est llama-swap (US-72)
+
+À la création d'une session **sans version**, le fournisseur par défaut passe de `ollama` à `openai_compat` (llama-swap). Le sélecteur dans « Nouvelle session » présélectionne « API compatible OpenAI ». Ne concerne que la création sans version — les versions d'agent gardent leur outil propre.
+
+#### Critères d'acceptation
+
+- [ ] À la création d'une session sans version, le fournisseur envoyé au serveur est `openai_compat` quand aucun n'est précisé — vérifié côté serveur.
+- [ ] Le sélecteur « Nouvelle session » présélectionne « API compatible OpenAI » — observé dans Chromium.
+- [ ] Une session créée sans version et sans fournisseur explicite part sur llama-swap et répond — observé avec un aller-retour réel.
+- [ ] Les versions d'agent ne sont pas touchées : leur outil reste celui de la version — vérifié.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Aucune.
+
+### Tranche E1 — le raisonnement se distingue, le modèle se lit sous Envoyer (US-64, US-65)
+
+Le raisonnement déplié d'un tour s'affiche dans une **couleur de texte distincte** de la réponse (teinte dédiée, contraste mesurable). Le **modèle en cours** (nom du modèle et fournisseur) s'affiche en **texte fixe sous le bouton « Envoyer »**, à l'opposé de la barre d'état.
+
+#### Critères d'acceptation
+
+- [ ] Le raisonnement déplié a une couleur de texte différente de la réponse, avec un contraste mesurable — observé dans Chromium.
+- [ ] Le modèle en cours (nom + fournisseur) s'affiche sous le bouton « Envoyer », en texte fixe — observé dans Chromium.
+- [ ] Sans session ouverte, la zone sous « Envoyer » dit « aucune session » ou reste vide — observé.
+- [ ] Le placeholder du textarea ne porte plus le modèle (US-59 le tenait) — vérifié.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche E6.
+
+### Tranche E3 — le module Conversations liste le réel (US-68)
+
+La section « Sessions » liste **uniquement les sessions sans chantier**. La section « Chantiers en cours » liste **la dernière session ouverte de chaque chantier** — un clic ouvre cette session.
+
+#### Critères d'acceptation
+
+- [ ] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium.
+- [ ] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé.
+- [ ] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé.
+- [ ] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche E1.
+
+### Tranche E4 — le module Conversations est rétractable et obligatoire (US-69, US-70)
+
+Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le bouton « + » (nouvelle session) **suit le module** et disparaît avec lui. Le module est **obligatoire et non modifiable dans Apparence** : il n'apparaît pas dans le menu Apparence (pas de placement ni retrait), il reste toujours présent dans la colonne de gauche. Quand il est rétracté, le fil prend la première colonne — sauf si d'autres modules y sont placés.
+
+#### Critères d'acceptation
+
+- [ ] Un bouton de rétraction cache/rappelle le module Conversations — observé dans Chromium.
+- [ ] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé.
+- [ ] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié.
+- [ ] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page.
+- [ ] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium.
+- [ ] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche E3.
+
+### Tranche E2 — le panneau Agents se restructure (US-66, US-67)
+
+Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** qui déplie le formulaire de création. En dessous, la **liste des versions par nom seul** — un clic sur un nom ouvre son édition. Un bouton **« Version par défaut ▾ »** ouvre un **sous-menu déroulant** (même motif que le menu Apparence) listant les versions.
+
+#### Critères d'acceptation
+
+- [ ] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium.
+- [ ] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé.
+- [ ] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli) — observé.
+- [ ] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé.
+- [ ] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche E4.
+
+### Tranche E5 — un fichier ouvert prend toute la largeur de sa colonne (US-71)
+
+Quand un fichier est ouvert dans le module Fichiers, le module **remplace temporairement le contenu de sa colonne** en prenant toute la largeur disponible. Les autres modules de la colonne sont **masqués**, pas déplacés. Fermer le fichier restaure la colonne telle qu'elle était.
+
+#### Critères d'acceptation
+
+- [ ] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium.
+- [ ] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (la disposition est inchangée).
+- [ ] Fermer le fichier restaure la colonne telle qu'elle était — observé.
+- [ ] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche E2.
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
 **Phase 23 : construite le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.
@@ -830,7 +939,9 @@ Tranche C2.
 
 **Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) construite le 2026-10-24** (après les phases 21 et 22, ordre tenu), **D (une disposition par chantier) construite le 2026-10-24** (après C2, ordre tenu).
+**Phase 24 : planifiée le 2026-10-25**, six tranches — E6 (fournisseur par défaut llama-swap, US-72), E1 (raisonnement distinct + modèle sous Envoyer, US-64/65), E3 (Conversations liste le réel, US-68), E4 (Conversations rétractable et obligatoire, US-69/70), E2 (panneau Agents restructuré, US-66/67), E5 (fichier ouvert pleine largeur, US-71).
+
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) fusionnée (#84, `2c1f22a`)**, **D (une disposition par chantier) fusionnée (#85, `069233a`)** — **phase 20 terminée le 2026-10-24**.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

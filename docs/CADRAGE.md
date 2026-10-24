@@ -159,6 +159,20 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-62** — En tant qu'utilisateur, je veux qu'un sous-agent soit **en lecture seule par défaut** et parte d'un **contexte minimal** — la tâche, les chemins et la fiche de l'agent de sa version, sans le contrat ni les index —, une case **à la création d'une version** l'autorisant à écrire, en chargeant alors le contrat, afin que l'économie soit réelle sans que la sûreté en dépende.
 - **US-63** — En tant qu'utilisateur, je veux **un seul sous-agent à la fois** — une seconde proposition attend la fin du premier —, afin que le fil et le coût restent lisibles.
 
+**Retours de test du 2026-10-25 (série 3)**
+
+*Huit manques relevés à l'usage de l'interface modulaire (phase 20 livrée), consignés à la suite du test utilisateur du même jour. Chacun porte son numéro de retour d'origine, pour que le plan et le carnet s'y renvoient sans ambiguïté.*
+
+- **US-64** — En tant qu'utilisateur, je veux que le **raisonnement déplié** d'un tour s'affiche dans une **couleur de texte distincte** de la réponse, afin de distinguer d'un coup d'œil ce que l'agent a pensé de ce qu'il a répondu. *Retour n°1, 2026-10-25.*
+- **US-65** — En tant qu'utilisateur, je veux voir **le modèle en cours** (nom du modèle et fournisseur) **sous le bouton « Envoyer »**, à l'opposé de la barre d'état (contexte et ↻), afin de savoir avec quoi je parle sans chercher dans les menus. *Retour n°2, 2026-10-25.*
+- **US-66** — En tant qu'utilisateur, je veux que le panneau **Agents** montre en haut un bouton **« Créer une version d'agent »** qui déplie le formulaire de création, et en dessous la **liste des versions par nom seul** — un clic sur un nom ouvre son édition —, afin de ne plus avoir le formulaire et la liste mélangés sur un même écran. *Retour n°3, 2026-10-25.*
+- **US-67** — En tant qu'utilisateur, je veux choisir la **version par défaut** dans un **sous-menu déroulant** « Version par défaut ▾ » (même motif que le menu Apparence), afin de la régler sans quitter le panneau Agents. *Retour n°3, 2026-10-25.*
+- **US-68** — En tant qu'utilisateur, je veux que le module **Conversations** liste, sous « Sessions », **uniquement les sessions sans chantier**, et sous « Chantiers en cours », **la dernière session ouverte de chaque chantier** — un clic ouvre cette session —, afin que chaque ligne représente une conversation réelle et non un doublon. *Retour n°4, 2026-10-25.*
+- **US-69** — En tant qu'utilisateur, je veux que le module **Conversations** soit **rétractable** — un bouton le cache et le rappelle —, le bouton « + » (nouvelle session) suivant le module et disparaissant avec lui, afin de gagner de la place quand je n'en ai pas besoin. *Retour n°5, 2026-10-25.*
+- **US-70** — En tant qu'utilisateur, je veux que le module **Conversations** soit **obligatoire et non modifiable dans Apparence** — il n'apparaît pas dans le menu Apparence (pas de placement ni retrait), il reste toujours présent —, afin qu'il ne disparaisse jamais par erreur, tout en pouvant être rétracté (US-69). *Retour n°5, 2026-10-25.*
+- **US-71** — En tant qu'utilisateur, je veux que, quand un **fichier est ouvert** dans le module Fichiers, ce module **remplace temporairement le contenu de sa colonne** en prenant toute la largeur disponible — les autres modules de la colonne étant masqués, pas déplacés —, afin de lire le fichier sans quitter la conversation. *Retour n°6, 2026-10-25.*
+- **US-72** — En tant qu'utilisateur, je veux qu'à la création d'une session **sans version**, le fournisseur par défaut soit **l'API compatible OpenAI** (llama-swap) et non plus Ollama, afin que le fil parte sur le fournisseur réellement en service. *Retour n°7, 2026-10-25.*
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès
@@ -340,6 +354,18 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 - **L'effort a trois niveaux lisibles** — faible, normal, élevé —, pas les niveaux de chaque fournisseur. Côté ACP, il passe par `session/set_config_option` avec l'**`configId` de l'option** que l'agent range dans la catégorie `thought_level`, **quand il en expose une** ; la valeur envoyée pour chaque niveau se fixe en tranche B, après lecture des valeurs réellement exposées, et un niveau sans valeur correspondante est grisé. Chez Ollama, le seul levier est `think` (oui/non) : faible = sans, normal = avec, et « élevé » est **dit identique à normal**. Les API compatibles OpenAI : levier à vérifier aux sources en tranche B, grisé sinon.
 - **Rien ne s'écrit dans le coffre** : le réglage vit au dossier de données de l'interface.
 - **Hors de ce lot** : les sous-agents à contexte minimal — prioritaires ensuite (phase 22), avec une exigence déjà posée : un sous-agent n'agit jamais sans qu'on voie ce qu'il fait.
+
+### Retours d'usage de l'interface modulaire (2026-10-25)
+
+Décidé avec l'utilisateur au terme d'un retour de test sur l'interface modulaire livrée (phase 20, tranches C1/C2/D fusionnées et déployées). Huit points, découpés en six tranches (E1 à E6, phase 24 du plan). Contrôle de cap du `visionnaire` : **rapproche**.
+
+- **Le raisonnement se distingue du fil** (US-64) : une couleur de texte dédiée, pas seulement un repli.
+- **Le modèle en cours se lit sous « Envoyer »** (US-65) : à l'opposé de la barre d'état, en texte fixe.
+- **Le panneau Agents se restructure** (US-66, US-67) : bouton « Créer une version » en haut, liste par nom en dessous, « Version par défaut ▾ » en sous-menu déroulant.
+- **Le module Conversations liste le réel** (US-68) : « Sessions » = sessions sans chantier uniquement ; « Chantiers en cours » = la dernière session de chaque chantier.
+- **Le module Conversations est rétractable et obligatoire** (US-69, US-70) : un bouton le cache/rappelle, le « + » suit le module ; il est exclu du menu Apparence (pas de placement ni retrait), toujours présent.
+- **Un fichier ouvert prend toute la largeur de sa colonne** (US-71) : le module Fichiers remplace temporairement le contenu de sa colonne, les autres modules étant masqués, pas déplacés.
+- **Le fournisseur par défaut est llama-swap** (US-72) : à la création d'une session sans version, `openai_compat` présélectionné, pas `ollama`.
 
 ### Les sous-agents (2026-10-23)
 
