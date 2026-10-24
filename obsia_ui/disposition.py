@@ -1,4 +1,4 @@
-"""La disposition de l'interface (phase 20, tranche C2, US-52).
+"""La disposition de l'interface (phase 20, tranches C2 et D, US-52 et US-53).
 
 Une disposition, c'est un **réglage** : un preset (les largeurs des colonnes,
 choisies d'avance) et, par colonne, la liste ordonnée des modules qui s'y
@@ -15,8 +15,15 @@ Ce que ce module tient :
 - le **fil est obligatoire** : une disposition sans le fil est refusée, la
   conversation ne disparaît jamais sans un mot ;
 - un module n'apparaît qu'**une fois** : un doublon est refusé ;
+- les **copies propres** (tranche D, US-53) : une par chantier
+  (`chantier:<carnet>`) ou par session sans chantier (`session:<id>`), rangées
+  sous la clé `propres` du même fichier. Un chantier ou une session sans copie
+  suit le défaut global. « Revenir au défaut » efface la copie.
 - ce module ne lit pas le coffre. Quels modules existent, c'est la page qui le
-  sait ; le serveur valide seulement la forme et la présence du fil.
+  sait ; le serveur valide seulement la forme et la présence du fil. **L'existence
+  d'une cible aussi est une affaire de serveur** (`server.py` résout le chantier
+  et connaît les sessions) : ce module valide la forme de la cible, pas son
+  existence.
 """
 
 from __future__ import annotations
@@ -44,9 +51,24 @@ PAR_DEFAUT: dict = {"preset": "deux-fil-large", "colonnes": [["conversations"], 
 #: Le module qui porte la conversation : obligatoire dans toute disposition.
 FIL = "fil"
 
+#: Les deux préfixes d'une cible de copie propre (tranche D, US-53).
+PREFIXES_CIBLE = ("chantier", "session")
+
 
 class DispositionInvalide(ValueError):
     """Une disposition mal formée — la raison dit quoi corriger."""
+
+
+class CibleInvalide(ValueError):
+    """Une cible de copie propre mal formée — la raison dit quoi corriger."""
+
+
+class CibleSansCopie(LookupError):
+    """La cible n'a aucune copie propre — « revenir au défaut » n'a rien à effacer.
+
+    `LookupError`, pas `KeyError` : `str(KeyError("msg"))` entoure le message
+    de quotes, et le message partirait doublement cité à l'utilisateur.
+    """
 
 
 class DispositionIllisible(Exception):
@@ -107,12 +129,50 @@ def valider(disposition: dict, modules_connus: list[str] | None = None) -> dict:
     return {"preset": preset, "colonnes": [list(c) for c in colonnes]}
 
 
+def valider_cible(cible) -> str:
+    """Valide la forme d'une cible de copie propre ; lève `CibleInvalide`.
+
+    Une cible, c'est `chantier:<carnet>` ou `session:<id>`. Le carnet est un
+    chemin **relatif** au coffre : jamais absolu, jamais un `..` — la cible sert
+    de clé dans un document JSON, pas de nom de fichier, mais une forme uniforme
+    évite les cibles ambiguës. L'**existence** de la cible n'est pas vérifiée
+    ici : c'est `server.py` qui résout le chantier et connaît les sessions.
+    """
+    if not isinstance(cible, str):
+        raise CibleInvalide(
+            "Une cible est une chaîne : « chantier:<carnet> » ou « session:<id> »."
+        )
+    prefixe, _, reste = cible.partition(":")
+    if prefixe not in PREFIXES_CIBLE or not reste:
+        raise CibleInvalide(
+            f"Cible inconnue : « {cible} ». Attendu : « chantier:<carnet> » "
+            "ou « session:<id> »."
+        )
+    if any(ord(c) < 32 for c in reste):
+        raise CibleInvalide("La cible porte un caractère de contrôle.")
+    if prefixe == "chantier":
+        if reste.startswith("/") or reste.startswith("\\"):
+            raise CibleInvalide(f"Le carnet est un chemin relatif au coffre : « {reste} ».")
+        segments = reste.replace("\\", "/").split("/")
+        if ".." in segments:
+            raise CibleInvalide(f"Le carnet ne remonte pas hors du coffre : « {reste} ».")
+    return cible
+
+
 class Registre:
     def __init__(self, dossier_donnees: str):
         self.chemin = os.path.join(dossier_donnees, FICHIER)
         self._verrou = threading.Lock()
 
     def _lire(self) -> dict:
+        """Le document complet : `preset`, `colonnes` et `propres` (copies).
+
+        Un fichier d'avant la tranche D (sans `propres`) se lit tel quel :
+        `propres` vaut alors `{}`. Les entrées de `propres` ne sont **pas**
+        validées ici — une entrée corrompue ne rend pas tout le fichier
+        illisible, elle retombe sur le défaut à la lecture par cible, en le
+        disant (tranche D, critère 4).
+        """
         try:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
@@ -121,7 +181,7 @@ class Registre:
             # imbriquées resteraient celles du module — un `append` sur la
             # disposition courante modifierait le défaut pour tout le processus
             # (relecture #84, N1).
-            return copy.deepcopy(PAR_DEFAUT)
+            return {**copy.deepcopy(PAR_DEFAUT), "propres": {}}
         except (OSError, ValueError) as exc:
             raise DispositionIllisible(
                 f"Le fichier de disposition ne se lit pas ({type(exc).__name__}). "
@@ -136,21 +196,30 @@ class Registre:
             )
         # Une disposition d'avant C2, ou écrite à la main : on valide ce qu'on lit.
         try:
-            return valider(donnees)
+            valide = valider(donnees)
         except DispositionInvalide as exc:
             raise DispositionIllisible(
                 f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
                 "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
                 self.chemin,
             ) from exc
+        propres = donnees.get("propres", {})
+        if not isinstance(propres, dict):
+            raise DispositionIllisible(
+                "Le fichier de disposition n'a pas la forme attendue "
+                "(« propres » n'est pas un objet). "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                self.chemin,
+            )
+        return {**valide, "propres": copy.deepcopy(propres)}
 
-    def _ecrire(self, disposition: dict) -> None:
+    def _ecrire(self, document: dict) -> None:
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".disposition.", suffix=".tmp")
         try:
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump(disposition, f, ensure_ascii=False, indent=2)
+                json.dump(document, f, ensure_ascii=False, indent=2)
             os.replace(temporaire, self.chemin)
         except BaseException:
             try:
@@ -160,21 +229,80 @@ class Registre:
             raise
 
     def obtenir(self) -> dict:
-        """La disposition courante — par défaut si rien n'est enregistré."""
+        """La disposition par défaut (globale) — par défaut si rien n'est enregistré."""
         with self._verrou:
-            return self._lire()
+            document = self._lire()
+        return {"preset": document["preset"], "colonnes": document["colonnes"]}
+
+    def obtenir_pour(self, cible: str) -> tuple[dict, bool, str | None]:
+        """La disposition d'une cible : (disposition, propre, alerte).
+
+        `propre` dit si la disposition rendue est une copie propre à la cible
+        (True) ou le défaut global (False). Une copie corrompue retombe sur le
+        défaut avec une `alerte` qui le dit — jamais lue comme vide, jamais
+        écrasée en silence.
+        """
+        cible = valider_cible(cible)
+        with self._verrou:
+            document = self._lire()
+            defaut = {"preset": document["preset"], "colonnes": document["colonnes"]}
+            copie = document["propres"].get(cible)
+            if copie is None:
+                return defaut, False, None
+            try:
+                return valider(copie), True, None
+            except DispositionInvalide as exc:
+                return defaut, False, (
+                    f"La disposition enregistrée pour « {cible} » n'a pas la forme "
+                    f"attendue ({exc}). La disposition par défaut est affichée."
+                )
 
     def enregistrer(self, disposition: dict) -> dict:
-        """Valide et enregistre une disposition ; lève `DispositionInvalide`.
+        """Valide et enregistre la disposition par défaut ; lève `DispositionInvalide`.
 
         Lit d'abord le fichier : un fichier illisible est signalé, jamais
         écrasé en silence (même règle que les versions, relecture de la PR #60).
+        Les copies propres sont **préservées** : changer le défaut global ne
+        touche à aucun chantier réglé (tranche D, critère 2).
         """
         valide = valider(disposition)
         with self._verrou:
-            self._lire()
-            self._ecrire(valide)
+            document = self._lire()
+            document.update(valide)
+            self._ecrire(document)
         return valide
+
+    def enregistrer_pour(self, cible: str, disposition: dict) -> dict:
+        """Valide et enregistre la copie propre d'une cible ; lève `CibleInvalide`
+        et `DispositionInvalide`.
+
+        Même règle de lecture préalable : un fichier illisible est signalé,
+        jamais écrasé en silence.
+        """
+        cible = valider_cible(cible)
+        valide = valider(disposition)
+        with self._verrou:
+            document = self._lire()
+            document["propres"][cible] = valide
+            self._ecrire(document)
+        return valide
+
+    def effacer_pour(self, cible: str) -> None:
+        """Efface la copie propre d'une cible (« revenir au défaut »).
+
+        Lève `CibleInvalide` si la forme est mauvaise, `CibleSansCopie` si la
+        cible n'a aucune copie — effacer deux fois n'est pas la même chose que
+        effacer une fois, et le second geste doit le dire.
+        """
+        cible = valider_cible(cible)
+        with self._verrou:
+            document = self._lire()
+            if cible not in document["propres"]:
+                raise CibleSansCopie(
+                    f"« {cible} » n'a pas de disposition propre : rien à effacer."
+                )
+            del document["propres"][cible]
+            self._ecrire(document)
 
     @staticmethod
     def presets() -> list[str]:
