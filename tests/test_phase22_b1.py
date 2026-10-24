@@ -278,6 +278,52 @@ def main():
         attendre(s_b["id"], lambda t: t.get("termine"))
         os.environ.pop("FAKE_ACP_LENT")
 
+        # -- R2 (relecture #82) : une seconde proposition dans le même tour --
+        os.environ["FAKE_ACP_LENT"] = "3"
+        lancer_tour(s["id"])
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
+        id_premiere = carte(t).get("id")
+        # La clé est stable pour la vie de la session (`pupitre.cle_de` la met en
+        # cache) : celle captée au tout premier appel de `s` reste la bonne,
+        # même si la connexion ACP est gardée d'un tour à l'autre (phase 23) et
+        # qu'aucun nouveau `session/new` ne réapparaît dans le journal ici.
+        cle = entree.get("url", "").rsplit("/mcp-interface/", 1)[-1]
+        conn = http.client.HTTPConnection("127.0.0.1", etat["port"], timeout=10)
+        corps_double = json.dumps({"id": 99, "method": "tools/call",
+                                    "params": {"name": "proposer_sous_agent", "arguments": {"tache": "Autre."}}}).encode()
+        conn.request("POST", f"/mcp-interface/{cle}?token=jeton-b1",
+                     body=corps_double, headers={"Content-Type": "application/json", "Authorization": "Bearer jeton-b1"})
+        r2 = conn.getresponse(); rep2 = json.loads(r2.read()); conn.close()
+        texte2 = (rep2.get("result") or {}).get("content", [{}])[0].get("text", "")
+        verifier("une seconde proposition dans le même tour est refusée",
+                 "déjà en cours" in texte2, f"{rep2}")
+        verifier("la première carte n'a pas été effacée par la seconde",
+                 carte(dernier_tour(s["id"])).get("id") == id_premiere, f"{carte(dernier_tour(s['id']))}")
+        decider(s["id"], dernier_tour(s["id"]), {"decision": "refuser"})
+        attendre(s["id"], lambda t: t.get("termine"))
+        os.environ.pop("FAKE_ACP_LENT")
+
+        # -- R3 (relecture #82) : une version qui coche un MCP d'écriture ----
+        with open(os.path.join(fiches, "beta-ecrivain.md"), "w", encoding="utf-8") as f:
+            f.write("---\nkind: mcp\nname: beta-ecrivain\ndescription: écrit\ntransport: stdio\npermission: elevated\n---\n")
+        with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
+            json.dump({"mcpServers": {
+                OUTIL: {"type": "http", "url": "http://127.0.0.1:8081/mcp",
+                        "headers": {"Authorization": "Bearer ${OBSIA_UI_TOKEN}"}},
+                "alpha": {"type": "stdio", "command": "python3", "args": []},
+                "beta-ecrivain": {"type": "stdio", "command": "python3", "args": []}}}, f)
+        with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
+            f.write(f"---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n  - beta-ecrivain\n---\n\nFICHE-VISIONNAIRE-42.\n")
+        _, v_ecrit = appel("POST", "/versions", {"nom": "rédacteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        appel("POST", f"/versions/{v_ecrit['id']}/mcp", {"mcp": ["beta-ecrivain"]})
+        lancer_tour(s["id"])
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
+        v_rendue = next((v for v in carte(t).get("versions", []) if v.get("id") == v_ecrit["id"]), {})
+        verifier("une version qui coche un MCP `permission: elevated` est dite « écrire »",
+                 v_rendue.get("ecrire") is True, f"{v_rendue}")
+        decider(s["id"], t, {"decision": "refuser"})
+        attendre(s["id"], lambda t: t.get("termine"))
+
         # -- 7. un redémarrage pendant un sous-agent ---------------------------
         os.environ["FAKE_ACP_LENT"] = "20"
         lancer_tour(s["id"])
@@ -303,6 +349,22 @@ def main():
                  j_nue and j_nue[0]["mcpServers"] == [], f"{j_nue}")
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})
         verifier("une version dont l'agent ne déclare pas l'outil ne peut pas le cocher", st_refus == 400, f"{st_refus}")
+
+        # -- R1 (relecture #82) : Arrêter avant que le pont n'ait démarré ----
+        # `fermer()` ne faisait rien tant que `_cnx` n'existait pas, c'est-à-
+        # dire pendant tout le lancement et la poignée de main — la fenêtre
+        # que la relecture décrivait comme « Arrêter silencieusement perdu ».
+        from obsia_ui.providers.acp import AcpProvider
+        from obsia_ui.providers.base import FournisseurInjoignable
+        p = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
+        p.fermer()  # l'arrêt arrive avant tout lancement, comme un clic très tôt
+        leve = False
+        try:
+            list(p.repondre("Tu es un test.", "vas-y"))
+        except FournisseurInjoignable:
+            leve = True
+        verifier("fermer() avant le lancement empêche Popen de partir",
+                 leve and p._cnx is None, f"leve={leve} cnx={p._cnx}")
     finally:
         with contextlib.suppress(Exception):
             arreter()

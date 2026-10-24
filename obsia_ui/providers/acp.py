@@ -302,6 +302,11 @@ class AcpProvider(Fournisseur):
         self.persistante = False
         #: Phase 22 : vrai tant qu'un sous-agent travaille pour ce tour.
         self.attente_externe: Optional[Callable[[], bool]] = None
+        #: Phase 22, tranche B1 (relecture #82, R1) : `fermer()` appelé avant
+        #: que `_cnx` existe (tout le temps du lancement et de la poignée de
+        #: main) ne faisait rien — Arrêter était silencieusement perdu pendant
+        #: cette fenêtre. Posé ici, lu juste avant `Popen`.
+        self._fermeture_demandee = threading.Event()
 
     @property
     def _argv(self) -> str:
@@ -338,6 +343,11 @@ class AcpProvider(Fournisseur):
             cnx = None
         ouverte_ici = cnx is None
         if ouverte_ici:
+            if self._fermeture_demandee.is_set():
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » n'a pas été lancé : l'arrêt a été "
+                    f"demandé avant son démarrage."
+                )
             try:
                 processus = subprocess.Popen(
                     [self.commande, *self.arguments],
@@ -657,7 +667,10 @@ class AcpProvider(Fournisseur):
                 self.fermer()
 
     def fermer(self) -> None:
-        """Referme la session gardée, s'il y en a une (phase 23)."""
+        """Referme la session gardée, s'il y en a une (phase 23). Pose aussi
+        le drapeau qui empêche un lancement qui n'a pas encore commencé
+        (relecture #82, R1) : fermer avant que `_cnx` existe reste efficace."""
+        self._fermeture_demandee.set()
         cnx, self._cnx = self._cnx, None
         if cnx is not None:
             self._arreter(cnx["processus"])
