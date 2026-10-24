@@ -295,6 +295,28 @@ def main():
             verifier("8. /disposition/defaut avec une session inexistante est refusé (400)",
                      statut == 400, f"statut={statut} corps={corps}")
 
+            # 8-bis. Un document de session illisible n'est pas une 500 : la
+            # cible n'existe pas, 400 (relecture #85, F5). Le dossier de
+            # données porte d'autres fichiers (`mcp.json`…) : un nom de
+            # session valide pointant sur un document corrompu ne doit pas
+            # faire tomber la route.
+            id_corrompu = "a" * 32
+            with open(os.path.join(donnees, id_corrompu + ".json"), "w",
+                      encoding="utf-8") as f:
+                f.write("{ pas du json")
+            statut, corps = requete("GET",
+                                    f"{base}/disposition?cible=session:{id_corrompu}")
+            verifier("8-bis. une session illisible est refusée (400), pas une 500",
+                     statut == 400, f"statut={statut} corps={corps}")
+            statut, corps = requete("POST", f"{base}/disposition", {
+                "cible": f"session:{id_corrompu}",
+                "preset": "deux-fil-large",
+                "colonnes": [["conversations"], ["fil"]],
+            })
+            verifier("8-bis. POST avec une session illisible est refusé (400)",
+                     statut == 400, f"statut={statut} corps={corps}")
+            os.unlink(os.path.join(donnees, id_corrompu + ".json"))
+
             # 13. Une copie propre sans le fil est refusée (400).
             statut, corps = requete("POST", f"{base}/disposition", {
                 "cible": f"chantier:{carnet_delta}",

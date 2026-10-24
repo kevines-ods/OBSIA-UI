@@ -717,7 +717,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if prefixe == "chantier":
                 return chantiers.resoudre(config.chemin_coffre, reste) is not None
             if prefixe == "session":
-                return magasin.obtenir(reste) is not None
+                # Un document illisible n'est pas une session : la cible
+                # n'existe pas (relecture #85, F5). `lister` attrape les mêmes
+                # exceptions pour la même raison.
+                try:
+                    return magasin.obtenir(reste) is not None
+                except (OSError, ValueError, KeyError, TypeError):
+                    return False
             return False
 
         def _chantier_json(self, chantier: chantiers.Chantier) -> dict:

@@ -988,9 +988,12 @@ async function chargerDisposition() {
   } catch (e) {
     if (e instanceof Refus) {
       // Le chemin absolu du fichier est masqué comme à l'enregistrement
-      // (relecture #84, 4e passe, N9-bis).
+      // (relecture #84, 4e passe, N9-bis). Le refus est marqué : sinon
+      // l'enchaîneur qui englobe l'appel lèverait le message à la fin de
+      // l'action (relecture #85, M1).
       annoncerRefus("La disposition enregistrée n'a pas pu être lue : " + masquerChemin(e.raison)
         + " La disposition par défaut est affichée.");
+      refusAnnonce = true;
     }
     // Pas de disposition enregistrée, ou serveur injoignable : le défaut suffit.
   }
@@ -1025,9 +1028,9 @@ let dispositionPropre = false;
 async function chargerDispositionPourSession() {
   const cible = cibleCourante();
   if (cible === derniereCibleDisposition) return;
-  derniereCibleDisposition = cible;
   if (!cible) {
     // Pas de session ouverte : le défaut global s'applique.
+    derniereCibleDisposition = cible;
     dispositionPropre = false;
     await chargerDisposition();
     return;
@@ -1041,18 +1044,39 @@ async function chargerDispositionPourSession() {
         appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
       }
       dispositionPropre = rep.propre === true;
-      // L'alerte est un refus annoncé : le marquer, sinon l'enchaîneur qui
-      // englobe `rafraichir` lèverait le message à la fin de l'action.
-      if (rep.alerte) { annoncerRefus(rep.alerte); refusAnnonce = true; }
+      if (rep.alerte) {
+        // L'alerte est un refus annoncé : le marquer, sinon l'enchaîneur qui
+        // englobe `rafraichir` lèverait le message à la fin de l'action.
+        // Le garde n'est PAS posé : le prochain rafraîchissement doit recharger
+        // et ré-annoncer, tant que la copie corrompue est sur le disque
+        // (relecture #85, M3).
+        annoncerRefus(rep.alerte);
+        refusAnnonce = true;
+      } else {
+        derniereCibleDisposition = cible;
+      }
+      rafraichirMenuApparence();
+    } else {
+      // 200 avec un preset inconnu : retomber sur le défaut et le dire
+      // (relecture #85, M2).
+      derniereCibleDisposition = cible;
+      dispositionPropre = false;
+      annoncerRefus("La disposition enregistrée pour cette conversation n'est pas reconnue. La disposition par défaut est affichée.");
+      refusAnnonce = true;
+      await chargerDisposition();
       rafraichirMenuApparence();
     }
   } catch (e) {
     if (e instanceof Refus) {
+      // Le refus est marqué (relecture #85, M1) et le défaut est VRAIMENT
+      // appliqué, pas seulement annoncé (relecture #85, M2).
       annoncerRefus("La disposition de cette conversation n'a pas pu être lue : "
         + masquerChemin(e.raison) + " La disposition par défaut est affichée.");
+      refusAnnonce = true;
     }
-    // Serveur injoignable : le défaut suffit.
+    derniereCibleDisposition = cible;
     dispositionPropre = false;
+    await chargerDisposition();
     rafraichirMenuApparence();
   }
 }
@@ -1068,10 +1092,10 @@ async function revenirAuDefaut() {
   try {
     await appel("POST", "/disposition/defaut", { cible });
   } catch (e) {
-    if (e instanceof Refus) {
-      throw new Refus(e.statut, "La disposition par défaut n'a pas pu être restaurée : "
-        + masquerChemin(e.raison));
-    }
+    // Pas de préfixe : le message du serveur est affiché tel quel, comme pour
+    // les autres écritures (renommer, réinitialiser) — le harnais de refus
+    // éprouve ce geste en comparant le texte à la route (relecture #85, M4).
+    if (e instanceof Refus) throw e;
     throw e;
   }
   dispositionPropre = false;
@@ -2686,6 +2710,11 @@ document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
 function choisirSession(id) {
   idSessionCourante = id;
+  // Vider l'état de la conversation précédente : tant que `GET /sessions/<id>`
+  // n'est pas revenu, `cibleCourante()` ne doit pas rendre le chantier de
+  // l'ancienne session (relecture #85, F7).
+  dernierEtat = null;
+  derniereCibleDisposition = null;
   rendreConversations();
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.

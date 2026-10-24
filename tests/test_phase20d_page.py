@@ -204,6 +204,27 @@ def main():
         verifier("10. une alerte de copie corrompue est dite dans la zone de refus",
                  v.get("annonce") is True, str(v))
 
+        # 11. Un refus 400 (chantier renommé) est dit ET survit à
+        #     l'enchaînement, et applique VRAIMENT le défaut global
+        #     (relecture #85, M1 + M2).
+        v = vu.get("refus-400-avant", {})
+        verifier("11. avant le refus, la copie du chantier est affichée",
+                 v.get("preset") == "trois-egales", str(v))
+        v = vu.get("refus-400", {})
+        verifier("11. le refus 400 est dit et survit à l'enchaînement",
+                 v.get("annonce") is True, str(v))
+        verifier("11. … et le défaut global est vraiment appliqué",
+                 v.get("preset") == "deux-fil-large" and v.get("propre") is False, str(v))
+
+        # 12. L'alerte de copie corrompue survit à un rafraîchissement
+        #     (tick SSE) : le garde n'est pas posé sur le chemin d'alerte
+        #     (relecture #85, M3).
+        v = vu.get("alerte-survit-tick", {})
+        verifier("12. l'alerte est dite au premier chargement",
+                 v.get("apresPremier") is True, str(v))
+        verifier("12. … et est ré-annoncée après un tick (le garde n'est pas posé)",
+                 v.get("apresTick") is True and v.get("nbAppels", 0) >= 2, str(v))
+
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
 
