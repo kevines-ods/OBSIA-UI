@@ -1462,10 +1462,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # du coffre : il écrit **dans ses règles**, pas à côté.
                     # C'est `AGENTS.md` qu'opencode charge (mesuré en B0) —
                     # `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`, une
-                    # syntaxe Claude Code qu'opencode ne résout pas.
+                    # syntaxe Claude Code qu'opencode ne résout pas. Sans contrat,
+                    # pas de droit d'écrire : le sous-agent ne part pas plutôt
+                    # que d'écrire sans règle.
                     contrat = os.path.join(coffre_reel, "AGENTS.md")
-                    if os.path.isfile(contrat):
-                        shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
+                    if not os.path.isfile(contrat):
+                        raise FileNotFoundError(
+                            "le coffre n'a pas de AGENTS.md : un sous-agent avec le "
+                            "droit d'écrire ne part pas sans le contrat du coffre")
+                    shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
 
                 fournisseur_sous = AcpProvider(
                     nom_cli,

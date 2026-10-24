@@ -71,8 +71,10 @@ def main():
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes")):
         os.makedirs(d, exist_ok=True)
-    with open(os.path.join(coffre, "CLAUDE.md"), "w", encoding="utf-8") as f:
-        f.write("CONTRAT-DU-COFFRE-55\n")
+    # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
+    # mesuré en B0) — le sous-agent en lecture seule ne doit pas le recevoir.
+    with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
+        f.write("CONTRAT-AGENTS-77\n")
     with open(os.path.join(coffre, "notes", "a.md"), "w", encoding="utf-8") as f:
         f.write("note a\n")
     with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -215,16 +217,16 @@ def main():
         j_sous = sous[0] if sous else {}
         verifier("la version changée sur la carte est celle lancée",
                  carte(t).get("version_id") == v_sous2["id"], f"{carte(t)}")
-        verifier("le sous-agent travaille hors du coffre : ni contrat ni index ne remontent",
+        verifier("le sous-agent travaille hors du coffre : le contrat du coffre ne lui est pas copié",
                  j_sous.get("_cwd") and not os.path.realpath(j_sous["_cwd"]).startswith(os.path.realpath(coffre))
-                 and not os.path.exists(os.path.join(j_sous["_cwd"], "CLAUDE.md")), f"{j_sous.get('_cwd')}")
+                 and j_sous.get("_contrat") is None, f"{j_sous.get('_cwd')} _contrat={j_sous.get('_contrat')!r}")
         verifier("le sous-agent ne reçoit pas l'outil de proposition (pas de chaîne)",
                  not any(m.get("name") == OUTIL for m in j_sous.get("mcpServers", [])), f"{j_sous.get('mcpServers')}")
         prompts = [e for e in lus(evenements) if e["nature"] == "session/prompt"]
         p_sous = next((e["texte"] for e in prompts if "FICHE-VISIONNAIRE-42" in e["texte"]), "")
         verifier("il reçoit la fiche de l'agent de sa version, la tâche et le chemin absolu",
                  "Résume la note a." in p_sous and os.path.join(coffre, "notes", "a.md") in p_sous, f"{prompts}")
-        verifier("il ne reçoit pas le contrat", p_sous and "CONTRAT-DU-COFFRE-55" not in p_sous)
+        verifier("il ne reçoit pas le contrat", p_sous and "CONTRAT-AGENTS-77" not in p_sous)
         config_oc = json.loads(j_sous.get("_env_opencode") or "{}")
         verifier("la barrière write, edit, shell à deny est posée",
                  all((config_oc.get("permission") or {}).get(o) == "deny" for o in ("write", "edit", "shell")), f"{config_oc}")

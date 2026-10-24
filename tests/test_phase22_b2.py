@@ -282,8 +282,35 @@ def main():
         decider(s3["id"], t, {"decision": "valider"})
         attendre(s3["id"], lambda t: t.get("termine"), essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
-        verifier("une écriture hors du coffre est refusée (le fichier n'existe pas)",
+        verifier("quand l'agent demande l'autorisation pour une cible hors coffre, le rappel refuse (le fichier n'existe pas)",
                  not os.path.exists(hors_coffre), f"{hors_coffre} existe !")
+
+        # ================================================================
+        # Critère 2 (suite) — pas de droit d'écrire sans le contrat
+        # ================================================================
+        # Le coffre n'a plus de AGENTS.md : un sous-agent avec ecrire=true
+        # ne doit pas partir (il écrirait sans règle). La carte passe en
+        # erreur avec le message. Le fichier est recréé identique après
+        # (l'empreinte du critère 3 est un hash de contenu).
+        chemin_contrat = os.path.join(coffre, "AGENTS.md")
+        with open(chemin_contrat, encoding="utf-8") as f:
+            contenu_contrat = f.read()
+        os.unlink(chemin_contrat)
+        try:
+            vider()
+            _, s4 = appel("POST", "/sessions", {"version": v_app["id"]})
+            poser_appel({"tache": "Écris un compte rendu.", "chemins": ["notes/"], "version": "écrivain"})
+            lancer_tour(s4["id"])
+            t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
+            decider(s4["id"], t, {"decision": "valider"})
+            t = attendre(s4["id"], lambda t: carte(t).get("statut") == "erreur", essais=200)
+            c = carte(t)
+            verifier("sans AGENTS.md dans le coffre, un sous-agent ecrire=true ne part pas (carte en erreur)",
+                     c.get("statut") == "erreur" and "AGENTS.md" in (c.get("compte_rendu") or ""),
+                     f"{c.get('statut')} {c.get('compte_rendu')!r}")
+        finally:
+            with open(chemin_contrat, "w", encoding="utf-8") as f:
+                f.write(contenu_contrat)
 
         # ================================================================
         # Critère 3 — rien n'est écrit dans le coffre par l'interface
