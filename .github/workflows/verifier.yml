@@ -120,6 +120,7 @@ jobs:
           python3 tests/test_phase21a.py
           python3 tests/test_phase21b.py
           python3 tests/test_phase23.py
+          python3 tests/test_phase22_b1.py
           # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
           # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes
           # et droits du fichier gardés, aucun fichier temporaire laissé —,

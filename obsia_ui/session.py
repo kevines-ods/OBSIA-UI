@@ -54,6 +54,10 @@ class Tour:
     # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
     # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
     # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
+    # La carte d'un sous-agent proposé pendant ce tour (phase 22, tranche B1) :
+    # tâche, chemins, versions, et un `statut` — en_file | proposee | en_cours |
+    # termine | refusee | arrete | expiree | erreur | interrompu.
+    sous_agent: dict | None = None
     delegation: dict | None = None
     # statut de la délégation : "acceptee" (l'agent existe, un tour a été
     # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
@@ -121,6 +125,11 @@ class Session:
                     "attente (une permission comprise) est abandonné, pas rejoué.")
                 if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
                     tour.permission = {**tour.permission, "statut": "abandonnee"}
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
+                "en_file", "proposee", "en_cours"
+            ):
+                tour.sous_agent = {**tour.sous_agent, "statut": "interrompu",
+                                   "compte_rendu": "Interrompu par un redémarrage de l'interface."}
         return Session(
             id=d["id"],
             agent=d["agent"],
@@ -609,6 +618,44 @@ class MagasinDeSessions:
             attente["choix"].append(accepte)
             decidee = attente["evenement"]
         decidee.set()
+
+    def poser_sous_agent(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Consigne la carte d'un sous-agent et l'annonce aux écrans."""
+        with self._verrou:
+            tour.sous_agent = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
+    STATUTS_SOUS_AGENT_TERMINAUX = (
+        "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
+    )
+
+    def reserver_sous_agent(self, tour: Tour) -> bool:
+        """Réserve ce tour pour une proposition de sous-agent — atomiquement
+        (relecture #82, R2 : deux appels `execute` simultanés, par exemple un
+        `Promise.all`, lisaient tous deux « rien en cours » avant qu'aucun
+        n'ait publié sa carte, et passaient tous les deux). Lire
+        `tour.sous_agent` puis le poser sont désormais **un seul geste**, sous
+        le même verrou que `poser_sous_agent` : le second appelant voit la
+        réservation du premier, jamais un entre-deux vide."""
+        with self._verrou:
+            en_cours = tour.sous_agent
+            if isinstance(en_cours, dict) and en_cours.get("statut") not in self.STATUTS_SOUS_AGENT_TERMINAUX:
+                return False
+            tour.sous_agent = {"statut": "en_file"}
+            return True
+
+    def liberer_sous_agent(self, tour: Tour) -> None:
+        """Défait une réservation qui n'a jamais abouti à une carte publiée
+        (relecture #82, C2) : sans ce chemin, une exception entre
+        `reserver_sous_agent` et la première carte réelle laissait
+        `tour.sous_agent` bloqué sur « en_file » pour toujours — plus aucune
+        proposition n'était possible sur ce tour, et aucune carte à trancher
+        ne permettait de s'en sortir."""
+        with self._verrou:
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "en_file":
+                tour.sous_agent = None
 
     def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (server.py) avant

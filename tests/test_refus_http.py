@@ -158,6 +158,8 @@ GESTES_ATTENDUS = [
     "menu-configuration:keydown",
     "panneau-gauche:click",
     "selecteur-sessions:change",
+    # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.
+    "tache:change",
     "tache:click",
     "terminal-fermer:click",
     "terminal-saisie:keydown",

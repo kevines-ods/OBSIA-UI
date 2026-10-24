@@ -1367,7 +1367,7 @@ function rendreTour(tour, index, agentSession) {
   // Un tour qui a échoué sans rien recevoir ne laisse pas de bloc « Tâche »
   // vide à l'écran : seule l'erreur se montre, avec ce qu'on avait demandé
   // (phase 18, tranche MÉMOIRE).
-  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation) {
+  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent) {
     return `<div class="erreur">${echapper(tour.erreur)}<div class="aide">Demandé : ${echapper(tour.instruction || "")}</div></div>`;
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
@@ -1425,6 +1425,8 @@ function rendreTour(tour, index, agentSession) {
     }
   }
 
+  if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
+
   if (tour.delegation) {
     if (tour.delegation.statut === "acceptee") {
       html += `<div class="delegation-info">→ a délégué à <strong>${echapper(tour.delegation.agent)}</strong> (${echapper(tour.delegation.fournisseur)}/${echapper(tour.delegation.modele)})</div>`;
@@ -1434,6 +1436,62 @@ function rendreTour(tour, index, agentSession) {
   }
 
   return html;
+}
+
+// Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
+// rendus (la page se redessine à chaque événement du fil).
+const choixSousAgent = {};
+const ISSUES_SOUS_AGENT = {
+  termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
+  erreur: "en échec", interrompu: "interrompu",
+};
+
+function versionChoisie(c) {
+  const id = choixSousAgent[c.id] ?? c.version_id;
+  return (c.versions || []).find((v) => v.id === id) || null;
+}
+
+function mcpDeVersion(v) {
+  if (!v) return "choisissez une version";
+  return v.mcp && v.mcp.length ? v.mcp.join(", ") : "aucun";
+}
+
+function rendreSousAgent(c) {
+  const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
+  const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
+    <div>Tâche : ${echapper(c.tache || "")}</div>
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+  const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
+  if (c.statut === "en_file") {
+    return `<div class="action-card sous-agent">${tete}
+      <div class="aide">En file : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div>${arreter}</div></div>`;
+  }
+  if (c.statut === "proposee") {
+    const v = versionChoisie(c);
+    const options = (c.versions || []).map((x) =>
+      `<option value="${attribut(x.id)}"${v && v.id === x.id ? " selected" : ""}${x.lancable ? "" : " disabled"}>`
+      + `${echapper(x.nom)}${x.lancable ? "" : ` — ${echapper(x.raison)}`}</option>`).join("");
+    return `<div class="action-card sous-agent">${tete}
+      <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
+        ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
+      <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
+      <div>Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.</div>
+      <div>
+        <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
+        <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>
+      </div></div>`;
+  }
+  if (c.statut === "en_cours") {
+    const v = versionChoisie(c);
+    return `<div class="action-card sous-agent">${tete}
+      <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
+      <div>${arreter}</div></div>`;
+  }
+  const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  return `<details class="sous-agent-fini"><summary>Sous-agent — ${echapper(issue)}</summary>
+    <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
+    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
 
 // Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
@@ -1674,7 +1732,31 @@ function rendreTache(etat, aucuneSession = false) {
 // un seul écouteur ici plutôt que d'en reposer un par bouton à chaque fois.
 // La décision part avec l'IDENTIFIANT de la demande, pas un index de tour :
 // avec plusieurs tours en parallèle, un index désignerait le mauvais.
+document.getElementById("tache").addEventListener("change", (e) => {
+  const choix = e.target.closest("[data-sous-agent-version]");
+  if (!choix || !choix.dataset.sousAgentVersion) return;
+  const id = choix.dataset.sousAgentVersion;
+  choixSousAgent[id] = choix.value;
+  if (dernierEtat) rendreTache(dernierEtat);
+});
+
 document.getElementById("tache").addEventListener("click", (e) => {
+  const sous = e.target.closest("[data-sous-agent]");
+  if (sous && sous.dataset.sousAgent) {
+    const id = sous.dataset.sousAgent;
+    const geste = sous.dataset.geste;
+    tenter(async () => {
+      if (geste === "arreter") {
+        await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}/arret`, {});
+      } else {
+        const corps = { decision: geste };
+        if (choixSousAgent[id]) corps.version = choixSousAgent[id];
+        await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}`, corps);
+      }
+      await rafraichir();
+    });
+    return;
+  }
   const bouton = e.target.closest("[data-decision]");
   if (bouton) {
     tenter(async () => {

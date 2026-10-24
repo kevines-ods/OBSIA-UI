@@ -300,6 +300,16 @@ class AcpProvider(Fournisseur):
         #: Phase 23 : la connexion gardée d'un tour à l'autre, et si on la garde.
         self._cnx: Optional[dict] = None
         self.persistante = False
+        #: Phase 22 : vrai tant qu'un sous-agent travaille pour ce tour.
+        self.attente_externe: Optional[Callable[[], bool]] = None
+        #: Phase 22, tranche B1 (relecture #82, R1 ; corrigé sur le constat
+        #: C1 de la 3e passe). La poignée de main elle-même (l'attente
+        #: d'`initialize`) était déjà couverte — `fermer()` tue dès que `_cnx`
+        #: existe. La vraie fenêtre, plus étroite, est celle de `Popen` lui-
+        #: même (fork/exec, pas instantané) : `fermer()` appelé pendant cette
+        #: fenêtre ne voyait encore aucun `_cnx` et ne faisait rien. Posé ici,
+        #: lu avant `Popen` et revérifié juste après l'affectation de `_cnx`.
+        self._fermeture_demandee = threading.Event()
 
     @property
     def _argv(self) -> str:
@@ -336,6 +346,11 @@ class AcpProvider(Fournisseur):
             cnx = None
         ouverte_ici = cnx is None
         if ouverte_ici:
+            if self._fermeture_demandee.is_set():
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » n'a pas été lancé : l'arrêt a été "
+                    f"demandé avant son démarrage."
+                )
             try:
                 processus = subprocess.Popen(
                     [self.commande, *self.arguments],
@@ -538,6 +553,23 @@ class AcpProvider(Fournisseur):
                 "attendre_reponse": attendre_reponse, "ce_que_le_pont_dit": ce_que_le_pont_dit,
                 "session": "", "prochain": 10,
             }
+            # Relecture #82, R1 (constat C1, 3e passe) : entre le contrôle du
+            # drapeau qui précède `Popen` et cette affectation, `Popen`
+            # s'exécute — fork/exec, pas instantané, et plus long encore pour
+            # un pont pris à la demande (téléchargement npx). Un `fermer()`
+            # tombé pendant cette fenêtre laissait partir `initialize` vers
+            # un processus qu'on voulait arrêté. Revérifié ici, juste après
+            # que `_cnx` existe : à partir de ce point, `fermer()` (appelé
+            # par n'importe quel autre fil) referme pour de bon, donc cette
+            # seconde lecture ferme la fenêtre entièrement — prouvé par un
+            # vrai `Popen`, seulement retenu sur un rendez-vous pendant qu'on
+            # ferme (`tests/test_phase22_b1.py`).
+            if self._fermeture_demandee.is_set():
+                self.fermer()
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » a été lancé puis arrêté avant la "
+                    f"poignée de main : l'arrêt était demandé."
+                )
         processus = cnx["processus"]
         envoyer, prendre = cnx["envoyer"], cnx["prendre"]
         message_valide, repondre_requete = cnx["message_valide"], cnx["repondre_requete"]
@@ -615,7 +647,15 @@ class AcpProvider(Fournisseur):
             )
 
             while True:
-                ligne = prendre(DELAI_REPONSE)
+                try:
+                    ligne = prendre(DELAI_REPONSE)
+                except FournisseurInjoignable:
+                    # Phase 22 : l'agent se tait parce qu'il attend la réponse
+                    # d'un sous-agent que l'interface tient — ce silence-là
+                    # n'est pas le sien.
+                    if self.attente_externe is not None and self.attente_externe():
+                        continue
+                    raise
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."
@@ -647,7 +687,10 @@ class AcpProvider(Fournisseur):
                 self.fermer()
 
     def fermer(self) -> None:
-        """Referme la session gardée, s'il y en a une (phase 23)."""
+        """Referme la session gardée, s'il y en a une (phase 23). Pose aussi
+        le drapeau qui empêche un lancement qui n'a pas encore commencé
+        (relecture #82, R1) : fermer avant que `_cnx` existe reste efficace."""
+        self._fermeture_demandee.set()
         cnx, self._cnx = self._cnx, None
         if cnx is not None:
             self._arreter(cnx["processus"])
