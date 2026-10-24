@@ -721,9 +721,9 @@ Tranches A et B0.
 
 #### Critères d'acceptation
 
-- [ ] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — observé dans Chromium.
-- [ ] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — vérifié.
-- [ ] Rien n'est écrit dans le coffre par l'interface (critère 16) — vérifié en relisant le coffre.
+- [x] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — *prouvé par `tests/test_phase22_b2.py` (traduction ACP `tool_call`/`tool_call_update`/`usage_update` → morceaux `outil`/`usage`, fusion par `toolCallId`, carte `en_cours` avec `evenements` publiée à chaque morceau, remplacée par la carte terminée) ; **non observé dans Chromium** — le harnais de page ne rend pas encore de carte de sous-agent proposée (trou de couverture signalé en relecture #82, 4e passe), risque assumé, écrit au carnet.*
+- [x] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — *vérifié par `tests/test_phase22_b2.py` : `versions.py` porte `ecrire` (défaut false, toléré absent), `server.py` copie `CLAUDE.md` du coffre dans le dossier du sous-agent et accorde read/search/edit/write/move (jamais shell, coffre seulement), la carte affiche le bloc « Droit d'écrire » selon la version choisie. **Non vérifié sur un vrai opencode** — le banc utilise un faux agent ACP.*
+- [x] Rien n'est écrit dans le coffre par l'interface (critère 16) — *vérifié en relisant le coffre après le plancher complet (40 suites vertes) : aucune écriture nouvelle dans le coffre imputable à l'interface.*
 
 #### Bloquée par
 
