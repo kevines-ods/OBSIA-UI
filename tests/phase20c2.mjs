@@ -1,0 +1,523 @@
+// Phase 20, tranche C2 — le menu Apparence, dans un vrai Chromium. Ne juge
+// rien : une ligne JSON par état, `test_phase20c2_page.py` compare.
+//
+// Usage : node tests/phase20c2.mjs <url avec jeton>
+
+import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+
+const [url] = process.argv.slice(2);
+if (!url) {
+  console.error("usage : node tests/phase20c2.mjs <url avec jeton>");
+  process.exit(2);
+}
+
+let navigateur;
+async function main() {
+  navigateur = await ouvrirNavigateur();
+  const { s, evaluer } = navigateur;
+
+  const ouvrirMenu = async () => {
+    if (await evaluer(`document.getElementById("menu-configuration").hidden`)) {
+      await evaluer(`document.getElementById("bouton-configuration").click()`);
+      await attendre(150);
+    }
+  };
+
+  // 1. Le menu Apparence existe dans Configuration, avec les cinq dispositions.
+  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await s("Page.navigate", { url });
+  await attendre(1500);
+
+  emettre({ scenario: "apparence-existe", ...(await evaluer(`(() => {
+    const entree = document.getElementById("bouton-apparence");
+    const menu = document.getElementById("menu-apparence");
+    return {
+      entreeExiste: !!entree,
+      entreeDansMenu: !!entree && !!entree.closest("#menu-configuration"),
+      menuExiste: !!menu,
+      presets: menu ? [...menu.querySelectorAll("[data-preset]")].map((b) => b.dataset.preset) : [],
+    };
+  })()`)) });
+
+  // 2. Chaque disposition toute faite donne ses largeurs à l'écran — mesuré à 1280 px.
+  // Le fil doit atterrir dans la colonne la plus large du preset (relecture #84,
+  // F1 : avant, aucune assertion ne regardait dans quelle colonne le fil posait).
+  const largeurs1280 = {};
+  const colonneDuFil = {};
+  for (const preset of ["deux-fil-large", "trois-fil-centre", "trois-egales", "quatre-egales", "une-colonne-fil-seul"]) {
+    await evaluer(`obsiaModules.appliquerPreset(${JSON.stringify(preset)})`);
+    await attendre(300);
+    const mesure = await evaluer(`(() => {
+      const cols = [...document.querySelectorAll("#disposition > .colonne")];
+      const fil = document.getElementById("module-fil");
+      const colonneFil = fil && fil.closest(".colonne");
+      return {
+        largeurs: cols.map((c) => Math.round(c.getBoundingClientRect().width)),
+        colonneFil: colonneFil ? colonneFil.dataset.colonne : null,
+      };
+    })()`);
+    largeurs1280[preset] = mesure.largeurs;
+    colonneDuFil[preset] = mesure.colonneFil;
+  }
+  emettre({ scenario: "largeurs-1280", largeurs: largeurs1280, colonneDuFil });
+
+  // 2b. Transition « une colonne, le fil seul » → « deux colonnes, fil large » :
+  // le fil doit atterrir dans la colonne large (3fr), pas dans l'étroite (1fr)
+  // (relecture #84, S1 : c'est exactement ce que la troncature cassait).
+  await evaluer(`obsiaModules.appliquerPreset("une-colonne-fil-seul")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.appliquerPreset("deux-fil-large")`);
+  await attendre(300);
+  emettre({ scenario: "transition-s1", ...(await evaluer(`(() => {
+    const cols = [...document.querySelectorAll("#disposition > .colonne")];
+    const fil = document.getElementById("module-fil");
+    const colonneFil = fil && fil.closest(".colonne");
+    return {
+      colonneFil: colonneFil ? colonneFil.dataset.colonne : null,
+      largeurColonneFil: colonneFil ? Math.round(colonneFil.getBoundingClientRect().width) : null,
+      largeurs: cols.map((c) => Math.round(c.getBoundingClientRect().width)),
+    };
+  })()`)) });
+
+  // 3. Même mesure à 2560 px.
+  await s("Emulation.setDeviceMetricsOverride", { width: 2560, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await attendre(300);
+  const largeurs2560 = {};
+  for (const preset of ["deux-fil-large", "trois-fil-centre", "trois-egales", "quatre-egales", "une-colonne-fil-seul"]) {
+    await evaluer(`obsiaModules.appliquerPreset(${JSON.stringify(preset)})`);
+    await attendre(300);
+    largeurs2560[preset] = await evaluer(`(() => {
+      const cols = [...document.querySelectorAll("#disposition > .colonne")];
+      return cols.map((c) => Math.round(c.getBoundingClientRect().width));
+    })()`);
+  }
+  emettre({ scenario: "largeurs-2560", largeurs: largeurs2560 });
+
+  // 4. Placer un module depuis Apparence : le déplacer dans une autre colonne.
+  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await attendre(300);
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  // Placer MCP dans la colonne 3 (index 2), après le fil.
+  emettre({ scenario: "placer-module", ...(await evaluer(`(async () => {
+    const r = await obsiaModules.placer("mcp", 2, 1);
+    await new Promise((res) => setTimeout(res, 300));
+    const el = document.getElementById("mcp");
+    const colonne = el && el.parentElement;
+    return {
+      ok: r,
+      dansColonne: colonne ? colonne.dataset.colonne : null,
+      visible: !!el && getComputedStyle(el).display !== "none",
+    };
+  })()`)) });
+
+  // 5. Retirer un module de la disposition : il part au tiroir.
+  emettre({ scenario: "retirer-module", ...(await evaluer(`(async () => {
+    const r = await obsiaModules.retirer("mcp");
+    await new Promise((res) => setTimeout(res, 300));
+    const el = document.getElementById("mcp");
+    return {
+      ok: r,
+      dansTiroir: !!el && !!el.closest("#tiroirs"),
+      visible: !!el && getComputedStyle(el).display !== "none",
+    };
+  })()`)) });
+
+  // 6. Une disposition sans le fil est refusée ou signalée.
+  emettre({ scenario: "sans-fil", ...(await evaluer(`(async () => {
+    try {
+      await obsiaModules.enregistrer({ preset: "deux-fil-large", colonnes: [["conversations"], ["mcp"]] });
+      return { refuse: false, raison: "" };
+    } catch (e) {
+      return { refuse: true, raison: String(e.message || e) };
+    }
+  })()`)) });
+
+  // 7. Le réglage survit à un rechargement.
+  await evaluer(`obsiaModules.appliquerPreset("trois-fil-centre")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("equipes", 2, 0)`);
+  await attendre(300);
+  const avantRechargement = await evaluer(`(() => {
+    const cols = [...document.querySelectorAll("#disposition > .colonne")];
+    return {
+      preset: obsiaModules.presetCourant(),
+      colonnes: cols.map((c) => [...c.children].map((m) => m.dataset.module)),
+    };
+  })()`);
+  await s("Page.navigate", { url });
+  await attendre(1500);
+  const apresRechargement = await evaluer(`(() => {
+    const cols = [...document.querySelectorAll("#disposition > .colonne")];
+    return {
+      preset: obsiaModules.presetCourant(),
+      colonnes: cols.map((c) => [...c.children].map((m) => m.dataset.module)),
+    };
+  })()`);
+  emettre({ scenario: "persistance", avant: avantRechargement, apres: apresRechargement });
+
+  // 8. « Une colonne, le fil seul » rend l'écran épuré.
+  await evaluer(`obsiaModules.appliquerPreset("une-colonne-fil-seul")`);
+  await attendre(300);
+  emettre({ scenario: "fil-seul", ...(await evaluer(`(() => {
+    const cols = [...document.querySelectorAll("#disposition > .colonne")];
+    const fil = document.getElementById("module-fil");
+    const gauche = document.getElementById("panneau-gauche");
+    return {
+      uneSeuleColonne: cols.length === 1,
+      filDansLaColonne: !!fil && !!fil.closest(".colonne"),
+      // Les conversations ne sont pas placées : le tiroir vit dans la colonne du
+      // fil, donc « hors colonne » se lit sur le parent direct, pas avec closest.
+      conversationsHorsColonne: !!gauche && !(gauche.parentElement && gauche.parentElement.classList.contains("colonne")),
+      filVisible: !!fil && getComputedStyle(fil).display !== "none" && fil.getBoundingClientRect().height > 0,
+    };
+  })()`)) });
+
+  // 9. Au clavier aussi : placer un module sans glisser-déposer.
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  // Ouvrir le menu Configuration pour que l'entrée Apparence soit visible.
+  await ouvrirMenu();
+  emettre({ scenario: "clavier", ...(await evaluer(`(() => {
+    // Le menu Apparence doit être navigable au clavier : focus sur l'entrée.
+    const entree = document.getElementById("bouton-apparence");
+    entree.focus();
+    const menuCache = document.getElementById("menu-apparence").hidden;
+    return { focusable: document.activeElement === entree, menuCache };
+  })()`)) });
+
+  // 10. Un module inconnu est refusé par la page.
+  emettre({ scenario: "module-inconnu", ...(await evaluer(`(async () => {
+    try {
+      await obsiaModules.placer("module-inconnu", 0, 0);
+      return { refuse: false };
+    } catch (e) {
+      return { refuse: true, raison: String(e.message || e) };
+    }
+  })()`)) });
+
+  // 11. Le panneau Apparence porte les contrôles de placement (relecture #84, M2) :
+  // par colonne, les modules placés avec ◀ ▶ ✕, et les modules au tiroir avec
+  // un bouton « Placer » par colonne. Échap ferme le panneau (F10).
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  // MCP au tiroir pour éprouver les boutons « Placer » : le retirer s'il est
+  // placé, ignorer le refus s'il ne l'est pas (relecture #84, F8).
+  await evaluer(`obsiaModules.retirer("mcp").catch(() => {})`);
+  await attendre(300);
+  await ouvrirMenu();
+  await evaluer(`document.getElementById("bouton-apparence").click()`);
+  await attendre(300);
+  emettre({ scenario: "controles-placement", ...(await evaluer(`(() => {
+    const menu = document.getElementById("menu-apparence");
+    const liste = document.getElementById("liste-placement");
+    const lignes = liste ? [...liste.querySelectorAll(".ligne-placement")] : [];
+    const jetons = liste ? [...liste.querySelectorAll(".jeton-module")] : [];
+    const auTiroir = lignes.find((l) => l.querySelector(".titre-colonne") && l.querySelector(".titre-colonne").textContent === "Au tiroir");
+    const mcpAuTiroir = auTiroir ? [...auTiroir.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp") : null;
+    return {
+      menuOuvert: !menu.hidden,
+      listePresente: !!liste,
+      nbLignes: lignes.length,
+      nbJetons: jetons.length,
+      // Le fil a un jeton, sans bouton ✕ (il ne se retire jamais).
+      jetonFil: !!jetons.find((j) => j.dataset.module === "fil"),
+      filSansRetrait: !!jetons.find((j) => j.dataset.module === "fil") && ![...jetons.find((j) => j.dataset.module === "fil").querySelectorAll("button")].some((b) => b.textContent === "✕"),
+      // Un module placé a au moins un bouton de déplacement (◀ ou ▶).
+      jetonAvecDeplacement: jetons.some((j) => [...j.querySelectorAll("button")].some((b) => b.textContent === "◀" || b.textContent === "▶")),
+      // MCP, retiré, est au tiroir avec un bouton « Placer » par colonne (3 colonnes).
+      mcpAuTiroir: !!mcpAuTiroir,
+      boutonsPlacerMcp: mcpAuTiroir ? [...mcpAuTiroir.querySelectorAll("button")].filter((b) => b.textContent.startsWith("→")).length : 0,
+    };
+  })()`)) });
+
+  // 11b. Échap ferme le panneau Apparence (relecture #84, F10).
+  emettre({ scenario: "echap-ferme", ...(await evaluer(`(() => {
+    const menu = document.getElementById("menu-apparence");
+    const entree = document.getElementById("bouton-apparence");
+    const avant = !menu.hidden;
+    entree.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const apresBouton = !menu.hidden;
+    // Le panneau étant fermé, on le rouvre et on essaie Échap depuis l'intérieur.
+    if (!avant) return { ouvertAvant: avant, fermeParEchap: null };
+    return { ouvertAvant: avant, fermeParEchap: !apresBouton };
+  })()`)) });
+  // Échap depuis l'intérieur du panneau.
+  await evaluer(`document.getElementById("bouton-apparence").click()`);
+  await attendre(200);
+  emettre({ scenario: "echap-interieur", ...(await evaluer(`(() => {
+    const menu = document.getElementById("menu-apparence");
+    const ouvertAvant = !menu.hidden;
+    const premier = menu.querySelector("button");
+    premier.focus();
+    premier.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // fermeParEchap = le panneau est fermé (hidden), pas l'inverse.
+    return { ouvertAvant, fermeParEchap: menu.hidden };
+  })()`)) });
+
+  // 11c. Le preset courant est coché au chargement (relecture #84, F9) :
+  // après un rechargement, sans aucun clic, le bouton du preset porte aria-pressed.
+  await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
+  await attendre(300);
+  await s("Page.navigate", { url });
+  await attendre(1500);
+  emettre({ scenario: "coche-au-chargement", ...(await evaluer(`(() => {
+    const menu = document.getElementById("menu-apparence");
+    const coche = menu ? [...menu.querySelectorAll("[data-preset]")].find((b) => b.getAttribute("aria-pressed") === "true") : null;
+    return {
+      presetCoche: coche ? coche.dataset.preset : null,
+      presetCourant: obsiaModules.presetCourant(),
+    };
+  })()`)) });
+
+  // 11d. Un échec de persistance se dit (relecture #84, M3) : on fait échouer
+  // le POST /disposition (fetch simulé en 500), un clic de preset change l'écran
+  // mais la zone de refus porte un message — avant, le rejet était ignoré.
+  emettre({ scenario: "echec-persistance", ...(await evaluer(`(async () => {
+    const fetchReel = window.fetch;
+    window.fetch = async (chemin, opts) => {
+      if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {
+        return new Response(JSON.stringify({ erreur: "Le fichier de disposition ne se lit pas." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return fetchReel(chemin, opts);
+    };
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    let annonce = false;
+    await new Promise((res) => {
+      const observer = new MutationObserver(() => {
+        if (zone.textContent && zone.style.display === "block") { annonce = true; observer.disconnect(); res(); }
+      });
+      observer.observe(zone, { childList: true, characterData: true, attributes: true, subtree: true });
+      // Le clic du bouton de preset passe par « tenter » : le refus est annoncé.
+      const b = document.querySelector('#menu-apparence [data-preset="trois-egales"]');
+      if (b) b.click();
+      setTimeout(res, 1500);
+    });
+    window.fetch = fetchReel;
+    return { annonce, message: zone.textContent };
+  })()`)) });
+
+  // 11e. Réduire le nombre de colonnes dit quels modules partent au tiroir
+  // (relecture #84, M4) : quatre-egales avec équipes en colonne 4, puis trois-egales.
+  // Le message est annoncé après le POST (relecture #84, 2e passe, M4-bis) :
+  // on le relit 300 ms après son apparition pour prouver qu'il tient.
+  await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await attendre(300);
+  emettre({ scenario: "modules-au-tiroir", ...(await evaluer(`(async () => {
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    let annonce = false;
+    await new Promise((res) => {
+      const observer = new MutationObserver(() => {
+        if (zone.textContent && zone.style.display === "block") { annonce = true; observer.disconnect(); res(); }
+      });
+      observer.observe(zone, { childList: true, characterData: true, attributes: true, subtree: true });
+      const b = document.querySelector('#menu-apparence [data-preset="trois-egales"]');
+      if (b) b.click();
+      setTimeout(res, 1500);
+    });
+    // Relit après le POST : le message doit tenir, pas être un clignotement.
+    await new Promise((res) => setTimeout(res, 300));
+    const equipes = document.getElementById("equipes");
+    return {
+      annonce,
+      message: zone.textContent,
+      messageTient: zone.textContent.length > 0 && zone.style.display === "block",
+      equipesAuTiroir: !!equipes && !!equipes.closest("#tiroirs"),
+    };
+  })()`)) });
+
+  // 11f. « Une colonne, le fil seul » annonce un choix, pas un manque de colonnes
+  // (relecture #84, 2e passe, N2-bis : avant, le message disait « n'a pas assez
+  // de colonnes », ce qui invitait à réparer un preset qui fait ce qu'il dit).
+  await evaluer(`obsiaModules.appliquerPreset("deux-fil-large")`);
+  await attendre(300);
+  emettre({ scenario: "fil-seul-annonce", ...(await evaluer(`(async () => {
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    let annonce = false;
+    await new Promise((res) => {
+      const observer = new MutationObserver(() => {
+        if (zone.textContent && zone.style.display === "block") { annonce = true; observer.disconnect(); res(); }
+      });
+      observer.observe(zone, { childList: true, characterData: true, attributes: true, subtree: true });
+      const b = document.querySelector('#menu-apparence [data-preset="une-colonne-fil-seul"]');
+      if (b) b.click();
+      setTimeout(res, 1500);
+    });
+    await new Promise((res) => setTimeout(res, 300));
+    return { annonce, message: zone.textContent, messageTient: zone.textContent.length > 0 && zone.style.display === "block" };
+  })()`)) });
+
+  // 11g. Les contrôles de placement sont cliqués pour de vrai (relecture #84,
+  // 2e passe, N4-bis : avant, aucun test ne cliquait un ◀ / ▶ / ✕ — un câblage
+  // inversé passait les 43 suites). On place MCP (un module retirable, pas
+  // « conversations » qui ne va jamais au tiroir), on ouvre le panneau, on
+  // clique ▶, on vérifie la colonne et le focus ; on clique ✕, on vérifie le
+  // tiroir. Le focus doit suivre le geste (N1-bis). Les flèches ↑ ↓ sont
+  // frappées pour de vrai (relecture #84, 3e passe : la navigation clavier
+  // était la seule promesse non éprouvée).
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("mcp", 0, 1)`);
+  await attendre(300);
+  await ouvrirMenu();
+  await evaluer(`document.getElementById("bouton-apparence").click()`);
+  await attendre(300);
+  emettre({ scenario: "clics-placement", ...(await evaluer(`(async () => {
+    const liste = document.getElementById("liste-placement");
+    const menu = document.getElementById("menu-apparence");
+    // Le menu Configuration est fermé quand Apparence s'ouvre (N7-bis).
+    const menuConfigFerme = document.getElementById("menu-configuration").hidden;
+    // --- Navigation au clavier : ArrowDown/ArrowUp déplacent le focus, avec
+    // comparaison d'indices (relecture #84, 4e passe : « différent » ne prouvait
+    // rien — un gestionnaire inversé passait, et ArrowUp ne pouvait pas échouer).
+    const boutonsVisibles = () => [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    const indiceFocus = () => boutonsVisibles().indexOf(document.activeElement);
+    // On part du 2e bouton : ArrowDown doit donner le 3e, ArrowUp revenir au 2e.
+    const boutons = boutonsVisibles();
+    if (boutons.length < 3) return { menuConfigFerme, flecheBas: false, flecheHaut: false, clicDroite: false };
+    boutons[1].focus();
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const flecheBas = indiceFocus() === 2;
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    const flecheHaut = indiceFocus() === 1;
+    // Enroulement : depuis le dernier bouton, ArrowDown boucle au premier.
+    boutons[boutons.length - 1].focus();
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const boucle = indiceFocus() === 0;
+    // --- Clic réel sur ▶.
+    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
+    if (!jeton) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
+    const droite = [...jeton.querySelectorAll("button")].find((b) => b.dataset.geste === "droite");
+    if (!droite) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
+    const colonneAvant = droite.closest(".ligne-placement").dataset.colonne;
+    droite.focus();
+    droite.click();
+    await new Promise((res) => setTimeout(res, 500));
+    // Le module a changé de colonne. On cherche dans #disposition : le menu
+    // Apparence porte aussi des data-module (les jetons), il ne faut pas les
+    // confondre avec les panneaux placés.
+    const el = document.querySelector('#disposition [data-module="mcp"]');
+    const colonneApres = el && el.closest(".colonne") ? el.closest(".colonne").dataset.colonne : null;
+    // Le focus est resté dans le panneau, sur un bouton du même module.
+    const focusModule = document.activeElement && document.activeElement.closest(".jeton-module");
+    const focusTenu = !!focusModule && focusModule.dataset.module === "mcp";
+    // Le déplacement est enregistré : GET /disposition le confirme. On passe
+    // par « appel » (qui porte le jeton), pas par un fetch brut (401 sans).
+    const rep = await appel("GET", "/disposition");
+    const persiste = (rep.colonnes || []).some((c) => c.includes("mcp"))
+      && (rep.colonnes || []).findIndex((c) => c.includes("mcp")) === Number(colonneApres);
+    // Le déplacement est d'exactement une colonne (relecture #84, 3e passe :
+    // un ▶ câblé sur i+2 passait toutes les assertions).
+    const uneColonne = colonneApres !== null && Number(colonneApres) === Number(colonneAvant) + 1;
+    // --- Clic réel sur ✕ : retirer le module, vérifier le tiroir ET la persistance.
+    const jetonApres = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
+    const retirer = jetonApres ? [...jetonApres.querySelectorAll("button")].find((b) => b.dataset.geste === "retirer") : null;
+    let clicRetirer = false, auTiroir = false, persisteRetrait = false;
+    if (retirer) {
+      retirer.click();
+      await new Promise((res) => setTimeout(res, 500));
+      // Le module retiré est au tiroir : hors de #disposition, dans #tiroirs.
+      const el2 = document.querySelector('#tiroirs [data-module="mcp"]');
+      auTiroir = !!el2;
+      // Le retrait est enregistré : GET /disposition ne le contient plus.
+      const rep2 = await appel("GET", "/disposition");
+      persisteRetrait = !(rep2.colonnes || []).some((c) => c.includes("mcp"));
+      clicRetirer = true;
+    }
+    return {
+      menuConfigFerme,
+      flecheBas,
+      flecheHaut,
+      boucle,
+      clicDroite: true,
+      moduleId: "mcp",
+      colonneAvant,
+      colonneApres,
+      deplacement: colonneApres !== colonneAvant,
+      uneColonne,
+      focusTenu,
+      persiste,
+      clicRetirer,
+      auTiroir,
+      persisteRetrait,
+    };
+  })()`)) });
+
+  // 11h. En cas d'échec d'enregistrement, l'annonce du tiroir ne doit pas
+  // écraser l'avertissement de persistance (relecture #84, 3e passe, M3-bis :
+  // le correctif de M4-bis appelait annoncerTiroir dans le .then sans garde,
+  // et sur POST refusé le message M3 disparaissait au profit de celui du tiroir).
+  await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await attendre(300);
+  emettre({ scenario: "echec-persistance-tiroir", ...(await evaluer(`(async () => {
+    // Précondition : « équipes » doit être en colonne 4 (index 3) avant le clic,
+    // sinon auTiroir serait vide et le test ne prouverait rien (relecture #84,
+    // 5e passe, FAIBLE-2 : tiroirAbsent était muet si rien n'était au tiroir).
+    const avant = await appel("GET", "/disposition");
+    const auTiroirAttendu = (avant.colonnes || []).length > 3
+      && avant.colonnes[3].includes("equipes");
+    const fetchReel = window.fetch;
+    window.fetch = async (chemin, opts) => {
+      if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {
+        return new Response(JSON.stringify({ erreur: "Le fichier de disposition ne se lit pas." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return fetchReel(chemin, opts);
+    };
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    // Clic sur trois-egales : équipes (colonne 4) part au tiroir, ET le POST échoue.
+    const b = document.querySelector('#menu-apparence [data-preset="trois-egales"]');
+    if (b) b.click();
+    // Attendre que le POST ait échoué et que le .then ait tourné.
+    await new Promise((res) => setTimeout(res, 800));
+    window.fetch = fetchReel;
+    const message = zone.textContent;
+    return {
+      message,
+      // La précondition est vraie : le test exerce bien la conjonction.
+      auTiroirAttendu,
+      // Le message de persistance (M3) doit être là, pas écrasé par le tiroir.
+      persistanceDite: message.includes("pas été enregistrée"),
+      // Le message du tiroir ne doit PAS apparaître (la garde du .then l'empêche).
+      tiroirAbsent: !message.includes("tiroir"),
+      messageTient: message.length > 0 && zone.style.display === "block",
+    };
+  })()`)) });
+
+  // 11i. Au chargement, un GET /disposition refusé avec un chemin absolu dans
+  // la raison ne doit pas montrer ce chemin (relecture #84, 4e passe, N9-bis :
+  // le masquage n'existait qu'à l'enregistrement, pas à la lecture).
+  emettre({ scenario: "lecture-chemin-masque", ...(await evaluer(`(async () => {
+    const fetchReel = window.fetch;
+    window.fetch = async (chemin, opts) => {
+      if (String(chemin).startsWith("/disposition") && (!opts || !opts.method || opts.method === "GET")) {
+        return new Response(JSON.stringify({ erreur: "Le fichier de disposition /home/quelquun/data/disposition.json ne se lit pas (JSONDecodeError)." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return fetchReel(chemin, opts);
+    };
+    // chargerDisposition est appelé au chargement ; on le rappelle à la main.
+    await chargerDisposition();
+    await new Promise((res) => setTimeout(res, 300));
+    window.fetch = fetchReel;
+    const message = document.getElementById("refus").textContent;
+    return {
+      message,
+      cheminMasque: !message.includes("/home/") && !message.includes("/data/"),
+      nomPresent: message.includes("disposition.json"),
+      annonce: message.length > 0,
+    };
+  })()`)) });
+}
+
+main().then(() => navigateur.fermer()).catch((e) => { console.error(e); navigateur?.fermer(); process.exit(1); });

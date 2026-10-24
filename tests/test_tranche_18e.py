@@ -336,8 +336,8 @@ def main():
         verifier("la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "avis" in vu,
                  sortie.stderr[-500:])
         menu = vu.get("menu", {})
-        verifier("le sous-menu Configuration réunit ses six entrées (US-45, Contexte depuis la phase 19)",
-                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs"], str(menu.get("entrees")))
+        verifier("le sous-menu Configuration réunit ses entrées (US-45, Contexte depuis la phase 19, Apparence depuis C2)",
+                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs", "Apparence ▾"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))
