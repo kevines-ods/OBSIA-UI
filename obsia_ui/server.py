@@ -1364,20 +1364,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                          if not t.termine and t.agent in ("", session.agent)), None)
             if tour is None:
                 return "aucun tour en cours dans cette conversation.", True
-            # Relecture #82, R2 : une seule carte par tour — `tour.sous_agent`
-            # n'a qu'un emplacement, une seconde proposition effacerait la
-            # première sans que personne ne la voie.
-            en_cours = tour.sous_agent
-            if isinstance(en_cours, dict) and en_cours.get("statut") not in (
-                "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
-            ):
+            # Relecture #82, R2 (deuxième passe) : lire `tour.sous_agent` puis
+            # le poser étaient deux gestes séparés — deux appels simultanés
+            # (un `Promise.all` dans `execute`) lisaient tous deux « rien en
+            # cours » avant que l'un ait publié, et passaient tous les deux.
+            # `reserver_sous_agent` fait les deux sous le même verrou.
+            if not magasin.reserver_sous_agent(tour):
                 return "une proposition de sous-agent est déjà en cours pour ce tour : tranche-la avant d'en proposer une autre.", True
 
-            # Relecture #82, R3 : « lecture seule » était affiché quelle que
-            # soit la version — faux dès qu'elle coche un MCP qui écrit
-            # (`permission: elevated`), puisque la barrière n'arrête que les
-            # outils propres d'opencode, jamais les MCP transmis.
-            permissions_mcp = {s.nom: s.permission for s in mcp.lister(config.chemin_coffre)}
+            # Relecture #82, R3 (deuxième passe) : un calcul depuis
+            # `permission: elevated` a été essayé et retiré — le noyau réserve
+            # `elevated` à « touche un système externe », pas à « écrit » : la
+            # fiche `obsidian`, en `normal`, écrit et supprime sans limite ;
+            # `searxng`, en `elevated`, ne fait que lire. Rien dans les fiches
+            # MCP ne dit aujourd'hui si un serveur écrit — la carte ne l'
+            # invente pas, elle liste les MCP et le dit sans détour.
             versions = []
             for v in registre_versions.lister():
                 ok, raison = sous_agents.lancable(v)
@@ -1385,7 +1386,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 versions.append({
                     "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
                     "mcp": mcp_coches,
-                    "ecrire": any(permissions_mcp.get(m) == "elevated" for m in mcp_coches),
                     "lancable": ok, "raison": raison,
                 })
             demandee = arguments.get("version")

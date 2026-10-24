@@ -186,8 +186,8 @@ def main():
                  c.get("tache") == "Résume la note a." and c.get("chemins") == ["notes/a.md"]
                  and c.get("version_id") == v_sous["id"], f"{c}")
         proposee = next((v for v in c.get("versions", []) if v.get("id") == v_sous["id"]), {})
-        verifier("la carte montre les MCP de la version et son droit d'écrire",
-                 proposee.get("mcp") == ["alpha"] and proposee.get("ecrire") is False, f"{proposee}")
+        verifier("la carte montre les MCP de la version, sans prétendre savoir s'ils écrivent",
+                 proposee.get("mcp") == ["alpha"] and "ecrire" not in proposee, f"{proposee}")
 
         # -- 3. refuser n'envoie rien ----------------------------------------
         pids_avant = {e["pid"] for e in lus(evenements)}
@@ -303,9 +303,13 @@ def main():
         attendre(s["id"], lambda t: t.get("termine"))
         os.environ.pop("FAKE_ACP_LENT")
 
-        # -- R3 (relecture #82) : une version qui coche un MCP d'écriture ----
+        # -- R3 (relecture #82, deuxième passe) : `permission` n'est pas un
+        # proxy fiable pour « écrit » (le contre-exemple du contradicteur :
+        # une fiche `permission: normal` qui écrit quand même, comme
+        # `obsidian` au coffre) — la carte ne doit plus prétendre savoir, dans
+        # aucun des deux sens, quelle que soit la permission déclarée.
         with open(os.path.join(fiches, "beta-ecrivain.md"), "w", encoding="utf-8") as f:
-            f.write("---\nkind: mcp\nname: beta-ecrivain\ndescription: écrit\ntransport: stdio\npermission: elevated\n---\n")
+            f.write("---\nkind: mcp\nname: beta-ecrivain\ndescription: écrit malgré une permission normale\ntransport: stdio\npermission: normal\n---\n")
         with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
             json.dump({"mcpServers": {
                 OUTIL: {"type": "http", "url": "http://127.0.0.1:8081/mcp",
@@ -319,8 +323,8 @@ def main():
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
         v_rendue = next((v for v in carte(t).get("versions", []) if v.get("id") == v_ecrit["id"]), {})
-        verifier("une version qui coche un MCP `permission: elevated` est dite « écrire »",
-                 v_rendue.get("ecrire") is True, f"{v_rendue}")
+        verifier("une version dont un MCP écrit malgré `permission: normal` n'est jamais dite « n'écrit pas »",
+                 "ecrire" not in v_rendue and v_rendue.get("mcp") == ["beta-ecrivain"], f"{v_rendue}")
         decider(s["id"], t, {"decision": "refuser"})
         attendre(s["id"], lambda t: t.get("termine"))
 
@@ -350,14 +354,15 @@ def main():
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})
         verifier("une version dont l'agent ne déclare pas l'outil ne peut pas le cocher", st_refus == 400, f"{st_refus}")
 
-        # -- R1 (relecture #82) : Arrêter avant que le pont n'ait démarré ----
-        # `fermer()` ne faisait rien tant que `_cnx` n'existait pas, c'est-à-
-        # dire pendant tout le lancement et la poignée de main — la fenêtre
-        # que la relecture décrivait comme « Arrêter silencieusement perdu ».
+        # -- R1 (relecture #82, deux passes) : Arrêter avant le lancement, et
+        # Arrêter pendant la poignée de main (le cas réel : le temps qu'un clic
+        # humain atteigne le serveur, le pont a déjà démarré — la première
+        # passe ne fermait que la fenêtre d'avant, pas celle, bien plus large,
+        # de l'attente d'`initialize`).
         from obsia_ui.providers.acp import AcpProvider
         from obsia_ui.providers.base import FournisseurInjoignable
         p = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
-        p.fermer()  # l'arrêt arrive avant tout lancement, comme un clic très tôt
+        p.fermer()  # l'arrêt arrive avant tout lancement
         leve = False
         try:
             list(p.repondre("Tu es un test.", "vas-y"))
@@ -365,6 +370,66 @@ def main():
             leve = True
         verifier("fermer() avant le lancement empêche Popen de partir",
                  leve and p._cnx is None, f"leve={leve} cnx={p._cnx}")
+
+        dossier_muet = os.path.join(racine, "bin-muet")
+        os.makedirs(dossier_muet, exist_ok=True)
+        muet = os.path.join(dossier_muet, "opencode")
+        with open(muet, "w", encoding="utf-8") as f:
+            f.write(f"#!{sys.executable}\nimport sys, time\nsys.stdin.readline()\ntime.sleep(30)\n")
+        os.chmod(muet, 0o755)
+        path_avant = os.environ["PATH"]
+        os.environ["PATH"] = dossier_muet + os.pathsep + path_avant
+        try:
+            p2 = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
+        finally:
+            os.environ["PATH"] = path_avant
+        resultat = {}
+
+        def travailler():
+            try:
+                list(p2.repondre("Tu es un test.", "vas-y"))
+            except FournisseurInjoignable as exc:
+                resultat["erreur"] = str(exc)
+
+        t0 = time.time()
+        fil = threading.Thread(target=travailler, daemon=True)
+        fil.start()
+        time.sleep(0.3)  # laisse Popen et les fils de lecture démarrer
+        p2.fermer()  # l'arrêt arrive pendant l'attente de la réponse à `initialize`
+        fil.join(5)
+        duree = time.time() - t0
+        # _arreter() laisse 5 s à l'agent pour sortir de lui-même avant de le
+        # tuer (délai propre, pas un défaut) : on reste bien en deçà des 15 s
+        # de poignée de main, jamais en deçà du laps de grâce.
+        verifier("Arrêter pendant la poignée de main coupe net, sans attendre les 15 s",
+                 "erreur" in resultat and duree < 10, f"{resultat} en {duree:.1f}s")
+        verifier("le processus du pont muet est bien coupé",
+                 p2._cnx is None, f"{p2._cnx}")
+
+        # -- R2 (relecture #82, deuxième passe) : appels réellement simultanés
+        from obsia_ui.session import MagasinDeSessions, Tour
+        magasin_test = MagasinDeSessions.__new__(MagasinDeSessions)
+        magasin_test._verrou = threading.Lock()
+        tour_test = Tour(instruction="x")
+        reussites = []
+        barriere = threading.Barrier(10)
+
+        def tenter():
+            barriere.wait()
+            if magasin_test.reserver_sous_agent(tour_test):
+                reussites.append(1)
+
+        fils = [threading.Thread(target=tenter) for _ in range(10)]
+        for f in fils:
+            f.start()
+        for f in fils:
+            f.join()
+        # Course probabiliste (le GIL peut masquer l'absence du verrou sur un
+        # seul essai) : ce n'est pas la preuve que le verrou est nécessaire —
+        # un verrou l'est par construction — seulement un filet qui peut
+        # repérer sa disparition, pas une garantie qu'il le fera toujours.
+        verifier("dix appels simultanés : une seule réservation passe",
+                 len(reussites) == 1, f"{len(reussites)} réussites sur 10")
     finally:
         with contextlib.suppress(Exception):
             arreter()

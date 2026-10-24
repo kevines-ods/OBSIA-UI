@@ -550,6 +550,19 @@ class AcpProvider(Fournisseur):
                 "attendre_reponse": attendre_reponse, "ce_que_le_pont_dit": ce_que_le_pont_dit,
                 "session": "", "prochain": 10,
             }
+            # Relecture #82, R1 (deuxième passe) : entre le contrôle de 346 et
+            # cette affectation, rien ne bloque — mais un `fermer()` qui
+            # tomberait exactement dans cette fenêtre laisserait partir
+            # `initialize` vers un processus qu'on voulait arrêté. Revérifié
+            # ici, juste après que `_cnx` existe : à partir de ce point,
+            # `fermer()` (appelé par n'importe quel autre fil) referme pour de
+            # bon, donc cette seconde lecture ferme la fenêtre entièrement.
+            if self._fermeture_demandee.is_set():
+                self.fermer()
+                raise FournisseurInjoignable(
+                    f"L'agent « {self.nom} » n'a pas été lancé : l'arrêt a été "
+                    f"demandé avant son démarrage."
+                )
         processus = cnx["processus"]
         envoyer, prendre = cnx["envoyer"], cnx["prendre"]
         message_valide, repondre_requete = cnx["message_valide"], cnx["repondre_requete"]

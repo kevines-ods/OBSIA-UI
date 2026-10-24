@@ -22,9 +22,15 @@ Ce que ce module tient, et rien de plus :
   `OPENCODE_CONFIG_CONTENT` — c'est **elle** la barrière mesurée en B0, et la
   seule qui compte. Le rappel de permission n'accorde que lire dans le coffre,
   mais mesuré en B0, opencode ne demande jamais pour écrire : ce rappel ne
-  borne rien par lui-même (relecture #82, R4) — ni l'écriture d'un MCP gardé
-  (B0), ni une lecture hors du coffre par un MCP ou par l'espace natif
-  d'opencode (`execute`, resté exposé — décision du 2026-10-23). Sur les autres
+  borne rien par lui-même (relecture #82, R4, deuxième passe) — ni l'écriture
+  d'un MCP gardé (B0), ni une lecture hors du coffre, **et cette dernière a
+  plus d'une porte** : par un MCP, par l'espace natif d'opencode (`execute`,
+  resté exposé — décision du 2026-10-23), mais aussi, plus directement, par
+  ses outils natifs `read` et `grep` sur un chemin absolu qu'on ne lui a pas
+  donné — la même question que « lit-il les chemins absolus qu'on lui donne »
+  (non vérifiée, B1), posée dans l'autre sens : s'il lit ceux-là, rien ne dit
+  qu'il ne lit pas les autres. Une seule mesure tranche les deux ; tant
+  qu'elle manque, c'est un risque assumé, pas une borne. Sur les autres
   ponts, rien n'est mesuré : leurs versions sont montrées, pas lançables.
 
 L'écriture du sous-agent (case de la version) et son suivi en direct sont la

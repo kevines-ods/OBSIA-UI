@@ -626,6 +626,26 @@ class MagasinDeSessions:
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
 
+    #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
+    STATUTS_SOUS_AGENT_TERMINAUX = (
+        "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
+    )
+
+    def reserver_sous_agent(self, tour: Tour) -> bool:
+        """Réserve ce tour pour une proposition de sous-agent — atomiquement
+        (relecture #82, R2 : deux appels `execute` simultanés, par exemple un
+        `Promise.all`, lisaient tous deux « rien en cours » avant qu'aucun
+        n'ait publié sa carte, et passaient tous les deux). Lire
+        `tour.sous_agent` puis le poser sont désormais **un seul geste**, sous
+        le même verrou que `poser_sous_agent` : le second appelant voit la
+        réservation du premier, jamais un entre-deux vide."""
+        with self._verrou:
+            en_cours = tour.sous_agent
+            if isinstance(en_cours, dict) and en_cours.get("statut") not in self.STATUTS_SOUS_AGENT_TERMINAUX:
+                return False
+            tour.sous_agent = {"statut": "en_file"}
+            return True
+
     def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (server.py) avant
         d'arriver ici : "acceptee" (l'agent visé existe dans le coffre) ou
