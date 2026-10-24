@@ -803,6 +803,24 @@ class AcpProvider(Fournisseur):
         if not isinstance(mise_a_jour, dict):
             return None
         genre = mise_a_jour.get("sessionUpdate")
+        if genre in ("tool_call", "tool_call_update"):
+            # Phase 22, tranche B2 : le suivi en direct — un outil appelé,
+            # puis sa mise à jour (même `toolCallId`). Le consommateur fusionne.
+            return Morceau(type="outil", texte="", donnees={
+                "id": mise_a_jour.get("toolCallId"),
+                "kind": mise_a_jour.get("kind"),
+                "status": mise_a_jour.get("status"),
+                "title": mise_a_jour.get("title"),
+                "name": mise_a_jour.get("name"),
+                "chemin": (mise_a_jour.get("locations") or [{}])[0].get("path")
+                if isinstance(mise_a_jour.get("locations"), list) and mise_a_jour.get("locations") else None,
+            })
+        if genre == "usage_update":
+            return Morceau(type="usage", texte="", donnees={
+                "used": mise_a_jour.get("used"),
+                "size": mise_a_jour.get("size"),
+                "cost": mise_a_jour.get("cost"),
+            })
         if genre not in ("agent_thought_chunk", "agent_message_chunk"):
             return None
         texte = "".join(AcpProvider._textes(mise_a_jour.get("content")))

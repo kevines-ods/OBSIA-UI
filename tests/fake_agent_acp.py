@@ -401,6 +401,11 @@ def traiter(message: dict) -> None:
                 "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
                 "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
+        # Phase 22, tranche B2 : `FAKE_ACP_LENT_APRES` fait traîner l'agent APRÈS
+        # avoir envoyé ses événements (outils, consommation) — pour que le
+        # suivi en direct de la carte soit observable avant la fin du tour.
+        import time
+        time.sleep(float(os.environ.get("FAKE_ACP_LENT_APRES", "0") or 0))
         # Un vrai `claude` a envoyé ce contenu en **liste** de blocs, mêlant un
         # bloc qui n'est pas du texte et le texte de sa réponse. Le protocole
         # l'autorise ; le client ne connaissait que le bloc unique, et

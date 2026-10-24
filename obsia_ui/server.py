@@ -2117,8 +2117,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         elif morceau.type == "avis":
                             magasin.ajouter_avis(session, tour, morceau.texte)
-                        else:
+                        elif morceau.type == "reponse":
                             magasin.ajouter_reponse(session, tour, morceau.texte)
+                        # « outil » et « usage » (phase 22, tranche B2) : le
+                        # suivi en direct ne concerne que les sous-agents —
+                        # ici, un outil appelé par l'agent lui-même n'est ni
+                        # du raisonnement ni de la réponse : il est passé.
 
                     # Le bloc ```delegation ne peut être reconnu qu'une fois la
                     # réponse entière assemblée — un modèle en streaming peut le

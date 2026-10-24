@@ -324,12 +324,31 @@ class Pupitre:
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
                 return f"le sous-agent n'a pas pu partir : {exc}"
             demande["fournisseur"] = fournisseur
-            poser_carte({**carte, "statut": "en_cours"})
+            # Tranche B2 : le suivi en direct — la carte publie les outils
+            # appelés et la consommation au fur et à mesure (état `en_cours`,
+            # liste `evenements`), pas seulement à la fin.
+            evenements: list[dict] = []
+            poser_carte({**carte, "statut": "en_cours", "evenements": evenements})
 
             def travailler():
                 try:
                     for morceau in fournisseur.repondre(prompt_systeme, instruction):
-                        if morceau.type not in ("raisonnement", "avis"):
+                        if morceau.type == "outil" and morceau.donnees is not None:
+                            # Une mise à jour porte le même `toolCallId` : elle
+                            # remplace l'événement de l'appel, pas un doublon.
+                            identifiant = morceau.donnees.get("id")
+                            existant = next((e for e in evenements
+                                             if e.get("genre") == "outil" and e.get("id") == identifiant), None)
+                            evenement = {"genre": "outil", **{k: v for k, v in morceau.donnees.items() if v is not None}}
+                            if existant is not None:
+                                existant.update(evenement)
+                            else:
+                                evenements.append(evenement)
+                            poser_carte({**carte, "statut": "en_cours", "evenements": list(evenements)})
+                        elif morceau.type == "usage" and morceau.donnees is not None:
+                            evenements.append({"genre": "usage", **{k: v for k, v in morceau.donnees.items() if v is not None}})
+                            poser_carte({**carte, "statut": "en_cours", "evenements": list(evenements)})
+                        elif morceau.type == "reponse":
                             resultat["texte"] += morceau.texte
                 except Exception as exc:  # noqa: BLE001
                     resultat["erreur"] = str(exc)

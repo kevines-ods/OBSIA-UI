@@ -183,6 +183,11 @@ def main():
         # ================================================================
         vider()
         os.environ["FAKE_ACP_SOUS_OUTILS"] = "1"  # le faux sous-agent envoie des tool_call
+        # Le sous-agent doit durer assez longtemps APRÈS avoir envoyé ses
+        # événements pour que le suivi en direct soit observable : sans ce
+        # délai, les états « en_cours » avec événements sont remplacés par
+        # « terminé » avant le moindre polling.
+        os.environ["FAKE_ACP_LENT_APRES"] = "3"
         poser_appel({"tache": "Lis la note a et résume-la.", "chemins": ["notes/a.md"], "version": "lecteur"})
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
@@ -212,6 +217,7 @@ def main():
                  c.get("statut") == "termine" and "faux agent" in (c.get("compte_rendu") or ""),
                  f"{c.get('statut')} {c.get('compte_rendu')!r}")
         os.environ.pop("FAKE_ACP_SOUS_OUTILS", None)
+        os.environ.pop("FAKE_ACP_LENT_APRES", None)
 
         # ================================================================
         # Critère 2 — le sous-agent avec droit d'écrire
@@ -274,6 +280,7 @@ def main():
         os.environ.pop("FAKE_ACP_APPEL", None)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         os.environ.pop("FAKE_ACP_SOUS_OUTILS", None)
+        os.environ.pop("FAKE_ACP_LENT_APRES", None)
 
     print()
     if ECHECS:
