@@ -951,9 +951,14 @@ function masquerChemin(raison) {
 // rien ne persistait, et l'utilisateur ne le savait pas). Le refus est
 // re-levé avec un message complet : c'est celui que « tenter » affichera, et un
 // appel direct (console, module) le recevra tel quel.
+// Tranche D (US-53) : avec une session ouverte, la disposition part avec la
+// **cible** courante — la copie propre du chantier, ou de la session sans
+// chantier. Sans session ouverte, c'est le défaut global.
 async function enregistrerDisposition(disposition) {
+  const cible = cibleCourante();
+  const corps = cible ? { ...disposition, cible } : disposition;
   try {
-    return await appel("POST", "/disposition", disposition);
+    return await appel("POST", "/disposition", corps);
   } catch (e) {
     if (e instanceof Refus) {
       throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + masquerChemin(e.raison)
@@ -989,6 +994,90 @@ async function chargerDisposition() {
     }
     // Pas de disposition enregistrée, ou serveur injoignable : le défaut suffit.
   }
+}
+
+// --- La disposition par chantier (tranche D, US-53) -------------------------
+// Une session **avec chantier** a sa copie keyed par le chantier (le carnet) ;
+// une session **sans chantier** a sa copie keyed par la session. Sans session
+// ouverte, le réglage est le défaut global. La cible courante se déduit de la
+// session ouverte et de son chantier — jamais saisie à la main.
+
+// La cible de la copie propre pour la session courante, ou null (défaut
+// global) quand aucune session n'est ouverte.
+function cibleCourante() {
+  if (!idSessionCourante) return null;
+  const chantier = dernierEtat && dernierEtat.chantier;
+  if (chantier) return "chantier:" + chantier;
+  return "session:" + idSessionCourante;
+}
+
+// La dernière cible dont la disposition a été chargée — pour ne recharger que
+// quand la session (ou son chantier) change, pas à chaque événement du fil.
+let derniereCibleDisposition = null;
+// La disposition affichée est-elle une copie propre (true) ou le défaut
+// global (false) ? Le bouton « Revenir au défaut » n'a de sens qu'avec une
+// copie propre.
+let dispositionPropre = false;
+
+// Charger la disposition de la session courante depuis le serveur : sa copie
+// propre si elle existe, le défaut global sinon. Une copie corrompue retombe
+// sur le défaut, et le serveur le dit (`alerte`) — la page l'annonce.
+async function chargerDispositionPourSession() {
+  const cible = cibleCourante();
+  if (cible === derniereCibleDisposition) return;
+  derniereCibleDisposition = cible;
+  if (!cible) {
+    // Pas de session ouverte : le défaut global s'applique.
+    dispositionPropre = false;
+    await chargerDisposition();
+    return;
+  }
+  try {
+    const rep = await appel("GET", "/disposition?cible=" + encodeURIComponent(cible));
+    if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
+      const identique = rep.preset === dispositionCourante.preset
+        && JSON.stringify(rep.colonnes) === JSON.stringify(dispositionCourante.colonnes);
+      if (!identique) {
+        appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
+      }
+      dispositionPropre = rep.propre === true;
+      // L'alerte est un refus annoncé : le marquer, sinon l'enchaîneur qui
+      // englobe `rafraichir` lèverait le message à la fin de l'action.
+      if (rep.alerte) { annoncerRefus(rep.alerte); refusAnnonce = true; }
+      rafraichirMenuApparence();
+    }
+  } catch (e) {
+    if (e instanceof Refus) {
+      annoncerRefus("La disposition de cette conversation n'a pas pu être lue : "
+        + masquerChemin(e.raison) + " La disposition par défaut est affichée.");
+    }
+    // Serveur injoignable : le défaut suffit.
+    dispositionPropre = false;
+    rafraichirMenuApparence();
+  }
+}
+
+// « Revenir à la disposition par défaut » (US-53) : efface la copie propre de
+// la cible courante, puis applique le défaut global. Refusé sans copie propre
+// (le bouton est caché dans ce cas, mais un appel direct doit le dire).
+async function revenirAuDefaut() {
+  const cible = cibleCourante();
+  if (!cible) {
+    throw new Error("Aucune conversation ouverte : la disposition affichée est déjà le défaut.");
+  }
+  try {
+    await appel("POST", "/disposition/defaut", { cible });
+  } catch (e) {
+    if (e instanceof Refus) {
+      throw new Refus(e.statut, "La disposition par défaut n'a pas pu être restaurée : "
+        + masquerChemin(e.raison));
+    }
+    throw e;
+  }
+  dispositionPropre = false;
+  derniereCibleDisposition = null;  // force le rechargement du défaut global
+  await chargerDisposition();
+  await chargerDispositionPourSession();
 }
 
 // Le menu Apparence dans Configuration : les cinq dispositions, et sous chacune
@@ -1037,6 +1126,15 @@ function construireMenuApparence() {
   liste.setAttribute("role", "group");
   liste.setAttribute("aria-label", "Placement des modules");
   menu.appendChild(liste);
+  // « Revenir à la disposition par défaut » (tranche D, US-53) : efface la
+  // copie propre de la conversation courante. Visible seulement quand une
+  // copie propre existe — sans copie, il n'y a rien à effacer.
+  const defaut = document.createElement("button");
+  defaut.id = "bouton-defaut-disposition";
+  defaut.type = "button";
+  defaut.textContent = "Revenir à la disposition par défaut";
+  defaut.onclick = () => { tenter(() => revenirAuDefaut()).then(rafraichirMenuApparence); };
+  menu.appendChild(defaut);
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     entree.setAttribute("aria-expanded", "false");
@@ -1084,6 +1182,9 @@ function rafraichirMenuApparence() {
   for (const b of menu.querySelectorAll("[data-preset]")) {
     b.setAttribute("aria-pressed", String(b.dataset.preset === dispositionCourante.preset));
   }
+  // « Revenir au défaut » n'a de sens qu'avec une copie propre (tranche D).
+  const defaut = document.getElementById("bouton-defaut-disposition");
+  if (defaut) defaut.style.display = dispositionPropre ? "" : "none";
   // Reconstruit la liste des modules placés, par colonne.
   const liste = document.getElementById("liste-placement");
   if (!liste) return;
@@ -1199,6 +1300,9 @@ globalThis.obsiaModules = {
   retirer: retirerModule,
   enregistrer: enregistrerDisposition,
   presetCourant,
+  cible: cibleCourante,
+  propre: () => dispositionPropre,
+  revenirAuDefaut,
 };
 appliquerDisposition(DISPOSITION_PAR_DEFAUT);
 construireMenuApparence();
@@ -2247,6 +2351,10 @@ function rafraichir() {
     const etat = await appel("GET", `/sessions/${idSessionCourante}`);
     dernierEtat = etat;
     rendreTache(etat);
+    // Tranche D (US-53) : la disposition affichée est celle de la session
+    // courante — sa copie propre si elle existe, le défaut global sinon.
+    // `chargerDispositionPourSession` ne recharge que quand la cible change.
+    await chargerDispositionPourSession();
   });
 }
 
@@ -2624,6 +2732,9 @@ function chargerSessions() {
       // (Phase 7, US-1 et US-2). Ce n'est pas une décision à prendre, c'est la
       // réponse à « où en étais-je ? » — le carnet touché en dernier est en tête.
       await ouvrirModule(moduleDe("chantiers"));
+      // Tranche D (US-53) : sans session ouverte, la disposition affichée
+      // redevient le défaut global.
+      await chargerDispositionPourSession();
     }
   });
 }
