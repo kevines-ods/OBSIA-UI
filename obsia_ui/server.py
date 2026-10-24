@@ -51,6 +51,7 @@ import binascii
 import hmac
 import atexit
 import json
+import shutil
 import sys
 import os
 import queue
@@ -1394,6 +1395,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     versions.append({
                         "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
                         "mcp": mcp_coches,
+                        "ecrire": v.get("ecrire") is True,
                         "lancable": ok, "raison": raison,
                     })
             except Exception:
@@ -1421,27 +1423,66 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 valides, _ = _mcp_de_version(config, version)
                 serveurs = mcp.configurer([s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP])
                 coffre_reel = os.path.realpath(config.chemin_coffre)
+                ecrire = version.get("ecrire") is True
+
+                def dans_le_coffre(demande: dict) -> bool:
+                    lus = permissions.chemins_demandes(demande)
+                    return bool(lus) and all(
+                        os.path.realpath(c) == coffre_reel or os.path.realpath(c).startswith(coffre_reel + os.sep)
+                        for c in lus)
 
                 def lecture_seule(demande: dict) -> bool:
                     # Une barrière de plus, jamais comptée seule (B0) : on
                     # n'accorde que lire, et seulement dans le coffre.
                     outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
-                    lus = permissions.chemins_demandes(demande)
-                    return (outil.get("kind") in sous_agents.GENRES_DE_LECTURE and bool(lus) and all(
-                        os.path.realpath(c) == coffre_reel or os.path.realpath(c).startswith(coffre_reel + os.sep)
-                        for c in lus))
+                    return outil.get("kind") in sous_agents.GENRES_DE_LECTURE and dans_le_coffre(demande)
+
+                def lecture_ecriture(demande: dict) -> bool:
+                    # Tranche B2 : la version porte `ecrire`. Le rappel accorde
+                    # lire **et** écrire, dans le coffre — mais mesuré en B0,
+                    # opencode ne demande jamais pour écrire : avec `write`/
+                    # `edit` à `allow`, ce rappel ne borne pas l'écriture, il
+                    # ne filtre que les demandes que l'agent pose quand même.
+                    # La vraie règle est le contrat chargé (`AGENTS.md`) ;
+                    # `shell` reste à `deny` par la barrière.
+                    outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
+                    return outil.get("kind") in sous_agents.GENRES_DE_LECTURE + sous_agents.GENRES_D_ECRITURE \
+                        and dans_le_coffre(demande)
+
+                environnement = mcp_propres.coupure(nom_cli, config.chemin_coffre)
+                if not ecrire:
+                    # La barrière `write`/`edit`/`shell` à `deny` reste la
+                    # barrière mesurée en B0 — et la seule qui compte.
+                    environnement = sous_agents.barriere_opencode(environnement)
+                else:
+                    # Droit d'écrire : `write`/`edit` passent, **`shell` reste
+                    # à `deny`** — la barrière mesurée en B0 ne se lève pas.
+                    environnement = sous_agents.barriere_ecriture_opencode(environnement)
+                    # Avec le droit d'écrire, le sous-agent charge le contrat
+                    # du coffre : il écrit **dans ses règles**, pas à côté.
+                    # C'est `AGENTS.md` qu'opencode charge (mesuré en B0) —
+                    # `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`, une
+                    # syntaxe Claude Code qu'opencode ne résout pas. Sans contrat,
+                    # pas de droit d'écrire : le sous-agent ne part pas plutôt
+                    # que d'écrire sans règle.
+                    contrat = os.path.join(coffre_reel, "AGENTS.md")
+                    if not os.path.isfile(contrat):
+                        raise FileNotFoundError(
+                            "le coffre n'a pas de AGENTS.md : un sous-agent avec le "
+                            "droit d'écrire ne part pas sans le contrat du coffre")
+                    shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
 
                 fournisseur_sous = AcpProvider(
                     nom_cli,
                     dossier_travail=dossier,
-                    demander_permission=lecture_seule,
+                    demander_permission=lecture_ecriture if ecrire else lecture_seule,
                     serveurs_mcp=serveurs,
                     modele_outil=modele_outil,
-                    environnement=sous_agents.barriere_opencode(mcp_propres.coupure(nom_cli, config.chemin_coffre)),
+                    environnement=environnement,
                     effort=version.get("effort", "normal"),
                 )
                 prompt, instruction = sous_agents.consigne(
-                    fiche, session.agent, tache.strip(), absolus, config.chemin_coffre)
+                    fiche, session.agent, tache.strip(), absolus, config.chemin_coffre, ecrire)
                 return fournisseur_sous, prompt, instruction
 
             texte = pupitre.proposer(
@@ -1723,7 +1764,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
                     return
                 try:
-                    cree = registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"))
+                    cree = registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
+                                                   corps.get("ecrire"))
                 except module_versions.VersionInvalide as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
@@ -2091,8 +2133,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         elif morceau.type == "avis":
                             magasin.ajouter_avis(session, tour, morceau.texte)
-                        else:
+                        elif morceau.type == "reponse":
                             magasin.ajouter_reponse(session, tour, morceau.texte)
+                        # « outil » et « usage » (phase 22, tranche B2) : le
+                        # suivi en direct ne concerne que les sous-agents —
+                        # ici, un outil appelé par l'agent lui-même n'est ni
+                        # du raisonnement ni de la réponse : il est passé.
 
                     # Le bloc ```delegation ne peut être reconnu qu'une fois la
                     # réponse entière assemblée — un modèle en streaming peut le

@@ -27,8 +27,15 @@ class FournisseurMalConfigure(Exception):
 class Morceau:
     # « avis » (phase 18, tranche E) : ce que l'interface doit **dire** du tour
     # sans que ce soit la parole de l'agent — un modèle refusé par le pont.
-    type: Literal["raisonnement", "reponse", "avis"]
+    # « outil » et « usage » (phase 22, tranche B2) : le suivi en direct d'un
+    # sous-agent — un outil appelé (ou sa mise à jour), la consommation du
+    # modèle. Ce ne sont **ni** du raisonnement **ni** de la réponse : aucun
+    # consommateur ne doit les prendre pour du texte de l'agent.
+    type: Literal["raisonnement", "reponse", "avis", "outil", "usage"]
     texte: str
+    #: Les champs structurés d'un morceau « outil » ou « usage » (kind, status,
+    # title, chemin, used, size…) — `None` pour les autres types.
+    donnees: dict | None = None
 
 
 class Fournisseur:

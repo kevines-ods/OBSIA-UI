@@ -351,6 +351,9 @@ def main():
                  # quand l'outil n'en propose pas — jamais l'agent
                  and set(panneau.get("champsTexte") or []) <= {"version-nom", "version-modele-libre"},
                  f"{panneau.get('agents')} {panneau.get('champsTexte')}")
+        verifier("la seule case du panneau est « peut écrire » (tranche B2) — aucune autre n'y est ajoutée",
+                 panneau.get("cases") == ["version-ecrire"],
+                 f"{panneau.get('cases')}")
         oc, cl, vb = vu.get("outil-opencode", {}), vu.get("outil-claude", {}), vu.get("outil-vibe", {})
         verifier("les modèles proposés viennent de l'outil choisi, et changent avec lui",
                  oc.get("modeles") == ["", "oc/defaut", "oc/rapide", "oc/lourd"]

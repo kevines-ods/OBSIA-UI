@@ -31,7 +31,11 @@ async function main() {
     texte: await evaluer(`document.getElementById("liste-versions").innerText`),
     agents: await evaluer(`[...document.querySelectorAll("#version-agent option")].map((o) => o.value)`),
     outils: await evaluer(`[...document.querySelectorAll("#version-outil option")].map((o) => o.value)`),
-    champsTexte: await evaluer(`[...document.querySelectorAll("#agents input")].filter((i) => !i.hidden).map((i) => i.id)`) });
+    // Les champs de **saisie** — et les cases, journalisées à part : une case
+    // ajoutée par erreur dans #agents ne doit pas passer inaperçue (tranche
+    // B2 : « peut écrire » est une case, pas un champ qu'on saisit).
+    champsTexte: await evaluer(`[...document.querySelectorAll("#agents input")].filter((i) => !i.hidden && i.type !== "checkbox").map((i) => i.id)`),
+    cases: await evaluer(`[...document.querySelectorAll(\"#agents input[type=checkbox]\")].filter((i) => !i.hidden).map((i) => i.id)`) });
 
   const choisirOutil = async (outil) => {
     await evaluer(`(() => { const c = document.getElementById("version-outil"); c.value = ${JSON.stringify(outil)}; c.dispatchEvent(new Event("change")); })()`);
