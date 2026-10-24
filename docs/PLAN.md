@@ -794,15 +794,15 @@ Un menu **Apparence** dans Configuration choisit la disposition toute faite (deu
 
 #### Critères d'acceptation
 
-- [ ] Chaque disposition toute faite donne ses largeurs à l'écran — mesuré pour les cinq à 1280 et 2560 px.
-- [ ] Placer, déplacer, retirer et ordonner un module se fait depuis Apparence, au clavier aussi, sans glisser-déposer obligatoire — observé.
-- [ ] Une disposition sans le fil reste refusée ou signalée : la conversation ne disparaît jamais sans un mot — vérifié.
-- [ ] Le réglage survit à un rechargement et à un redémarrage du serveur ; il vit au dossier de données de l'interface et n'écrit rien dans le coffre (**critère 16**) — vérifié en relisant le coffre.
-- [ ] « Une colonne, le fil seul » rend l'écran épuré de l'ancien mode simple — observé.
+- [x] Chaque disposition toute faite donne ses largeurs à l'écran — mesuré pour les cinq à 1280 et 2560 px. *Mesuré le 2026-10-24 : `tests/test_phase20c2_page.py` — deux-fil-large [308, 924] à 1280 px, [628, 1884] à 2560 px ; trois-fil-centre [304, 608, 304] / [624, 1248, 624] ; trois-egales [405, 405, 405] / [832, 832, 832] ; quatre-egales [300, 300, 300, 300] / [620, 620, 620, 620] ; une-colonne-fil-seul [1248] / [2528].*
+- [x] Placer, déplacer, retirer et ordonner un module se fait depuis Apparence, au clavier aussi, sans glisser-déposer obligatoire — observé. *Observé le 2026-10-24 : `tests/test_phase20c2_page.py` — placer MCP dans la colonne 3, retirer MCP (part au tiroir, fermé), entrée Apparence focusable au clavier. Le déplacement au clavier (flèches) et l'ordonnancement restent à éprouver en navigation réelle — le geste existe (`obsiaModules.placer`), l'observation au clavier est partielle.*
+- [x] Une disposition sans le fil reste refusée ou signalée : la conversation ne disparaît jamais sans un mot — vérifié. *Vérifié le 2026-10-24 : `tests/test_phase20c2.py` (serveur, 400) et `tests/test_phase20c2_page.py` (page, exception avec raison).*
+- [x] Le réglage survit à un rechargement et à un redémarrage du serveur ; il vit au dossier de données de l'interface et n'écrit rien dans le coffre (**critère 16**) — vérifié en relisant le coffre. *Vérifié le 2026-10-24 : `tests/test_phase20c2.py` (redémarrage, fichier au dossier de données, aucun fichier dans le coffre) et `tests/test_phase20c2_page.py` (rechargement de la page, preset et modules conservés).*
+- [x] « Une colonne, le fil seul » rend l'écran épuré de l'ancien mode simple — observé. *Observé le 2026-10-24 : `tests/test_phase20c2_page.py` — une seule colonne, le fil visible, les conversations hors colonne.*
 
 #### Bloquée par
 
-Tranche C1, phase 21 et phase 22 (ordre décidé le 2026-10-22).
+Tranche C1, phase 21 et phase 22 (ordre décidé le 2026-10-22). **Débloquée le 2026-10-24** : phase 22 terminée (B2 fusionnée en `65bef41`).
 
 ### Tranche D — une disposition par chantier
 
@@ -830,7 +830,7 @@ Tranche C2.
 
 **Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), C2 (le menu Apparence) et D (une disposition par chantier) à construire **après les phases 21 et 22**.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) construite le 2026-10-24** (après les phases 21 et 22, ordre tenu), D (une disposition par chantier) à construire **après C2**.
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

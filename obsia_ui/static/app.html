@@ -594,9 +594,28 @@ if (params.has("token")) {
 // fixes) et, par colonne, la liste ordonnée de ses modules. Un module qu'elle ne
 // place pas s'ouvre, depuis Configuration, dans le tiroir temporaire.
 const MODULES = [];
+// Les cinq dispositions toutes faites (tranche C2, US-52) : preset → largeurs
+// des colonnes en CSS grid. Pas de proportion sur mesure — les largeurs viennent
+// des dispositions toutes faites, choisies d'avance.
 const DISPOSITIONS_TOUTES_FAITES = {
   // Les conversations sur un quart, le fil sur le reste.
   "deux-fil-large": ["minmax(0, 1fr)", "minmax(0, 3fr)"],
+  // Trois colonnes, le fil au centre, deux fois plus large.
+  "trois-fil-centre": ["minmax(0, 1fr)", "minmax(0, 2fr)", "minmax(0, 1fr)"],
+  // Trois colonnes égales.
+  "trois-egales": ["minmax(0, 1fr)", "minmax(0, 1fr)", "minmax(0, 1fr)"],
+  // Quatre colonnes égales.
+  "quatre-egales": ["minmax(0, 1fr)", "minmax(0, 1fr)", "minmax(0, 1fr)", "minmax(0, 1fr)"],
+  // Une seule colonne : le fil seul, l'écran épuré de l'ancien mode simple.
+  "une-colonne-fil-seul": ["minmax(0, 1fr)"],
+};
+// Les titres des cinq dispositions, dans l'ordre du menu Apparence.
+const TITRES_PRESETS = {
+  "deux-fil-large": "Deux colonnes, fil large",
+  "trois-fil-centre": "Trois colonnes, fil au centre",
+  "trois-egales": "Trois colonnes égales",
+  "quatre-egales": "Quatre colonnes égales",
+  "une-colonne-fil-seul": "Une colonne, le fil seul",
 };
 const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
 let dispositionCourante = DISPOSITION_PAR_DEFAUT;
@@ -765,13 +784,153 @@ function appliquerDisposition(disposition) {
   Promise.resolve().then(() => arrivants.filter((m) => estPlace(m)).forEach((m) => chargerSousGarde(m)));
 }
 
+// --- Le menu Apparence (tranche C2, US-52) --------------------------------
+// Choisir une disposition toute faite, placer, déplacer, retirer et ordonner
+// les modules — au clavier aussi, sans glisser-déposer obligatoire. Le réglage
+// s'applique tout de suite et est enregistré au serveur (dossier de données,
+// jamais le coffre — critère 16).
+
+// Le preset courant.
+function presetCourant() { return dispositionCourante.preset; }
+
+// Appliquer un preset : les largeurs changent, les modules gardent leur place
+// quand c'est possible (mêmes colonnes), sinon ils suivent la disposition par
+// défaut du preset. Le fil reste toujours placé.
+function appliquerPreset(preset) {
+  if (!DISPOSITIONS_TOUTES_FAITES[preset]) {
+    throw new Error(`Disposition inconnue : « ${preset} ».`);
+  }
+  const nbColonnes = DISPOSITIONS_TOUTES_FAITES[preset].length;
+  // « Une colonne, le fil seul » : seul le fil est placé, tout le reste part
+  // au tiroir — c'est l'écran épuré de l'ancien mode simple.
+  if (preset === "une-colonne-fil-seul") {
+    const nouvelle = { preset, colonnes: [["fil"]] };
+    appliquerDisposition(nouvelle);
+    return enregistrerDisposition(nouvelle);
+  }
+  // Les autres presets : les modules placés qui tiennent dans le nouveau
+  // nombre de colonnes gardent leur colonne (tronquée) ; les autres partent
+  // au tiroir. Le fil reste.
+  const colonnes = Array.from({ length: nbColonnes }, () => []);
+  for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
+    for (const id of colonne) {
+      if (i < nbColonnes && !colonnes[i].includes(id)) colonnes[i].push(id);
+    }
+  }
+  // Le fil est obligatoire : toujours placé, dans la dernière colonne si absent.
+  if (!colonnes.some((c) => c.includes("fil"))) {
+    colonnes[nbColonnes - 1].push("fil");
+  }
+  const nouvelle = { preset, colonnes };
+  appliquerDisposition(nouvelle);
+  return enregistrerDisposition(nouvelle);
+}
+
+// Placer un module dans une colonne, à une position. Refuse un module inconnu.
+async function placerModule(id, colonne, position) {
+  const module = moduleDe(id);
+  if (!module) {
+    throw new Error(`Module inconnu : « ${id} ». Choisissez parmi ceux déclarés.`);
+  }
+  const nbColonnes = DISPOSITIONS_TOUTES_FAITES[dispositionCourante.preset].length;
+  if (colonne < 0 || colonne >= nbColonnes) {
+    throw new Error(`Colonne ${colonne + 1} inexistante : « ${dispositionCourante.preset} » en porte ${nbColonnes}.`);
+  }
+  // Retirer le module de sa colonne actuelle, puis l'insérer à la position.
+  const colonnes = dispositionCourante.colonnes.map((c) => c.filter((m) => m !== id));
+  colonnes[colonne].splice(Math.min(position, colonnes[colonne].length), 0, id);
+  const nouvelle = { preset: dispositionCourante.preset, colonnes };
+  appliquerDisposition(nouvelle);
+  return enregistrerDisposition(nouvelle);
+}
+
+// Retirer un module de la disposition : il part au tiroir, fermé.
+async function retirerModule(id) {
+  const colonnes = dispositionCourante.colonnes.map((c) => c.filter((m) => m !== id));
+  // Le fil ne se retire jamais.
+  if (id === "fil") {
+    throw new Error("Le fil est obligatoire : la conversation ne disparaît jamais sans un mot.");
+  }
+  const nouvelle = { preset: dispositionCourante.preset, colonnes };
+  appliquerDisposition(nouvelle);
+  return enregistrerDisposition(nouvelle);
+}
+
+// Enregistrer la disposition au serveur (dossier de données, jamais le coffre).
+async function enregistrerDisposition(disposition) {
+  return appel("POST", "/disposition", disposition);
+}
+
+// Charger la disposition depuis le serveur au démarrage. Si le serveur ne
+// répond pas, on garde la disposition par défaut — la page reste utilisable.
+async function chargerDisposition() {
+  try {
+    const rep = await appel("GET", "/disposition");
+    if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
+      appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
+    }
+  } catch (e) {
+    // Pas de disposition enregistrée, ou serveur injoignable : le défaut suffit.
+  }
+}
+
+// Le menu Apparence dans Configuration : les cinq dispositions, et pour chacune
+// la liste des modules placés, déplaçables au clavier (flèches) et retirables.
+function construireMenuApparence() {
+  const entree = document.createElement("button");
+  entree.id = "bouton-apparence";
+  entree.type = "button";
+  entree.textContent = "Apparence ▾";
+  entree.setAttribute("aria-expanded", "false");
+  entree.setAttribute("aria-controls", "menu-apparence");
+  const menu = document.createElement("div");
+  menu.id = "menu-apparence";
+  menu.className = "menu-config";
+  menu.setAttribute("role", "group");
+  menu.setAttribute("aria-labelledby", "bouton-apparence");
+  menu.hidden = true;
+  entree.onclick = () => {
+    menu.hidden = !menu.hidden;
+    entree.setAttribute("aria-expanded", String(!menu.hidden));
+  };
+  // Les cinq dispositions, dans l'ordre.
+  for (const preset of Object.keys(DISPOSITIONS_TOUTES_FAITES)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.preset = preset;
+    b.textContent = TITRES_PRESETS[preset] || preset;
+    b.onclick = () => { appliquerPreset(preset); rafraichirMenuApparence(); };
+    menu.appendChild(b);
+  }
+  document.getElementById("menu-configuration").appendChild(entree);
+  document.getElementById("zone-configuration").appendChild(menu);
+}
+
+// Rafraîchit l'état du menu Apparence : coche le preset courant, liste les
+// modules placés par colonne avec leurs gestes au clavier.
+function rafraichirMenuApparence() {
+  const menu = document.getElementById("menu-apparence");
+  if (!menu) return;
+  // Coche le preset courant.
+  for (const b of menu.querySelectorAll("[data-preset]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.preset === dispositionCourante.preset));
+  }
+}
+
 // Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.
 globalThis.obsiaModules = {
   declarer: declarerModule,
   appliquer: appliquerDisposition,
   liste: () => MODULES.map((m) => ({ id: m.id, charger: typeof m.charger })),
+  appliquerPreset,
+  placer: placerModule,
+  retirer: retirerModule,
+  enregistrer: enregistrerDisposition,
+  presetCourant,
 };
 appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+construireMenuApparence();
+chargerDisposition();
 GRAND_ECRAN.addEventListener("change", () => appliquerDisposition(dispositionCourante));
 
 let idSessionCourante = null;

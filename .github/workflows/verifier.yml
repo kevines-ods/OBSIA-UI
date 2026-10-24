@@ -117,6 +117,10 @@ jobs:
           # rejeu), un module placé chargé à son arrivée et dont l'entrée dit
           # « placé », « Créer la version » inactif sur un coffre sans agents.
           python3 tests/test_phase20c1.py
+          # Tranche C2 : le menu Apparence — serveur (persistance, validation)
+          # puis page (cinq dispositions mesurées, placement, persistance).
+          python3 tests/test_phase20c2.py
+          python3 tests/test_phase20c2_page.py
           python3 tests/test_phase21a.py
           python3 tests/test_phase21b.py
           python3 tests/test_phase23.py

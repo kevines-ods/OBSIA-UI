@@ -32,7 +32,7 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"].filter(vu),
+    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-apparence"].filter(vu),
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
@@ -92,8 +92,9 @@ async function main() {
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
-    // Une tabulation par entrée (six depuis la phase 19), plus celle qui sort.
-    for (let i = 0; i < 6; i += 1) await touche("Tab", "Tab", 9);
+    // Une tabulation par entrée (sept depuis la tranche C2 : Apparence ajoutée),
+    // plus celle qui sort.
+    for (let i = 0; i < 7; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);

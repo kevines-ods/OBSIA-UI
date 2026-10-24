@@ -64,7 +64,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, disposition as module_disposition, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -257,6 +257,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
     env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
     registre_versions = module_versions.Registre(config.dossier_donnees)
+    registre_disposition = module_disposition.Registre(config.dossier_donnees)
     efforts_exposes = module_efforts.Exposes(config.dossier_donnees)
     # Phase 23 : une session d'agent par conversation, gardée d'un tour à l'autre.
     try:
@@ -547,6 +548,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     })
                 except mcp.McpIllisible as exc:
                     self._json(500, {"erreur": str(exc)})
+                return
+
+            if morceaux == ["disposition"]:
+                # La disposition de l'interface (tranche C2, US-52) : le preset
+                # et les modules par colonne. Relue à chaque appel — jamais en
+                # mémoire seule, pour qu'un redémarrage ne la perde pas.
+                try:
+                    courante = registre_disposition.obtenir()
+                except module_disposition.DispositionIllisible as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, {
+                    **courante,
+                    "presets": module_disposition.Registre.presets(),
+                })
                 return
 
             if morceaux == ["outils", "modeles"]:
@@ -1271,6 +1287,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._versions(morceaux[1:], corps)
                 except module_versions.VersionsIllisibles as exc:
                     self._json(500, {"erreur": str(exc)})
+                return
+
+            if morceaux == ["disposition"]:
+                # Enregistrer la disposition (tranche C2, US-52) — dans
+                # `disposition.json`, au dossier de données, jamais dans le
+                # coffre (critère 16).
+                try:
+                    enregistree = registre_disposition.enregistrer(corps)
+                except module_disposition.DispositionInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                except module_disposition.DispositionIllisible as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, enregistree)
                 return
 
             if morceaux and morceaux[0] == "fournisseurs":
