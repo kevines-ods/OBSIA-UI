@@ -25,6 +25,8 @@
      manque de colonnes (2e passe N2-bis).
  16. En cas d'échec d'enregistrement, l'annonce du tiroir n'écrase pas l'avertissement
      de persistance (3e passe M3-bis).
+ 17. Au chargement, un GET /disposition refusé ne montre pas le chemin absolu du
+     fichier (4e passe N9-bis : masquage commun à la lecture et à l'enregistrement).
 
 Usage : python3 tests/test_phase20c2_page.py
 """
@@ -266,10 +268,12 @@ def main():
     cp2 = vu.get("clics-placement", {})
     verifier("14. ouvrir Apparence ferme le menu Configuration (N7-bis)",
              cp2.get("menuConfigFerme") is True, str(cp2))
-    verifier("14. ArrowDown déplace le focus dans le panneau (3e passe)",
+    verifier("14. ArrowDown avance le focus d'exactement un bouton (4e passe)",
              cp2.get("flecheBas") is True, str(cp2))
-    verifier("14. ArrowUp déplace le focus dans le panneau (3e passe)",
+    verifier("14. ArrowUp recule le focus d'exactement un bouton (4e passe)",
              cp2.get("flecheHaut") is True, str(cp2))
+    verifier("14. ArrowDown boucle du dernier bouton au premier (4e passe)",
+             cp2.get("boucle") is True, str(cp2))
     verifier("14. un clic réel sur ▶ déplace le module d'exactement une colonne",
              cp2.get("clicDroite") is True and cp2.get("uneColonne") is True,
              f"avant={cp2.get('colonneAvant')} après={cp2.get('colonneApres')}")
@@ -300,10 +304,21 @@ def main():
     ept = vu.get("echec-persistance-tiroir", {})
     verifier("16. POST refusé + modules au tiroir : le message de persistance est dit",
              ept.get("persistanceDite") is True, str(ept))
-    verifier("16. … et le message du tiroir ne l'écrase pas",
-             ept.get("tiroirPasEcrasant") is True, str(ept))
+    verifier("16. … et le message du tiroir n'apparaît pas (garde du .then)",
+             ept.get("tiroirAbsent") is True, str(ept))
     verifier("16. … et le message tient après l'échec",
              ept.get("messageTient") is True, str(ept))
+
+    # 17. Au chargement, un GET /disposition refusé ne montre pas le chemin
+    # absolu du fichier (relecture #84, 4e passe, N9-bis : le masquage
+    # n'existait qu'à l'enregistrement).
+    lcm = vu.get("lecture-chemin-masque", {})
+    verifier("17. un GET /disposition refusé au chargement annonce le refus",
+             lcm.get("annonce") is True, str(lcm))
+    verifier("17. … sans montrer le chemin absolu du fichier",
+             lcm.get("cheminMasque") is True, str(lcm))
+    verifier("17. … en gardant le nom du fichier",
+             lcm.get("nomPresent") is True, str(lcm))
 
     print()
     if ECHECS:

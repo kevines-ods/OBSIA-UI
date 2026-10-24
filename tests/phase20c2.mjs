@@ -375,25 +375,28 @@ async function main() {
     const menu = document.getElementById("menu-apparence");
     // Le menu Configuration est fermé quand Apparence s'ouvre (N7-bis).
     const menuConfigFerme = document.getElementById("menu-configuration").hidden;
-    // --- Navigation au clavier : ArrowDown déplace le focus dans le panneau.
+    // --- Navigation au clavier : ArrowDown/ArrowUp déplacent le focus, avec
+    // comparaison d'indices (relecture #84, 4e passe : « différent » ne prouvait
+    // rien — un gestionnaire inversé passait, et ArrowUp ne pouvait pas échouer).
     const boutonsVisibles = () => [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
-    const entree = document.getElementById("bouton-apparence");
-    entree.focus();
-    // On entre dans le panneau : on focus le premier bouton du menu.
-    const premier = boutonsVisibles()[0];
-    if (premier) premier.focus();
-    const focusAvantFleche = document.activeElement;
+    const indiceFocus = () => boutonsVisibles().indexOf(document.activeElement);
+    // On part du 2e bouton : ArrowDown doit donner le 3e, ArrowUp revenir au 2e.
+    const boutons = boutonsVisibles();
+    if (boutons.length < 3) return { menuConfigFerme, flecheBas: false, flecheHaut: false, clicDroite: false };
+    boutons[1].focus();
     menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    const focusApresFleche = document.activeElement;
-    const flecheBas = focusApresFleche !== focusAvantFleche && menu.contains(focusApresFleche);
-    // ArrowUp revient en arrière.
+    const flecheBas = indiceFocus() === 2;
     menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
-    const flecheHaut = menu.contains(document.activeElement);
+    const flecheHaut = indiceFocus() === 1;
+    // Enroulement : depuis le dernier bouton, ArrowDown boucle au premier.
+    boutons[boutons.length - 1].focus();
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const boucle = indiceFocus() === 0;
     // --- Clic réel sur ▶.
     const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
-    if (!jeton) return { menuConfigFerme, flecheBas, flecheHaut, clicDroite: false };
+    if (!jeton) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
     const droite = [...jeton.querySelectorAll("button")].find((b) => b.dataset.geste === "droite");
-    if (!droite) return { menuConfigFerme, flecheBas, flecheHaut, clicDroite: false };
+    if (!droite) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
     const colonneAvant = droite.closest(".ligne-placement").dataset.colonne;
     droite.focus();
     droite.click();
@@ -433,6 +436,7 @@ async function main() {
       menuConfigFerme,
       flecheBas,
       flecheHaut,
+      boucle,
       clicDroite: true,
       moduleId: "mcp",
       colonneAvant,
@@ -477,9 +481,33 @@ async function main() {
       message,
       // Le message de persistance (M3) doit être là, pas écrasé par le tiroir.
       persistanceDite: message.includes("pas été enregistrée"),
-      // Le message du tiroir ne doit PAS écraser celui de la persistance.
-      tiroirPasEcrasant: !message.includes("tiroir") || message.includes("pas été enregistrée"),
+      // Le message du tiroir ne doit PAS apparaître (la garde du .then l'empêche).
+      tiroirAbsent: !message.includes("tiroir"),
       messageTient: message.length > 0 && zone.style.display === "block",
+    };
+  })()`)) });
+
+  // 11i. Au chargement, un GET /disposition refusé avec un chemin absolu dans
+  // la raison ne doit pas montrer ce chemin (relecture #84, 4e passe, N9-bis :
+  // le masquage n'existait qu'à l'enregistrement, pas à la lecture).
+  emettre({ scenario: "lecture-chemin-masque", ...(await evaluer(`(async () => {
+    const fetchReel = window.fetch;
+    window.fetch = async (chemin, opts) => {
+      if (String(chemin).startsWith("/disposition") && (!opts || !opts.method || opts.method === "GET")) {
+        return new Response(JSON.stringify({ erreur: "Le fichier de disposition /home/quelquun/data/disposition.json ne se lit pas (JSONDecodeError)." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return fetchReel(chemin, opts);
+    };
+    // chargerDisposition est appelé au chargement ; on le rappelle à la main.
+    await chargerDisposition();
+    await new Promise((res) => setTimeout(res, 300));
+    window.fetch = fetchReel;
+    const message = document.getElementById("refus").textContent;
+    return {
+      message,
+      cheminMasque: !message.includes("/home/") && !message.includes("/data/"),
+      nomPresent: message.includes("disposition.json"),
+      annonce: message.length > 0,
     };
   })()`)) });
 }

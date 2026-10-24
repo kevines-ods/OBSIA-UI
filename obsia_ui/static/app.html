@@ -934,6 +934,15 @@ async function retirerModule(id) {
   return enregistrerDisposition(nouvelle);
 }
 
+// Masque le chemin absolu du fichier de disposition dans un message : on ne
+// montre que son nom (relecture #84, 2e passe, N9-bis ; 3e passe : la première
+// regex remplaçait « /disposition.json » par « disposition.json », supprimant
+// le séparateur et produisant « datadisposition.json » ; 4e passe : la lecture
+// affichait encore le chemin brut — une fonction commune aux deux appels).
+function masquerChemin(raison) {
+  return raison.replace(/\S*\/disposition\.json/g, "disposition.json");
+}
+
 // Enregistrer la disposition au serveur (dossier de données, jamais le coffre).
 // Un refus ne passe pas sous silence (relecture #84, M3 : avant, un
 // `disposition.json` illisible rendait chaque clic muet — l'écran changeait,
@@ -945,12 +954,7 @@ async function enregistrerDisposition(disposition) {
     return await appel("POST", "/disposition", disposition);
   } catch (e) {
     if (e instanceof Refus) {
-      // La raison du serveur peut porter le chemin absolu du fichier : on ne
-      // montre que son nom (relecture #84, 2e passe, N9-bis ; 3e passe : la
-      // première regex remplaçait « /disposition.json » par « disposition.json »,
-      // supprimant le séparateur et produisant « datadisposition.json »).
-      const raison = e.raison.replace(/\S*\/disposition\.json/g, "disposition.json");
-      throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + raison
+      throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + masquerChemin(e.raison)
         + " L'écran montre le changement, mais il ne survivra pas au rechargement.");
     }
     throw e;
@@ -976,7 +980,9 @@ async function chargerDisposition() {
     }
   } catch (e) {
     if (e instanceof Refus) {
-      annoncerRefus("La disposition enregistrée n'a pas pu être lue : " + e.raison
+      // Le chemin absolu du fichier est masqué comme à l'enregistrement
+      // (relecture #84, 4e passe, N9-bis).
+      annoncerRefus("La disposition enregistrée n'a pas pu être lue : " + masquerChemin(e.raison)
         + " La disposition par défaut est affichée.");
     }
     // Pas de disposition enregistrée, ou serveur injoignable : le défaut suffit.
