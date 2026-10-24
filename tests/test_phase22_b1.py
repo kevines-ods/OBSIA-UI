@@ -414,10 +414,21 @@ def main():
         # qui contient `Popen` lui-même (fork/exec, pas « rien ne bloque »).
         # Isolée ici sans course : un faux `Popen` qui bloque sur un rendez-vous
         # pendant que `fermer()` est appelé depuis un autre fil.
+        # Relecture #82 (4e passe) : le test est rendu hermétique — un faux
+        # pont Python local (sort sur fin d'entrée, comme le pont muet) est
+        # posé sur un PATH temporaire, pour ne dépendre ni du vrai `opencode`
+        # ni du faux global créé en tête de test.
         from obsia_ui.providers import acp as module_acp
         popen_reel = module_acp.subprocess.Popen
         entre_popen = threading.Event()
         attendre_fermeture = threading.Event()
+
+        dossier_c1 = os.path.join(racine, "bin-c1")
+        os.makedirs(dossier_c1, exist_ok=True)
+        pont_c1 = os.path.join(dossier_c1, "opencode")
+        with open(pont_c1, "w", encoding="utf-8") as f:
+            f.write(f"#!{sys.executable}\nimport sys\nsys.stdin.readline()\n")
+        os.chmod(pont_c1, 0o755)
 
         lance3 = {}
 
@@ -428,6 +439,8 @@ def main():
             lance3["processus"] = processus  # le vrai processus, pour vérifier qu'il tourne puis meurt
             return processus
 
+        path_avant_c1 = os.environ["PATH"]
+        os.environ["PATH"] = dossier_c1 + os.pathsep + path_avant_c1
         module_acp.subprocess.Popen = popen_bloquant
         try:
             p3 = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
@@ -444,20 +457,24 @@ def main():
             entre_popen.wait(5)  # le faux Popen est entré, le vrai pas encore lancé
             p3.fermer()  # l'arrêt tombe PENDANT Popen, avant que `_cnx` existe
             attendre_fermeture.set()  # relâche : le vrai Popen part, pour de bon
-            fil3.join(5)
+            # _arreter() fait wait(5) puis kill() puis wait(5) : jusqu'à 10 s.
+            # join(15) laisse la marge, join(5) pouvait tomber avant la fin
+            # sur une machine chargée (faux rouge).
+            fil3.join(15)
         finally:
             module_acp.subprocess.Popen = popen_reel
+            os.environ["PATH"] = path_avant_c1
         verifier("Arrêter tombé pendant Popen (avant que _cnx existe) est quand même tenu",
                  "erreur" in resultat3, f"{resultat3}")
         verifier("le processus réellement lancé pendant la fenêtre est coupé",
                  p3._cnx is None and p3._fermeture_demandee.is_set(), f"cnx={p3._cnx}")
-        # Relecture #82 (constat sur C1, 3e passe) : les deux vérifications
-        # précédentes passaient aussi sur une machine sans opencode (Popen
-        # lève OSError, converti en FournisseurInjoignable) — sans rien
-        # prouver sur le vrai mécanisme. Ici, le processus a réellement
-        # existé puis est réellement mort : sur une machine sans opencode,
-        # `lance3` resterait vide et cette vérification tomberait, au lieu
-        # de verdir pour la mauvaise raison.
+        # Relecture #82 (constat sur C1, 3e passe, puis 4e passe) : les deux
+        # vérifications précédentes passaient aussi quand aucun processus
+        # n'avait réellement tourné (Popen lève OSError, converti en
+        # FournisseurInjoignable) — sans rien prouver sur le vrai mécanisme.
+        # Ici, le processus a réellement existé puis est réellement mort :
+        # si le faux pont local n'est pas trouvé, `lance3` reste vide et
+        # cette vérification tombe, au lieu de verdir pour la mauvaise raison.
         verifier("un vrai processus a tourné, et il est bien mort après l'arrêt",
                  lance3.get("processus") is not None and lance3["processus"].poll() is not None,
                  f"{lance3}")
