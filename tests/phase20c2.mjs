@@ -460,6 +460,12 @@ async function main() {
   await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
   await attendre(300);
   emettre({ scenario: "echec-persistance-tiroir", ...(await evaluer(`(async () => {
+    // Précondition : « équipes » doit être en colonne 4 (index 3) avant le clic,
+    // sinon auTiroir serait vide et le test ne prouverait rien (relecture #84,
+    // 5e passe, FAIBLE-2 : tiroirAbsent était muet si rien n'était au tiroir).
+    const avant = await appel("GET", "/disposition");
+    const auTiroirAttendu = (avant.colonnes || []).length > 3
+      && avant.colonnes[3].includes("equipes");
     const fetchReel = window.fetch;
     window.fetch = async (chemin, opts) => {
       if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {
@@ -479,6 +485,8 @@ async function main() {
     const message = zone.textContent;
     return {
       message,
+      // La précondition est vraie : le test exerce bien la conjonction.
+      auTiroirAttendu,
       // Le message de persistance (M3) doit être là, pas écrasé par le tiroir.
       persistanceDite: message.includes("pas été enregistrée"),
       // Le message du tiroir ne doit PAS apparaître (la garde du .then l'empêche).

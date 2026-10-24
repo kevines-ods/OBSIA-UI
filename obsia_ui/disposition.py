@@ -51,7 +51,16 @@ class DispositionInvalide(ValueError):
 
 class DispositionIllisible(Exception):
     """Le fichier existe mais ne se lit pas. Jamais lu comme vide : la
-    prochaine écriture effacerait le réglage sans un mot."""
+    prochaine écriture effacerait le réglage sans un mot.
+
+    Le message ne porte **pas** le chemin du fichier : il est destiné à
+    l'utilisateur, et le chemin est une affaire de serveur. L'attribut
+    `chemin` est là pour le journal (relecture #84, 5e passe, FAIBLE-1 :
+    un chemin contenant une espace fuyait le masquage côté page)."""
+
+    def __init__(self, message: str, chemin: str):
+        super().__init__(message)
+        self.chemin = chemin
 
 
 def valider(disposition: dict, modules_connus: list[str] | None = None) -> dict:
@@ -115,21 +124,24 @@ class Registre:
             return copy.deepcopy(PAR_DEFAUT)
         except (OSError, ValueError) as exc:
             raise DispositionIllisible(
-                f"Le fichier de disposition {self.chemin} ne se lit pas ({type(exc).__name__}). "
-                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+                f"Le fichier de disposition ne se lit pas ({type(exc).__name__}). "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                self.chemin,
             ) from exc
         if not isinstance(donnees, dict):
             raise DispositionIllisible(
-                f"Le fichier de disposition {self.chemin} n'a pas la forme attendue. "
-                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+                "Le fichier de disposition n'a pas la forme attendue. "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                self.chemin,
             )
         # Une disposition d'avant C2, ou écrite à la main : on valide ce qu'on lit.
         try:
             return valider(donnees)
         except DispositionInvalide as exc:
             raise DispositionIllisible(
-                f"Le fichier de disposition {self.chemin} n'a pas la forme attendue ({exc}). "
-                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré."
+                f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
+                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                self.chemin,
             ) from exc
 
     def _ecrire(self, disposition: dict) -> None:

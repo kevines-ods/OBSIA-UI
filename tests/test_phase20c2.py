@@ -10,7 +10,9 @@
      de colonnes qui ne correspond pas au preset aussi (relecture #84, F6).
   8. Rien n'est écrit dans le coffre (critère 16) — instantané complet comparé (F4).
   9. Un fichier illisible est signalé (500), jamais lu comme vide, et le POST
-     refusé ne l'écrase pas — le contenu est vérifié intact (F5).
+     refusé ne l'écrase pas — le contenu est vérifié intact (F5). Le message
+     ne porte pas le chemin du fichier : il va dans le journal du serveur
+     (relecture #84, 5e passe, FAIBLE-1).
  10. Les cinq dispositions toutes faites sont connues du serveur.
 
 Usage : python3 tests/test_phase20c2.py
@@ -210,11 +212,22 @@ def main():
             verifier("9. … avec un message qui dit de réparer ou retirer",
                      corps and ("répar" in (corps.get("erreur") or "").lower()
                                 or "retir" in (corps.get("erreur") or "").lower()), str(corps))
+            # Le message ne porte pas le chemin du fichier : c'est une affaire
+            # de serveur, le chemin va dans le journal (relecture #84, 5e passe,
+            # FAIBLE-1 : un chemin avec une espace fuyait le masquage côté page).
+            verifier("9. … sans le chemin du fichier dans le message",
+                     corps and donnees not in (corps.get("erreur") or "")
+                     and "disposition.json" not in (corps.get("erreur") or ""),
+                     str(corps))
             # POST refuse d'écraser un fichier illisible.
             statut, corps = requete("POST", f"http://127.0.0.1:{port3}/disposition", {
                 "preset": "deux-fil-large", "colonnes": [["conversations"], ["fil"]]
             })
             verifier("9. POST refuse d'écrire sur un fichier illisible (500)", statut == 500, f"statut={statut} corps={corps}")
+            verifier("9. … sans le chemin du fichier dans le message (POST)",
+                     corps and donnees not in (corps.get("erreur") or "")
+                     and "disposition.json" not in (corps.get("erreur") or ""),
+                     str(corps))
             # Le fichier est intact après le refus (relecture #84, F5 : avant, on ne
             # vérifiait que le 500 — « refusé sans écrire » et « refusé après avoir
             # écrasé » étaient indistinguables).

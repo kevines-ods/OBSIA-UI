@@ -557,6 +557,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 try:
                     courante = registre_disposition.obtenir()
                 except module_disposition.DispositionIllisible as exc:
+                    # Le chemin du fichier est une affaire de serveur : il va
+                    # dans le journal, jamais dans le message à l'utilisateur
+                    # (relecture #84, 5e passe, FAIBLE-1).
+                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
                     self._json(500, {"erreur": str(exc)})
                     return
                 self._json(200, {
@@ -1299,6 +1303,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(400, {"erreur": str(exc)})
                     return
                 except module_disposition.DispositionIllisible as exc:
+                    # Même règle qu'au GET : le chemin va dans le journal,
+                    # pas dans le message (relecture #84, 5e passe, FAIBLE-1).
+                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
                     self._json(500, {"erreur": str(exc)})
                     return
                 self._json(200, enregistree)

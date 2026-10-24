@@ -24,9 +24,12 @@
  15. « Une colonne, le fil seul » annonce un choix (« ne garde que le fil »), pas un
      manque de colonnes (2e passe N2-bis).
  16. En cas d'échec d'enregistrement, l'annonce du tiroir n'écrase pas l'avertissement
-     de persistance (3e passe M3-bis).
+     de persistance (3e passe M3-bis). La précondition est assertée : « équipes » est
+     bien en colonne 4 avant le clic (5e passe FAIBLE-2).
  17. Au chargement, un GET /disposition refusé ne montre pas le chemin absolu du
-     fichier (4e passe N9-bis : masquage commun à la lecture et à l'enregistrement).
+     fichier (4e passe N9-bis : masquage commun à la lecture et à l'enregistrement ;
+     5e passe FAIBLE-1 : le serveur ne met plus le chemin dans ses messages — ce
+     scénario est une ceinture, il vérifie que masquerChemin tient si un chemin fuite).
 
 Usage : python3 tests/test_phase20c2_page.py
 """
@@ -302,6 +305,8 @@ def main():
     # 16. En cas d'échec d'enregistrement, l'annonce du tiroir n'écrase pas
     # l'avertissement de persistance (relecture #84, 3e passe, M3-bis).
     ept = vu.get("echec-persistance-tiroir", {})
+    verifier("16. la précondition est vraie : « équipes » est en colonne 4 avant le clic (5e passe, FAIBLE-2)",
+             ept.get("auTiroirAttendu") is True, str(ept))
     verifier("16. POST refusé + modules au tiroir : le message de persistance est dit",
              ept.get("persistanceDite") is True, str(ept))
     verifier("16. … et le message du tiroir n'apparaît pas (garde du .then)",

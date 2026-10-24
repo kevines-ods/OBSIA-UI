@@ -935,10 +935,12 @@ async function retirerModule(id) {
 }
 
 // Masque le chemin absolu du fichier de disposition dans un message : on ne
-// montre que son nom (relecture #84, 2e passe, N9-bis ; 3e passe : la première
-// regex remplaçait « /disposition.json » par « disposition.json », supprimant
-// le séparateur et produisant « datadisposition.json » ; 4e passe : la lecture
-// affichait encore le chemin brut — une fonction commune aux deux appels).
+// montre que son nom. Ceinture, pas bretelle : depuis la relecture #84, 5e
+// passe (FAIBLE-1), le serveur ne met plus le chemin dans ses messages
+// d'erreur — il le journalise. Cette fonction reste en défense : si un chemin
+// fuite un jour (autre exception, autre version du serveur), il est masqué
+// ici (relecture #84, 2e passe N9-bis ; 3e passe : regex corrigée ; 4e passe :
+// fonction commune aux deux appels).
 function masquerChemin(raison) {
   return raison.replace(/\S*\/disposition\.json/g, "disposition.json");
 }
