@@ -354,11 +354,12 @@ def main():
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})
         verifier("une version dont l'agent ne déclare pas l'outil ne peut pas le cocher", st_refus == 400, f"{st_refus}")
 
-        # -- R1 (relecture #82, deux passes) : Arrêter avant le lancement, et
-        # Arrêter pendant la poignée de main (le cas réel : le temps qu'un clic
-        # humain atteigne le serveur, le pont a déjà démarré — la première
-        # passe ne fermait que la fenêtre d'avant, pas celle, bien plus large,
-        # de l'attente d'`initialize`).
+        # -- R1 (relecture #82) : Arrêter avant le lancement, puis Arrêter
+        # pendant la poignée de main — ce second cas est couvert depuis la
+        # toute première passe par le mécanisme hérité de la phase 23
+        # (`fermer()` tue dès que `_cnx` existe) ; ce test le rejoue pour le
+        # vérifier explicitement, pas pour fermer une fenêtre qui restait
+        # ouverte (le constat C1, plus bas, en ferme une autre, plus étroite).
         from obsia_ui.providers.acp import AcpProvider
         from obsia_ui.providers.base import FournisseurInjoignable
         p = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
@@ -406,6 +407,47 @@ def main():
         verifier("le processus du pont muet est bien coupé",
                  p2._cnx is None, f"{p2._cnx}")
 
+        # -- R1, constat C1 (relecture #82, 3e passe) : la fenêtre encore
+        # ouverte n'est pas l'attente d'`initialize` (déjà fermée depuis
+        # 64f0b90 par le mécanisme hérité de la phase 23), mais celle, plus
+        # étroite, entre le contrôle du drapeau et l'affectation de `_cnx` —
+        # qui contient `Popen` lui-même (fork/exec, pas « rien ne bloque »).
+        # Isolée ici sans course : un faux `Popen` qui bloque sur un rendez-vous
+        # pendant que `fermer()` est appelé depuis un autre fil.
+        from obsia_ui.providers import acp as module_acp
+        popen_reel = module_acp.subprocess.Popen
+        entre_popen = threading.Event()
+        attendre_fermeture = threading.Event()
+
+        def popen_bloquant(*a, **k):
+            entre_popen.set()
+            attendre_fermeture.wait(5)
+            return popen_reel(*a, **k)
+
+        module_acp.subprocess.Popen = popen_bloquant
+        try:
+            p3 = AcpProvider("opencode", dossier_travail=tempfile.mkdtemp(dir=racine))
+            resultat3 = {}
+
+            def travailler3():
+                try:
+                    list(p3.repondre("Tu es un test.", "vas-y"))
+                except FournisseurInjoignable as exc:
+                    resultat3["erreur"] = str(exc)
+
+            fil3 = threading.Thread(target=travailler3, daemon=True)
+            fil3.start()
+            entre_popen.wait(5)  # le faux Popen est entré, le vrai pas encore lancé
+            p3.fermer()  # l'arrêt tombe PENDANT Popen, avant que `_cnx` existe
+            attendre_fermeture.set()  # relâche : le vrai Popen part, pour de bon
+            fil3.join(5)
+        finally:
+            module_acp.subprocess.Popen = popen_reel
+        verifier("Arrêter tombé pendant Popen (avant que _cnx existe) est quand même tenu",
+                 "erreur" in resultat3, f"{resultat3}")
+        verifier("le processus réellement lancé pendant la fenêtre est coupé",
+                 p3._cnx is None and (p3._fermeture_demandee.is_set()), f"cnx={p3._cnx}")
+
         # -- R2 (relecture #82, deuxième passe) : appels réellement simultanés
         from obsia_ui.session import MagasinDeSessions, Tour
         magasin_test = MagasinDeSessions.__new__(MagasinDeSessions)
@@ -430,6 +472,23 @@ def main():
         # repérer sa disparition, pas une garantie qu'il le fera toujours.
         verifier("dix appels simultanés : une seule réservation passe",
                  len(reussites) == 1, f"{len(reussites)} réussites sur 10")
+
+        # -- C2 (relecture #82, 3e passe) : la réservation n'avait aucun
+        # chemin de libération — une exception entre elle et la carte réelle
+        # (p. ex. `data/versions.json` illisible) laissait le tour bloqué sur
+        # « en_file » pour toujours, sans carte à trancher pour s'en sortir.
+        tour_c2 = Tour(instruction="x")
+        assert magasin_test.reserver_sous_agent(tour_c2)
+        verifier("une réservation non libérée bloque bien la suivante (sans le correctif)",
+                 not magasin_test.reserver_sous_agent(tour_c2))
+        magasin_test.liberer_sous_agent(tour_c2)  # ce que le `except` de server.py fait
+        verifier("après liberer_sous_agent, une nouvelle proposition sur le même tour repasse",
+                 magasin_test.reserver_sous_agent(tour_c2))
+        tour_c2b = Tour(instruction="x")
+        assert magasin_test.reserver_sous_agent(tour_c2b)
+        tour_c2b.sous_agent = {"id": "vraie-carte", "statut": "proposee"}  # une vraie carte a bien été posée
+        verifier("une fois une vraie carte posée, liberer_sous_agent ne l'efface pas",
+                 not magasin_test.reserver_sous_agent(tour_c2b) and tour_c2b.sous_agent.get("id") == "vraie-carte")
     finally:
         with contextlib.suppress(Exception):
             arreter()

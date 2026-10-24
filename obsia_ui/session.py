@@ -646,6 +646,17 @@ class MagasinDeSessions:
             tour.sous_agent = {"statut": "en_file"}
             return True
 
+    def liberer_sous_agent(self, tour: Tour) -> None:
+        """Défait une réservation qui n'a jamais abouti à une carte publiée
+        (relecture #82, C2) : sans ce chemin, une exception entre
+        `reserver_sous_agent` et la première carte réelle laissait
+        `tour.sous_agent` bloqué sur « en_file » pour toujours — plus aucune
+        proposition n'était possible sur ce tour, et aucune carte à trancher
+        ne permettait de s'en sortir."""
+        with self._verrou:
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "en_file":
+                tour.sous_agent = None
+
     def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
         """`statut` est déjà tranché par l'appelant (server.py) avant
         d'arriver ici : "acceptee" (l'agent visé existe dans le coffre) ou

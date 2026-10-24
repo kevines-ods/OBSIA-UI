@@ -1476,7 +1476,7 @@ function rendreSousAgent(c) {
       <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
-      <div data-sous-agent-ecrire="${attribut(c.id)}">Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même : à vérifier dans sa fiche.</div>
+      <div>Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif `execute` d'opencode, resté exposé, en ouvre un.</div>
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>

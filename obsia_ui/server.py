@@ -1372,22 +1372,33 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if not magasin.reserver_sous_agent(tour):
                 return "une proposition de sous-agent est déjà en cours pour ce tour : tranche-la avant d'en proposer une autre.", True
 
-            # Relecture #82, R3 (deuxième passe) : un calcul depuis
-            # `permission: elevated` a été essayé et retiré — le noyau réserve
-            # `elevated` à « touche un système externe », pas à « écrit » : la
-            # fiche `obsidian`, en `normal`, écrit et supprime sans limite ;
-            # `searxng`, en `elevated`, ne fait que lire. Rien dans les fiches
-            # MCP ne dit aujourd'hui si un serveur écrit — la carte ne l'
-            # invente pas, elle liste les MCP et le dit sans détour.
-            versions = []
-            for v in registre_versions.lister():
-                ok, raison = sous_agents.lancable(v)
-                mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
-                versions.append({
-                    "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
-                    "mcp": mcp_coches,
-                    "lancable": ok, "raison": raison,
-                })
+            # Relecture #82, C2 : la réservation qui précède n'avait aucun
+            # chemin de libération — une exception entre elle et la carte
+            # publiée (p. ex. `data/versions.json` illisible) laissait
+            # `tour.sous_agent` bloqué sur « en_file » pour toujours : plus
+            # aucune proposition n'était possible sur ce tour, sans carte à
+            # trancher pour s'en sortir.
+            try:
+                # Relecture #82, R3 (deuxième passe) : un calcul depuis
+                # `permission: elevated` a été essayé et retiré — le noyau
+                # réserve `elevated` à « touche un système externe », pas à
+                # « écrit » : la fiche `obsidian`, en `normal`, écrit et
+                # supprime sans limite ; `searxng`, en `elevated`, ne fait que
+                # lire. Rien dans les fiches MCP ne dit aujourd'hui si un
+                # serveur écrit — la carte ne l'invente pas, elle liste les
+                # MCP et le dit sans détour.
+                versions = []
+                for v in registre_versions.lister():
+                    ok, raison = sous_agents.lancable(v)
+                    mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
+                    versions.append({
+                        "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
+                        "mcp": mcp_coches,
+                        "lancable": ok, "raison": raison,
+                    })
+            except Exception:
+                magasin.liberer_sous_agent(tour)
+                raise
             demandee = arguments.get("version")
             proposee = next((v for v in versions if demandee in (v["nom"], v["id"])), None)
             carte = {

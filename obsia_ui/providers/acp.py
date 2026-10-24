@@ -302,10 +302,13 @@ class AcpProvider(Fournisseur):
         self.persistante = False
         #: Phase 22 : vrai tant qu'un sous-agent travaille pour ce tour.
         self.attente_externe: Optional[Callable[[], bool]] = None
-        #: Phase 22, tranche B1 (relecture #82, R1) : `fermer()` appelé avant
-        #: que `_cnx` existe (tout le temps du lancement et de la poignée de
-        #: main) ne faisait rien — Arrêter était silencieusement perdu pendant
-        #: cette fenêtre. Posé ici, lu juste avant `Popen`.
+        #: Phase 22, tranche B1 (relecture #82, R1 ; corrigé sur le constat
+        #: C1 de la 3e passe). La poignée de main elle-même (l'attente
+        #: d'`initialize`) était déjà couverte — `fermer()` tue dès que `_cnx`
+        #: existe. La vraie fenêtre, plus étroite, est celle de `Popen` lui-
+        #: même (fork/exec, pas instantané) : `fermer()` appelé pendant cette
+        #: fenêtre ne voyait encore aucun `_cnx` et ne faisait rien. Posé ici,
+        #: lu avant `Popen` et revérifié juste après l'affectation de `_cnx`.
         self._fermeture_demandee = threading.Event()
 
     @property
@@ -550,18 +553,21 @@ class AcpProvider(Fournisseur):
                 "attendre_reponse": attendre_reponse, "ce_que_le_pont_dit": ce_que_le_pont_dit,
                 "session": "", "prochain": 10,
             }
-            # Relecture #82, R1 (deuxième passe) : entre le contrôle de 346 et
-            # cette affectation, rien ne bloque — mais un `fermer()` qui
-            # tomberait exactement dans cette fenêtre laisserait partir
-            # `initialize` vers un processus qu'on voulait arrêté. Revérifié
-            # ici, juste après que `_cnx` existe : à partir de ce point,
-            # `fermer()` (appelé par n'importe quel autre fil) referme pour de
-            # bon, donc cette seconde lecture ferme la fenêtre entièrement.
+            # Relecture #82, R1 (constat C1, 3e passe) : entre le contrôle de
+            # 346 et cette affectation, `Popen` s'exécute — fork/exec, pas
+            # instantané, et plus long encore pour un pont pris à la demande
+            # (téléchargement npx). Un `fermer()` tombé pendant cette fenêtre
+            # laissait partir `initialize` vers un processus qu'on voulait
+            # arrêté. Revérifié ici, juste après que `_cnx` existe : à partir
+            # de ce point, `fermer()` (appelé par n'importe quel autre fil)
+            # referme pour de bon, donc cette seconde lecture ferme la
+            # fenêtre entièrement — prouvé par un faux `Popen` qui bloque sur
+            # un rendez-vous pendant qu'on ferme (`tests/test_phase22_b1.py`).
             if self._fermeture_demandee.is_set():
                 self.fermer()
                 raise FournisseurInjoignable(
-                    f"L'agent « {self.nom} » n'a pas été lancé : l'arrêt a été "
-                    f"demandé avant son démarrage."
+                    f"L'agent « {self.nom} » a été lancé puis arrêté avant la "
+                    f"poignée de main : l'arrêt était demandé."
                 )
         processus = cnx["processus"]
         envoyer, prendre = cnx["envoyer"], cnx["prendre"]
