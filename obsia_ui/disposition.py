@@ -21,6 +21,7 @@ Ce que ce module tient :
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -107,7 +108,11 @@ class Registre:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
         except FileNotFoundError:
-            return dict(PAR_DEFAUT)
+            # Copie profonde : `dict` ne copierait que la surface, et les listes
+            # imbriquées resteraient celles du module — un `append` sur la
+            # disposition courante modifierait le défaut pour tout le processus
+            # (relecture #84, N1).
+            return copy.deepcopy(PAR_DEFAUT)
         except (OSError, ValueError) as exc:
             raise DispositionIllisible(
                 f"Le fichier de disposition {self.chemin} ne se lit pas ({type(exc).__name__}). "

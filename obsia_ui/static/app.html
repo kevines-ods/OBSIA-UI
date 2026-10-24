@@ -135,6 +135,24 @@
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
   #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
+  /* Le sous-menu Apparence (tranche C2) : même apparence que le menu
+  Configuration — par-dessus la page, pas en flux (relecture #84, M1). */
+  #menu-apparence {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 21; min-width: 14rem;
+    display: grid; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  #menu-apparence[hidden] { display: none; }
+  #menu-apparence button { border: 0; background: transparent; text-align: left; font-weight: 500; }
+  #menu-apparence button:hover, #menu-apparence button:focus-visible { background: var(--surface-2); }
+  /* Le preset courant se lit : coche et `aria-pressed`. */
+  #menu-apparence button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  /* La liste des modules placés, par colonne (relecture #84, M2). */
+  #liste-placement { display: grid; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .ligne-placement { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 4px; }
+  .titre-colonne { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; min-width: 5.5rem; }
+  .jeton-module { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; font-size: .8rem; }
+  .jeton-module button { padding: 0 4px; font-size: .75rem; line-height: 1.4; }
   button.icone { padding: 8px 10px; line-height: 1; }
   /* Icônes dessinées, pas des émojis : elles s'affichent sans police d'émojis. */
   .icone-svg { display: block; }
@@ -617,10 +635,30 @@ const TITRES_PRESETS = {
   "quatre-egales": "Quatre colonnes égales",
   "une-colonne-fil-seul": "Une colonne, le fil seul",
 };
+// Le placement par défaut de chaque preset : où va chaque module quand on
+// applique le preset. Le fil a toujours sa place réservée (la colonne la plus
+// large, ou la seule) ; les conversations à gauche quand il y a de la place.
+// C'est ce placement qui s'applique quand on change de preset — pas la
+// troncature de l'ancienne disposition (relecture #84, S1 : le fil atterrissait
+// dans la colonne étroite après « une colonne, le fil seul »).
+const PLACEMENT_PAR_DEFAUT = {
+  "deux-fil-large": [["conversations"], ["fil"]],
+  "trois-fil-centre": [["conversations"], ["fil"], []],
+  "trois-egales": [["conversations"], ["fil"], []],
+  "quatre-egales": [["conversations"], ["fil"], [], []],
+  "une-colonne-fil-seul": [["fil"]],
+};
 const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
 let dispositionCourante = DISPOSITION_PAR_DEFAUT;
 
 function moduleDe(id) { return MODULES.find((m) => m.id === id); }
+
+// Le titre d'un module pour un message à l'utilisateur, ou son identifiant
+// quand il n'est pas (encore) déclaré.
+function titreModule(id) {
+  const m = moduleDe(id);
+  return m ? m.titre : id;
+}
 
 function declarerModule(module) {
   if (typeof module.charger !== "function") {
@@ -793,36 +831,45 @@ function appliquerDisposition(disposition) {
 // Le preset courant.
 function presetCourant() { return dispositionCourante.preset; }
 
-// Appliquer un preset : les largeurs changent, les modules gardent leur place
-// quand c'est possible (mêmes colonnes), sinon ils suivent la disposition par
-// défaut du preset. Le fil reste toujours placé.
+// Appliquer un preset : les largeurs changent. Les modules déjà placés gardent
+// leur colonne quand elle existe encore dans le nouveau preset ; les autres
+// suivent le placement par défaut du preset (relecture #84, S1 : avant, la
+// troncature de l'ancienne disposition envoyait le fil dans la colonne étroite
+// après « une colonne, le fil seul »). Le fil est toujours placé, à sa place
+// réservée par le preset. Les modules dont la colonne disparaît partent au
+// tiroir — et c'est dit (relecture #84, M4 : avant, ils disparaissaient sans un mot).
 function appliquerPreset(preset) {
   if (!DISPOSITIONS_TOUTES_FAITES[preset]) {
     throw new Error(`Disposition inconnue : « ${preset} ».`);
   }
   const nbColonnes = DISPOSITIONS_TOUTES_FAITES[preset].length;
-  // « Une colonne, le fil seul » : seul le fil est placé, tout le reste part
-  // au tiroir — c'est l'écran épuré de l'ancien mode simple.
-  if (preset === "une-colonne-fil-seul") {
-    const nouvelle = { preset, colonnes: [["fil"]] };
-    appliquerDisposition(nouvelle);
-    return enregistrerDisposition(nouvelle);
-  }
-  // Les autres presets : les modules placés qui tiennent dans le nouveau
-  // nombre de colonnes gardent leur colonne (tronquée) ; les autres partent
-  // au tiroir. Le fil reste.
-  const colonnes = Array.from({ length: nbColonnes }, () => []);
+  const defaut = PLACEMENT_PAR_DEFAUT[preset];
+  // Partir du placement par défaut du preset, puis réintégrer les modules
+  // déjà placés qui tiennent dans une colonne du nouveau preset. Exception :
+  // « une colonne, le fil seul » épure l'écran — le preset ne garde que le fil,
+  // les modules placés partent au tiroir (et c'est annoncé, M4).
+  const reintegrer = preset !== "une-colonne-fil-seul";
+  const colonnes = defaut.map((c) => [...c]);
+  const places = new Set(colonnes.flat());
+  const auTiroir = [];
   for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
     for (const id of colonne) {
-      if (i < nbColonnes && !colonnes[i].includes(id)) colonnes[i].push(id);
+      if (places.has(id)) continue;
+      // Le fil a sa place réservée par le preset : on ne le déplace pas.
+      if (id === "fil") continue;
+      if (!reintegrer || i >= nbColonnes) { auTiroir.push(id); continue; }
+      colonnes[i].push(id);
+      places.add(id);
     }
-  }
-  // Le fil est obligatoire : toujours placé, dans la dernière colonne si absent.
-  if (!colonnes.some((c) => c.includes("fil"))) {
-    colonnes[nbColonnes - 1].push("fil");
   }
   const nouvelle = { preset, colonnes };
   appliquerDisposition(nouvelle);
+  if (auTiroir.length > 0) {
+    annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
+      + " » n'a pas assez de colonnes : " + auTiroir.map(titreModule).join(", ")
+      + " part" + (auTiroir.length > 1 ? "ent" : "") + " au tiroir."
+      + " Replacez-les depuis le menu Apparence.");
+  }
   return enregistrerDisposition(nouvelle);
 }
 
@@ -837,8 +884,11 @@ async function placerModule(id, colonne, position) {
     throw new Error(`Colonne ${colonne + 1} inexistante : « ${dispositionCourante.preset} » en porte ${nbColonnes}.`);
   }
   // Retirer le module de sa colonne actuelle, puis l'insérer à la position.
+  // Une position absente, NaN ou négative place en tête (relecture #84, F7 :
+  // avant, `splice(NaN)` insérait en tête sans un mot, `splice(-3)` à 3 du bout).
+  const positionEncadree = Math.max(0, Math.floor(Number(position) || 0));
   const colonnes = dispositionCourante.colonnes.map((c) => c.filter((m) => m !== id));
-  colonnes[colonne].splice(Math.min(position, colonnes[colonne].length), 0, id);
+  colonnes[colonne].splice(Math.min(positionEncadree, colonnes[colonne].length), 0, id);
   const nouvelle = { preset: dispositionCourante.preset, colonnes };
   appliquerDisposition(nouvelle);
   return enregistrerDisposition(nouvelle);
@@ -846,36 +896,72 @@ async function placerModule(id, colonne, position) {
 
 // Retirer un module de la disposition : il part au tiroir, fermé.
 async function retirerModule(id) {
-  const colonnes = dispositionCourante.colonnes.map((c) => c.filter((m) => m !== id));
   // Le fil ne se retire jamais.
   if (id === "fil") {
     throw new Error("Le fil est obligatoire : la conversation ne disparaît jamais sans un mot.");
   }
+  // Refuser un module absent de la disposition (relecture #84, F8 : avant,
+  // retirer un module non placé écrivait une disposition inchangée, sans un mot).
+  const present = (dispositionCourante.colonnes || []).some((c) => c.includes(id));
+  if (!present) {
+    throw new Error(`Module « ${id} » non placé : rien à retirer.`);
+  }
+  const colonnes = dispositionCourante.colonnes.map((c) => c.filter((m) => m !== id));
   const nouvelle = { preset: dispositionCourante.preset, colonnes };
   appliquerDisposition(nouvelle);
   return enregistrerDisposition(nouvelle);
 }
 
 // Enregistrer la disposition au serveur (dossier de données, jamais le coffre).
+// Un refus ne passe pas sous silence (relecture #84, M3 : avant, un
+// `disposition.json` illisible rendait chaque clic muet — l'écran changeait,
+// rien ne persistait, et l'utilisateur ne le savait pas). Le refus est
+// re-levé avec un message complet : c'est celui que « tenter » affichera, et un
+// appel direct (console, module) le recevra tel quel.
 async function enregistrerDisposition(disposition) {
-  return appel("POST", "/disposition", disposition);
+  try {
+    return await appel("POST", "/disposition", disposition);
+  } catch (e) {
+    if (e instanceof Refus) {
+      throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + e.raison
+        + " L'écran montre le changement, mais il ne survivra pas au rechargement.");
+    }
+    throw e;
+  }
 }
 
 // Charger la disposition depuis le serveur au démarrage. Si le serveur ne
 // répond pas, on garde la disposition par défaut — la page reste utilisable.
+// Un refus se dit quand même (relecture #84, M3) : un fichier illisible ne doit
+// pas passer pour « aucune disposition enregistrée ».
 async function chargerDisposition() {
   try {
     const rep = await appel("GET", "/disposition");
     if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
-      appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
+      // Ne pas réappliquer une disposition identique à celle déjà affichée :
+      // ce serait un clignotement d'une frame pour rien (relecture #84, N3).
+      const identique = rep.preset === dispositionCourante.preset
+        && JSON.stringify(rep.colonnes) === JSON.stringify(dispositionCourante.colonnes);
+      if (!identique) {
+        appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
+      }
+      rafraichirMenuApparence();
     }
   } catch (e) {
+    if (e instanceof Refus) {
+      annoncerRefus("La disposition enregistrée n'a pas pu être lue : " + e.raison
+        + " La disposition par défaut est affichée.");
+    }
     // Pas de disposition enregistrée, ou serveur injoignable : le défaut suffit.
   }
 }
 
-// Le menu Apparence dans Configuration : les cinq dispositions, et pour chacune
-// la liste des modules placés, déplaçables au clavier (flèches) et retirables.
+// Le menu Apparence dans Configuration : les cinq dispositions, et sous chacune
+// la liste des modules placés par colonne — déplaçables d'une colonne à l'autre
+// (◀ ▶) et retirables (✕) — plus les modules au tiroir, plaçables dans la
+// colonne de son choix. ↑ ↓ circulent, Échap ferme (relecture #84, M2 : avant,
+// placer/déplacer/retirer n'existait que dans la console ; F10 : Échap ne fermait
+// pas le panneau).
 function construireMenuApparence() {
   const entree = document.createElement("button");
   entree.id = "bouton-apparence";
@@ -889,31 +975,132 @@ function construireMenuApparence() {
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-labelledby", "bouton-apparence");
   menu.hidden = true;
-  entree.onclick = () => {
-    menu.hidden = !menu.hidden;
-    entree.setAttribute("aria-expanded", String(!menu.hidden));
-  };
   // Les cinq dispositions, dans l'ordre.
   for (const preset of Object.keys(DISPOSITIONS_TOUTES_FAITES)) {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.preset = preset;
     b.textContent = TITRES_PRESETS[preset] || preset;
-    b.onclick = () => { appliquerPreset(preset); rafraichirMenuApparence(); };
+    b.onclick = () => { tenter(() => appliquerPreset(preset)).then(rafraichirMenuApparence); };
     menu.appendChild(b);
   }
+  // La liste des modules placés, par colonne, et ceux au tiroir.
+  const liste = document.createElement("div");
+  liste.id = "liste-placement";
+  liste.setAttribute("role", "group");
+  liste.setAttribute("aria-label", "Placement des modules");
+  menu.appendChild(liste);
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    entree.setAttribute("aria-expanded", "false");
+    if (rendreFocus) entree.focus();
+  };
+  entree.onclick = (e) => {
+    e.stopPropagation();
+    if (menu.hidden) { rafraichirMenuApparence(); menu.hidden = false; entree.setAttribute("aria-expanded", "true"); }
+    else fermer(true);
+  };
+  menu.addEventListener("click", (e) => { if (e.target.closest("button")) e.stopPropagation(); });
+  menu.addEventListener("keydown", (e) => {
+    const listeBoutons = [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    const i = listeBoutons.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!listeBoutons.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); listeBoutons[(i + 1) % listeBoutons.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); listeBoutons[(i - 1 + listeBoutons.length) % listeBoutons.length].focus(); }
+  });
+  entree.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-apparence") && !e.target.closest("#bouton-apparence")) fermer(false); });
   document.getElementById("menu-configuration").appendChild(entree);
   document.getElementById("zone-configuration").appendChild(menu);
 }
 
 // Rafraîchit l'état du menu Apparence : coche le preset courant, liste les
-// modules placés par colonne avec leurs gestes au clavier.
+// modules placés par colonne avec leurs gestes (◀ ▶ ✕), et ceux au tiroir
+// avec un bouton « Placer » par colonne.
 function rafraichirMenuApparence() {
   const menu = document.getElementById("menu-apparence");
   if (!menu) return;
   // Coche le preset courant.
   for (const b of menu.querySelectorAll("[data-preset]")) {
     b.setAttribute("aria-pressed", String(b.dataset.preset === dispositionCourante.preset));
+  }
+  // Reconstruit la liste des modules placés, par colonne.
+  const liste = document.getElementById("liste-placement");
+  if (!liste) return;
+  liste.textContent = "";
+  const nbColonnes = (dispositionCourante.colonnes || []).length;
+  const places = new Set((dispositionCourante.colonnes || []).flat());
+  for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
+    const ligne = document.createElement("div");
+    ligne.className = "ligne-placement";
+    const titre = document.createElement("span");
+    titre.className = "titre-colonne";
+    titre.textContent = `Colonne ${i + 1}`;
+    ligne.appendChild(titre);
+    for (const id of colonne) {
+      const jeton = document.createElement("span");
+      jeton.className = "jeton-module";
+      jeton.dataset.module = id;
+      jeton.textContent = titreModule(id);
+      // ◀ déplace d'une colonne vers la gauche, ▶ vers la droite, ✕ retire.
+      if (i > 0) {
+        const gauche = document.createElement("button");
+        gauche.type = "button";
+        gauche.textContent = "◀";
+        gauche.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i}`;
+        gauche.setAttribute("aria-label", gauche.title);
+        gauche.onclick = () => { tenter(() => placerModule(id, i - 1)).then(rafraichirMenuApparence); };
+        jeton.appendChild(gauche);
+      }
+      if (i < nbColonnes - 1) {
+        const droite = document.createElement("button");
+        droite.type = "button";
+        droite.textContent = "▶";
+        droite.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i + 2}`;
+        droite.setAttribute("aria-label", droite.title);
+        droite.onclick = () => { tenter(() => placerModule(id, i + 1)).then(rafraichirMenuApparence); };
+        jeton.appendChild(droite);
+      }
+      if (id !== "fil") {
+        const retirer = document.createElement("button");
+        retirer.type = "button";
+        retirer.textContent = "✕";
+        retirer.title = `Retirer « ${titreModule(id)} » (au tiroir)`;
+        retirer.setAttribute("aria-label", retirer.title);
+        retirer.onclick = () => { tenter(() => retirerModule(id)).then(rafraichirMenuApparence); };
+        jeton.appendChild(retirer);
+      }
+      ligne.appendChild(jeton);
+    }
+    liste.appendChild(ligne);
+  }
+  // Les modules au tiroir, avec un bouton « Placer » par colonne.
+  const auTiroir = MODULES.filter((m) => !places.has(m.id));
+  if (auTiroir.length > 0) {
+    const ligne = document.createElement("div");
+    ligne.className = "ligne-placement";
+    const titre = document.createElement("span");
+    titre.className = "titre-colonne";
+    titre.textContent = "Au tiroir";
+    ligne.appendChild(titre);
+    for (const m of auTiroir) {
+      const jeton = document.createElement("span");
+      jeton.className = "jeton-module";
+      jeton.dataset.module = m.id;
+      jeton.textContent = m.titre;
+      for (let i = 0; i < nbColonnes; i++) {
+        const placer = document.createElement("button");
+        placer.type = "button";
+        placer.textContent = `→ ${i + 1}`;
+        placer.title = `Placer « ${m.titre} » dans la colonne ${i + 1}`;
+        placer.setAttribute("aria-label", placer.title);
+        placer.onclick = () => { tenter(() => placerModule(m.id, i)).then(rafraichirMenuApparence); };
+        jeton.appendChild(placer);
+      }
+      ligne.appendChild(jeton);
+    }
+    liste.appendChild(ligne);
   }
 }
 

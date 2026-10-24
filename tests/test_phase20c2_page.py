@@ -1,13 +1,19 @@
 """Phase 20, tranche C2 — le menu Apparence, mesuré dans un vrai Chromium.
 
   1. Le menu Apparence existe dans Configuration, avec les cinq dispositions.
-  2. Chaque disposition toute faite donne ses largeurs à l'écran — mesuré à 1280 et 2560 px.
+  2. Chaque disposition toute faite donne ses largeurs à l'écran — mesuré à 1280 et 2560 px,
+     et le fil atterrit dans la colonne la plus large de chaque preset (relecture #84, F1/S1).
   3. Placer, déplacer, retirer un module se fait depuis Apparence — observé.
   4. Une disposition sans le fil est refusée ou signalée — vérifié.
   5. Le réglage survit à un rechargement — observé.
   6. « Une colonne, le fil seul » rend l'écran épuré — observé.
   7. Le menu est navigable au clavier — observé.
   8. Un module inconnu est refusé par la page — vérifié.
+  9. Le panneau porte les contrôles de placement : ◀ ▶ ✕, et « Placer » au tiroir (M2).
+ 10. Échap ferme le panneau Apparence (F10).
+ 11. Le preset courant est coché au chargement, sans clic (F9).
+ 12. Un échec de persistance (POST 500) est annoncé dans la zone de refus (M3).
+ 13. Réduire le nombre de colonnes annonce les modules partis au tiroir (M4).
 
 Usage : python3 tests/test_phase20c2_page.py
 """
@@ -119,6 +125,27 @@ def main():
     verifier("2. deux-fil-large : le fil est plus large que la colonne de gauche",
              len(dl) == 2 and dl[1] > dl[0], str(dl))
 
+    # 2c. Le fil atterrit dans la colonne la plus large de chaque preset
+    # (relecture #84, F1 : avant, aucune assertion ne regardait où posait le fil).
+    cd = (vu.get("largeurs-1280") or {}).get("colonneDuFil") or {}
+    verifier("2. le fil est dans la colonne 2 (la large) en deux-fil-large",
+             cd.get("deux-fil-large") == "1", str(cd))
+    verifier("2. le fil est dans la colonne 2 (au centre) en trois-fil-centre",
+             cd.get("trois-fil-centre") == "1", str(cd))
+    verifier("2. le fil est dans la colonne 2 en trois-egales",
+             cd.get("trois-egales") == "1", str(cd))
+    verifier("2. le fil est dans la colonne 2 en quatre-egales",
+             cd.get("quatre-egales") == "1", str(cd))
+    verifier("2. le fil est dans la seule colonne en une-colonne-fil-seul",
+             cd.get("une-colonne-fil-seul") == "0", str(cd))
+
+    # 2d. Transition « une colonne, le fil seul » → « deux colonnes, fil large » :
+    # le fil atterrit dans la colonne large (3fr), pas dans l'étroite (relecture #84, S1).
+    s1 = vu.get("transition-s1", {})
+    verifier("2. après « une colonne, le fil seul » → « deux-fil-large », le fil est dans la colonne large",
+             s1.get("colonneFil") == "1" and (s1.get("largeurColonneFil") or 0) > 600,
+             str(s1))
+
     # 3. Placer un module depuis Apparence.
     p = vu.get("placer-module", {})
     verifier("3. placer un module dans une colonne réussit",
@@ -156,11 +183,54 @@ def main():
     cl = vu.get("clavier", {})
     verifier("7. l'entrée Apparence est focusable au clavier",
              cl.get("focusable") is True, str(cl))
+    # Le panneau est bien fermé à ce point de la mesure (relecture #84, N4 :
+    # avant, `menuCache` était mesuré mais jamais asserté).
+    verifier("7. le panneau Apparence est fermé quand on ne l'a pas ouvert",
+             cl.get("menuCache") is True, str(cl))
 
     # 8. Un module inconnu est refusé par la page.
     mi = vu.get("module-inconnu", {})
     verifier("8. un module inconnu est refusé par la page, avec une raison",
              mi.get("refuse") is True and "inconnu" in (mi.get("raison") or "").lower(), str(mi))
+
+    # 9. Le panneau Apparence porte les contrôles de placement (relecture #84, M2).
+    cp = vu.get("controles-placement", {})
+    verifier("9. le panneau Apparence liste les modules placés par colonne",
+             cp.get("menuOuvert") is True and cp.get("listePresente") is True and (cp.get("nbLignes") or 0) >= 3,
+             str(cp))
+    verifier("9. … le fil a un jeton, sans bouton de retrait (il ne se retire jamais)",
+             cp.get("jetonFil") is True and cp.get("filSansRetrait") is True, str(cp))
+    verifier("9. … un module placé a un bouton de déplacement (◀ ou ▶)",
+             cp.get("jetonAvecDeplacement") is True, str(cp))
+    verifier("9. … un module au tiroir a un bouton « Placer » par colonne",
+             cp.get("mcpAuTiroir") is True and cp.get("boutonsPlacerMcp") == 3, str(cp))
+
+    # 10. Échap ferme le panneau Apparence (relecture #84, F10).
+    ef = vu.get("echap-ferme", {})
+    ei = vu.get("echap-interieur", {})
+    verifier("10. Échap sur le bouton ferme le panneau ouvert",
+             ef.get("ouvertAvant") is True and ef.get("fermeParEchap") is True, str(ef))
+    verifier("10. Échap depuis l'intérieur du panneau le ferme",
+             ei.get("ouvertAvant") is True and ei.get("fermeParEchap") is True, str(ei))
+
+    # 11. Le preset courant est coché au chargement, sans aucun clic (relecture #84, F9).
+    cac = vu.get("coche-au-chargement", {})
+    verifier("11. au chargement, le preset courant porte aria-pressed",
+             cac.get("presetCoche") == "quatre-egales" and cac.get("presetCourant") == "quatre-egales",
+             str(cac))
+
+    # 12. Un échec de persistance se dit (relecture #84, M3).
+    ep = vu.get("echec-persistance", {})
+    verifier("12. un POST /disposition refusé (500) annonce le refus dans la zone prévue",
+             ep.get("annonce") is True and "enregistr" in (ep.get("message") or "").lower(),
+             str(ep))
+
+    # 13. Réduire le nombre de colonnes dit quels modules partent au tiroir (relecture #84, M4).
+    mt = vu.get("modules-au-tiroir", {})
+    verifier("13. réduire les colonnes annonce les modules partis au tiroir",
+             mt.get("annonce") is True and "tiroir" in (mt.get("message") or "").lower(), str(mt))
+    verifier("13. … et le module est bien au tiroir",
+             mt.get("equipesAuTiroir") is True, str(mt))
 
     print()
     if ECHECS:

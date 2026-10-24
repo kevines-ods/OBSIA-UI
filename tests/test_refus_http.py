@@ -85,10 +85,12 @@ GESTES_ATTENDUS = [
     "agents:click",
     "bouton-agents:click",
     "bouton-appairer:click",
-    # Phase 20, tranche C2 : le menu Apparence — un geste **local** (ouvrir le
-    # sous-menu), qui ne demande rien au serveur ; ce qu'il fait est mesuré dans
-    # Chromium par `tests/test_phase20c2_page.py`.
+    # Phase 20, tranche C2 : le menu Apparence — des gestes **locaux** (ouvrir le
+    # sous-menu, le fermer à Échap, parcourir au clavier), qui ne demandent rien
+    # au serveur ; ce qu'ils font est mesuré dans Chromium par
+    # `tests/test_phase20c2_page.py`.
     "bouton-apparence:click",
+    "bouton-apparence:keydown",
     "bouton-chantiers:click",
     # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
     # (ouvrir, fermer, parcourir) : ils ne demandent rien au serveur, et sont
@@ -158,6 +160,8 @@ GESTES_ATTENDUS = [
     "fichiers:click",
     "fournisseurs:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
+    "menu-apparence:click",
+    "menu-apparence:keydown",
     "menu-configuration:click",
     "menu-configuration:keydown",
     "panneau-gauche:click",

@@ -5,10 +5,12 @@
   3. La disposition enregistrée survit à un redémarrage du serveur (relue depuis le disque).
   4. Une disposition sans le fil est refusée (400) — la conversation ne disparaît jamais sans un mot.
   5. Une disposition avec un preset inconnu est refusée (400).
-  6. Une disposition avec un module inconnu est refusée (400).
-  7. Une disposition avec un module en double est refusée (400).
-  8. Rien n'est écrit dans le coffre (critère 16) — le fichier vit au dossier de données.
-  9. Un fichier illisible est signalé (500), jamais lu comme vide.
+  6. Le serveur accepte tout nom de module (c'est la page qui connaît les modules).
+  7. Une disposition avec un module en double est refusée (400), et un nombre
+     de colonnes qui ne correspond pas au preset aussi (relecture #84, F6).
+  8. Rien n'est écrit dans le coffre (critère 16) — instantané complet comparé (F4).
+  9. Un fichier illisible est signalé (500), jamais lu comme vide, et le POST
+     refusé ne l'écrase pas — le contenu est vérifié intact (F5).
  10. Les cinq dispositions toutes faites sont connues du serveur.
 
 Usage : python3 tests/test_phase20c2.py
@@ -81,6 +83,16 @@ def main():
     try:
         srv, fil, port = demarrer_serveur(coffre, donnees)
         base = f"http://127.0.0.1:{port}"
+        # Instantané du coffre au départ : le critère 16 se vérifie par comparaison
+        # complète, pas par recherche de nom (relecture #84, F4).
+        def instantane_coffre():
+            vu = {}
+            for racine, _, fichiers in os.walk(coffre):
+                for f in fichiers:
+                    chemin = os.path.join(racine, f)
+                    vu[os.path.relpath(chemin, coffre)] = open(chemin, "rb").read()
+            return vu
+        instantane_debut = instantane_coffre()
         try:
             # 1. GET /disposition rend la disposition par défaut.
             statut, corps = requete("GET", f"{base}/disposition")
@@ -157,17 +169,27 @@ def main():
             })
             verifier("7. un module en double est refusé (400)", statut == 400, f"statut={statut} corps={corps}")
 
+            # 7b. Un nombre de colonnes qui ne correspond pas au preset est refusé
+            # (relecture #84, F6 : avant, ce contrôle n'avait aucun test).
+            statut, corps = requete("POST", f"{base}/disposition", {
+                "preset": "deux-fil-large",
+                "colonnes": [["conversations"], ["fil"], ["mcp"]]
+            })
+            verifier("7. un nombre de colonnes faux est refusé (400)", statut == 400, f"statut={statut} corps={corps}")
+            verifier("7. … avec un message qui dit le nombre attendu",
+                     corps and "2 colonne" in (corps.get("erreur") or ""), str(corps))
+
             # 8. Rien n'est écrit dans le coffre — le fichier vit au dossier de données.
             chemin_disposition = os.path.join(donnees, "disposition.json")
             verifier("8. le fichier de disposition existe au dossier de données",
                      os.path.isfile(chemin_disposition), chemin_disposition)
-            # Le coffre ne contient que la fiche de l'agent.
-            fichiers_coffre = []
-            for racine, _, fichiers in os.walk(coffre):
-                for f in fichiers:
-                    fichiers_coffre.append(os.path.relpath(os.path.join(racine, f), coffre))
-            verifier("8. aucun fichier de disposition n'est écrit dans le coffre (critère 16)",
-                     not any("disposition" in f for f in fichiers_coffre), str(fichiers_coffre))
+            # L'instantané complet du coffre est comparé à celui du début (relecture
+            # #84, F4 : avant, on ne vérifiait que les noms contenant « disposition »,
+            # une écriture sous un autre nom serait passée).
+            verifier("8. le coffre est inchangé depuis le début des épreuves (critère 16)",
+                     instantane_coffre() == instantane_debut, str(sorted(instantane_coffre())))
+            verifier("8. … dont aucun fichier de disposition",
+                     not any("disposition" in f for f in instantane_coffre()), "")
 
             # Le jeton protège la route.
             statut, _ = requete("GET", f"{base}/disposition", jeton="mauvais")
@@ -193,6 +215,13 @@ def main():
                 "preset": "deux-fil-large", "colonnes": [["conversations"], ["fil"]]
             })
             verifier("9. POST refuse d'écrire sur un fichier illisible (500)", statut == 500, f"statut={statut} corps={corps}")
+            # Le fichier est intact après le refus (relecture #84, F5 : avant, on ne
+            # vérifiait que le 500 — « refusé sans écrire » et « refusé après avoir
+            # écrasé » étaient indistinguables).
+            with open(os.path.join(donnees, "disposition.json"), encoding="utf-8") as f:
+                contenu = f.read()
+            verifier("9. … et le fichier illisible est intact après le POST refusé",
+                     contenu == "{ pas du json", repr(contenu))
         finally:
             srv3.shutdown()
             srv3.server_close()
