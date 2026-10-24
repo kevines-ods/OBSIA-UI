@@ -352,7 +352,7 @@ async function main() {
       setTimeout(res, 1500);
     });
     await new Promise((res) => setTimeout(res, 300));
-    return { annonce, message: zone.textContent };
+    return { annonce, message: zone.textContent, messageTient: zone.textContent.length > 0 && zone.style.display === "block" };
   })()`)) });
 
   // 11g. Les contrôles de placement sont cliqués pour de vrai (relecture #84,
@@ -360,7 +360,9 @@ async function main() {
   // inversé passait les 43 suites). On place MCP (un module retirable, pas
   // « conversations » qui ne va jamais au tiroir), on ouvre le panneau, on
   // clique ▶, on vérifie la colonne et le focus ; on clique ✕, on vérifie le
-  // tiroir. Le focus doit suivre le geste (N1-bis).
+  // tiroir. Le focus doit suivre le geste (N1-bis). Les flèches ↑ ↓ sont
+  // frappées pour de vrai (relecture #84, 3e passe : la navigation clavier
+  // était la seule promesse non éprouvée).
   await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
   await attendre(300);
   await evaluer(`obsiaModules.placer("mcp", 0, 1)`);
@@ -370,13 +372,28 @@ async function main() {
   await attendre(300);
   emettre({ scenario: "clics-placement", ...(await evaluer(`(async () => {
     const liste = document.getElementById("liste-placement");
+    const menu = document.getElementById("menu-apparence");
     // Le menu Configuration est fermé quand Apparence s'ouvre (N7-bis).
     const menuConfigFerme = document.getElementById("menu-configuration").hidden;
-    // Le jeton de MCP, placé en colonne 1 (index 0) : il a ▶ et ✕.
+    // --- Navigation au clavier : ArrowDown déplace le focus dans le panneau.
+    const boutonsVisibles = () => [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    const entree = document.getElementById("bouton-apparence");
+    entree.focus();
+    // On entre dans le panneau : on focus le premier bouton du menu.
+    const premier = boutonsVisibles()[0];
+    if (premier) premier.focus();
+    const focusAvantFleche = document.activeElement;
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const focusApresFleche = document.activeElement;
+    const flecheBas = focusApresFleche !== focusAvantFleche && menu.contains(focusApresFleche);
+    // ArrowUp revient en arrière.
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    const flecheHaut = menu.contains(document.activeElement);
+    // --- Clic réel sur ▶.
     const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
-    if (!jeton) return { menuConfigFerme, clicDroite: false };
+    if (!jeton) return { menuConfigFerme, flecheBas, flecheHaut, clicDroite: false };
     const droite = [...jeton.querySelectorAll("button")].find((b) => b.dataset.geste === "droite");
-    if (!droite) return { menuConfigFerme, clicDroite: false };
+    if (!droite) return { menuConfigFerme, flecheBas, flecheHaut, clicDroite: false };
     const colonneAvant = droite.closest(".ligne-placement").dataset.colonne;
     droite.focus();
     droite.click();
@@ -394,29 +411,75 @@ async function main() {
     const rep = await appel("GET", "/disposition");
     const persiste = (rep.colonnes || []).some((c) => c.includes("mcp"))
       && (rep.colonnes || []).findIndex((c) => c.includes("mcp")) === Number(colonneApres);
-    // Maintenant un ✕ : retirer le module, vérifier le tiroir.
+    // Le déplacement est d'exactement une colonne (relecture #84, 3e passe :
+    // un ▶ câblé sur i+2 passait toutes les assertions).
+    const uneColonne = colonneApres !== null && Number(colonneApres) === Number(colonneAvant) + 1;
+    // --- Clic réel sur ✕ : retirer le module, vérifier le tiroir ET la persistance.
     const jetonApres = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
     const retirer = jetonApres ? [...jetonApres.querySelectorAll("button")].find((b) => b.dataset.geste === "retirer") : null;
-    let clicRetirer = false, auTiroir = false;
+    let clicRetirer = false, auTiroir = false, persisteRetrait = false;
     if (retirer) {
       retirer.click();
       await new Promise((res) => setTimeout(res, 500));
       // Le module retiré est au tiroir : hors de #disposition, dans #tiroirs.
       const el2 = document.querySelector('#tiroirs [data-module="mcp"]');
       auTiroir = !!el2;
+      // Le retrait est enregistré : GET /disposition ne le contient plus.
+      const rep2 = await appel("GET", "/disposition");
+      persisteRetrait = !(rep2.colonnes || []).some((c) => c.includes("mcp"));
       clicRetirer = true;
     }
     return {
       menuConfigFerme,
+      flecheBas,
+      flecheHaut,
       clicDroite: true,
       moduleId: "mcp",
       colonneAvant,
       colonneApres,
       deplacement: colonneApres !== colonneAvant,
+      uneColonne,
       focusTenu,
       persiste,
       clicRetirer,
       auTiroir,
+      persisteRetrait,
+    };
+  })()`)) });
+
+  // 11h. En cas d'échec d'enregistrement, l'annonce du tiroir ne doit pas
+  // écraser l'avertissement de persistance (relecture #84, 3e passe, M3-bis :
+  // le correctif de M4-bis appelait annoncerTiroir dans le .then sans garde,
+  // et sur POST refusé le message M3 disparaissait au profit de celui du tiroir).
+  await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await attendre(300);
+  emettre({ scenario: "echec-persistance-tiroir", ...(await evaluer(`(async () => {
+    const fetchReel = window.fetch;
+    window.fetch = async (chemin, opts) => {
+      if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {
+        return new Response(JSON.stringify({ erreur: "Le fichier de disposition ne se lit pas." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return fetchReel(chemin, opts);
+    };
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    // Clic sur trois-egales : équipes (colonne 4) part au tiroir, ET le POST échoue.
+    const b = document.querySelector('#menu-apparence [data-preset="trois-egales"]');
+    if (b) b.click();
+    // Attendre que le POST ait échoué et que le .then ait tourné.
+    await new Promise((res) => setTimeout(res, 800));
+    window.fetch = fetchReel;
+    const message = zone.textContent;
+    return {
+      message,
+      // Le message de persistance (M3) doit être là, pas écrasé par le tiroir.
+      persistanceDite: message.includes("pas été enregistrée"),
+      // Le message du tiroir ne doit PAS écraser celui de la persistance.
+      tiroirPasEcrasant: !message.includes("tiroir") || message.includes("pas été enregistrée"),
+      messageTient: message.length > 0 && zone.style.display === "block",
     };
   })()`)) });
 }

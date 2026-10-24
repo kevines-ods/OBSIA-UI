@@ -878,17 +878,19 @@ function appliquerPreset(preset) {
 // seul » épure l'écran par choix (ce n'est pas un manque de colonnes), les
 // autres presets manquent réellement de colonnes (relecture #84, 2e passe,
 // N2-bis : avant, le même message « n'a pas assez de colonnes » couvrait les
-// deux cas, et invitait à « réparer » un preset qui fait exactement ce qu'il dit).
+// deux cas, et invitait à « réparer » un preset qui fait exactement ce qu'il
+// dit). Pour le preset épuré, on ne propose pas de replacer : le prochain clic
+// sur le même preset repurgerait le module (relecture #84, 3e passe).
 function annoncerTiroir(preset, auTiroir) {
   if (!auTiroir.length) return;
   const titres = auTiroir.map(titreModule).join(", ");
+  const verbe = auTiroir.length > 1 ? "partent" : "part";
   if (preset === "une-colonne-fil-seul") {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » ne garde que le fil : " + titres + " part au tiroir."
-      + " Replacez-les depuis le menu Apparence.");
+      + " » ne garde que le fil : " + titres + " " + verbe + " au tiroir.");
   } else {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » n'a pas assez de colonnes : " + titres + " part au tiroir."
+      + " » n'a pas assez de colonnes : " + titres + " " + verbe + " au tiroir."
       + " Replacez-les depuis le menu Apparence.");
   }
 }
@@ -944,8 +946,10 @@ async function enregistrerDisposition(disposition) {
   } catch (e) {
     if (e instanceof Refus) {
       // La raison du serveur peut porter le chemin absolu du fichier : on ne
-      // montre que son nom (relecture #84, 2e passe, N9-bis).
-      const raison = e.raison.replace(/\/[^/]*disposition\.json/g, "disposition.json");
+      // montre que son nom (relecture #84, 2e passe, N9-bis ; 3e passe : la
+      // première regex remplaçait « /disposition.json » par « disposition.json »,
+      // supprimant le séparateur et produisant « datadisposition.json »).
+      const raison = e.raison.replace(/\S*\/disposition\.json/g, "disposition.json");
       throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + raison
         + " L'écran montre le changement, mais il ne survivra pas au rechargement.");
     }
@@ -1006,10 +1010,16 @@ function construireMenuApparence() {
     b.textContent = TITRES_PRESETS[preset] || preset;
     // L'annonce du tiroir part après l'enregistrement : dans le corps de
     // l'action, « tenter » la lèverait à l'aboutissement du POST, avant qu'on
-    // ait pu la lire (relecture #84, 2e passe, M4-bis).
+    // ait pu la lire (relecture #84, 2e passe, M4-bis). Et seulement si le POST
+    // a réussi : « tenter » renvoie undefined sur refus, et dans ce cas le
+    // message de persistance (M3) ne doit pas être écrasé par celui du tiroir
+    // (relecture #84, 3e passe, M3-bis).
     b.onclick = () => {
       const { promesse, auTiroir } = appliquerPreset(preset);
-      tenter(() => promesse).then(() => { annoncerTiroir(preset, auTiroir); rafraichirMenuApparence(); });
+      tenter(() => promesse).then((r) => {
+        if (r !== undefined) annoncerTiroir(preset, auTiroir);
+        rafraichirMenuApparence();
+      });
     };
     menu.appendChild(b);
   }

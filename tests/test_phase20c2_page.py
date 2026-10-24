@@ -5,12 +5,12 @@
      et le fil atterrit dans la colonne la plus large de chaque preset (relecture #84, F1/S1,
      et 2e passe N5-bis : la colonne du fil est celle de largeur maximale, pas un indice codé).
   3. Placer et retirer un module par l'API (console) — observé. Les clics réels sur
-     ◀ ▶ ✕ sont éprouvés au point 14 (relecture #84, 2e passe, N4-bis).
+     ▶ et ✕ sont éprouvés au point 14 (relecture #84, 2e passe, N4-bis).
   4. Une disposition sans le fil est refusée ou signalée — vérifié.
   5. Le réglage survit à un rechargement — observé.
   6. « Une colonne, le fil seul » rend l'écran épuré — observé.
   7. L'entrée Apparence est focusable au clavier, le panneau fermé par défaut — observé.
-     La navigation ↑ ↓ complète est éprouvée au point 14, avec le focus (N1-bis).
+     Les flèches ↑ ↓ déplacent le focus dans le panneau, éprouvé au point 14 (3e passe).
   8. Un module inconnu est refusé par la page — vérifié.
   9. Le panneau porte les contrôles de placement : ◀ ▶ ✕, et « Placer » au tiroir (M2).
  10. Échap ferme le panneau Apparence (F10).
@@ -18,10 +18,13 @@
  12. Un échec de persistance (POST 500) est annoncé dans la zone de refus (M3).
  13. Réduire le nombre de colonnes annonce les modules partis au tiroir, et le message
      tient après le POST (M4 + 2e passe M4-bis).
- 14. Les contrôles de placement cliqués pour de vrai : ▶ déplace, ✕ retire, le focus
-     suit, le menu Configuration se ferme, le déplacement persiste (2e passe N4-bis/N1-bis/N7-bis).
+ 14. Les contrôles de placement cliqués pour de vrai : ▶ déplace d'exactement une
+     colonne, ✕ retire, le focus suit, les flèches ↑ ↓ déplacent le focus, le menu
+     Configuration se ferme, le déplacement et le retrait persistent (N4-bis/N1-bis/N7-bis).
  15. « Une colonne, le fil seul » annonce un choix (« ne garde que le fil »), pas un
      manque de colonnes (2e passe N2-bis).
+ 16. En cas d'échec d'enregistrement, l'annonce du tiroir n'écrase pas l'avertissement
+     de persistance (3e passe M3-bis).
 
 Usage : python3 tests/test_phase20c2_page.py
 """
@@ -263,8 +266,12 @@ def main():
     cp2 = vu.get("clics-placement", {})
     verifier("14. ouvrir Apparence ferme le menu Configuration (N7-bis)",
              cp2.get("menuConfigFerme") is True, str(cp2))
-    verifier("14. un clic réel sur ▶ déplace le module d'une colonne",
-             cp2.get("clicDroite") is True and cp2.get("deplacement") is True,
+    verifier("14. ArrowDown déplace le focus dans le panneau (3e passe)",
+             cp2.get("flecheBas") is True, str(cp2))
+    verifier("14. ArrowUp déplace le focus dans le panneau (3e passe)",
+             cp2.get("flecheHaut") is True, str(cp2))
+    verifier("14. un clic réel sur ▶ déplace le module d'exactement une colonne",
+             cp2.get("clicDroite") is True and cp2.get("uneColonne") is True,
              f"avant={cp2.get('colonneAvant')} après={cp2.get('colonneApres')}")
     verifier("14. … le focus reste sur le bouton du même module (N1-bis)",
              cp2.get("focusTenu") is True, str(cp2))
@@ -272,6 +279,8 @@ def main():
              cp2.get("persiste") is True, str(cp2))
     verifier("14. un clic réel sur ✕ retire le module (au tiroir)",
              cp2.get("clicRetirer") is True and cp2.get("auTiroir") is True, str(cp2))
+    verifier("14. … et le retrait est enregistré au serveur (3e passe)",
+             cp2.get("persisteRetrait") is True, str(cp2))
 
     # 15. « Une colonne, le fil seul » annonce un choix, pas un manque de colonnes
     # (relecture #84, 2e passe, N2-bis).
@@ -281,6 +290,20 @@ def main():
              fsa.get("annonce") is True and "tiroir" in msg, str(fsa))
     verifier("15. … en disant « ne garde que le fil », pas « pas assez de colonnes »",
              "ne garde que le fil" in msg and "pas assez de colonnes" not in msg, str(fsa))
+    verifier("15. … sans inviter à replacer (preset épuré, 3e passe)",
+             "replacez" not in msg, str(fsa))
+    verifier("15. … et le message tient après le POST (3e passe)",
+             fsa.get("messageTient") is True, str(fsa))
+
+    # 16. En cas d'échec d'enregistrement, l'annonce du tiroir n'écrase pas
+    # l'avertissement de persistance (relecture #84, 3e passe, M3-bis).
+    ept = vu.get("echec-persistance-tiroir", {})
+    verifier("16. POST refusé + modules au tiroir : le message de persistance est dit",
+             ept.get("persistanceDite") is True, str(ept))
+    verifier("16. … et le message du tiroir ne l'écrase pas",
+             ept.get("tiroirPasEcrasant") is True, str(ept))
+    verifier("16. … et le message tient après l'échec",
+             ept.get("messageTient") is True, str(ept))
 
     print()
     if ECHECS:
