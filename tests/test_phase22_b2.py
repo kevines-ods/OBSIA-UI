@@ -1,0 +1,287 @@
+"""Phase 22, tranche B2 — le voir travailler, et le droit d'écrire.
+
+Sur un faux pont `opencode` qui appelle l'outil MCP de l'interface **par HTTP**
+(comme en B1) et qui joue aussi le sous-agent, cette suite prouve les critères
+de la tranche B2 (docs/PLAN.md) :
+
+  1. le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle
+     et consommation, Arrêter toujours visible, puis se replie sur le compte
+     rendu — observé via les événements publiés dans la carte ;
+  2. une case « peut écrire comme sous-agent » à la création d'une version ;
+     cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans
+     ses règles ; la carte le dit — vérifié ;
+  3. rien n'est écrit dans le coffre par l'interface (critère 16) — vérifié en
+     relisant le coffre (empreintes avant/après).
+
+Usage : python3 tests/test_phase22_b2.py
+"""
+
+import contextlib
+import hashlib
+import http.client
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, RACINE)
+
+ECHECS = []
+JOURNAL = io.StringIO()
+OUTIL = "proposer-un-sous-agent"
+
+
+def verifier(nom, condition, detail=""):
+    marque = "OK " if condition else "ÉCHEC"
+    print(f"[{marque}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+    return condition
+
+
+def empreinte(dossier):
+    """Empreinte d'un dossier : nom + contenu de chaque fichier, trié."""
+    empreintes = {}
+    for racine, _, fichiers in os.walk(dossier):
+        for f in fichiers:
+            chemin = os.path.join(racine, f)
+            rel = os.path.relpath(chemin, dossier)
+            with open(chemin, "rb") as fh:
+                empreintes[rel] = hashlib.sha256(fh.read()).hexdigest()
+    return empreintes
+
+
+def main():
+    racine = tempfile.mkdtemp(prefix="obsia-22b2-")
+    coffre = os.path.join(racine, "coffre")
+    donnees = os.path.join(racine, "donnees")
+    binaires = os.path.join(racine, "bin")
+    evenements = os.path.join(racine, "evenements.jsonl")
+    journal = os.path.join(racine, "journal.jsonl")
+    temoin_ecrit = os.path.join(coffre, "notes", "ecrit-par-sous-agent.md")
+    agents = os.path.join(coffre, "OBSIA", "IA", "agents")
+    fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes")):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(coffre, "CLAUDE.md"), "w", encoding="utf-8") as f:
+        f.write("CONTRAT-DU-COFFRE-55\n")
+    with open(os.path.join(coffre, "notes", "a.md"), "w", encoding="utf-8") as f:
+        f.write("note a\n")
+    with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nname: assistant\ndescription: assistant\nread_only: false\nmcp:\n  - {OUTIL}\n  - alpha\n---\n\nFICHE-ASSISTANT-31.\n")
+    with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n---\n\nFICHE-VISIONNAIRE-42.\n")
+    with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\ntransport: http\npermission: elevated\n---\n")
+    with open(os.path.join(fiches, "alpha.md"), "w", encoding="utf-8") as f:
+        f.write("---\nkind: mcp\nname: alpha\ndescription: alpha\ntransport: stdio\npermission: normal\n---\n")
+    with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
+        json.dump({"mcpServers": {
+            OUTIL: {"type": "http", "url": "http://127.0.0.1:8081/mcp",
+                    "headers": {"Authorization": "Bearer ${OBSIA_UI_TOKEN}"}},
+            "alpha": {"type": "stdio", "command": "python3", "args": []}}}, f)
+    with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
+        f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_EVENEMENTS'] = {evenements!r}\n"
+                f"os.environ['FAKE_ACP_JOURNAL'] = {journal!r}\nos.environ['FAKE_ACP_JOURNAL_ENV'] = '1'\n"
+                f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
+    os.chmod(os.path.join(binaires, "opencode"), 0o755)
+
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "jeton-b2", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+    })
+    from obsia_ui import config, server
+
+    etat = {}
+
+    def demarrer():
+        with contextlib.redirect_stderr(JOURNAL):
+            srv = server.construire_serveur(config.charger())
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        etat.update(srv=srv, port=srv.server_address[1])
+
+    def arreter():
+        etat["srv"].shutdown()
+        etat["srv"].server_close()
+
+    def appel(methode, chemin, corps=None):
+        conn = http.client.HTTPConnection("127.0.0.1", etat["port"], timeout=30)
+        data = json.dumps(corps).encode() if corps is not None else None
+        conn.request(methode, f"{chemin}?token=jeton-b2", body=data,
+                     headers={"Content-Type": "application/json"} if data else {})
+        r = conn.getresponse()
+        brut = r.read().decode("utf-8", "replace")
+        conn.close()
+        return r.status, (json.loads(brut) if brut.startswith(("{", "[")) else {})
+
+    def dernier_tour(sid):
+        tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+        return tours[-1] if tours else {}
+
+    def attendre(sid, condition, essais=300):
+        for _ in range(essais):
+            t = dernier_tour(sid)
+            if condition(t):
+                return t
+            time.sleep(0.05)
+        return dernier_tour(sid)
+
+    def lancer_tour(sid, texte="Fais appel à un sous-agent."):
+        st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
+        return st
+
+    def carte(t):
+        return t.get("sous_agent") or {}
+
+    def lus(chemin):
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                return [json.loads(l) for l in f if l.strip()]
+        except FileNotFoundError:
+            return []
+
+    def vider():
+        for c in (evenements, journal):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(c)
+
+    def decider(sid, t, corps):
+        return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}", corps)
+
+    def poser_appel(arguments):
+        os.environ["FAKE_ACP_APPEL"] = json.dumps(arguments, ensure_ascii=False)
+
+    empreinte_avant = empreinte(coffre)
+
+    try:
+        demarrer()
+        _, v_app = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
+        st_mcp, _ = appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL, "alpha"]})
+        # Version en lecture seule (défaut)
+        _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        appel("POST", f"/versions/{v_lecteur['id']}/mcp", {"mcp": ["alpha"]})
+        # Version avec droit d'écrire
+        st_ecrit, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "ecrire": True})
+        appel("POST", f"/versions/{v_ecrivain['id']}/mcp", {"mcp": ["alpha"]})
+        _, s = appel("POST", "/sessions", {"version": v_app["id"]})
+
+        # ================================================================
+        # Critère 2 — le champ `ecrire` existe sur la version
+        # ================================================================
+        verifier("créer une version avec ecrire=true est accepté", st_ecrit == 201, f"{st_ecrit}")
+        verifier("la version créée porte ecrire=true", v_ecrivain.get("ecrire") is True, f"{v_ecrivain}")
+        verifier("la version lecteur porte ecrire=false (défaut)", v_lecteur.get("ecrire") is False, f"{v_lecteur}")
+
+        # ================================================================
+        # Critère 1 — le suivi en direct
+        # ================================================================
+        vider()
+        os.environ["FAKE_ACP_SOUS_OUTILS"] = "1"  # le faux sous-agent envoie des tool_call
+        poser_appel({"tache": "Lis la note a et résume-la.", "chemins": ["notes/a.md"], "version": "lecteur"})
+        lancer_tour(s["id"])
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s["id"], t, {"decision": "valider"})
+        # Attendre que le sous-agent soit en cours et qu'il ait envoyé des événements
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "en_cours"
+                     and len(carte(t).get("evenements", [])) >= 2, essais=200)
+        c = carte(t)
+        evs = c.get("evenements", [])
+        verifier("la carte en cours publie des événements en direct", len(evs) >= 2, f"{len(evs)} événements: {evs}")
+        # Vérifier qu'on a un événement de lecture de fichier
+        lectures = [e for e in evs if e.get("genre") == "outil" and e.get("kind") == "read"]
+        verifier("un événement de lecture de fichier est publié (fichiers lus)",
+                 len(lectures) >= 1 and any("a.md" in (e.get("chemin") or "") for e in lectures),
+                 f"{lectures}")
+        # Vérifier qu'on a un événement de consommation
+        conso = [e for e in evs if e.get("genre") == "usage"]
+        verifier("un événement de consommation est publié (modèle et consommation)",
+                 len(conso) >= 1 and conso[0].get("used") is not None, f"{conso}")
+        # Vérifier que le bouton Arrêter est toujours présent (statut en_cours)
+        verifier("la carte en cours garde le statut en_cours (Arrêter visible)",
+                 c.get("statut") == "en_cours", f"{c.get('statut')}")
+        # Attendre la fin et vérifier le repli sur le compte rendu
+        t = attendre(s["id"], lambda t: t.get("termine"), essais=400)
+        c = carte(t)
+        verifier("la carte se replie sur le compte rendu à la fin",
+                 c.get("statut") == "termine" and "faux agent" in (c.get("compte_rendu") or ""),
+                 f"{c.get('statut')} {c.get('compte_rendu')!r}")
+        os.environ.pop("FAKE_ACP_SOUS_OUTILS", None)
+
+        # ================================================================
+        # Critère 2 — le sous-agent avec droit d'écrire
+        # ================================================================
+        # Une session neuve : le processus d'une conversation garde
+        # l'environnement de son premier tour (phase 13), donc `FAKE_ACP_APPEL`
+        # du scénario 1 y resterait — le scénario 2 partirait avec les
+        # arguments du scénario 1.
+        vider()
+        _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
+        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["notes/"], "version": "écrivain"})
+        lancer_tour(s2["id"])
+        t = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee")
+        c = carte(t)
+        # La carte doit dire que le sous-agent peut écrire
+        v_choisie = next((v for v in c.get("versions", []) if v.get("id") == v_ecrivain["id"]), {})
+        verifier("la carte dit que la version choisie peut écrire",
+                 v_choisie.get("ecrire") is True, f"{v_choisie}")
+        decider(s2["id"], t, {"decision": "valider"})
+        t = attendre(s2["id"], lambda t: t.get("termine"), essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
+        j_sous = sous[-1] if sous else {}
+        # La barrière ne doit PAS être posée
+        config_oc = json.loads(j_sous.get("_env_opencode") or "{}")
+        verifier("avec ecrire=true, la barrière write/edit/shell n'est PAS posée",
+                 not (config_oc.get("permission") or {}).get("write") == "deny", f"{config_oc}")
+        # Le contrat doit être copié dans le dossier de travail — le dossier
+        # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
+        # lui-même) qui le constate.
+        verifier("avec ecrire=true, le contrat est copié dans le dossier du sous-agent",
+                 j_sous.get("_contrat") is True,
+                 f"_contrat={j_sous.get('_contrat')} _cwd={j_sous.get('_cwd')}")
+        # Le sous-agent a écrit (le faux agent écrit quand la permission est accordée)
+        verifier("le sous-agent avec droit d'écrire a écrit le témoin",
+                 os.path.exists(temoin_ecrit), f"{temoin_ecrit}")
+        verifier("la carte se termine sur le compte rendu",
+                 carte(t).get("statut") == "termine", f"{carte(t)}")
+
+        # ================================================================
+        # Critère 3 — rien n'est écrit dans le coffre par l'interface
+        # ================================================================
+        # Le témoin a été écrit par le sous-agent (l'agent écrit, pas l'interface),
+        # mais l'interface ne doit avoir écrit AUCUN fichier dans le coffre.
+        # On vérifie que les fichiers originaux du coffre sont intacts.
+        empreinte_apres = empreinte(coffre)
+        # Le témoin est un nouveau fichier (écrit par le sous-agent), pas par l'interface
+        nouveaux = set(empreinte_apres) - set(empreinte_avant)
+        verifier("l'interface n'a écrit aucun fichier dans le coffre (seul le sous-agent a créé le témoin)",
+                 nouveaux == {os.path.relpath(temoin_ecrit, coffre)} or len(nouveaux) == 0,
+                 f"nouveaux fichiers: {nouveaux}")
+        # Les fichiers originaux sont intacts
+        modifies = [f for f in empreinte_avant if empreinte_apres.get(f) != empreinte_avant[f]]
+        verifier("les fichiers originaux du coffre sont intacts (empreintes identiques)",
+                 len(modifies) == 0, f"modifiés: {modifies}")
+
+    finally:
+        arreter()
+        os.environ.pop("FAKE_ACP_APPEL", None)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        os.environ.pop("FAKE_ACP_SOUS_OUTILS", None)
+
+    print()
+    if ECHECS:
+        print(f"Phase 22, tranche B2 : {len(ECHECS)} échec(s) — {', '.join(ECHECS)}")
+        return 1
+    print("Phase 22, tranche B2 : tout est vert.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

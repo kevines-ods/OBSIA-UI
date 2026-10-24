@@ -198,8 +198,12 @@ def journaliser(params) -> None:
         return
     # Phase 21 : ce qu'on a coupé de la configuration propre d'opencode passe
     # par l'environnement, pas par le protocole — on le consigne à côté.
+    # Phase 22, tranche B2 : le contrat copié dans le dossier de travail du
+    # sous-agent y est lu par l'agent lui-même — le dossier est nettoyé à la
+    # fin, le journal est ce qui reste.
     if os.environ.get("FAKE_ACP_JOURNAL_ENV"):
-        params = {**params, "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT")}
+        params = {**params, "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
+                  "_contrat": os.path.exists(os.path.join(os.getcwd(), "CLAUDE.md"))}
     try:
         with open(chemin, "a", encoding="utf-8") as f:
             f.write(json.dumps(params, ensure_ascii=False) + "\n")
@@ -346,6 +350,26 @@ def traiter(message: dict) -> None:
             evenement("resultat_outil", resultat_outil)
         elif appel:
             # le sous-agent : il n'a pas l'outil
+            # Phase 22, tranche B2 : `FAKE_ACP_SOUS_OUTILS` lui fait envoyer des
+            # `session/update` de type `tool_call` (lecture d'un fichier) pour
+            # prouver le suivi en direct dans la carte.
+            if os.environ.get("FAKE_ACP_SOUS_OUTILS"):
+                envoyer({
+                    "jsonrpc": "2.0", "method": "session/update",
+                    "params": {"sessionId": session, "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "read-1", "kind": "read", "status": "in_progress",
+                        "title": "Lire notes/a.md", "name": "read",
+                        "locations": [{"path": os.path.join(os.environ.get("OBSIA_VAULT_PATH", ""), "notes", "a.md")}],
+                    }},
+                })
+                envoyer({
+                    "jsonrpc": "2.0", "method": "session/update",
+                    "params": {"sessionId": session, "update": {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "read-1", "status": "completed",
+                    }},
+                })
             cible = os.environ.get("FAKE_ACP_SOUS_ECRIT")
             if cible:
                 envoyer({

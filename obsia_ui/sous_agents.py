@@ -62,6 +62,10 @@ DEPASSE = "délai dépassé"
 
 #: Les genres de demande qu'un sous-agent en lecture peut se voir accorder.
 GENRES_DE_LECTURE = ("read", "search")
+#: Les genres qu'un sous-agent **avec le droit d'écrire** (case de la version,
+#: tranche B2) peut se voir accorder en plus — jamais `shell` : écrire un
+#: fichier n'est pas exécuter une commande.
+GENRES_D_ECRITURE = ("edit", "write", "move")
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche de lecture à un sous-agent à "
@@ -122,13 +126,25 @@ def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
     return absolus, ""
 
 
-def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str) -> tuple[str, str]:
-    """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part."""
-    role = (
-        f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
-        f"lecture seule : tu ne peux rien écrire. Tu ne vois pas sa conversation. Lis "
-        f"ce que demande la tâche, puis rends un compte rendu bref et sourcé."
-    )
+def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
+             ecrire: bool = False) -> tuple[str, str]:
+    """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
+
+    `ecrire` (tranche B2) : la version porte le droit d'écrire — le sous-agent
+    charge alors le contrat du coffre et écrit **dans ses règles**."""
+    if ecrire:
+        role = (
+            f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
+            f"le droit d'écrire dans le coffre : le contrat de la racine s'applique à toi. "
+            f"Tu ne vois pas sa conversation. Fais ce que demande la tâche, puis rends un "
+            f"compte rendu bref et sourcé."
+        )
+    else:
+        role = (
+            f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
+            f"lecture seule : tu ne peux rien écrire. Tu ne vois pas sa conversation. Lis "
+            f"ce que demande la tâche, puis rends un compte rendu bref et sourcé."
+        )
     lignes = [role, "", f"Tâche : {tache}"]
     if absolus:
         lignes += ["", f"Chemins à lire (racine du coffre : {coffre}) :"]

@@ -186,8 +186,11 @@ def main():
                  c.get("tache") == "Résume la note a." and c.get("chemins") == ["notes/a.md"]
                  and c.get("version_id") == v_sous["id"], f"{c}")
         proposee = next((v for v in c.get("versions", []) if v.get("id") == v_sous["id"]), {})
-        verifier("la carte montre les MCP de la version, sans prétendre savoir s'ils écrivent",
-                 proposee.get("mcp") == ["alpha"] and "ecrire" not in proposee, f"{proposee}")
+        # Tranche B2 : la carte porte le droit d'écrire de la version (case à
+        # la création, `ecrire: false` par défaut) — c'est un droit, pas une
+        # prétention sur ce que les MCP écrivent eux-mêmes.
+        verifier("la carte montre les MCP de la version, et son droit d'écrire (non), sans prétendre savoir si les MCP écrivent",
+                 proposee.get("mcp") == ["alpha"] and proposee.get("ecrire") is False, f"{proposee}")
 
         # -- 3. refuser n'envoie rien ----------------------------------------
         pids_avant = {e["pid"] for e in lus(evenements)}
@@ -323,8 +326,12 @@ def main():
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
         v_rendue = next((v for v in carte(t).get("versions", []) if v.get("id") == v_ecrit["id"]), {})
+        # Tranche B2 : `ecrire` est le droit d'écrire du sous-agent (case de la
+        # version), pas une prétention sur les MCP — une version dont un MCP
+        # écrit malgré `permission: normal` porte `ecrire: false` et n'est
+        # jamais dite « n'écrit pas » à cause de ses MCP.
         verifier("une version dont un MCP écrit malgré `permission: normal` n'est jamais dite « n'écrit pas »",
-                 "ecrire" not in v_rendue and v_rendue.get("mcp") == ["beta-ecrivain"], f"{v_rendue}")
+                 v_rendue.get("ecrire") is False and v_rendue.get("mcp") == ["beta-ecrivain"], f"{v_rendue}")
         decider(s["id"], t, {"decision": "refuser"})
         attendre(s["id"], lambda t: t.get("termine"))
 

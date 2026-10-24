@@ -171,6 +171,8 @@
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  .suivi-sous-agent { flex-basis: 100%; margin: 0; padding-left: var(--space-4); font-size: .82rem; max-height: 10rem; overflow: auto; }
+  .suivi-sous-agent li { margin: .1rem 0; }
   .action-apercu { flex-basis: 100%; max-height: 12rem; overflow: auto; margin: 0; padding: var(--space-2); border-radius: var(--radius); background: rgba(0,0,0,.25); font-family: "JetBrains Mono", monospace; font-size: .78rem; white-space: pre-wrap; }
   .action-decidee { padding: var(--space-3); font-size: .84rem; color: var(--text-muted); }
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
@@ -462,6 +464,7 @@
         <select id="version-modele-choix" aria-label="Modèle" hidden></select>
         <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
         <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
+        <label class="case"><input type="checkbox" id="version-ecrire"> peut écrire comme sous-agent (dans les règles du coffre)</label>
         <button class="accent" id="bouton-creer-version" type="button">Créer la version</button>
         <p class="aide" id="version-raison" hidden>Inactif : le coffre ne déclare aucun agent, et une version reprend le rôle d'un agent du coffre.</p>
       </div>
@@ -1456,6 +1459,37 @@ function mcpDeVersion(v) {
   return v.mcp && v.mcp.length ? v.mcp.join(", ") : "aucun";
 }
 
+// Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
+// choisie. Cochée, le sous-agent charge le contrat du coffre et écrit dans ses
+// règles ; sinon, la barrière mesurée en B0 s'applique et le doute sur les MCP
+// et l'espace natif « execute » reste dit tel quel.
+function droitDEcrire(v) {
+  if (!v) return "choisissez une version pour voir son droit d'écrire.";
+  if (v.ecrire) {
+    return "Droit d'écrire : cette version peut écrire — le sous-agent charge le contrat du coffre et écrit dans ses règles.";
+  }
+  return "Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.";
+}
+
+// Tranche B2 : le suivi en direct d'un sous-agent en cours — fichiers lus,
+// outils appelés, consommation du modèle. Un événement par ligne, le plus
+// récent en dernier.
+const STATUTS_OUTIL = { pending: "…", in_progress: "…", completed: "", failed: " — échoué" };
+
+function rendreEvenements(evenements) {
+  if (!evenements || !evenements.length) return "";
+  const lignes = evenements.map((e) => {
+    if (e.genre === "usage") {
+      const conso = `${e.used ?? "?"} jetons` + (e.size ? ` sur ${Math.round(e.size / 1000)} k` : "");
+      return `<li class="aide">${echapper(conso)}</li>`;
+    }
+    const statut = STATUTS_OUTIL[e.status] ?? "";
+    const cible = e.chemin ? ` <span class="path">${echapper(e.chemin)}</span>` : "";
+    return `<li>${echapper(e.title || e.kind || "outil")}${cible}${echapper(statut)}</li>`;
+  });
+  return `<ul class="suivi-sous-agent">${lignes.join("")}</ul>`;
+}
+
 function rendreSousAgent(c) {
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
@@ -1476,7 +1510,7 @@ function rendreSousAgent(c) {
       <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
-      <div>Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.</div>
+      <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>
@@ -1486,6 +1520,7 @@ function rendreSousAgent(c) {
     const v = versionChoisie(c);
     return `<div class="action-card sous-agent">${tete}
       <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
+      ${rendreEvenements(c.evenements)}
       <div>${arreter}</div></div>`;
   }
   const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
@@ -2529,7 +2564,7 @@ function chargerVersions() {
       ? versions.map((v) => `
         <li>
           <div>
-            <div class="nom">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</div>
+            <div class="nom">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}${v.ecrire ? ` <span class="statut-orpheline">peut écrire</span>` : ""}</div>
             <div class="ou">${echapper(v.agent)} · ${echapper(decrireOutil(outils, v.outil))} · ${v.modele ? echapper(v.modele) : "modèle de l'outil"}</div>
             ${v.orpheline ? `<div class="ou">L'agent « ${echapper(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.</div>` : ""}
             ${v.orpheline ? "" : blocMcpVersion(v)}
@@ -2601,9 +2636,11 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     agent: document.getElementById("version-agent").value,
     outil: document.getElementById("version-outil").value,
     modele,
+    ecrire: document.getElementById("version-ecrire").checked,
   });
   document.getElementById("version-nom").value = "";
   document.getElementById("version-modele-libre").value = "";
+  document.getElementById("version-ecrire").checked = false;
   await chargerVersions();
 });
 

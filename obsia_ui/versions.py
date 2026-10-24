@@ -91,6 +91,8 @@ class Registre:
             if isinstance(v, dict) and all(isinstance(v.get(c), str) and v.get(c) for c in ("id", "nom", "agent", "outil"))
         ]
         # Une version d'avant la phase 21 n'a pas ces champs : elle n'a aucun MCP.
+        # Une version d'avant la phase 22 (tranche B2) n'a pas `ecrire` : elle
+        # est en lecture seule, comme avant.
         for v in versions:
             if not isinstance(v.get("mcp"), list):
                 v["mcp"] = []
@@ -98,6 +100,8 @@ class Registre:
                 v["mcp_disparus"] = []
             if v.get("effort") not in ("aucun", "faible", "normal", "eleve"):
                 v["effort"] = "normal"
+            if not isinstance(v.get("ecrire"), bool):
+                v["ecrire"] = False
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
@@ -142,8 +146,10 @@ class Registre:
     def _deja_pris(versions: list[dict], nom: str, sauf: str = "") -> bool:
         return any(v["nom"].casefold() == nom.casefold() and v["id"] != sauf for v in versions)
 
-    def creer(self, nom: object, agent: str, outil: str, modele: object) -> dict:
-        """`agent` et `outil` arrivent **déjà vérifiés** par le serveur."""
+    def creer(self, nom: object, agent: str, outil: str, modele: object, ecrire: object = False) -> dict:
+        """`agent` et `outil` arrivent **déjà vérifiés** par le serveur.
+        `ecrire` (phase 22, tranche B2) dit si un sous-agent lancé sur cette
+        version a le droit d'écrire dans le coffre ; par défaut, non."""
         nom = self._nom(nom)
         modele = modele.strip() if isinstance(modele, str) else ""
         with self._verrou:
@@ -151,7 +157,7 @@ class Registre:
             if self._deja_pris(versions, nom):
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
             version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
-                       "mcp": [], "mcp_disparus": [], "effort": "normal"}
+                       "mcp": [], "mcp_disparus": [], "effort": "normal", "ecrire": ecrire is True}
             versions.append(version)
             self._ecrire(versions)
         return version
