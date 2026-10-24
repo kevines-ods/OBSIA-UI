@@ -202,8 +202,16 @@ def journaliser(params) -> None:
     # sous-agent y est lu par l'agent lui-même — le dossier est nettoyé à la
     # fin, le journal est ce qui reste.
     if os.environ.get("FAKE_ACP_JOURNAL_ENV"):
+        # Le contrat copié est lu par l'agent lui-même : sa première ligne, pas
+        # un booléen — un fichier vide ou un pointeur ne doivent pas passer.
+        contrat = None
+        try:
+            with open(os.path.join(os.getcwd(), "AGENTS.md"), encoding="utf-8") as f:
+                contrat = f.readline().strip() or None
+        except OSError:
+            pass
         params = {**params, "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
-                  "_contrat": os.path.exists(os.path.join(os.getcwd(), "CLAUDE.md"))}
+                  "_contrat": contrat}
     try:
         with open(chemin, "a", encoding="utf-8") as f:
             f.write(json.dumps(params, ensure_ascii=False) + "\n")

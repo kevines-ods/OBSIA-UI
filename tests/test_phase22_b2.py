@@ -68,8 +68,10 @@ def main():
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes")):
         os.makedirs(d, exist_ok=True)
-    with open(os.path.join(coffre, "CLAUDE.md"), "w", encoding="utf-8") as f:
-        f.write("CONTRAT-DU-COFFRE-55\n")
+    # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
+    # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
+    with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
+        f.write("CONTRAT-AGENTS-77\nseconde ligne du contrat\n")
     with open(os.path.join(coffre, "notes", "a.md"), "w", encoding="utf-8") as f:
         f.write("note a\n")
     with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -242,21 +244,46 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         j_sous = sous[-1] if sous else {}
-        # La barrière ne doit PAS être posée
-        config_oc = json.loads(j_sous.get("_env_opencode") or "{}")
-        verifier("avec ecrire=true, la barrière write/edit/shell n'est PAS posée",
-                 not (config_oc.get("permission") or {}).get("write") == "deny", f"{config_oc}")
+        # La barrière sélective : write/edit à allow (le droit d'écrire),
+        # **shell reste à deny** — la barrière mesurée en B0 ne se lève pas.
+        permission = (json.loads(j_sous.get("_env_opencode") or "{}").get("permission") or {})
+        verifier("avec ecrire=true, write est à allow (le droit d'écrire)",
+                 permission.get("write") == "allow", f"{permission}")
+        verifier("avec ecrire=true, edit est à allow (le droit d'écrire)",
+                 permission.get("edit") == "allow", f"{permission}")
+        verifier("avec ecrire=true, shell RESTE à deny (la barrière mesurée en B0)",
+                 permission.get("shell") == "deny", f"{permission}")
         # Le contrat doit être copié dans le dossier de travail — le dossier
         # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
-        # lui-même) qui le constate.
-        verifier("avec ecrire=true, le contrat est copié dans le dossier du sous-agent",
-                 j_sous.get("_contrat") is True,
-                 f"_contrat={j_sous.get('_contrat')} _cwd={j_sous.get('_cwd')}")
+        # lui-même) qui le constate. On vérifie la première ligne lue, pas un
+        # booléen : un fichier vide ou un pointeur ne doivent pas passer.
+        verifier("avec ecrire=true, le contrat (AGENTS.md) est copié dans le dossier du sous-agent",
+                 j_sous.get("_contrat") == "CONTRAT-AGENTS-77",
+                 f"_contrat={j_sous.get('_contrat')!r} _cwd={j_sous.get('_cwd')}")
         # Le sous-agent a écrit (le faux agent écrit quand la permission est accordée)
         verifier("le sous-agent avec droit d'écrire a écrit le témoin",
                  os.path.exists(temoin_ecrit), f"{temoin_ecrit}")
         verifier("la carte se termine sur le compte rendu",
                  carte(t).get("statut") == "termine", f"{carte(t)}")
+
+        # ================================================================
+        # Critère 2 (suite) — le droit d'écrire ne sort pas du coffre
+        # ================================================================
+        # Même version (écrivain), mais la cible est HORS du coffre : la
+        # permission doit refuser, et le fichier ne doit pas exister.
+        hors_coffre = os.path.join(racine, "hors-coffre", "temoin.md")
+        os.makedirs(os.path.dirname(hors_coffre), exist_ok=True)
+        vider()
+        _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = hors_coffre
+        poser_appel({"tache": "Écris hors du coffre.", "chemins": [], "version": "écrivain"})
+        lancer_tour(s3["id"])
+        t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s3["id"], t, {"decision": "valider"})
+        attendre(s3["id"], lambda t: t.get("termine"), essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        verifier("une écriture hors du coffre est refusée (le fichier n'existe pas)",
+                 not os.path.exists(hors_coffre), f"{hors_coffre} existe !")
 
         # ================================================================
         # Critère 3 — rien n'est écrit dans le coffre par l'interface

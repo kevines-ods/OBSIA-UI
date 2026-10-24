@@ -806,14 +806,18 @@ class AcpProvider(Fournisseur):
         if genre in ("tool_call", "tool_call_update"):
             # Phase 22, tranche B2 : le suivi en direct — un outil appelé,
             # puis sa mise à jour (même `toolCallId`). Le consommateur fusionne.
+            # Le garde porte sur `locations[0]` lui-même : un pont non conforme
+            # (`locations: [null]` ou `["chemin"]`) ne doit pas tuer le tour —
+            # même promesse que la docstring, un niveau plus bas.
+            locations = mise_a_jour.get("locations")
+            premier = locations[0] if isinstance(locations, list) and locations else None
             return Morceau(type="outil", texte="", donnees={
                 "id": mise_a_jour.get("toolCallId"),
                 "kind": mise_a_jour.get("kind"),
                 "status": mise_a_jour.get("status"),
                 "title": mise_a_jour.get("title"),
                 "name": mise_a_jour.get("name"),
-                "chemin": (mise_a_jour.get("locations") or [{}])[0].get("path")
-                if isinstance(mise_a_jour.get("locations"), list) and mise_a_jour.get("locations") else None,
+                "chemin": premier.get("path") if isinstance(premier, dict) else None,
             })
         if genre == "usage_update":
             return Morceau(type="usage", texte="", donnees={

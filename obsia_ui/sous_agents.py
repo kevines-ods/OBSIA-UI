@@ -68,17 +68,20 @@ GENRES_DE_LECTURE = ("read", "search")
 GENRES_D_ECRITURE = ("edit", "write", "move")
 
 DESCRIPTION_OUTIL = (
-    "Proposer à l'utilisateur de confier une tâche de lecture à un sous-agent à "
-    "contexte minimal. Il ne part qu'après validation ; la réponse est son compte "
-    "rendu, ou « refusé par l'utilisateur », « arrêté par l'utilisateur », « délai "
-    "dépassé ». La tâche doit tout dire : il ne voit pas la conversation."
+    "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
+    "minimal. Il ne part qu'après validation ; la réponse est son compte rendu, "
+    "ou « refusé par l'utilisateur », « arrêté par l'utilisateur », « délai "
+    "dépassé ». La tâche doit tout dire : il ne voit pas la conversation. "
+    "Selon la version choisie, le sous-agent est en lecture seule ou a le droit "
+    "d'écrire des fichiers (jamais de shell) : la carte le dit à l'utilisateur "
+    "avant qu'il valide."
 )
 SCHEMA = {
     "type": "object",
     "properties": {
         "tache": {"type": "string", "description": "ce que le sous-agent doit faire, auto-suffisant"},
         "chemins": {"type": "array", "items": {"type": "string"},
-                    "description": "fichiers ou dossiers à lire, relatifs à la racine du coffre"},
+                    "description": "fichiers ou dossiers à traiter, relatifs à la racine du coffre"},
         "version": {"type": "string", "description": "la version d'agent proposée (nom)"},
     },
     "required": ["tache"],
@@ -99,15 +102,25 @@ def lancable(version: dict) -> tuple[bool, str]:
     return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
 
 
-def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Ajoute `write`, `edit`, `shell` à `deny` à la configuration en ligne
-    d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
+def _permission_opencode(environnement: dict[str, str], permission: dict) -> dict[str, str]:
     try:
         contenu = json.loads(environnement.get("OPENCODE_CONFIG_CONTENT") or "{}")
     except ValueError:
         contenu = {}
-    contenu["permission"] = {"write": "deny", "edit": "deny", "shell": "deny"}
+    contenu["permission"] = permission
     return {**environnement, "OPENCODE_CONFIG_CONTENT": json.dumps(contenu, ensure_ascii=False)}
+
+
+def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
+    """Ajoute `write`, `edit`, `shell` à `deny` à la configuration en ligne
+    d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
+    return _permission_opencode(environnement, {"write": "deny", "edit": "deny", "shell": "deny"})
+
+
+def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
+    """Tranche B2 : le droit d'écrire lève `write`/`edit`, **garde `shell`
+    à `deny`** — la barrière mesurée en B0, et la seule qui compte."""
+    return _permission_opencode(environnement, {"write": "allow", "edit": "allow", "shell": "deny"})
 
 
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
@@ -135,7 +148,8 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     if ecrire:
         role = (
             f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-            f"le droit d'écrire dans le coffre : le contrat de la racine s'applique à toi. "
+            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de la racine "
+            f"du coffre s'applique à toi, il est chargé dans ton dossier de travail. "
             f"Tu ne vois pas sa conversation. Fais ce que demande la tâche, puis rends un "
             f"compte rendu bref et sourcé."
         )
@@ -147,7 +161,7 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
         )
     lignes = [role, "", f"Tâche : {tache}"]
     if absolus:
-        lignes += ["", f"Chemins à lire (racine du coffre : {coffre}) :"]
+        lignes += ["", f"Chemins à {'lire' if not ecrire else 'traiter'} (racine du coffre : {coffre}) :"]
         lignes += [f"- {c}" for c in absolus]
     return fiche, "\n".join(lignes)
 
@@ -336,9 +350,12 @@ class Pupitre:
                         if morceau.type == "outil" and morceau.donnees is not None:
                             # Une mise à jour porte le même `toolCallId` : elle
                             # remplace l'événement de l'appel, pas un doublon.
+                            # Sans identifiant, pas de fusion — deux appels sans
+                            # `toolCallId` ne doivent pas se fondre en une ligne.
                             identifiant = morceau.donnees.get("id")
                             existant = next((e for e in evenements
-                                             if e.get("genre") == "outil" and e.get("id") == identifiant), None)
+                                             if e.get("genre") == "outil" and e.get("id") == identifiant), None) \
+                                if identifiant is not None else None
                             evenement = {"genre": "outil", **{k: v for k, v in morceau.donnees.items() if v is not None}}
                             if existant is not None:
                                 existant.update(evenement)

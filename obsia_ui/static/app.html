@@ -1466,7 +1466,7 @@ function mcpDeVersion(v) {
 function droitDEcrire(v) {
   if (!v) return "choisissez une version pour voir son droit d'écrire.";
   if (v.ecrire) {
-    return "Droit d'écrire : cette version peut écrire — le sous-agent charge le contrat du coffre et écrit dans ses règles.";
+    return "Droit d'écrire : cette version peut écrire des fichiers (write, edit ; shell reste refusé) — le sous-agent charge le contrat du coffre (AGENTS.md) et écrit dans ses règles.";
   }
   return "Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.";
 }

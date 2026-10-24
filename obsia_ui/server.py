@@ -1438,8 +1438,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return outil.get("kind") in sous_agents.GENRES_DE_LECTURE and dans_le_coffre(demande)
 
                 def lecture_ecriture(demande: dict) -> bool:
-                    # Tranche B2 : la version porte `ecrire` — le sous-agent
-                    # accorde lire **et** écrire, toujours dans le coffre.
+                    # Tranche B2 : la version porte `ecrire`. Le rappel accorde
+                    # lire **et** écrire, dans le coffre — mais mesuré en B0,
+                    # opencode ne demande jamais pour écrire : avec `write`/
+                    # `edit` à `allow`, ce rappel ne borne pas l'écriture, il
+                    # ne filtre que les demandes que l'agent pose quand même.
+                    # La vraie règle est le contrat chargé (`AGENTS.md`) ;
+                    # `shell` reste à `deny` par la barrière.
                     outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
                     return outil.get("kind") in sous_agents.GENRES_DE_LECTURE + sous_agents.GENRES_D_ECRITURE \
                         and dans_le_coffre(demande)
@@ -1450,11 +1455,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # barrière mesurée en B0 — et la seule qui compte.
                     environnement = sous_agents.barriere_opencode(environnement)
                 else:
+                    # Droit d'écrire : `write`/`edit` passent, **`shell` reste
+                    # à `deny`** — la barrière mesurée en B0 ne se lève pas.
+                    environnement = sous_agents.barriere_ecriture_opencode(environnement)
                     # Avec le droit d'écrire, le sous-agent charge le contrat
                     # du coffre : il écrit **dans ses règles**, pas à côté.
-                    contrat = os.path.join(coffre_reel, "CLAUDE.md")
+                    # C'est `AGENTS.md` qu'opencode charge (mesuré en B0) —
+                    # `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`, une
+                    # syntaxe Claude Code qu'opencode ne résout pas.
+                    contrat = os.path.join(coffre_reel, "AGENTS.md")
                     if os.path.isfile(contrat):
-                        shutil.copyfile(contrat, os.path.join(dossier, "CLAUDE.md"))
+                        shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
 
                 fournisseur_sous = AcpProvider(
                     nom_cli,
