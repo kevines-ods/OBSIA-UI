@@ -553,16 +553,17 @@ class AcpProvider(Fournisseur):
                 "attendre_reponse": attendre_reponse, "ce_que_le_pont_dit": ce_que_le_pont_dit,
                 "session": "", "prochain": 10,
             }
-            # Relecture #82, R1 (constat C1, 3e passe) : entre le contrôle de
-            # 346 et cette affectation, `Popen` s'exécute — fork/exec, pas
-            # instantané, et plus long encore pour un pont pris à la demande
-            # (téléchargement npx). Un `fermer()` tombé pendant cette fenêtre
-            # laissait partir `initialize` vers un processus qu'on voulait
-            # arrêté. Revérifié ici, juste après que `_cnx` existe : à partir
-            # de ce point, `fermer()` (appelé par n'importe quel autre fil)
-            # referme pour de bon, donc cette seconde lecture ferme la
-            # fenêtre entièrement — prouvé par un faux `Popen` qui bloque sur
-            # un rendez-vous pendant qu'on ferme (`tests/test_phase22_b1.py`).
+            # Relecture #82, R1 (constat C1, 3e passe) : entre le contrôle du
+            # drapeau qui précède `Popen` et cette affectation, `Popen`
+            # s'exécute — fork/exec, pas instantané, et plus long encore pour
+            # un pont pris à la demande (téléchargement npx). Un `fermer()`
+            # tombé pendant cette fenêtre laissait partir `initialize` vers
+            # un processus qu'on voulait arrêté. Revérifié ici, juste après
+            # que `_cnx` existe : à partir de ce point, `fermer()` (appelé
+            # par n'importe quel autre fil) referme pour de bon, donc cette
+            # seconde lecture ferme la fenêtre entièrement — prouvé par un
+            # vrai `Popen`, seulement retenu sur un rendez-vous pendant qu'on
+            # ferme (`tests/test_phase22_b1.py`).
             if self._fermeture_demandee.is_set():
                 self.fermer()
                 raise FournisseurInjoignable(

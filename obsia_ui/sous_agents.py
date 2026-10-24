@@ -291,7 +291,15 @@ class Pupitre:
         return False
 
     def _executer(self, demande, carte, version_id, poser_carte, lancer) -> str:
-        dossier = tempfile.mkdtemp(prefix="obsia-sous-agent-")
+        try:
+            # Même motif que C2 (relecture #82) : si `TMPDIR` est plein ou
+            # non inscriptible, cette exception sortirait avant toute carte
+            # terminale — ce `try` la publie plutôt que de la laisser
+            # bloquer la carte sur « proposee » pour toujours.
+            dossier = tempfile.mkdtemp(prefix="obsia-sous-agent-")
+        except OSError as exc:
+            poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
+            return f"le sous-agent n'a pas pu partir : {exc}"
         resultat: dict = {"texte": "", "erreur": None}
         try:
             try:

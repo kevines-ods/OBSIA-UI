@@ -419,10 +419,14 @@ def main():
         entre_popen = threading.Event()
         attendre_fermeture = threading.Event()
 
+        lance3 = {}
+
         def popen_bloquant(*a, **k):
             entre_popen.set()
             attendre_fermeture.wait(5)
-            return popen_reel(*a, **k)
+            processus = popen_reel(*a, **k)
+            lance3["processus"] = processus  # le vrai processus, pour vérifier qu'il tourne puis meurt
+            return processus
 
         module_acp.subprocess.Popen = popen_bloquant
         try:
@@ -446,7 +450,17 @@ def main():
         verifier("Arrêter tombé pendant Popen (avant que _cnx existe) est quand même tenu",
                  "erreur" in resultat3, f"{resultat3}")
         verifier("le processus réellement lancé pendant la fenêtre est coupé",
-                 p3._cnx is None and (p3._fermeture_demandee.is_set()), f"cnx={p3._cnx}")
+                 p3._cnx is None and p3._fermeture_demandee.is_set(), f"cnx={p3._cnx}")
+        # Relecture #82 (constat sur C1, 3e passe) : les deux vérifications
+        # précédentes passaient aussi sur une machine sans opencode (Popen
+        # lève OSError, converti en FournisseurInjoignable) — sans rien
+        # prouver sur le vrai mécanisme. Ici, le processus a réellement
+        # existé puis est réellement mort : sur une machine sans opencode,
+        # `lance3` resterait vide et cette vérification tomberait, au lieu
+        # de verdir pour la mauvaise raison.
+        verifier("un vrai processus a tourné, et il est bien mort après l'arrêt",
+                 lance3.get("processus") is not None and lance3["processus"].poll() is not None,
+                 f"{lance3}")
 
         # -- R2 (relecture #82, deuxième passe) : appels réellement simultanés
         from obsia_ui.session import MagasinDeSessions, Tour
