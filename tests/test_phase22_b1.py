@@ -415,9 +415,10 @@ def main():
         # Isolée ici sans course : un faux `Popen` qui bloque sur un rendez-vous
         # pendant que `fermer()` est appelé depuis un autre fil.
         # Relecture #82 (4e passe) : le test est rendu hermétique — un faux
-        # pont Python local (sort sur fin d'entrée, comme le pont muet) est
-        # posé sur un PATH temporaire, pour ne dépendre ni du vrai `opencode`
-        # ni du faux global créé en tête de test.
+        # pont Python local (sort sur fin d'entrée, contrairement au pont
+        # muet qui dort 30 s pour exercer le kill()) est posé sur un PATH
+        # temporaire, pour ne dépendre ni du vrai `opencode` ni du faux
+        # global créé en tête de test.
         from obsia_ui.providers import acp as module_acp
         popen_reel = module_acp.subprocess.Popen
         entre_popen = threading.Event()
@@ -472,9 +473,16 @@ def main():
         # vérifications précédentes passaient aussi quand aucun processus
         # n'avait réellement tourné (Popen lève OSError, converti en
         # FournisseurInjoignable) — sans rien prouver sur le vrai mécanisme.
-        # Ici, le processus a réellement existé puis est réellement mort :
-        # si le faux pont local n'est pas trouvé, `lance3` reste vide et
-        # cette vérification tombe, au lieu de verdir pour la mauvaise raison.
+        # Ici, le processus a réellement existé puis est réellement mort.
+        # Relecture #82 (5e passe, constat A) : le PATH contient encore le
+        # faux global (bin/opencode) — si la ligne qui préfixe bin-c1
+        # disparaissait, which() rendrait le faux global, le test passerait
+        # au vert sans prouver l'hermétisme. Cette assertion verrouille
+        # l'identité du binaire réellement lancé.
+        verifier("le binaire lancé est bien le faux pont local (bin-c1), pas le faux global",
+                 lance3.get("processus") is not None
+                 and os.path.realpath(lance3["processus"].args[0]) == os.path.realpath(pont_c1),
+                 f"attendu={pont_c1} obtenu={lance3.get('processus') and lance3['processus'].args[0]}")
         verifier("un vrai processus a tourné, et il est bien mort après l'arrêt",
                  lance3.get("processus") is not None and lance3["processus"].poll() is not None,
                  f"{lance3}")
