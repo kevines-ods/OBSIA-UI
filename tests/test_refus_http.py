@@ -106,6 +106,9 @@ GESTES_ATTENDUS = [
     "bouton-conversations:click",
     "bouton-creer-version:click",
     "bouton-creer:click",
+    # Phase 20, tranche D (US-53) : « Revenir à la disposition par défaut » —
+    # une écriture (efface la copie propre), refusée elle nomme sa route.
+    "bouton-defaut-disposition:click",
     # Phase 16 : le seul geste de la voix qui parte d'un clic. Il est **local**
     # quand le micro manque (pas de contexte sûr, pas de `MediaRecorder`), et
     # c'est ce que le harnais éprouve : il ne demande rien au serveur et ne

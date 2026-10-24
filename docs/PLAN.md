@@ -810,11 +810,11 @@ Modifier l'apparence dans un chantier ou une session lui donne **sa propre copie
 
 #### Critères d'acceptation
 
-- [ ] Deux chantiers réglés différemment gardent chacun leur disposition, d'une ouverture à l'autre et après redémarrage — observé.
-- [ ] Un chantier jamais réglé suit la disposition par défaut, y compris quand celle-ci change — observé.
-- [ ] « Revenir au défaut » efface la copie et rend la disposition par défaut — observé.
-- [ ] Un chantier dont la disposition est perdue ou illisible s'ouvre sur le défaut, et le dit — vérifié en corrompant le fichier.
-- [ ] Au téléphone, l'ordre des modules suit la disposition du chantier ouvert (US-54) — observé.
+- [x] Deux chantiers réglés différemment gardent chacun leur disposition, d'une ouverture à l'autre et après redémarrage — observé.
+- [x] Un chantier jamais réglé suit la disposition par défaut, y compris quand celle-ci change — observé.
+- [x] « Revenir au défaut » efface la copie et rend la disposition par défaut — observé.
+- [x] Un chantier dont la disposition est perdue ou illisible s'ouvre sur le défaut, et le dit — vérifié en corrompant le fichier.
+- [x] Au téléphone, l'ordre des modules suit la disposition du chantier ouvert (US-54) — observé.
 
 #### Bloquée par
 
@@ -830,7 +830,7 @@ Tranche C2.
 
 **Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
-**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) construite le 2026-10-24** (après les phases 21 et 22, ordre tenu), D (une disposition par chantier) à construire **après C2**.
+**Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) construite le 2026-10-24** (après les phases 21 et 22, ordre tenu), **D (une disposition par chantier) construite le 2026-10-24** (après C2, ordre tenu).
 
 **Phase 19 : livrée le 2026-10-21**, une seule PR (#68).
 

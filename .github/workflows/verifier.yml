@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les trente-neuf suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les quarante-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -121,6 +121,11 @@ jobs:
           # puis page (cinq dispositions mesurées, placement, persistance).
           python3 tests/test_phase20c2.py
           python3 tests/test_phase20c2_page.py
+          # Tranche D (US-53) : une disposition par chantier — serveur
+          # (copie keyed par chantier/session, retour au défaut, copie
+          # corrompue) puis page (deux chantiers, bouton, téléphone, alerte).
+          python3 tests/test_phase20d.py
+          python3 tests/test_phase20d_page.py
           python3 tests/test_phase21a.py
           python3 tests/test_phase21b.py
           python3 tests/test_phase23.py

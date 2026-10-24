@@ -1248,11 +1248,20 @@ const GESTES = [
     cible: null,
     declencher: (p) => p.cliquer("bouton-dicter"),
   },
+  // Phase 20, tranche D (US-53) : « Revenir à la disposition par défaut » —
+  // une écriture (efface la copie propre). Le geste a besoin d'une session
+  // ouverte : on amorce le stockage avec `obsia.session` (relecture #85, M4).
+  {
+    geste: "bouton-defaut-disposition:click",
+    cible: "POST /disposition/defaut",
+    depart: { stockage: { "obsia.session": "s1" } },
+    declencher: (p) => p.cliquer("bouton-defaut-disposition"),
+  },
 ];
 
 async function scenarioTousLesGestes() {
   const resultats = [];
-  for (const { geste, cible, declencher } of GESTES) {
+  for (const { geste, cible, declencher, depart } of GESTES) {
     if (cible === null) {
       // Un geste local n'a pas de refus à recevoir : ce qu'il doit prouver, c'est
       // qu'aucun appel ne part de lui. Un seuil qui partirait au serveur cesserait
@@ -1277,7 +1286,7 @@ async function scenarioTousLesGestes() {
     const page = await ouvrirEtLaisserFaire((methode, chemin) => {
       if (methode + " " + chemin === cible) return { statut: 400, corps: { erreur: attendu } };
       return { statut: 200, corps: donneesPlausibles(methode, chemin) };
-    });
+    }, depart || {});
     await declencher(page);
     await laisserFaire();
     const surEcran = page.texteRefus();

@@ -554,8 +554,28 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # La disposition de l'interface (tranche C2, US-52) : le preset
                 # et les modules par colonne. Relue à chaque appel — jamais en
                 # mémoire seule, pour qu'un redémarrage ne la perde pas.
+                # Tranche D (US-53) : avec `?cible=chantier:<carnet>` ou
+                # `?cible=session:<id>`, rend la copie propre de la cible, ou le
+                # défaut global avec `propre: false` — et une `alerte` si la
+                # copie existe mais ne se lit pas.
+                cible = parse_qs(urlparse(self.path).query).get("cible", [None])[0]
                 try:
-                    courante = registre_disposition.obtenir()
+                    if cible is None:
+                        courante = registre_disposition.obtenir()
+                        propre, alerte = False, None
+                    else:
+                        courante, propre, alerte = registre_disposition.obtenir_pour(cible)
+                        # L'existence de la cible est une affaire de serveur :
+                        # le module valide la forme, ici on résout.
+                        if not self._cible_existe(cible):
+                            self._json(400, {"erreur": (
+                                f"Cible inconnue : « {cible} ». L'interface ne propose "
+                                "que les chantiers en cours du coffre et les sessions ouvertes."
+                            )})
+                            return
+                except module_disposition.CibleInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
                 except module_disposition.DispositionIllisible as exc:
                     # Le chemin du fichier est une affaire de serveur : il va
                     # dans le journal, jamais dans le message à l'utilisateur
@@ -563,10 +583,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
                     self._json(500, {"erreur": str(exc)})
                     return
-                self._json(200, {
+                reponse = {
                     **courante,
                     "presets": module_disposition.Registre.presets(),
-                })
+                    "propre": propre,
+                }
+                if alerte:
+                    reponse["alerte"] = alerte
+                self._json(200, reponse)
                 return
 
             if morceaux == ["outils", "modeles"]:
@@ -680,6 +704,27 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
 
             self._json(404, {"erreur": "route inconnue"})
+
+        def _cible_existe(self, cible) -> bool:
+            """Si une cible de copie propre (tranche D, US-53) désigne quelque
+            chose de réel : un chantier en cours du coffre, ou une session
+            ouverte. Le module `disposition` valide la **forme** de la cible ;
+            l'**existence** se vérifie ici, où vivent le coffre et le magasin.
+            """
+            if not isinstance(cible, str):
+                return False
+            prefixe, _, reste = cible.partition(":")
+            if prefixe == "chantier":
+                return chantiers.resoudre(config.chemin_coffre, reste) is not None
+            if prefixe == "session":
+                # Un document illisible n'est pas une session : la cible
+                # n'existe pas (relecture #85, F5). `lister` attrape les mêmes
+                # exceptions pour la même raison.
+                try:
+                    return magasin.obtenir(reste) is not None
+                except (OSError, ValueError, KeyError, TypeError):
+                    return False
+            return False
 
         def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
             """Un chantier tel que l'interface le présente.
@@ -1296,9 +1341,27 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if morceaux == ["disposition"]:
                 # Enregistrer la disposition (tranche C2, US-52) — dans
                 # `disposition.json`, au dossier de données, jamais dans le
-                # coffre (critère 16).
+                # coffre (critère 16). Tranche D (US-53) : avec une `cible`
+                # (`chantier:<carnet>` ou `session:<id>`), enregistre la **copie
+                # propre** de la cible ; sans, enregistre le défaut global.
+                cible = (corps or {}).get("cible")
                 try:
-                    enregistree = registre_disposition.enregistrer(corps)
+                    if cible is None:
+                        enregistree = registre_disposition.enregistrer(corps)
+                    else:
+                        # La forme d'abord (le module la valide), l'existence
+                        # ensuite (ici, où vivent le coffre et le magasin).
+                        module_disposition.valider_cible(cible)
+                        if not self._cible_existe(cible):
+                            self._json(400, {"erreur": (
+                                f"Cible inconnue : « {cible} ». L'interface ne propose "
+                                "que les chantiers en cours du coffre et les sessions ouvertes."
+                            )})
+                            return
+                        enregistree = registre_disposition.enregistrer_pour(cible, corps)
+                except module_disposition.CibleInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
                 except module_disposition.DispositionInvalide as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
@@ -1309,6 +1372,33 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(500, {"erreur": str(exc)})
                     return
                 self._json(200, enregistree)
+                return
+
+            if morceaux == ["disposition", "defaut"]:
+                # « Revenir à la disposition par défaut » (tranche D, US-53) :
+                # efface la copie propre de la cible. Une cible sans copie est
+                # refusée (404) — effacer deux fois n'est pas effacer une fois.
+                cible = (corps or {}).get("cible")
+                try:
+                    module_disposition.valider_cible(cible)
+                    if not self._cible_existe(cible):
+                        self._json(400, {"erreur": (
+                            f"Cible inconnue : « {cible} ». L'interface ne propose "
+                            "que les chantiers en cours du coffre et les sessions ouvertes."
+                        )})
+                        return
+                    registre_disposition.effacer_pour(cible)
+                except module_disposition.CibleInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                except module_disposition.CibleSansCopie as exc:
+                    self._json(404, {"erreur": str(exc)})
+                    return
+                except module_disposition.DispositionIllisible as exc:
+                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                self._json(200, {"effacee": cible})
                 return
 
             if morceaux and morceaux[0] == "fournisseurs":
