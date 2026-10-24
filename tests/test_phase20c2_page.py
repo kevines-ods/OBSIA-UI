@@ -2,18 +2,26 @@
 
   1. Le menu Apparence existe dans Configuration, avec les cinq dispositions.
   2. Chaque disposition toute faite donne ses largeurs à l'écran — mesuré à 1280 et 2560 px,
-     et le fil atterrit dans la colonne la plus large de chaque preset (relecture #84, F1/S1).
-  3. Placer, déplacer, retirer un module se fait depuis Apparence — observé.
+     et le fil atterrit dans la colonne la plus large de chaque preset (relecture #84, F1/S1,
+     et 2e passe N5-bis : la colonne du fil est celle de largeur maximale, pas un indice codé).
+  3. Placer et retirer un module par l'API (console) — observé. Les clics réels sur
+     ◀ ▶ ✕ sont éprouvés au point 14 (relecture #84, 2e passe, N4-bis).
   4. Une disposition sans le fil est refusée ou signalée — vérifié.
   5. Le réglage survit à un rechargement — observé.
   6. « Une colonne, le fil seul » rend l'écran épuré — observé.
-  7. Le menu est navigable au clavier — observé.
+  7. L'entrée Apparence est focusable au clavier, le panneau fermé par défaut — observé.
+     La navigation ↑ ↓ complète est éprouvée au point 14, avec le focus (N1-bis).
   8. Un module inconnu est refusé par la page — vérifié.
   9. Le panneau porte les contrôles de placement : ◀ ▶ ✕, et « Placer » au tiroir (M2).
  10. Échap ferme le panneau Apparence (F10).
  11. Le preset courant est coché au chargement, sans clic (F9).
  12. Un échec de persistance (POST 500) est annoncé dans la zone de refus (M3).
- 13. Réduire le nombre de colonnes annonce les modules partis au tiroir (M4).
+ 13. Réduire le nombre de colonnes annonce les modules partis au tiroir, et le message
+     tient après le POST (M4 + 2e passe M4-bis).
+ 14. Les contrôles de placement cliqués pour de vrai : ▶ déplace, ✕ retire, le focus
+     suit, le menu Configuration se ferme, le déplacement persiste (2e passe N4-bis/N1-bis/N7-bis).
+ 15. « Une colonne, le fil seul » annonce un choix (« ne garde que le fil »), pas un
+     manque de colonnes (2e passe N2-bis).
 
 Usage : python3 tests/test_phase20c2_page.py
 """
@@ -139,6 +147,20 @@ def main():
     verifier("2. le fil est dans la seule colonne en une-colonne-fil-seul",
              cd.get("une-colonne-fil-seul") == "0", str(cd))
 
+    # 2c-bis. La colonne du fil est celle de largeur maximale — pas un indice codé
+    # en dur (relecture #84, 2e passe, N5-bis : avant, un preset dont le CSS
+    # mettrait le fil dans une colonne étroite passait les assertions).
+    for preset in ["deux-fil-large", "trois-fil-centre", "trois-egales", "quatre-egales", "une-colonne-fil-seul"]:
+        largeurs = l1280.get(preset) or []
+        indice = cd.get(preset)
+        if not largeurs or indice is None:
+            verifier(f"2. {preset} : colonne du fil = colonne la plus large", False, f"largeurs={largeurs} colonneFil={indice}")
+            continue
+        maxLargeur = max(largeurs)
+        largeurColonneFil = largeurs[int(indice)]
+        verifier(f"2. {preset} : la colonne du fil est la plus large ({largeurColonneFil} == max {maxLargeur})",
+                 largeurColonneFil == maxLargeur, f"largeurs={largeurs} colonneFil={indice}")
+
     # 2d. Transition « une colonne, le fil seul » → « deux colonnes, fil large » :
     # le fil atterrit dans la colonne large (3fr), pas dans l'étroite (relecture #84, S1).
     s1 = vu.get("transition-s1", {})
@@ -231,6 +253,34 @@ def main():
              mt.get("annonce") is True and "tiroir" in (mt.get("message") or "").lower(), str(mt))
     verifier("13. … et le module est bien au tiroir",
              mt.get("equipesAuTiroir") is True, str(mt))
+    # Le message tient après le POST (relecture #84, 2e passe, M4-bis : avant,
+    # « tenter » le levait à l'aboutissement, le test mesurait un clignotement).
+    verifier("13. … et le message tient après le POST (pas levé par « tenter »)",
+             mt.get("messageTient") is True, str(mt))
+
+    # 14. Les contrôles de placement cliqués pour de vrai (relecture #84, 2e passe,
+    # N4-bis : avant, aucun test ne cliquait ◀ ▶ ✕ — un câblage inversé passait).
+    cp2 = vu.get("clics-placement", {})
+    verifier("14. ouvrir Apparence ferme le menu Configuration (N7-bis)",
+             cp2.get("menuConfigFerme") is True, str(cp2))
+    verifier("14. un clic réel sur ▶ déplace le module d'une colonne",
+             cp2.get("clicDroite") is True and cp2.get("deplacement") is True,
+             f"avant={cp2.get('colonneAvant')} après={cp2.get('colonneApres')}")
+    verifier("14. … le focus reste sur le bouton du même module (N1-bis)",
+             cp2.get("focusTenu") is True, str(cp2))
+    verifier("14. … et le déplacement est enregistré au serveur",
+             cp2.get("persiste") is True, str(cp2))
+    verifier("14. un clic réel sur ✕ retire le module (au tiroir)",
+             cp2.get("clicRetirer") is True and cp2.get("auTiroir") is True, str(cp2))
+
+    # 15. « Une colonne, le fil seul » annonce un choix, pas un manque de colonnes
+    # (relecture #84, 2e passe, N2-bis).
+    fsa = vu.get("fil-seul-annonce", {})
+    msg = (fsa.get("message") or "").lower()
+    verifier("15. « une colonne, le fil seul » annonce les modules au tiroir",
+             fsa.get("annonce") is True and "tiroir" in msg, str(fsa))
+    verifier("15. … en disant « ne garde que le fil », pas « pas assez de colonnes »",
+             "ne garde que le fil" in msg and "pas assez de colonnes" not in msg, str(fsa))
 
     print()
     if ECHECS:

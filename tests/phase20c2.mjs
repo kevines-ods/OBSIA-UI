@@ -301,6 +301,8 @@ async function main() {
 
   // 11e. Réduire le nombre de colonnes dit quels modules partent au tiroir
   // (relecture #84, M4) : quatre-egales avec équipes en colonne 4, puis trois-egales.
+  // Le message est annoncé après le POST (relecture #84, 2e passe, M4-bis) :
+  // on le relit 300 ms après son apparition pour prouver qu'il tient.
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
   await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
@@ -319,11 +321,102 @@ async function main() {
       if (b) b.click();
       setTimeout(res, 1500);
     });
+    // Relit après le POST : le message doit tenir, pas être un clignotement.
+    await new Promise((res) => setTimeout(res, 300));
     const equipes = document.getElementById("equipes");
     return {
       annonce,
       message: zone.textContent,
+      messageTient: zone.textContent.length > 0 && zone.style.display === "block",
       equipesAuTiroir: !!equipes && !!equipes.closest("#tiroirs"),
+    };
+  })()`)) });
+
+  // 11f. « Une colonne, le fil seul » annonce un choix, pas un manque de colonnes
+  // (relecture #84, 2e passe, N2-bis : avant, le message disait « n'a pas assez
+  // de colonnes », ce qui invitait à réparer un preset qui fait ce qu'il dit).
+  await evaluer(`obsiaModules.appliquerPreset("deux-fil-large")`);
+  await attendre(300);
+  emettre({ scenario: "fil-seul-annonce", ...(await evaluer(`(async () => {
+    const zone = document.getElementById("refus");
+    zone.textContent = "";
+    zone.style.display = "none";
+    let annonce = false;
+    await new Promise((res) => {
+      const observer = new MutationObserver(() => {
+        if (zone.textContent && zone.style.display === "block") { annonce = true; observer.disconnect(); res(); }
+      });
+      observer.observe(zone, { childList: true, characterData: true, attributes: true, subtree: true });
+      const b = document.querySelector('#menu-apparence [data-preset="une-colonne-fil-seul"]');
+      if (b) b.click();
+      setTimeout(res, 1500);
+    });
+    await new Promise((res) => setTimeout(res, 300));
+    return { annonce, message: zone.textContent };
+  })()`)) });
+
+  // 11g. Les contrôles de placement sont cliqués pour de vrai (relecture #84,
+  // 2e passe, N4-bis : avant, aucun test ne cliquait un ◀ / ▶ / ✕ — un câblage
+  // inversé passait les 43 suites). On place MCP (un module retirable, pas
+  // « conversations » qui ne va jamais au tiroir), on ouvre le panneau, on
+  // clique ▶, on vérifie la colonne et le focus ; on clique ✕, on vérifie le
+  // tiroir. Le focus doit suivre le geste (N1-bis).
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("mcp", 0, 1)`);
+  await attendre(300);
+  await ouvrirMenu();
+  await evaluer(`document.getElementById("bouton-apparence").click()`);
+  await attendre(300);
+  emettre({ scenario: "clics-placement", ...(await evaluer(`(async () => {
+    const liste = document.getElementById("liste-placement");
+    // Le menu Configuration est fermé quand Apparence s'ouvre (N7-bis).
+    const menuConfigFerme = document.getElementById("menu-configuration").hidden;
+    // Le jeton de MCP, placé en colonne 1 (index 0) : il a ▶ et ✕.
+    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
+    if (!jeton) return { menuConfigFerme, clicDroite: false };
+    const droite = [...jeton.querySelectorAll("button")].find((b) => b.dataset.geste === "droite");
+    if (!droite) return { menuConfigFerme, clicDroite: false };
+    const colonneAvant = droite.closest(".ligne-placement").dataset.colonne;
+    droite.focus();
+    droite.click();
+    await new Promise((res) => setTimeout(res, 500));
+    // Le module a changé de colonne. On cherche dans #disposition : le menu
+    // Apparence porte aussi des data-module (les jetons), il ne faut pas les
+    // confondre avec les panneaux placés.
+    const el = document.querySelector('#disposition [data-module="mcp"]');
+    const colonneApres = el && el.closest(".colonne") ? el.closest(".colonne").dataset.colonne : null;
+    // Le focus est resté dans le panneau, sur un bouton du même module.
+    const focusModule = document.activeElement && document.activeElement.closest(".jeton-module");
+    const focusTenu = !!focusModule && focusModule.dataset.module === "mcp";
+    // Le déplacement est enregistré : GET /disposition le confirme. On passe
+    // par « appel » (qui porte le jeton), pas par un fetch brut (401 sans).
+    const rep = await appel("GET", "/disposition");
+    const persiste = (rep.colonnes || []).some((c) => c.includes("mcp"))
+      && (rep.colonnes || []).findIndex((c) => c.includes("mcp")) === Number(colonneApres);
+    // Maintenant un ✕ : retirer le module, vérifier le tiroir.
+    const jetonApres = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
+    const retirer = jetonApres ? [...jetonApres.querySelectorAll("button")].find((b) => b.dataset.geste === "retirer") : null;
+    let clicRetirer = false, auTiroir = false;
+    if (retirer) {
+      retirer.click();
+      await new Promise((res) => setTimeout(res, 500));
+      // Le module retiré est au tiroir : hors de #disposition, dans #tiroirs.
+      const el2 = document.querySelector('#tiroirs [data-module="mcp"]');
+      auTiroir = !!el2;
+      clicRetirer = true;
+    }
+    return {
+      menuConfigFerme,
+      clicDroite: true,
+      moduleId: "mcp",
+      colonneAvant,
+      colonneApres,
+      deplacement: colonneApres !== colonneAvant,
+      focusTenu,
+      persiste,
+      clicRetirer,
+      auTiroir,
     };
   })()`)) });
 }

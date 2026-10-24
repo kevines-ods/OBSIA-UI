@@ -837,7 +837,14 @@ function presetCourant() { return dispositionCourante.preset; }
 // troncature de l'ancienne disposition envoyait le fil dans la colonne étroite
 // après « une colonne, le fil seul »). Le fil est toujours placé, à sa place
 // réservée par le preset. Les modules dont la colonne disparaît partent au
-// tiroir — et c'est dit (relecture #84, M4 : avant, ils disparaissaient sans un mot).
+// tiroir — et c'est dit (relecture #84, M4 : avant, ils disparaissaient sans un
+// mot). Le message part **après** l'enregistrement, pas dans le corps : sinon
+// « tenter » le lèverait à l'aboutissement du POST, avant qu'on ait pu le lire
+// (relecture #84, 2e passe, M4-bis).
+//
+// Retourne { promesse, auTiroir } : la promesse d'enregistrement, et la liste
+// des modules partis au tiroir — vide si aucun. L'appelant (le clic du menu)
+// annonce après l'aboutissement ; un appel direct (console) reçoit la liste.
 function appliquerPreset(preset) {
   if (!DISPOSITIONS_TOUTES_FAITES[preset]) {
     throw new Error(`Disposition inconnue : « ${preset} ».`);
@@ -864,13 +871,26 @@ function appliquerPreset(preset) {
   }
   const nouvelle = { preset, colonnes };
   appliquerDisposition(nouvelle);
-  if (auTiroir.length > 0) {
+  return { promesse: enregistrerDisposition(nouvelle), auTiroir };
+}
+
+// Annonce les modules partis au tiroir. Deux motifs : « une colonne, le fil
+// seul » épure l'écran par choix (ce n'est pas un manque de colonnes), les
+// autres presets manquent réellement de colonnes (relecture #84, 2e passe,
+// N2-bis : avant, le même message « n'a pas assez de colonnes » couvrait les
+// deux cas, et invitait à « réparer » un preset qui fait exactement ce qu'il dit).
+function annoncerTiroir(preset, auTiroir) {
+  if (!auTiroir.length) return;
+  const titres = auTiroir.map(titreModule).join(", ");
+  if (preset === "une-colonne-fil-seul") {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » n'a pas assez de colonnes : " + auTiroir.map(titreModule).join(", ")
-      + " part" + (auTiroir.length > 1 ? "ent" : "") + " au tiroir."
+      + " » ne garde que le fil : " + titres + " part au tiroir."
+      + " Replacez-les depuis le menu Apparence.");
+  } else {
+    annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
+      + " » n'a pas assez de colonnes : " + titres + " part au tiroir."
       + " Replacez-les depuis le menu Apparence.");
   }
-  return enregistrerDisposition(nouvelle);
 }
 
 // Placer un module dans une colonne, à une position. Refuse un module inconnu.
@@ -923,7 +943,10 @@ async function enregistrerDisposition(disposition) {
     return await appel("POST", "/disposition", disposition);
   } catch (e) {
     if (e instanceof Refus) {
-      throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + e.raison
+      // La raison du serveur peut porter le chemin absolu du fichier : on ne
+      // montre que son nom (relecture #84, 2e passe, N9-bis).
+      const raison = e.raison.replace(/\/[^/]*disposition\.json/g, "disposition.json");
+      throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + raison
         + " L'écran montre le changement, mais il ne survivra pas au rechargement.");
     }
     throw e;
@@ -981,7 +1004,13 @@ function construireMenuApparence() {
     b.type = "button";
     b.dataset.preset = preset;
     b.textContent = TITRES_PRESETS[preset] || preset;
-    b.onclick = () => { tenter(() => appliquerPreset(preset)).then(rafraichirMenuApparence); };
+    // L'annonce du tiroir part après l'enregistrement : dans le corps de
+    // l'action, « tenter » la lèverait à l'aboutissement du POST, avant qu'on
+    // ait pu la lire (relecture #84, 2e passe, M4-bis).
+    b.onclick = () => {
+      const { promesse, auTiroir } = appliquerPreset(preset);
+      tenter(() => promesse).then(() => { annoncerTiroir(preset, auTiroir); rafraichirMenuApparence(); });
+    };
     menu.appendChild(b);
   }
   // La liste des modules placés, par colonne, et ceux au tiroir.
@@ -997,7 +1026,16 @@ function construireMenuApparence() {
   };
   entree.onclick = (e) => {
     e.stopPropagation();
-    if (menu.hidden) { rafraichirMenuApparence(); menu.hidden = false; entree.setAttribute("aria-expanded", "true"); }
+    if (menu.hidden) {
+      // Ouvrir Apparence ferme le menu Configuration : les deux panneaux ne
+      // flottent pas l'un sur l'autre (relecture #84, 2e passe, N7-bis).
+      const menuConfig = document.getElementById("menu-configuration");
+      if (menuConfig && !menuConfig.hidden) {
+        menuConfig.hidden = true;
+        document.getElementById("bouton-configuration").setAttribute("aria-expanded", "false");
+      }
+      rafraichirMenuApparence(); menu.hidden = false; entree.setAttribute("aria-expanded", "true");
+    }
     else fermer(true);
   };
   menu.addEventListener("click", (e) => { if (e.target.closest("button")) e.stopPropagation(); });
@@ -1017,7 +1055,10 @@ function construireMenuApparence() {
 
 // Rafraîchit l'état du menu Apparence : coche le preset courant, liste les
 // modules placés par colonne avec leurs gestes (◀ ▶ ✕), et ceux au tiroir
-// avec un bouton « Placer » par colonne.
+// avec un bouton « Placer » par colonne. La liste est reconstruite à chaque
+// geste : le focus est mémorisé avant (module + geste) et reposé après, pour
+// que le clavier ne perde pas sa place (relecture #84, 2e passe, N1-bis :
+// avant, chaque geste jetait le focus hors du panneau, et les flèches mouraient).
 function rafraichirMenuApparence() {
   const menu = document.getElementById("menu-apparence");
   if (!menu) return;
@@ -1028,12 +1069,19 @@ function rafraichirMenuApparence() {
   // Reconstruit la liste des modules placés, par colonne.
   const liste = document.getElementById("liste-placement");
   if (!liste) return;
+  // Mémorise le focus : le bouton actif, identifié par son module et son geste.
+  const actif = document.activeElement;
+  const jetonActif = actif && actif.closest ? actif.closest(".jeton-module") : null;
+  const focusAReposer = actif && jetonActif && liste.contains(actif)
+    ? { module: jetonActif.dataset.module, geste: actif.dataset.geste || null }
+    : null;
   liste.textContent = "";
   const nbColonnes = (dispositionCourante.colonnes || []).length;
   const places = new Set((dispositionCourante.colonnes || []).flat());
   for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
     const ligne = document.createElement("div");
     ligne.className = "ligne-placement";
+    ligne.dataset.colonne = String(i);
     const titre = document.createElement("span");
     titre.className = "titre-colonne";
     titre.textContent = `Colonne ${i + 1}`;
@@ -1048,6 +1096,7 @@ function rafraichirMenuApparence() {
         const gauche = document.createElement("button");
         gauche.type = "button";
         gauche.textContent = "◀";
+        gauche.dataset.geste = "gauche";
         gauche.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i}`;
         gauche.setAttribute("aria-label", gauche.title);
         gauche.onclick = () => { tenter(() => placerModule(id, i - 1)).then(rafraichirMenuApparence); };
@@ -1057,6 +1106,7 @@ function rafraichirMenuApparence() {
         const droite = document.createElement("button");
         droite.type = "button";
         droite.textContent = "▶";
+        droite.dataset.geste = "droite";
         droite.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i + 2}`;
         droite.setAttribute("aria-label", droite.title);
         droite.onclick = () => { tenter(() => placerModule(id, i + 1)).then(rafraichirMenuApparence); };
@@ -1066,6 +1116,7 @@ function rafraichirMenuApparence() {
         const retirer = document.createElement("button");
         retirer.type = "button";
         retirer.textContent = "✕";
+        retirer.dataset.geste = "retirer";
         retirer.title = `Retirer « ${titreModule(id)} » (au tiroir)`;
         retirer.setAttribute("aria-label", retirer.title);
         retirer.onclick = () => { tenter(() => retirerModule(id)).then(rafraichirMenuApparence); };
@@ -1080,6 +1131,7 @@ function rafraichirMenuApparence() {
   if (auTiroir.length > 0) {
     const ligne = document.createElement("div");
     ligne.className = "ligne-placement";
+    ligne.dataset.colonne = "tiroir";
     const titre = document.createElement("span");
     titre.className = "titre-colonne";
     titre.textContent = "Au tiroir";
@@ -1093,6 +1145,7 @@ function rafraichirMenuApparence() {
         const placer = document.createElement("button");
         placer.type = "button";
         placer.textContent = `→ ${i + 1}`;
+        placer.dataset.geste = `placer-${i}`;
         placer.title = `Placer « ${m.titre} » dans la colonne ${i + 1}`;
         placer.setAttribute("aria-label", placer.title);
         placer.onclick = () => { tenter(() => placerModule(m.id, i)).then(rafraichirMenuApparence); };
@@ -1101,6 +1154,20 @@ function rafraichirMenuApparence() {
       ligne.appendChild(jeton);
     }
     liste.appendChild(ligne);
+  }
+  // Repose le focus sur le bouton du même module et du même geste, s'il existe
+  // encore. Après un déplacement, le geste « droite » du module existe dans sa
+  // nouvelle colonne (s'il n'est pas en dernière position) ; après un retrait,
+  // le module est au tiroir — on retombe sur son premier bouton « Placer ».
+  if (focusAReposer) {
+    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === focusAReposer.module);
+    if (jeton) {
+      const boutons = [...jeton.querySelectorAll("button")];
+      const cible = focusAReposer.geste
+        ? (boutons.find((b) => b.dataset.geste === focusAReposer.geste) || boutons[0])
+        : boutons[0];
+      if (cible) cible.focus();
+    }
   }
 }
 
