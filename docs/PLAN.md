@@ -1152,7 +1152,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 >
 > | Passe | Commit | Constats |
 > |---|---|---|
-> | 4e | `CORR4` | 0 MOYEN, 1 FAIBLE |
+> | 4e | `b718de9` | 0 MOYEN, 1 FAIBLE |
 
 - **FAIBLE 1** (la prémisse affirmée par 2e était plus faible que ce dont
   2d a besoin — `preDefile` comparait `scrollHeight` à `clientHeight` de
