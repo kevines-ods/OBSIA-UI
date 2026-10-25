@@ -70,6 +70,13 @@ async function main() {
     scenario: "edition",
     raisonVisible: await evaluer(visible("#version-raison-orpheline")),
     raisonTexte: await evaluer(`document.getElementById("version-raison-orpheline").textContent.trim()`),
+    // Le badge de la liste reste dans le DOM pendant l'édition : son title
+    // doit dire exactement la même chose que la raison du formulaire
+    // (relecture #91, U1 — une seule copie de la phrase, partagée).
+    titreBadge: await evaluer(`(() => {
+      const b = document.querySelector('#liste-versions [data-ouvrir-version="${idOrpheline}"] .statut-orpheline');
+      return b ? b.getAttribute("title") : null;
+    })()`),
     agentVide: await evaluer(`document.getElementById("version-agent").value === ""`),
   });
   await evaluer(`document.getElementById("bouton-annuler-version").click()`);

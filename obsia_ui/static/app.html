@@ -3260,7 +3260,7 @@ function chargerVersions() {
     document.getElementById("liste-versions").innerHTML = versions.length
       ? versions.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="L'agent « ${attribut(v.agent)} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.">orpheline</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}</button>
         </li>`).join("")
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut

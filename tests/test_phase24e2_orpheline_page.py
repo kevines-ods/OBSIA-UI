@@ -9,6 +9,8 @@ Chromium.
      coche, avec le badge — observé.
   3. L'édition de la version orpheline dit pourquoi dans le formulaire ;
      « Annuler » referme, cache la raison et efface le marqueur — observé.
+  3d. Le title du badge et la raison du formulaire disent la même chose
+      (une seule copie de la phrase, partagée) — observé.
 
 Usage : python3 tests/test_phase24e2_orpheline_page.py
 """
@@ -208,6 +210,11 @@ def main():
             "3b. le sélecteur agent est vide : l'agent n'est plus déclaré",
             edi.get("agentVide") is True,
             f"agentVide={edi.get('agentVide')}",
+        )
+        verifier(
+            "3d. le title du badge et la raison du formulaire disent la même chose (texte partagé, relecture #91, U1)",
+            edi.get("titreBadge") is not None and edi.get("titreBadge") == edi.get("raisonTexte"),
+            f"titre={edi.get('titreBadge')!r}, raison={edi.get('raisonTexte')!r}",
         )
         ferme = vu.get("ferme", {})
         verifier(
