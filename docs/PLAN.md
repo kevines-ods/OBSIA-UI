@@ -993,6 +993,22 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 - **FAIBLE 6** (le re-rendu pendant l'édition reconstruisait les sélecteurs agent/outil — une version orpheline se réaffectait au premier agent déclaré) → `chargerVersions` : la branche édition ne re-rend que les blocs MCP/effort et la raison orpheline ; la reconstruction des sélecteurs n'a lieu qu'hors édition. L'inactivité du bouton « Créer » est posée avant les branches (elle ne dépend pas de l'attente réseau `chargerModelesDeLOutil`).
 - **FAIBLE 7** (la raison « orpheline » avait disparu de l'interface) → badge avec `title` dans la liste ; `<p id="version-raison-orpheline">` dans le formulaire, affiché à l'ouverture de l'édition d'une version orpheline et dans la branche édition de `chargerVersions`, caché à la fermeture.
 
+#### Corrections de la 2e relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 2e | `68155e8` | 0 MOYEN, 4 FAIBLE |
+
+- **FAIBLE R1** (le message d'erreur des scrutations affichait littéralement `${id}`) → `+ id` au lieu de `+ "${id}"` dans `phase21a.mjs` et `phase21b.mjs`.
+- **FAIBLE R2** (seule la branche Échap du clavier du sous-menu était exercée) → scénario « menu-clavier » de `phase24e2.mjs` : les flèches déplacent le focus avec rebouclage dans les deux sens, Échap referme (test 6d de `test_phase24e2_page.py`) ; un second geste `menu-version-defaut:keydown` (ArrowDown) ajouté à `GESTES` de `harnais_page.mjs`.
+- **FAIBLE R3** (l'effacement du marqueur `data-version-edition` n'était pas asserté) → le scénario « annule » de `phase24e2.mjs` mesure `marqueurEfface` ; test 4e de `test_phase24e2_page.py`.
+- **FAIBLE R4** (aucun scénario n'avait de défaut orphelin) → nouvelle suite `test_phase24e2_orpheline_page.py` + `phase24e2_orpheline.mjs` : un défaut orphelin reste listé et coché dans le sous-menu, avec le badge ; l'édition dit pourquoi dans le formulaire ; « Annuler » referme, cache la raison et efface le marqueur. Plancher 54 → 55 suites (README et `verifier.yml` à jour).
+
 #### Bloquée par
 
 Tranche E4.
