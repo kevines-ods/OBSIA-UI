@@ -874,6 +874,15 @@ La section « Sessions » liste **uniquement les sessions sans chantier**. La se
 - [x] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié (`test_phase24e3_page.py`, test 4).
 - [x] Le plancher reste vert.
 
+#### Corrections de la relecture PR #89
+
+- **MOYEN 1** (plomberie non gardée) → le harnais n'appelle plus `chargerChantiersGauche()` manuellement ; c'est `chargerSessions()` qui appelle `rendreChantiersEnCours()` en interne. Retirer cette ligne de `app.html` ferait tomber le test.
+- **MOYEN 2** (sessions sous chantier non renommables/supprimables) → les lignes « Chantiers en cours » portent désormais les gestes renommer/supprimer (`data-renommer-session` / `data-supprimer-session`). Test 5 ajouté.
+- **MOYEN 3** (`aria-current` jamais rafraîchi) → `choisirSession()` appelle `rendreChantiersEnCours()` après `rendreConversations()`. Test 6 ajouté.
+- **FAIBLE 1** (état vide contradictoire) → quand toutes les sessions sont sous chantier, « Sessions » dit « Aucune session simple — les sessions de chantier sont en dessous. » au lieu de « Aucune session ».
+- **FAIBLE 2** (`chantiersGauche` comptait les `li`) → `coque.mjs` compte désormais les boutons `data-ouvrir-session`, pas les `li` (dont le placeholder).
+- **FAIBLE 3** (ligne sans nom de chantier) → le `title` du bouton porte le nom du chantier, déduit du chemin du carnet.
+
 #### Bloquée par
 
 Tranche E1.

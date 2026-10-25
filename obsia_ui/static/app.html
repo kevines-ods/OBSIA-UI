@@ -2733,6 +2733,10 @@ function choisirSession(id) {
   dernierEtat = null;
   derniereCibleDisposition = null;
   rendreConversations();
+  // US-68 (relecture PR #89, MOYEN 3) : le repère aria-current de la section
+  // « Chantiers en cours » doit suivre la session choisie — la ligne de la
+  // session ouverte est marquée, celle de l'ancienne ne l'est plus.
+  rendreChantiersEnCours();
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
@@ -3324,6 +3328,7 @@ function rendreConversations() {
   afficherModeleCourant();
   const liste = document.getElementById("liste-sessions");
   const sansChantier = derniereListeSessions.filter((s) => !s.chantier);
+  const avecChantier = derniereListeSessions.some((s) => s.chantier);
   liste.innerHTML = sansChantier.length
     ? sansChantier.map((s) => `
       <li>
@@ -3331,7 +3336,10 @@ function rendreConversations() {
         <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
         <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       </li>`).join("")
-    : `<li><span class="aide">Aucune session — « + » pour en ouvrir une.</span></li>`;
+    // US-68 (relecture PR #89, FAIBLE 1) : quand toutes les sessions sont sous
+    // chantier, « Sessions » est vide mais « Chantiers en cours » ne l'est pas —
+    // le message ne doit pas dire « aucune session » (ce serait contradictoire).
+    : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
 }
 
 // US-68 (phase 24, tranche E3) : « Chantiers en cours » liste la **dernière
@@ -3350,10 +3358,18 @@ function rendreChantiersEnCours() {
     if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(s.chantier, s);
   }
   const lignes = [...dernieres.values()].sort((a, b) => (b.cree || 0) - (a.cree || 0));
+  // US-68 (relecture PR #89, FAIBLE 3) : le nom du chantier se déduit du
+  // chemin du carnet (0-PROJETS/<projet>/carnets/<fichier>.md → <projet>).
+  const nomChantier = (carnet) => {
+    const m = carnet.match(/0-PROJETS\/(.+)\/carnets\//);
+    return m ? m[1] : carnet;
+  };
   liste.innerHTML = lignes.length
     ? lignes.map((s) => `
       <li>
-        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""} title="${attribut(nomChantier(s.chantier))}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       </li>`).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
 }

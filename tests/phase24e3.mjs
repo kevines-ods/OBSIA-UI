@@ -51,9 +51,11 @@ async function main() {
   })()`);
   emettre({ scenario: "sessions-creees", ...cree });
 
-  // Recharger la liste des sessions et les chantiers dans la page.
+  // Recharger la liste des sessions dans la page. US-68 (relecture PR #89,
+  // MOYEN 1) : on n'appelle PAS chargerChantiersGauche() à la main — c'est
+  // chargerSessions() qui doit appeler rendreChantiersEnCours() en interne.
+  // Si cette ligne disparaissait de app.html, le test devrait tomber.
   await evaluer(`chargerSessions()`);
-  await evaluer(`chargerChantiersGauche()`);
   await attendre(800);
 
   // 1. La section « Sessions » ne liste que les sessions sans chantier.
@@ -109,6 +111,40 @@ async function main() {
     return { ids };
   })()`);
   emettre({ scenario: "sessions-apres", ...encoreLa });
+
+  // 5. Les lignes « Chantiers en cours » portent les gestes renommer/supprimer
+  //    (relecture PR #89, MOYEN 2 : une session sous chantier doit rester
+  //    renommable et supprimable depuis l'interface).
+  const gestes = await evaluer(`(() => {
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    return {
+      nombre: items.length,
+      avecRenommer: items.filter((li) => li.querySelector("button[data-renommer-session]")).length,
+      avecSupprimer: items.filter((li) => li.querySelector("button[data-supprimer-session]")).length,
+      idsRenommer: items.map((li) => {
+        const b = li.querySelector("button[data-renommer-session]");
+        return b ? b.dataset.renommerSession : null;
+      }),
+      idsSupprimer: items.map((li) => {
+        const b = li.querySelector("button[data-supprimer-session]");
+        return b ? b.dataset.supprimerSession : null;
+      }),
+    };
+  })()`);
+  emettre({ scenario: "gestes-chantiers", ...gestes });
+
+  // 6. aria-current suit la session choisie (relecture PR #89, MOYEN 3) :
+  //    après le clic sur la ligne de chantier (fait plus haut), la ligne
+  //    correspondante porte aria-current="true".
+  const ariaCourant = await evaluer(`(() => {
+    const b = document.querySelector('#liste-chantiers-gauche button[data-ouvrir-session][aria-current="true"]');
+    return {
+      courant: idSessionCourante,
+      ariaCurrentId: b ? b.dataset.ouvrirSession : null,
+      ariaCurrentPresent: !!b,
+    };
+  })()`);
+  emettre({ scenario: "aria-current", ...ariaCourant });
 
   navigateur.fermer();
 }

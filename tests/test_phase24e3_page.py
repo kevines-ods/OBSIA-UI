@@ -7,6 +7,10 @@ mesuré dans un vrai Chromium.
   3. Un clic sur une ligne de « Chantiers en cours » ouvre la session
      correspondante dans le fil.
   4. Une session sous chantier n'apparaît plus dans « Sessions ».
+  5. Les lignes « Chantiers en cours » portent renommer et supprimer
+     (relecture PR #89, MOYEN 2).
+  6. aria-current marque la session ouverte dans « Chantiers en cours »
+     (relecture PR #89, MOYEN 3).
 
 Usage : python3 tests/test_phase24e3_page.py
 """
@@ -169,6 +173,28 @@ def main():
             "4. une session sous chantier n'apparaît plus dans « Sessions » (US-68)",
             s1 in ids_apres and s2 not in ids_apres and s3 not in ids_apres,
             f"ids={ids_apres}",
+        )
+
+        # 5. Les lignes « Chantiers en cours » portent les gestes renommer et
+        #    supprimer (relecture PR #89, MOYEN 2).
+        gc = vu.get("gestes-chantiers", {})
+        verifier(
+            "5. les lignes « Chantiers en cours » portent renommer et supprimer (relecture MOYEN 2)",
+            gc.get("nombre", 0) >= 1
+            and gc.get("avecRenommer", 0) == gc.get("nombre", 0)
+            and gc.get("avecSupprimer", 0) == gc.get("nombre", 0)
+            and s3 in (gc.get("idsRenommer") or [])
+            and s3 in (gc.get("idsSupprimer") or []),
+            f"nombre={gc.get('nombre')}, renommer={gc.get('avecRenommer')}, "
+            f"supprimer={gc.get('avecSupprimer')}, s3={s3}",
+        )
+
+        # 6. aria-current suit la session choisie (relecture PR #89, MOYEN 3).
+        ac = vu.get("aria-current", {})
+        verifier(
+            "6. aria-current marque la session ouverte dans « Chantiers en cours » (relecture MOYEN 3)",
+            ac.get("ariaCurrentPresent") is True and ac.get("ariaCurrentId") == s3,
+            f"courant={ac.get('courant')}, ariaCurrentId={ac.get('ariaCurrentId')}, attendu={s3}",
         )
 
     finally:
