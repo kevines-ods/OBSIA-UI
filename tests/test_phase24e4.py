@@ -268,6 +268,60 @@ def main() -> int:
             and rep.get("propre") is True and rep.get("alerte") is None,
             f"reçu {code}, colonnes={rep.get('colonnes')!r}, propre={rep.get('propre')}",
         )
+        # FAIBLE H (relecture #90, 4e passe) : le test 9 vérifie la réponse,
+        # pas le fichier — relire disposition.json pour prouver que la copie
+        # valide n'a pas été altérée sur disque.
+        with open(chemin_disposition, encoding="utf-8") as f:
+            relu = _json.load(f)
+        copie_relue = relu.get("propres", {}).get("chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", {})
+        verifier(
+            "9. … et le fichier conserve la copie valide telle quelle (relecture #90, 4e passe, FAIBLE H)",
+            copie_relue.get("colonnes") == [["fil"], ["conversations"]],
+            f"copie relue : colonnes={copie_relue.get('colonnes')!r}",
+        )
+
+        # --- 10. FAIBLE D-bis (relecture #90, 4e passe) : les clés inconnues
+        #         survivent à la lecture ET à l'écriture de migration ---------
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "version": 3,
+                "preset": "deux-fil-large",
+                "colonnes": [["conversations"], ["fil"]],
+                "propres": {
+                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                        "preset": "une-colonne-fil-seul",
+                        "colonnes": [["fil"]],
+                    },
+                },
+            }, f)
+        # GET déclenche la migration de la copie (qui manque conversations).
+        code, rep = requete("GET", f"{base}/disposition", jeton)
+        verifier(
+            "10. la migration d'une copie réussit avec une clé inconnue présente",
+            code == 200,
+            f"reçu {code}",
+        )
+        # Le fichier relu conserve la clé « version » (l'écriture de migration
+        # ne la jette pas — FAIBLE D-bis).
+        with open(chemin_disposition, encoding="utf-8") as f:
+            relu = _json.load(f)
+        verifier(
+            "10. … et la clé inconnue « version » survit à l'écriture de migration (relecture #90, 4e passe, FAIBLE D-bis)",
+            relu.get("version") == 3,
+            f"version relue : {relu.get('version')!r}",
+        )
+        # Une écriture ordinaire (POST) conserve aussi la clé inconnue.
+        code, rep = requete(
+            "POST", f"{base}/disposition", jeton,
+            {"preset": "deux-fil-large", "colonnes": [["conversations"], ["fil"]]},
+        )
+        with open(chemin_disposition, encoding="utf-8") as f:
+            relu = _json.load(f)
+        verifier(
+            "10. … et une écriture ordinaire conserve aussi la clé inconnue",
+            code == 200 and relu.get("version") == 3,
+            f"reçu {code}, version relue : {relu.get('version')!r}",
+        )
 
     finally:
         srv.shutdown()

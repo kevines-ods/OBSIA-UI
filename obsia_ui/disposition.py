@@ -294,7 +294,9 @@ class Registre:
                 else:
                     propres_migres[cible] = copie
         if a_migre:
-            document_migre = {**valide, "propres": propres_migres}
+            # FAIBLE D-bis (relecture #90, 4e passe) : conserver les clés
+            # inconnues ici aussi — la même règle que la ligne 310 ci-dessous.
+            document_migre = {**donnees, **valide, "propres": propres_migres}
             try:
                 self._ecrire(document_migre)
             except OSError as exc_ecriture:

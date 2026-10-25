@@ -923,7 +923,7 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE 8** (couplage à une sous-chaîne du message) → constante nommée `MSG_CONVERSATIONS_OBLIGATOIRE`, utilisée par `valider` et par le déclencheur de migration.
 - **FAIBLE 9** (migration jetait les clés inconnues) → `{**disposition, "colonnes": ...}` conserve toutes les clés de premier niveau.
 
-#### Corrections de la 3e relecture PR #90 (commit a052a62)
+#### Corrections de la 3e relecture PR #90 (commit a5f3eb0)
 
 - **MOYEN A** (une copie corrompue rendait tout le registre illisible) → `_migrer_avant_e4` laisse en place les copies non migrables au lieu de renvoyer `None` ; la copie corrompue retombe sur le défaut à la lecture par cible, en le disant (tranche D, critère 4). Tests 8a/8b.
 - **MOYEN B** (la migration globale réécrivait des copies valides) → `_migrer_avant_e4` ne migre que les copies qui lèvent `MSG_CONVERSATIONS_OBLIGATOIRE` ; une copie valide d'avant E4 (conversations placé ailleurs) reste telle quelle. Test 9.
@@ -932,6 +932,13 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE E** (ratio du test 8 sans plancher) → `mcp_avant.mcpLargeur > 100` ajouté : si la mesure d'avant manque, le test rougit.
 - **FAIBLE F** (échec d'écriture avalé sans trace) → `except OSError` journalise sur stderr (`print(..., file=sys.stderr)`), comme le reste du serveur.
 - **FAIBLE G** (PLAN.md attribuait au mauvais commit) → titre corrigé : « commit a052a62 ».
+
+#### Corrections de la 4e relecture PR #90 (commit a5f3eb0)
+
+- **FAIBLE D-bis** (l'écriture de migration des copies jetait les clés inconnues) → ligne 297 : `{**donnees, **valide, "propres": propres_migres}` — même règle que la lecture (ligne 310). Test 10.
+- **FAIBLE G-bis** (PLAN.md, encore le mauvais commit) → titre corrigé : « commit a5f3eb0 ».
+- **FAIBLE H** (test 9 vérifiait la réponse, pas le fichier) → le test 9 relit `disposition.json` après le GET et vérifie que la copie valide est intacte sur disque.
+- **FAIBLE I** (log à chaque lecture si échec persistant) → noté, à trancher côté exploitation : pas de garde « ne signaler qu'une fois » ajoutée (le comportement de visibilité est jugé préférable à un silence).
 
 #### Bloquée par
 
