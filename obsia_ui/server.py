@@ -1281,9 +1281,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         return
                 agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
                 # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
-                # création d'une session sans version est llama-swap (openai_compat),
-                # pas ollama — la configuration locale réelle passe par le relais.
-                fournisseur = corps.get("fournisseur", "openai_compat")
+                # création d'une session sans version est openai_compat (llama-swap
+                # en local), pas ollama. Ce défaut ne s'applique que quand aucune
+                # version par défaut n'a été choisie (US-59) : une version par
+                # défaut reste prioritaire, c'est un choix explicite de
+                # l'utilisateur. `or` plutôt que `.get(clé, défaut)` : un client
+                # qui envoie explicitement `"fournisseur": null` retombe sur le
+                # défaut au lieu de créer une session au fournisseur nul.
+                fournisseur = corps.get("fournisseur") or "openai_compat"
                 # Plus de modèle écrit en dur (phase 18) : vide, il sera le
                 # premier que le serveur annonce, cherché au premier tour —
                 # créer une session ne dépend pas d'un serveur qui répond.

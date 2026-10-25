@@ -17,6 +17,21 @@ SEQUENCE = [
 
 
 class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # GET /models : annonce un seul modèle, pour que le serveur puisse
+        # choisir le premier disponible au premier tour d'une session créée
+        # sans modèle explicite.
+        if self.path.rstrip("/").endswith("/models"):
+            corps = json.dumps({"data": [{"id": "test-model", "object": "model"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def do_POST(self):
         longueur = int(self.headers.get("Content-Length", "0"))
         self.rfile.read(longueur)

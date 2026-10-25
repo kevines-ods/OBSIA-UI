@@ -13,7 +13,10 @@ par défaut à la création d'une session sans version est `openai_compat`
   5. Côté page : le sélecteur « nouveau-fournisseur » présélectionne
      « API compatible OpenAI » (l'option `openai_compat` est sélectionnée
      par défaut dans le HTML).
-  6. Falsifiabilité : si le serveur retombait sur `ollama`, le test 1
+  6. Aller-retour réel : une session créée sans fournisseur ni modèle part
+     sur llama-swap, découvre le modèle via GET /models, et répond au premier
+     tour (critère 3 de la tranche E6).
+  7. Falsifiabilité : si le serveur retombait sur `ollama`, le test 1
      tomberait.
 
 Usage : python3 tests/test_phase24e6.py
@@ -58,6 +61,16 @@ def requete(methode: str, url: str, jeton: str, corps: dict | None = None):
         return exc.code, json.loads(exc.read().decode("utf-8"))
 
 
+def attendre_tour_termine(base: str, id_session: str, jeton: str, delai: float = 5.0) -> dict:
+    fin = time.time() + delai
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{id_session}", jeton)
+        if etat.get("tours") and etat["tours"][-1].get("termine"):
+            return etat
+        time.sleep(0.1)
+    raise TimeoutError("le tour ne s'est jamais terminé")
+
+
 AGENT_MD = """---
 schema: 1
 kind: agent
@@ -88,7 +101,8 @@ def main() -> int:
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
     os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_openai}"
-    os.environ["OBSIA_UI_OPENAI_API_KEY"] = "cle-de-test"
+    # Le faux serveur openai attend « Bearer bonne-cle » (fake_openai.py).
+    os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
 
     from obsia_ui import config, server
 
@@ -111,6 +125,26 @@ def main() -> int:
             "1. POST /sessions sans fournisseur → la session porte openai_compat (US-72)",
             code == 201 and session.get("fournisseur") == "openai_compat",
             f"reçu {code}, fournisseur={session.get('fournisseur')!r}",
+        )
+        id_session_defaut = session.get("id", "")
+
+        # --- 6. aller-retour réel sur llama-swap (critère 3 de la tranche) ----
+        # La session créée sans fournisseur ni modèle part sur openai_compat ;
+        # au premier tour, le serveur découvre le modèle via GET /models du
+        # relais, puis répond. C'est le chemin exact du critère 3.
+        code, _ = requete(
+            "POST", f"{base}/sessions/{id_session_defaut}/tours", jeton,
+            {"instruction": "Bonjour"},
+        )
+        etat = attendre_tour_termine(base, id_session_defaut, jeton)
+        dernier = etat["tours"][-1] if etat.get("tours") else {}
+        verifier(
+            "6. la session par défaut part sur llama-swap et répond au premier tour",
+            dernier.get("reponse") == "Réponse de l'API compatible OpenAI."
+            and dernier.get("erreur") is None
+            and etat.get("modele") == "test-model",
+            f"réponse={dernier.get('reponse')!r}, erreur={dernier.get('erreur')!r}, "
+            f"modèle={etat.get('modele')!r}",
         )
 
         # --- 2. fournisseur explicite « ollama » : tenu -----------------------
@@ -136,24 +170,27 @@ def main() -> int:
         )
 
         # --- 4. une version garde son outil propre ---------------------------
-        # Créer une version sur openai_compat, puis une session dessus :
-        # la session doit porter openai_compat (venant de la version, pas du
-        # défaut).
+        # La version porte ollama — délibérément différent du nouveau défaut
+        # (openai_compat) : si la branche version était cassée et retombait sur
+        # le défaut, la session porterait openai_compat et le test tomberait.
+        # C'est la falsifiabilité du critère 5 du PLAN.
         code, rep = requete(
             "POST", f"{base}/versions", jeton,
-            {"nom": "assistant (test)", "agent": "assistant",
-             "outil": "openai_compat", "modele": "test-model"},
+            {"nom": "assistant (ollama)", "agent": "assistant",
+             "outil": "ollama", "modele": "test-model"},
         )
-        verifier("4. une version se crée sur openai_compat", code == 201, f"reçu {code}")
+        verifier("4. une version se crée sur ollama", code == 201, f"reçu {code}")
         id_version = rep.get("id", "")
         code, session = requete(
             "POST", f"{base}/sessions", jeton,
             {"version": id_version},
         )
         verifier(
-            "4. une session créée via une version garde l'outil de la version",
-            code == 201 and session.get("fournisseur") == "openai_compat",
-            f"reçu {code}, fournisseur={session.get('fournisseur')!r}",
+            "4. une session créée via une version garde l'outil de la version (ollama, pas le défaut)",
+            code == 201 and session.get("fournisseur") == "ollama"
+            and bool(session.get("version")),
+            f"reçu {code}, fournisseur={session.get('fournisseur')!r}, "
+            f"version={session.get('version')!r}",
         )
 
         # --- 5. la page présélectionne « API compatible OpenAI » --------------
