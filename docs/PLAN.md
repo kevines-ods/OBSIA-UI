@@ -1064,7 +1064,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 >
 > | Passe | Commit | Constats |
 > |---|---|---|
-> | 1re (initiale) | (à paraître) | 1 MOYEN, 2 FAIBLE |
+> | 1re (initiale) | `f5b584b` | 1 MOYEN, 2 FAIBLE |
 
 - **MOYEN 1** (la vérification mesurait la boîte du module, pas la zone de
   lecture — `pre.coffre-texte` gardait son plafond `max-height: 45vh`, le
