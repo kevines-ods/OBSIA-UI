@@ -52,7 +52,7 @@ async function main() {
     // L'attente doit échouer bruyamment : un marqueur qui n'arrive jamais est
     // un formulaire ouvert sans preuve, pas un succès (relecture #91, FAIBLE 2).
     if (await evaluer(`document.getElementById("formulaire-version").dataset.versionEdition === "${id}"`) !== true) {
-      throw new Error("marqueur data-version-edition absent pour l'édition de " + "${id}");
+      throw new Error("marqueur data-version-edition absent pour l'édition de " + id);
     }
   };
 

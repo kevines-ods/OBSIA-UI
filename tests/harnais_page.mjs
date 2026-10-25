@@ -1294,6 +1294,16 @@ const GESTES = [
     declencher: (p) =>
       p.evenement("menu-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
   },
+  // Relecture #91, R2 : la branche flèche du même handler, exercée elle aussi.
+  // Le mock retourne une liste vide (le handler retourne tôt) : la preuve du
+  // déplacement de focus et du rebouclage vit dans Chromium, scénario
+  // « menu-clavier » de `tests/phase24e2.mjs`.
+  {
+    geste: "menu-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-version-defaut", "keydown", { key: "ArrowDown", preventDefault() {}, stopPropagation() {} }),
+  },
   {
     geste: "bouton-version-defaut:keydown",
     cible: null,

@@ -146,6 +146,9 @@ async function main() {
   emettre({
     scenario: "annule",
     formulaireVisible: await evaluer(visible("#formulaire-version")),
+    // Le marqueur d'édition ne survit pas à la fermeture : rouvrir montre une
+    // création, pas l'édition d'une version encore marquée (relecture #91, R3).
+    marqueurEfface: await evaluer(`!("versionEdition" in document.getElementById("formulaire-version").dataset)`),
   });
 
   // 6. Le bouton « Version par défaut ▾ » ouvre le sous-menu, qui liste les
@@ -190,6 +193,27 @@ async function main() {
   });
   await evaluer(`document.getElementById("bouton-version-defaut").click()`);
   await attendre(300);
+
+  // 9. Le clavier du sous-menu : les flèches déplacent le focus entre les
+  //    entrées, avec rebouclage dans les deux sens ; Échap referme
+  //    (relecture #91, R2 — les branches ArrowDown/ArrowUp n'étaient exercées
+  //    par personne).
+  await evaluer(`document.getElementById("bouton-version-defaut").click()`);
+  await attendre(300);
+  const focusApres = [];
+  const focus = () => evaluer(`document.activeElement ? document.activeElement.textContent.trim() : null`);
+  await evaluer(`document.querySelector("#menu-version-defaut button").focus()`);
+  for (const touche of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp"]) {
+    await evaluer(`document.getElementById("menu-version-defaut").dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(touche)} }))`);
+    focusApres.push(await focus());
+  }
+  await evaluer(`document.getElementById("menu-version-defaut").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+  await attendre(100);
+  emettre({
+    scenario: "menu-clavier",
+    focus: focusApres,
+    menuVisible: await evaluer(visible("#menu-version-defaut")),
+  });
 }
 
 main()

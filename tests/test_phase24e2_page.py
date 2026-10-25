@@ -7,11 +7,13 @@ mesuré dans un vrai Chromium.
   3. La liste des versions montre les noms seuls, sans les détails (MCP,
      effort, outil) — observé.
   4. Un clic sur un nom de version ouvre son édition (formulaire pré-rempli,
-     avec le réglage effort et le réglage MCP) — observé.
+     avec le réglage effort et le réglage MCP) — observé. « Annuler » referme
+     et efface le marqueur d'édition.
   5. Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant
      les versions — observé.
   6. Le choix dans le sous-menu coche la version et ferme le sous-menu —
-     observé, et le défaut part au serveur.
+     observé, et le défaut part au serveur. Les flèches déplacent le focus
+     dans le sous-menu, avec rebouclage — observé.
 
 Usage : python3 tests/test_phase24e2_page.py
 """
@@ -216,6 +218,11 @@ def main():
             ann.get("formulaireVisible") is False,
             f"formulaire={ann.get('formulaireVisible')}",
         )
+        verifier(
+            "4e. « Annuler » efface le marqueur d'édition (pas d'oracle périmé)",
+            ann.get("marqueurEfface") is True,
+            f"marqueurEfface={ann.get('marqueurEfface')}",
+        )
 
         # 5. Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant.
         bdef = ini.get("boutonDefaut", {})
@@ -255,6 +262,13 @@ def main():
             "6c. au ré-ouverture, la coche vient du serveur (elle est restée)",
             coches == ["assistant (deux)"],
             f"cochées={coches}",
+        )
+        mc2 = vu.get("menu-clavier", {})
+        verifier(
+            "6d. les flèches déplacent le focus dans le sous-menu, avec rebouclage ; Échap referme (US-67)",
+            mc2.get("focus") == ["assistant (un)", "assistant (deux)", "— aucune —", "assistant (deux)"]
+            and mc2.get("menuVisible") is False,
+            f"focus={mc2.get('focus')}, menu={mc2.get('menuVisible')}",
         )
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
