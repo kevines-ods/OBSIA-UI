@@ -1191,6 +1191,68 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 Tranche E2.
 
+## Phase 25 — « Chantiers en cours » liste le chantier (US-73)
+
+Retour n°8, constaté avant la fin de la phase 24 : la section « Chantiers en cours » du module Conversations portait le **nom de la session** (donc de l'agent, quand elle n'était pas renommée), n'apparaissait que si le chantier avait une session ouverte, et ne portait **aucune date**. Accord validé par l'utilisateur le 2026-10-25 : le chantier en premier, avec la date et l'heure de la dernière session. US-68 est amendée.
+
+### Tranche F1 — le chantier en premier, avec la date de la dernière session (US-73)
+
+La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /chantiers`, déjà servi : `nom`, `carnet`, `modifie_le`), croisés avec les sessions (`GET /sessions`, champ `cree`). Une ligne par chantier :
+
+- **nom du chantier** en titre (champ `projet:` du carnet) ;
+- **date et heure de la dernière session** en dessous, au format local (`jj/mm/aaaa hh:mm`) — « aucune session » quand le chantier n'en a pas ;
+- **un clic** rouvre la dernière session du chantier si elle existe, **ouvre une session neuve** sur ce chantier sinon (même geste que le module Chantiers) ;
+- les gestes **renommer/supprimer** ne s'appliquent qu'aux sessions : présents sur une ligne avec session (ils agissent sur la dernière session), absents sur une ligne sans session ;
+- tri : le chantier avec la session la plus récente en premier, les chantiers sans session à la fin (triés par `modifie_le` du carnet, le plus récent d'abord) ;
+- `aria-current` marque la ligne du chantier de la session ouverte.
+
+« Sessions » (US-68) est inchangé : uniquement les sessions sans chantier.
+
+#### Critères d'acceptation
+
+- [x] « Chantiers en cours » liste les chantiers du coffre, le nom du chantier en premier — observé dans Chromium (`test_phase25f1_page.py`, test 1 : alpha et bêta, titres « alpha » / « bêta »).
+- [x] La date et l'heure de la dernière session s'affichent sous le nom, au format local — observé dans Chromium (test 2 : « 25/10/2026 21:07 » pour alpha, « aucune session » pour bêta).
+- [x] Un chantier sans session a une ligne (« aucune session ») — observé dans Chromium (test 1/2 : bêta présent sans session).
+- [x] Un clic rouvre la dernière session du chantier si elle existe, ouvre une session neuve sinon — observé dans Chromium (tests 5 et 7 : s3 rouverte, session neuve sur bêta).
+- [x] Les gestes renommer/supprimer ne sont présents que sur les lignes avec session — vérifié dans Chromium (test 3 : présents sur alpha, absents sur bêta, visant s3).
+- [x] Le tri place le chantier avec la session la plus récente en premier — vérifié dans Chromium (test 4 : alpha avant bêta).
+- [x] Les tests de la tranche E3, adaptés au comportement amendé, restent verts — `test_phase24e3_page.py` 6/6, `test_phase24e3.py` vert, harnais complet 109/109.
+- [x] Le plancher reste vert — 57 suites relancées une à une, vertes ; couverture 91,0 % (3409/3748), seuil 87 %. Écart constaté : `test_phase5_agents_cli` échoue aussi sur `main` dans cet environnement (`FournisseurQuiCasse.fermer`, Python 3.11 et 3.14) — préexistant, non causé par cette tranche.
+
+#### Correction de la relecture PR #93 (2026-10-25)
+
+**Verdict Contradicteur** : 1 BLOQUANT, 3 FAIBLES — tous corrigés.
+
+- **BLOQUANT** : la dernière session se cherchait par `carnet` — cassait quand un dossier avait 2 carnets `en cours` (`GET /chantiers` ne rend que le plus récent). Corrigé : indexer par **dossier** (`dossierDe(s.chantier)`), chercher par `c.dossier`.
+- **FAIBLE 1** : seule une partie de la ligne était cliquable. Corrigé : le gestionnaire attrape le `.bloc-nom` entier (titre + date + zone à droite), les gestes restent prioritaires.
+- **FAIBLE 2** : le test 7 avait une logique `A and B or C` et n'assertionnait pas le compte de sessions. Corrigé : `nombreSessions == nombreAvant + 1`.
+- **FAIBLE 3** : le test 2 utilisait un sélecteur générique. Corrigé : `.bloc-nom .sous`.
+- **Tests 9 et 10 ajoutés** : chantier gamma à 2 carnets, session sur l'ancien (créée côté Python via le magasin) — vérifie que la date s'affiche, que le clic rouvre la session, et que le clic sur le bloc-nom fonctionne.
+- `test_phase25f1_page.py` : **10/10 verts**. Harnais : 109/0. Capture : `captures/2026-10-25-tranche-f1-fix-bloquant-pr93.png`.
+
+#### Correction du FAIBLE résiduel (2026-10-25)
+
+**Relecture de la correction** : les 4 corrections tiennent ; 1 FAIBLE résiduel — une session dont le carnet est passé à `clos` disparaissait des deux sections (régression de F1).
+
+**Corrigé** : « Sessions » liste les sessions sans chantier **plus** les sessions dont le chantier n'est plus dans `GET /chantiers` (dossier absent de `derniereListeChantiers`). `dossierDeCarnet()` sorti au niveau module, partagé par les deux fonctions de rendu.
+
+**Test 11 ajouté** : fixture delta (carnet `clos`), session s5 créée côté Python — vérifie que s5 est dans « Sessions », pas dans « Chantiers en cours ». Test 8 ajusté.
+
+- `test_phase25f1_page.py` : **11/11 verts**. Harnais : 109/0.
+
+#### Correction des 2 FAIBLES de la relecture (2026-10-25)
+
+**Relecture de la 2e correction** : la correction tient ; 2 FAIBLES.
+
+- **FAIBLE (CADRAGE)** : US-68 disait « Sessions = uniquement les sessions sans chantier » — le code liste aussi les orphelines. Corrigé : US-68 amendée dans `docs/CADRAGE.md`, rappel de la vision mis à jour.
+- **FAIBLE (fixture harnais)** : `tests/harnais_page.mjs` rendait `carnet: "c.md"` avec `dossier: "0-PROJETS/x"` — paire impossible côté serveur. Corrigé : 6 occurrences remplacées par `"0-PROJETS/x/carnets/c.md"`.
+
+- Harnais : 109/0. `test_phase9_equipe_au_travail.py`, `test_refus_http.py`, `test_phase20a.py` : verts.
+
+#### Bloquée par
+
+Aucune (la phase 24 est terminée).
+
 ---
 
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
@@ -1201,7 +1263,9 @@ Tranche E2.
 
 **Phase 21 : livrée le 2026-10-23**, deux tranches — A (les MCP par version, #76) et B (l'effort, #77), fusionnées et déployées. C2 et D attendent la phase 22.
 
-**Phase 24 : planifiée le 2026-10-25**, six tranches — E6 (fournisseur par défaut llama-swap, US-72), E1 (raisonnement distinct + modèle sous Envoyer, US-64/65), E3 (Conversations liste le réel, US-68), E4 (Conversations rétractable et obligatoire, US-69/70), E2 (panneau Agents restructuré, US-66/67), E5 (fichier ouvert pleine largeur, US-71).
+**Phase 24 : planifiée le 2026-10-25**, six tranches — E6 (fournisseur par défaut llama-swap, US-72), E1 (raisonnement distinct + modèle sous Envoyer, US-64/65), E3 (Conversations liste le réel, US-68), E4 (Conversations rétractable et obligatoire, US-69/70), E2 (panneau Agents restructuré, US-66/67), E5 (fichier ouvert pleine largeur, US-71) — **terminée le 2026-10-25** (6/6 tranches fusionnées et déployées).
+
+**Phase 25 : planifiée le 2026-10-25**, une tranche — F1 (« Chantiers en cours » liste le chantier, nom en premier, date de la dernière session, US-73, amende US-68).
 
 **Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) fusionnée (#84, `2c1f22a`)**, **D (une disposition par chantier) fusionnée (#85, `069233a`)** — **phase 20 terminée le 2026-10-24**.
 

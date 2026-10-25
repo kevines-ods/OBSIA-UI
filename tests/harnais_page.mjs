@@ -146,8 +146,8 @@ function donneesPlausibles(methode, chemin) {
   if (chemin === "/sessions" && methode === "POST") return { id: "s1" };
   if (chemin === "/chantiers") {
     return {
-      chantiers: [{ nom: "Un chantier", carnet: "c.md", agent: "assistant", dossier: "0-PROJETS/x" }],
-      courant: "c.md",
+      chantiers: [{ nom: "Un chantier", carnet: "0-PROJETS/x/carnets/c.md", agent: "assistant", dossier: "0-PROJETS/x" }],
+      courant: "0-PROJETS/x/carnets/c.md",
     };
   }
   if (chemin === "/equipes") {
@@ -155,7 +155,7 @@ function donneesPlausibles(methode, chemin) {
       equipes: [
         {
           nom: "Revue de code",
-          chantier: "c.md",
+          chantier: "0-PROJETS/x/carnets/c.md",
           agents: [{ agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" }],
         },
       ],
@@ -949,7 +949,10 @@ async function scenarioReouverture() {
         } };
       }
     }
-    return donneesPlausibles(methode, chemin);
+    // US-73 (phase 25, tranche F1) : le chargement appelle aussi
+    // `GET /chantiers` — la réponse plausible doit porter son enveloppe
+    // `{statut, corps}`, comme partout ailleurs dans ce scénario.
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
   };
 
   // 1. Ouverture ordinaire : le premier fil, et le chantier dit.
@@ -1139,7 +1142,7 @@ const GESTES = [
     geste: "chantiers:click",
     cible: "POST /sessions",
     declencher: (p) =>
-      p.evenement("chantiers", "click", { target: { closest: () => ({ dataset: { chantier: "c.md" } }) } }),
+      p.evenement("chantiers", "click", { target: { closest: () => ({ dataset: { chantier: "0-PROJETS/x/carnets/c.md" } }) } }),
   },
   {
     geste: "equipes:click",
@@ -1409,7 +1412,7 @@ function sessionEquipe(presence, tours) {
     id: "s1",
     agent: "contradicteur",
     modele: "claude",
-    chantier: "c.md",
+    chantier: "0-PROJETS/x/carnets/c.md",
     equipe: { nom: "Revue de code", agents: EQUIPE_CINQ },
     tours,
     presence_agents: presence,
@@ -1578,7 +1581,7 @@ async function scenarioEquipeNomHorsAttribut() {
           id: "s1",
           agent: NOM_QUI_SORT,
           modele: "qwen3",
-          chantier: "c.md",
+          chantier: "0-PROJETS/x/carnets/c.md",
           equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "ollama", modele: "qwen3", role: "piégé" }] },
           tours: [],
           presence_agents: { [NOM_QUI_SORT]: "present" },

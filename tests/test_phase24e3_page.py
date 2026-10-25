@@ -1,15 +1,18 @@
 """Phase 24, tranche E3 — le module Conversations liste le réel (US-68),
-mesuré dans un vrai Chromium.
+mesuré dans un vrai Chromium. US-68 amendée par US-73 (phase 25, tranche F1,
+2026-10-25) : « Chantiers en cours » liste les chantiers du coffre, pas la
+dernière session de chaque chantier.
 
   1. « Sessions » ne liste que les sessions sans chantier.
-  2. « Chantiers en cours » liste la dernière session de chaque chantier,
-     pas le chantier lui-même.
-  3. Un clic sur une ligne de « Chantiers en cours » ouvre la session
-     correspondante dans le fil.
+  2. « Chantiers en cours » liste les chantiers du coffre, le nom du chantier
+     en titre (US-73) ; le bouton porte data-chantier et, avec une session,
+     data-ouvrir-session (la dernière session, s3 — pas s2).
+  3. Un clic sur une ligne de « Chantiers en cours » rouvre la dernière
+     session du chantier dans le fil.
   4. Une session sous chantier n'apparaît plus dans « Sessions ».
   5. Les lignes « Chantiers en cours » portent renommer et supprimer
      (relecture PR #89, MOYEN 2).
-  6. aria-current marque la session ouverte dans « Chantiers en cours »
+  6. aria-current marque la ligne du chantier de la session ouverte
      (relecture PR #89, MOYEN 3).
 
 Usage : python3 tests/test_phase24e3_page.py
@@ -144,24 +147,28 @@ def main():
             f"ids={ids_sessions}, attendu s1={s1} présent, s2={s2} et s3={s3} absents",
         )
 
-        # 2. « Chantiers en cours » liste la dernière session du chantier (s3),
-        #    pas le chantier lui-même (pas de data-chantier).
+        # 2. US-73 (amende US-68) : « Chantiers en cours » liste les chantiers
+        #    du coffre — le nom du chantier en titre. Le bouton porte
+        #    data-chantier (l'identité de la ligne) et data-ouvrir-session de
+        #    la dernière session (s3, pas s2).
         lc = vu.get("liste-chantiers", {})
         ids_sessions_chantiers = lc.get("idsSession") or []
         ids_chantiers_bruts = lc.get("idsChantier") or []
+        titres = lc.get("titres") or []
         verifier(
-            "2. « Chantiers en cours » liste la dernière session du chantier, pas le chantier (US-68)",
+            "2. « Chantiers en cours » liste les chantiers, nom en titre, dernière session en clic (US-73)",
             s3 in ids_sessions_chantiers and s2 not in ids_sessions_chantiers
-            and all(c is None for c in ids_chantiers_bruts),
+            and any(c and "alpha" in c for c in ids_chantiers_bruts)
+            and "alpha" in titres,
             f"idsSession={ids_sessions_chantiers}, idsChantier={ids_chantiers_bruts}, "
-            f"attendu s3={s3} présent, s2={s2} absent, aucun data-chantier",
+            f"titres={titres}, attendu s3={s3} présent, s2={s2} absent, titre « alpha »",
         )
 
-        # 3. Un clic sur une ligne de « Chantiers en cours » ouvre la session
-        #    correspondante dans le fil.
+        # 3. Un clic sur une ligne de « Chantiers en cours » rouvre la dernière
+        #    session du chantier dans le fil.
         clic = vu.get("clic-chantier", {})
         verifier(
-            "3. un clic sur « Chantiers en cours » ouvre la session dans le fil (US-68)",
+            "3. un clic sur « Chantiers en cours » rouvre la dernière session dans le fil (US-73)",
             clic.get("apres") == s3,
             f"avant={clic.get('avant')}, après={clic.get('apres')}, attendu={s3}",
         )
@@ -189,12 +196,15 @@ def main():
             f"supprimer={gc.get('avecSupprimer')}, s3={s3}",
         )
 
-        # 6. aria-current suit la session choisie (relecture PR #89, MOYEN 3).
+        # 6. aria-current suit la session choisie (relecture PR #89, MOYEN 3)
+        #    — sur le bouton du chantier (US-73), qui porte data-ouvrir-session.
         ac = vu.get("aria-current", {})
         verifier(
-            "6. aria-current marque la session ouverte dans « Chantiers en cours » (relecture MOYEN 3)",
-            ac.get("ariaCurrentPresent") is True and ac.get("ariaCurrentId") == s3,
-            f"courant={ac.get('courant')}, ariaCurrentId={ac.get('ariaCurrentId')}, attendu={s3}",
+            "6. aria-current marque la ligne du chantier de la session ouverte (relecture MOYEN 3)",
+            ac.get("ariaCurrentPresent") is True and ac.get("ariaCurrentId") == s3
+            and "alpha" in (ac.get("ariaCurrentCarnet") or ""),
+            f"courant={ac.get('courant')}, ariaCurrentId={ac.get('ariaCurrentId')}, "
+            f"ariaCurrentCarnet={ac.get('ariaCurrentCarnet')}, attendu={s3}",
         )
 
     finally:
