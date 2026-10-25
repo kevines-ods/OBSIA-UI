@@ -1031,6 +1031,14 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 - **FAIBLE T1** (la phrase de la raison d'orphelinat était écrite deux fois — branche édition de `chargerVersions` et `ouvrirEditionVersion` — et seule la seconde était assertée ; remettre « ne s'ouvre plus » au premier endroit laissait les suites vertes) → la phrase est extraite dans `texteRaisonOrpheline(v)`, une seule copie appelée aux deux endroits ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` gardent désormais les deux chemins.
 - **FAIBLE T2** (le refus serveur d'ouvrir une session sur une version orpheline disait « où on peut la supprimer » — depuis US-66, on peut aussi réaffecter un agent déclaré et enregistrer) → le message devient « où vous pouvez lui réaffecter un agent déclaré, ou la supprimer » ; la vérification de `test_tranche_18e.py` exige désormais « réaffecter » et « supprimer » dans le refus.
 
+#### Corrections de la 5e relecture PR #91
+
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 5e | `46b54fa` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE U1** (la phrase de la raison d'orphelinat restait écrite deux fois : la fonction `texteRaisonOrpheline` et le `title` du badge de liste en dur — une reformulation dans la fonction laissait l'infobulle dire autre chose que le formulaire, les deux vérifications restant vertes) → le `title` du badge devient `attribut(texteRaisonOrpheline(v))` : une seule copie de la phrase dans `app.html`, appelée aux trois endroits ; le scénario « edition » de `phase24e2_orpheline.mjs` émet aussi le `titre` du badge, et la vérification 3d de `test_phase24e2_orpheline_page.py` exige l'égalité des deux textes.
+
 #### Bloquée par
 
 Tranche E4.
