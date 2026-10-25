@@ -89,6 +89,13 @@
   }
   #panneau-gauche .tete-gauche { display: flex; align-items: center; gap: var(--space-2); }
   #panneau-gauche .titre { flex: 1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  /* US-69 (phase 24, tranche E4) : quand le module est rétracté, le contenu
+     est caché et le panneau se réduit à sa barre d'en-tête. La largeur passe
+     à auto pour que la colonne s'ajuste (le fil prend la place). */
+  #panneau-gauche.retracte { width: auto; overflow: visible; }
+  #panneau-gauche.retracte .contenu-gauche { display: none; }
+  #panneau-gauche.retracte #bouton-plus-session { display: none; }
+  #bouton-retracter-conversations[aria-expanded="false"] { transform: rotate(-90deg); }
   #panneau-gauche .sous-titre { margin-top: var(--space-2); font-size: .72rem; color: var(--text-muted); }
   #panneau-gauche ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   #panneau-gauche li { display: flex; align-items: center; gap: 4px; }
@@ -417,9 +424,13 @@
   <aside id="panneau-gauche" data-module="conversations" aria-label="Conversations en cours">
     <div class="tete-gauche">
       <span class="titre">Conversations</span>
+      <!-- US-69 (phase 24, tranche E4) : bouton de rétraction — cacher/rappeler
+           le contenu du module. Le bouton « + » suit le module et disparaît
+           avec lui. -->
+      <button id="bouton-retracter-conversations" type="button" class="geste" aria-expanded="true" aria-controls="contenu-conversations" aria-label="Rétracter les conversations" title="Rétracter / déplier les conversations">▾</button>
       <button id="bouton-plus-session" type="button" class="geste" aria-label="Nouvelle session" title="Nouvelle session">+</button>
     </div>
-    <div class="contenu-gauche">
+    <div class="contenu-gauche" id="contenu-conversations">
       <div class="sous-titre">Sessions</div>
       <ul id="liste-sessions"></ul>
       <div class="sous-titre">Chantiers en cours</div>
@@ -660,10 +671,13 @@ const PLACEMENT_PAR_DEFAUT = {
   "trois-fil-centre": [["conversations"], ["fil"], []],
   "trois-egales": [["conversations"], ["fil"], []],
   "quatre-egales": [["conversations"], ["fil"], [], []],
-  "une-colonne-fil-seul": [["fil"]],
+  "une-colonne-fil-seul": [["conversations", "fil"]],
 };
 const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
 let dispositionCourante = DISPOSITION_PAR_DEFAUT;
+// US-69 (phase 24, tranche E4) : le module Conversations est rétractable —
+// ce drapeau dit s'il est replié (contenu caché, barre d'en-tête visible).
+let conversationsRetractees = false;
 
 function moduleDe(id) { return MODULES.find((m) => m.id === id); }
 
@@ -771,8 +785,26 @@ const GRAND_ECRAN = matchMedia("(min-width: 900px)");
 // Range les modules d'après une disposition. Sous 900 px, un module à la fois
 // (US-54) : le fil seul à l'écran, les conversations derrière ☰, le reste dans
 // le tiroir. Un module placé garde ses gestes : il change de place, pas de nature.
+// US-69 (phase 24, tranche E4) : quand les conversations sont rétractées,
+// « conversations » est retiré des colonnes pour que le fil prenne la première
+// colonne — le panneau reste visible (sa barre d'en-tête), seul son contenu
+// est caché.
 function appliquerDisposition(disposition) {
   dispositionCourante = disposition;
+  // US-69 : si les conversations sont rétractées, le panneau reste dans sa
+  // colonne mais celle-ci est réduite à une barre étroite (48 px) — le fil
+  // occupe alors visuellement la première colonne. Si d'autres modules
+  // partagent la colonne, elle garde sa largeur normale.
+  const colonnesEffectives = disposition.colonnes;
+  let largeurs = DISPOSITIONS_TOUTES_FAITES[disposition.preset] || DISPOSITIONS_TOUTES_FAITES["deux-fil-large"];
+  if (conversationsRetractees) {
+    largeurs = largeurs.map((largeur, i) => {
+      const colonne = disposition.colonnes[i] || [];
+      // Réduire la colonne si elle ne contient que « conversations ».
+      if (colonne.length === 1 && colonne[0] === "conversations") return "48px";
+      return largeur;
+    });
+  }
   const conteneur = document.getElementById("disposition");
   const tiroirs = document.getElementById("tiroirs");
   const fil = document.getElementById("module-fil");
@@ -786,13 +818,12 @@ function appliquerDisposition(disposition) {
     c.remove();
   });
   if (GRAND_ECRAN.matches) {
-    const largeurs = DISPOSITIONS_TOUTES_FAITES[disposition.preset] || DISPOSITIONS_TOUTES_FAITES["deux-fil-large"];
     conteneur.style.gridTemplateColumns = largeurs.join(" ");
     largeurs.forEach((_, i) => {
       const colonne = document.createElement("div");
       colonne.className = "colonne";
       colonne.dataset.colonne = String(i);
-      for (const id of (disposition.colonnes[i] || [])) {
+      for (const id of (colonnesEffectives[i] || [])) {
         const m = moduleDe(id);
         const el = m && document.getElementById(m.element);
         if (!el || places.has(id)) continue;
@@ -825,6 +856,8 @@ function appliquerDisposition(disposition) {
     tiroirs.appendChild(el);
   }
   if (!places.has("conversations")) {
+    // US-70 : le serveur refuse une disposition sans « conversations », mais
+    // si elle arrive (page seule), le panneau reste dans le conteneur.
     gauche.classList.remove("module");
     if (gauche.parentElement !== conteneur) conteneur.appendChild(gauche);
   }
@@ -867,8 +900,9 @@ function appliquerPreset(preset) {
   const defaut = PLACEMENT_PAR_DEFAUT[preset];
   // Partir du placement par défaut du preset, puis réintégrer les modules
   // déjà placés qui tiennent dans une colonne du nouveau preset. Exception :
-  // « une colonne, le fil seul » épure l'écran — le preset ne garde que le fil,
-  // les modules placés partent au tiroir (et c'est annoncé, M4).
+  // « une colonne, le fil seul » épure l'écran — le preset ne garde que le fil
+  // et les conversations (obligatoires, US-70), les autres modules placés
+  // partent au tiroir (et c'est annoncé, M4).
   const reintegrer = preset !== "une-colonne-fil-seul";
   const colonnes = defaut.map((c) => [...c]);
   const places = new Set(colonnes.flat());
@@ -901,7 +935,7 @@ function annoncerTiroir(preset, auTiroir) {
   const verbe = auTiroir.length > 1 ? "partent" : "part";
   if (preset === "une-colonne-fil-seul") {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » ne garde que le fil : " + titres + " " + verbe + " au tiroir.");
+      + " » ne garde que le fil et les conversations : " + titres + " " + verbe + " au tiroir.");
   } else {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
       + " » n'a pas assez de colonnes : " + titres + " " + verbe + " au tiroir."
@@ -935,6 +969,11 @@ async function retirerModule(id) {
   // Le fil ne se retire jamais.
   if (id === "fil") {
     throw new Error("Le fil est obligatoire : la conversation ne disparaît jamais sans un mot.");
+  }
+  // US-70 (phase 24, tranche E4) : le module Conversations est obligatoire
+  // aussi — le suivi des conversations ne disparaît jamais sans un mot.
+  if (id === "conversations") {
+    throw new Error("Le module Conversations est obligatoire : le suivi des conversations ne disparaît jamais sans un mot. Utilisez le bouton ▾ pour le rétracter.");
   }
   // Refuser un module absent de la disposition (relecture #84, F8 : avant,
   // retirer un module non placé écrivait une disposition inchangée, sans un mot).
@@ -1269,7 +1308,9 @@ function rafraichirMenuApparence() {
         droite.onclick = () => { tenter(() => placerModule(id, i + 1)).then(rafraichirMenuApparence); };
         jeton.appendChild(droite);
       }
-      if (id !== "fil") {
+      // US-70 (phase 24, tranche E4) : le fil et Conversations sont
+      // obligatoires — pas de ✕ pour les retirer.
+      if (id !== "fil" && id !== "conversations") {
         const retirer = document.createElement("button");
         retirer.type = "button";
         retirer.textContent = "✕";
@@ -1284,7 +1325,9 @@ function rafraichirMenuApparence() {
     liste.appendChild(ligne);
   }
   // Les modules au tiroir, avec un bouton « Placer » par colonne.
-  const auTiroir = MODULES.filter((m) => !places.has(m.id));
+  // US-70 (phase 24, tranche E4) : Conversations est obligatoire — il n'est
+  // jamais au tiroir (ni retirable, ni plaçable).
+  const auTiroir = MODULES.filter((m) => !places.has(m.id) && m.id !== "conversations");
   if (auTiroir.length > 0) {
     const ligne = document.createElement("div");
     ligne.className = "ligne-placement";
@@ -3320,6 +3363,36 @@ function afficherModeleCourant() {
   zone.textContent = `${modele} · ${nomFournisseur}`;
 }
 
+// US-69 (phase 24, tranche E4) : le module Conversations est rétractable.
+// Le bouton ▾ dans l'en-tête cache/rappelle le contenu ; le bouton « + » suit
+// le module et disparaît avec lui. La rétraction est un état local (pas
+// enregistré au serveur) : le module reste dans la disposition, seul son
+// contenu est caché. Quand le module est rétracté et que sa colonne ne
+// contient que lui, le fil prend la première colonne — sauf si d'autres
+// modules y sont placés. Le drapeau `conversationsRetractees` est déclaré
+// plus haut (avec `dispositionCourante`) pour être dans la portée de
+// `appliquerDisposition`, appelée au chargement.
+function basculerConversations() {
+  conversationsRetractees = !conversationsRetractees;
+  const panneau = document.getElementById("panneau-gauche");
+  const bouton = document.getElementById("bouton-retracter-conversations");
+  if (conversationsRetractees) {
+    panneau.classList.add("retracte");
+    bouton.setAttribute("aria-expanded", "false");
+    bouton.setAttribute("aria-label", "Déplier les conversations");
+    bouton.title = "Déplier les conversations";
+  } else {
+    panneau.classList.remove("retracte");
+    bouton.setAttribute("aria-expanded", "true");
+    bouton.setAttribute("aria-label", "Rétracter les conversations");
+    bouton.title = "Rétracter / déplier les conversations";
+  }
+  // Réapplique la disposition courante : appliquerDisposition retire
+  // « conversations » des colonnes quand il est rétracté, libérant la
+  // première colonne pour le fil — et remet le panneau dans la colonne 1.
+  appliquerDisposition(dispositionCourante);
+}
+
 // US-68 (phase 24, tranche E3) : la section « Sessions » ne liste que les
 // sessions **sans chantier**. Les sessions sous chantier sont regroupées dans
 // « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
@@ -3438,6 +3511,9 @@ document.getElementById("bouton-plus-session").onclick = () => {
   if (bloc.style.display !== "block") return document.getElementById("bouton-nouvelle").onclick();
   return undefined;
 };
+
+// US-69 (phase 24, tranche E4) : le bouton de rétraction du module Conversations.
+document.getElementById("bouton-retracter-conversations").onclick = () => basculerConversations();
 
 document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   const cible = e.target.closest ? e.target.closest("button") : null;

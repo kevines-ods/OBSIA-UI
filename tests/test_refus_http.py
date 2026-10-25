@@ -139,6 +139,10 @@ GESTES_ATTENDUS = [
     # l'interface : refusée, elle nomme sa route. Sa suppression passe, depuis la
     # phase 19, par la ligne du panneau de gauche (`panneau-gauche:click`).
     "bouton-renommer:click",
+    # Phase 24, tranche E4 (US-69) : le bouton de rétraction du module
+    # Conversations — un geste **local** (pas d'appel au serveur), éprouvé
+    # dans Chromium par `tests/test_phase24e4_page.py`.
+    "bouton-retracter-conversations:click",
     # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.

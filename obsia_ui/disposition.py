@@ -51,6 +51,14 @@ PAR_DEFAUT: dict = {"preset": "deux-fil-large", "colonnes": [["conversations"], 
 #: Le module qui porte la conversation : obligatoire dans toute disposition.
 FIL = "fil"
 
+#: Le module des conversations : obligatoire dans toute disposition
+#: (US-70, phase 24, tranche E4) — le suivi des conversations ne disparaît
+#: jamais sans un mot, comme le fil.
+CONVERSATIONS = "conversations"
+
+#: Les modules obligatoires dans toute disposition : le fil et les conversations.
+OBLIGATOIRES = (FIL, CONVERSATIONS)
+
 #: Les deux préfixes d'une cible de copie propre (tranche D, US-53).
 PREFIXES_CIBLE = ("chantier", "session")
 
@@ -125,6 +133,13 @@ def valider(disposition: dict, modules_connus: list[str] | None = None) -> dict:
     if FIL not in vus:
         raise DispositionInvalide(
             "Le fil est obligatoire : la conversation ne disparaît jamais sans un mot."
+        )
+    # US-70 (phase 24, tranche E4) : le module Conversations est obligatoire
+    # aussi — le suivi des conversations ne disparaît jamais sans un mot.
+    if CONVERSATIONS not in vus:
+        raise DispositionInvalide(
+            "Le module Conversations est obligatoire : le suivi des conversations "
+            "ne disparaît jamais sans un mot."
         )
     return {"preset": preset, "colonnes": [list(c) for c in colonnes]}
 

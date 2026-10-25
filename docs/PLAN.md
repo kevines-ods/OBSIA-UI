@@ -893,13 +893,13 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 
 #### Critères d'acceptation
 
-- [ ] Un bouton de rétraction cache/rappelle le module Conversations — observé dans Chromium.
-- [ ] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé.
-- [ ] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié.
-- [ ] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page.
-- [ ] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium.
-- [ ] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé.
-- [ ] Le plancher reste vert.
+- [x] Un bouton de rétraction cache/rappelle le module Conversations — observé dans Chromium (`test_phase24e4_page.py`, tests 1/3/5 : bouton visible, contenu caché, dérétraction).
+- [x] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé (`test_phase24e4_page.py`, tests 2/3/5 : `plusVisible` false quand rétracté, true quand déplié).
+- [x] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié (`test_phase24e4_page.py`, test 6 : pas de ✕, pas dans « Au tiroir »).
+- [x] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page (`test_phase24e4.py` test 1, `test_phase24e4_page.py` test 7).
+- [x] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium (`test_phase24e4_page.py`, test 4 : `filLargeur > 1000` à 1280 px, colonne réduite à 48 px).
+- [x] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé (`test_phase24e4_page.py`, test 8 : MCP en colonne 0, fil reste à droite).
+- [x] Le plancher reste vert.
 
 #### Bloquée par
 

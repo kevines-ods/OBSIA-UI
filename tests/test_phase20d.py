@@ -180,7 +180,7 @@ def main():
             statut, _ = requete("POST", f"{base}/disposition", {
                 "cible": f"chantier:{carnet_delta}",
                 "preset": "une-colonne-fil-seul",
-                "colonnes": [["fil"]],
+                "colonnes": [["conversations", "fil"]],
             })
             verifier("3. le second chantier est réglé (200)", statut == 200, f"statut={statut}")
             srv_redem, fil_redem, port_redem = demarrer_serveur(coffre, donnees)

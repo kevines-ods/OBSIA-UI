@@ -80,7 +80,7 @@ async function main() {
       method: "POST",
       headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token"), "Content-Type": "application/json" },
       body: JSON.stringify({ cible: "chantier:" + ${JSON.stringify(carnetDelta)},
-        preset: "une-colonne-fil-seul", colonnes: [["fil"]] }),
+        preset: "une-colonne-fil-seul", colonnes: [["conversations", "fil"]] }),
     });
   })()`);
   await evaluer(`choisirSession(${JSON.stringify(creees.alpha)})`);

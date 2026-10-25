@@ -206,8 +206,8 @@ def main():
     verifier("6. une colonne, le fil seul : une seule colonne, le fil visible",
              fs.get("uneSeuleColonne") is True and fs.get("filDansLaColonne") is True and fs.get("filVisible") is True,
              str(fs))
-    verifier("6. … et les conversations ne sont pas dans une colonne (écran épuré)",
-             fs.get("conversationsHorsColonne") is True, str(fs))
+    verifier("6. … et les conversations restent dans la colonne (obligatoires, US-70)",
+             fs.get("conversationsDansColonne") is True, str(fs))
 
     # 7. Le menu est navigable au clavier.
     cl = vu.get("clavier", {})
@@ -297,6 +297,8 @@ def main():
              fsa.get("annonce") is True and "tiroir" in msg, str(fsa))
     verifier("15. … en disant « ne garde que le fil », pas « pas assez de colonnes »",
              "ne garde que le fil" in msg and "pas assez de colonnes" not in msg, str(fsa))
+    # US-70 (phase 24, tranche E4) : le message dit aussi « et les conversations »,
+    # puisque le module Conversations est obligatoire et reste dans le preset.
     verifier("15. … sans inviter à replacer (preset épuré, 3e passe)",
              "replacez" not in msg, str(fsa))
     verifier("15. … et le message tient après le POST (3e passe)",
