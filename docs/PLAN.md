@@ -1240,6 +1240,15 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 
 - `test_phase25f1_page.py` : **11/11 verts**. Harnais : 109/0.
 
+#### Correction des 2 FAIBLES de la relecture (2026-10-25)
+
+**Relecture de la 2e correction** : la correction tient ; 2 FAIBLES.
+
+- **FAIBLE (CADRAGE)** : US-68 disait « Sessions = uniquement les sessions sans chantier » — le code liste aussi les orphelines. Corrigé : US-68 amendée dans `docs/CADRAGE.md`, rappel de la vision mis à jour.
+- **FAIBLE (fixture harnais)** : `tests/harnais_page.mjs` rendait `carnet: "c.md"` avec `dossier: "0-PROJETS/x"` — paire impossible côté serveur. Corrigé : 6 occurrences remplacées par `"0-PROJETS/x/carnets/c.md"`.
+
+- Harnais : 109/0. `test_phase9_equipe_au_travail.py`, `test_refus_http.py`, `test_phase20a.py` : verts.
+
 #### Bloquée par
 
 Aucune (la phase 24 est terminée).
