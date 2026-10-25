@@ -905,12 +905,23 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 
 - **MOYEN 1** (disposition d'avant E4 bloquait toute écriture) → `_lire()` migre automatiquement un document sans `conversations` (ajout en tête de la première colonne, réécriture du fichier). Test 4 de `test_phase24e4.py`.
 - **MOYEN 2** (en-tête rétracté débordait de la colonne 48 px) → CSS `.retracte` : `overflow: hidden`, titre caché, bouton ▾ centré. Test 3b de `test_phase24e4_page.py` (`titreVisible` false, `boutonDedans` true).
-- **MOYEN 3** (test 8 ne mordait pas) → le test vérifie désormais `mcpLargeur > 100` avant et après rétraction (la colonne 0 ne doit pas être réduite à 48 px quand elle partage avec MCP).
+- **MOYEN 3** (test 8 ne mordait pas) → le test compare désormais `mcpLargeur` après à avant (ratio ≥ 0,9), pas deux seuils absolus.
 - **MOYEN 4** (test 4, seuil absolu) → comparaison avant/après : `filLargeur` après > avant + 200, et `panneauLargeur` après < 100.
 - **FAIBLE 1** (test 6, `jetonsPlaces` non asserté) → le test exige `jetonsPlaces >= 1` (le jeton doit exister, pas seulement ne pas avoir de ✕).
 - **FAIBLE 2** (geste ▾ non éprouvé dans le harnais) → `bouton-retracter-conversations:click` ajouté au tableau `GESTES` de `harnais_page.mjs` (geste local, aucun appel serveur).
 - **FAIBLE 3** (commentaires décrivaient un code qui n'existe pas) → commentaires corrigés (« réduit la colonne à 48 px », pas « retire des colonnes »), alias mort `colonnesEffectives` supprimé.
 - **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_phase24e4_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
+
+#### Corrections de la 2e relecture PR #90 (commit 9a60431)
+
+- **MOYEN 1** (copies propres d'avant E4 jamais migrées) → `_lire()` migre aussi chaque copie propre invalide (même règle : ajout de `conversations` en colonne 1), même quand le document global est valide. Test 5 de `test_phase24e4.py`.
+- **MOYEN 2** (migration créait un doublon si `conversations` était ailleurs) → `_migrer_colonnes()` retire `conversations` des autres colonnes avant de le préfixer. Test 6 de `test_phase24e4.py`.
+- **MOYEN 3** (persistance de la migration non testée) → le test 4 relit le fichier après `GET /disposition` et vérifie qu'il contient `conversations`.
+- **FAIBLE 5** (test 8, deux seuils absolus) → comparaison ratio : `mcpLargeur_après >= mcpLargeur_avant * 0,9`.
+- **FAIBLE 6** (une lecture écrivait) → l'`OSError` de l'écriture de migration est attrapé : la lecture réussit, la migration reste en mémoire (refaite à la prochaine lecture).
+- **FAIBLE 7** (migration écrasait `propres` mal formé) → `_migrer_avant_e4` refuse (None) si `propres` n'est pas un objet → `DispositionIllisible`, comme le chemin sans migration. Test 7 de `test_phase24e4.py`.
+- **FAIBLE 8** (couplage à une sous-chaîne du message) → constante nommée `MSG_CONVERSATIONS_OBLIGATOIRE`, utilisée par `valider` et par le déclencheur de migration.
+- **FAIBLE 9** (migration jetait les clés inconnues) → `{**disposition, "colonnes": ...}` conserve toutes les clés de premier niveau.
 
 #### Bloquée par
 

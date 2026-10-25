@@ -118,7 +118,7 @@ def main() -> int:
         )
 
         # --- 4. Migration : un fichier d'avant E4 (sans conversations) est
-        #        migré à la lecture, et l'écriture redevient possible --------
+        #        migré à la lecture, persisté, et l'écriture redevient possible
         # On écrit un fichier de disposition d'avant E4 (preset une-colonne-fil-seul
         # avec [["fil"]], sans conversations) directement dans le dossier de données.
         import json as _json
@@ -134,6 +134,16 @@ def main() -> int:
             code == 200 and rep.get("colonnes") == [["conversations", "fil"]],
             f"reçu {code}, colonnes={rep.get('colonnes')!r}",
         )
+        # MOYEN 3 (relecture #90) : la migration doit persister — le fichier
+        # réécrit contient « conversations », sinon elle serait refaite à
+        # chaque lecture (mutant : supprimer le _ecrire de _lire).
+        with open(chemin_disposition, encoding="utf-8") as f:
+            relu = _json.load(f)
+        verifier(
+            "4. … et la migration est persistée dans le fichier",
+            relu.get("colonnes") == [["conversations", "fil"]],
+            f"fichier relu : colonnes={relu.get('colonnes')!r}",
+        )
         # L'écriture redevient possible : POST /disposition doit réussir.
         code, rep = requete(
             "POST", f"{base}/disposition", jeton,
@@ -143,6 +153,70 @@ def main() -> int:
             "4. … et l'écriture redevient possible après migration",
             code == 200,
             f"reçu {code}, réponse={rep}",
+        )
+
+        # --- 5. MOYEN 1 (relecture #90) : les copies propres d'avant E4
+        #        sont migrées aussi ------------------------------------------
+        # Il faut un vrai chantier dans le coffre (0-PROJETS/<projet>/carnets/
+        # avec frontmatter statut: en cours et agent:) pour que la cible soit
+        # résolue par le serveur.
+        dossier_carnets = os.path.join(dossier_temp, "0-PROJETS", "mon-projet", "carnets")
+        os.makedirs(dossier_carnets, exist_ok=True)
+        with open(os.path.join(dossier_carnets, "mon-carnet.md"), "w", encoding="utf-8") as f:
+            f.write("---\nstatut: en cours\nagent: assistant\nprojet: Mon projet\n---\n\n# Mon carnet\n")
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "preset": "deux-fil-large",
+                "colonnes": [["conversations"], ["fil"]],
+                "propres": {
+                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                        "preset": "une-colonne-fil-seul",
+                        "colonnes": [["fil"]],
+                    },
+                },
+            }, f)
+        # GET /disposition?cible=... doit rendre la copie migrée (conversations
+        # ajouté), pas retomber sur le défaut avec une alerte.
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        verifier(
+            "5. une copie propre d'avant E4 est migrée aussi (relecture #90, MOYEN 1)",
+            code == 200 and rep.get("colonnes") == [["conversations", "fil"]]
+            and rep.get("propre") is True and rep.get("alerte") is None,
+            f"reçu {code}, colonnes={rep.get('colonnes')!r}, propre={rep.get('propre')}, alerte={rep.get('alerte')!r}",
+        )
+
+        # --- 6. MOYEN 2 (relecture #90) : la migration ne crée pas de doublon
+        #        si « conversations » figurait déjà dans une autre colonne.
+        #        Un fichier d'avant E4 avec conversations en colonne 2 est
+        #        valide tel quel (pas de migration) ; le vrai cas est un fichier
+        #        sans conversations du tout, où la migration ajoute le module
+        #        en colonne 1 — on vérifie qu'il n'apparaît qu'une fois.
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "preset": "trois-egales",
+                "colonnes": [["fil"], ["mcp"], ["terminal"]],
+                "propres": {},
+            }, f)
+        code, rep = requete("GET", f"{base}/disposition", jeton)
+        verifier(
+            "6. la migration ajoute « conversations » une seule fois (relecture #90, MOYEN 2)",
+            code == 200 and rep.get("colonnes") == [["conversations", "fil"], ["mcp"], ["terminal"]],
+            f"reçu {code}, colonnes={rep.get('colonnes')!r}",
+        )
+
+        # --- 7. FAIBLE 7 (relecture #90) : un « propres » mal formé n'est pas
+        #        écrasé en silence par la migration --------------------------
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "preset": "une-colonne-fil-seul",
+                "colonnes": [["fil"]],
+                "propres": "pas-un-objet",
+            }, f)
+        code, rep = requete("GET", f"{base}/disposition", jeton)
+        verifier(
+            "7. un « propres » mal formé reste illisible, pas écrasé (relecture #90, FAIBLE 7)",
+            code == 500 and "forme attendue" in (rep.get("erreur") or ""),
+            f"reçu {code}, erreur={rep.get('erreur')!r}",
         )
 
     finally:

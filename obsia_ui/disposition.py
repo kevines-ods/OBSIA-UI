@@ -59,6 +59,14 @@ CONVERSATIONS = "conversations"
 #: Les modules obligatoires dans toute disposition : le fil et les conversations.
 OBLIGATOIRES = (FIL, CONVERSATIONS)
 
+#: Le message d'erreur levé quand « conversations » manque — la migration
+#: d'avant E4 (dans `_lire`) se déclenche sur cette chaîne exacte (relecture
+#: #90, FAIBLE 8 : ne pas reformuler sans mettre à jour le test de migration).
+MSG_CONVERSATIONS_OBLIGATOIRE = (
+    "Le module Conversations est obligatoire : le suivi des conversations "
+    "ne disparaît jamais sans un mot."
+)
+
 #: Les deux préfixes d'une cible de copie propre (tranche D, US-53).
 PREFIXES_CIBLE = ("chantier", "session")
 
@@ -137,10 +145,7 @@ def valider(disposition: dict, modules_connus: list[str] | None = None) -> dict:
     # US-70 (phase 24, tranche E4) : le module Conversations est obligatoire
     # aussi — le suivi des conversations ne disparaît jamais sans un mot.
     if CONVERSATIONS not in vus:
-        raise DispositionInvalide(
-            "Le module Conversations est obligatoire : le suivi des conversations "
-            "ne disparaît jamais sans un mot."
-        )
+        raise DispositionInvalide(MSG_CONVERSATIONS_OBLIGATOIRE)
     return {"preset": preset, "colonnes": [list(c) for c in colonnes]}
 
 
@@ -216,30 +221,37 @@ class Registre:
             # US-70 (phase 24, tranche E4) : une disposition d'avant E4 peut ne
             # pas contenir « conversations » (le preset « une-colonne-fil-seul »
             # valait [["fil"]], et retirerModule("conversations") était permis).
-            # On migre : ajouter « conversations » en tête de la première colonne,
-            # puis re-valider. Si la migration échoue (autre problème), le fichier
-            # reste illisible — on ne répare pas n'importe quoi en silence.
-            if "Conversations est obligatoire" in str(exc):
-                colonnes = donnees.get("colonnes")
-                if isinstance(colonnes, list) and colonnes and isinstance(colonnes[0], list):
-                    migre = {"preset": donnees.get("preset"), "colonnes": [[CONVERSATIONS] + list(colonnes[0])] + [list(c) for c in colonnes[1:]]}
-                    try:
-                        valide = valider(migre)
-                        # La migration a réussi : on réécrit le fichier pour
-                        # qu'elle persiste (le prochain _lire ne la refera pas).
-                        self._ecrire({**valide, "propres": donnees.get("propres", {}) if isinstance(donnees.get("propres"), dict) else {}})
-                    except DispositionInvalide:
-                        raise DispositionIllisible(
-                            f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
-                            "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
-                            self.chemin,
-                        ) from exc
-                else:
+            # On migre : ajouter « conversations » en tête de la première colonne
+            # (en le retirant des autres, s'il y était), migrer aussi les copies
+            # propres, puis re-valider. Si la migration échoue (autre problème),
+            # le fichier reste illisible — on ne répare pas n'importe quoi en
+            # silence.
+            if str(exc) == MSG_CONVERSATIONS_OBLIGATOIRE:
+                migre = self._migrer_avant_e4(donnees)
+                if migre is None:
                     raise DispositionIllisible(
                         f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
                         "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
                         self.chemin,
                     ) from exc
+                try:
+                    valide = valider(migre)
+                except DispositionInvalide as exc2:
+                    raise DispositionIllisible(
+                        f"Le fichier de disposition n'a pas la forme attendue ({exc2}). "
+                        "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                        self.chemin,
+                    ) from exc2
+                # La migration a réussi : on réécrit le fichier pour qu'elle
+                # persiste (le prochain _lire ne la refera pas). Une écriture
+                # qui échoue (disque plein, lecture seule) ne rend pas la
+                # lecture illisible : la migration reste en mémoire, elle
+                # sera refaite à la prochaine lecture (relecture #90, FAIBLE 6).
+                try:
+                    self._ecrire(migre)
+                except OSError:
+                    pass
+                donnees = migre
             else:
                 raise DispositionIllisible(
                     f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
@@ -254,7 +266,89 @@ class Registre:
                 "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
                 self.chemin,
             )
+        # MOYEN 1 (relecture #90) : migrer aussi les copies propres d'avant E4,
+        # même quand le document global est valide — une copie sans
+        # « conversations » serait sinon invalide à chaque lecture par cible.
+        propres_migres = {}
+        a_migre = False
+        for cible, copie in propres.items():
+            if not isinstance(copie, dict):
+                propres_migres[cible] = copie
+                continue
+            try:
+                valider(copie)
+                propres_migres[cible] = copie
+            except DispositionInvalide as exc_copie:
+                if str(exc_copie) == MSG_CONVERSATIONS_OBLIGATOIRE:
+                    copie_migree = self._migrer_colonnes(copie)
+                    if copie_migree is not None:
+                        propres_migres[cible] = copie_migree
+                        a_migre = True
+                    else:
+                        propres_migres[cible] = copie
+                else:
+                    propres_migres[cible] = copie
+        if a_migre:
+            document_migre = {**valide, "propres": propres_migres}
+            try:
+                self._ecrire(document_migre)
+            except OSError:
+                pass
+            propres = propres_migres
         return {**valide, "propres": copy.deepcopy(propres)}
+
+    @staticmethod
+    def _migrer_colonnes(disposition: dict) -> dict | None:
+        """Migre les colonnes d'une disposition d'avant E4 ; None si impossible.
+
+        Ajoute « conversations » en tête de la première colonne, en le
+        retirant des autres colonnes s'il y figurait (sinon le document
+        migré contiendrait le module deux fois, refusé par `valider` —
+        relecture #90, MOYEN 2). Conserve les clés inconnues (relecture #90,
+        FAIBLE 9).
+        """
+        colonnes = disposition.get("colonnes")
+        if not (isinstance(colonnes, list) and colonnes and isinstance(colonnes[0], list)):
+            return None
+        nouvelles_colonnes = []
+        for i, colonne in enumerate(colonnes):
+            if not isinstance(colonne, list):
+                return None
+            if i == 0:
+                nouvelles_colonnes.append([CONVERSATIONS] + [m for m in colonne if m != CONVERSATIONS])
+            else:
+                nouvelles_colonnes.append([m for m in colonne if m != CONVERSATIONS])
+        return {**disposition, "colonnes": nouvelles_colonnes}
+
+    @classmethod
+    def _migrer_avant_e4(cls, donnees: dict) -> dict | None:
+        """Migre un document d'avant E4 (sans « conversations ») ; None si impossible.
+
+        - Migre les colonnes du document global.
+        - Migre aussi chaque copie propre de la même façon (relecture #90,
+          MOYEN 1 : une copie d'avant E4 est tout aussi invalide).
+        - Refuse (None) si « propres » n'est pas un objet : le chemin sans
+          migration le refuse aussi, la migration ne doit pas l'écraser en
+          silence (relecture #90, FAIBLE 7).
+        - Conserve les clés de premier niveau inconnues (relecture #90,
+          FAIBLE 9 : une lecture ne jette pas les données de l'utilisateur).
+        """
+        migre = cls._migrer_colonnes(donnees)
+        if migre is None:
+            return None
+        propres = donnees.get("propres", {})
+        if not isinstance(propres, dict):
+            return None
+        nouveaux_propres = {}
+        for cible, copie in propres.items():
+            if not isinstance(copie, dict):
+                return None
+            copie_migree = cls._migrer_colonnes(copie)
+            if copie_migree is None:
+                return None
+            nouveaux_propres[cible] = copie_migree
+        migre["propres"] = nouveaux_propres
+        return migre
 
     def _ecrire(self, document: dict) -> None:
         dossier = os.path.dirname(self.chemin)

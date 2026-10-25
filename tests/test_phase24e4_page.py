@@ -202,16 +202,17 @@ def main():
 
         # 8. Quand rétracté avec un autre module en colonne 1, le fil ne prend
         #    pas la première colonne.
-        #    MOYEN 3 (relecture #90) : la colonne 0 (MCP + conversations) ne
-        #    doit PAS être réduite à 48 px — on vérifie mcpLargeur après
-        #    rétraction, comparé à la mesure avant rétraction.
+        #    MOYEN 3 + FAIBLE 5 (relecture #90) : la colonne 0 (MCP +
+        #    conversations) ne doit PAS être réduite — on compare la largeur
+        #    de MCP après rétraction à sa largeur avant (ratio, pas seuil
+        #    absolu : un seuil de 100 px laisserait passer une réduction de
+        #    300 à 120 px).
         fm = vu.get("fil-avec-mcp-colonne1", {})
         mcp_avant = vu.get("mcp-avant-retraction", {})
         verifier(
             "8. rétracté + autre module en colonne 1 → le fil ne prend pas la colonne 1 (US-69)",
             fm.get("filApresMcp") is True
-            and fm.get("mcpLargeur", 0) > 100
-            and mcp_avant.get("mcpLargeur", 0) > 100,
+            and fm.get("mcpLargeur", 0) >= mcp_avant.get("mcpLargeur", 0) * 0.9,
             f"filGauche={fm.get('filGauche')}, mcpGauche={fm.get('mcpGauche')}, "
             f"mcpLargeur avant={mcp_avant.get('mcpLargeur')}, après={fm.get('mcpLargeur')}, "
             f"filApresMcp={fm.get('filApresMcp')}",
