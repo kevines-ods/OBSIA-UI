@@ -166,9 +166,9 @@ async function main() {
     return {
       uneSeuleColonne: cols.length === 1,
       filDansLaColonne: !!fil && !!fil.closest(".colonne"),
-      // Les conversations ne sont pas placées : le tiroir vit dans la colonne du
-      // fil, donc « hors colonne » se lit sur le parent direct, pas avec closest.
-      conversationsHorsColonne: !!gauche && !(gauche.parentElement && gauche.parentElement.classList.contains("colonne")),
+      // US-70 (phase 24, tranche E4) : le module Conversations est obligatoire —
+      // il reste dans la colonne avec le fil (il peut être rétracté avec ▾).
+      conversationsDansColonne: !!gauche && !!(gauche.parentElement && gauche.parentElement.classList.contains("colonne")),
       filVisible: !!fil && getComputedStyle(fil).display !== "none" && fil.getBoundingClientRect().height > 0,
     };
   })()`)) });
@@ -335,7 +335,12 @@ async function main() {
   // 11f. « Une colonne, le fil seul » annonce un choix, pas un manque de colonnes
   // (relecture #84, 2e passe, N2-bis : avant, le message disait « n'a pas assez
   // de colonnes », ce qui invitait à réparer un preset qui fait ce qu'il dit).
-  await evaluer(`obsiaModules.appliquerPreset("deux-fil-large")`);
+  // US-70 (phase 24, tranche E4) : « conversations » est obligatoire et reste
+  // dans le preset « une-colonne-fil-seul » — pour éprouver l'annonce du tiroir,
+  // on place d'abord un module retirable (MCP) en colonne 2.
+  await evaluer(`obsiaModules.appliquerPreset("trois-egales")`);
+  await attendre(300);
+  await evaluer(`obsiaModules.placer("mcp", 2, 0).catch(() => {})`);
   await attendre(300);
   emettre({ scenario: "fil-seul-annonce", ...(await evaluer(`(async () => {
     const zone = document.getElementById("refus");

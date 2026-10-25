@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quarante-neuf suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les cinquante et une suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -147,6 +147,11 @@ jobs:
           # chantier) puis page (Chromium).
           python3 tests/test_phase24e3.py
           python3 tests/test_phase24e3_page.py
+          # Phase 24, tranche E4 : le module Conversations est rétractable et
+          # obligatoire (US-69/70) — serveur (refus sans conversations) puis
+          # page (rétraction, fil prend la colonne, menu Apparence sans ✕).
+          python3 tests/test_phase24e4.py
+          python3 tests/test_phase24e4_page.py
           python3 tests/test_phase22_b1.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une

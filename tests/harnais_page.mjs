@@ -1257,6 +1257,14 @@ const GESTES = [
     depart: { stockage: { "obsia.session": "s1" } },
     declencher: (p) => p.cliquer("bouton-defaut-disposition"),
   },
+  // Phase 24, tranche E4 (US-69) : rétracter/dérétracter Conversations est un
+  // geste **local** — il ne demande rien au serveur (relecture #90, FAIBLE 2 :
+  // le geste était dans le catalogue attendu mais personne ne le cliquait ici).
+  {
+    geste: "bouton-retracter-conversations:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-retracter-conversations"),
+  },
 ];
 
 async function scenarioTousLesGestes() {
