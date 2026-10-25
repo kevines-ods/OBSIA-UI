@@ -1168,6 +1168,25 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   false) ; le même fichier + la règle flex retirée rougit 2d (bouton
   sorti de la colonne) **et** 2e.
 
+#### Corrections de la 5e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 5e | `CORR5` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE 1** (le commentaire au-dessus de `NOTE` ne justifiait la
+  longueur du fichier que par 2c — « ~14 px par ligne, une soixantaine de
+  lignes » — alors que la contrainte devenue la plus forte est 2e :
+  contenu ≥ 2 × le module ≈ 1478 px ; l'approximation par ligne était
+  fausse pour des lignes qui se replient) → commentaire réécrit : les
+  deux contraintes en pixels (2e : contenu ≥ 2 × 739 ≈ 1478 px ; 2c :
+  `<pre>` ≥ 70 % de la colonne ≈ 517 px), la fixture actuelle mesurée
+  (~2092 px de contenu, `<pre>` de 622 px), et l'avertissement contre
+  l'approximation « par ligne » (les lignes se replient à ~387 px de
+  large intérieure). Documentation seule — aucun code touché.
+
 #### Bloquée par
 
 Tranche E2.

@@ -63,14 +63,19 @@ read_only: true
 Bonjour.
 """
 
-# Le fichier ouvert doit être assez long pour que sa zone de lecture
-# occupe au moins 70 % de la colonne quand le plafond de 45vh est levé —
-# la vérification 2c exige preHauteur >= colonneHauteur * 0,7 (≈ 517 px à
-# 800 px de fenêtre, colonne de 739 px). À ~14 px par ligne, il faut une
-# soixantaine de lignes (le <pre> mesuré fait 622 px). Le scénario émet
-# aussi preDefile (le contenu déborde du double du module), que la
-# vérification 2e exige — la prémisse est affirmée, pas supposée, et
-# assez forte pour que la mesure 2d (bandeau visible) morde.
+# Le fichier ouvert doit être assez long pour deux contraintes, exprimées
+# en pixels (pas en lignes : à ~387 px de large intérieure, chaque ligne
+# de la fixture se replie sur ~2 lignes visuelles, ~35 px — une
+# approximation « par ligne » serait fausse) :
+# - 2e : le contenu doit mesurer au moins le double du module
+#   (2 * 739 ≈ 1478 px à 800 px de fenêtre) — preDefile exige
+#   scrollHeight >= 2 * fichiers.clientHeight ;
+# - 2c : la zone de lecture doit occuper au moins 70 % de la colonne
+#   (≈ 517 px) quand le plafond de 45vh est levé.
+# La fixture actuelle (60 lignes) mesure ~2092 px de contenu et un <pre>
+# de 622 px : au-dessus des deux seuils, avec marge. La prémisse est
+# affirmée par le scénario (preDefile), pas supposée, et assez forte pour
+# que la mesure 2d (bandeau visible) morde.
 NOTE = "Une note de test pour la tranche E5.\n\n" + "".join(
     f"Ligne {i} : le contenu du fichier ouvert occupe de la hauteur.\n" for i in range(1, 61)
 )
