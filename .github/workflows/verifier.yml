@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quarante-sept suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les quarante-neuf suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -140,6 +140,13 @@ jobs:
           # (GET /sessions renvoie le fournisseur) puis page (Chromium).
           python3 tests/test_phase24e1.py
           python3 tests/test_phase24e1_page.py
+          # Phase 24, tranche E3 (US-68) : le module Conversations liste le
+          # réel — « Sessions » ne montre que les sessions sans chantier,
+          # « Chantiers en cours » liste la dernière session de chaque chantier,
+          # un clic ouvre la session — serveur (GET /sessions renvoie le
+          # chantier) puis page (Chromium).
+          python3 tests/test_phase24e3.py
+          python3 tests/test_phase24e3_page.py
           python3 tests/test_phase22_b1.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une

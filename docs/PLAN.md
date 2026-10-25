@@ -868,11 +868,20 @@ La section « Sessions » liste **uniquement les sessions sans chantier**. La se
 
 #### Critères d'acceptation
 
-- [ ] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium.
-- [ ] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé.
-- [ ] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé.
-- [ ] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié.
-- [ ] Le plancher reste vert.
+- [x] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium (`test_phase24e3_page.py`, test 1 : s1 présent, s2/s3 absents).
+- [x] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé (`test_phase24e3_page.py`, test 2 : s3 présent, s2 absent, aucun `data-chantier`).
+- [x] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé (`test_phase24e3_page.py`, test 3 : `idSessionCourante` passe à s3).
+- [x] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié (`test_phase24e3_page.py`, test 4).
+- [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #89
+
+- **MOYEN 1** (plomberie non gardée) → le harnais n'appelle plus `chargerChantiersGauche()` manuellement ; c'est `chargerSessions()` qui appelle `rendreChantiersEnCours()` en interne. Retirer cette ligne de `app.html` ferait tomber le test.
+- **MOYEN 2** (sessions sous chantier non renommables/supprimables) → les lignes « Chantiers en cours » portent désormais les gestes renommer/supprimer (`data-renommer-session` / `data-supprimer-session`). Test 5 ajouté.
+- **MOYEN 3** (`aria-current` jamais rafraîchi) → `choisirSession()` appelle `rendreChantiersEnCours()` après `rendreConversations()`. Test 6 ajouté.
+- **FAIBLE 1** (état vide contradictoire) → quand toutes les sessions sont sous chantier, « Sessions » dit « Aucune session simple — les sessions de chantier sont en dessous. » au lieu de « Aucune session ».
+- **FAIBLE 2** (`chantiersGauche` comptait les `li`) → `coque.mjs` compte désormais les boutons `data-ouvrir-session`, pas les `li` (dont le placeholder).
+- **FAIBLE 3** (ligne sans nom de chantier) → le `title` du bouton porte le nom du chantier, déduit du chemin du carnet.
 
 #### Bloquée par
 

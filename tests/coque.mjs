@@ -24,7 +24,11 @@ const ETAT = `(() => {
     gauche: r("panneau-gauche"), droite: r("tiroirs"), fil: r("tache"), saisie: r("instruction"),
     mcp: r("mcp"), fichiers: r("fichiers"), menu: r("bouton-conversations"),
     sessions: [...document.querySelectorAll("#liste-sessions [data-ouvrir-session]")].map((b) => b.dataset.ouvrirSession),
-    chantiersGauche: document.querySelectorAll("#liste-chantiers-gauche [data-chantier]").length,
+    // US-68 (phase 24, tranche E3, relecture PR #89 FAIBLE 2) : « Chantiers
+    // en cours » liste la dernière session de chaque chantier. On compte les
+    // boutons data-ouvrir-session (pas les li, dont le placeholder « Aucun
+    // chantier en cours » est un aussi).
+    chantiersGauche: document.querySelectorAll("#liste-chantiers-gauche [data-ouvrir-session]").length,
     courante: document.getElementById("selecteur-sessions").value,
     nouvelleOuverte: getComputedStyle(document.getElementById("nouvelle-session")).display !== "none",
     focus: document.activeElement ? document.activeElement.id : "",
