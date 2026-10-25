@@ -61,6 +61,11 @@ def main():
     magasin = module_session.MagasinDeSessions(donnees)
     for _ in range(2):
         magasin.creer(agent="assistant", fournisseur="ollama", modele="m")
+    # US-68 (phase 24, tranche E3) : « Chantiers en cours » liste la dernière
+    # session de chaque chantier — il faut une session sous le chantier pour
+    # qu'il apparaisse dans le panneau de gauche.
+    magasin.creer(agent="assistant", fournisseur="ollama", modele="m",
+                  chantier="0-PROJETS/Essai/carnets/2026-10-20-Essai-chantier.md")
 
     srv = server.construire_serveur(config.charger())
     fil = threading.Thread(target=srv.serve_forever, daemon=True)

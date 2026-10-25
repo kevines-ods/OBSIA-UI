@@ -868,11 +868,11 @@ La section « Sessions » liste **uniquement les sessions sans chantier**. La se
 
 #### Critères d'acceptation
 
-- [ ] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium.
-- [ ] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé.
-- [ ] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé.
-- [ ] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié.
-- [ ] Le plancher reste vert.
+- [x] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium (`test_phase24e3_page.py`, test 1 : s1 présent, s2/s3 absents).
+- [x] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé (`test_phase24e3_page.py`, test 2 : s3 présent, s2 absent, aucun `data-chantier`).
+- [x] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé (`test_phase24e3_page.py`, test 3 : `idSessionCourante` passe à s3).
+- [x] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié (`test_phase24e3_page.py`, test 4).
+- [x] Le plancher reste vert.
 
 #### Bloquée par
 
