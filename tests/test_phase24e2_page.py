@@ -6,8 +6,8 @@ mesuré dans un vrai Chromium.
   2. Un second clic replie le formulaire.
   3. La liste des versions montre les noms seuls, sans les détails (MCP,
      effort, outil) — observé.
-  4. Un clic sur un nom de version ouvre son édition (formulaire pré-rempli)
-     — observé.
+  4. Un clic sur un nom de version ouvre son édition (formulaire pré-rempli,
+     avec le réglage effort et le réglage MCP) — observé.
   5. Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant
      les versions — observé.
   6. Le choix dans le sous-menu coche la version et ferme le sous-menu —
@@ -204,6 +204,11 @@ def main():
             "4b. en édition, le réglage effort est visible (US-66)",
             edi.get("effortVisible") is True and edi.get("effortValeur") == "normal",
             f"effort={edi.get('effortVisible')}, valeur={edi.get('effortValeur')!r}",
+        )
+        verifier(
+            "4d. en édition, le réglage MCP est visible (US-66)",
+            edi.get("mcpVisible") is True,
+            f"mcp={edi.get('mcpVisible')}",
         )
         ann = vu.get("annule", {})
         verifier(

@@ -162,14 +162,23 @@ async function main() {
   // 7. Choisir la seconde version : le sous-menu se ferme, la version est
   //    cochée. Le défaut part au serveur (vérifié côté Python).
   await evaluer(`document.querySelector('#menu-version-defaut [data-version-defaut="${cree.v2}"]').click()`);
-  await attendre(800);
+  // Le choix part au serveur puis revient (POST /versions/defaut, re-rendu du
+  // menu) : on attend que la coche soit posée, pas un délai fixe — un délai
+  // fixe rougirait sans régression sur une machine lente (relecture #91, FAIBLE 5).
+  let coche = null;
+  for (let i = 0; i < 40; i += 1) {
+    coche = await evaluer(`(() => {
+      const b = document.querySelector('#menu-version-defaut [data-version-defaut="${cree.v2}"]');
+      return b ? b.getAttribute("aria-pressed") : null;
+    })()`);
+    if (coche === "true") break;
+    await attendre(100);
+  }
+  if (coche !== "true") throw new Error("la coche n'est jamais arrivée sur la version choisie");
   emettre({
     scenario: "menu-choix",
     menuVisible: await evaluer(visible("#menu-version-defaut")),
-    coche: await evaluer(`(() => {
-      const b = document.querySelector('#menu-version-defaut [data-version-defaut="${cree.v2}"]');
-      return b ? b.getAttribute("aria-pressed") : null;
-    })()`),
+    coche,
   });
 
   // 8. Le sous-menu se rouvre : la coche est restée (l'état vient du serveur).

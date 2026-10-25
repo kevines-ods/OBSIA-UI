@@ -1285,6 +1285,21 @@ const GESTES = [
     cible: null,
     declencher: (p) => p.cliquer("bouton-annuler-version"),
   },
+  // Relecture #91, FAIBLE 3 : le clavier du sous-menu est dans le catalogue
+  // attendu — il doit être exercé ici, lui aussi. Geste **local** : fermer au
+  // clavier (Échap sur le menu, Échap sur le bouton) ne demande rien au serveur.
+  {
+    geste: "menu-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
+  {
+    geste: "bouton-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("bouton-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
 ];
 
 async function scenarioTousLesGestes() {
