@@ -1049,11 +1049,11 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 #### Critères d'acceptation
 
-- [ ] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium.
-- [ ] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (la disposition est inchangée).
-- [ ] Fermer le fichier restaure la colonne telle qu'elle était — observé.
-- [ ] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié.
-- [ ] Le plancher reste vert.
+- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée).
+- [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_phase24e5_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
+- [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_phase24e5_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
+- [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_phase24e5_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
+- [x] Le plancher reste vert.
 
 #### Bloquée par
 

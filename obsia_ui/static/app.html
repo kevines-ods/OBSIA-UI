@@ -51,6 +51,12 @@
      différaient de 16 px (mesuré). */
   .colonne { display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--space-2); min-height: 0; min-width: 0; }
   .colonne > .module { min-height: 0; overflow-y: auto; }
+  /* US-71 (phase 24, tranche E5) : quand un fichier est ouvert dans le
+     module Fichiers, les autres modules de la colonne sont masqués — pas
+     déplacés — et Fichiers occupe toute la colonne. Le `!important` est
+     nécessaire : la disposition pose `display: block` en ligne sur chaque
+     module placé, qui l'emporterait sinon. */
+  .colonne.fichier-ouvert > .module:not(#fichiers) { display: none !important; }
   /* Un panneau placé est affiché par la disposition elle-même ; aucun geste
      ne le ferme — son entrée de Configuration le dit (tranche C1). */
   .colonne > #panneau-gauche { width: auto; display: flex; }
@@ -921,6 +927,9 @@ function appliquerDisposition(disposition) {
   // passage, quand la page n'a pas fini de se lire.
   // Un module retiré entre-temps par une autre disposition n'est pas chargé.
   Promise.resolve().then(() => arrivants.filter((m) => estPlace(m)).forEach((m) => chargerSousGarde(m)));
+  // US-71 : la reconstruction des colonnes perd la classe `fichier-ouvert` ;
+  // la reposer si un fichier est ouvert (les modules viennent d'être placés).
+  appliquerEtatFichierOuvert();
 }
 
 // --- Le menu Apparence (tranche C2, US-52) --------------------------------
@@ -1827,6 +1836,21 @@ function octetsLisibles(n) {
   return (n / (1024 * 1024)).toFixed(1) + " Mo";
 }
 
+// US-71 (phase 24, tranche E5) : quand un fichier est ouvert, la colonne du
+// module Fichiers porte la classe `fichier-ouvert`, qui masque ses autres
+// modules (voir la règle CSS). L'état se lit dans le DOM — la présence du
+// `<pre class="coffre-texte">` — et non dans `coffreVue` : `appliquerDisposition`
+// tourne au chargement initial, avant l'initialisation de cette variable
+// (zone morte temporelle), et le contenu du module n'est pas re-rendu quand
+// la disposition reconstruit les colonnes. Appelée à chaque rendu du coffre
+// et après chaque reconstruction de la disposition. Sans colonne parente
+// (petit écran, module au tiroir), rien.
+function appliquerEtatFichierOuvert() {
+  const fichiers = document.getElementById("fichiers");
+  const colonne = fichiers ? fichiers.closest(".colonne") : null;
+  if (colonne) colonne.classList.toggle("fichier-ouvert", !!fichiers.querySelector("pre.coffre-texte"));
+}
+
 function rendreCoffre() {
   const bloc = document.getElementById("fichiers");
   const vue = coffreVue;
@@ -1843,6 +1867,7 @@ function rendreCoffre() {
       </div>
       ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
       <pre class="coffre-texte">${echapper(texte)}</pre>`;
+    appliquerEtatFichierOuvert();
     return;
   }
 
@@ -1861,6 +1886,7 @@ function rendreCoffre() {
     ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
     ${monter || lignes ? `<ul class="entrees-coffre">${monter}${lignes}</ul>` : `<div class="etat-vide">Ce dossier est vide.</div>`}
     <div class="ou" style="margin-top: var(--space-2);">Lecture seule : rien ici ne modifie le coffre.</div>`;
+  appliquerEtatFichierOuvert();
 }
 
 function ouvrirCoffre() {

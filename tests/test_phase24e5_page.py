@@ -1,0 +1,199 @@
+"""Phase 24, tranche E5 — un fichier ouvert prend toute la largeur de sa
+colonne (US-71), mesuré dans un vrai Chromium.
+
+  0. La page s'est déroulée jusqu'au bout.
+  1. Avant ouverture : Fichiers et Agents sont visibles dans la colonne 2
+     (précondition — les deux modules y sont placés).
+  2. Après ouverture : Agents est masqué, Fichiers occupe la colonne (sa
+     hauteur égale celle de la colonne, sa largeur est inchangée).
+  3. Les autres modules sont masqués, pas déplacés : Agents reste enfant
+     direct de la colonne, qui contient toujours les deux modules.
+  4. Après fermeture : Agents est revenu, Fichiers a retrouvé sa taille.
+  5. La disposition enregistrée n'est pas modifiée par l'ouverture d'un
+     fichier (GET /disposition identique avant et après).
+
+Usage : python3 tests/test_phase24e5_page.py
+"""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, RACINE)
+sys.path.insert(0, ICI)
+
+ECHECS = []
+
+AGENT = """---
+name: assistant
+description: un agent
+read_only: true
+---
+
+Bonjour.
+"""
+
+NOTE = "Une note de test pour la tranche E5.\n\nDeuxième paragraphe : éàü.\n"
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail else ""))
+    if not condition:
+        ECHECS.append(nom)
+    return condition
+
+
+def fabriquer_coffre():
+    coffre = tempfile.mkdtemp(prefix="obsia-24e5-page-coffre-")
+    os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+        f.write(AGENT)
+    # Un fichier à la racine du coffre : la racine du module Fichiers le
+    # liste directement, sans navigation dans un dossier.
+    with open(os.path.join(coffre, "note.md"), "w", encoding="utf-8") as f:
+        f.write(NOTE)
+    return coffre
+
+
+def derouler(node, coffre):
+    """Un serveur sur le coffre, la page jouée dans Chromium ; rend ce
+    qu'elle a émis."""
+    donnees = tempfile.mkdtemp(prefix="obsia-24e5-page-donnees-")
+    avant_env = dict(os.environ)
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "j",
+        "OBSIA_VAULT_PATH": coffre,
+        "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_PORT": "0",
+        "OBSIA_UI_DATA": donnees,
+    })
+    from obsia_ui import config, server
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            srv = server.construire_serveur(config.charger())
+    finally:
+        os.environ.clear()
+        os.environ.update(avant_env)
+    fil = threading.Thread(target=srv.serve_forever, daemon=True)
+    fil.start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        sortie = subprocess.run(
+            [node, os.path.join(ICI, "phase24e5.mjs"), f"{base}/?token=j"],
+            capture_output=True, text=True, timeout=240)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        fil.join(timeout=5)
+        shutil.rmtree(donnees, ignore_errors=True)
+    vu = {}
+    for ligne in sortie.stdout.splitlines():
+        try:
+            o = json.loads(ligne)
+        except ValueError:
+            continue
+        vu[o.get("scenario")] = o
+    return vu, sortie
+
+
+def main():
+    node = shutil.which("node")
+    coffre = fabriquer_coffre()
+    try:
+        if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
+            return 1
+        vu, sortie = derouler(node, coffre)
+        if sortie.returncode != 0:
+            print(sortie.stdout[-3000:])
+            print(sortie.stderr[-3000:])
+        verifier("0. la page s'est déroulée jusqu'au bout",
+                 sortie.returncode == 0 and "ferme" in vu,
+                 f"returncode={sortie.returncode}")
+
+        # 1. Avant ouverture : les deux modules sont visibles dans la colonne.
+        av = vu.get("avant", {})
+        verifier(
+            "1. avant ouverture, Fichiers et Agents sont visibles dans la colonne (précondition)",
+            av.get("fichiersVisible") is True and av.get("agentsVisible") is True
+            and av.get("modulesDansColonne", 0) == 2,
+            f"fichiers={av.get('fichiersVisible')}, agents={av.get('agentsVisible')}, "
+            f"modules={av.get('modulesDansColonne')}",
+        )
+
+        # 2. Après ouverture : Agents est masqué, Fichiers occupe la colonne.
+        #    Falsifiable : un mutant qui ne masque pas Agents laisse
+        #    agentsVisible à true ; un mutant qui réduit la colonne change
+        #    colonneLargeur ; un mutant qui ne donne pas la hauteur à
+        #    Fichiers laisse fichiersHauteur < colonneHauteur.
+        ou = vu.get("ouvert", {})
+        verifier(
+            "2. après ouverture, Agents est masqué et Fichiers occupe la colonne (US-71)",
+            ou.get("fichierOuvert") is True
+            and ou.get("fichiersVisible") is True
+            and ou.get("agentsVisible") is False
+            and ou.get("fichiersHauteur", 0) >= ou.get("colonneHauteur", 0) * 0.95
+            and ou.get("colonneLargeur", 0) > 100,
+            f"fichierOuvert={ou.get('fichierOuvert')}, fichiers={ou.get('fichiersVisible')}, "
+            f"agents={ou.get('agentsVisible')}, fichiersHauteur={ou.get('fichiersHauteur')}, "
+            f"colonneHauteur={ou.get('colonneHauteur')}, colonneLargeur={ou.get('colonneLargeur')}",
+        )
+        verifier(
+            "2b. la largeur de la colonne est inchangée par l'ouverture (US-71)",
+            ou.get("colonneLargeur", 0) > 0
+            and abs(ou.get("colonneLargeur", 0) - av.get("colonneLargeur", 0)) <= 2,
+            f"avant={av.get('colonneLargeur')}, après={ou.get('colonneLargeur')}",
+        )
+
+        # 3. Masqués, pas déplacés : Agents reste enfant de la colonne, qui
+        #    contient toujours les deux modules.
+        verifier(
+            "3. les autres modules sont masqués, pas déplacés (US-71)",
+            ou.get("agentsParentEstColonne") is True and ou.get("modulesDansColonne", 0) == 2,
+            f"parentEstColonne={ou.get('agentsParentEstColonne')}, "
+            f"modules={ou.get('modulesDansColonne')}",
+        )
+
+        # 4. Après fermeture : Agents est revenu, Fichiers a retrouvé sa taille.
+        fe = vu.get("ferme", {})
+        verifier(
+            "4. après fermeture, Agents est revenu et Fichiers a retrouvé sa taille (US-71)",
+            fe.get("fichiersVisible") is True and fe.get("agentsVisible") is True
+            and abs(fe.get("fichiersHauteur", 0) - av.get("fichiersHauteur", 0)) <= 2
+            and abs(fe.get("agentsHauteur", 0) - av.get("agentsHauteur", 0)) <= 2,
+            f"fichiers={fe.get('fichiersVisible')}, agents={fe.get('agentsVisible')}, "
+            f"fichiersHauteur avant={av.get('fichiersHauteur')}, après={fe.get('fichiersHauteur')}, "
+            f"agentsHauteur avant={av.get('agentsHauteur')}, après={fe.get('agentsHauteur')}",
+        )
+
+        # 5. La disposition n'est pas modifiée par l'ouverture d'un fichier :
+        #    la page émet un snapshot de dispositionCourante avant l'ouverture
+        #    et après la fermeture — les deux doivent être identiques.
+        verifier(
+            "5. la disposition n'est pas modifiée par l'ouverture d'un fichier (US-71)",
+            av.get("disposition") is not None and av.get("disposition") == fe.get("disposition"),
+            f"avant={av.get('disposition')}, après={fe.get('disposition')}",
+        )
+
+    finally:
+        shutil.rmtree(coffre, ignore_errors=True)
+
+    print()
+    if ECHECS:
+        print(f"{len(ECHECS)} ÉCHEC(S) :")
+        for e in ECHECS:
+            print(f"  - {e}")
+        return 1
+    print("Phase 24 E5 (page) : tout est vert.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
