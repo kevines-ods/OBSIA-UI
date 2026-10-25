@@ -23,15 +23,31 @@ async function main() {
   await evaluer(`document.getElementById("bouton-agents").click()`);
   await attendre(1500);
 
-  const lire = (id) => evaluer(`(() => {
-    const c = document.querySelector('[data-version-effort="${id}"]');
+  // Tranche E2 (US-66) : le réglage d'effort vit dans le formulaire
+  // d'édition — un clic sur le nom de la version l'ouvre, pré-rempli.
+  const ouvrirEdition = async (id) => {
+    await evaluer(`document.querySelector('[data-ouvrir-version="${id}"]').click()`);
+    // L'ouverture sonde les modèles de l'outil avant de pré-remplir le
+    // formulaire, et celui-ci peut déjà être ouvert sur une autre version :
+    // on attend le marqueur de fin posé sur l'édition visée, pas un délai.
+    for (let i = 0; i < 40; i += 1) {
+      if (await evaluer(`document.getElementById("formulaire-version").dataset.versionEdition === "${id}"`)) break;
+      await attendre(100);
+    }
+  };
+  const lire = () => evaluer(`(() => {
+    const c = document.getElementById("version-effort");
     return c ? { valeur: c.value, options: [...c.options].map((o) => ({ valeur: o.value, inactif: o.disabled, titre: o.title })) } : null;
   })()`);
-  emettre({ scenario: "agents", a: await lire(a), b: await lire(b) });
+  await ouvrirEdition(a);
+  const luA = await lire();
+  await ouvrirEdition(b);
+  emettre({ scenario: "agents", a: luA, b: await lire() });
 
-  await evaluer(`(() => { const c = document.querySelector('[data-version-effort="${a}"]'); c.value = "faible"; c.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await ouvrirEdition(a);
+  await evaluer(`(() => { const c = document.getElementById("version-effort"); c.value = "faible"; c.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await attendre(1500);
-  emettre({ scenario: "change", ...(await lire(a)) });
+  emettre({ scenario: "change", ...(await lire()) });
   emettre({ scenario: "fin" });
 }
 

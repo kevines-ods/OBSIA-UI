@@ -3,13 +3,17 @@
 // MCP qui ne fait plus que contrôler. Ne juge rien : une ligne JSON par état,
 // `test_phase21a.py` compare.
 //
-// Usage : node tests/phase21a.mjs <url avec jeton> <id de session> <id de version ACP>
+// Tranche E2 (US-66/67) : les cases MCP et le réglage d'effort vivent dans le
+// formulaire d'édition (ouvert par un clic sur le nom de la version), et la
+// version par défaut se choisit dans le sous-menu « Version par défaut ▾ ».
+//
+// Usage : node tests/phase21a.mjs <url avec jeton> <id de session> <id de version ACP> [id de version à fournisseur direct]
 
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, session, version] = process.argv.slice(2);
+const [url, session, version, versionDirect] = process.argv.slice(2);
 if (!url || !session || !version) {
-  console.error("usage : node tests/phase21a.mjs <url> <session> <version>");
+  console.error("usage : node tests/phase21a.mjs <url> <session> <version> [version-direct]");
   process.exit(2);
 }
 
@@ -34,10 +38,31 @@ async function main() {
     texte: b.innerText,
     cases: [...b.querySelectorAll("input[type=checkbox]")].map((c) => ({ nom: c.value, coche: c.checked, inactif: c.disabled })),
   }]))`);
+  // Tranche E2 (US-66) : les cases MCP d'une version se lisent dans son
+  // formulaire d'édition — un clic sur son nom l'ouvre, pré-rempli.
+  const ouvrirEdition = async (id) => {
+    await evaluer(`document.querySelector('[data-ouvrir-version="${id}"]').click()`);
+    // L'ouverture sonde les modèles de l'outil avant de pré-remplir le
+    // formulaire, et celui-ci peut déjà être ouvert sur une autre version :
+    // on attend le marqueur de fin posé sur l'édition visée, pas un délai.
+    for (let i = 0; i < 40; i += 1) {
+      if (await evaluer(`document.getElementById("formulaire-version").dataset.versionEdition === "${id}"`)) break;
+      await attendre(100);
+    }
+  };
 
   await ouvrir("bouton-agents");
-  emettre({ scenario: "agents", versions: await cases(),
-    defaut: await evaluer(`[...document.querySelectorAll("#version-defaut option")].map((o) => o.value)`) });
+  // La version à fournisseur direct d'abord (son bloc MCP dit pourquoi il est
+  // grisé), puis la version ACP : les deux mesures sont fondues dans « agents ».
+  const mesures = {};
+  if (versionDirect) {
+    await ouvrirEdition(versionDirect);
+    Object.assign(mesures, await cases());
+  }
+  await ouvrirEdition(version);
+  Object.assign(mesures, await cases());
+  emettre({ scenario: "agents", versions: mesures,
+    defaut: await evaluer(`[...document.querySelectorAll("#menu-version-defaut button")].map((b) => b.dataset.versionDefaut)`) });
 
   // Cocher beta au clic, comme une personne.
   await evaluer(`document.querySelector('[data-version-mcp="${version}"][value="beta"]').click()`);
@@ -50,9 +75,16 @@ async function main() {
   await attendre(1500);
   emettre({ scenario: "refus", versions: await cases(), ecran: await evaluer(`document.body.innerText`) });
 
-  await evaluer(`(() => { const c = document.getElementById("version-defaut"); c.value = ${JSON.stringify(version)}; c.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  // Tranche E2 (US-67) : la version par défaut se choisit dans le sous-menu.
+  await evaluer(`document.getElementById("bouton-version-defaut").click()`);
+  await attendre(300);
+  await evaluer(`document.querySelector('#menu-version-defaut [data-version-defaut="${version}"]').click()`);
   await attendre(1200);
-  emettre({ scenario: "defaut", choisi: await evaluer(`document.getElementById("version-defaut").value`) });
+  // Le menu est fermé par le choix : on le rouvre pour lire la coche.
+  await evaluer(`document.getElementById("bouton-version-defaut").click()`);
+  await attendre(300);
+  emettre({ scenario: "defaut",
+    choisi: await evaluer(`(() => { const b = document.querySelector('#menu-version-defaut button[aria-pressed="true"]'); return b ? b.dataset.versionDefaut : null; })()`) });
 
   await ouvrir("bouton-mcp");
   emettre({ scenario: "mcp",

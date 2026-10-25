@@ -84,6 +84,10 @@ GESTES_ATTENDUS = [
     "agents:change",
     "agents:click",
     "bouton-agents:click",
+    # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de
+    # création/édition — un geste **local**, éprouvé dans Chromium par
+    # `tests/test_phase24e2_page.py`.
+    "bouton-annuler-version:click",
     "bouton-appairer:click",
     # Phase 20, tranche C2 : le menu Apparence — des gestes **locaux** (ouvrir le
     # sous-menu, le fermer à Échap, parcourir au clavier), qui ne demandent rien
@@ -104,6 +108,11 @@ GESTES_ATTENDUS = [
     # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
     # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
     "bouton-conversations:click",
+    # Phase 24, tranche E2 (US-66) : déplier/replier le formulaire de création
+    # — un geste **local**, éprouvé dans Chromium par
+    # `tests/test_phase24e2_page.py`. (Trié avant « bouton-creer-version:click » :
+    # « - » précède « : » dans l'ordre du relevé.)
+    "bouton-creer-version-deplier:click",
     "bouton-creer-version:click",
     "bouton-creer:click",
     # Phase 20, tranche D (US-53) : « Revenir à la disposition par défaut » —
@@ -147,11 +156,20 @@ GESTES_ATTENDUS = [
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.
     "bouton-seuil:click",
+    # Phase 24, tranche E2 (US-66) : supprimer la version en édition — une
+    # écriture (avec confirmation), refusée elle nomme sa route.
+    "bouton-supprimer-version:click",
     # Phase 15 : le tiroir du terminal. Trois gestes, tous les trois des écritures
     # (ouvrir, frapper, fermer) : refusés, ils doivent nommer leur route comme les
     # autres. Le terminal n'est jamais requis par un parcours, mais un geste qui se
     # tait quand il échoue le rendrait pire qu'inutile.
     "bouton-terminal:click",
+    # Phase 24, tranche E2 (US-67) : le sous-menu « Version par défaut ▾ » —
+    # des gestes **locaux** (ouvrir, fermer à Échap, parcourir au clavier), qui
+    # ne demandent rien au serveur ; ce qu'ils font est mesuré dans Chromium
+    # par `tests/test_phase24e2_page.py`.
+    "bouton-version-defaut:click",
+    "bouton-version-defaut:keydown",
     "chantiers:click",
     "equipes:click",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
@@ -171,6 +189,11 @@ GESTES_ATTENDUS = [
     "menu-apparence:keydown",
     "menu-configuration:click",
     "menu-configuration:keydown",
+    # Phase 24, tranche E2 (US-67) : choisir dans le sous-menu « Version par
+    # défaut » ferme le menu ; le clic et le clavier y sont relevés comme pour
+    # le menu Apparence.
+    "menu-version-defaut:click",
+    "menu-version-defaut:keydown",
     "panneau-gauche:click",
     "selecteur-sessions:change",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.

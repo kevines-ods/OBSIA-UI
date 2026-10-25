@@ -1265,6 +1265,26 @@ const GESTES = [
     cible: null,
     declencher: (p) => p.cliquer("bouton-retracter-conversations"),
   },
+  // Phase 24, tranche E2 (US-66/67) : trois gestes **locaux** du panneau
+  // Agents restructuré — déplier le formulaire de création, ouvrir le
+  // sous-menu « Version par défaut », annuler le formulaire. Aucun ne demande
+  // rien au serveur ; ce qu'ils font est mesuré dans Chromium par
+  // `tests/test_phase24e2_page.py`.
+  {
+    geste: "bouton-creer-version-deplier:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-creer-version-deplier"),
+  },
+  {
+    geste: "bouton-version-defaut:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-version-defaut"),
+  },
+  {
+    geste: "bouton-annuler-version:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-annuler-version"),
+  },
 ];
 
 async function scenarioTousLesGestes() {

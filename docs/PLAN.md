@@ -967,12 +967,12 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 
 #### Critères d'acceptation
 
-- [ ] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium.
-- [ ] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé.
-- [ ] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli) — observé.
-- [ ] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé.
-- [ ] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé.
-- [ ] Le plancher reste vert.
+- [x] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium (`test_phase24e2_page.py`, tests 1/1b/1c/2 : déplié au clic, `aria-expanded`, replié au second clic).
+- [x] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé (`test_phase24e2_page.py`, tests 3/3b : deux noms, aucun « · », aucun select, aucune case, aucun geste).
+- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_phase24e2_page.py`, tests 4/4b/4c : titre « Modifier », champs pré-remplis, bloc effort visible, « Annuler » referme).
+- [x] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé (`test_phase24e2_page.py`, tests 5/5b : ancien `<select>` parti, sous-menu ouvert, « — aucune — » et les deux versions listées).
+- [x] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé (`test_phase24e2_page.py`, tests 6/6b/6c : menu fermé, `aria-pressed`, défaut enregistré côté serveur et relu au ré-ouverture).
+- [x] Le plancher reste vert.
 
 #### Bloquée par
 

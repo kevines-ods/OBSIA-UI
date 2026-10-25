@@ -200,6 +200,27 @@
      retours à la ligne du gabarit n'ont pas à s'y voir (tranche E). */
   #agents .panel-body { white-space: normal; }
   #agents .lancer-bloc { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  /* US-66/67 (phase 24, tranche E2) : le panneau Agents restructuré — le
+     formulaire se déplie (`.lancer-bloc` est en `display: flex`, l'attribut
+     `hidden` seul ne le cacherait pas), la liste montre les noms seuls comme
+     des liens, et la version par défaut se choisit dans un sous-menu déroulant
+     (même motif que le menu Apparence). */
+  #formulaire-version[hidden] { display: none; }
+  /* `.mcp-version` est en `display: flex` : l'attribut `hidden` seul ne le cacherait pas. */
+  #bloc-version-effort[hidden], #bloc-version-mcp[hidden] { display: none; }
+  #formulaire-version-titre { flex-basis: 100%; margin: 0; font-weight: 600; }
+  #liste-versions .nom-version { border: 0; background: transparent; padding: 0; font-weight: 500; color: var(--text); }
+  #liste-versions .nom-version:hover, #liste-versions .nom-version:focus-visible { color: var(--accent); text-decoration: underline; }
+  #menu-version-defaut {
+    position: absolute; left: 0; top: calc(100% + 4px); z-index: 21; min-width: 14rem;
+    display: grid; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  #menu-version-defaut[hidden] { display: none; }
+  #menu-version-defaut button { border: 0; background: transparent; text-align: left; font-weight: 500; }
+  #menu-version-defaut button:hover, #menu-version-defaut button:focus-visible { background: var(--surface-2); }
+  /* La version par défaut courante se lit : coche et `aria-pressed`. */
+  #menu-version-defaut button[aria-pressed=\"true\"]::after { content: \" ✓\"; color: var(--accent); }
   .statut-orpheline { font-size: .72rem; padding: 0 4px; color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; }
   .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
 
@@ -493,13 +514,28 @@
     <div class="panel-head">Agents — une version par outil et par modèle</div>
     <div class="panel-body">
       <p class="aide">Une version reprend le rôle d'un agent du coffre ; le rôle lui-même vit dans <span class="path">OBSIA/IA/agents/</span>. Renommer ou supprimer une version ne touche pas l'agent.</p>
+      <!-- US-66 (phase 24, tranche E2) : le formulaire de création se déplie
+           depuis ce bouton, en haut du panneau — la liste et le formulaire ne
+           sont plus mélangés sur un même écran. -->
+      <button id="bouton-creer-version-deplier" type="button" aria-expanded="false" aria-controls="formulaire-version">Créer une version d'agent ▾</button>
+      <p class="aide" id="version-raison" hidden>Inactif : le coffre ne déclare aucun agent, et une version reprend le rôle d'un agent du coffre.</p>
+      <!-- La liste montre les **noms seuls** : un clic sur un nom ouvre son
+           édition (le formulaire, pré-rempli). Les détails — outil, modèle,
+           effort, MCP — vivent dans le formulaire d'édition, pas ici. -->
       <ul class="serveurs-mcp" id="liste-versions"></ul>
-      <div class="lancer-bloc" style="margin-top: var(--space-3);">
-        <label for="version-defaut">Un fil neuf s'ouvre sur</label>
-        <select id="version-defaut"></select>
+      <!-- US-67 (phase 24, tranche E2) : la version par défaut se choisit dans
+           un sous-menu déroulant, même motif que le menu Apparence. -->
+      <div class="menu-config lancer-bloc" id="zone-version-defaut" style="margin-top: var(--space-3);">
+        <label>Un fil neuf s'ouvre sur</label>
+        <button id="bouton-version-defaut" type="button" aria-expanded="false" aria-controls="menu-version-defaut">Version par défaut ▾</button>
+        <div id="menu-version-defaut" role="group" aria-labelledby="bouton-version-defaut" hidden></div>
         <p class="aide">Sans version par défaut, un fil neuf part sur <span class="path">assistant</span>, sans aucun MCP.</p>
       </div>
-      <div class="lancer-bloc" style="margin-top: var(--space-3);">
+      <!-- Le formulaire, partagé entre création et édition, replié par
+           défaut. En édition, il est pré-rempli et porte les réglages
+           (effort, MCP) plus les gestes Enregistrer, Supprimer, Annuler. -->
+      <div id="formulaire-version" class="lancer-bloc" style="margin-top: var(--space-3);" hidden>
+        <p id="formulaire-version-titre">Créer une version</p>
         <input id="version-nom" placeholder="nom (ex. assistant (local))" autocomplete="off">
         <select id="version-agent" aria-label="Agent de base"></select>
         <select id="version-outil" aria-label="Outil"></select>
@@ -507,8 +543,13 @@
         <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
         <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
         <label class="case"><input type="checkbox" id="version-ecrire"> peut écrire comme sous-agent (dans les règles du coffre)</label>
-        <button class="accent" id="bouton-creer-version" type="button">Créer la version</button>
-        <p class="aide" id="version-raison" hidden>Inactif : le coffre ne déclare aucun agent, et une version reprend le rôle d'un agent du coffre.</p>
+        <div id="bloc-version-effort" class="ou mcp-version" hidden><label>effort de réflexion <select id="version-effort" aria-label="Effort de réflexion"></select></label></div>
+        <div id="bloc-version-mcp" hidden></div>
+        <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
+          <button class="accent" id="bouton-creer-version" type="button">Créer la version</button>
+          <button id="bouton-supprimer-version" type="button" hidden>Supprimer</button>
+          <button id="bouton-annuler-version" type="button">Annuler</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3165,11 +3206,6 @@ document.getElementById("fournisseurs").addEventListener("click", (e) => {
 // Le panneau Agents (phase 18, tranche E, US-43). Les agents de base et les
 // outils viennent du serveur — le coffre et la machine —, et la liste des
 // modèles de l'outil choisi, sondée à chaque changement d'outil.
-function decrireOutil(outils, id) {
-  const o = outils.find((x) => x.id === id);
-  return o ? o.nom : id;
-}
-
 // Les MCP d'une version (phase 21, US-56) : une case par MCP **que son agent
 // déclare**, aucune cochée au départ. Sur un fournisseur direct, rien à cocher :
 // la raison s'affiche à la place. Ce qui est tombé (fiche, gabarit, déclaration)
@@ -3194,46 +3230,49 @@ function blocMcpVersion(v) {
 // niveaux lisibles, « aucun » coupant la réflexion. Un niveau impossible reste visible, inactif, et dit pourquoi
 // en survol ; un niveau qui ne change rien le dit aussi, dans son libellé.
 const LIBELLES_EFFORT = { aucun: "aucun", faible: "faible", normal: "normal", eleve: "élevé" };
-function choixEffort(v) {
-  const options = ["aucun", "faible", "normal", "eleve"].map((n) => {
-    const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };
-    const note = niveau.possible && niveau.raison ? ` (${niveau.raison})` : "";
-    return `<option value="${n}"${n === v.effort ? " selected" : ""}${niveau.possible ? "" : " disabled"}${niveau.raison ? ` title="${attribut(niveau.raison)}"` : ""}>${LIBELLES_EFFORT[n]}${echapper(note)}</option>`;
-  }).join("");
-  return `<div class="ou mcp-version"><label>effort de réflexion <select data-version-effort="${attribut(v.id)}" aria-label="Effort de réflexion de ${attribut(v.nom)}">${options}</select></label></div>`;
-}
+
+// US-66/67 (phase 24, tranche E2) : le panneau Agents restructuré. Le
+// formulaire de création se déplie depuis le bouton du haut ; la liste montre
+// les noms seuls, un clic sur un nom ouvre l'édition (le même formulaire,
+// pré-rempli, avec les réglages effort et MCP) ; la version par défaut se
+// choisit dans un sous-menu déroulant (motif du menu Apparence).
+let dernieresVersions = [];
+let versionEnEdition = null;
 
 function chargerVersions() {
   return tenter(async () => {
     const { versions, agents, outils, defaut } = await appel("GET", "/versions");
-    const choixDefaut = document.getElementById("version-defaut");
-    choixDefaut.innerHTML = `<option value="">— aucune : assistant, sans MCP —</option>`
-      + versions.filter((v) => !v.orpheline).map((v) => `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("");
-    choixDefaut.value = defaut || "";
+    dernieresVersions = versions;
+    document.getElementById("menu-version-defaut").innerHTML =
+      `<button type="button" data-version-defaut="" aria-pressed="${!defaut}">— aucune —</button>`
+      + versions.filter((v) => !v.orpheline).map((v) =>
+        `<button type="button" data-version-defaut="${attribut(v.id)}" aria-pressed="${v.id === defaut}">${echapper(v.nom)}</button>`).join("");
     document.getElementById("liste-versions").innerHTML = versions.length
       ? versions.map((v) => `
         <li>
-          <div>
-            <div class="nom">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}${v.ecrire ? ` <span class="statut-orpheline">peut écrire</span>` : ""}</div>
-            <div class="ou">${echapper(v.agent)} · ${echapper(decrireOutil(outils, v.outil))} · ${v.modele ? echapper(v.modele) : "modèle de l'outil"}</div>
-            ${v.orpheline ? `<div class="ou">L'agent « ${echapper(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.</div>` : ""}
-            ${v.orpheline ? "" : blocMcpVersion(v)}
-            ${v.orpheline ? "" : choixEffort(v)}
-          </div>
-          <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
-            <button type="button" data-version="${attribut(v.id)}" data-geste="renommage" data-nom="${attribut(v.nom)}">Renommer</button>
-            <button type="button" data-version="${attribut(v.id)}" data-geste="suppression">Supprimer</button>
-          </div>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</button>
         </li>`).join("")
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
       // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
       : agents.length
-        ? `<li><div class="ou">Aucune version — créez-en une ci-dessous.</div></li>`
+        ? `<li><div class="ou">Aucune version — créez-en une avec le bouton du haut.</div></li>`
         : `<li><div class="ou">Le coffre ne déclare aucun agent — une version reprend le rôle d'un agent du coffre.</div></li>`;
+    if (versionEnEdition && !versions.some((v) => v.id === versionEnEdition)) fermerFormulaireVersion();
+    else if (versionEnEdition) {
+      // Un refus (MCP, effort) recharge la liste : le formulaire d'édition
+      // ouvert re-rend ses blocs MCP et effort depuis l'état enregistré —
+      // une case forcée revient à ce qui est vraiment enregistré. Les champs
+      // de saisie (nom, modèle) ne sont pas touchés.
+      const enEdition = versions.find((v) => v.id === versionEnEdition);
+      const blocMcp = document.getElementById("bloc-version-mcp");
+      blocMcp.innerHTML = enEdition.orpheline ? "" : blocMcpVersion(enEdition);
+      blocMcp.hidden = enEdition.orpheline;
+      document.getElementById("version-effort").value = enEdition.effort;
+    }
     // Sans agent, aucune version ne peut naître : le bouton est inactif et le
     // dit, plutôt qu'un refus après coup (remarque R4).
-    document.getElementById("bouton-creer-version").disabled = !agents.length;
+    document.getElementById("bouton-creer-version-deplier").disabled = !agents.length;
     document.getElementById("version-raison").hidden = !!agents.length;
     const choixAgent = document.getElementById("version-agent");
     const agentAvant = choixAgent.value;
@@ -3274,38 +3313,112 @@ function chargerModelesDeLOutil() {
   });
 }
 
+function fermerFormulaireVersion() {
+  versionEnEdition = null;
+  document.getElementById("formulaire-version").hidden = true;
+  document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "false");
+  document.getElementById("formulaire-version-titre").textContent = "Créer une version";
+  document.getElementById("bouton-creer-version").textContent = "Créer la version";
+  document.getElementById("bouton-supprimer-version").hidden = true;
+  document.getElementById("bloc-version-effort").hidden = true;
+  document.getElementById("bloc-version-mcp").hidden = true;
+  document.getElementById("version-nom").value = "";
+  document.getElementById("version-modele-libre").value = "";
+  document.getElementById("version-ecrire").checked = false;
+}
+
+function basculerFormulaireVersion() {
+  const formulaire = document.getElementById("formulaire-version");
+  if (formulaire.hidden) {
+    fermerFormulaireVersion();
+    formulaire.hidden = false;
+    document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
+  } else {
+    fermerFormulaireVersion();
+  }
+}
+
+async function ouvrirEditionVersion(id) {
+  const v = dernieresVersions.find((x) => x.id === id);
+  if (!v) return;
+  versionEnEdition = id;
+  document.getElementById("formulaire-version-titre").textContent = `Modifier « ${v.nom} »`;
+  document.getElementById("bouton-creer-version").textContent = "Enregistrer";
+  document.getElementById("bouton-supprimer-version").hidden = false;
+  document.getElementById("version-nom").value = v.nom;
+  document.getElementById("version-agent").value = v.agent;
+  document.getElementById("version-outil").value = v.outil;
+  await chargerModelesDeLOutil();
+  const choix = document.getElementById("version-modele-choix");
+  if (!choix.hidden) {
+    if (![...choix.options].some((o) => o.value === v.modele)) {
+      const opt = document.createElement("option");
+      opt.value = v.modele;
+      opt.textContent = v.modele || "défaut de l'outil";
+      choix.appendChild(opt);
+    }
+    choix.value = v.modele;
+  } else {
+    document.getElementById("version-modele-libre").value = v.modele;
+  }
+  document.getElementById("version-ecrire").checked = !!v.ecrire;
+  const selectEffort = document.getElementById("version-effort");
+  selectEffort.innerHTML = ["aucun", "faible", "normal", "eleve"].map((n) => {
+    const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };
+    const note = niveau.possible && niveau.raison ? ` (${niveau.raison})` : "";
+    return `<option value="${n}"${n === v.effort ? " selected" : ""}${niveau.possible ? "" : " disabled"}${niveau.raison ? ` title="${attribut(niveau.raison)}"` : ""}>${LIBELLES_EFFORT[n]}${echapper(note)}</option>`;
+  }).join("");
+  document.getElementById("bloc-version-effort").hidden = false;
+  const blocMcp = document.getElementById("bloc-version-mcp");
+  blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
+  blocMcp.hidden = v.orpheline;
+  document.getElementById("formulaire-version").hidden = false;
+  // Marqueur de fin : le formulaire est entièrement pré-rempli (le select
+  // d'effort compris, posé après la sonde des modèles) — les scénarios
+  // l'attendent plutôt qu'un délai.
+  document.getElementById("formulaire-version").dataset.versionEdition = id;
+  document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
+}
+
 document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
 
-
-
+document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
+document.getElementById("bouton-annuler-version").onclick = () => fermerFormulaireVersion();
+document.getElementById("bouton-supprimer-version").onclick = () => {
+  if (!versionEnEdition) return undefined;
+  if (!confirm("Supprimer cette version ? L'agent du coffre n'est pas touché.")) return undefined;
+  return tenter(async () => {
+    await appel("POST", `/versions/${versionEnEdition}/suppression`, {});
+    await chargerVersions();
+    fermerFormulaireVersion();
+  });
+};
 document.getElementById("bouton-creer-version").onclick = () => tenter(async () => {
   const choix = document.getElementById("version-modele-choix");
   const modele = choix.hidden ? document.getElementById("version-modele-libre").value : choix.value;
-  await appel("POST", "/versions", {
+  const corps = {
     nom: document.getElementById("version-nom").value,
     agent: document.getElementById("version-agent").value,
     outil: document.getElementById("version-outil").value,
     modele,
     ecrire: document.getElementById("version-ecrire").checked,
-  });
-  document.getElementById("version-nom").value = "";
-  document.getElementById("version-modele-libre").value = "";
-  document.getElementById("version-ecrire").checked = false;
+  };
+  if (versionEnEdition) await appel("POST", `/versions/${versionEnEdition}/edition`, corps);
+  else await appel("POST", "/versions", corps);
   await chargerVersions();
+  fermerFormulaireVersion();
 });
 
 // Cocher, décocher : la liste entière de la version part, et le serveur refuse
 // ici — à la coche — un MCP qui ne peut pas partir. Un refus recharge la liste :
-// la case revient à ce qui est vraiment enregistré.
+// la case revient à ce qui est vraiment enregistré. L'effort ne se règle plus
+// que dans le formulaire d'édition (US-66) : le select porte l'id
+// « version-effort » et n'est servi que quand une version est ouverte.
 document.getElementById("agents").onchange = (e) => {
   const cible = e.target;
-  if (cible.id === "version-defaut") {
-    return tenter(async () => { await appel("POST", "/versions/defaut", { version: cible.value }); await chargerVersions(); });
-  }
-  if (cible.dataset && cible.dataset.versionEffort) {
-    const id = cible.dataset.versionEffort;
+  if (cible.id === "version-effort" && versionEnEdition) {
     return tenter(async () => {
-      try { await appel("POST", `/versions/${id}/effort`, { effort: cible.value }); }
+      try { await appel("POST", `/versions/${versionEnEdition}/effort`, { effort: cible.value }); }
       finally { await chargerVersions(); }
     });
   }
@@ -3320,18 +3433,50 @@ document.getElementById("agents").onchange = (e) => {
   });
 };
 
+// Un clic sur un nom de la liste ouvre l'édition de cette version (US-66).
 document.getElementById("agents").addEventListener("click", (e) => {
-  const bouton = e.target.closest ? e.target.closest("[data-version]") : null;
-  if (!bouton) return undefined;
-  const id = bouton.dataset.version;
-  if (bouton.dataset.geste === "suppression") {
-    if (!confirm("Supprimer cette version ? L'agent du coffre n'est pas touché.")) return undefined;
-    return tenter(async () => { await appel("POST", `/versions/${id}/suppression`, {}); await chargerVersions(); });
-  }
-  const nom = prompt("Nouveau nom de la version :", bouton.dataset.nom || "");
-  if (nom === null) return undefined;
-  return tenter(async () => { await appel("POST", `/versions/${id}/renommage`, { nom }); await chargerVersions(); });
+  const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
+  if (!ouvrir) return undefined;
+  return ouvrirEditionVersion(ouvrir.dataset.ouvrirVersion);
 });
+
+// Sous-menu « Version par défaut ▾ » (US-67) : le motif du menu Apparence —
+// dépliage au clic, fermeture au choix, à Échap, ou au clic dehors ; les
+// flèches déplacent le focus entre les entrées.
+(() => {
+  const bouton = document.getElementById("bouton-version-defaut");
+  const menu = document.getElementById("menu-version-defaut");
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    bouton.setAttribute("aria-expanded", "false");
+    // Le harnais exerce ce geste sur un élément sans `focus`.
+    if (rendreFocus && typeof bouton.focus === "function") bouton.focus();
+  };
+  bouton.onclick = (e) => {
+    // Le harnais exerce ce geste avec un événement sans `stopPropagation`.
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    else fermer(true);
+  };
+  menu.addEventListener("click", (e) => {
+    const cible = e.target.closest ? e.target.closest("[data-version-defaut]") : null;
+    if (!cible) return;
+    e.stopPropagation();
+    const version = cible.dataset.versionDefaut;
+    tenter(async () => { await appel("POST", "/versions/defaut", { version }); await chargerVersions(); });
+    fermer(false);
+  });
+  menu.addEventListener("keydown", (e) => {
+    const liste = [...menu.querySelectorAll("button")];
+    const i = liste.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!liste.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
+  });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-version-defaut") && !e.target.closest("#bouton-version-defaut")) fermer(false); });
+})();
 
 // --- La coque grand écran (phase 18, tranche F, US-48) ---------------------
 // Le panneau de gauche : les sessions et les chantiers en cours, ensemble.
