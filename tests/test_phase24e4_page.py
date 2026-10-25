@@ -136,7 +136,8 @@ def main():
         )
 
         # 3. Après rétraction : le contenu est caché, le « + » disparaît,
-        #    aria-expanded passe à false.
+        #    aria-expanded passe à false, le titre est caché, le bouton ▾
+        #    reste dans la colonne (pas de débordement sur le fil).
         ar = vu.get("apres-retraction", {})
         verifier(
             "3. après rétraction, le contenu est caché et le « + » disparaît (US-69)",
@@ -145,14 +146,25 @@ def main():
             f"contenu={ar.get('contenuVisible')}, plus={ar.get('plusVisible')}, "
             f"aria={ar.get('ariaExpanded')}",
         )
+        verifier(
+            "3b. après rétraction, le titre est caché et le ▾ reste dans la colonne (relecture #90, MOYEN 2)",
+            ar.get("titreVisible") is False and ar.get("boutonDedans") is True,
+            f"titre={ar.get('titreVisible')}, panneauLargeur={ar.get('panneauLargeur')}, "
+            f"boutonDedans={ar.get('boutonDedans')}",
+        )
 
-        # 4. Le fil prend la première colonne (largeur > 1000 px à 1280).
+        # 4. Le fil prend la première colonne quand Conversations est rétracté.
+        #    MOYEN 4 (relecture #90) : comparaison avant/après, pas seuil absolu.
+        #    Le fil doit être significativement plus large après rétraction,
+        #    et la colonne du panneau doit être réduite à ~48 px.
+        fa = vu.get("fil-avant-retraction", {})
         fr = vu.get("fil-apres-retraction", {})
         verifier(
             "4. quand rétracté, le fil prend la première colonne (US-69)",
-            fr.get("filPrendTout") is True,
-            f"filGauche={fr.get('filGauche')}, filLargeur={fr.get('filLargeur')}, "
-            f"panneauGauche={fr.get('panneauGauche')}, panneauLargeur={fr.get('panneauLargeur')}",
+            fr.get("filLargeur", 0) > fa.get("filLargeur", 0) + 200
+            and fr.get("panneauLargeur", 999) < 100,
+            f"filLargeur avant={fa.get('filLargeur')}, après={fr.get('filLargeur')}, "
+            f"panneauLargeur après={fr.get('panneauLargeur')}",
         )
 
         # 5. Après dérétraction : le contenu et le « + » réapparaissent.
@@ -167,10 +179,13 @@ def main():
 
         # 6. Le module Conversations n'est pas retirable dans le menu Apparence
         #    (pas de ✕) et n'est pas dans « Au tiroir ».
+        #    FAIBLE 1 (relecture #90) : le jeton doit exister (jetonsPlaces >= 1),
+        #    sinon la vérification est verte même si le module a disparu du menu.
         ma = vu.get("menu-apparence", {})
         verifier(
             "6. Conversations n'est pas retirable ni plaçable dans le menu Apparence (US-70)",
             ma.get("ouvert") is True
+            and ma.get("jetonsPlaces", 0) >= 1
             and ma.get("avecBoutonRetirer", 0) == 0
             and ma.get("dansTiroir", 0) == 0,
             f"ouvert={ma.get('ouvert')}, jetons={ma.get('jetonsPlaces')}, "
@@ -187,12 +202,32 @@ def main():
 
         # 8. Quand rétracté avec un autre module en colonne 1, le fil ne prend
         #    pas la première colonne.
+        #    MOYEN 3 (relecture #90) : la colonne 0 (MCP + conversations) ne
+        #    doit PAS être réduite à 48 px — on vérifie mcpLargeur après
+        #    rétraction, comparé à la mesure avant rétraction.
         fm = vu.get("fil-avec-mcp-colonne1", {})
+        mcp_avant = vu.get("mcp-avant-retraction", {})
         verifier(
             "8. rétracté + autre module en colonne 1 → le fil ne prend pas la colonne 1 (US-69)",
-            fm.get("filApresMcp") is True,
+            fm.get("filApresMcp") is True
+            and fm.get("mcpLargeur", 0) > 100
+            and mcp_avant.get("mcpLargeur", 0) > 100,
             f"filGauche={fm.get('filGauche')}, mcpGauche={fm.get('mcpGauche')}, "
-            f"mcpLargeur={fm.get('mcpLargeur')}, filApresMcp={fm.get('filApresMcp')}",
+            f"mcpLargeur avant={mcp_avant.get('mcpLargeur')}, après={fm.get('mcpLargeur')}, "
+            f"filApresMcp={fm.get('filApresMcp')}",
+        )
+
+        # 9. FAIBLE 4 (relecture #90) : dans le preset « une colonne, le fil
+        #    seul », rétracter Conversations rend la hauteur au fil (la ligne
+        #    du panneau passe à 48 px, le fil récupère le reste).
+        ha = vu.get("hauteur-avant-retraction", {})
+        hp = vu.get("hauteur-apres-retraction", {})
+        verifier(
+            "9. rétracté dans « une colonne, le fil seul », le fil récupère la hauteur (relecture #90, FAIBLE 4)",
+            hp.get("filHauteur", 0) > ha.get("filHauteur", 0) + 200
+            and hp.get("panneauHauteur", 999) <= 60,
+            f"filHauteur avant={ha.get('filHauteur')}, après={hp.get('filHauteur')}, "
+            f"panneauHauteur après={hp.get('panneauHauteur')}",
         )
 
     finally:

@@ -897,9 +897,20 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - [x] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé (`test_phase24e4_page.py`, tests 2/3/5 : `plusVisible` false quand rétracté, true quand déplié).
 - [x] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié (`test_phase24e4_page.py`, test 6 : pas de ✕, pas dans « Au tiroir »).
 - [x] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page (`test_phase24e4.py` test 1, `test_phase24e4_page.py` test 7).
-- [x] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium (`test_phase24e4_page.py`, test 4 : `filLargeur > 1000` à 1280 px, colonne réduite à 48 px).
-- [x] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé (`test_phase24e4_page.py`, test 8 : MCP en colonne 0, fil reste à droite).
+- [x] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium (`test_phase24e4_page.py`, test 4 : comparaison avant/après, `filLargeur` 924 → 1184, colonne réduite à 48 px).
+- [x] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé (`test_phase24e4_page.py`, test 8 : MCP en colonne 0, `mcpLargeur` 308 avant et après, fil reste à droite).
 - [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #90
+
+- **MOYEN 1** (disposition d'avant E4 bloquait toute écriture) → `_lire()` migre automatiquement un document sans `conversations` (ajout en tête de la première colonne, réécriture du fichier). Test 4 de `test_phase24e4.py`.
+- **MOYEN 2** (en-tête rétracté débordait de la colonne 48 px) → CSS `.retracte` : `overflow: hidden`, titre caché, bouton ▾ centré. Test 3b de `test_phase24e4_page.py` (`titreVisible` false, `boutonDedans` true).
+- **MOYEN 3** (test 8 ne mordait pas) → le test vérifie désormais `mcpLargeur > 100` avant et après rétraction (la colonne 0 ne doit pas être réduite à 48 px quand elle partage avec MCP).
+- **MOYEN 4** (test 4, seuil absolu) → comparaison avant/après : `filLargeur` après > avant + 200, et `panneauLargeur` après < 100.
+- **FAIBLE 1** (test 6, `jetonsPlaces` non asserté) → le test exige `jetonsPlaces >= 1` (le jeton doit exister, pas seulement ne pas avoir de ✕).
+- **FAIBLE 2** (geste ▾ non éprouvé dans le harnais) → `bouton-retracter-conversations:click` ajouté au tableau `GESTES` de `harnais_page.mjs` (geste local, aucun appel serveur).
+- **FAIBLE 3** (commentaires décrivaient un code qui n'existe pas) → commentaires corrigés (« réduit la colonne à 48 px », pas « retire des colonnes »), alias mort `colonnesEffectives` supprimé.
+- **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_phase24e4_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
 
 #### Bloquée par
 

@@ -213,11 +213,39 @@ class Registre:
         try:
             valide = valider(donnees)
         except DispositionInvalide as exc:
-            raise DispositionIllisible(
-                f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
-                "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
-                self.chemin,
-            ) from exc
+            # US-70 (phase 24, tranche E4) : une disposition d'avant E4 peut ne
+            # pas contenir « conversations » (le preset « une-colonne-fil-seul »
+            # valait [["fil"]], et retirerModule("conversations") était permis).
+            # On migre : ajouter « conversations » en tête de la première colonne,
+            # puis re-valider. Si la migration échoue (autre problème), le fichier
+            # reste illisible — on ne répare pas n'importe quoi en silence.
+            if "Conversations est obligatoire" in str(exc):
+                colonnes = donnees.get("colonnes")
+                if isinstance(colonnes, list) and colonnes and isinstance(colonnes[0], list):
+                    migre = {"preset": donnees.get("preset"), "colonnes": [[CONVERSATIONS] + list(colonnes[0])] + [list(c) for c in colonnes[1:]]}
+                    try:
+                        valide = valider(migre)
+                        # La migration a réussi : on réécrit le fichier pour
+                        # qu'elle persiste (le prochain _lire ne la refera pas).
+                        self._ecrire({**valide, "propres": donnees.get("propres", {}) if isinstance(donnees.get("propres"), dict) else {}})
+                    except DispositionInvalide:
+                        raise DispositionIllisible(
+                            f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
+                            "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                            self.chemin,
+                        ) from exc
+                else:
+                    raise DispositionIllisible(
+                        f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
+                        "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                        self.chemin,
+                    ) from exc
+            else:
+                raise DispositionIllisible(
+                    f"Le fichier de disposition n'a pas la forme attendue ({exc}). "
+                    "Rien n'y sera écrit tant qu'il n'est pas réparé ou retiré.",
+                    self.chemin,
+                ) from exc
         propres = donnees.get("propres", {})
         if not isinstance(propres, dict):
             raise DispositionIllisible(

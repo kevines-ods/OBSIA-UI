@@ -117,6 +117,34 @@ def main() -> int:
             f"reçu {code}, erreur={rep.get('erreur')!r}",
         )
 
+        # --- 4. Migration : un fichier d'avant E4 (sans conversations) est
+        #        migré à la lecture, et l'écriture redevient possible --------
+        # On écrit un fichier de disposition d'avant E4 (preset une-colonne-fil-seul
+        # avec [["fil"]], sans conversations) directement dans le dossier de données.
+        import json as _json
+        chemin_disposition = os.path.join(dossier_temp, "data", "disposition.json")
+        os.makedirs(os.path.dirname(chemin_disposition), exist_ok=True)
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({"preset": "une-colonne-fil-seul", "colonnes": [["fil"]], "propres": {}}, f)
+        # GET /disposition doit réussir (migration à la lecture) et rendre
+        # « conversations » ajouté en tête de la première colonne.
+        code, rep = requete("GET", f"{base}/disposition", jeton)
+        verifier(
+            "4. un fichier d'avant E4 (sans conversations) est migré à la lecture",
+            code == 200 and rep.get("colonnes") == [["conversations", "fil"]],
+            f"reçu {code}, colonnes={rep.get('colonnes')!r}",
+        )
+        # L'écriture redevient possible : POST /disposition doit réussir.
+        code, rep = requete(
+            "POST", f"{base}/disposition", jeton,
+            {"preset": "deux-fil-large", "colonnes": [["conversations"], ["fil"]]},
+        )
+        verifier(
+            "4. … et l'écriture redevient possible après migration",
+            code == 200,
+            f"reçu {code}, réponse={rep}",
+        )
+
     finally:
         srv.shutdown()
         srv.server_close()

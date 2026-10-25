@@ -90,11 +90,14 @@
   #panneau-gauche .tete-gauche { display: flex; align-items: center; gap: var(--space-2); }
   #panneau-gauche .titre { flex: 1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
   /* US-69 (phase 24, tranche E4) : quand le module est rétracté, le contenu
-     est caché et le panneau se réduit à sa barre d'en-tête. La largeur passe
-     à auto pour que la colonne s'ajuste (le fil prend la place). */
-  #panneau-gauche.retracte { width: auto; overflow: visible; }
+     est caché et le panneau se réduit à sa barre d'en-tête. Le titre est
+     caché aussi (sinon il déborde de la colonne réduite à 48 px), et le
+     bouton ▾ est centré dans la barre restante. */
+  #panneau-gauche.retracte { width: auto; overflow: hidden; }
   #panneau-gauche.retracte .contenu-gauche { display: none; }
   #panneau-gauche.retracte #bouton-plus-session { display: none; }
+  #panneau-gauche.retracte .titre { display: none; }
+  #panneau-gauche.retracte .tete-gauche { justify-content: center; }
   #bouton-retracter-conversations[aria-expanded="false"] { transform: rotate(-90deg); }
   #panneau-gauche .sous-titre { margin-top: var(--space-2); font-size: .72rem; color: var(--text-muted); }
   #panneau-gauche ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -786,16 +789,16 @@ const GRAND_ECRAN = matchMedia("(min-width: 900px)");
 // (US-54) : le fil seul à l'écran, les conversations derrière ☰, le reste dans
 // le tiroir. Un module placé garde ses gestes : il change de place, pas de nature.
 // US-69 (phase 24, tranche E4) : quand les conversations sont rétractées,
-// « conversations » est retiré des colonnes pour que le fil prenne la première
-// colonne — le panneau reste visible (sa barre d'en-tête), seul son contenu
-// est caché.
+// la colonne qui les porte est réduite à une barre étroite (48 px) pour que
+// le fil prenne visuellement la première colonne — le panneau reste visible
+// (sa barre d'en-tête), seul son contenu est caché. Le module « conversations »
+// reste dans sa colonne : on ne le retire pas, on réduit la piste.
 function appliquerDisposition(disposition) {
   dispositionCourante = disposition;
   // US-69 : si les conversations sont rétractées, le panneau reste dans sa
   // colonne mais celle-ci est réduite à une barre étroite (48 px) — le fil
   // occupe alors visuellement la première colonne. Si d'autres modules
   // partagent la colonne, elle garde sa largeur normale.
-  const colonnesEffectives = disposition.colonnes;
   let largeurs = DISPOSITIONS_TOUTES_FAITES[disposition.preset] || DISPOSITIONS_TOUTES_FAITES["deux-fil-large"];
   if (conversationsRetractees) {
     largeurs = largeurs.map((largeur, i) => {
@@ -823,7 +826,16 @@ function appliquerDisposition(disposition) {
       const colonne = document.createElement("div");
       colonne.className = "colonne";
       colonne.dataset.colonne = String(i);
-      for (const id of (colonnesEffectives[i] || [])) {
+      // FAIBLE 4 (relecture #90) : quand le panneau est rétracté, sa ligne
+      // dans la grille passe à 48 px — les autres modules de la colonne (le
+      // fil) récupèrent la hauteur, au lieu de laisser une bande vide.
+      const idsColonne = disposition.colonnes[i] || [];
+      if (conversationsRetractees && idsColonne.includes("conversations")) {
+        colonne.style.gridTemplateRows = idsColonne
+          .map((id) => (id === "conversations" ? "48px" : "minmax(0, 1fr)"))
+          .join(" ");
+      }
+      for (const id of idsColonne) {
         const m = moduleDe(id);
         const el = m && document.getElementById(m.element);
         if (!el || places.has(id)) continue;
@@ -3387,9 +3399,9 @@ function basculerConversations() {
     bouton.setAttribute("aria-label", "Rétracter les conversations");
     bouton.title = "Rétracter / déplier les conversations";
   }
-  // Réapplique la disposition courante : appliquerDisposition retire
-  // « conversations » des colonnes quand il est rétracté, libérant la
-  // première colonne pour le fil — et remet le panneau dans la colonne 1.
+  // Réapplique la disposition courante : appliquerDisposition réduit la
+  // colonne de « conversations » à 48 px quand il est rétracté (si elle ne
+  // contient que lui), libérant visuellement la première colonne pour le fil.
   appliquerDisposition(dispositionCourante);
 }
 
