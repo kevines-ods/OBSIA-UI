@@ -286,6 +286,9 @@ def main():
         statut, refus = appel("POST", "/sessions", {"version": v_orph["id"]})
         verifier("une version orpheline ne s'ouvre pas en session, en le disant",
                  statut == 400 and "contradicteur" in refus.get("erreur", ""), f"{statut} {refus}")
+        verifier("le refus dit qu'on peut réaffecter un agent, pas seulement supprimer (relecture #91, T2)",
+                 "réaffecter" in refus.get("erreur", "") and "supprimer" in refus.get("erreur", ""),
+                 str(refus))
         # Un outil disparu (relecture de la PR #67, n°3) : même traitement que
         # l'agent disparu — refusé à l'ouverture en le disant, pas un 201 suivi
         # d'un premier tour en échec.

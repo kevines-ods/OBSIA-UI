@@ -3232,6 +3232,13 @@ function blocMcpVersion(v) {
 // en survol ; un niveau qui ne change rien le dit aussi, dans son libellé.
 const LIBELLES_EFFORT = { aucun: "aucun", faible: "faible", normal: "normal", eleve: "élevé" };
 
+// Une seule copie de la raison d'orphelinat, rendue par les deux chemins
+// (ouverture de l'édition et re-rendu pendant l'édition) — relecture #91,
+// 4e passe, FAIBLE T1 : une phrase écrite deux fois n'est gardée qu'une fois.
+function texteRaisonOrpheline(v) {
+  return `L'agent « ${v.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
+}
+
 // US-66/67 (phase 24, tranche E2) : le panneau Agents restructuré. Le
 // formulaire de création se déplie depuis le bouton du haut ; la liste montre
 // les noms seuls, un clic sur un nom ouvre l'édition (le même formulaire,
@@ -3283,7 +3290,7 @@ function chargerVersions() {
       document.getElementById("version-effort").value = enEdition.effort;
       const raisonOrpheline = document.getElementById("version-raison-orpheline");
       raisonOrpheline.hidden = !enEdition.orpheline;
-      if (enEdition.orpheline) raisonOrpheline.textContent = `L'agent « ${enEdition.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
+      if (enEdition.orpheline) raisonOrpheline.textContent = texteRaisonOrpheline(enEdition);
     } else {
       const choixAgent = document.getElementById("version-agent");
       const agentAvant = choixAgent.value;
@@ -3394,7 +3401,7 @@ async function ouvrirEditionVersion(id) {
   // vivait pas que dans la liste (relecture #91, FAIBLE 7).
   const raisonOrpheline = document.getElementById("version-raison-orpheline");
   raisonOrpheline.hidden = !v.orpheline;
-  if (v.orpheline) raisonOrpheline.textContent = `L'agent « ${v.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
+  if (v.orpheline) raisonOrpheline.textContent = texteRaisonOrpheline(v);
   document.getElementById("formulaire-version").hidden = false;
   // Marqueur de fin : le formulaire est entièrement pré-rempli (le select
   // d'effort compris, posé après la sonde des modèles) — les scénarios

@@ -1232,7 +1232,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     except vault.AgentIntrouvable:
                         self._json(400, {"erreur": (
                             f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
-                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où on peut la supprimer.")})
+                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
                         return
                     except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                         self._json(500, {"erreur": str(exc)})
