@@ -72,15 +72,20 @@ async function main() {
   })()`);
   emettre({ scenario: "liste-sessions", ...listeSessions });
 
-  // 2. La section « Chantiers en cours » liste la dernière session de chaque
-  //    chantier (s3, pas s2), avec un bouton qui ouvre la session.
+  // 2. US-73 (phase 25, tranche F1, amende US-68) : la section « Chantiers en
+  //    cours » liste les chantiers du coffre — le nom du chantier en titre,
+  //    la date de la dernière session en dessous. Le bouton porte
+  //    data-chantier (l'identité de la ligne) et, avec une session,
+  //    data-ouvrir-session (le clic rouvre la dernière session).
   const listeChantiers = await evaluer(`(() => {
     const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
     return {
       nombre: items.length,
       textes: items.map((li) => li.textContent.trim()),
-      // Le bouton porte data-ouvrir-session (ouvre la session) — pas
-      // data-chantier (qui ouvrirait un nouveau chantier).
+      titres: items.map((li) => {
+        const b = li.querySelector("button[data-chantier]");
+        return b ? b.textContent.trim() : null;
+      }),
       idsSession: items.map((li) => {
         const b = li.querySelector("button[data-ouvrir-session]");
         return b ? b.dataset.ouvrirSession : null;
@@ -93,8 +98,8 @@ async function main() {
   })()`);
   emettre({ scenario: "liste-chantiers", ...listeChantiers });
 
-  // 3. Un clic sur une ligne de « Chantiers en cours » ouvre la session
-  //    correspondante dans le fil.
+  // 3. Un clic sur une ligne de « Chantiers en cours » rouvre la dernière
+  //    session du chantier dans le fil.
   const avant = await evaluer(`idSessionCourante`);
   await evaluer(`(() => {
     const b = document.querySelector("#liste-chantiers-gauche button[data-ouvrir-session]");
@@ -135,12 +140,14 @@ async function main() {
 
   // 6. aria-current suit la session choisie (relecture PR #89, MOYEN 3) :
   //    après le clic sur la ligne de chantier (fait plus haut), la ligne
-  //    correspondante porte aria-current="true".
+  //    correspondante porte aria-current="true" (US-73 : sur le bouton du
+  //    chantier, qui porte aussi data-ouvrir-session avec une session).
   const ariaCourant = await evaluer(`(() => {
-    const b = document.querySelector('#liste-chantiers-gauche button[data-ouvrir-session][aria-current="true"]');
+    const b = document.querySelector('#liste-chantiers-gauche button[data-chantier][aria-current="true"]');
     return {
       courant: idSessionCourante,
       ariaCurrentId: b ? b.dataset.ouvrirSession : null,
+      ariaCurrentCarnet: b ? b.dataset.chantier : null,
       ariaCurrentPresent: !!b,
     };
   })()`);

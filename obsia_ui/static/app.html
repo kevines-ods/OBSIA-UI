@@ -125,6 +125,10 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
   #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
+  /* US-73 (phase 25, tranche F1) : une ligne de « Chantiers en cours » porte
+     le nom du chantier avec, en dessous, la date de la dernière session. */
+  #panneau-gauche li .bloc-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  #panneau-gauche li .bloc-nom .sous { font-size: .72rem; color: var(--text-muted); }
   /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
   @media (max-width: 899px) {
     #bouton-conversations { display: inline-block; }
@@ -1470,6 +1474,9 @@ let idSessionCourante = null;
 // La dernière liste des conversations reçue : le panneau de gauche la redessine
 // sans redemander au serveur quand seule la conversation courante change.
 let derniereListeSessions = [];
+// US-73 (phase 25, tranche F1) : la dernière liste des chantiers reçue —
+// « Chantiers en cours » liste les chantiers du coffre, pas les sessions.
+let derniereListeChantiers = [];
 let source = null;
 // Le dernier état reçu, gardé pour redessiner sans redemander au serveur quand c'est
 // un réglage local (le seuil) qui change — pas la session.
@@ -2893,15 +2900,23 @@ function choisirSession(id) {
 
 function chargerSessions() {
   return tenter(async () => {
-    const { sessions } = await appel("GET", "/sessions");
+    // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
+    // du coffre — la liste des chantiers est relue en même temps que celle des
+    // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
+    // quitte la liste de lui-même, US-2).
+    const [{ sessions }, { chantiers }] = await Promise.all([
+      appel("GET", "/sessions"),
+      appel("GET", "/chantiers"),
+    ]);
     const sel = document.getElementById("selecteur-sessions");
     // Le nom de la conversation (US-40) — et non plus « agent · modèle », que
     // deux conversations du même agent partageaient.
     sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</option>`).join("");
     derniereListeSessions = sessions;
+    derniereListeChantiers = chantiers || [];
     rendreConversations();
-    // US-68 : la section « Chantiers en cours » se déduit des sessions —
-    // la rafraîchir en même temps que la liste des sessions.
+    // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
+    // et des chantiers — la rafraîchir en même temps que la liste.
     rendreChantiersEnCours();
     // Réécrire les options ramène la liste sur la première : on la remet sur
     // la conversation ouverte.
@@ -3641,11 +3656,16 @@ function rendreConversations() {
     : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
 }
 
-// US-68 (phase 24, tranche E3) : « Chantiers en cours » liste la **dernière
-// session ouverte de chaque chantier** — pas le chantier lui-même. Un clic
-// ouvre cette session dans le fil. Le chantier n'apparaît que s'il a au moins
-// une session ouverte ; un chantier sans session n'a pas de ligne ici (il
-// reste ouvrable depuis le module Chantiers).
+// US-73 (phase 25, tranche F1, amende US-68) : « Chantiers en cours » liste
+// les **chantiers du coffre** — le nom du chantier en premier, la date et
+// l'heure de la dernière session en dessous — même quand le chantier n'a
+// aucune session ouverte. Un clic rouvre la dernière session du chantier si
+// elle existe, ouvre une session neuve sur ce chantier sinon. Les gestes
+// renommer/supprimer ne s'appliquent qu'aux sessions : présents sur une ligne
+// avec session (ils visent la dernière), absents sans session.
+// Tri : le chantier avec la session la plus récente en premier ; les chantiers
+// sans session à la fin, triés par `modifie_le` du carnet (le plus récent
+// d'abord — c'est aussi l'ordre de `GET /chantiers`).
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
   // Dernière session par chantier : pour chaque `chantier` non vide, celle
@@ -3656,26 +3676,49 @@ function rendreChantiersEnCours() {
     const courant = dernieres.get(s.chantier);
     if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(s.chantier, s);
   }
-  const lignes = [...dernieres.values()].sort((a, b) => (b.cree || 0) - (a.cree || 0));
-  // US-68 (relecture PR #89, FAIBLE 3) : le nom du chantier se déduit du
-  // chemin du carnet (0-PROJETS/<projet>/carnets/<fichier>.md → <projet>).
-  const nomChantier = (carnet) => {
-    const m = carnet.match(/0-PROJETS\/(.+)\/carnets\//);
-    return m ? m[1] : carnet;
+  const lignes = [...derniereListeChantiers].sort((a, b) => {
+    const sa = dernieres.get(a.carnet), sb = dernieres.get(b.carnet);
+    // Un chantier avec session passe devant un chantier sans session ; entre
+    // deux chantiers avec session, la session la plus récente gagne ; entre
+    // deux sans session, `modifie_le` départage (le carnet touché en dernier
+    // en premier — `GET /chantiers` les rend déjà dans cet ordre).
+    if (sa && !sb) return -1;
+    if (!sa && sb) return 1;
+    if (sa && sb) return (sb.cree || 0) - (sa.cree || 0);
+    return (b.modifie_le || 0) - (a.modifie_le || 0);
+  });
+  // La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
+  // main, pour ne pas dépendre des réglages régionaux du navigateur.
+  const formaterDate = (instant) => {
+    const d = new Date(instant * 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   };
   liste.innerHTML = lignes.length
-    ? lignes.map((s) => `
+    ? lignes.map((c) => {
+      const s = dernieres.get(c.carnet);
+      // Le bouton porte toujours `data-chantier` (l'identité de la ligne) ;
+      // avec une session, il porte aussi `data-ouvrir-session` — l'écouteur
+      // du panneau teste `ouvrirSession` en premier, le clic rouvre alors la
+      // dernière session au lieu d'en créer une neuve.
+      const courant = s && s.id === idSessionCourante;
+      return `
       <li>
-        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""} title="${attribut(nomChantier(s.chantier))}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <div class="bloc-nom">
+          <button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${courant ? ' aria-current="true"' : ""} title="${attribut(c.dossier)}">${echapper(c.nom)}</button>
+          <span class="sous">${s ? formaterDate(s.cree || 0) : "aucune session"}</span>
+        </div>
+        ${s ? `
         <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      </li>`).join("")
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}
+      </li>`;
+    }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
 }
 
 function chargerChantiersGauche() {
-  // US-68 : plus d'appel à /chantiers ici — la liste se déduit des sessions
-  // déjà chargées (derniereListeSessions), qui portent chacune leur chantier.
+  // US-73 : la liste des chantiers est relue par chargerSessions() (qui met à
+  // jour `derniereListeChantiers`) — le rendu se fait à partir de ce cache.
   return Promise.resolve(rendreChantiersEnCours());
 }
 

@@ -949,7 +949,10 @@ async function scenarioReouverture() {
         } };
       }
     }
-    return donneesPlausibles(methode, chemin);
+    // US-73 (phase 25, tranche F1) : le chargement appelle aussi
+    // `GET /chantiers` — la réponse plausible doit porter son enveloppe
+    // `{statut, corps}`, comme partout ailleurs dans ce scénario.
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
   };
 
   // 1. Ouverture ordinaire : le premier fil, et le chantier dit.
