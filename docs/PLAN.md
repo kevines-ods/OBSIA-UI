@@ -967,12 +967,77 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 
 #### Critères d'acceptation
 
-- [ ] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium.
-- [ ] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé.
-- [ ] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli) — observé.
-- [ ] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé.
-- [ ] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé.
-- [ ] Le plancher reste vert.
+- [x] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium (`test_phase24e2_page.py`, tests 1/1b/1c/2 : déplié au clic, `aria-expanded`, replié au second clic).
+- [x] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé (`test_phase24e2_page.py`, tests 3/3b : deux noms, aucun « · », aucun select, aucune case, aucun geste).
+- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_phase24e2_page.py`, tests 4/4b/4d : titre « Modifier », champs pré-remplis, bloc effort visible, bloc MCP visible ; test 4c : « Annuler » referme).
+- [x] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé (`test_phase24e2_page.py`, tests 5/5b : ancien `<select>` parti, sous-menu ouvert, « — aucune — » et les deux versions listées).
+- [x] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé (`test_phase24e2_page.py`, tests 6/6b/6c : menu fermé, `aria-pressed`, défaut enregistré côté serveur et relu au ré-ouverture).
+- [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 1re (initiale) | `f110245` | 1 MOYEN, 6 FAIBLE |
+
+- **MOYEN 1** (bloc MCP de l'édition jamais asserté — `mcpVisible` émis, personne ne le lisait) → test 4d de `test_phase24e2_page.py` : `mcpVisible is True` dans le scénario « edition ».
+- **FAIBLE 2** (marqueur `data-version-edition` jamais effacé ; l'attente de `phase21b` échouait en silence) → `fermerFormulaireVersion` efface le marqueur ; `phase21a.mjs` et `phase21b.mjs` lèvent une erreur si le marqueur n'arrive pas après la scrutation.
+- **FAIBLE 3** (clavier du sous-menu dans le catalogue attendu, jamais exercé par le harnais) → `menu-version-defaut:keydown` et `bouton-version-defaut:keydown` ajoutés au tableau `GESTES` de `harnais_page.mjs` (gestes locaux, aucun appel serveur).
+- **FAIBLE 4** (une version par défaut devenue orpheline disparaissait du sous-menu, la coche avec) → le sous-menu garde la version par défaut même orpheline (`!v.orpheline || v.id === defaut`), avec le badge « orpheline ».
+- **FAIBLE 5** (délai fixe de 800 ms avant de lire `aria-pressed` — faux rouge intermittent) → `phase24e2.mjs` scrute jusqu'à la coche (40 × 100 ms) et échoue bruyamment si elle n'arrive pas.
+- **FAIBLE 6** (le re-rendu pendant l'édition reconstruisait les sélecteurs agent/outil — une version orpheline se réaffectait au premier agent déclaré) → `chargerVersions` : la branche édition ne re-rend que les blocs MCP/effort et la raison orpheline ; la reconstruction des sélecteurs n'a lieu qu'hors édition. L'inactivité du bouton « Créer » est posée avant les branches (elle ne dépend pas de l'attente réseau `chargerModelesDeLOutil`).
+- **FAIBLE 7** (la raison « orpheline » avait disparu de l'interface) → badge avec `title` dans la liste ; `<p id="version-raison-orpheline">` dans le formulaire, affiché à l'ouverture de l'édition d'une version orpheline et dans la branche édition de `chargerVersions`, caché à la fermeture.
+
+#### Corrections de la 2e relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 2e | `68155e8` | 0 MOYEN, 4 FAIBLE |
+
+- **FAIBLE R1** (le message d'erreur des scrutations affichait littéralement `${id}`) → `+ id` au lieu de `+ "${id}"` dans `phase21a.mjs` et `phase21b.mjs`.
+- **FAIBLE R2** (seule la branche Échap du clavier du sous-menu était exercée) → scénario « menu-clavier » de `phase24e2.mjs` : les flèches déplacent le focus avec rebouclage dans les deux sens, Échap referme (test 6d de `test_phase24e2_page.py`) ; un second geste `menu-version-defaut:keydown` (ArrowDown) ajouté à `GESTES` de `harnais_page.mjs`.
+- **FAIBLE R3** (l'effacement du marqueur `data-version-edition` n'était pas asserté) → le scénario « annule » de `phase24e2.mjs` mesure `marqueurEfface` ; test 4e de `test_phase24e2_page.py`.
+- **FAIBLE R4** (aucun scénario n'avait de défaut orphelin) → nouvelle suite `test_phase24e2_orpheline_page.py` + `phase24e2_orpheline.mjs` : un défaut orphelin reste listé et coché dans le sous-menu, avec le badge ; l'édition dit pourquoi dans le formulaire ; « Annuler » referme, cache la raison et efface le marqueur. Plancher 54 → 55 suites (README et `verifier.yml` à jour).
+
+#### Corrections de la 3e relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 3e | `a371859` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE S1** (la raison d'une version orpheline disait « cette version ne s'ouvre plus » — un reste du panneau d'avant E2, alors que le formulaire d'édition vient de s'ouvrir et permet de réparer) → le texte devient « choisissez un agent déclaré pour enregistrer cette version », aux trois endroits (title du badge de liste, branche édition de `chargerVersions`, `ouvrirEditionVersion`) ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` exigent désormais « enregistrer » présent et « ne s'ouvre plus » absent.
+
+#### Corrections de la 4e relecture PR #91
+
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 4e | `a00e0c6` | 0 MOYEN, 2 FAIBLE |
+
+- **FAIBLE T1** (la phrase de la raison d'orphelinat était écrite deux fois — branche édition de `chargerVersions` et `ouvrirEditionVersion` — et seule la seconde était assertée ; remettre « ne s'ouvre plus » au premier endroit laissait les suites vertes) → la phrase est extraite dans `texteRaisonOrpheline(v)`, une seule copie appelée aux deux endroits ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` gardent désormais les deux chemins.
+- **FAIBLE T2** (le refus serveur d'ouvrir une session sur une version orpheline disait « où on peut la supprimer » — depuis US-66, on peut aussi réaffecter un agent déclaré et enregistrer) → le message devient « où vous pouvez lui réaffecter un agent déclaré, ou la supprimer » ; la vérification de `test_tranche_18e.py` exige désormais « réaffecter » et « supprimer » dans le refus.
+
+#### Corrections de la 5e relecture PR #91
+
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 5e | `46b54fa` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE U1** (la phrase de la raison d'orphelinat restait écrite deux fois : la fonction `texteRaisonOrpheline` et le `title` du badge de liste en dur — une reformulation dans la fonction laissait l'infobulle dire autre chose que le formulaire, les deux vérifications restant vertes) → le `title` du badge devient `attribut(texteRaisonOrpheline(v))` : une seule copie de la phrase dans `app.html`, appelée aux trois endroits ; le scénario « edition » de `phase24e2_orpheline.mjs` émet aussi le `titre` du badge, et la vérification 3d de `test_phase24e2_orpheline_page.py` exige l'égalité des deux textes.
 
 #### Bloquée par
 

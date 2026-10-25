@@ -332,8 +332,11 @@ def main():
         node = shutil.which("node", path="/usr/bin:/usr/local/bin")
         if verifier("node est disponible pour l'épreuve de la page", bool(node)):
             sortie = subprocess.run(
+                # Tranche E2 (US-66) : la version à fournisseur direct est
+                # passée en 4e argument — ses cases grisées se lisent dans son
+                # formulaire d'édition, comme celles de la version ACP.
                 [node, os.path.join(ICI, "phase21a.mjs"), f"http://127.0.0.1:{etat['port']}/?token=j",
-                 s_oc["id"], v_oc["id"]],
+                 s_oc["id"], v_oc["id"], v_dir["id"]],
                 capture_output=True, text=True, timeout=180,
                 env={**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/usr/local/bin", binaires])},
             )

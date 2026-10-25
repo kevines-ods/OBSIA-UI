@@ -1232,7 +1232,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     except vault.AgentIntrouvable:
                         self._json(400, {"erreur": (
                             f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
-                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où on peut la supprimer.")})
+                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
                         return
                     except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                         self._json(500, {"erreur": str(exc)})
@@ -1942,6 +1942,36 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     self._json(404, {"erreur": "version introuvable"})
                 else:
                     self._json(200, renommee)
+                return
+            if geste == "edition":
+                # Phase 24, tranche E2 (US-66) : le formulaire d'édition envoie
+                # les cinq champs en une écriture. L'agent et l'outil sont
+                # vérifiés ici, comme à la création — jamais pris tels quels.
+                agent = corps.get("agent")
+                try:
+                    if not isinstance(agent, str):
+                        raise vault.AgentIntrouvable("Une version reprend un agent du coffre : choisissez-le dans la liste.")
+                    vault.lire_agent(config.chemin_coffre, agent)
+                except vault.AgentIntrouvable as exc:
+                    self._json(400, {"erreur": f"{exc} Une version ne crée pas de rôle : elle reprend un agent que le coffre déclare."})
+                    return
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                outil = self._outil_valide(corps.get("outil"))
+                if not outil:
+                    self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+                    return
+                try:
+                    editee = registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
+                                                      corps.get("modele"), corps.get("ecrire"))
+                except module_versions.VersionInvalide as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                if editee is None:
+                    self._json(404, {"erreur": "version introuvable"})
+                else:
+                    self._json(200, editee)
                 return
             self._json(404, {"erreur": "route inconnue"})
 

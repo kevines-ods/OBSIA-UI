@@ -1265,6 +1265,51 @@ const GESTES = [
     cible: null,
     declencher: (p) => p.cliquer("bouton-retracter-conversations"),
   },
+  // Phase 24, tranche E2 (US-66/67) : trois gestes **locaux** du panneau
+  // Agents restructuré — déplier le formulaire de création, ouvrir le
+  // sous-menu « Version par défaut », annuler le formulaire. Aucun ne demande
+  // rien au serveur ; ce qu'ils font est mesuré dans Chromium par
+  // `tests/test_phase24e2_page.py`.
+  {
+    geste: "bouton-creer-version-deplier:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-creer-version-deplier"),
+  },
+  {
+    geste: "bouton-version-defaut:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-version-defaut"),
+  },
+  {
+    geste: "bouton-annuler-version:click",
+    cible: null,
+    declencher: (p) => p.cliquer("bouton-annuler-version"),
+  },
+  // Relecture #91, FAIBLE 3 : le clavier du sous-menu est dans le catalogue
+  // attendu — il doit être exercé ici, lui aussi. Geste **local** : fermer au
+  // clavier (Échap sur le menu, Échap sur le bouton) ne demande rien au serveur.
+  {
+    geste: "menu-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
+  // Relecture #91, R2 : la branche flèche du même handler, exercée elle aussi.
+  // Le mock retourne une liste vide (le handler retourne tôt) : la preuve du
+  // déplacement de focus et du rebouclage vit dans Chromium, scénario
+  // « menu-clavier » de `tests/phase24e2.mjs`.
+  {
+    geste: "menu-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-version-defaut", "keydown", { key: "ArrowDown", preventDefault() {}, stopPropagation() {} }),
+  },
+  {
+    geste: "bouton-version-defaut:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("bouton-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
 ];
 
 async function scenarioTousLesGestes() {

@@ -175,6 +175,30 @@ class Registre:
             self._ecrire(versions)
         return version
 
+    def editer(self, identifiant: str, nom: object, agent: str, outil: str,
+               modele: object, ecrire: object = False) -> dict | None:
+        """Mise à jour complète d'une version (phase 24, tranche E2, US-66) :
+        le formulaire d'édition de la page envoie les cinq champs en une
+        écriture. `agent` et `outil` arrivent **déjà vérifiés** par le serveur,
+        comme à la création. Ce que l'édition ne reçoit pas — `effort`, `mcp`,
+        `mcp_disparus` — est conservé tel quel."""
+        nom = self._nom(nom)
+        modele = modele.strip() if isinstance(modele, str) else ""
+        with self._verrou:
+            versions = self._lire()
+            version = next((v for v in versions if v["id"] == identifiant), None)
+            if version is None:
+                return None
+            if self._deja_pris(versions, nom, sauf=identifiant):
+                raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
+            version["nom"] = nom
+            version["agent"] = agent
+            version["outil"] = outil
+            version["modele"] = modele
+            version["ecrire"] = ecrire is True
+            self._ecrire(versions)
+        return version
+
     def supprimer(self, identifiant: str) -> bool:
         with self._verrou:
             versions = self._lire()

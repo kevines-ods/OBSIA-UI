@@ -49,7 +49,9 @@ async function main() {
     await evaluer(`document.getElementById("bouton-agents").click()`);
     await attendre(800);
     emettre({ scenario: "creer-version", ...(await evaluer(`(() => {
-      const b = document.getElementById("bouton-creer-version");
+      // Tranche E2 (US-66) : c'est le bouton « Créer une version d'agent »
+      // qui déplie le formulaire, et c'est lui qui porte l'inactivité.
+      const b = document.getElementById("bouton-creer-version-deplier");
       const raison = document.getElementById("version-raison");
       return { desactive: b.disabled === true, raison: raison ? raison.textContent.trim() : "", raisonVisible: !!raison && !raison.hidden && raison.getBoundingClientRect().height > 0 };
     })()`)) });
