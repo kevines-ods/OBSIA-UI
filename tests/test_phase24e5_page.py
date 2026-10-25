@@ -6,11 +6,19 @@ colonne (US-71), mesuré dans un vrai Chromium.
      (précondition — les deux modules y sont placés).
   2. Après ouverture : Agents est masqué, Fichiers occupe la colonne (sa
      hauteur égale celle de la colonne, sa largeur est inchangée).
+  2b. La largeur de la colonne est inchangée par l'ouverture.
+  2c. La zone de lecture du fichier (le <pre>) profite de la hauteur
+     libérée : sa hauteur dépasse le plafond de 45vh qu'elle a quand le
+     module partage sa colonne (MOYEN 1 de la relecture PR #92).
   3. Les autres modules sont masqués, pas déplacés : Agents reste enfant
      direct de la colonne, qui contient toujours les deux modules.
+  3b. Un changement de disposition pendant qu'un fichier est ouvert ne
+     fait pas réapparaître les autres modules (FAIBLE 2 de la relecture
+     PR #92 : l'appel à la fin d'appliquerDisposition repose la classe).
   4. Après fermeture : Agents est revenu, Fichiers a retrouvé sa taille.
   5. La disposition enregistrée n'est pas modifiée par l'ouverture d'un
-     fichier (GET /disposition identique avant et après).
+     fichier (snapshot de `dispositionCourante` émis par la page avant
+     l'ouverture et après la fermeture, identiques).
 
 Usage : python3 tests/test_phase24e5_page.py
 """
@@ -41,7 +49,13 @@ read_only: true
 Bonjour.
 """
 
-NOTE = "Une note de test pour la tranche E5.\n\nDeuxième paragraphe : éàü.\n"
+# Le fichier ouvert doit être assez long pour que sa zone de lecture
+# dépasse le plafond de 45vh (360 px à 800 px de fenêtre) quand le plafond
+# est levé — la vérification 2c exige preHauteur > 360. À ~14 px par ligne,
+# il faut une cinquantaine de lignes.
+NOTE = "Une note de test pour la tranche E5.\n\n" + "".join(
+    f"Ligne {i} : le contenu du fichier ouvert occupe de la hauteur.\n" for i in range(1, 61)
+)
 
 
 def verifier(nom, condition, detail=""):
@@ -151,6 +165,19 @@ def main():
             and abs(ou.get("colonneLargeur", 0) - av.get("colonneLargeur", 0)) <= 2,
             f"avant={av.get('colonneLargeur')}, après={ou.get('colonneLargeur')}",
         )
+        # MOYEN 1 (relecture PR #92) : la zone de lecture elle-même doit
+        # profiter de la hauteur libérée. Le plafond de 45vh vaut 360 px à
+        # la hauteur de fenêtre du scénario (800 px) ; un <pre> qui reste
+        # sous ce plafond signifierait que le « vide » n'a fait que se
+        # déplacer dans la boîte du module. Falsifiable : un mutant qui
+        # retire la règle `.fichier-ouvert .coffre-texte` laisse le
+        # plafond s'appliquer (le fichier de test tient sur une vingtaine
+        # de lignes, le <pre> reste sous 360 px).
+        verifier(
+            "2c. la zone de lecture profite de la hauteur libérée (MOYEN 1, relecture PR #92)",
+            ou.get("preHauteur", 0) > 360,
+            f"preHauteur={ou.get('preHauteur')} (plafond 45vh = 360 px à 800 px de fenêtre)",
+        )
 
         # 3. Masqués, pas déplacés : Agents reste enfant de la colonne, qui
         #    contient toujours les deux modules.
@@ -159,6 +186,22 @@ def main():
             ou.get("agentsParentEstColonne") is True and ou.get("modulesDansColonne", 0) == 2,
             f"parentEstColonne={ou.get('agentsParentEstColonne')}, "
             f"modules={ou.get('modulesDansColonne')}",
+        )
+
+        # FAIBLE 2 (relecture PR #92) : un changement de disposition pendant
+        # qu'un fichier est ouvert recrée les colonnes (la classe
+        # `fichier-ouvert` est perdue) — l'appel à la fin
+        # d'appliquerDisposition la repose. Falsifiable : supprimer cet
+        # appel laisse Agents réapparaître à côté du fichier ouvert.
+        rd = vu.get("redisposition", {})
+        verifier(
+            "3b. après un changement de disposition, les autres modules restent masqués (FAIBLE 2, relecture PR #92)",
+            rd.get("fichierOuvert") is True
+            and rd.get("fichiersVisible") is True
+            and rd.get("agentsVisible") is False
+            and rd.get("agentsParentEstColonne") is True,
+            f"fichierOuvert={rd.get('fichierOuvert')}, fichiers={rd.get('fichiersVisible')}, "
+            f"agents={rd.get('agentsVisible')}, parentEstColonne={rd.get('agentsParentEstColonne')}",
         )
 
         # 4. Après fermeture : Agents est revenu, Fichiers a retrouvé sa taille.

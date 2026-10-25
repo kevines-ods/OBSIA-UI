@@ -57,6 +57,11 @@
      nécessaire : la disposition pose `display: block` en ligne sur chaque
      module placé, qui l'emporterait sinon. */
   .colonne.fichier-ouvert > .module:not(#fichiers) { display: none !important; }
+  /* Quand un fichier est ouvert, le module occupe toute la colonne : le
+     plafond de 45vh de la zone de lecture n'a plus de raison d'être —
+     c'est elle qui accueille le contenu, elle doit profiter de la hauteur
+     libérée (sinon le « vide » reste, juste déplacé dans la boîte). */
+  .colonne.fichier-ouvert .coffre-texte { max-height: none; }
   /* Un panneau placé est affiché par la disposition elle-même ; aucun geste
      ne le ferme — son entrée de Configuration le dit (tranche C1). */
   .colonne > #panneau-gauche { width: auto; display: flex; }

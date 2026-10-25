@@ -1049,11 +1049,44 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 #### Critères d'acceptation
 
-- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée).
+- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b/2c : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, et la zone de lecture `pre.coffre-texte` passe de 360 (plafond 45vh) à 2092 px — le plafond est levé quand le module occupe toute la colonne).
 - [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_phase24e5_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
 - [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_phase24e5_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
 - [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_phase24e5_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
 - [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #92
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 1re (initiale) | (à paraître) | 1 MOYEN, 2 FAIBLE |
+
+- **MOYEN 1** (la vérification mesurait la boîte du module, pas la zone de
+  lecture — `pre.coffre-texte` gardait son plafond `max-height: 45vh`, le
+  « vide » restait, déplacé dans la boîte) → règle
+  `.colonne.fichier-ouvert .coffre-texte { max-height: none }` : quand le
+  module occupe toute la colonne, la zone de lecture profite de la hauteur
+  libérée. Test 2c de `test_phase24e5_page.py` (`preHauteur` 360 → 2092) ;
+  le fichier de test est allongé (60 lignes) pour que la mesure morde.
+  Falsifiabilité éprouvée : retirer la règle rougit 2c.
+- **FAIBLE 2** (l'appel à la fin d'`appliquerDisposition` — qui repose la
+  classe après la reconstruction des colonnes — n'était exercé par aucun
+  scénario) → scénario « redisposition » de `phase24e5.mjs` : fichier
+  rouvert, `placerModule("agents", 2, 0)` (geste enregistré), Agents reste
+  masqué. Test 3b de `test_phase24e5_page.py`. Falsifiabilité éprouvée :
+  supprimer l'appel rougit 3b. Le scénario se déroule après la mesure
+  « ferme » pour ne pas interférer avec la vérification 5 (le geste modifie
+  la disposition).
+- **FAIBLE 3** (la docstring annonçait un `GET /disposition` que le test ne
+  fait pas) → docstring corrigée : c'est un snapshot de
+  `dispositionCourante` émis par la page avant l'ouverture et après la
+  fermeture, pas une lecture serveur (le décor modifie la disposition
+  enregistrée).
 
 #### Bloquée par
 
