@@ -1022,6 +1022,15 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 
 - **FAIBLE S1** (la raison d'une version orpheline disait « cette version ne s'ouvre plus » — un reste du panneau d'avant E2, alors que le formulaire d'édition vient de s'ouvrir et permet de réparer) → le texte devient « choisissez un agent déclaré pour enregistrer cette version », aux trois endroits (title du badge de liste, branche édition de `chargerVersions`, `ouvrirEditionVersion`) ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` exigent désormais « enregistrer » présent et « ne s'ouvre plus » absent.
 
+#### Corrections de la 4e relecture PR #91
+
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 4e | `a00e0c6` | 0 MOYEN, 2 FAIBLE |
+
+- **FAIBLE T1** (la phrase de la raison d'orphelinat était écrite deux fois — branche édition de `chargerVersions` et `ouvrirEditionVersion` — et seule la seconde était assertée ; remettre « ne s'ouvre plus » au premier endroit laissait les suites vertes) → la phrase est extraite dans `texteRaisonOrpheline(v)`, une seule copie appelée aux deux endroits ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` gardent désormais les deux chemins.
+- **FAIBLE T2** (le refus serveur d'ouvrir une session sur une version orpheline disait « où on peut la supprimer » — depuis US-66, on peut aussi réaffecter un agent déclaré et enregistrer) → le message devient « où vous pouvez lui réaffecter un agent déclaré, ou la supprimer » ; la vérification de `test_tranche_18e.py` exige désormais « réaffecter » et « supprimer » dans le refus.
+
 #### Bloquée par
 
 Tranche E4.
