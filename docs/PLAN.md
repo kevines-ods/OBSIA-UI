@@ -903,6 +903,19 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 
 #### Corrections de la relecture PR #90
 
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 1re (initiale) | `9a60431` | 4 MOYEN, 4 FAIBLE |
+> | 2e | `a052a62` | 3 MOYEN, 5 FAIBLE |
+> | 3e | `a5f3eb0` | 2 MOYEN, 5 FAIBLE |
+> | 4e | `6260804` | 0 MOYEN, 4 FAIBLE |
+> | 5e | (documentation seule) | 0 MOYEN, 1 FAIBLE |
+
 - **MOYEN 1** (disposition d'avant E4 bloquait toute écriture) → `_lire()` migre automatiquement un document sans `conversations` (ajout en tête de la première colonne, réécriture du fichier). Test 4 de `test_phase24e4.py`.
 - **MOYEN 2** (en-tête rétracté débordait de la colonne 48 px) → CSS `.retracte` : `overflow: hidden`, titre caché, bouton ▾ centré. Test 3b de `test_phase24e4_page.py` (`titreVisible` false, `boutonDedans` true).
 - **MOYEN 3** (test 8 ne mordait pas) → le test compare désormais `mcpLargeur` après à avant (ratio ≥ 0,9), pas deux seuils absolus.
@@ -912,7 +925,7 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE 3** (commentaires décrivaient un code qui n'existe pas) → commentaires corrigés (« réduit la colonne à 48 px », pas « retire des colonnes »), alias mort `colonnesEffectives` supprimé.
 - **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_phase24e4_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
 
-#### Corrections de la 2e relecture PR #90 (commit a052a62)
+#### Corrections de la 2e relecture PR #90
 
 - **MOYEN 1** (copies propres d'avant E4 jamais migrées) → `_lire()` migre aussi chaque copie propre invalide (même règle : ajout de `conversations` en colonne 1), même quand le document global est valide. Test 5 de `test_phase24e4.py`.
 - **MOYEN 2** (migration créait un doublon si `conversations` était ailleurs) → `_migrer_colonnes()` retire `conversations` des autres colonnes avant de le préfixer. Test 6 de `test_phase24e4.py`.
@@ -923,7 +936,7 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE 8** (couplage à une sous-chaîne du message) → constante nommée `MSG_CONVERSATIONS_OBLIGATOIRE`, utilisée par `valider` et par le déclencheur de migration.
 - **FAIBLE 9** (migration jetait les clés inconnues) → `{**disposition, "colonnes": ...}` conserve toutes les clés de premier niveau.
 
-#### Corrections de la 3e relecture PR #90 (commit a5f3eb0)
+#### Corrections de la 3e relecture PR #90
 
 - **MOYEN A** (une copie corrompue rendait tout le registre illisible) → `_migrer_avant_e4` laisse en place les copies non migrables au lieu de renvoyer `None` ; la copie corrompue retombe sur le défaut à la lecture par cible, en le disant (tranche D, critère 4). Tests 8a/8b.
 - **MOYEN B** (la migration globale réécrivait des copies valides) → `_migrer_avant_e4` ne migre que les copies qui lèvent `MSG_CONVERSATIONS_OBLIGATOIRE` ; une copie valide d'avant E4 (conversations placé ailleurs) reste telle quelle. Test 9.
@@ -931,14 +944,18 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE D** (FAIBLE 9 tenu que par l'écriture de migration) → `_lire` retourne `{**donnees, **valide, "propres": ...}` : les clés inconnues survivent à la lecture **et** aux écritures suivantes (`enregistrer`, `enregistrer_pour`, `effacer_pour` partent de `_lire`).
 - **FAIBLE E** (ratio du test 8 sans plancher) → `mcp_avant.mcpLargeur > 100` ajouté : si la mesure d'avant manque, le test rougit.
 - **FAIBLE F** (échec d'écriture avalé sans trace) → `except OSError` journalise sur stderr (`print(..., file=sys.stderr)`), comme le reste du serveur.
-- **FAIBLE G** (PLAN.md attribuait au mauvais commit) → titre corrigé : « commit a052a62 ».
+- **FAIBLE G** (PLAN.md attribuait au mauvais commit) → titre corrigé : « commit a052a62 » (correction ponctuelle, rendue caduque par la convention de la 5e passe : les titres ne citent plus de hash).
 
-#### Corrections de la 4e relecture PR #90 (commit a5f3eb0)
+#### Corrections de la 4e relecture PR #90
 
 - **FAIBLE D-bis** (l'écriture de migration des copies jetait les clés inconnues) → ligne 297 : `{**donnees, **valide, "propres": propres_migres}` — même règle que la lecture (ligne 310). Test 10.
-- **FAIBLE G-bis** (PLAN.md, encore le mauvais commit) → titre corrigé : « commit a5f3eb0 ».
+- **FAIBLE G-bis** (PLAN.md, encore le mauvais commit) → titre corrigé : « commit a5f3eb0 » (correction ponctuelle, rendue caduque par la convention de la 5e passe).
 - **FAIBLE H** (test 9 vérifiait la réponse, pas le fichier) → le test 9 relit `disposition.json` après le GET et vérifie que la copie valide est intacte sur disque.
 - **FAIBLE I** (log à chaque lecture si échec persistant) → noté, à trancher côté exploitation : pas de garde « ne signaler qu'une fois » ajoutée (le comportement de visibilité est jugé préférable à un silence).
+
+#### Corrections de la 5e relecture PR #90
+
+- **FAIBLE G-bis** (PLAN.md citait le commit d'avant, pour la troisième fois de la même façon) → correction structurelle : les titres des sections de relecture ne citent plus de hash (un titre est rédigé avant que le commit qui le contient existe, il ne peut donc citer que le parent) ; la correspondance passe → commit est tenue dans le tableau en tête de section « Corrections de la relecture PR #90 », mis à jour après chaque commit. Documentation seule, aucun code touché.
 
 #### Bloquée par
 
