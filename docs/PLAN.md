@@ -1128,7 +1128,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 >
 > | Passe | Commit | Constats |
 > |---|---|---|
-> | 3e | (à paraître) | 0 MOYEN, 2 FAIBLE |
+> | 3e | `6ecbfb6` | 0 MOYEN, 2 FAIBLE |
 
 - **FAIBLE 1** (le commentaire qui justifiait la longueur du fichier de
   test citait un seuil qui n'existait plus — `preHauteur > 360` — et rien
