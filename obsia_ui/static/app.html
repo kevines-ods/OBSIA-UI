@@ -13,6 +13,10 @@
     --bg: #0B0E14; --surface: #131720; --surface-2: #1A1F2B; --border: #232838;
     --text: #E6E8EC; --text-muted: #8B93A7; --accent: #6C8EFF; --accent-text-on: #0B0E14;
     --ok: #34D399; --warn: #FBBF24; --error: #F87171;
+    /* US-64 (phase 24, tranche E1) : teinte dédiée au raisonnement déplié,
+       distincte du texte de la réponse. Contraste 8,9:1 sur --surface-2
+       (WCAG AA, seuil 4,5:1). */
+    --reasoning: #C4B5FD;
     --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
   }
   /* Les barres de défilement et les contrôles natifs suivent le thème sombre :
@@ -174,11 +178,13 @@
   .panel-body { padding: var(--space-3); font-size: .92rem; white-space: pre-wrap; }
 
   .reasoning-fold { margin: var(--space-3); border: 1px dashed var(--border); border-radius: 6px; background: var(--surface-2); }
-  .reasoning-fold summary { padding: 8px var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); cursor: pointer; list-style: none; }
+  /* US-64 (phase 24, tranche E1) : le raisonnement déplié porte une teinte
+     dédiée (--reasoning), distincte du texte de la réponse (--text). */
+  .reasoning-fold summary { padding: 8px var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--reasoning); cursor: pointer; list-style: none; }
   .reasoning-fold summary::-webkit-details-marker { display: none; }
   .reasoning-fold summary::before { content: "▸ "; }
   .reasoning-fold[open] summary::before { content: "▾ "; }
-  .reasoning-fold .reasoning-body { padding: 0 var(--space-3) var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .8rem; color: var(--text-muted); white-space: pre-wrap; }
+  .reasoning-fold .reasoning-body { padding: 0 var(--space-3) var(--space-2); font-family: "JetBrains Mono", monospace; font-size: .8rem; color: var(--reasoning); white-space: pre-wrap; }
   .avis-tour { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .8rem; border-left: 3px solid var(--warn); color: var(--text-muted); }
   /* Un panneau de réglages se compose de balises, pas de texte d'agent : les
      retours à la ligne du gabarit n'ont pas à s'y voir (tranche E). */
@@ -209,6 +215,10 @@
   /* La saisie prend toute la largeur, « Envoyer » passe dessous (retour n°5). */
   .lancer-row { display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
   .lancer-row textarea { max-height: 30vh; }
+
+  /* US-65 (phase 24, tranche E1) : le modèle en cours se lit sous « Envoyer »,
+     en texte fixe, discret — monospace, petit, en --text-muted. */
+  .modele-courant { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); min-height: 1em; }
 
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
@@ -553,6 +563,10 @@
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
       <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
     </div>
+    <!-- US-65 (phase 24, tranche E1) : le modèle en cours (nom + fournisseur)
+         se lit sous « Envoyer », en texte fixe — à l'opposé de la barre d'état.
+         Sans session ouverte, la zone dit « aucune session ». -->
+    <div class="modele-courant" id="modele-courant" aria-live="polite">aucune session</div>
 
     <!-- La voix (phase 16). Les deux commandes naissent **cachées** et ne
          s'affichent que si leur service est configuré : tant que le homelab n'a
@@ -2375,6 +2389,9 @@ function rafraichir() {
     const etat = await appel("GET", `/sessions/${idSessionCourante}`);
     dernierEtat = etat;
     rendreTache(etat);
+    // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
+    // session sans modèle explicite) — la zone sous « Envoyer » suit.
+    afficherModeleCourant();
     // Tranche D (US-53) : la disposition affichée est celle de la session
     // courante — sa copie propre si elle existe, le défaut global sinon.
     // `chargerDispositionPourSession` ne recharge que quand la cible change.
@@ -3267,8 +3284,38 @@ function afficherVersionCourante() {
     : `Lancer une tâche — ${s.agent}, sans version, aucun MCP…`;
 }
 
+// US-65 (phase 24, tranche E1) : le modèle en cours (nom + fournisseur) se
+// lit sous « Envoyer », en texte fixe. Sans session ouverte, la zone dit
+// « aucune session ». Le fournisseur est rendu par son nom humain quand on
+// le connaît, par son identifiant brut sinon.
+const NOMS_FOURNISSEURS = {
+  "ollama": "Ollama",
+  "openai_compat": "API compatible OpenAI",
+  "acp": "ACP",
+};
+function afficherModeleCourant() {
+  const zone = document.getElementById("modele-courant");
+  if (!zone) return;
+  // Le modèle est fixé au premier tour (magasin.fixer_modele) : `dernierEtat`
+  // — relu à chaque événement SSE par `rafraichir` — le porte à jour, alors
+  // que `derniereListeSessions` ne l'est que par `chargerSessions`. On lit
+  // d'abord `dernierEtat` (modèle à jour), et l'on retombe sur la liste pour
+  // le fournisseur (relecture PR #88, MOYEN 3).
+  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
+    ? dernierEtat
+    : derniereListeSessions.find((x) => x.id === idSessionCourante);
+  if (!s) {
+    zone.textContent = "aucune session";
+    return;
+  }
+  const nomFournisseur = NOMS_FOURNISSEURS[s.fournisseur] || s.fournisseur;
+  const modele = s.modele || "(modèle non encore choisi)";
+  zone.textContent = `${modele} · ${nomFournisseur}`;
+}
+
 function rendreConversations() {
   afficherVersionCourante();
+  afficherModeleCourant();
   const liste = document.getElementById("liste-sessions");
   liste.innerHTML = derniereListeSessions.length
     ? derniereListeSessions.map((s) => `

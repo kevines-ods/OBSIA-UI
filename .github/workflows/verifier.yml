@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quarante-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les quarante-sept suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -134,6 +134,12 @@ jobs:
           # pas ollama — choix explicite tenu, version garde son outil, page
           # présélectionnée.
           python3 tests/test_phase24e6.py
+          # Phase 24, tranche E1 (US-64/65) : le raisonnement déplié porte une
+          # teinte dédiée (contraste 8,9:1 mesuré dans Chromium), et le modèle
+          # en cours (nom + fournisseur) se lit sous « Envoyer » — serveur
+          # (GET /sessions renvoie le fournisseur) puis page (Chromium).
+          python3 tests/test_phase24e1.py
+          python3 tests/test_phase24e1_page.py
           python3 tests/test_phase22_b1.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une

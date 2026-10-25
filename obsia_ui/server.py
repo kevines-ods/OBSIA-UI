@@ -676,7 +676,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     200,
                     {
                         "sessions": [
-                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele, "cree": s.cree, "version": s.version}
+                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
+                             "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version}
                             for s in magasin.lister()
                         ]
                     },
