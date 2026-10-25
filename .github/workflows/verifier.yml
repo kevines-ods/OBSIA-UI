@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les quarante-cinq suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les quarante-six suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
@@ -129,6 +129,11 @@ jobs:
           python3 tests/test_phase21a.py
           python3 tests/test_phase21b.py
           python3 tests/test_phase23.py
+          # Phase 24, tranche E6 (US-72) : le fournisseur par défaut à la
+          # création d'une session sans version est llama-swap (openai_compat),
+          # pas ollama — choix explicite tenu, version garde son outil, page
+          # présélectionnée.
+          python3 tests/test_phase24e6.py
           python3 tests/test_phase22_b1.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une

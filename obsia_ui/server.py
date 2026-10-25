@@ -1280,7 +1280,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         )
                         return
                 agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
-                fournisseur = corps.get("fournisseur", "ollama")
+                # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
+                # création d'une session sans version est llama-swap (openai_compat),
+                # pas ollama — la configuration locale réelle passe par le relais.
+                fournisseur = corps.get("fournisseur", "openai_compat")
                 # Plus de modèle écrit en dur (phase 18) : vide, il sera le
                 # premier que le serveur annonce, cherché au premier tour —
                 # créer une session ne dépend pas d'un serveur qui répond.
