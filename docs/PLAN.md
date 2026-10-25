@@ -1122,6 +1122,30 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   `.colonne.fichier-ouvert > .module` d'id `agents` (faux avant le geste,
   vrai après), avec `throw` si la condition n'arrive pas.
 
+#### Corrections de la 3e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 3e | (à paraître) | 0 MOYEN, 2 FAIBLE |
+
+- **FAIBLE 1** (le commentaire qui justifiait la longueur du fichier de
+  test citait un seuil qui n'existait plus — `preHauteur > 360` — et rien
+  n'affirmait que le contenu déborde vraiment de la zone de lecture) →
+  commentaire réécrit avec le seuil actuel (≥ 70 % de la colonne, ~517 px,
+  une soixantaine de lignes) ; le scénario émet `preDefile`
+  (`scrollHeight > clientHeight`, lu avant le défilement) et le test 2e de
+  `test_phase24e5_page.py` l'exige. Falsifiabilité éprouvée : raccourcir
+  le fichier de test à 10 lignes rougit 2e (`preDefile` false).
+- **FAIBLE 2** (le dénominateur des comparaisons 2/2c était protégé par un
+  défaut de 0 — si la clé `colonneHauteur` disparaissait du scénario, le
+  seuil vaudrait 0 et la vérification passerait toujours) → test 2a de
+  `test_phase24e5_page.py` : les mesures de la colonne sont présentes
+  (`colonneHauteur` et `colonneLargeur` entiers > 0, dans « avant » et
+  « ouvert »), exigé avant toute comparaison. Falsifiabilité éprouvée :
+  supprimer `colonneHauteur` du scénario « ouvert » rougit 2a.
+
 #### Bloquée par
 
 Tranche E2.

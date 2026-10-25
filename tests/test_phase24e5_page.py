@@ -6,6 +6,10 @@ colonne (US-71), mesuré dans un vrai Chromium.
      (précondition — les deux modules y sont placés).
   2. Après ouverture : Agents est masqué, Fichiers occupe la colonne (sa
      hauteur égale celle de la colonne, sa largeur est inchangée).
+  2a. Les mesures de la colonne sont présentes (précondition des
+     comparaisons 2/2b/2c — FAIBLE 2 de la 3e relecture PR #92 : sans ce
+     garde, un renommage de la clé dans le scénario laisserait les
+     vérifications tautologiques).
   2b. La largeur de la colonne est inchangée par l'ouverture.
   2c. La zone de lecture du fichier (le <pre>) profite de la hauteur
      libérée : sa hauteur occupe la majeure partie de la colonne (le
@@ -16,6 +20,9 @@ colonne (US-71), mesuré dans un vrai Chromium.
      chemin ») reste visible quand on défile le fichier jusqu'en bas :
      c'est le <pre> qui défile seul, pas le module (MOYEN 1 de la 2e
      relecture PR #92).
+  2e. La prémisse de la mesure est affirmée : le contenu du fichier
+     déborde vraiment de la zone de lecture (FAIBLE 1 de la 3e relecture
+     PR #92).
   3. Les autres modules sont masqués, pas déplacés : Agents reste enfant
      direct de la colonne, qui contient toujours les deux modules.
   3b. Un changement de disposition pendant qu'un fichier est ouvert ne
@@ -56,9 +63,12 @@ Bonjour.
 """
 
 # Le fichier ouvert doit être assez long pour que sa zone de lecture
-# dépasse le plafond de 45vh (360 px à 800 px de fenêtre) quand le plafond
-# est levé — la vérification 2c exige preHauteur > 360. À ~14 px par ligne,
-# il faut une cinquantaine de lignes.
+# occupe au moins 70 % de la colonne quand le plafond de 45vh est levé —
+# la vérification 2c exige preHauteur >= colonneHauteur * 0,7 (≈ 517 px à
+# 800 px de fenêtre, colonne de 739 px). À ~14 px par ligne, il faut une
+# soixantaine de lignes (le <pre> mesuré fait 622 px). Le scénario émet
+# aussi preDefile (le contenu déborde de la zone de lecture), que la
+# vérification 2e exige — la prémisse est affirmée, pas supposée.
 NOTE = "Une note de test pour la tranche E5.\n\n" + "".join(
     f"Ligne {i} : le contenu du fichier ouvert occupe de la hauteur.\n" for i in range(1, 61)
 )
@@ -148,12 +158,26 @@ def main():
             f"modules={av.get('modulesDansColonne')}",
         )
 
+        # FAIBLE 2 (3e relecture PR #92) : les comparaisons 2/2b/2c
+        # utilisent colonneHauteur/colonneLargeur comme dénominateur avec
+        # un défaut de 0 — si la clé disparaissait du scénario (renommage,
+        # nettoyage), le seuil vaudrait 0 et la vérification passerait
+        # toujours. Ce garde exige la mesure avant toute comparaison.
+        ou = vu.get("ouvert", {})
+        verifier(
+            "2a. les mesures de la colonne sont présentes (FAIBLE 2, 3e relecture PR #92)",
+            isinstance(ou.get("colonneHauteur"), int) and ou.get("colonneHauteur", 0) > 0
+            and isinstance(ou.get("colonneLargeur"), int) and ou.get("colonneLargeur", 0) > 0
+            and isinstance(av.get("colonneLargeur"), int) and av.get("colonneLargeur", 0) > 0,
+            f"ouvert: colonneHauteur={ou.get('colonneHauteur')}, colonneLargeur={ou.get('colonneLargeur')}, "
+            f"avant: colonneLargeur={av.get('colonneLargeur')}",
+        )
+
         # 2. Après ouverture : Agents est masqué, Fichiers occupe la colonne.
         #    Falsifiable : un mutant qui ne masque pas Agents laisse
         #    agentsVisible à true ; un mutant qui réduit la colonne change
         #    colonneLargeur ; un mutant qui ne donne pas la hauteur à
         #    Fichiers laisse fichiersHauteur < colonneHauteur.
-        ou = vu.get("ouvert", {})
         verifier(
             "2. après ouverture, Agents est masqué et Fichiers occupe la colonne (US-71)",
             ou.get("fichierOuvert") is True
@@ -193,6 +217,16 @@ def main():
             "2d. le bandeau d'actions reste visible après défilement (MOYEN 1, 2e relecture PR #92)",
             ou.get("boutonFermerDansColonne") is True,
             f"boutonFermerDansColonne={ou.get('boutonFermerDansColonne')}",
+        )
+        # FAIBLE 1 (3e relecture PR #92) : la prémisse de la mesure est
+        # affirmée — le contenu du fichier déborde vraiment de la zone de
+        # lecture. Sans ce garde, un fichier de test raccourci laisserait
+        # 2c vert par accident (le <pre> prendrait la hauteur de son
+        # contenu, sous le seuil).
+        verifier(
+            "2e. le contenu du fichier déborde de la zone de lecture (FAIBLE 1, 3e relecture PR #92)",
+            ou.get("preDefile") is True,
+            f"preDefile={ou.get('preDefile')}",
         )
 
         # 3. Masqués, pas déplacés : Agents reste enfant de la colonne, qui

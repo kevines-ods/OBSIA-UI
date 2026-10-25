@@ -90,6 +90,14 @@ async function main() {
       // bandeau d'actions reste visible — on défile le <pre> jusqu'en bas
       // (c'est lui qui défile seul, pas le module), puis on lit la position
       // du bouton « Revenir au dossier » : il doit rester dans la colonne.
+      // FAIBLE 1 (3e relecture) : preDefile affirme la prémisse — le
+      // contenu du fichier déborde vraiment de la zone de lecture (le
+      // fichier de test est assez long pour que la mesure morde). Lu
+      // AVANT le défilement.
+      preDefile: (() => {
+        const pre = document.querySelector("#fichiers pre.coffre-texte");
+        return pre.scrollHeight > pre.clientHeight;
+      })(),
       preHauteur: (() => {
         const pre = document.querySelector("#fichiers pre.coffre-texte");
         // Défiler tout ce qui peut défiler, comme un utilisateur qui lit
