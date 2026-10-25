@@ -58,13 +58,16 @@ async function main() {
   await evaluer(`choisirSession(${JSON.stringify(cree.id)})`);
   await attendre(1000);
 
-  // 1. Mesurer la couleur du raisonnement déplié et celle de la réponse.
+  // 1. Mesurer la couleur du raisonnement déplié (body + summary) et celle
+  //    de la réponse.
   const couleurs = await evaluer(`(() => {
     const details = document.querySelector(".reasoning-fold");
     if (details) details.open = true;
     const body = document.querySelector(".reasoning-body");
+    const summary = document.querySelector(".reasoning-fold summary");
     const reponse = document.querySelector("#tache .panel-body");
     const couleurRaisonnement = body ? getComputedStyle(body).color : null;
+    const couleurSummary = summary ? getComputedStyle(summary).color : null;
     const couleurReponse = reponse ? getComputedStyle(reponse).color : null;
     // Le fond du .reasoning-body est transparent : le fond effectif est celui
     // du .reasoning-fold parent (qui porte --surface-2).
@@ -75,8 +78,10 @@ async function main() {
     }
     return {
       raisonnementPresent: !!body,
+      summaryPresent: !!summary,
       reponsePresent: !!reponse,
       couleurRaisonnement,
+      couleurSummary,
       couleurReponse,
       fondRaisonnement,
       texteRaisonnement: body ? body.textContent.slice(0, 80) : null,

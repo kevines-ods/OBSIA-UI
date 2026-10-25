@@ -115,6 +115,18 @@ def main() -> int:
             f"s2={par_id.get(s2['id'], {}).get('fournisseur')!r}",
         )
 
+        # --- 3. GET /sessions renvoie aussi `modele` (US-65, relecture #88) --
+        # La zone sous « Envoyer » affiche le modèle : sans `modele` dans la
+        # liste, elle afficherait « (modèle non encore choisi) » à jamais.
+        verifier(
+            "3. GET /sessions renvoie `modele` pour chaque session (US-65)",
+            all("modele" in s for s in sessions)
+            and par_id.get(s1["id"], {}).get("modele") == "lfm2.5"
+            and par_id.get(s2["id"], {}).get("modele") == "llama3",
+            f"s1={par_id.get(s1['id'], {}).get('modele')!r}, "
+            f"s2={par_id.get(s2['id'], {}).get('modele')!r}",
+        )
+
     finally:
         srv.shutdown()
         srv.server_close()

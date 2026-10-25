@@ -147,15 +147,28 @@ def main():
                  bool(cree.get("raisonnement")),
                  f"raisonnement={cree.get('raisonnement')!r}")
 
-        # 1. Le raisonnement déplié a une couleur différente de la réponse.
+        # 1. Le raisonnement déplié a une couleur différente de la réponse
+        #    ET différente de l'ancienne teinte (--text-muted, #8B93A7).
+        #    Exiger seulement « ≠ réponse » laisserait vert un retour à
+        #    --text-muted, qui était déjà différent de la réponse avant la
+        #    tranche : la garde ne mordrait pas (relecture PR #88, MOYEN 1).
         c = vu.get("couleurs", {})
         verifier("le raisonnement est présent à l'écran", c.get("raisonnementPresent") is True)
         verifier("la réponse est présente à l'écran", c.get("reponsePresent") is True)
         verifier(
-            "1. le raisonnement a une couleur différente de la réponse (US-64)",
+            "1. le raisonnement a une teinte dédiée, distincte de la réponse et de l'ancienne teinte (US-64)",
             c.get("couleurRaisonnement") and c.get("couleurReponse")
-            and c["couleurRaisonnement"] != c["couleurReponse"],
-            f"raisonnement={c.get('couleurRaisonnement')}, réponse={c.get('couleurReponse')}",
+            and c["couleurRaisonnement"] != c["couleurReponse"]
+            and c["couleurRaisonnement"] != "rgb(139, 147, 167)",
+            f"raisonnement={c.get('couleurRaisonnement')}, réponse={c.get('couleurReponse')}, "
+            f"ancienne teinte=rgb(139, 147, 167)",
+        )
+        # La teinte du summary (en-tête du pli) est aussi gardée : retirer
+        # `color: var(--reasoning)` de `.reasoning-fold summary` doit tomber.
+        verifier(
+            "1. le summary du raisonnement porte aussi la teinte dédiée",
+            c.get("couleurSummary") == c.get("couleurRaisonnement"),
+            f"summary={c.get('couleurSummary')}, body={c.get('couleurRaisonnement')}",
         )
 
         # 2. Le contraste entre le raisonnement et son fond est mesurable.
@@ -169,8 +182,9 @@ def main():
                 f"{hex_raison} sur {hex_fond} = {ratio:.2f}:1",
             )
         else:
-            # Le fond peut être transparent (rgba(0,0,0,0)) : on prend le fond
-            # du conteneur parent.
+            # Le repli sur le fond du parent (.reasoning-fold) est fait côté
+            # JS dans phase24e1.mjs : si le fond reste transparent ou absent
+            # ici, c'est que le .reasoning-fold lui-même n'a plus de fond.
             verifier(
                 "2. le contraste raisonnement/fond est ≥ 4,5:1 (WCAG AA)",
                 False,
@@ -178,14 +192,17 @@ def main():
             )
 
         # 3. Le modèle en cours s'affiche sous le bouton « Envoyer ».
+        #    Conjonction stricte : visible ET modèle ET fournisseur. Un `or`
+        #    laisserait passer « (modèle non encore choisi) · API compatible
+        #    OpenAI » si GET /sessions cessait de rendre `modele` (relecture
+        #    PR #88, MOYEN 2).
         se = vu.get("sous-envoyer", {})
         verifier("3. la zone sous « Envoyer » existe", se.get("zoneExiste") is True)
         verifier(
             "3. le modèle et le fournisseur s'affichent sous « Envoyer » (US-65)",
             se.get("visible") is True
             and "test-model" in (se.get("texte") or "")
-            and "openai_compat" in (se.get("texte") or "")
-            or "OpenAI" in (se.get("texte") or ""),
+            and "API compatible OpenAI" in (se.get("texte") or ""),
             f"texte={se.get('texte')!r}, visible={se.get('visible')}, "
             f"sousLeBouton={se.get('sousLeBouton')}",
         )

@@ -2389,6 +2389,9 @@ function rafraichir() {
     const etat = await appel("GET", `/sessions/${idSessionCourante}`);
     dernierEtat = etat;
     rendreTache(etat);
+    // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
+    // session sans modèle explicite) — la zone sous « Envoyer » suit.
+    afficherModeleCourant();
     // Tranche D (US-53) : la disposition affichée est celle de la session
     // courante — sa copie propre si elle existe, le défaut global sinon.
     // `chargerDispositionPourSession` ne recharge que quand la cible change.
@@ -3293,7 +3296,14 @@ const NOMS_FOURNISSEURS = {
 function afficherModeleCourant() {
   const zone = document.getElementById("modele-courant");
   if (!zone) return;
-  const s = derniereListeSessions.find((x) => x.id === idSessionCourante);
+  // Le modèle est fixé au premier tour (magasin.fixer_modele) : `dernierEtat`
+  // — relu à chaque événement SSE par `rafraichir` — le porte à jour, alors
+  // que `derniereListeSessions` ne l'est que par `chargerSessions`. On lit
+  // d'abord `dernierEtat` (modèle à jour), et l'on retombe sur la liste pour
+  // le fournisseur (relecture PR #88, MOYEN 3).
+  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
+    ? dernierEtat
+    : derniereListeSessions.find((x) => x.id === idSessionCourante);
   if (!s) {
     zone.textContent = "aucune session";
     return;
