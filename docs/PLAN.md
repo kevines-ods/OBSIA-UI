@@ -912,7 +912,7 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE 3** (commentaires décrivaient un code qui n'existe pas) → commentaires corrigés (« réduit la colonne à 48 px », pas « retire des colonnes »), alias mort `colonnesEffectives` supprimé.
 - **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_phase24e4_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
 
-#### Corrections de la 2e relecture PR #90 (commit 9a60431)
+#### Corrections de la 2e relecture PR #90 (commit a052a62)
 
 - **MOYEN 1** (copies propres d'avant E4 jamais migrées) → `_lire()` migre aussi chaque copie propre invalide (même règle : ajout de `conversations` en colonne 1), même quand le document global est valide. Test 5 de `test_phase24e4.py`.
 - **MOYEN 2** (migration créait un doublon si `conversations` était ailleurs) → `_migrer_colonnes()` retire `conversations` des autres colonnes avant de le préfixer. Test 6 de `test_phase24e4.py`.
@@ -922,6 +922,16 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 - **FAIBLE 7** (migration écrasait `propres` mal formé) → `_migrer_avant_e4` refuse (None) si `propres` n'est pas un objet → `DispositionIllisible`, comme le chemin sans migration. Test 7 de `test_phase24e4.py`.
 - **FAIBLE 8** (couplage à une sous-chaîne du message) → constante nommée `MSG_CONVERSATIONS_OBLIGATOIRE`, utilisée par `valider` et par le déclencheur de migration.
 - **FAIBLE 9** (migration jetait les clés inconnues) → `{**disposition, "colonnes": ...}` conserve toutes les clés de premier niveau.
+
+#### Corrections de la 3e relecture PR #90 (commit a052a62)
+
+- **MOYEN A** (une copie corrompue rendait tout le registre illisible) → `_migrer_avant_e4` laisse en place les copies non migrables au lieu de renvoyer `None` ; la copie corrompue retombe sur le défaut à la lecture par cible, en le disant (tranche D, critère 4). Tests 8a/8b.
+- **MOYEN B** (la migration globale réécrivait des copies valides) → `_migrer_avant_e4` ne migre que les copies qui lèvent `MSG_CONVERSATIONS_OBLIGATOIRE` ; une copie valide d'avant E4 (conversations placé ailleurs) reste telle quelle. Test 9.
+- **FAIBLE C** (test 6 ne testait pas ce qu'il annonçait) → test reformulé honnêtement : « préfixe colonne 1, autres colonnes intactes » (le cas « doublon » est inatteignable — un fichier avec `conversations` en colonne 2 est déjà valide).
+- **FAIBLE D** (FAIBLE 9 tenu que par l'écriture de migration) → `_lire` retourne `{**donnees, **valide, "propres": ...}` : les clés inconnues survivent à la lecture **et** aux écritures suivantes (`enregistrer`, `enregistrer_pour`, `effacer_pour` partent de `_lire`).
+- **FAIBLE E** (ratio du test 8 sans plancher) → `mcp_avant.mcpLargeur > 100` ajouté : si la mesure d'avant manque, le test rougit.
+- **FAIBLE F** (échec d'écriture avalé sans trace) → `except OSError` journalise sur stderr (`print(..., file=sys.stderr)`), comme le reste du serveur.
+- **FAIBLE G** (PLAN.md attribuait au mauvais commit) → titre corrigé : « commit a052a62 ».
 
 #### Bloquée par
 

@@ -185,12 +185,13 @@ def main() -> int:
             f"reçu {code}, colonnes={rep.get('colonnes')!r}, propre={rep.get('propre')}, alerte={rep.get('alerte')!r}",
         )
 
-        # --- 6. MOYEN 2 (relecture #90) : la migration ne crée pas de doublon
-        #        si « conversations » figurait déjà dans une autre colonne.
-        #        Un fichier d'avant E4 avec conversations en colonne 2 est
-        #        valide tel quel (pas de migration) ; le vrai cas est un fichier
-        #        sans conversations du tout, où la migration ajoute le module
-        #        en colonne 1 — on vérifie qu'il n'apparaît qu'une fois.
+        # --- 6. La migration ajoute « conversations » en tête de colonne 1,
+        #        sans toucher aux autres colonnes -----------------------------
+        # Note (relecture #90, 3e passe, FAIBLE C) : le cas « conversations
+        # déjà en colonne 2 » est inatteignable — un tel fichier est déjà
+        # valide, aucune migration ne se déclenche. Ce test vérifie ce qui
+        # est atteignable : la migration préfixe colonne 1 et laisse les
+        # autres colonnes intactes.
         with open(chemin_disposition, "w", encoding="utf-8") as f:
             _json.dump({
                 "preset": "trois-egales",
@@ -199,7 +200,7 @@ def main() -> int:
             }, f)
         code, rep = requete("GET", f"{base}/disposition", jeton)
         verifier(
-            "6. la migration ajoute « conversations » une seule fois (relecture #90, MOYEN 2)",
+            "6. la migration préfixe « conversations » en colonne 1, autres colonnes intactes",
             code == 200 and rep.get("colonnes") == [["conversations", "fil"], ["mcp"], ["terminal"]],
             f"reçu {code}, colonnes={rep.get('colonnes')!r}",
         )
@@ -217,6 +218,55 @@ def main() -> int:
             "7. un « propres » mal formé reste illisible, pas écrasé (relecture #90, FAIBLE 7)",
             code == 500 and "forme attendue" in (rep.get("erreur") or ""),
             f"reçu {code}, erreur={rep.get('erreur')!r}",
+        )
+
+        # --- 8. MOYEN A (relecture #90, 3e passe) : une copie corrompue ne
+        #        rend pas tout le registre illisible --------------------------
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "preset": "une-colonne-fil-seul",
+                "colonnes": [["fil"]],
+                "propres": {
+                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": "corrompu",
+                },
+            }, f)
+        # Le défaut global est migré (conversations ajouté), le fichier reste
+        # lisible malgré la copie corrompue.
+        code, rep = requete("GET", f"{base}/disposition", jeton)
+        verifier(
+            "8. une copie corrompue ne rend pas le registre illisible (relecture #90, 3e passe, MOYEN A)",
+            code == 200 and rep.get("colonnes") == [["conversations", "fil"]],
+            f"reçu {code}, colonnes={rep.get('colonnes')!r}",
+        )
+        # La lecture par cible retombe sur le défaut avec une alerte.
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        verifier(
+            "8. … et la copie corrompue retombe sur le défaut avec une alerte",
+            code == 200 and rep.get("propre") is False and rep.get("alerte") is not None,
+            f"reçu {code}, propre={rep.get('propre')}, alerte={rep.get('alerte')!r}",
+        )
+
+        # --- 9. MOYEN B (relecture #90, 3e passe) : une copie valide d'avant
+        #        E4 (conversations en colonne 2) n'est pas réécrite -----------
+        with open(chemin_disposition, "w", encoding="utf-8") as f:
+            _json.dump({
+                "preset": "une-colonne-fil-seul",
+                "colonnes": [["fil"]],
+                "propres": {
+                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                        "preset": "deux-fil-large",
+                        "colonnes": [["fil"], ["conversations"]],
+                    },
+                },
+            }, f)
+        # La migration du global réussit ; la copie valide doit rester telle
+        # quelle (conversations en colonne 2, pas déplacé en colonne 1).
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        verifier(
+            "9. une copie valide d'avant E4 n'est pas réécrite par la migration (relecture #90, 3e passe, MOYEN B)",
+            code == 200 and rep.get("colonnes") == [["fil"], ["conversations"]]
+            and rep.get("propre") is True and rep.get("alerte") is None,
+            f"reçu {code}, colonnes={rep.get('colonnes')!r}, propre={rep.get('propre')}",
         )
 
     finally:

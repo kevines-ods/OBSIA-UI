@@ -31,6 +31,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import tempfile
 import threading
 
@@ -247,10 +248,14 @@ class Registre:
                 # qui échoue (disque plein, lecture seule) ne rend pas la
                 # lecture illisible : la migration reste en mémoire, elle
                 # sera refaite à la prochaine lecture (relecture #90, FAIBLE 6).
+                # L'échec est journalisé — pas avalé sans trace (3e passe, FAIBLE F).
                 try:
                     self._ecrire(migre)
-                except OSError:
-                    pass
+                except OSError as exc_ecriture:
+                    print(
+                        f"migration de disposition non persistée : {self.chemin} — {exc_ecriture}",
+                        file=sys.stderr,
+                    )
                 donnees = migre
             else:
                 raise DispositionIllisible(
@@ -292,10 +297,18 @@ class Registre:
             document_migre = {**valide, "propres": propres_migres}
             try:
                 self._ecrire(document_migre)
-            except OSError:
-                pass
+            except OSError as exc_ecriture:
+                print(
+                    f"migration de disposition non persistée : {self.chemin} — {exc_ecriture}",
+                    file=sys.stderr,
+                )
             propres = propres_migres
-        return {**valide, "propres": copy.deepcopy(propres)}
+        # FAIBLE 9 (relecture #90, 3e passe) : conserver les clés de premier
+        # niveau inconnues du document original — `valider` ne renvoie que
+        # `preset` et `colonnes`, mais une lecture ne jette pas les données
+        # de l'utilisateur (une clé `version`, une note, etc.).
+        document = {**donnees, **valide, "propres": copy.deepcopy(propres)}
+        return document
 
     @staticmethod
     def _migrer_colonnes(disposition: dict) -> dict | None:
@@ -325,8 +338,14 @@ class Registre:
         """Migre un document d'avant E4 (sans « conversations ») ; None si impossible.
 
         - Migre les colonnes du document global.
-        - Migre aussi chaque copie propre de la même façon (relecture #90,
-          MOYEN 1 : une copie d'avant E4 est tout aussi invalide).
+        - Migre aussi chaque copie propre **qui en a besoin** (qui lève
+          `MSG_CONVERSATIONS_OBLIGATOIRE`) — pas les autres : une copie
+          valide d'avant E4 (conversations placé ailleurs) ne doit pas être
+          réécrite (relecture #90, 3e passe, MOYEN B).
+        - Une copie corrompue (pas un objet, colonnes illisibles) est laissée
+          en place : elle retombera sur le défaut à la lecture par cible, en
+          le disant — la migration ne rend pas tout le fichier illisible
+          (relecture #90, 3e passe, MOYEN A ; tranche D, critère 4).
         - Refuse (None) si « propres » n'est pas un objet : le chemin sans
           migration le refuse aussi, la migration ne doit pas l'écraser en
           silence (relecture #90, FAIBLE 7).
@@ -342,11 +361,22 @@ class Registre:
         nouveaux_propres = {}
         for cible, copie in propres.items():
             if not isinstance(copie, dict):
-                return None
-            copie_migree = cls._migrer_colonnes(copie)
-            if copie_migree is None:
-                return None
-            nouveaux_propres[cible] = copie_migree
+                # Copie corrompue : laissée en place (MOYEN A, 3e passe).
+                nouveaux_propres[cible] = copie
+                continue
+            try:
+                valider(copie)
+                # Copie valide : laissée telle quelle (MOYEN B, 3e passe).
+                nouveaux_propres[cible] = copie
+            except DispositionInvalide as exc_copie:
+                if str(exc_copie) == MSG_CONVERSATIONS_OBLIGATOIRE:
+                    copie_migree = cls._migrer_colonnes(copie)
+                    # Si la copie n'est pas migrable, laissée en place.
+                    nouveaux_propres[cible] = copie_migree if copie_migree is not None else copie
+                else:
+                    # Autre erreur de validation : laissée en place, elle
+                    # retombera sur le défaut à la lecture par cible.
+                    nouveaux_propres[cible] = copie
         migre["propres"] = nouveaux_propres
         return migre
 

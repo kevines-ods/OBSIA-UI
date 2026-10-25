@@ -206,12 +206,14 @@ def main():
         #    conversations) ne doit PAS être réduite — on compare la largeur
         #    de MCP après rétraction à sa largeur avant (ratio, pas seuil
         #    absolu : un seuil de 100 px laisserait passer une réduction de
-        #    300 à 120 px).
+        #    300 à 120 px). FAIBLE E (3e passe) : le plancher mcp_avant > 100
+        #    ferme le cas où la mesure d'avant manquerait (ratio à 0).
         fm = vu.get("fil-avec-mcp-colonne1", {})
         mcp_avant = vu.get("mcp-avant-retraction", {})
         verifier(
             "8. rétracté + autre module en colonne 1 → le fil ne prend pas la colonne 1 (US-69)",
             fm.get("filApresMcp") is True
+            and mcp_avant.get("mcpLargeur", 0) > 100
             and fm.get("mcpLargeur", 0) >= mcp_avant.get("mcpLargeur", 0) * 0.9,
             f"filGauche={fm.get('filGauche')}, mcpGauche={fm.get('mcpGauche')}, "
             f"mcpLargeur avant={mcp_avant.get('mcpLargeur')}, après={fm.get('mcpLargeur')}, "
