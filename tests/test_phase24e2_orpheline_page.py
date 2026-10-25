@@ -163,7 +163,11 @@ def main():
             "1. la liste montre le badge « orpheline », avec sa raison en title (US-66)",
             badge.get("texte") == "orpheline"
             and "n'est plus déclaré" in (badge.get("titre") or "")
-            and "disparu" in (badge.get("titre") or ""),
+            and "disparu" in (badge.get("titre") or "")
+            # La raison ne dit pas « ne s'ouvre plus » : le formulaire d'édition
+            # vient de s'ouvrir et permet de réparer (relecture #91, S1).
+            and "enregistrer" in (badge.get("titre") or "")
+            and "ne s'ouvre plus" not in (badge.get("titre") or ""),
             f"badge={badge}",
         )
 
@@ -193,7 +197,11 @@ def main():
             "3. l'édition d'une version orpheline dit pourquoi, dans le formulaire (US-66)",
             edi.get("raisonVisible") is True
             and "n'est plus déclaré" in (edi.get("raisonTexte") or "")
-            and "disparu" in (edi.get("raisonTexte") or ""),
+            and "disparu" in (edi.get("raisonTexte") or "")
+            # La raison ne dit pas « ne s'ouvre plus » : le formulaire d'édition
+            # vient de s'ouvrir et permet de réparer (relecture #91, S1).
+            and "enregistrer" in (edi.get("raisonTexte") or "")
+            and "ne s'ouvre plus" not in (edi.get("raisonTexte") or ""),
             f"visible={edi.get('raisonVisible')}, texte={edi.get('raisonTexte')!r}",
         )
         verifier(

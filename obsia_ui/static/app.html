@@ -3253,7 +3253,7 @@ function chargerVersions() {
     document.getElementById("liste-versions").innerHTML = versions.length
       ? versions.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="L'agent « ${attribut(v.agent)} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus.">orpheline</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="L'agent « ${attribut(v.agent)} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.">orpheline</span>` : ""}</button>
         </li>`).join("")
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
@@ -3283,7 +3283,7 @@ function chargerVersions() {
       document.getElementById("version-effort").value = enEdition.effort;
       const raisonOrpheline = document.getElementById("version-raison-orpheline");
       raisonOrpheline.hidden = !enEdition.orpheline;
-      if (enEdition.orpheline) raisonOrpheline.textContent = `L'agent « ${enEdition.agent} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus. Choisissez un agent déclaré pour l'enregistrer.`;
+      if (enEdition.orpheline) raisonOrpheline.textContent = `L'agent « ${enEdition.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
     } else {
       const choixAgent = document.getElementById("version-agent");
       const agentAvant = choixAgent.value;
@@ -3394,7 +3394,7 @@ async function ouvrirEditionVersion(id) {
   // vivait pas que dans la liste (relecture #91, FAIBLE 7).
   const raisonOrpheline = document.getElementById("version-raison-orpheline");
   raisonOrpheline.hidden = !v.orpheline;
-  if (v.orpheline) raisonOrpheline.textContent = `L'agent « ${v.agent} » n'est plus déclaré par le coffre : cette version ne s'ouvre plus. Choisissez un agent déclaré pour l'enregistrer.`;
+  if (v.orpheline) raisonOrpheline.textContent = `L'agent « ${v.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
   document.getElementById("formulaire-version").hidden = false;
   // Marqueur de fin : le formulaire est entièrement pré-rempli (le select
   // d'effort compris, posé après la sonde des modèles) — les scénarios
