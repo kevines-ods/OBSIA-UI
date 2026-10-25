@@ -969,10 +969,29 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 
 - [x] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium (`test_phase24e2_page.py`, tests 1/1b/1c/2 : déplié au clic, `aria-expanded`, replié au second clic).
 - [x] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé (`test_phase24e2_page.py`, tests 3/3b : deux noms, aucun « · », aucun select, aucune case, aucun geste).
-- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_phase24e2_page.py`, tests 4/4b/4c : titre « Modifier », champs pré-remplis, bloc effort visible, « Annuler » referme).
+- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_phase24e2_page.py`, tests 4/4b/4d : titre « Modifier », champs pré-remplis, bloc effort visible, bloc MCP visible ; test 4c : « Annuler » referme).
 - [x] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé (`test_phase24e2_page.py`, tests 5/5b : ancien `<select>` parti, sous-menu ouvert, « — aucune — » et les deux versions listées).
 - [x] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé (`test_phase24e2_page.py`, tests 6/6b/6c : menu fermé, `aria-pressed`, défaut enregistré côté serveur et relu au ré-ouverture).
 - [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 1re (initiale) | `f110245` | 1 MOYEN, 6 FAIBLE |
+
+- **MOYEN 1** (bloc MCP de l'édition jamais asserté — `mcpVisible` émis, personne ne le lisait) → test 4d de `test_phase24e2_page.py` : `mcpVisible is True` dans le scénario « edition ».
+- **FAIBLE 2** (marqueur `data-version-edition` jamais effacé ; l'attente de `phase21b` échouait en silence) → `fermerFormulaireVersion` efface le marqueur ; `phase21a.mjs` et `phase21b.mjs` lèvent une erreur si le marqueur n'arrive pas après la scrutation.
+- **FAIBLE 3** (clavier du sous-menu dans le catalogue attendu, jamais exercé par le harnais) → `menu-version-defaut:keydown` et `bouton-version-defaut:keydown` ajoutés au tableau `GESTES` de `harnais_page.mjs` (gestes locaux, aucun appel serveur).
+- **FAIBLE 4** (une version par défaut devenue orpheline disparaissait du sous-menu, la coche avec) → le sous-menu garde la version par défaut même orpheline (`!v.orpheline || v.id === defaut`), avec le badge « orpheline ».
+- **FAIBLE 5** (délai fixe de 800 ms avant de lire `aria-pressed` — faux rouge intermittent) → `phase24e2.mjs` scrute jusqu'à la coche (40 × 100 ms) et échoue bruyamment si elle n'arrive pas.
+- **FAIBLE 6** (le re-rendu pendant l'édition reconstruisait les sélecteurs agent/outil — une version orpheline se réaffectait au premier agent déclaré) → `chargerVersions` : la branche édition ne re-rend que les blocs MCP/effort et la raison orpheline ; la reconstruction des sélecteurs n'a lieu qu'hors édition. L'inactivité du bouton « Créer » est posée avant les branches (elle ne dépend pas de l'attente réseau `chargerModelesDeLOutil`).
+- **FAIBLE 7** (la raison « orpheline » avait disparu de l'interface) → badge avec `title` dans la liste ; `<p id="version-raison-orpheline">` dans le formulaire, affiché à l'ouverture de l'édition d'une version orpheline et dans la branche édition de `chargerVersions`, caché à la fermeture.
 
 #### Bloquée par
 
