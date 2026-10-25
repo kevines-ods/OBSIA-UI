@@ -233,6 +233,19 @@ async function main() {
   const apresGamma = await evaluer(`idSessionCourante`);
   emettre({ scenario: "clic-chantier-deux-carnets", avant: avantGamma, apres: apresGamma });
 
+  // 11. FAIBLE résiduel relecture PR #93 : une session dont le carnet est
+  //     passé à `clos` (delta) ne doit apparaître dans aucune des deux
+  //     sections sans la correction — elle doit être listée dans « Sessions ».
+  //     s5 est créée côté Python sur le carnet clos de delta.
+  const sessionsOrphelines = await evaluer(`(() => {
+    const ids = [...document.querySelectorAll("#liste-sessions button[data-ouvrir-session]")]
+      .map((b) => b.dataset.ouvrirSession);
+    const chantiersIds = [...document.querySelectorAll("#liste-chantiers-gauche button[data-ouvrir-session]")]
+      .map((b) => b.dataset.ouvrirSession);
+    return { idsSessions: ids, idsChantiers: chantiersIds };
+  })()`);
+  emettre({ scenario: "sessions-orphelines", ...sessionsOrphelines });
+
   navigateur.fermer();
 }
 

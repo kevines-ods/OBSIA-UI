@@ -1230,6 +1230,16 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 - **Tests 9 et 10 ajoutés** : chantier gamma à 2 carnets, session sur l'ancien (créée côté Python via le magasin) — vérifie que la date s'affiche, que le clic rouvre la session, et que le clic sur le bloc-nom fonctionne.
 - `test_phase25f1_page.py` : **10/10 verts**. Harnais : 109/0. Capture : `captures/2026-10-25-tranche-f1-fix-bloquant-pr93.png`.
 
+#### Correction du FAIBLE résiduel (2026-10-25)
+
+**Relecture de la correction** : les 4 corrections tiennent ; 1 FAIBLE résiduel — une session dont le carnet est passé à `clos` disparaissait des deux sections (régression de F1).
+
+**Corrigé** : « Sessions » liste les sessions sans chantier **plus** les sessions dont le chantier n'est plus dans `GET /chantiers` (dossier absent de `derniereListeChantiers`). `dossierDeCarnet()` sorti au niveau module, partagé par les deux fonctions de rendu.
+
+**Test 11 ajouté** : fixture delta (carnet `clos`), session s5 créée côté Python — vérifie que s5 est dans « Sessions », pas dans « Chantiers en cours ». Test 8 ajusté.
+
+- `test_phase25f1_page.py` : **11/11 verts**. Harnais : 109/0.
+
 #### Bloquée par
 
 Aucune (la phase 24 est terminée).

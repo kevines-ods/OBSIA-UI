@@ -14,7 +14,9 @@ mesuré dans un vrai Chromium.
   6. aria-current marque la ligne du chantier de la session ouverte.
   7. Un clic sur un chantier sans session ouvre une session neuve sur ce
      chantier (et le nombre de sessions augmente d'exactement 1).
-  8. « Sessions » ne liste toujours que les sessions sans chantier (US-68).
+  8. « Sessions » liste les sessions sans chantier, plus les sessions dont
+     le chantier n'est plus en cours (carnet clos) — mais pas les sessions
+     de chantier en cours (US-68 + correction FAIBLE résiduel).
   9. Régression BLOQUANT relecture PR #93 : un chantier avec deux carnets
      `en cours` (gamma) — la session est sur l'ancien carnet, `GET /chantiers`
      ne rend que le nouveau — la ligne porte quand même la date de la
@@ -22,6 +24,9 @@ mesuré dans un vrai Chromium.
  10. Le clic sur la ligne gamma (bloc-nom, pas le bouton) rouvre la session
      sur l'ancien carnet (s4) — et le clic sur le bloc-nom fonctionne (toute
      la ligne est cliquable, FAIBLE 1).
+ 11. FAIBLE résiduel relecture PR #93 : une session dont le carnet est passé
+     à `clos` (delta, s5) apparaît dans « Sessions », pas dans « Chantiers
+     en cours » — elle ne disparaît pas du panneau.
 
 Usage : python3 tests/test_phase25f1_page.py
 """
@@ -97,13 +102,25 @@ statut: en cours
 # Carnet — gamma (nouveau, sans session)
 """
 
+CARNET_DELTA_CLOS = """---
+projet: delta
+agent: assistant
+statut: clos
+---
+
+# Carnet — delta (clos, avec une session ouverte)
+"""
+
 
 def fabriquer_coffre():
     """Un coffre avec trois chantiers en cours : alpha, bêta, et gamma —
     gamma a **deux** carnets `en cours` dans le même dossier (un ancien,
     un nouveau plus récent). `GET /chantiers` ne rend que le plus récent
     (le nouveau) ; une session peut exister sur l'ancien. C'est le cas
-    que le BLOQUANT de la relecture PR #93 a remonté."""
+    que le BLOQUANT de la relecture PR #93 a remonté. Un quatrième dossier,
+    delta, a un carnet `clos` — une session ouverte dessus ne doit
+    apparaître dans aucune des deux sections sans la correction du FAIBLE
+    résiduel (session orpheline listée dans « Sessions »)."""
     coffre = tempfile.mkdtemp(prefix="obsia-25f1-page-coffre-")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
@@ -113,6 +130,11 @@ def fabriquer_coffre():
         os.makedirs(dossier_carnets)
         with open(os.path.join(dossier_carnets, f"2026-10-25-{projet}.md"), "w", encoding="utf-8") as f:
             f.write(carnet)
+    # Delta : un carnet `clos` — pas un chantier en cours.
+    dossier_carnets_delta = os.path.join(coffre, "0-PROJETS", "delta", "carnets")
+    os.makedirs(dossier_carnets_delta)
+    with open(os.path.join(dossier_carnets_delta, "2026-10-20-delta.md"), "w", encoding="utf-8") as f:
+        f.write(CARNET_DELTA_CLOS)
     # Gamma : deux carnets dans le même dossier. L'ancien est créé en premier
     # (mtime plus ancien), le nouveau en second (mtime plus récent) — c'est le
     # nouveau que `GET /chantiers` rend comme représentant du dossier.
@@ -163,6 +185,17 @@ def derouler(node, coffre):
     session_gamma.nom = "gamma-ancien"
     magasin._sauvegarder(session_gamma)
     id_s4 = session_gamma.id
+    # Créer une session sur le carnet **clos** de delta — le chantier n'est
+    # plus en cours, la session ne doit apparaître ni dans « Chantiers en
+    # cours » ni (sans la correction) dans « Sessions ». C'est le FAIBLE
+    # résiduel remonté par la relecture de la correction PR #93.
+    session_delta = magasin.creer(
+        "assistant", "openai_compat", "test-model",
+        chantier="0-PROJETS/delta/carnets/2026-10-20-delta.md",
+    )
+    session_delta.nom = "delta-clos"
+    magasin._sauvegarder(session_delta)
+    id_s5 = session_delta.id
     fil = threading.Thread(target=srv.serve_forever, daemon=True)
     fil.start()
     try:
@@ -183,7 +216,7 @@ def derouler(node, coffre):
         except ValueError:
             continue
         vu[o.get("scenario")] = o
-    return vu, sortie, id_s4
+    return vu, sortie, id_s4, id_s5
 
 
 FORMAT_DATE = re.compile(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}")
@@ -195,7 +228,7 @@ def main():
     try:
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
-        vu, sortie, id_s4 = derouler(node, coffre)
+        vu, sortie, id_s4, id_s5 = derouler(node, coffre)
         if sortie.returncode != 0:
             print(sortie.stdout[-3000:])
             print(sortie.stderr[-3000:])
@@ -206,6 +239,7 @@ def main():
         cree = vu.get("sessions-creees", {})
         s1, s2, s3 = cree.get("s1"), cree.get("s2"), cree.get("s3")
         s4 = id_s4  # créée côté Python (magasin), sur l'ancien carnet de gamma
+        s5 = id_s5  # créée côté Python (magasin), sur le carnet clos de delta
 
         # 1. « Chantiers en cours » liste les chantiers du coffre : une ligne
         #    par chantier (alpha ET bêta), le nom du chantier en titre.
@@ -293,13 +327,17 @@ def main():
             f"nombreAvant={cb.get('nombreAvant')}, nombreAprès={cb.get('nombreSessions')}",
         )
 
-        # 8. « Sessions » ne liste toujours que les sessions sans chantier.
+        # 8. « Sessions » liste les sessions sans chantier, plus les sessions
+        #    dont le chantier n'est plus en cours (carnet clos) — mais pas
+        #    les sessions de chantier en cours (US-68 + correction FAIBLE
+        #    résiduel relecture PR #93).
         ls = vu.get("liste-sessions", {})
         ids_sessions = ls.get("ids") or []
         verifier(
-            "8. « Sessions » ne liste que les sessions sans chantier (US-68 inchangé)",
-            s1 in ids_sessions and s2 not in ids_sessions and s3 not in ids_sessions and s4 not in ids_sessions,
-            f"ids={ids_sessions}, s1={s1}, s2={s2}, s3={s3}, s4={s4}",
+            "8. « Sessions » liste sans-chantier + orphelines, pas les chantiers en cours (US-68 + FAIBLE résiduel)",
+            s1 in ids_sessions and s5 in ids_sessions
+            and s2 not in ids_sessions and s3 not in ids_sessions and s4 not in ids_sessions,
+            f"ids={ids_sessions}, s1={s1}, s2={s2}, s3={s3}, s4={s4}, s5={s5}",
         )
 
         # 9. Régression BLOQUANT relecture PR #93 : le chantier gamma a deux
@@ -327,6 +365,20 @@ def main():
             "10. clic sur le bloc-nom rouvre la session de l'ancien carnet (FAIBLE 1 + BLOQUANT)",
             cg.get("apres") == s4,
             f"avant={cg.get('avant')}, après={cg.get('apres')}, attendu={s4}",
+        )
+
+        # 11. FAIBLE résiduel relecture PR #93 : une session dont le carnet
+        #     est passé à `clos` (delta, s5) doit apparaître dans « Sessions »
+        #     — elle ne doit pas disparaître du panneau. Elle ne doit pas
+        #     apparaître dans « Chantiers en cours » (le chantier n'est plus
+        #     en cours).
+        so = vu.get("sessions-orphelines", {})
+        ids_sessions_11 = so.get("idsSessions") or []
+        ids_chantiers_11 = so.get("idsChantiers") or []
+        verifier(
+            "11. session sur carnet clos listée dans « Sessions », pas dans « Chantiers en cours » (FAIBLE résiduel)",
+            s5 in ids_sessions_11 and s5 not in ids_chantiers_11,
+            f"idsSessions={ids_sessions_11}, idsChantiers={ids_chantiers_11}, s5={s5}",
         )
 
     finally:

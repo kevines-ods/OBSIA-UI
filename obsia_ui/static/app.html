@@ -3634,14 +3634,31 @@ function basculerConversations() {
   appliquerDisposition(dispositionCourante);
 }
 
-// US-68 (phase 24, tranche E3) : la section « Sessions » ne liste que les
-// sessions **sans chantier**. Les sessions sous chantier sont regroupées dans
+// Le dossier d'un carnet relatif : « 0-PROJETS/x/carnets/y.md » →
+// « 0-PROJETS/x » — le chantier, tel que `GET /chantiers` le rend. Partagé
+// par « Chantiers en cours » (indexer les sessions par dossier) et
+// « Sessions » (détecter les sessions dont le chantier n'est plus en cours).
+function dossierDeCarnet(carnet) {
+  const parties = (carnet || "").split("/");
+  return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
+}
+
+// US-68 (phase 24, tranche E3) : la section « Sessions » liste les sessions
+// **sans chantier**, plus — depuis la correction de la relecture PR #93 —
+// les sessions dont le chantier n'est **plus en cours** (carnet passé à
+// `clos`, dossier renommé) : elles ne sont dans aucune des deux sections
+// sinon, et une session ouverte ne doit pas disparaître du panneau.
+// Les sessions sous chantier en cours sont regroupées dans
 // « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
 function rendreConversations() {
   afficherVersionCourante();
   afficherModeleCourant();
   const liste = document.getElementById("liste-sessions");
-  const sansChantier = derniereListeSessions.filter((s) => !s.chantier);
+  const dossiersEnCours = new Set(derniereListeChantiers.map((c) => c.dossier));
+  const sansChantier = derniereListeSessions.filter((s) => {
+    if (!s.chantier) return true;
+    return !dossiersEnCours.has(dossierDeCarnet(s.chantier));
+  });
   const avecChantier = derniereListeSessions.some((s) => s.chantier);
   liste.innerHTML = sansChantier.length
     ? sansChantier.map((s) => `
@@ -3672,18 +3689,12 @@ function rendreConversations() {
 // chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
-  // Le dossier d'un carnet relatif : « 0-PROJETS/x/carnets/y.md » →
-  // « 0-PROJETS/x » — le chantier, tel que `GET /chantiers` le rend.
-  const dossierDe = (carnet) => {
-    const parties = (carnet || "").split("/");
-    return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
-  };
   // Dernière session par chantier (dossier) : pour chaque session avec un
   // chantier, celle dont `cree` est le plus grand.
   const dernieres = new Map();
   for (const s of derniereListeSessions) {
     if (!s.chantier) continue;
-    const dossier = dossierDe(s.chantier);
+    const dossier = dossierDeCarnet(s.chantier);
     if (!dossier) continue;
     const courant = dernieres.get(dossier);
     if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(dossier, s);
