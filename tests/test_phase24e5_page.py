@@ -21,8 +21,9 @@ colonne (US-71), mesuré dans un vrai Chromium.
      c'est le <pre> qui défile seul, pas le module (MOYEN 1 de la 2e
      relecture PR #92).
   2e. La prémisse de la mesure est affirmée : le contenu du fichier
-     déborde vraiment de la zone de lecture (FAIBLE 1 de la 3e relecture
-     PR #92).
+     déborde vraiment, assez pour que 2d morde — le seuil est le double
+     de la hauteur du module, pas la zone de lecture contrainte (FAIBLE
+     1 des 3e et 4e relectures PR #92).
   3. Les autres modules sont masqués, pas déplacés : Agents reste enfant
      direct de la colonne, qui contient toujours les deux modules.
   3b. Un changement de disposition pendant qu'un fichier est ouvert ne
@@ -67,8 +68,9 @@ Bonjour.
 # la vérification 2c exige preHauteur >= colonneHauteur * 0,7 (≈ 517 px à
 # 800 px de fenêtre, colonne de 739 px). À ~14 px par ligne, il faut une
 # soixantaine de lignes (le <pre> mesuré fait 622 px). Le scénario émet
-# aussi preDefile (le contenu déborde de la zone de lecture), que la
-# vérification 2e exige — la prémisse est affirmée, pas supposée.
+# aussi preDefile (le contenu déborde du double du module), que la
+# vérification 2e exige — la prémisse est affirmée, pas supposée, et
+# assez forte pour que la mesure 2d (bandeau visible) morde.
 NOTE = "Une note de test pour la tranche E5.\n\n" + "".join(
     f"Ligne {i} : le contenu du fichier ouvert occupe de la hauteur.\n" for i in range(1, 61)
 )
@@ -218,13 +220,16 @@ def main():
             ou.get("boutonFermerDansColonne") is True,
             f"boutonFermerDansColonne={ou.get('boutonFermerDansColonne')}",
         )
-        # FAIBLE 1 (3e relecture PR #92) : la prémisse de la mesure est
-        # affirmée — le contenu du fichier déborde vraiment de la zone de
-        # lecture. Sans ce garde, un fichier de test raccourci laisserait
-        # 2c vert par accident (le <pre> prendrait la hauteur de son
-        # contenu, sous le seuil).
+        # FAIBLE 1 (3e relecture PR #92) + FAIBLE 1 (4e relecture PR #92) :
+        # la prémisse de la mesure est affirmée — le contenu du fichier
+        # déborde du double de la hauteur du module. Le référentiel est le
+        # module, pas la zone de lecture contrainte : 2d ne rougit sur le
+        # mutant « règle flex retirée » que si le contenu dépasse le
+        # module + la position du bouton (~840 px). Sans ce garde, un
+        # fichier de ~45 lignes repliées (~700 px) laisserait 2c, 2d et 2e
+        # verts sur ce mutant — la suite perdrait son pouvoir de détection.
         verifier(
-            "2e. le contenu du fichier déborde de la zone de lecture (FAIBLE 1, 3e relecture PR #92)",
+            "2e. le contenu du fichier déborde du double du module (FAIBLE 1, 3e et 4e relectures PR #92)",
             ou.get("preDefile") is True,
             f"preDefile={ou.get('preDefile')}",
         )

@@ -1146,6 +1146,28 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   « ouvert »), exigé avant toute comparaison. Falsifiabilité éprouvée :
   supprimer `colonneHauteur` du scénario « ouvert » rougit 2a.
 
+#### Corrections de la 4e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 4e | `CORR4` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE 1** (la prémisse affirmée par 2e était plus faible que ce dont
+  2d a besoin — `preDefile` comparait `scrollHeight` à `clientHeight` de
+  la zone de lecture contrainte ~622 px, alors que 2d ne rougit sur le
+  mutant « règle flex retirée » que si le contenu dépasse le module + la
+  position du bouton, ~840 px ; un fichier de ~45 lignes repliées ~700 px
+  laissait 2c, 2d et 2e verts sur ce mutant) → le scénario émet
+  `preDefile` contre le module, avec marge :
+  `pre.scrollHeight >= 2 * fichiers.clientHeight` (2092 ≥ 1478
+  aujourd'hui), indépendant de la hauteur de fenêtre ; docstring,
+  commentaire et libellé de 2e mis à jour. Falsifiabilité éprouvée :
+  raccourcir le fichier de test à 30 lignes rougit 2e (`preDefile`
+  false) ; le même fichier + la règle flex retirée rougit 2d (bouton
+  sorti de la colonne) **et** 2e.
+
 #### Bloquée par
 
 Tranche E2.

@@ -90,13 +90,20 @@ async function main() {
       // bandeau d'actions reste visible — on défile le <pre> jusqu'en bas
       // (c'est lui qui défile seul, pas le module), puis on lit la position
       // du bouton « Revenir au dossier » : il doit rester dans la colonne.
-      // FAIBLE 1 (3e relecture) : preDefile affirme la prémisse — le
-      // contenu du fichier déborde vraiment de la zone de lecture (le
-      // fichier de test est assez long pour que la mesure morde). Lu
-      // AVANT le défilement.
+      // FAIBLE 1 (3e relecture) + FAIBLE 1 (4e relecture) : preDefile
+      // affirme la prémisse — le contenu du fichier déborde vraiment,
+      // assez pour que la mesure 2d morde. Le référentiel est le MODULE
+      // (fichiers.clientHeight, ~739 px), pas la zone de lecture
+      // contrainte (~622 px) : 2d ne rougit sur le mutant « règle flex
+      // retirée » que si le contenu dépasse le module + la position du
+      // bouton (~840 px). Comparer à pre.clientHeight laissait un
+      // fichier de ~45 lignes repliées (~700 px) vert sur les trois
+      // vérifications 2c/2d/2e. Le seuil est le double du module
+      // (2092 >= 1478 aujourd'hui), indépendant de la hauteur de
+      // fenêtre. Lu AVANT le défilement.
       preDefile: (() => {
         const pre = document.querySelector("#fichiers pre.coffre-texte");
-        return pre.scrollHeight > pre.clientHeight;
+        return pre.scrollHeight >= 2 * fichiers.clientHeight;
       })(),
       preHauteur: (() => {
         const pre = document.querySelector("#fichiers pre.coffre-texte");
