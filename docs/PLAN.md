@@ -1049,11 +1049,143 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 #### Critères d'acceptation
 
-- [ ] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium.
-- [ ] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (la disposition est inchangée).
-- [ ] Fermer le fichier restaure la colonne telle qu'elle était — observé.
-- [ ] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié.
-- [ ] Le plancher reste vert.
+- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b/2c/2d : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, la zone de lecture `pre.coffre-texte` occupe 622 px (≥ 70 % de la colonne — le plafond 45vh est levé), et le bandeau d'actions reste visible quand on défile le fichier jusqu'en bas).
+- [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_phase24e5_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
+- [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_phase24e5_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
+- [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_phase24e5_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
+- [x] Le plancher reste vert.
+
+#### Corrections de la relecture PR #92
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 1re (initiale) | `f5b584b` | 1 MOYEN, 2 FAIBLE |
+
+- **MOYEN 1** (la vérification mesurait la boîte du module, pas la zone de
+  lecture — `pre.coffre-texte` gardait son plafond `max-height: 45vh`, le
+  « vide » restait, déplacé dans la boîte) → règle
+  `.colonne.fichier-ouvert .coffre-texte { max-height: none }` : quand le
+  module occupe toute la colonne, la zone de lecture profite de la hauteur
+  libérée. Test 2c de `test_phase24e5_page.py` (`preHauteur` 360 → 2092) ;
+  le fichier de test est allongé (60 lignes) pour que la mesure morde.
+  Falsifiabilité éprouvée : retirer la règle rougit 2c.
+- **FAIBLE 2** (l'appel à la fin d'`appliquerDisposition` — qui repose la
+  classe après la reconstruction des colonnes — n'était exercé par aucun
+  scénario) → scénario « redisposition » de `phase24e5.mjs` : fichier
+  rouvert, `placerModule("agents", 2, 0)` (geste enregistré), Agents reste
+  masqué. Test 3b de `test_phase24e5_page.py`. Falsifiabilité éprouvée :
+  supprimer l'appel rougit 3b. Le scénario se déroule après la mesure
+  « ferme » pour ne pas interférer avec la vérification 5 (le geste modifie
+  la disposition).
+- **FAIBLE 3** (la docstring annonçait un `GET /disposition` que le test ne
+  fait pas) → docstring corrigée : c'est un snapshot de
+  `dispositionCourante` émis par la page avant l'ouverture et après la
+  fermeture, pas une lecture serveur (le décor modifie la disposition
+  enregistrée).
+
+#### Corrections de la 2e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 2e | `470c394` | 1 MOYEN, 2 FAIBLE |
+
+- **MOYEN 1** (effet de bord du correctif précédent : avec
+  `max-height: none` seul, le `<pre>` grandissait à 2092 px dans une boîte
+  de 739 — c'est le **module** qui défilait, et le bandeau d'actions
+  « Revenir au dossier » / « Copier le chemin » sortait de la zone visible)
+  → le module Fichiers devient une colonne flex quand un fichier est
+  ouvert (`.colonne.fichier-ouvert #fichiers { display: flex !important;
+  flex-direction: column; overflow: hidden }` — le `!important` est
+  nécessaire, la disposition pose `display: block` en ligne) et le `<pre>`
+  défile seul (`flex: 1; min-height: 0`). Test 2d de
+  `test_phase24e5_page.py` : le bouton « Revenir au dossier » reste dans la
+  colonne après défilement jusqu'en bas. Falsifiabilité éprouvée : retirer
+  la règle flex rougit 2d.
+- **FAIBLE 2** (le seuil de la vérif 2c, `preHauteur > 360`, était lié
+  sans le dire à la hauteur émulée de 800 px — à 900 px, le même mutant
+  donnait 405 > 360, vert) → le seuil devient relatif à la colonne :
+  `preHauteur >= colonneHauteur * 0,7` (622 ≥ 517). Le plafond 45vh
+  (360 px à 800, 405 px à 900) reste sous 70 % de la colonne (~517 px) à
+  toute hauteur de fenêtre : le test mord indépendamment de la hauteur
+  émulée. Falsifiabilité éprouvée : retirer `max-height: none` rougit 2c
+  (`preHauteur` 360 < 517).
+- **FAIBLE 3** (la scrutation du scénario « redisposition » était vraie
+  avant le geste — `agents.parentElement === colonne` — elle ne pouvait pas
+  échouer) → la scrutation attend l'ordre changé :
+  `.colonne.fichier-ouvert > .module` d'id `agents` (faux avant le geste,
+  vrai après), avec `throw` si la condition n'arrive pas.
+
+#### Corrections de la 3e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 3e | `6ecbfb6` | 0 MOYEN, 2 FAIBLE |
+
+- **FAIBLE 1** (le commentaire qui justifiait la longueur du fichier de
+  test citait un seuil qui n'existait plus — `preHauteur > 360` — et rien
+  n'affirmait que le contenu déborde vraiment de la zone de lecture) →
+  commentaire réécrit avec le seuil actuel (≥ 70 % de la colonne, ~517 px,
+  une soixantaine de lignes) ; le scénario émet `preDefile`
+  (`scrollHeight > clientHeight`, lu avant le défilement) et le test 2e de
+  `test_phase24e5_page.py` l'exige. Falsifiabilité éprouvée : raccourcir
+  le fichier de test à 10 lignes rougit 2e (`preDefile` false).
+- **FAIBLE 2** (le dénominateur des comparaisons 2/2c était protégé par un
+  défaut de 0 — si la clé `colonneHauteur` disparaissait du scénario, le
+  seuil vaudrait 0 et la vérification passerait toujours) → test 2a de
+  `test_phase24e5_page.py` : les mesures de la colonne sont présentes
+  (`colonneHauteur` et `colonneLargeur` entiers > 0, dans « avant » et
+  « ouvert »), exigé avant toute comparaison. Falsifiabilité éprouvée :
+  supprimer `colonneHauteur` du scénario « ouvert » rougit 2a.
+
+#### Corrections de la 4e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 4e | `b718de9` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE 1** (la prémisse affirmée par 2e était plus faible que ce dont
+  2d a besoin — `preDefile` comparait `scrollHeight` à `clientHeight` de
+  la zone de lecture contrainte ~622 px, alors que 2d ne rougit sur le
+  mutant « règle flex retirée » que si le contenu dépasse le module + la
+  position du bouton, ~840 px ; un fichier de ~45 lignes repliées ~700 px
+  laissait 2c, 2d et 2e verts sur ce mutant) → le scénario émet
+  `preDefile` contre le module, avec marge :
+  `pre.scrollHeight >= 2 * fichiers.clientHeight` (2092 ≥ 1478
+  aujourd'hui), indépendant de la hauteur de fenêtre ; docstring,
+  commentaire et libellé de 2e mis à jour. Falsifiabilité éprouvée :
+  raccourcir le fichier de test à 30 lignes rougit 2e (`preDefile`
+  false) ; le même fichier + la règle flex retirée rougit 2d (bouton
+  sorti de la colonne) **et** 2e.
+
+#### Corrections de la 5e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 5e | `610d214` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE 1** (le commentaire au-dessus de `NOTE` ne justifiait la
+  longueur du fichier que par 2c — « ~14 px par ligne, une soixantaine de
+  lignes » — alors que la contrainte devenue la plus forte est 2e :
+  contenu ≥ 2 × le module ≈ 1478 px ; l'approximation par ligne était
+  fausse pour des lignes qui se replient) → commentaire réécrit : les
+  deux contraintes en pixels (2e : contenu ≥ 2 × 739 ≈ 1478 px ; 2c :
+  `<pre>` ≥ 70 % de la colonne ≈ 517 px), la fixture actuelle mesurée
+  (~2092 px de contenu, `<pre>` de 622 px), et l'avertissement contre
+  l'approximation « par ligne » (les lignes se replient à ~387 px de
+  large intérieure). Documentation seule — aucun code touché.
 
 #### Bloquée par
 
