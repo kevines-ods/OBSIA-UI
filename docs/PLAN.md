@@ -1049,7 +1049,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 #### Critères d'acceptation
 
-- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b/2c : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, et la zone de lecture `pre.coffre-texte` passe de 360 (plafond 45vh) à 2092 px — le plafond est levé quand le module occupe toute la colonne).
+- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b/2c/2d : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, la zone de lecture `pre.coffre-texte` occupe 622 px (≥ 70 % de la colonne — le plafond 45vh est levé), et le bandeau d'actions reste visible quand on défile le fichier jusqu'en bas).
 - [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_phase24e5_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
 - [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_phase24e5_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
 - [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_phase24e5_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
@@ -1087,6 +1087,40 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   `dispositionCourante` émis par la page avant l'ouverture et après la
   fermeture, pas une lecture serveur (le décor modifie la disposition
   enregistrée).
+
+#### Corrections de la 2e relecture PR #92
+
+> Même convention : titre sans hash, tableau passe → commit.
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 2e | (à paraître) | 1 MOYEN, 2 FAIBLE |
+
+- **MOYEN 1** (effet de bord du correctif précédent : avec
+  `max-height: none` seul, le `<pre>` grandissait à 2092 px dans une boîte
+  de 739 — c'est le **module** qui défilait, et le bandeau d'actions
+  « Revenir au dossier » / « Copier le chemin » sortait de la zone visible)
+  → le module Fichiers devient une colonne flex quand un fichier est
+  ouvert (`.colonne.fichier-ouvert #fichiers { display: flex !important;
+  flex-direction: column; overflow: hidden }` — le `!important` est
+  nécessaire, la disposition pose `display: block` en ligne) et le `<pre>`
+  défile seul (`flex: 1; min-height: 0`). Test 2d de
+  `test_phase24e5_page.py` : le bouton « Revenir au dossier » reste dans la
+  colonne après défilement jusqu'en bas. Falsifiabilité éprouvée : retirer
+  la règle flex rougit 2d.
+- **FAIBLE 2** (le seuil de la vérif 2c, `preHauteur > 360`, était lié
+  sans le dire à la hauteur émulée de 800 px — à 900 px, le même mutant
+  donnait 405 > 360, vert) → le seuil devient relatif à la colonne :
+  `preHauteur >= colonneHauteur * 0,7` (622 ≥ 517). Le plafond 45vh
+  (360 px à 800, 405 px à 900) reste sous 70 % de la colonne (~517 px) à
+  toute hauteur de fenêtre : le test mord indépendamment de la hauteur
+  émulée. Falsifiabilité éprouvée : retirer `max-height: none` rougit 2c
+  (`preHauteur` 360 < 517).
+- **FAIBLE 3** (la scrutation du scénario « redisposition » était vraie
+  avant le geste — `agents.parentElement === colonne` — elle ne pouvait pas
+  échouer) → la scrutation attend l'ordre changé :
+  `.colonne.fichier-ouvert > .module` d'id `agents` (faux avant le geste,
+  vrai après), avec `throw` si la condition n'arrive pas.
 
 #### Bloquée par
 

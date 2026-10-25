@@ -84,10 +84,29 @@ async function main() {
       colonneHauteur: Math.round(colonne.getBoundingClientRect().height),
       colonneLargeur: Math.round(colonne.getBoundingClientRect().width),
       fichiersHauteur: Math.round(fichiers.getBoundingClientRect().height),
-      // MOYEN 1 (relecture PR #92) : la zone de lecture elle-même doit
-      // profiter de la hauteur libérée — son plafond 45vh est levé quand
-      // un fichier est ouvert.
-      preHauteur: Math.round(document.querySelector("#fichiers pre.coffre-texte").getBoundingClientRect().height),
+      // MOYEN 1 (relecture PR #92, 1re passe) : la zone de lecture
+      // elle-même doit profiter de la hauteur libérée — son plafond 45vh
+      // est levé quand un fichier est ouvert. MOYEN 1 (2e passe) : le
+      // bandeau d'actions reste visible — on défile le <pre> jusqu'en bas
+      // (c'est lui qui défile seul, pas le module), puis on lit la position
+      // du bouton « Revenir au dossier » : il doit rester dans la colonne.
+      preHauteur: (() => {
+        const pre = document.querySelector("#fichiers pre.coffre-texte");
+        // Défiler tout ce qui peut défiler, comme un utilisateur qui lit
+        // jusqu'en bas : le <pre> (s'il défile seul) et le module (s'il
+        // défile). Avec la règle flex, seul le <pre> défile ; sans elle,
+        // c'est le module qui défile et le bandeau sort de la zone visible.
+        pre.scrollTop = pre.scrollHeight;
+        fichiers.scrollTop = fichiers.scrollHeight;
+        return Math.round(pre.getBoundingClientRect().height);
+      })(),
+      boutonFermerDansColonne: (() => {
+        const bouton = document.querySelector('#fichiers button[data-coffre="fermer"]');
+        if (!bouton) return false;
+        const b = bouton.getBoundingClientRect();
+        const c = colonne.getBoundingClientRect();
+        return b.bottom <= c.bottom && b.top >= c.top;
+      })(),
       // Masqué, pas déplacé : Agents est toujours enfant direct de la colonne.
       agentsParentEstColonne: agents.parentElement === colonne,
       modulesDansColonne: colonne.querySelectorAll(":scope > .module").length,
@@ -138,9 +157,17 @@ async function main() {
     throw new Error("le fichier ne s'est pas rouvert pour le scénario de re-disposition");
   }
   await evaluer(`(async () => { await placerModule("agents", 2, 0); })()`);
+  // FAIBLE 3 (2e relecture) : attendre une condition vraie seulement APRÈS
+  // le geste — l'ordre changé : agents devient le premier module de la
+  // colonne (avant le geste, c'est fichiers). L'ancienne condition
+  // (parentElement === colonne) était vraie avant le geste, la scrutation
+  // ne pouvait pas échouer.
   for (let i = 0; i < 40; i += 1) {
-    if (await evaluer(`document.getElementById("agents").parentElement === document.getElementById("fichiers").closest(".colonne")`)) break;
+    if (await evaluer(`document.querySelector(".colonne.fichier-ouvert > .module")?.id === "agents"`)) break;
     await attendre(100);
+  }
+  if (await evaluer(`document.querySelector(".colonne.fichier-ouvert > .module")?.id !== "agents"`)) {
+    throw new Error("agents n'est pas devenu le premier module de la colonne après le déplacement");
   }
   const redisposition = await evaluer(`(() => {
     const vis = (el) => !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;

@@ -60,8 +60,16 @@
   /* Quand un fichier est ouvert, le module occupe toute la colonne : le
      plafond de 45vh de la zone de lecture n'a plus de raison d'être —
      c'est elle qui accueille le contenu, elle doit profiter de la hauteur
-     libérée (sinon le « vide » reste, juste déplacé dans la boîte). */
-  .colonne.fichier-ouvert .coffre-texte { max-height: none; }
+     libérée (sinon le « vide » reste, juste déplacé dans la boîte). Le
+     module devient une colonne flex et ne défile plus : c'est le <pre> qui
+     défile seul, le bandeau d'actions (titre, chemin, boutons) reste
+     visible en haut (sinon, <pre> grandissant sans plafond, c'est le module
+     qui défilerait et le bandeau sortirait de la zone visible). Le
+     `!important` sur le display est nécessaire : la disposition pose
+     `display: block` en ligne sur chaque module placé, qui l'emporterait
+     sinon (même piège que le masquage ci-dessus). */
+  .colonne.fichier-ouvert #fichiers { display: flex !important; flex-direction: column; overflow: hidden; }
+  .colonne.fichier-ouvert .coffre-texte { flex: 1; min-height: 0; max-height: none; }
   /* Un panneau placé est affiché par la disposition elle-même ; aucun geste
      ne le ferme — son entrée de Configuration le dit (tranche C1). */
   .colonne > #panneau-gauche { width: auto; display: flex; }

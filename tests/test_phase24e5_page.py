@@ -8,8 +8,14 @@ colonne (US-71), mesuré dans un vrai Chromium.
      hauteur égale celle de la colonne, sa largeur est inchangée).
   2b. La largeur de la colonne est inchangée par l'ouverture.
   2c. La zone de lecture du fichier (le <pre>) profite de la hauteur
-     libérée : sa hauteur dépasse le plafond de 45vh qu'elle a quand le
-     module partage sa colonne (MOYEN 1 de la relecture PR #92).
+     libérée : sa hauteur occupe la majeure partie de la colonne (le
+     plafond de 45vh est levé quand un fichier est ouvert — MOYEN 1 de la
+     1re relecture PR #92 ; le seuil est relatif à la colonne, pas à la
+     hauteur de fenêtre — FAIBLE 2 de la 2e relecture).
+  2d. Le bandeau d'actions (boutons « Revenir au dossier », « Copier le
+     chemin ») reste visible quand on défile le fichier jusqu'en bas :
+     c'est le <pre> qui défile seul, pas le module (MOYEN 1 de la 2e
+     relecture PR #92).
   3. Les autres modules sont masqués, pas déplacés : Agents reste enfant
      direct de la colonne, qui contient toujours les deux modules.
   3b. Un changement de disposition pendant qu'un fichier est ouvert ne
@@ -165,18 +171,28 @@ def main():
             and abs(ou.get("colonneLargeur", 0) - av.get("colonneLargeur", 0)) <= 2,
             f"avant={av.get('colonneLargeur')}, après={ou.get('colonneLargeur')}",
         )
-        # MOYEN 1 (relecture PR #92) : la zone de lecture elle-même doit
-        # profiter de la hauteur libérée. Le plafond de 45vh vaut 360 px à
-        # la hauteur de fenêtre du scénario (800 px) ; un <pre> qui reste
-        # sous ce plafond signifierait que le « vide » n'a fait que se
-        # déplacer dans la boîte du module. Falsifiable : un mutant qui
-        # retire la règle `.fichier-ouvert .coffre-texte` laisse le
-        # plafond s'appliquer (le fichier de test tient sur une vingtaine
-        # de lignes, le <pre> reste sous 360 px).
+        # MOYEN 1 (1re relecture PR #92) + FAIBLE 2 (2e relecture) : la zone
+        # de lecture doit profiter de la hauteur libérée. Le seuil est
+        # relatif à la colonne (70 %), pas à la hauteur de fenêtre : avec le
+        # plafond 45vh, le <pre> ferait 45 % de la fenêtre (360 px à 800,
+        # 405 px à 900), toujours sous 70 % de la colonne (~517 px) — le
+        # test mord quelle que soit la hauteur émulée. Falsifiable : un
+        # mutant qui retire les règles flex/plafond laisse le <pre> à 45vh.
         verifier(
-            "2c. la zone de lecture profite de la hauteur libérée (MOYEN 1, relecture PR #92)",
-            ou.get("preHauteur", 0) > 360,
-            f"preHauteur={ou.get('preHauteur')} (plafond 45vh = 360 px à 800 px de fenêtre)",
+            "2c. la zone de lecture profite de la hauteur libérée (MOYEN 1, relectures PR #92)",
+            ou.get("preHauteur", 0) >= ou.get("colonneHauteur", 0) * 0.7,
+            f"preHauteur={ou.get('preHauteur')}, colonneHauteur={ou.get('colonneHauteur')} "
+            f"(seuil 70 % = {round(ou.get('colonneHauteur', 0) * 0.7)})",
+        )
+        # MOYEN 1 (2e relecture PR #92) : le bandeau d'actions reste visible
+        # quand on défile le fichier jusqu'en bas — c'est le <pre> qui
+        # défile seul, pas le module. Falsifiable : un mutant qui retire la
+        # règle `.fichier-ouvert #fichiers` (flex column) laisse le module
+        # défiler, le bouton sort de la colonne.
+        verifier(
+            "2d. le bandeau d'actions reste visible après défilement (MOYEN 1, 2e relecture PR #92)",
+            ou.get("boutonFermerDansColonne") is True,
+            f"boutonFermerDansColonne={ou.get('boutonFermerDansColonne')}",
         )
 
         # 3. Masqués, pas déplacés : Agents reste enfant de la colonne, qui
