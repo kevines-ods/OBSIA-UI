@@ -1174,7 +1174,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 >
 > | Passe | Commit | Constats |
 > |---|---|---|
-> | 5e | `CORR5` | 0 MOYEN, 1 FAIBLE |
+> | 5e | `610d214` | 0 MOYEN, 1 FAIBLE |
 
 - **FAIBLE 1** (le commentaire au-dessus de `NOTE` ne justifiait la
   longueur du fichier que par 2c — « ~14 px par ligne, une soixantaine de
