@@ -1094,7 +1094,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 >
 > | Passe | Commit | Constats |
 > |---|---|---|
-> | 2e | (à paraître) | 1 MOYEN, 2 FAIBLE |
+> | 2e | `470c394` | 1 MOYEN, 2 FAIBLE |
 
 - **MOYEN 1** (effet de bord du correctif précédent : avec
   `max-height: none` seul, le `<pre>` grandissait à 2092 px dans une boîte
