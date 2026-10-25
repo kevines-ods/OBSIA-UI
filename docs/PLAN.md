@@ -1009,6 +1009,19 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 - **FAIBLE R3** (l'effacement du marqueur `data-version-edition` n'était pas asserté) → le scénario « annule » de `phase24e2.mjs` mesure `marqueurEfface` ; test 4e de `test_phase24e2_page.py`.
 - **FAIBLE R4** (aucun scénario n'avait de défaut orphelin) → nouvelle suite `test_phase24e2_orpheline_page.py` + `phase24e2_orpheline.mjs` : un défaut orphelin reste listé et coché dans le sous-menu, avec le badge ; l'édition dit pourquoi dans le formulaire ; « Annuler » referme, cache la raison et efface le marqueur. Plancher 54 → 55 suites (README et `verifier.yml` à jour).
 
+#### Corrections de la 3e relecture PR #91
+
+> **Convention** : les titres de section ne citent pas de hash — un titre est
+> rédigé avant que le commit qui le contient existe. La correspondance
+> passe → commit est tenue dans le tableau ci-dessous, mis à jour après
+> chaque commit (relecture #90, 5e passe, FAIBLE G-bis).
+>
+> | Passe | Commit | Constats |
+> |---|---|---|
+> | 3e | `a371859` | 0 MOYEN, 1 FAIBLE |
+
+- **FAIBLE S1** (la raison d'une version orpheline disait « cette version ne s'ouvre plus » — un reste du panneau d'avant E2, alors que le formulaire d'édition vient de s'ouvrir et permet de réparer) → le texte devient « choisissez un agent déclaré pour enregistrer cette version », aux trois endroits (title du badge de liste, branche édition de `chargerVersions`, `ouvrirEditionVersion`) ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` exigent désormais « enregistrer » présent et « ne s'ouvre plus » absent.
+
 #### Bloquée par
 
 Tranche E4.
