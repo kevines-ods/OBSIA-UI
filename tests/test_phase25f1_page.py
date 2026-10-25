@@ -2,8 +2,8 @@
 mesuré dans un vrai Chromium.
 
   1. « Chantiers en cours » liste les chantiers du coffre : une ligne par
-     chantier (alpha ET bêta), le nom du chantier en titre — pas le nom de
-     la session, pas le nom de l'agent.
+     chantier (alpha, bêta ET gamma), le nom du chantier en titre — pas le
+     nom de la session, pas le nom de l'agent.
   2. La date et l'heure de la dernière session s'affichent sous le nom, au
      format local jj/mm/aaaa hh:mm ; un chantier sans session dit
      « aucune session ».
@@ -13,8 +13,15 @@ mesuré dans un vrai Chromium.
   5. Un clic sur un chantier avec session rouvre la dernière session (s3).
   6. aria-current marque la ligne du chantier de la session ouverte.
   7. Un clic sur un chantier sans session ouvre une session neuve sur ce
-     chantier.
+     chantier (et le nombre de sessions augmente d'exactement 1).
   8. « Sessions » ne liste toujours que les sessions sans chantier (US-68).
+  9. Régression BLOQUANT relecture PR #93 : un chantier avec deux carnets
+     `en cours` (gamma) — la session est sur l'ancien carnet, `GET /chantiers`
+     ne rend que le nouveau — la ligne porte quand même la date de la
+     session, pas « aucune session ».
+ 10. Le clic sur la ligne gamma (bloc-nom, pas le bouton) rouvre la session
+     sur l'ancien carnet (s4) — et le clic sur le bloc-nom fonctionne (toute
+     la ligne est cliquable, FAIBLE 1).
 
 Usage : python3 tests/test_phase25f1_page.py
 """
@@ -72,9 +79,31 @@ statut: en cours
 # Carnet — bêta
 """
 
+CARNET_GAMMA_ANCIEN = """---
+projet: gamma
+agent: assistant
+statut: en cours
+---
+
+# Carnet — gamma (ancien, avec une session)
+"""
+
+CARNET_GAMMA_NOUVEAU = """---
+projet: gamma
+agent: assistant
+statut: en cours
+---
+
+# Carnet — gamma (nouveau, sans session)
+"""
+
 
 def fabriquer_coffre():
-    """Un coffre avec deux chantiers en cours : alpha et bêta (sans session)."""
+    """Un coffre avec trois chantiers en cours : alpha, bêta, et gamma —
+    gamma a **deux** carnets `en cours` dans le même dossier (un ancien,
+    un nouveau plus récent). `GET /chantiers` ne rend que le plus récent
+    (le nouveau) ; une session peut exister sur l'ancien. C'est le cas
+    que le BLOQUANT de la relecture PR #93 a remonté."""
     coffre = tempfile.mkdtemp(prefix="obsia-25f1-page-coffre-")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
@@ -84,6 +113,15 @@ def fabriquer_coffre():
         os.makedirs(dossier_carnets)
         with open(os.path.join(dossier_carnets, f"2026-10-25-{projet}.md"), "w", encoding="utf-8") as f:
             f.write(carnet)
+    # Gamma : deux carnets dans le même dossier. L'ancien est créé en premier
+    # (mtime plus ancien), le nouveau en second (mtime plus récent) — c'est le
+    # nouveau que `GET /chantiers` rend comme représentant du dossier.
+    dossier_carnets_gamma = os.path.join(coffre, "0-PROJETS", "gamma", "carnets")
+    os.makedirs(dossier_carnets_gamma)
+    with open(os.path.join(dossier_carnets_gamma, "2026-10-24-gamma-ancien.md"), "w", encoding="utf-8") as f:
+        f.write(CARNET_GAMMA_ANCIEN)
+    with open(os.path.join(dossier_carnets_gamma, "2026-10-25-gamma-nouveau.md"), "w", encoding="utf-8") as f:
+        f.write(CARNET_GAMMA_NOUVEAU)
     return coffre
 
 
@@ -106,10 +144,25 @@ def derouler(node, coffre):
     from obsia_ui import config, server
     try:
         with contextlib.redirect_stderr(io.StringIO()):
-            srv = server.construire_serveur(config.charger())
+            cfg = config.charger()
+            srv = server.construire_serveur(cfg)
     finally:
         os.environ.clear()
         os.environ.update(avant)
+    # Créer une session directement via le magasin, sur l'**ancien** carnet
+    # de gamma — un carnet que `GET /chantiers` ne rend pas (le dossier a deux
+    # carnets `en cours`, seul le plus récent est servi). C'est le scénario du
+    # BLOQUANT remonté par la relecture PR #93 : la session existe sur un
+    # carnet qui n'est plus le représentant du dossier.
+    from obsia_ui.session import MagasinDeSessions
+    magasin = MagasinDeSessions(donnees)
+    session_gamma = magasin.creer(
+        "assistant", "openai_compat", "test-model",
+        chantier="0-PROJETS/gamma/carnets/2026-10-24-gamma-ancien.md",
+    )
+    session_gamma.nom = "gamma-ancien"
+    magasin._sauvegarder(session_gamma)
+    id_s4 = session_gamma.id
     fil = threading.Thread(target=srv.serve_forever, daemon=True)
     fil.start()
     try:
@@ -130,7 +183,7 @@ def derouler(node, coffre):
         except ValueError:
             continue
         vu[o.get("scenario")] = o
-    return vu, sortie
+    return vu, sortie, id_s4
 
 
 FORMAT_DATE = re.compile(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}")
@@ -142,7 +195,7 @@ def main():
     try:
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
-        vu, sortie = derouler(node, coffre)
+        vu, sortie, id_s4 = derouler(node, coffre)
         if sortie.returncode != 0:
             print(sortie.stdout[-3000:])
             print(sortie.stderr[-3000:])
@@ -152,6 +205,7 @@ def main():
 
         cree = vu.get("sessions-creees", {})
         s1, s2, s3 = cree.get("s1"), cree.get("s2"), cree.get("s3")
+        s4 = id_s4  # créée côté Python (magasin), sur l'ancien carnet de gamma
 
         # 1. « Chantiers en cours » liste les chantiers du coffre : une ligne
         #    par chantier (alpha ET bêta), le nom du chantier en titre.
@@ -160,9 +214,10 @@ def main():
         titres = lc.get("titres") or []
         verifier(
             "1. « Chantiers en cours » liste les chantiers, nom du chantier en titre (US-73)",
-            lc.get("nombre") == 2
+            lc.get("nombre") == 3
             and any("alpha" in (c or "") for c in carnets)
             and any("beta" in (c or "") or "êta" in (c or "") for c in carnets)
+            and any("gamma" in (c or "") for c in carnets)
             and any(t == "alpha" for t in titres)
             and any(t and t != "alpha" and "assistant" not in t for t in titres),
             f"nombre={lc.get('nombre')}, carnets={carnets}, titres={titres}",
@@ -194,10 +249,16 @@ def main():
         )
 
         # 4. Le tri : le chantier avec la session la plus récente en premier.
+        #    s4 (gamma) est créée côté Python avant le serveur — son `cree`
+        #    est antérieur à s1/s2/s3. alpha (s3, la plus récente) est premier,
+        #    gamma (s4) deuxième, bêta (sans session) troisième.
         ordre = vu.get("ordre-chantiers", {}).get("ordre") or []
         verifier(
             "4. le chantier avec la session la plus récente vient en premier (US-73)",
-            len(ordre) == 2 and "alpha" in (ordre[0] or ""),
+            len(ordre) == 3
+            and "alpha" in (ordre[0] or "")
+            and "gamma" in (ordre[1] or "")
+            and ("beta" in (ordre[2] or "") or "êta" in (ordre[2] or "")),
             f"ordre={ordre}",
         )
 
@@ -218,13 +279,18 @@ def main():
         )
 
         # 7. Un clic sur la ligne bêta (sans session) ouvre une session neuve
-        #    sur ce chantier.
+        #    sur ce chantier : la session courante change, le chantier de la
+        #    nouvelle session est bêta, et le nombre de sessions augmente
+        #    d'exactement 1 (un écouteur branché deux fois créerait 2
+        #    sessions — le test doit le détecter).
         cb = vu.get("clic-chantier-sans-session", {})
         verifier(
             "7. un clic sur un chantier sans session en ouvre une neuve (US-73)",
             cb.get("courant") not in (None, cb.get("avant"))
-            and "beta" in (cb.get("chantier") or "") or "êta" in (cb.get("chantier") or ""),
-            f"avant={cb.get('avant')}, courant={cb.get('courant')}, chantier={cb.get('chantier')}",
+            and ("beta" in (cb.get("chantier") or "") or "êta" in (cb.get("chantier") or ""))
+            and cb.get("nombreSessions") == (cb.get("nombreAvant") or 0) + 1,
+            f"avant={cb.get('avant')}, courant={cb.get('courant')}, chantier={cb.get('chantier')}, "
+            f"nombreAvant={cb.get('nombreAvant')}, nombreAprès={cb.get('nombreSessions')}",
         )
 
         # 8. « Sessions » ne liste toujours que les sessions sans chantier.
@@ -232,8 +298,35 @@ def main():
         ids_sessions = ls.get("ids") or []
         verifier(
             "8. « Sessions » ne liste que les sessions sans chantier (US-68 inchangé)",
-            s1 in ids_sessions and s2 not in ids_sessions and s3 not in ids_sessions,
-            f"ids={ids_sessions}, s1={s1}, s2={s2}, s3={s3}",
+            s1 in ids_sessions and s2 not in ids_sessions and s3 not in ids_sessions and s4 not in ids_sessions,
+            f"ids={ids_sessions}, s1={s1}, s2={s2}, s3={s3}, s4={s4}",
+        )
+
+        # 9. Régression BLOQUANT relecture PR #93 : le chantier gamma a deux
+        #    carnets `en cours`. `GET /chantiers` ne rend que le plus récent
+        #    (le nouveau) ; la session s4 est sur l'ancien. La ligne gamma
+        #    doit porter la date de s4 (pas « aucune session »), les gestes
+        #    renommer/supprimer, et `data-ouvrir-session` = s4.
+        g = vu.get("chantier-deux-carnets", {})
+        verifier(
+            "9. chantier à deux carnets : la session sur l'ancien carnet est trouvée (BLOQUANT PR #93)",
+            g.get("present") is True
+            and bool(FORMAT_DATE.search(g.get("sousTitre") or ""))
+            and "aucune session" not in (g.get("sousTitre") or "").lower()
+            and g.get("ouvrirSession") == s4
+            and g.get("avecRenommer") is True
+            and "gamma-nouveau" in (g.get("carnet") or ""),
+            f"gamma={g}, s4={s4}",
+        )
+
+        # 10. Le clic sur le bloc-nom de gamma (pas sur le bouton) rouvre s4 —
+        #     toute la ligne est cliquable (FAIBLE 1), et le clic rouvre la
+        #     session sur l'ancien carnet (BLOQUANT).
+        cg = vu.get("clic-chantier-deux-carnets", {})
+        verifier(
+            "10. clic sur le bloc-nom rouvre la session de l'ancien carnet (FAIBLE 1 + BLOQUANT)",
+            cg.get("apres") == s4,
+            f"avant={cg.get('avant')}, après={cg.get('apres')}, attendu={s4}",
         )
 
     finally:

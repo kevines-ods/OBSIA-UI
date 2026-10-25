@@ -3666,18 +3666,30 @@ function rendreConversations() {
 // Tri : le chantier avec la session la plus récente en premier ; les chantiers
 // sans session à la fin, triés par `modifie_le` du carnet (le plus récent
 // d'abord — c'est aussi l'ordre de `GET /chantiers`).
+// Le chantier est le **dossier** : une session porte le carnet de sa naissance,
+// mais `GET /chantiers` rend une entrée par dossier (le carnet le plus récent
+// le représente). La dernière session se cherche donc par **dossier** — un
+// chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
-  // Dernière session par chantier : pour chaque `chantier` non vide, celle
-  // dont `cree` est le plus grand.
+  // Le dossier d'un carnet relatif : « 0-PROJETS/x/carnets/y.md » →
+  // « 0-PROJETS/x » — le chantier, tel que `GET /chantiers` le rend.
+  const dossierDe = (carnet) => {
+    const parties = (carnet || "").split("/");
+    return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
+  };
+  // Dernière session par chantier (dossier) : pour chaque session avec un
+  // chantier, celle dont `cree` est le plus grand.
   const dernieres = new Map();
   for (const s of derniereListeSessions) {
     if (!s.chantier) continue;
-    const courant = dernieres.get(s.chantier);
-    if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(s.chantier, s);
+    const dossier = dossierDe(s.chantier);
+    if (!dossier) continue;
+    const courant = dernieres.get(dossier);
+    if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(dossier, s);
   }
   const lignes = [...derniereListeChantiers].sort((a, b) => {
-    const sa = dernieres.get(a.carnet), sb = dernieres.get(b.carnet);
+    const sa = dernieres.get(a.dossier), sb = dernieres.get(b.dossier);
     // Un chantier avec session passe devant un chantier sans session ; entre
     // deux chantiers avec session, la session la plus récente gagne ; entre
     // deux sans session, `modifie_le` départage (le carnet touché en dernier
@@ -3696,11 +3708,12 @@ function rendreChantiersEnCours() {
   };
   liste.innerHTML = lignes.length
     ? lignes.map((c) => {
-      const s = dernieres.get(c.carnet);
-      // Le bouton porte toujours `data-chantier` (l'identité de la ligne) ;
-      // avec une session, il porte aussi `data-ouvrir-session` — l'écouteur
-      // du panneau teste `ouvrirSession` en premier, le clic rouvre alors la
-      // dernière session au lieu d'en créer une neuve.
+      const s = dernieres.get(c.dossier);
+      // Le bouton porte toujours `data-chantier` (le carnet, l'identité que le
+      // serveur attend pour ouvrir) ; avec une session, il porte aussi
+      // `data-ouvrir-session` — l'écouteur du panneau teste `ouvrirSession`
+      // en premier, le clic rouvre alors la dernière session au lieu d'en
+      // créer une neuve.
       const courant = s && s.id === idSessionCourante;
       return `
       <li>
@@ -3785,6 +3798,25 @@ document.getElementById("bouton-plus-session").onclick = () => {
 document.getElementById("bouton-retracter-conversations").onclick = () => basculerConversations();
 
 document.getElementById("panneau-gauche").addEventListener("click", (e) => {
+  // US-73 : les gestes renommer/supprimer sont des boutons — traités en
+  // premier, ils ne doivent pas déclencher l'ouverture du chantier.
+  const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
+  if (geste) {
+    if (geste.dataset.renommerSession) return renommerSession(geste.dataset.renommerSession);
+    return supprimerSession(geste.dataset.supprimerSession);
+  }
+  // US-73 : tout le bloc-nom est cliquable (titre, date, zone à droite) —
+  // le clic est transmis au bouton principal du chantier.
+  const bloc = e.target.closest ? e.target.closest(".bloc-nom") : null;
+  if (bloc) {
+    const b = bloc.querySelector("button[data-chantier]");
+    if (b) {
+      if (b.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(b.dataset.ouvrirSession); }
+      tiroirConversations(false); return ouvrirChantier(b.dataset.chantier);
+    }
+    return undefined;
+  }
+  // Le reste : les autres boutons du panneau (sessions sans chantier, etc.).
   const cible = e.target.closest ? e.target.closest("button") : null;
   if (!cible || !cible.dataset) return undefined;
   if (cible.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(cible.dataset.ouvrirSession); }

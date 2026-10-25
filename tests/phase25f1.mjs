@@ -25,6 +25,11 @@ async function main() {
   //   - s1 : sans chantier (session simple)
   //   - s2 : depuis le chantier alpha (première session du chantier)
   //   - s3 : depuis le chantier alpha aussi (deuxième, plus récente)
+  //   - s4 : créée côté Python (magasin), sur l'**ancien** carnet de gamma —
+  //     le dossier gamma a deux carnets `en cours`, `GET /chantiers` ne rend
+  //     que le plus récent (le nouveau) ; la session est sur l'ancien.
+  //     C'est le BLOQUANT remonté par la relecture PR #93. Le test Python
+  //     transmet l'id de s4 au scénario « chantier-deux-carnets ».
   // Le chantier bêta n'a **aucune** session : sa ligne doit exister quand même.
   const cree = await evaluer(`(async () => {
     const appel = async (methode, chemin, corps) => {
@@ -89,9 +94,10 @@ async function main() {
     const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
     return items.map((li) => {
       const b = li.querySelector("button[data-chantier]");
-      const sous = li.querySelector(".ou, .date, [class*='date'], small, span:not(.nom-conv)");
+      const sous = li.querySelector(".bloc-nom .sous");
       return {
         carnet: b ? b.dataset.chantier : null,
+        dossier: b ? b.title : null,
         sousTitre: sous ? sous.textContent.trim() : null,
       };
     });
@@ -149,9 +155,13 @@ async function main() {
   emettre({ scenario: "aria-current", ...ariaCourant });
 
   // 7. Un clic sur la ligne bêta (sans session) ouvre une **session neuve**
-  //    sur ce chantier : un POST /sessions avec le carnet de bêta, et la
-  //    session courante change.
-  const avantBeta = await evaluer(`idSessionCourante`);
+  //    sur ce chantier : un POST /sessions avec le carnet de bêta, la session
+  //    courante change, et le nombre de sessions augmente d'exactement 1.
+  const avantBeta = await evaluer(`(async () => {
+    const rep = await fetch("/sessions", { headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token") } });
+    const { sessions } = await rep.json();
+    return { courant: idSessionCourante, nombreSessions: sessions.length };
+  })()`);
   await evaluer(`(() => {
     // Le chantier bêta s'écrit avec un accent : on le désigne par son dossier.
     const b = [...document.querySelectorAll("#liste-chantiers-gauche button[data-chantier]")]
@@ -166,7 +176,7 @@ async function main() {
     const s = sessions.find((x) => x.id === courant);
     return { courant, chantier: s ? s.chantier : null, nombreSessions: sessions.length };
   })()`);
-  emettre({ scenario: "clic-chantier-sans-session", avant: avantBeta, ...apresBeta });
+  emettre({ scenario: "clic-chantier-sans-session", avant: avantBeta.courant, nombreAvant: avantBeta.nombreSessions, ...apresBeta });
 
   // 8. « Sessions » ne liste toujours que les sessions sans chantier (US-68
   //    inchangé sur ce point).
@@ -176,6 +186,52 @@ async function main() {
     return { ids };
   })()`);
   emettre({ scenario: "liste-sessions", ...listeSessions });
+
+  // 9. Régression BLOQUANT relecture PR #93 : le chantier gamma a **deux**
+  //    carnets `en cours` dans le même dossier. `GET /chantiers` ne rend que
+  //    le plus récent (le nouveau) ; la session s4 est sur l'ancien. La
+  //    ligne gamma doit quand même porter la date de s4 (pas « aucune
+  //    session »), le clic doit rouvrir s4, et `data-chantier` doit porter
+  //    le **nouveau** carnet (celui que le serveur rend).
+  const gamma = await evaluer(`(() => {
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const li = items.find((x) => {
+      const b = x.querySelector("button[data-chantier]");
+      return b && b.dataset.chantier.includes("gamma");
+    });
+    if (!li) return { present: false };
+    const b = li.querySelector("button[data-chantier]");
+    const sous = li.querySelector(".bloc-nom .sous");
+    return {
+      present: true,
+      carnet: b.dataset.chantier,
+      dossier: b.title,
+      sousTitre: sous ? sous.textContent.trim() : null,
+      ouvrirSession: b.dataset.ouvrirSession || null,
+      avecRenommer: !!li.querySelector("button[data-renommer-session]"),
+    };
+  })()`);
+  emettre({ scenario: "chantier-deux-carnets", ...gamma });
+
+  // 10. Le clic sur la ligne gamma rouvre s4 (la session sur l'ancien
+  //     carnet), pas une session neuve.
+  const avantGamma = await evaluer(`idSessionCourante`);
+  await evaluer(`(() => {
+    const li = [...document.querySelectorAll("#liste-chantiers-gauche li")]
+      .find((x) => {
+        const b = x.querySelector("button[data-chantier]");
+        return b && b.dataset.chantier.includes("gamma");
+      });
+    if (li) {
+      // Clic sur le bloc-nom (pas sur le bouton) pour vérifier que toute la
+      // ligne est cliquable (FAIBLE 1 de la relecture).
+      const bloc = li.querySelector(".bloc-nom");
+      if (bloc) bloc.click();
+    }
+  })()`);
+  await attendre(800);
+  const apresGamma = await evaluer(`idSessionCourante`);
+  emettre({ scenario: "clic-chantier-deux-carnets", avant: avantGamma, apres: apresGamma });
 
   navigateur.fermer();
 }

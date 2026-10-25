@@ -1219,6 +1219,17 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 - [x] Les tests de la tranche E3, adaptés au comportement amendé, restent verts — `test_phase24e3_page.py` 6/6, `test_phase24e3.py` vert, harnais complet 109/109.
 - [x] Le plancher reste vert — 57 suites relancées une à une, vertes ; couverture 91,0 % (3409/3748), seuil 87 %. Écart constaté : `test_phase5_agents_cli` échoue aussi sur `main` dans cet environnement (`FournisseurQuiCasse.fermer`, Python 3.11 et 3.14) — préexistant, non causé par cette tranche.
 
+#### Correction de la relecture PR #93 (2026-10-25)
+
+**Verdict Contradicteur** : 1 BLOQUANT, 3 FAIBLES — tous corrigés.
+
+- **BLOQUANT** : la dernière session se cherchait par `carnet` — cassait quand un dossier avait 2 carnets `en cours` (`GET /chantiers` ne rend que le plus récent). Corrigé : indexer par **dossier** (`dossierDe(s.chantier)`), chercher par `c.dossier`.
+- **FAIBLE 1** : seule une partie de la ligne était cliquable. Corrigé : le gestionnaire attrape le `.bloc-nom` entier (titre + date + zone à droite), les gestes restent prioritaires.
+- **FAIBLE 2** : le test 7 avait une logique `A and B or C` et n'assertionnait pas le compte de sessions. Corrigé : `nombreSessions == nombreAvant + 1`.
+- **FAIBLE 3** : le test 2 utilisait un sélecteur générique. Corrigé : `.bloc-nom .sous`.
+- **Tests 9 et 10 ajoutés** : chantier gamma à 2 carnets, session sur l'ancien (créée côté Python via le magasin) — vérifie que la date s'affiche, que le clic rouvre la session, et que le clic sur le bloc-nom fonctionne.
+- `test_phase25f1_page.py` : **10/10 verts**. Harnais : 109/0. Capture : `captures/2026-10-25-tranche-f1-fix-bloquant-pr93.png`.
+
 #### Bloquée par
 
 Aucune (la phase 24 est terminée).
