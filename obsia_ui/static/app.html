@@ -328,6 +328,8 @@
   .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
   .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+  /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
+  @media (max-width: 600px) { .projet-courant { max-width: 7.5rem; } }
   .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }

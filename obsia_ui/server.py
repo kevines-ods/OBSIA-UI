@@ -146,6 +146,13 @@ def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]
     return valides, disparus
 
 
+def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
+    """Le nom du projet (champ `projet:`) du chantier en cours que `carnet`
+    désigne, ou la chaîne vide (US-77)."""
+    chantier = chantiers.resoudre(chemin_coffre, carnet) if carnet else None
+    return chantier.nom if chantier else ""
+
+
 def _construire_fournisseur(
     config: Config,
     fournisseur: str,
@@ -1205,6 +1212,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         premier.fournisseur,
                         premier.modele,
                         chantier=equipe.chantier,
+                        # US-77 : le projet du chantier de l'équipe nomme aussi la
+                        # conversation (relecture PR #97, FAIBLE 1).
+                        projet=_projet_du_carnet(config.chemin_coffre, equipe.chantier),
                         equipe={
                             "nom": equipe.nom,
                             "agents": [_agent_equipe_json(a) for a in equipe.agents],
