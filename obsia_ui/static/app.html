@@ -439,7 +439,6 @@
            chaque ligne du panneau des conversations. -->
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       <button id="bouton-chantiers">Chantiers</button>
-      <button id="bouton-fichiers">Fichiers</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
            panneaux qu'on règle une fois, hors du chemin de tous les jours.
@@ -450,7 +449,7 @@
              clavier d'un menu d'application (relecture de la PR #58). Les
              boutons gardent leur rôle : `aria-pressed` y dit lequel a son
              panneau ouvert. -->
-        <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration">Configuration ▾</button>
+        <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration" class="icone" aria-label="Configuration" title="Configuration"><svg class="icone-svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
           <!-- Les entrées naissent du registre des modules (phase 20) : un
                module se déclare une fois, et son entrée apparaît ici. -->
@@ -844,7 +843,7 @@ for (const m of [
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
   // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.
   { id: "terminal", titre: "Terminal", element: "terminal", entree: true, charger: () => terminalOuvrir(), fermer: () => terminalCouperFlux() },
-  { id: "fichiers", titre: "Fichiers", element: "fichiers", charger: () => ouvrirCoffre() },
+  { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, charger: () => ouvrirCoffre() },
   { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
 ]) declarerModule(m);
 
@@ -2567,7 +2566,7 @@ document.getElementById("equipes").addEventListener("click", (e) => {
 document.getElementById("fichiers").onclick = surCoffre;
 // On rouvre toujours à la racine — son chargeur, `ouvrirCoffre` : une position
 // mémorisée mais invisible change le sens du premier clic.
-document.getElementById("bouton-fichiers").onclick = () => basculerModule("fichiers");
+// US-79 (phase 27) : « Fichiers » est une entrée de Configuration, née du registre.
 
 // --- le terminal (Phase 15, US-16) -----------------------------------------
 //

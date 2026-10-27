@@ -4,7 +4,7 @@ Ce que cette suite prouve, dans un vrai Chromium, à 390 et 1280 px :
 
   1. MCP, Équipes et Appairer ne sont plus en direct dans la barre du haut,
      mais dans **un seul sous-menu « Configuration »** ; les autres commandes
-     (conversations, Chantiers, Fichiers, « + session ») restent en direct.
+     (conversations, Chantiers, « + session » ; Fichiers est dans Configuration depuis US-79) restent en direct.
   2. Chaque entrée ouvre **le même panneau qu'avant**, et ferme le menu ;
      rouvert, le menu **coche** l'entrée dont le panneau est ouvert.
   3. Le menu se ferme par **Échap** (le focus revient au bouton) et par un
@@ -77,7 +77,7 @@ def main():
             verifier(f"{app} : les autres commandes restent en direct",
                      # Chantiers et « + session » vivent désormais dans le panneau des
                      # conversations, au bureau comme au téléphone (tranche F).
-                     all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-fichiers"]),
+                     all(e in o.get("directs", []) for e in ["selecteur-sessions"]),
                      str(o.get("directs")))
             mo = g("menu-ouvert")
             verifier(f"{app} : ouvert, le menu montre exactement les entrées qui existent (Fournisseurs depuis la tranche D)",

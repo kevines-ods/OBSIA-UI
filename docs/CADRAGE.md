@@ -179,6 +179,13 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - **US-73** — En tant qu'utilisateur, je veux que la section « Chantiers en cours » du module **Conversations** liste **les chantiers du coffre** — le **nom du chantier** en premier, avec la **date et l'heure de la dernière session** en dessous — même quand le chantier n'a aucune session ouverte, afin de voir le chantier avant d'y entrer. Un clic rouvre la dernière session du chantier si elle existe, ouvre une session neuve sur ce chantier sinon. *Retour n°8, 2026-10-25. Amende US-68.*
 
+**Retours d'usage du 2026-10-27 (phase 27)** — US-74 à US-76 sont réservées par la phase 26 (PR n° 94).
+
+- **US-77** — En tant qu'utilisateur, je veux qu'une conversation ouverte depuis un chantier porte **le nom de son projet** (champ `projet:` du carnet) au lieu de « agent — date », et que **le projet reste affiché** dans la barre du haut quel que soit le défilement du fil, afin de toujours savoir sur quel projet je travaille. Une conversation sans chantier garde « agent — date ». *Retour n°1, 2026-10-27.*
+- **US-78** — En tant qu'utilisateur, je veux **changer la version de l'agent dans une conversation ouverte**, parmi les versions **du même outil** ; le changement vaut pour les tours suivants et le fil reste. Changer d'outil (ACP ↔ direct, ou d'un pont ACP à un autre) demande une nouvelle conversation. *Retour n°2, 2026-10-27.*
+- **US-79** — En tant qu'utilisateur, je veux que **« Fichiers » soit une entrée du menu Configuration** et non un bouton de la barre du haut, et que **Configuration soit une icône engrenage** (nom accessible et infobulle « Configuration »), afin d'alléger la barre. *Retour n°3, 2026-10-27.*
+- **US-80** — En tant qu'utilisateur, je veux **qu'Ollama disparaisse de l'interface et du code** : les modèles locaux passent par opencode (ACP) ou par un fournisseur compatible OpenAI (llama-swap). Une conversation enregistrée sur Ollama reste lisible et **dit** qu'elle ne peut plus répondre, au lieu d'échouer. *Retour n°5, 2026-10-27.*
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès

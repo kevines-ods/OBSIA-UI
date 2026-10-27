@@ -92,9 +92,9 @@ async function main() {
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
-    // Une tabulation par entrée (sept depuis la tranche C2 : Apparence ajoutée),
+    // Une tabulation par entrée (huit depuis la phase 27 : Fichiers ajoutée, US-79),
     // plus celle qui sort.
-    for (let i = 0; i < 7; i += 1) await touche("Tab", "Tab", 9);
+    for (let i = 0; i < 8; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);

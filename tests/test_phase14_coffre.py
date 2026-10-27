@@ -469,9 +469,9 @@ def main():
         with open(PAGE, encoding="utf-8") as f:
             page = f.read()
 
-        a_bouton = 'id="bouton-fichiers"' in page and 'id="fichiers"' in page
+        a_bouton = 'id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true' in page and 'id="fichiers"' in page
         verifier("la page a un bouton et un panneau pour les fichiers du coffre", a_bouton,
-                 preciser(a_bouton, "bouton-fichiers ou panneau #fichiers absent"))
+                 preciser(a_bouton, "entrée Fichiers de Configuration ou panneau #fichiers absent"))
         lit = '"/coffre?chemin="' in page and '"/coffre/fichier?chemin="' in page
         verifier("la page appelle les deux routes de lecture, et elles seules", lit,
                  preciser(lit, "appels de lecture absents"))
