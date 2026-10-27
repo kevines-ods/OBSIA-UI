@@ -179,6 +179,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - **US-73** — En tant qu'utilisateur, je veux que la section « Chantiers en cours » du module **Conversations** liste **les chantiers du coffre** — le **nom du chantier** en premier, avec la **date et l'heure de la dernière session** en dessous — même quand le chantier n'a aucune session ouverte, afin de voir le chantier avant d'y entrer. Un clic rouvre la dernière session du chantier si elle existe, ouvre une session neuve sur ce chantier sinon. *Retour n°8, 2026-10-25. Amende US-68.*
 
+**Visualiser le dépôt et ses worktrees (demande du 2026-10-26, validée le 2026-10-27)**
+
+*Issue de la proposition de visualisation du 2026-10-26 — quatre maquettes (`captures/2026-10-26-maquette-*.png`), la n°4 « Qui travaille sur quoi » recommandée — et de sa validation par l'utilisateur le 2026-10-27 : les deux visualisations sont des **modules** du système modulaire (US-52), placés dans la disposition comme tout module. Deux modules distincts — l'un lit les worktrees, l'autre la vie du dépôt — partagent le même socle d'affichage.*
+
+- **US-74** — En tant qu'utilisateur, je veux qu'un module puisse offrir un **petit onglet pour alterner entre une vue liste et une vue graphe**, et un bouton pour le **monter en plein écran** — et le ramener à sa colonne —, afin de lire un graphe même dans une colonne étroite. *Capacité du socle modulaire, offerte à la déclaration d'un module : les modules qui ne la déclarent pas restent inchangés.*
+- **US-75** — En tant qu'utilisateur, je veux un module **Worktrees** qui liste, **pour chaque dépôt git suivi du coffre**, ses worktrees — nom, branche, chemin, **distance à `main`** (commits d'avance et de retard) —, afin de voir qui travaille où sans ouvrir de terminal. *Données servies par une route **en lecture seule** (`GET /git/worktrees`), issues des commandes `git` passées côté serveur sur chaque dépôt suivi (`git worktree list --porcelain`, comptage d'avance/retard par `git rev-list`) ; l'interface n'écrit dans aucun dépôt (critère 16).*
+- **US-76** — En tant qu'utilisateur, je veux un module **Git** qui montre la **vie du dépôt** — l'historique des commits avec ses branches et ses fusions, et la liste des branches, chacune dite fusionnée ou non dans `main` —, afin de lire où en est un dépôt sans terminal. *Même socle d'affichage que le module Worktrees (US-74) ; routes **en lecture seule** (`GET /git/log`, `GET /git/branches`), sources `git log --graph --all` et `git for-each-ref` passées côté serveur, par dépôt suivi.*
+
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
 ## Critères de succès
@@ -384,6 +392,15 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 - **Arrêter** coupe le processus du sous-agent **et répond** à l'appel en attente (« arrêté par l'utilisateur ») ; un délai fait de même ; un redémarrage de l'interface marque le bloc « interrompu ». L'état d'un sous-agent vit dans la mémoire du serveur : il ne survit pas à un redémarrage, et c'est dit.
 - **Avant tout code**, une épreuve (tranche B0) prouve les deux renversements : l'interface sert un MCP au pont qu'elle pilote, et un sous-agent ne peut réellement pas écrire.
 
+### Visualiser le dépôt et ses worktrees (2026-10-27)
+
+Décidé avec l'utilisateur au terme de la proposition de visualisation du 2026-10-26 (quatre maquettes, la n°4 « Qui travaille sur quoi » recommandée), validée le 2026-10-27 avec sa vision : deux modules du système modulaire, un socle commun.
+
+- **Deux modules distincts, un socle commun.** Le module **Worktrees** lit l'état des copies de travail (`git worktree list`) ; le module **Git** lit l'historique et les références (`git log`, `git for-each-ref`). Les sources ne se ressemblent pas, et le système modulaire existe précisément pour qu'on place l'un sans l'autre. Leur point commun — alterner liste et graphe, monter en plein écran — est un **socle de module** (US-74), pas un troisième module.
+- **Lecture seule, jamais plus.** Les routes qui servent ces modules n'exécutent que des commandes `git` de lecture, sur les dépôts suivis du coffre ; l'interface n'écrit dans aucun dépôt — c'est le critère 16 appliqué aux dépôts, et la frontière se dit ici pour que l'implémentation ne l'invente pas.
+- **Assignables comme tout module.** Déclarés au registre une fois, placés dans les colonnes depuis Apparence, tiroir temporaire sinon (US-52, US-55). Le plein écran (US-74) répond à la colonne étroite, surtout pour les graphes — y monter un module ne change ni la disposition ni les autres modules.
+- **Les maquettes sont des références, pas des gabarits.** Les captures du 2026-10-26 (n°1 arbre des branches, n°2 carte des worktrees, n°4 « Qui travaille sur quoi ») fixent l'intention de chaque vue — la vue graphe du module Worktrees s'inspire de la n°2, celle du module Git des n°1 et n°3, et la n°4 reste la référence d'une vue centrée agent ; le détail visuel se montre dans Chromium à la construction, comme toujours.
+
 ## Notes
 
 **Risques**
@@ -400,6 +417,7 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 - Les serveurs MCP que le coffre déclare : l'interface **traduit** leurs fiches et les remet à l'agent qu'elle pilote — elle ne fait pas elle-même le client MCP, et n'en fournit, n'en installe ni n'en déclare aucun.
 - Les agents en ligne de commande installés sur la machine et leurs ponts ACP (`vibe-acp`, `opencode acp`, `claude-agent-acp`) : l'interface les pilote, elle n'en fournit, n'en installe et n'en configure aucun. **Facultatifs** : leur absence laisse l'interface entièrement utilisable par le chemin direct (critère 13).
   - *Précision du 2026-10-15 (Bâtisseur, après mesure — à valider par Kev)* : « n'en installe aucun » se lit au sens strict de la règle — rien n'entre dans le `PATH`, rien n'est déclaré, rien ne survit à un cache vidé. Mais un pont **pris à la demande** (`npx -y @agentclientprotocol/claude-agent-acp@0.91.0`) écrit une copie du paquet dans le cache npm (`~/.npm/_npx/<empreinte>/node_modules`) : c'est ce cache qui explique le passage de 9,6 s au premier tour à 1,4 s au suivant. L'interface ne choisit ni n'ajoute aucun paquet ; elle nomme celui que ce cadrage cite déjà. Ce paquet est publié par l'**organisation du protocole ACP**, pas par Anthropic — ce n'est pas un paquet anonyme, mais ce n'est pas l'éditeur de l'agent non plus. Voir l'horizon de souveraineté noté au suivi de projet le même jour.
+- Les dépôts git suivis du coffre et l'exécutable `git` sur la machine où tourne le serveur : lus **en lecture seule** par les modules Git et Worktrees (US-75, US-76), jamais écrits par l'interface — `git` y est déjà présent puisque le coffre est lui-même un dépôt, aucune dépendance nouvelle.
 - Deux services vocaux — reconnaissance et synthèse — sur le réseau privé : l'interface les rejoint, elle n'en fournit aucun et n'en déclare aucun. Facultatifs tous les deux.
 - Une interface généraliste (AionUi) reste utilisée tant que ce chantier n'est pas fini — c'est la référence dont on veut sortir.
 

@@ -1255,6 +1255,68 @@ Aucune (la phase 24 est terminée).
 
 ---
 
+## Phase 26 — visualiser le dépôt et ses worktrees (US-74 à US-76)
+
+La demande de visualisation du 2026-10-26 (quatre maquettes, la n°4 « Qui travaille sur quoi » recommandée), validée par l'utilisateur le 2026-10-27 avec sa vision : deux **modules** du système modulaire — l'un pour les worktrees, l'autre pour la vie du dépôt git —, chacun avec un petit onglet liste/graphe et un bouton de plein écran (décisions au cadrage, « Visualiser le dépôt et ses worktrees »). Lecture seule : les routes serveur n'exécutent que des commandes `git` de lecture, et l'interface n'écrit dans aucun dépôt.
+
+### Découpage en trois tranches
+
+Ordre : G1 → G2 → G3, une PR chacune, tests d'abord, mesure dans un vrai Chromium. Le socle précède les deux modules ; les deux modules dépendent du socle, **pas l'un de l'autre** — chacun testable seul, et chacun livrable sans l'autre.
+
+### Tranche G1 — le socle : onglets liste/graphe et plein écran dans un module (US-74)
+
+Un module peut se déclarer avec **deux vues** — liste et graphe — qu'un **petit onglet** alterne, et un **bouton de plein écran** qui monte le module par-dessus toute la page, puis le ramène à sa colonne. Le socle se prouve d'abord sur un module d'essai, sans toucher les modules existants : aucun contenu n'est encore servi, seule la mécanique est livrée.
+
+#### Critères d'acceptation
+
+- [ ] Un module déclaré avec deux vues montre l'onglet liste/graphe, et l'alternance rend les deux contenus — observé dans Chromium sur un module d'essai.
+- [ ] Un module déclaré sans vue graphe ne montre aucun onglet, et son affichage est inchangé — observé sur un module existant.
+- [ ] Le bouton de plein écran monte le module par-dessus toute la page, et un geste le ramène à sa colonne dans son état d'origine — observé dans Chromium.
+- [ ] Depuis une colonne étroite (disposition à trois ou quatre colonnes), le plein écran montre le contenu sur toute la page — mesuré.
+- [ ] Un aller-retour plein écran ne change pas la disposition — vérifié (état de la disposition relu avant et après).
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Aucune (la phase 25 est terminée).
+
+### Tranche G2 — le module Worktrees (US-75)
+
+Un module **Worktrees** déclaré au registre, plaçable dans la disposition comme tout module (US-52, US-55). Il liste, **par dépôt git suivi du coffre**, les worktrees : nom, branche, chemin, **distance à `main`** en commits d'avance et de retard. Sa route serveur est **en lecture seule** (`GET /git/worktrees`), servie par les commandes `git` nommées à l'US-75. La vue liste est le tableau ; la vue graphe est la carte des worktrees par dépôt (maquette n°2), montée en plein écran au besoin (US-74, tranche G1).
+
+#### Critères d'acceptation
+
+- [ ] `GET /git/worktrees` rend, par dépôt suivi, la liste des worktrees avec nom, branche, chemin et distance à `main` — vérifié côté serveur, sur le coffre réel et sur un dépôt de test.
+- [ ] La route n'exécute que des commandes `git` de lecture : rien n'écrit dans aucun dépôt — vérifié (état des dépôts relu après appel).
+- [ ] Le module est déclaré au registre une fois, plaçable depuis Apparence, ouvrable en tiroir temporaire — observé dans Chromium.
+- [ ] La vue liste montre le tableau par dépôt ; l'onglet graphe montre la carte des worktrees — observé dans Chromium.
+- [ ] Un dépôt sans worktree secondaire, et un chemin qui n'est pas un dépôt git, sont **dits** au lieu de faire tomber le module — vérifié sur un coffre de test.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche G1.
+
+### Tranche G3 — le module Git (US-76)
+
+Un module **Git** déclaré au registre, plaçable comme tout module. Il montre la **vie du dépôt** : en vue liste, les branches, chacune dite fusionnée ou non dans `main` ; en vue graphe, l'historique des commits avec ses branches et ses fusions (maquettes n°1 et n°3), lu à `git log --graph --all`. Routes serveur **en lecture seule** (`GET /git/log`, `GET /git/branches`), par dépôt suivi. Le plein écran (US-74) est surtout le sien : un graphe ne se lit pas dans une colonne étroite.
+
+#### Critères d'acceptation
+
+- [ ] `GET /git/branches` rend, par dépôt suivi, les branches avec leur état fusionnée/non fusionnée dans `main` — vérifié côté serveur, sur le coffre réel et sur un dépôt de test.
+- [ ] `GET /git/log` rend un historique dont le graphe se dessine : commits, branches, fusions — vérifié côté serveur.
+- [ ] La route n'exécute que des commandes `git` de lecture — vérifié comme en tranche G2.
+- [ ] La vue liste montre les branches avec leur état ; l'onglet graphe montre l'historique — observé dans Chromium.
+- [ ] Le graphe se lit en plein écran depuis une colonne étroite — observé dans Chromium (US-74, tranche G1).
+- [ ] Un dépôt sans branche autre que `main`, et un chemin qui n'est pas un dépôt git, sont **dits** au lieu de faire tomber le module — vérifié sur un coffre de test.
+- [ ] Le plancher reste vert.
+
+#### Bloquée par
+
+Tranche G1.
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
 **Phase 23 : construite le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.
@@ -1266,6 +1328,8 @@ Aucune (la phase 24 est terminée).
 **Phase 24 : planifiée le 2026-10-25**, six tranches — E6 (fournisseur par défaut llama-swap, US-72), E1 (raisonnement distinct + modèle sous Envoyer, US-64/65), E3 (Conversations liste le réel, US-68), E4 (Conversations rétractable et obligatoire, US-69/70), E2 (panneau Agents restructuré, US-66/67), E5 (fichier ouvert pleine largeur, US-71) — **terminée le 2026-10-25** (6/6 tranches fusionnées et déployées).
 
 **Phase 25 : planifiée le 2026-10-25**, une tranche — F1 (« Chantiers en cours » liste le chantier, nom en premier, date de la dernière session, US-73, amende US-68).
+
+**Phase 26 : planifiée le 2026-10-27**, trois tranches — G1 (le socle : onglets liste/graphe et plein écran, US-74), G2 (le module Worktrees, US-75), G3 (le module Git, US-76) ; G2 et G3 ne dépendent que de G1, pas l'un de l'autre.
 
 **Phase 20 : planifiée le 2026-10-21**, quatre tranches — A (le mode simple retiré) fusionnée (#71), B (le socle des modules) fusionnée (#72), C1 (le registre complété) fusionnée (#74), **C2 (le menu Apparence) fusionnée (#84, `2c1f22a`)**, **D (une disposition par chantier) fusionnée (#85, `069233a`)** — **phase 20 terminée le 2026-10-24**.
 
