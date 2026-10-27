@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Vérification de la Phase 2 (docs/PLAN.md) : un second fournisseur,
-sélectionnable à la création d'une session au même titre qu'Ollama, sans
-modification de code — et une clé absente produit un message distinct
+"""Vérification de la Phase 2 (docs/PLAN.md) : un fournisseur direct
+compatible OpenAI, sélectionnable à la création d'une session (Ollama, le
+premier, est retiré depuis la phase 27 et refusé), sans modification de code — et une clé absente produit un message distinct
 AVANT toute tentative de connexion.
 
 Usage : python3 tests/test_phase2_fournisseur_openai.py
@@ -93,6 +93,15 @@ def main() -> int:
     # US-80 : une conversation enregistrée sur Ollama avant la phase 27, telle
     # qu'elle est sur le disque — l'API ne sait plus en créer.
     session_ollama = {"id": MagasinDeSessions(os.environ["OBSIA_UI_DATA"]).creer("assistant", "ollama", "test-model").id}
+    # Une équipe dont une ligne vise encore Ollama, et une version enregistrée
+    # sur Ollama avant la phase 27 (relecture PR #98).
+    dossier_equipes = os.path.join(dossier_temp, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    os.makedirs(dossier_equipes)
+    with open(os.path.join(dossier_equipes, "vieille-equipe.md"), "w", encoding="utf-8") as f:
+        f.write("---\nnom: Vieille équipe\nagents:\n  - assistant | ollama | qwen3 | corriger\n---\n\nUne équipe.\n")
+    from obsia_ui import versions as module_versions
+    version_ollama = module_versions.Registre(os.environ["OBSIA_UI_DATA"]).creer(
+        "assistant (ollama)", "assistant", "ollama", "qwen3", False)
 
     jeton = "jeton-de-test"
     cfg = config.charger()
@@ -104,6 +113,16 @@ def main() -> int:
     print(f"serveur de test à l'écoute sur {base}\n")
 
     # --- basculer de fournisseur ne demande qu'un choix à la création -----
+    code_eq, refus_eq = requete("POST", f"{base}/sessions", jeton, {"equipe": "Vieille équipe"})
+    verifier("une équipe dont une ligne vise Ollama est refusée à la création, en nommant la ligne (US-80)",
+             code_eq == 400 and "Ollama" in (refus_eq or {}).get("erreur", "") and "assistant" in (refus_eq or {}).get("erreur", ""),
+             f"{code_eq} {refus_eq}")
+    _, liste = requete("GET", f"{base}/versions", jeton)
+    vo = next((v for v in (liste or {}).get("versions", []) if v.get("id") == version_ollama["id"]), {})
+    niveaux = vo.get("effort_niveaux", {})
+    verifier("une version sur Ollama est dite « outil disparu », et seul l'effort normal reste",
+             vo.get("outil_disparu") is True and niveaux.get("normal", {}).get("possible")
+             and not any(niveaux.get(n, {}).get("possible") for n in ("aucun", "faible", "eleve")), str(vo)[:300])
     code_neuve, refus = requete(
         "POST", f"{base}/sessions", jeton,
         {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},

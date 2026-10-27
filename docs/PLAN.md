@@ -643,7 +643,7 @@ Rien.
 
 ### Tranche B — l'effort de réflexion (US-58)
 
-*Amendée le 2026-10-23 à la demande de l'utilisateur : un niveau **aucun** s'ajoute (`none`, la réflexion coupée — sur llama.cpp, `low` et `high` ne sont que passés au gabarit du modèle, README du serveur : https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). Ollama, obsolète chez l'utilisateur, reste pris en charge : « aucun » y retire `think`, les trois autres y sont dits identiques.*
+*Amendée le 2026-10-23 à la demande de l'utilisateur : un niveau **aucun** s'ajoute (`none`, la réflexion coupée — sur llama.cpp, `low` et `high` ne sont que passés au gabarit du modèle, README du serveur : https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). Ollama, obsolète chez l'utilisateur, reste pris en charge *(caduc depuis la phase 27, US-80 : Ollama est retiré)* : « aucun » y retire `think`, les trois autres y sont dits identiques.*
 
 #### Critères d'acceptation
 

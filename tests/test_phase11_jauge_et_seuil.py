@@ -41,7 +41,7 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import fake_openai  # noqa: E402  (le faux Ollama vit dans tests/)
+import fake_openai  # noqa: E402  (le faux service compatible OpenAI vit dans tests/)
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
@@ -205,11 +205,11 @@ def main() -> int:
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
         f.write(AGENT_MD)
 
-    serveur_ollama, port_ollama = fake_openai.demarrer()
+    serveur_modeles, port_modeles = fake_openai.demarrer()
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
-    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_modeles}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")

@@ -1192,6 +1192,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # d'emblée, en nommant le fautif : c'est une ligne du fichier
                     # d'équipe qu'il faut corriger, et on dit laquelle.
                     for a in equipe.agents:
+                        if a.fournisseur == "ollama":
+                            # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
+                            # chaque tour (relecture PR #98, BLOQUANT).
+                            self._json(400, {"erreur": (
+                                f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
+                                "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
+                                "(openai_compat ou acp).")})
+                            return
                         try:
                             vault.lire_agent(config.chemin_coffre, a.agent)
                         except vault.AgentIntrouvable as exc:
@@ -1824,13 +1832,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
                     })
             agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+            # Un outil disparu (Ollama retiré, pont désinstallé) : la version ne
+            # peut plus tourner, et le panneau le dit (relecture PR #98).
+            outil_disparu = not self._outil_valide(v["outil"])
+            niveaux = module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), efforts_exposes)
+            if outil_disparu:
+                raison = "l'outil de cette version n'est plus disponible"
+                niveaux = {n: ({"possible": True, "raison": ""} if n == "normal" else {"possible": False, "raison": raison})
+                           for n in ("aucun", "faible", "normal", "eleve")}
             return {
                 **v,
                 "orpheline": orpheline,
+                "outil_disparu": outil_disparu,
                 "mcp_proposes": proposes,
                 "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
                 "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
-                "effort_niveaux": module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), efforts_exposes),
+                "effort_niveaux": niveaux,
             }
 
         def _regler_effort(self, identifiant: str, effort) -> None:

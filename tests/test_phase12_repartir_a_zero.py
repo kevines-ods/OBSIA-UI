@@ -44,7 +44,7 @@ from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import fake_openai  # noqa: E402  (le faux Ollama vit dans tests/)
+import fake_openai  # noqa: E402  (le faux service compatible OpenAI vit dans tests/)
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
@@ -333,13 +333,13 @@ def main() -> int:
             self.porte.wait(timeout=20)
             super().do_POST()
 
-    serveur_ollama = ThreadingHTTPServer(("127.0.0.1", 0), ModeleQuiAttend)
-    port_ollama = serveur_ollama.server_address[1]
-    threading.Thread(target=serveur_ollama.serve_forever, daemon=True).start()
+    serveur_modeles = ThreadingHTTPServer(("127.0.0.1", 0), ModeleQuiAttend)
+    port_modeles = serveur_modeles.server_address[1]
+    threading.Thread(target=serveur_modeles.serve_forever, daemon=True).start()
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_coffre
-    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_modeles}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
