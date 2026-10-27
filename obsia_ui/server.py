@@ -1313,6 +1313,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     fournisseur,
                     modele,
                     chantier=chantier.carnet if chantier else "",
+                    projet=chantier.nom if chantier else "",
                 )
                 self._json(201, self._session_json(session))
                 return
