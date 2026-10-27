@@ -339,6 +339,13 @@ if [ "$commande" = service ]; then
     # PYTHONUNBUFFERED : sans lui, la sortie redirigée attend son tampon
     # plein — un journal qui ne dit rien pendant qu'on le lit.
     export PYTHONUNBUFFERED=1
+    # systemd donne un PATH réduit (/usr/local/bin:/usr/bin) : `claude`, `vibe`
+    # et `vibe-acp` s'installent dans ~/.local/bin, et la détection des agents
+    # ACP ne voyait plus qu'opencode. On y ajoute les dossiers de l'utilisateur.
+    for dossier in "$HOME/bin" "$HOME/.local/bin"; do
+        case ":$PATH:" in *":$dossier:"*) ;; *) PATH="$dossier:$PATH" ;; esac
+    done
+    export PATH
     exec "$VENV/bin/python" -m obsia_ui
 fi
 
