@@ -1265,7 +1265,7 @@ Ordre : G1 → G2 → G3, une PR chacune, tests d'abord, mesure dans un vrai Chr
 
 ### Tranche G1 — le socle : onglets liste/graphe et plein écran dans un module (US-74)
 
-Un module peut se déclarer avec **deux vues** — liste et graphe — qu'un **petit onglet** alterne, et un **bouton de plein écran** qui monte le module par-dessus toute la page, puis le ramène à sa colonne. Le socle se prouve d'abord sur un module d'essai, sans toucher les modules existants : aucun contenu n'est encore servi, seule la mécanique est livrée.
+Un module peut se déclarer avec **deux vues** — liste et graphe — qu'un **petit onglet** alterne, et un **bouton de plein écran** qui monte le module par-dessus toute la page, puis le ramène à sa colonne. Le plein écran est autre chose que le remplacement de colonne de l'US-71 : ni la disposition, ni les autres modules ne bougent. Le socle se prouve d'abord sur un module d'essai, sans toucher les modules existants : aucun contenu n'est encore servi, seule la mécanique est livrée.
 
 #### Critères d'acceptation
 
@@ -1282,14 +1282,14 @@ Aucune (la phase 25 est terminée).
 
 ### Tranche G2 — le module Worktrees (US-75)
 
-Un module **Worktrees** déclaré au registre, plaçable dans la disposition comme tout module (US-52, US-55). Il liste, **par dépôt git suivi du coffre**, les worktrees : nom, branche, chemin, **distance à `main`** en commits d'avance et de retard. Sa route serveur est **en lecture seule** (`GET /git/worktrees`), servie par les commandes `git` nommées à l'US-75. La vue liste est le tableau ; la vue graphe est la carte des worktrees par dépôt (maquette n°2), montée en plein écran au besoin (US-74, tranche G1).
+Un module **Worktrees** déclaré au registre, plaçable dans la disposition comme tout module (US-52, US-55). Il montre, **par dépôt git suivi du coffre**, qui travaille sur quoi : le **dépôt principal** distingué des copies de travail, et pour chaque worktree — nom, branche, **l'agent que le préfixe de branche porte**, chemin, état à `main` (**fusionnée ou non**, en commits d'avance et de retard). Sa route serveur est **en lecture seule** (`GET /git/worktrees`), servie par les commandes `git` nommées à l'US-75. La vue liste est le tableau par dépôt ; la vue graphe est la carte des worktrees (maquette n°2), montée en plein écran au besoin (US-74, tranche G1).
 
 #### Critères d'acceptation
 
-- [ ] `GET /git/worktrees` rend, par dépôt suivi, la liste des worktrees avec nom, branche, chemin et distance à `main` — vérifié côté serveur, sur le coffre réel et sur un dépôt de test.
+- [ ] `GET /git/worktrees` rend, par dépôt suivi, la liste des worktrees avec nom, branche, chemin, distance à `main` et état fusionnée ou non — vérifié côté serveur, sur le coffre réel et sur un dépôt de test.
 - [ ] La route n'exécute que des commandes `git` de lecture : rien n'écrit dans aucun dépôt — vérifié (état des dépôts relu après appel).
 - [ ] Le module est déclaré au registre une fois, plaçable depuis Apparence, ouvrable en tiroir temporaire — observé dans Chromium.
-- [ ] La vue liste montre le tableau par dépôt ; l'onglet graphe montre la carte des worktrees — observé dans Chromium.
+- [ ] La vue liste montre le tableau par dépôt, le dépôt principal s'y distinguant et l'agent porté par chaque branche s'y voyant ; l'onglet graphe montre la carte des worktrees — observé dans Chromium.
 - [ ] Un dépôt sans worktree secondaire, et un chemin qui n'est pas un dépôt git, sont **dits** au lieu de faire tomber le module — vérifié sur un coffre de test.
 - [ ] Le plancher reste vert.
 
@@ -1299,14 +1299,14 @@ Tranche G1.
 
 ### Tranche G3 — le module Git (US-76)
 
-Un module **Git** déclaré au registre, plaçable comme tout module. Il montre la **vie du dépôt** : en vue liste, les branches, chacune dite fusionnée ou non dans `main` ; en vue graphe, l'historique des commits avec ses branches et ses fusions (maquettes n°1 et n°3), lu à `git log --graph --all`. Routes serveur **en lecture seule** (`GET /git/log`, `GET /git/branches`), par dépôt suivi. Le plein écran (US-74) est surtout le sien : un graphe ne se lit pas dans une colonne étroite.
+Un module **Git** déclaré au registre, plaçable comme tout module. Il montre la **vie du dépôt** : en vue liste, les derniers commits **groupés par jour**, avec leur type et leur branche (maquette n°3) ; en vue graphe, l'**arbre des branches** — l'historique avec ses fusions, une branche non fusionnée à `main` se distinguant d'un coup d'œil (maquette n°1), lu à `git log --graph --all` —, et la liste des branches, chacune dite fusionnée ou non dans `main`. Routes serveur **en lecture seule** (`GET /git/log`, `GET /git/branches`), par dépôt suivi. Le plein écran (US-74) est surtout le sien : un arbre ne se lit pas dans une colonne étroite.
 
 #### Critères d'acceptation
 
 - [ ] `GET /git/branches` rend, par dépôt suivi, les branches avec leur état fusionnée/non fusionnée dans `main` — vérifié côté serveur, sur le coffre réel et sur un dépôt de test.
 - [ ] `GET /git/log` rend un historique dont le graphe se dessine : commits, branches, fusions — vérifié côté serveur.
 - [ ] La route n'exécute que des commandes `git` de lecture — vérifié comme en tranche G2.
-- [ ] La vue liste montre les branches avec leur état ; l'onglet graphe montre l'historique — observé dans Chromium.
+- [ ] La vue liste montre les derniers commits groupés par jour, avec leur type et leur branche ; l'onglet graphe montre l'arbre des branches, une branche non fusionnée à `main` s'y distinguant d'un coup d'œil — observé dans Chromium.
 - [ ] Le graphe se lit en plein écran depuis une colonne étroite — observé dans Chromium (US-74, tranche G1).
 - [ ] Un dépôt sans branche autre que `main`, et un chemin qui n'est pas un dépôt git, sont **dits** au lieu de faire tomber le module — vérifié sur un coffre de test.
 - [ ] Le plancher reste vert.
