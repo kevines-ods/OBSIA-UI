@@ -23,11 +23,11 @@ Usage : python3 tests/test_phase14_coffre.py
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import threading
-import re
 import time
 import urllib.error
 import urllib.parse

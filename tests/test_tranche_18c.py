@@ -109,7 +109,7 @@ def main():
             fc = g("fichiers-choisi")
             verifier(f"{app} : Fichiers, choisi dans la liste, ouvre son panneau et ferme le menu (US-79)",
                      "fichiers" in fc.get("panneaux", []) and not fc.get("menuOuvert"), str(fc))
-            verifier(f"{app} : rouvert, le menu coche Fichiers", "bouton-fichiers" in g("fichiers-coche").get("coche", []),
+            verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
                      str(g("fichiers-coche")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
