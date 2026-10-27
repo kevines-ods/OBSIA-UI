@@ -26,7 +26,11 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
 2. **Des filets, pas des cartes** — la page ressemble à un registre tenu à la main :
    fond profond, séparations franches, rien d'empilé.
 3. **Le texte porte le contenu** — pas d'icône là où un mot suffit, pas d'illustration
-   qui remplace une phrase.
+   qui remplace une phrase. **Exceptions tranchées**, et elles seules : un geste
+   universel dont l'icône est plus lisible que le mot dans une barre étroite — ↻
+   (recharger, phase 14), ✎ (renommer, phase 18) et l'engrenage de Configuration
+   (US-79, phase 27, demandé par l'utilisateur). Chacune porte un nom accessible
+   et une infobulle ; toute nouvelle icône seule s'ajoute ici, avec sa raison.
 4. **Rien ne bouge pour le plaisir** — un mouvement dit qu'il s'est passé quelque
    chose, ou il n'existe pas.
 
@@ -505,7 +509,8 @@ les fichiers, ouvrir une note et copier son chemin**.
 
 ### Ce que la phase 14 a construit (2026-10-18)
 
-- **Un bouton « Fichiers » dans la rangée du haut**, après MCP, et un panneau qui montre le
+- **Un bouton « Fichiers » dans la rangée du haut**, après MCP — son entrée vit dans
+  **Configuration** depuis la phase 27 (US-79), plus dans la barre du haut —, et un panneau qui montre le
   contenu d'un dossier du coffre — dossiers d'abord, puis fichiers, par ordre alphabétique
   sans que la casse décide. Chaque ligne porte **le nom et la taille** pour un fichier, rien
   pour un dossier : une information qu'on ne peut pas utiliser (la taille d'un dossier, qui

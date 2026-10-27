@@ -160,6 +160,8 @@
   }
   #selecteur-sessions { max-width: 100%; }
   .menu-config { position: relative; }
+  /* L'engrenage seul ouvre Configuration : au doigt, une cible de 44 px (US-79). */
+  @media (pointer: coarse) { #bouton-configuration { min-width: 44px; min-height: 44px; } }
   #menu-configuration {
     position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 12rem;
     display: grid; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
