@@ -625,7 +625,6 @@
       <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
       <select id="nouveau-agent"></select>
       <select id="nouveau-fournisseur">
-        <option value="ollama">Ollama (local)</option>
         <option value="openai_compat" selected>API compatible OpenAI</option>
         <option value="acp">Agent en ligne de commande (ACP)</option>
       </select>
@@ -3580,7 +3579,6 @@ function afficherVersionCourante() {
 // « aucune session ». Le fournisseur est rendu par son nom humain quand on
 // le connaît, par son identifiant brut sinon.
 const NOMS_FOURNISSEURS = {
-  "ollama": "Ollama",
   "openai_compat": "API compatible OpenAI",
   "acp": "ACP",
 };

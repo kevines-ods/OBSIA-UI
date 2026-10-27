@@ -1,7 +1,7 @@
 """Ce qu'un fournisseur direct reçoit pour qu'un agent soit utilisable (phase 18,
 tranche MÉMOIRE, US-46).
 
-Avant cette tranche, Ollama et les API compatibles OpenAI ne recevaient que la
+Avant cette tranche, les fournisseurs directs (Ollama, retiré en phase 27, et les API compatibles OpenAI) ne recevaient que la
 fiche de l'agent et le **dernier message** : un agent qui oublie tout à chaque
 tour, et qui ne sait rien d'OBSIA. Les agents ACP, eux, chargent leur cerveau
 depuis la racine du coffre et gardent leur conversation : rien ici ne les
@@ -31,7 +31,7 @@ from . import vault
 
 #: Les fournisseurs qui ne gardent pas la conversation : c'est à l'interface de
 #: la leur renvoyer.
-DIRECTS = ("ollama", "openai_compat")
+DIRECTS = ("openai_compat",)
 
 
 def est_direct(fournisseur: str) -> bool:

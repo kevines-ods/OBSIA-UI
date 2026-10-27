@@ -76,7 +76,7 @@ def main():
     port = srv.server_address[1]
     try:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
-        conn.request("POST", "/sessions?token=j", body=json.dumps({"agent": "assistant", "fournisseur": "ollama"}),
+        conn.request("POST", "/sessions?token=j", body=json.dumps({"agent": "assistant", "fournisseur": "openai_compat"}),
                      headers={"Content-Type": "application/json"})
         conn.getresponse().read()
         conn.close()

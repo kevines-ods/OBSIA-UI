@@ -91,7 +91,7 @@ def main() -> int:
         )
         code, s2 = requete(
             "POST", f"{base}/sessions", jeton,
-            {"agent": "assistant", "fournisseur": "ollama", "modele": "llama3"},
+            {"agent": "assistant", "fournisseur": "openai_compat", "modele": "llama3"},
         )
 
         # --- 1. GET /sessions renvoie `fournisseur` pour chaque session ------
@@ -110,7 +110,7 @@ def main() -> int:
         verifier(
             "2. le fournisseur de chaque session est correct dans la liste",
             par_id.get(s1["id"], {}).get("fournisseur") == "openai_compat"
-            and par_id.get(s2["id"], {}).get("fournisseur") == "ollama",
+            and par_id.get(s2["id"], {}).get("fournisseur") == "openai_compat",
             f"s1={par_id.get(s1['id'], {}).get('fournisseur')!r}, "
             f"s2={par_id.get(s2['id'], {}).get('fournisseur')!r}",
         )

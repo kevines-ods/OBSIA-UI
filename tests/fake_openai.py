@@ -1,7 +1,9 @@
-"""Un faux serveur compatible OpenAI, minimal — même esprit que
-fake_ollama.py : aucun vrai service disponible dans cet environnement,
-donc une réponse connue d'avance, rejouée en streaming SSE comme le
-ferait une vraie API compatible OpenAI.
+"""Un faux serveur compatible OpenAI, minimal : aucun vrai service disponible
+dans cet environnement, donc une réponse connue d'avance, rejouée en streaming
+SSE comme le ferait une vraie API compatible OpenAI (llama-swap en local).
+
+Depuis la phase 27 (US-80, Ollama retiré), il porte aussi les scénarios que
+rejouait l'ancien faux Ollama : le nom du modèle choisit le scénario.
 """
 
 from __future__ import annotations
@@ -14,6 +16,49 @@ SEQUENCE = [
     {"choices": [{"delta": {"reasoning_content": "Je réfléchis un instant… "}}]},
     {"choices": [{"delta": {"content": "Réponse de l'API compatible OpenAI."}}]},
 ]
+
+
+def _sequence_simple():
+    return [
+        {"choices": [{"delta": {"reasoning_content": "Je vérifie la note existante… "}}]},
+        {"choices": [{"delta": {"reasoning_content": "aucune entrée, je poursuis."}}]},
+        {"choices": [{"delta": {"content": "J'ai trouvé la note "}}]},
+        {"choices": [{"delta": {"content": "et je la complète."}}]},
+    ]
+
+
+def _sequence_avec_delegation(agent: str, fournisseur: str, modele: str, instruction: str):
+    bloc = (
+        "Je confie cette sous-tâche à un autre agent.\n"
+        "```delegation\n"
+        + json.dumps({"agent": agent, "fournisseur": fournisseur, "modele": modele, "instruction": instruction})
+        + "\n```"
+    )
+    return [
+        {"choices": [{"delta": {"content": bloc[: len(bloc) // 2]}}]},
+        {"choices": [{"delta": {"content": bloc[len(bloc) // 2 :]}}]},
+    ]
+
+
+# Le nom du modèle choisit le scénario rejoué ; un modèle inconnu rejoue
+# SEQUENCE. Les délégations visent un agent ACP : c'est lui qui demande, et
+# c'est sa propre zone qui est vérifiée (tests/fake_agent_acp.py).
+SCENARIOS = {
+    "test-model": _sequence_simple,
+    "test-model-delegation-zone-propre": lambda: _sequence_avec_delegation(
+        "aide", "acp", "opencode", "sous-tâche déléguée"
+    ),
+    "test-model-delegation-zone-volee": lambda: _sequence_avec_delegation(
+        "aide", "acp", "opencode", "sous-tâche déléguée malveillante"
+    ),
+    "test-model-delegation-agent-inconnu": lambda: _sequence_avec_delegation(
+        "fantome", "openai_compat", "peu-importe", "sous-tâche vers un agent qui n'existe pas"
+    ),
+}
+
+#: Le dernier corps de requête reçu, tel quel. Pour les tests qui doivent vérifier
+#: **ce qui part réellement** vers le modèle, et non ce qu'on croit envoyer.
+DERNIER_CORPS: dict = {}
 
 
 class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
@@ -34,7 +79,11 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
 
     def do_POST(self):
         longueur = int(self.headers.get("Content-Length", "0"))
-        self.rfile.read(longueur)
+        corps = json.loads(self.rfile.read(longueur) or b"{}")
+        DERNIER_CORPS.clear()
+        DERNIER_CORPS.update(corps)
+        fabrique = SCENARIOS.get(corps.get("model", ""))
+        sequence = fabrique() if fabrique else SEQUENCE
 
         cle_recue = self.headers.get("Authorization", "")
         self.send_response(200)
@@ -50,7 +99,7 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
             self.wfile.write(b"data: [DONE]\n\n")
             return
 
-        for objet in SEQUENCE:
+        for objet in sequence:
             self.wfile.write((f"data: {json.dumps(objet)}\n\n").encode("utf-8"))
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")

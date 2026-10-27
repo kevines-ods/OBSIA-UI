@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Vérification de la tranche 1a (docs/PLAN.md) : une session, l'agent
-`assistant`, un fournisseur Ollama (simulé ici, cf. fake_ollama.py), l'état
+`assistant`, un fournisseur direct compatible OpenAI (simulé ici, cf. fake_openai.py ; Ollama à l'origine, retiré en phase 27), l'état
 suivi en direct par deux « appareils » à la fois, et persistant après un
 redémarrage du service.
 
@@ -25,7 +25,7 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-import fake_ollama  # noqa: E402
+import fake_openai  # noqa: E402
 
 ECHECS = []
 
@@ -89,11 +89,11 @@ def main() -> int:
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
         f.write(AGENT_MD)
 
-    serveur_ollama, port_ollama = fake_ollama.demarrer()
+    serveur_ollama, port_ollama = fake_openai.demarrer()
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
-    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
@@ -118,7 +118,7 @@ def main() -> int:
     # --- création de session --------------------------------------------
     code, session = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"},
     )
     verifier("la session se crée (201)", code == 201, f"reçu {code}")
     id_session = session["id"]
@@ -168,18 +168,18 @@ def main() -> int:
     # --- fournisseur injoignable (US-7) -----------------------------------
     code, session2 = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"},
     )
     id_session2 = session2["id"]
     del id_session2  # créée pour prouver que deux sessions coexistent ; testée via /sessions plus haut
 
-    from obsia_ui.providers.ollama import OllamaProvider
+    from obsia_ui.providers.openai_compat import OpenAICompatProvider
     from obsia_ui.providers.base import FournisseurInjoignable
 
     injoignable = False
     message = ""
     try:
-        list(OllamaProvider("http://127.0.0.1:1", "test-model", delai_connexion=1).repondre("prompt", "test"))
+        list(OpenAICompatProvider("http://127.0.0.1:1", "bonne-cle", "test-model", delai_connexion=1).repondre("prompt", "test"))
     except FournisseurInjoignable as exc:
         injoignable = True
         message = str(exc)

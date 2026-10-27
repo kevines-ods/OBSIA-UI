@@ -16,7 +16,7 @@ Ce que ce module tient :
   machine. Supprimer une version ne touche donc **rien** d'autre que ce fichier.
 
 Un outil s'écrit `acp:<agent en ligne de commande>` pour un pont ACP, ou par le
-nom d'un fournisseur direct (`ollama`, `openai_compat`, `enregistre:<id>`).
+nom d'un fournisseur direct (`openai_compat`, `enregistre:<id>`).
 
 Phase 21 (US-56, US-59) : une version porte aussi **ses MCP** — `mcp`, la liste
 cochée, vide au départ, et `mcp_disparus`, ce qui en est tombé et pourquoi —, et

@@ -251,9 +251,9 @@ def main() -> int:
     with open(os.path.join(dossier_agents, "assistant.md"), "w", encoding="utf-8") as f:
         f.write(AGENT_ASSISTANT)
 
-    from tests import fake_ollama  # noqa: E402  (après le sys.path)
+    from tests import fake_openai  # noqa: E402  (après le sys.path)
 
-    serveur_ollama, port_ollama = fake_ollama.demarrer()
+    serveur_ollama, port_ollama = fake_openai.demarrer()
 
     chemin_avec = fabriquer_binaire("bin-avec-", ["claude", "opencode", "vibe-acp"])
     # `vibe` est là, mais empoisonné : c'est `vibe-acp` qui doit être lancé.
@@ -262,7 +262,7 @@ def main() -> int:
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier
-    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier, "data")
@@ -367,7 +367,7 @@ def main() -> int:
 
     _, session_directe = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-phase5-chemin-direct"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-phase5-chemin-direct"},
     )
     id_directe = session_directe["id"]
     requete("POST", f"{base}/sessions/{id_directe}/tours", jeton,

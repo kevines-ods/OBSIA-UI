@@ -272,7 +272,7 @@ def main() -> int:
     # --- création d'une session à partir d'un chantier -------------------
     code, session = requete(
         "POST", f"{base}/sessions", jeton,
-        {"chantier": carnet_delta, "fournisseur": "ollama", "modele": "llama3"},
+        {"chantier": carnet_delta, "fournisseur": "openai_compat", "modele": "llama3"},
     )
     verifier("une session se crée depuis un chantier (201)", code == 201, f"reçu {code}")
     verifier(
@@ -363,7 +363,7 @@ def main() -> int:
         agent_existe = False
     code, session_nommee = requete(
         "POST", f"{base}/sessions", jeton,
-        {"chantier": carnet_delta, "agent": "batisseur", "fournisseur": "ollama",
+        {"chantier": carnet_delta, "agent": "batisseur", "fournisseur": "openai_compat",
          "modele": "llama3"},
     )
     verifier(
@@ -375,7 +375,7 @@ def main() -> int:
     # --- la même chose sans chantier : le comportement d'avant tient -----
     code, session_libre = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "llama3"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "llama3"},
     )
     verifier(
         "sans chantier, une session se crée comme avant",
@@ -386,7 +386,7 @@ def main() -> int:
     # --- une requête ne désigne aucun dossier ----------------------------
     code, session_forcee = requete(
         "POST", f"{base}/sessions", jeton,
-        {"chantier": carnet_delta, "fournisseur": "ollama", "modele": "llama3",
+        {"chantier": carnet_delta, "fournisseur": "openai_compat", "modele": "llama3",
          "dossier_travail": "/etc"},
     )
     verifier(

@@ -98,7 +98,7 @@ def main():
         # -- 1. le délai -------------------------------------------------------
         cfg = config.charger()
         verifier("sans réglage, le délai vaut 45 s", cfg.delai_modele == 45.0, str(cfg.delai_modele))
-        for nom in ("ollama", "openai_compat"):
+        for nom in ("openai_compat",):
             f = server._construire_fournisseur(cfg, nom, "m")
             verifier(f"{nom} reçoit le délai réglé", f.delai_connexion == 45.0, str(f.delai_connexion))
         for mauvais in ("abc", "0", "-3", "nan", "inf"):

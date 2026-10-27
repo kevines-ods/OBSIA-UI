@@ -122,13 +122,13 @@ def main() -> int:
         # --- Deux versions de départ --------------------------------------
         code, v1 = requete("POST", f"{base}/versions", jeton, {
             "nom": "assistant (un)", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("créer une première version répond 201", code == 201 and v1.get("id"),
                  f"reçu {code}")
         code, v2 = requete("POST", f"{base}/versions", jeton, {
             "nom": "assistant (deux)", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("créer une seconde version répond 201", code == 201 and v2.get("id"),
                  f"reçu {code}")
@@ -179,14 +179,14 @@ def main() -> int:
         # Falsifiabilité : sans la vérification d'unicité (sauf soi), 200.
         code, rep = requete("POST", f"{base}/versions/{id1}/edition", jeton, {
             "nom": "assistant (deux)", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("3. éditer vers un nom déjà pris est refusé (400)",
                  code == 400 and rep.get("erreur"), f"reçu {code}, {rep}")
         # Le même nom sur soi-même est accepté (édition sans renommage).
         code, rep = requete("POST", f"{base}/versions/{id1}/edition", jeton, {
             "nom": "assistant (édité)", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("3b. éditer en gardant son propre nom est accepté (200)",
                  code == 200, f"reçu {code}, {rep}")
@@ -195,7 +195,7 @@ def main() -> int:
         # Falsifiabilité : sans le 404, un identifiant inventé serait accepté.
         code, rep = requete("POST", f"{base}/versions/inconnu/edition", jeton, {
             "nom": "assistant (inconnu)", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("4. éditer une version inconnue répond 404",
                  code == 404, f"reçu {code}, {rep}")
@@ -204,7 +204,7 @@ def main() -> int:
         # Falsifiabilité : sans la lecture de l'agent, 200.
         code, rep = requete("POST", f"{base}/versions/{id1}/edition", jeton, {
             "nom": "assistant (fantome)", "agent": "fantome",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("5. éditer avec un agent absent du coffre est refusé (400)",
                  code == 400 and rep.get("erreur"), f"reçu {code}, {rep}")
@@ -222,7 +222,7 @@ def main() -> int:
         # Falsifiabilité : sans la validation du nom, 200.
         code, rep = requete("POST", f"{base}/versions/{id1}/edition", jeton, {
             "nom": "  ", "agent": "assistant",
-            "outil": "ollama", "modele": "", "ecrire": False,
+            "outil": "openai_compat", "modele": "", "ecrire": False,
         })
         verifier("7. éditer sans nom est refusé (400)",
                  code == 400 and rep.get("erreur"), f"reçu {code}, {rep}")

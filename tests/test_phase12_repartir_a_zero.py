@@ -44,7 +44,7 @@ from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import fake_ollama  # noqa: E402  (le faux Ollama vit dans tests/)
+import fake_openai  # noqa: E402  (le faux Ollama vit dans tests/)
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
@@ -179,7 +179,7 @@ def main() -> int:
     dossier_sessions = os.path.join(dossier_temp, "sessions")
     magasin = module_session.MagasinDeSessions(dossier_sessions)
     essai = magasin.creer(
-        agent="assistant", fournisseur="ollama", modele="test-model", chantier="Un chantier.md"
+        agent="assistant", fournisseur="openai_compat", modele="test-model", chantier="Un chantier.md"
     )
     premier = magasin.demarrer_tour(essai, "Premier sujet, qu'on va abandonner.")
     magasin.terminer_tour(essai, premier)
@@ -291,7 +291,7 @@ def main() -> int:
             {
                 "id": identifiant_orphelin,
                 "agent": "assistant",
-                "fournisseur": "ollama",
+                "fournisseur": "openai_compat",
                 "modele": "test-model",
                 "tours": [{"instruction": "Resté en plan après un redémarrage.", "agent": "assistant", "termine": False}],
                 "chantier": "",
@@ -325,7 +325,7 @@ def main() -> int:
     # Un faux modèle qui ne répond qu'une fois qu'on le lui dit : c'est ce qui rend
     # « un tour tourne encore » déterministe, au lieu de courir après une course
     # qu'on perdrait une fois sur cent.
-    class ModeleQuiAttend(fake_ollama.GestionnaireFauxOllama):
+    class ModeleQuiAttend(fake_openai.GestionnaireFauxOpenAI):
         porte = threading.Event()
         porte.set()
 
@@ -339,7 +339,7 @@ def main() -> int:
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_coffre
-    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
@@ -355,7 +355,7 @@ def main() -> int:
 
     statut, session = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"},
     )
     verifier("une session s'ouvre pour l'essai", statut == 201 and bool(session.get("id")), f"statut {statut}")
     if statut != 201:
@@ -380,7 +380,7 @@ def main() -> int:
     statut, _ = requete("POST", f"{base}/sessions/{id_session}/tours", jeton, {"instruction": premiere_instruction})
     verifier("le serveur accepte le premier tour", statut == 202, f"statut {statut}")
     attendre(1)
-    messages = (fake_ollama.DERNIER_CORPS or {}).get("messages") or []
+    messages = (fake_openai.DERNIER_CORPS or {}).get("messages") or []
     prompt_systeme = (messages[0].get("content") or "") if messages else ""
     verifier(
         "le premier tour a porté le corps de l'agent au modèle",
@@ -445,7 +445,7 @@ def main() -> int:
     statut, _ = requete("POST", f"{base}/sessions/{id_session}/tours", jeton, {"instruction": instruction_apres})
     verifier("la session reste utilisable après le geste", statut == 202, f"statut {statut}")
     apres_tour = attendre(1)
-    messages = (fake_ollama.DERNIER_CORPS or {}).get("messages") or []
+    messages = (fake_openai.DERNIER_CORPS or {}).get("messages") or []
     parti = sum(len(m.get("content") or "") for m in messages)
     verifier(
         "le tour suivant ne porte au modèle que le corps et la nouvelle instruction",

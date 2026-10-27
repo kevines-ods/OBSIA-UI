@@ -19,7 +19,7 @@ même format que les carnets, lu par la même fonction que le reste du coffre
     chantier: 0-PROJETS/OBSIA-UI/carnets/2026-10-16-OBSIA-UI-phase8-les-equipes.md
     agents:
       - contradicteur | acp | claude | relire le changement
-      - batisseur | ollama | qwen3 | corriger
+      - batisseur | openai_compat | qwen3 | corriger
     ---
 
     Une équipe pour relire un changement avant de le fusionner.

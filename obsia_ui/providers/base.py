@@ -1,6 +1,6 @@
-"""Contrat commun à tout fournisseur de modèle. Ollama est le premier
-(cette tranche) ; un second fournisseur API arrive à la Phase 2 du plan,
-sans toucher au reste — c'est tout l'intérêt de ce contrat étroit.
+"""Contrat commun à tout fournisseur de modèle : l'API compatible OpenAI et
+les agents ACP le tiennent (Ollama, le premier, est retiré en phase 27) —
+c'est tout l'intérêt de ce contrat étroit.
 """
 
 from __future__ import annotations

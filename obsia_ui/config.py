@@ -17,7 +17,6 @@ class Config:
     hote: str
     port: int
     chemin_coffre: str
-    ollama_host: str
     dossier_donnees: str
     hote_public: str
     openai_base_url: str
@@ -92,7 +91,6 @@ def charger() -> Config:
         hote=os.environ.get("OBSIA_UI_HOST", "127.0.0.1"),
         port=int(os.environ.get("OBSIA_UI_PORT", "8080")),
         chemin_coffre=chemin_coffre,
-        ollama_host=os.environ.get("OLLAMA_HOST", "http://localhost:11434"),
         dossier_donnees=os.environ.get("OBSIA_UI_DATA", "data"),
         # l'adresse à laquelle le TÉLÉPHONE peut joindre ce service — pas
         # forcément la même que OBSIA_UI_HOST (0.0.0.0 n'est pas une
