@@ -153,6 +153,14 @@ def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
     return chantier.nom if chantier else ""
 
 
+def _outil_de_session(session: Session) -> str:
+    """L'outil d'une conversation, écrit comme celui d'une version (US-78) :
+    `acp:<agent>` pour un pont, le nom du fournisseur direct sinon."""
+    if session.fournisseur == "acp":
+        return module_versions.PREFIXE_ACP + session.modele
+    return session.fournisseur
+
+
 def _construire_fournisseur(
     config: Config,
     fournisseur: str,
@@ -1360,6 +1368,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._decider_permission(morceaux[1], corps=corps)
                 return
 
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "version":
+                self._changer_version(morceaux[1], corps)
+                return
+
             if (
                 len(morceaux) == 3
                 and morceaux[0] == "sessions"
@@ -1717,6 +1729,48 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(502, {"erreur": str(exc), "service": voix.NOM_ECOUTE})
                 return
             self._octets(200, audio, type_audio)
+
+        def _changer_version(self, id_session: str, corps: dict) -> None:
+            """Change la version d'une conversation ouverte (US-78, phase 27),
+            parmi celles **du même agent et du même outil** : changer d'outil
+            (ACP ↔ direct, ou d'un pont à un autre) demande une nouvelle
+            conversation — un agent ACP garde sa propre mémoire du fil, qu'un
+            autre outil ne verrait pas. Le fil reste ; pour un pont ACP, la
+            session de l'agent repart (la réserve le dit dans le fil)."""
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            if session.equipe:
+                self._json(400, {"erreur": "Une équipe rappelée garde sa composition : sa version ne se change pas ici."})
+                return
+            identifiant = (corps or {}).get("version")
+            version = registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
+            if version is None:
+                self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+                return
+            if version["agent"] != session.agent:
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » est celle de l'agent « {version['agent']} », pas de "
+                    f"« {session.agent} » : ouvrez une nouvelle conversation pour changer d'agent.")})
+                return
+            if version["outil"] != _outil_de_session(session):
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » passe par un autre outil que cette conversation : "
+                    "changer d'outil demande une nouvelle conversation.")})
+                return
+            if not self._outil_valide(version["outil"]):
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                    f"cette machine (« {version['outil']} »).")})
+                return
+            fournisseur, modele, modele_outil = module_versions.vers_session(version)
+            try:
+                magasin.changer_version(session, version, fournisseur, modele, modele_outil)
+            except FilOccupe as exc:
+                self._json(409, {"erreur": str(exc)})
+                return
+            self._json(200, self._session_json(session))
 
         def _reinitialiser(self, id_session: str) -> None:
             """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).

@@ -274,6 +274,7 @@
 
   /* US-65 (phase 24, tranche E1) : le modèle en cours se lit sous « Envoyer »,
      en texte fixe, discret — monospace, petit, en --text-muted. */
+  .choix-version { align-self: flex-start; font-size: .78rem; }
   .modele-courant { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); min-height: 1em; }
 
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
@@ -653,6 +654,9 @@
          se lit sous « Envoyer », en texte fixe — à l'opposé de la barre d'état.
          Sans session ouverte, la zone dit « aucune session ». -->
     <div class="modele-courant" id="modele-courant" aria-live="polite">aucune session</div>
+    <!-- US-78 (phase 27) : changer de version dans la conversation, parmi celles
+         du même agent et du même outil. Caché quand il n'y a rien à choisir. -->
+    <select id="choix-version" class="choix-version" aria-label="Version de l'agent" hidden></select>
 
     <!-- La voix (phase 16). Les deux commandes naissent **cachées** et ne
          s'affichent que si leur service est configuré : tant que le homelab n'a
@@ -712,6 +716,9 @@ if (params.has("token")) {
 // fixes) et, par colonne, la liste ordonnée de ses modules. Un module qu'elle ne
 // place pas s'ouvre, depuis Configuration, dans le tiroir temporaire.
 const MODULES = [];
+// US-78 : les versions d'agent connues de la page, relues au panneau Agents ou
+// après un changement de version (null : à relire).
+let versionsConnues = null;
 // Les cinq dispositions toutes faites (tranche C2, US-52) : preset → largeurs
 // des colonnes en CSS grid. Pas de proportion sur mesure — les largeurs viennent
 // des dispositions toutes faites, choisies d'avance.
@@ -3328,6 +3335,9 @@ let versionEnEdition = null;
 function chargerVersions() {
   return tenter(async () => {
     const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    // US-78 : le choix de version de la conversation suit le panneau Agents.
+    versionsConnues = Array.isArray(versions) ? versions : [];
+    afficherModeleCourant();
     dernieresVersions = versions;
     document.getElementById("menu-version-defaut").innerHTML =
       `<button type="button" data-version-defaut="" aria-pressed="${!defaut}">— aucune —</button>`
@@ -3629,7 +3639,38 @@ function afficherModeleCourant() {
   const nomFournisseur = NOMS_FOURNISSEURS[s.fournisseur] || s.fournisseur;
   const modele = s.modele || "(modèle non encore choisi)";
   zone.textContent = `${modele} · ${nomFournisseur}`;
+  afficherChoixVersion(s);
 }
+
+// US-78 (phase 27) : les versions où la conversation peut passer — même agent,
+// même outil (`acp:<agent>` pour un pont, le fournisseur direct sinon). Changer
+// d'outil demande une nouvelle conversation : le serveur le refuse aussi.
+async function afficherChoixVersion(s) {
+  const choix = document.getElementById("choix-version");
+  if (!choix) return;
+  if (!s || s.equipe) { choix.hidden = true; return; }
+  if (versionsConnues === null) {
+    try { const r = await appel("GET", "/versions"); versionsConnues = Array.isArray(r && r.versions) ? r.versions : []; } catch (e) { versionsConnues = []; }
+  }
+  const outil = s.fournisseur === "acp" ? `acp:${s.modele}` : s.fournisseur;
+  const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && v.outil === outil);
+  const actuelle = compatibles.some((v) => v.id === s.version_id) ? s.version_id : "";
+  if (!compatibles.length || (compatibles.length === 1 && actuelle)) { choix.hidden = true; return; }
+  choix.innerHTML = (actuelle ? "" : `<option value="" selected disabled>version : ${echapper(s.version || "aucune")}</option>`)
+    + compatibles.map((v) => `<option value="${echapper(v.id)}"${v.id === actuelle ? " selected" : ""}>version : ${echapper(v.nom)}</option>`).join("");
+  choix.hidden = false;
+}
+document.getElementById("choix-version").onchange = (e) => tenter(async () => {
+  const id = idSessionCourante;
+  if (!id || !e.target.value) return;
+  try {
+    await appel("POST", `/sessions/${id}/version`, { version: e.target.value });
+  } finally {
+    // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
+    versionsConnues = null;
+    rafraichir();
+  }
+});
 
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable.
 // Le bouton ▾ dans l'en-tête cache/rappelle le contenu ; le bouton « + » suit
