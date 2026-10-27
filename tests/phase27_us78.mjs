@@ -1,8 +1,8 @@
 // US-78 (phase 27) : le choix de version dans la conversation, dans Chromium.
-// Usage : node tests/phase27_us78.mjs <url avec jeton> <id session> <id version cible>
+// Usage : node tests/phase27_us78.mjs <url avec jeton> <id session> <id version cible> <id session d'équipe>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, idSession, idCible] = process.argv.slice(2);
+const [url, idSession, idCible, idEquipe] = process.argv.slice(2);
 const ETAT = `(() => {
   const c = document.getElementById("choix-version");
   const r = c.getBoundingClientRect();
@@ -24,6 +24,9 @@ try {
   await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idCible)}; c.dispatchEvent(new Event("change")); })()`);
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });
+  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idEquipe)}; s.dispatchEvent(new Event("change")); })()`);
+  await attendre(1000);
+  emettre({ scenario: "equipe", ...(await n.evaluer(ETAT)) });
 } finally {
   n.fermer();
 }

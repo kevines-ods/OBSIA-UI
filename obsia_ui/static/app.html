@@ -3650,7 +3650,11 @@ async function afficherChoixVersion(s) {
   if (!choix) return;
   if (!s || s.equipe) { choix.hidden = true; return; }
   if (versionsConnues === null) {
-    try { const r = await appel("GET", "/versions"); versionsConnues = Array.isArray(r && r.versions) ? r.versions : []; } catch (e) { versionsConnues = []; }
+    // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
+    // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
+    try { const r = await appel("GET", "/versions"); versionsConnues = Array.isArray(r && r.versions) ? r.versions : []; } catch (e) { choix.hidden = true; return; }
+    // Une réponse arrivée après un changement de conversation ne s'affiche pas.
+    if (s.id !== idSessionCourante) return;
   }
   const outil = s.fournisseur === "acp" ? `acp:${s.modele}` : s.fournisseur;
   const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && v.outil === outil);

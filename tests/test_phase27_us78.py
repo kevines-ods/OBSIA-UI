@@ -30,6 +30,9 @@ def verifier(libelle, condition, detail=""):
 
 
 RECUS = []
+#: Fermée, le faux service retient sa réponse : un tour reste en vol.
+PORTE = threading.Event()
+PORTE.set()
 
 
 class Capteur(BaseHTTPRequestHandler):
@@ -49,6 +52,7 @@ class Capteur(BaseHTTPRequestHandler):
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
         RECUS.append(corps)
+        PORTE.wait(timeout=20)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -60,6 +64,10 @@ AGENT = "---\nname: {nom}\ndescription: un agent\nread_only: true\n---\n\nBonjou
 coffre = tempfile.mkdtemp(prefix="obsia-us78-coffre-")
 donnees = tempfile.mkdtemp(prefix="obsia-us78-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+dossier_equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+os.makedirs(dossier_equipes)
+with open(os.path.join(dossier_equipes, "equipe-essai.md"), "w", encoding="utf-8") as f:
+    f.write("---\nnom: Équipe essai\nagents:\n  - assistant | openai_compat | modele-a | faire\n---\n\nUne équipe.\n")
 for nom in ("assistant", "batisseur"):
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w", encoding="utf-8") as f:
         f.write(AGENT.format(nom=nom))
@@ -136,6 +144,27 @@ try:
     code, r = appel("POST", "/sessions/inexistante/version", {"version": va["id"]})
     verifier("une conversation inconnue répond 404", code == 404, f"{code}")
 
+    # Un tour en vol : le changement attend, et le refus le dit (409).
+    PORTE.clear()
+    appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "lent"})
+    time.sleep(0.3)
+    code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": va["id"]})
+    PORTE.set()
+    verifier("pendant un tour, le changement est refusé (409), avec son propre message",
+             code == 409 and "la version ne change pas" in r.get("erreur", ""), f"{code} {r}")
+    tour(s["id"], "après le tour lent")
+
+    # Une équipe garde sa composition.
+    _, se = appel("POST", "/sessions", {"equipe": "Équipe essai"})
+    code, r = appel("POST", f"/sessions/{se['id']}/version", {"version": vb["id"]})
+    verifier("une conversation d'équipe refuse le changement de version", code == 400 and "équipe" in r.get("erreur", "").lower(), f"{code} {r}")
+
+    # La règle « même outil » tient à ce que vers_session range l'agent d'un
+    # pont dans `modele` (relecture PR #99, remarque 1).
+    from obsia_ui import versions as module_versions
+    verifier("vers_session d'un pont ACP range l'agent dans modele, le modèle dans modele_outil",
+             module_versions.vers_session({"outil": "acp:claude", "modele": "opus"}) == ("acp", "claude", "opus"))
+
     _, relu = appel("GET", f"/sessions/{s['id']}")
     verifier("la version choisie est rangée dans la session", relu.get("version_id") == vb["id"], str(relu.get("version_id")))
 
@@ -149,7 +178,7 @@ try:
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
@@ -159,6 +188,7 @@ try:
                  av.get("vu") and ids == [va["id"], vb["id"]] and av.get("nom") == "Version de l'agent", str(av))
         verifier("choisir une version la fait suivre : modèle affiché et version cochée",
                  "modele-b" in ap.get("modele", "") and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
+        verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
 finally:
     srv.shutdown()
     srv.server_close()
