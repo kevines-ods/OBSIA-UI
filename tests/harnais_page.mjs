@@ -1135,6 +1135,13 @@ const GESTES = [
     },
   },
   { geste: "bouton-appairer:click", cible: "GET /appairage", declencher: (p) => p.cliquer("bouton-appairer") },
+  // US-85 (phase 27) : une conversation s'ouvre au panneau Conversations
+  // (relecture PR #103, FAIBLE 4 — remplace le menu des conversations).
+  {
+    geste: "panneau-gauche:click",
+    cible: "GET /sessions/s1",
+    declencher: (p) => p.evenement("panneau-gauche", "click", { target: { closest: (q) => (q === "button" ? { dataset: { ouvrirSession: "s1" } } : null) } }),
+  },
   {
     geste: "chantiers:click",
     cible: "POST /sessions",

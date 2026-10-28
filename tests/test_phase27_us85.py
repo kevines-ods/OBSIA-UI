@@ -64,22 +64,36 @@ try:
     premiere = appel("POST", "/sessions", {"chantier": carnet})
     seconde = appel("POST", "/sessions", {"chantier": carnet})
     appel("POST", f"/sessions/{premiere['id']}/nom", {"nom": "Relais 415"})
+    troisieme = appel("POST", "/sessions", {"chantier": carnet})
+    sans = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"})
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us85.mjs"), f"{base}/?token=j", premiere["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us85.mjs"), f"{base}/?token=j", premiere["id"], sans["id"], seconde["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
-        o, ap = m.get("ouverture", {}), m.get("ouverte", {})
+        o, ap = m.get("1280:ouverture", {}), m.get("ouverte", {})
         verifier("la barre du haut n'a plus de menu des conversations", o.get("menu") is False, str(o))
         noms = sorted(d["nom"] for d in o.get("depliees", []))
-        verifier("le projet à deux conversations les déplie sous lui",
-                 noms == sorted(["Relais 415", "Voix et dictée (2)"]), str(o.get("depliees")))
+        verifier("le projet à plusieurs conversations les déplie sous lui",
+                 noms == sorted(["Relais 415", "Voix et dictée (2)", "Voix et dictée"]), str(o.get("depliees")))
+        for largeur in (1280, 390):
+            g = m.get(f"{largeur}:ouverture", {})
+            verifier(f"{largeur} : les conversations dépliées sont en retrait sous leur projet",
+                     (g.get("retrait") or 0) >= 14, str(g.get("retrait")))
+            verifier(f"{largeur} : aucun défilement horizontal", g.get("largeurPage", 9999) <= largeur, str(g.get("largeurPage")))
         verifier("un clic sur une conversation dépliée l'ouvre, et elle est marquée",
                  ap.get("courante") == premiere["id"] and any(d["id"] == premiere["id"] and d["courant"] for d in ap.get("depliees", [])), str(ap))
         verifier("l'étiquette dit le projet, puis le nom de la conversation qui en dit plus",
                  ap.get("visible") and ap.get("etiquette") == "Voix et dictée · Relais 415", str(ap.get("etiquette")))
+        sc = m.get("sans-chantier", {})
+        verifier("une conversation sans projet ni nom choisi n'affiche pas de nom automatique",
+                 sc.get("courante") == sans["id"] and sc.get("visible") is False, str(sc))
+        sp = m.get("supprimee", {})
+        verifier("la corbeille d'une conversation dépliée supprime celle-là, pas la plus récente",
+                 seconde["id"] not in sp.get("sessions", []) and troisieme["id"] in sp.get("sessions", []) and premiere["id"] in sp.get("sessions", []),
+                 str(sp.get("sessions")))
 finally:
     srv.shutdown()
     srv.server_close()

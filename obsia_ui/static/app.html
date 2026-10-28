@@ -351,8 +351,10 @@
   .equipe-rappel li.manquant { border-left-color: var(--warn); }
   .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
   .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
-  .sous-conversations { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--border); flex-basis: 100%; }
-  .sous-conversations li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  /* Spécificité au niveau de `#panneau-gauche ul/li`, qui sinon remet marge et
+     retrait à zéro (relecture PR #103, FAIBLE 1). */
+  #panneau-gauche ul.sous-conversations { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--border); flex-basis: 100%; }
+  #panneau-gauche .sous-conversations li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .sous-conversations .nom-conv { font-size: .85rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
@@ -465,7 +467,8 @@
     <div class="topbar-actions">
       <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
       <!-- US-77 (phase 27) : le projet de la conversation reste en vue, quel que
-           soit le défilement du fil. Caché pour une conversation sans chantier. -->
+           soit le défilement du fil. US-85 : suivi du nom de la conversation quand il en
+           dit plus ; caché quand il n'y a ni projet ni nom choisi. -->
       <span id="projet-courant" class="projet-courant" hidden></span>
       <!-- US-78, US-82 (phase 27) : la version de l'agent, dans la barre du
            haut — toutes les versions de l'agent de la conversation, tous
@@ -2538,10 +2541,11 @@ function afficherProjet(etat) {
   // le projet lui-même, ni le nom automatique « agent — jj/mm hh:mm ».
   const automatique = etat && nom.startsWith(`${etat.agent} — `);
   const parle = nom && nom !== projet && !automatique;
-  const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : nom;
+  // Sans projet, seul un nom choisi s'affiche (relecture PR #103, FAIBLE 2).
+  const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : (parle ? nom : "");
   etiquette.hidden = !texte;
   etiquette.textContent = texte;
-  const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (nom ? `Conversation : ${nom}` : "");
+  const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (texte ? `Conversation : ${nom}` : "");
   if (dit) etiquette.setAttribute("aria-label", dit); else etiquette.removeAttribute("aria-label");
   etiquette.title = dit;
 }
@@ -3922,7 +3926,9 @@ function rendreChantiersEnCours() {
       const depliees = siennes.length > 1 ? `
         <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
           <li><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
-          <span class="sous">${formaterDate(x.cree || 0)}</span></li>`).join("")}
+          <span class="sous">${formaterDate(x.cree || 0)}</span>
+          <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
         </ul>` : "";
       return `
       <li>
