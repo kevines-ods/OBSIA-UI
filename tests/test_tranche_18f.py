@@ -7,7 +7,7 @@ qui porte deux conversations et un chantier en cours :
      gauche, le fil et le panneau de droite sont visibles ensemble.
   2. Le panneau de gauche liste les conversations et les chantiers en cours ;
      une conversation s'y ouvre d'un geste ; le « + » ouvre la création.
-  3. Le fil garde une largeur de lecture bornée.
+  3. Les bulles du fil gardent une largeur de lecture bornée (US-84).
   4. Un fichier ouvert s'affiche sous les réglages ouverts, sans les remplacer.
   5. (Phase 20 : le repli des panneaux est parti ; le tiroir de droite se ferme
      par son ✕.)
@@ -89,7 +89,15 @@ def main():
             verifier(f"{largeur} : le panneau des conversations et le fil côte à côte, dans cet ordre",
                      g.get("vu") and fl.get("vu") and g.get("d", 0) <= fl.get("g", 0),
                      f"gauche {g} · fil {fl}")
-            verifier(f"{largeur} : le fil garde une largeur de lecture bornée (≤ {LECTURE_MAX} px)", 0 < fl.get("l", 0) <= LECTURE_MAX, str(fl))
+            # US-84 (phase 27) : le fil occupe sa colonne (bulles aux bords) ;
+            # ce sont les bulles qui bornent la largeur de lecture.
+            bulles = o.get("bulles") or []
+            # Les bornes promises par DESIGN §16.1 : 560 px pour vos bulles, 680
+            # pour celles de l'agent, et 72 % / 82 % du fil (relecture PR #102).
+            filw = fl.get("l", 0)
+            verifier(f"{largeur} : les bulles gardent leur largeur de lecture (560 et 680 px, 72 % et 82 % du fil)",
+                     len(bulles) == 2 and 0 < bulles[0] <= min(560, 0.72 * filw) + 1 and 0 < bulles[1] <= min(680, 0.82 * filw) + 1,
+                     f"{bulles} fil {filw}")
             mcp, fi = o.get("mcp") or {}, o.get("fichiers") or {}
             verifier(f"{largeur} : le fichier s'affiche sous les réglages ouverts, sans les remplacer",
                      mcp.get("vu") and fi.get("vu") and fi.get("h", 0) >= mcp.get("b", 0) - 1, f"mcp {mcp} · fichiers {fi}")

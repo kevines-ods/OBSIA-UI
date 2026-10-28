@@ -17,7 +17,17 @@ const ETAT = `(() => {
     const b = e.getBoundingClientRect(); const vu = b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
     return { g: Math.round(b.left), d: Math.round(b.right), h: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.width), vu }; };
   const main = document.querySelector("main").getBoundingClientRect();
+  // US-84 (phase 27) : la lecture est bornée par les bulles, pas par le fil —
+  // deux bulles sondes, chargées d'un long texte, mesurées puis retirées.
+  const tache = document.getElementById("tache");
+  const long = "une phrase assez longue pour remplir toute la largeur disponible ".repeat(30);
+  const sondes = [Object.assign(document.createElement("div"), { className: "bulle-vous", textContent: long }),
+                  Object.assign(document.createElement("div"), { className: "panel bulle-agent", innerHTML: '<div class="panel-body">' + long + "</div>" })];
+  sondes.forEach((s) => tache.appendChild(s));
+  const bulles = sondes.map((s) => Math.round(s.getBoundingClientRect().width));
+  sondes.forEach((s) => s.remove());
   return {
+    bulles,
     vue: innerWidth,
     largeurPage: document.documentElement.scrollWidth,
     main: { g: Math.round(main.left), d: Math.round(main.right) },

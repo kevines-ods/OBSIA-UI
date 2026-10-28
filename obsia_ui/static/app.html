@@ -17,6 +17,8 @@
        distincte du texte de la réponse. Contraste 8,9:1 sur --surface-2
        (WCAG AA, seuil 4,5:1). */
     --reasoning: #C4B5FD;
+    /* US-84 (phase 27) : la bulle de vos messages. */
+    --bulle-vous: #22305A; --bulle-vous-bord: #2F4380;
     --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
   }
   /* Les barres de défilement et les contrôles natifs suivent le thème sombre :
@@ -95,6 +97,25 @@
   #panneau-gauche { display: none; }
   #bouton-conversations { display: none; }
   #tache, #refus, .lancer-bloc { width: 100%; max-width: 920px; margin-inline: auto; }
+  /* US-84 (phase 27) : le fil est un dialogue en bulles qui occupe toute sa
+     colonne — vos messages au bord gauche, ceux de l'agent décalés à droite. */
+  #tache, .lancer-bloc { max-width: none; }
+  #tache { display: flex; flex-direction: column; gap: 14px; }
+  #tache > .panel:not(.bulle-agent) { align-self: stretch; }
+  .bulle-vous { align-self: flex-start; max-width: min(72%, 560px); padding: 10px 14px; border-radius: 14px; border-bottom-left-radius: 4px; background: var(--bulle-vous); border: 1px solid var(--bulle-vous-bord); font-size: .92rem; line-height: 1.45; }
+  .bulle-vous .bulle-texte, .demande-deleguee .bulle-texte { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Un tour délégué : la sous-tâche vient de l'agent délégant, pas de vous —
+     elle s'affiche côté agent, en retrait, nommée (relecture PR #102). */
+  .demande-deleguee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); padding: 8px 14px; border-left: 3px solid var(--border); color: var(--text-muted); font-size: .85rem; }
+  .qui, .bulle-agent > .panel-head { font-family: "JetBrains Mono", monospace; font-size: .68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  .bulle-vous .qui { margin-bottom: 4px; }
+  .panel.bulle-agent { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); border-radius: 14px; border-bottom-right-radius: 4px; }
+  .bulle-agent > .panel-head { background: none; text-align: right; padding: 10px 14px 0; }
+  .bulle-agent > .panel-body { padding: 6px 14px 12px; overflow-wrap: anywhere; }
+  #tache > .avis-tour { align-self: center; margin: 0; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .75rem; }
+  @media (max-width: 600px) { .demande-deleguee { margin-right: 4%; max-width: 92%; } }
+  #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone, #tache > .delegation-info, #tache > .delegation-refusee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
+  @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent { margin-right: 4%; max-width: 92%; } }
   @media (min-width: 900px) {
     main { max-width: none; }
     #tiroirs {
@@ -2112,22 +2133,46 @@ function rappelerEquipe(nom) {
   });
 }
 
+// US-84 (phase 27) : l'heure d'un message, en monospace dans son en-tête.
+function heureDe(horodatage) {
+  if (!horodatage) return "";
+  const d = new Date(horodatage * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 function rendreTour(tour, index, agentSession) {
-  // Un tour qui a échoué sans rien recevoir ne laisse pas de bloc « Tâche »
-  // vide à l'écran : seule l'erreur se montre, avec ce qu'on avait demandé
-  // (phase 18, tranche MÉMOIRE).
+  // US-84 (phase 27) : le fil est un dialogue — le message envoyé s'affiche
+  // dans sa bulle, à gauche, avant celle de l'agent.
+  const heure = heureDe(tour.horodatage);
+  // Un tour délégué n'est pas votre message : sa consigne a été rédigée par
+  // l'agent de la conversation, et elle est dite comme telle.
+  const delegue = tour.agent && agentSession && tour.agent !== agentSession;
+  const vous = delegue
+    ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`
+      + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
+    : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
+      + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`;
+  // Un tour qui a échoué sans rien recevoir ne laisse pas de bulle d'agent
+  // vide à l'écran : seule l'erreur se montre (phase 18, tranche MÉMOIRE).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent) {
-    return `<div class="erreur">${echapper(tour.erreur)}<div class="aide">Demandé : ${echapper(tour.instruction || "")}</div></div>`;
+    return vous + `<div class="erreur">${echapper(tour.erreur)}</div>`;
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
   // seul le nombre de fois qu'on l'appelle change. `agentSession` permet de
   // signaler un tour délégué (Phase 4, US-10) : son propre agent diffère de
   // celui de la session qui le contient.
-  const entete = tour.agent && tour.agent !== agentSession
-    ? `Tâche — délégué à ${echapper(tour.agent)}`
-    : "Tâche";
-  let html = `<div class="panel"><div class="panel-head">${entete}`;
+  const quiAgent = tour.agent && tour.agent !== agentSession
+    ? `${echapper(tour.agent)} · délégué`
+    : echapper(tour.agent || agentSession || "agent");
+  const entete = `${quiAgent}${heure ? ` · ${heure}` : ""}`;
+  // Ce que l'interface dit du tour (changement de version, reprise…) passe
+  // entre les bulles, en pastille centrée : ce n'est la parole de personne.
+  let html = vous;
+  for (const avis of tour.avis || []) {
+    html += `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
+  }
+  html += `<div class="panel bulle-agent" role="group" aria-label="${attribut(tour.agent || agentSession || "agent")}"><div class="panel-head">${entete}`;
   // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
   // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
   if (tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible) {
@@ -2139,12 +2184,6 @@ function rendreTour(tour, index, agentSession) {
     html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
   } else if (tour.termine) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
-  }
-
-  // Ce que l'interface dit du tour sans que ce soit la parole de l'agent
-  // (tranche E) : un modèle refusé par le pont, et celui qu'il a gardé.
-  for (const avis of tour.avis || []) {
-    html += `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
   }
 
   html += `<div class="panel-body">${echapper(tour.reponse) || "…"}</div></div>`;
