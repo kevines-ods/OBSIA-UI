@@ -1,8 +1,8 @@
 // US-78 (phase 27) : le choix de version dans la conversation, dans Chromium.
-// Usage : node tests/phase27_us78.mjs <url avec jeton> <id session> <id version cible> <id session d'équipe>
+// Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session d'équipe> <id session à fil> <id version pour ce fil>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, idSession, idCible, idEquipe] = process.argv.slice(2);
+const [url, idSession, idCible, idEquipe, idFil, idVersionFil] = process.argv.slice(2);
 const ETAT = `(() => {
   const c = document.getElementById("choix-version");
   const r = c.getBoundingClientRect();
@@ -27,6 +27,15 @@ try {
   await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idEquipe)}; s.dispatchEvent(new Event("change")); })()`);
   await attendre(1000);
   emettre({ scenario: "equipe", ...(await n.evaluer(ETAT)) });
+  // US-83 : sur un fil non vide, le changement demande « continuer ou vierge ».
+  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idFil)}; s.dispatchEvent(new Event("change")); })()`);
+  await attendre(1000);
+  await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idVersionFil)}; c.dispatchEvent(new Event("change")); })()`);
+  await attendre(300);
+  emettre({ scenario: "reprise-demandee", panneau: await n.evaluer(`(() => { const p = document.getElementById("reprise-version"); return { vu: !p.hidden && p.getBoundingClientRect().height > 0, question: document.getElementById("reprise-version-question").textContent, focus: document.activeElement.id }; })()`) });
+  await n.evaluer(`document.getElementById("reprise-continuer").click()`);
+  await attendre(1200);
+  emettre({ scenario: "reprise-continuee", panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
 } finally {
   n.fermer();
 }

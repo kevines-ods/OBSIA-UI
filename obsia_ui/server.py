@@ -153,14 +153,6 @@ def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
     return chantier.nom if chantier else ""
 
 
-def _outil_de_session(session: Session) -> str:
-    """L'outil d'une conversation, écrit comme celui d'une version (US-78) :
-    `acp:<agent>` pour un pont, le nom du fournisseur direct sinon."""
-    if session.fournisseur == "acp":
-        return module_versions.PREFIXE_ACP + session.modele
-    return session.fournisseur
-
-
 def _construire_fournisseur(
     config: Config,
     fournisseur: str,
@@ -1342,13 +1334,29 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                     self._json(500, {"erreur": str(exc)})
                     return
-                session = magasin.creer(
-                    agent,
-                    fournisseur,
-                    modele,
-                    chantier=chantier.carnet if chantier else "",
-                    projet=chantier.nom if chantier else "",
-                )
+                # US-81 (phase 27) : une conversation de chantier, sans rien de
+                # désigné, part sur une version de l'agent du carnet — la version
+                # par défaut si elle est de cet agent, sinon la première de cet
+                # agent dont l'outil est disponible. Sans version, elle part comme
+                # avant, et la page le dit.
+                version = None
+                if chantier and not any(k in corps for k in ("agent", "fournisseur", "modele")):
+                    version = self._version_pour_agent(agent)
+                if version is not None:
+                    fournisseur, modele, modele_outil = module_versions.vers_session(version)
+                    session = magasin.creer(
+                        agent, fournisseur, modele,
+                        chantier=chantier.carnet, projet=chantier.nom,
+                        version=version["nom"], modele_outil=modele_outil, version_id=version["id"],
+                    )
+                else:
+                    session = magasin.creer(
+                        agent,
+                        fournisseur,
+                        modele,
+                        chantier=chantier.carnet if chantier else "",
+                        projet=chantier.nom if chantier else "",
+                    )
                 self._json(201, self._session_json(session))
                 return
 
@@ -1730,13 +1738,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
             self._octets(200, audio, type_audio)
 
+        def _version_pour_agent(self, agent: str) -> dict | None:
+            """La version de départ d'une conversation de l'agent `agent`
+            (US-81) : la version par défaut si elle est de cet agent, sinon la
+            première de cet agent ; seules comptent celles dont l'outil est
+            disponible sur cette machine."""
+            candidates = [v for v in registre_versions.lister()
+                          if v["agent"] == agent and self._outil_valide(v["outil"])]
+            defaut = registre_versions.defaut()
+            return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
+
         def _changer_version(self, id_session: str, corps: dict) -> None:
             """Change la version d'une conversation ouverte (US-78, phase 27),
-            parmi celles **du même agent et du même outil** : changer d'outil
-            (ACP ↔ direct, ou d'un pont à un autre) demande une nouvelle
-            conversation — un agent ACP garde sa propre mémoire du fil, qu'un
-            autre outil ne verrait pas. Le fil reste ; pour un pont ACP, la
-            session de l'agent repart (la réserve le dit dans le fil)."""
+            parmi celles **du même agent**, tous outils confondus (US-82 : la
+            règle « même outil » d'US-78 ne laissait rien à choisir). Le fil
+            reste ; ce que la nouvelle version en reçoit, c'est `reprise` qui le
+            décide (US-83)."""
             session = magasin.obtenir(id_session)
             if session is None:
                 self._json(404, {"erreur": "session introuvable"})
@@ -1754,22 +1771,24 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     f"La version « {version['nom']} » est celle de l'agent « {version['agent']} », pas de "
                     f"« {session.agent} » : ouvrez une nouvelle conversation pour changer d'agent.")})
                 return
-            if version["outil"] != _outil_de_session(session):
-                self._json(400, {"erreur": (
-                    f"La version « {version['nom']} » passe par un autre outil que cette conversation : "
-                    "changer d'outil demande une nouvelle conversation.")})
-                return
             if not self._outil_valide(version["outil"]):
                 self._json(400, {"erreur": (
                     f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
                     f"cette machine (« {version['outil']} »).")})
                 return
+            reprise = (corps or {}).get("reprise", "vierge")
+            if reprise not in ("vierge", "continuer"):
+                self._json(400, {"erreur": "« reprise » vaut « vierge » ou « continuer »."})
+                return
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             try:
-                magasin.changer_version(session, version, fournisseur, modele, modele_outil)
+                magasin.changer_version(session, version, fournisseur, modele, modele_outil, reprise=reprise)
             except FilOccupe as exc:
                 self._json(409, {"erreur": str(exc)})
                 return
+            if reprise == "vierge":
+                # Même un pont dont le réglage ne change pas repart à neuf.
+                reserve.oublier(id_session, raison="un contexte vierge a été demandé au changement de version")
             self._json(200, self._session_json(session))
 
         def _reinitialiser(self, id_session: str) -> None:
@@ -2271,6 +2290,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return self._demander_permission(session, tour, demande)
 
             etat_reserve = {"garde": None}
+            reprise_neuve = {"oui": False}
 
             def travailler():
                 try:
@@ -2363,7 +2383,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         etat_reserve["garde"] = jeton_reserve
                         fournisseur_obj.demander_permission = demander_permission
                         fournisseur_obj.noter_effort = noter_effort
-                        if avis_session:
+                        reprise_neuve["oui"] = bool(avis_session)
+                        if avis_session and not session.reprise_en_attente:
                             magasin.ajouter_avis(session, tour, avis_session)
                     else:
                         fournisseur_obj = fabriquer()
@@ -2382,10 +2403,25 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         flux = fournisseur_obj.repondre(
                             memoire.prompt_systeme(config.chemin_coffre, agent),
                             tour.instruction,
-                            historique=memoire.historique(session.tours, tour, agent.nom),
+                            # US-83 : un contexte vierge commence au changement de version.
+                            historique=memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom),
                         )
                     else:
-                        flux = fournisseur_obj.repondre(agent.corps, tour.instruction)
+                        instruction = tour.instruction
+                        if (fournisseur == "acp" and session.reprise_en_attente
+                                and tour.agent in ("", session.agent)):
+                            # US-83 : « continuer » vers un pont qui repart à neuf —
+                            # la transcription du fil part avec ce premier tour.
+                            if reprise_neuve["oui"]:
+                                texte, transmis, total = memoire.transcription(
+                                    session.tours[session.debut_contexte:], tour, agent.nom)
+                                if texte:
+                                    instruction = texte + instruction
+                                    magasin.ajouter_avis(session, tour, (
+                                        f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                                        "transmis à la nouvelle version (transcription, sans le raisonnement)."))
+                            magasin.solder_reprise(session)
+                        flux = fournisseur_obj.repondre(agent.corps, instruction)
                     for morceau in flux:
                         if morceau.type == "raisonnement":
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)

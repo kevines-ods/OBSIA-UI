@@ -274,7 +274,10 @@
 
   /* US-65 (phase 24, tranche E1) : le modèle en cours se lit sous « Envoyer »,
      en texte fixe, discret — monospace, petit, en --text-muted. */
-  .choix-version { align-self: flex-start; font-size: .78rem; }
+  .choix-version { font-size: .78rem; max-width: 14rem; }
+  .reprise-version { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
+  .reprise-version[hidden] { display: none; }
+  .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
   .modele-courant { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); min-height: 1em; }
 
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
@@ -442,6 +445,18 @@
       <!-- US-77 (phase 27) : le projet de la conversation reste en vue, quel que
            soit le défilement du fil. Caché pour une conversation sans chantier. -->
       <span id="projet-courant" class="projet-courant" hidden></span>
+      <!-- US-78, US-82 (phase 27) : la version de l'agent, dans la barre du
+           haut — toutes les versions de l'agent de la conversation, tous
+           outils. Caché quand il n'y a rien à choisir. -->
+      <select id="choix-version" class="choix-version" aria-label="Version de l'agent" hidden></select>
+      <!-- US-83 : sur un fil non vide, le changement de version demande ce que
+           la nouvelle version reçoit. -->
+      <div id="reprise-version" class="reprise-version" role="group" aria-labelledby="reprise-version-question" hidden>
+        <p id="reprise-version-question"></p>
+        <button id="reprise-continuer" type="button" class="accent">Continuer la conversation</button>
+        <button id="reprise-vierge" type="button">Repartir avec un contexte vierge</button>
+        <button id="reprise-annuler" type="button">Annuler</button>
+      </div>
       <!-- Renommer la conversation choisie (phase 18, US-40). Le choix reste une
            liste native — sur téléphone, le sélecteur du système. La corbeille
            voisine est partie en phase 19 (retour n°13) : elle doublait celle de
@@ -654,9 +669,6 @@
          se lit sous « Envoyer », en texte fixe — à l'opposé de la barre d'état.
          Sans session ouverte, la zone dit « aucune session ». -->
     <div class="modele-courant" id="modele-courant" aria-live="polite">aucune session</div>
-    <!-- US-78 (phase 27) : changer de version dans la conversation, parmi celles
-         du même agent et du même outil. Caché quand il n'y a rien à choisir. -->
-    <select id="choix-version" class="choix-version" aria-label="Version de l'agent" hidden></select>
 
     <!-- La voix (phase 16). Les deux commandes naissent **cachées** et ne
          s'affichent que si leur service est configuré : tant que le homelab n'a
@@ -2497,7 +2509,12 @@ function rendreTache(etat, aucuneSession = false) {
     const vide = aucuneSession
       ? "Aucune session en cours. Démarrez-en une pour voir son état ici."
       : `Session ouverte — aucun tour pour l'instant. Écrivez ce que vous voulez `
-        + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`;
+        + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`
+        // US-81 : sans version, la conversation part sur le modèle annoncé par
+        // le serveur — on dit comment en choisir un.
+        + (!etat.version_id && !etat.equipe
+          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (Configuration) pour choisir son outil et son modèle.`
+          : "");
     zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
     return;
   }
@@ -3640,14 +3657,18 @@ function afficherModeleCourant() {
     return;
   }
   const nomFournisseur = NOMS_FOURNISSEURS[s.fournisseur] || s.fournisseur;
-  const modele = s.modele || "(modèle non encore choisi)";
+  // Pour un pont ACP, `modele` est le nom de l'agent lancé : le modèle choisi
+  // par la version est `modele_outil` (retour du 2026-10-28).
+  const modele = s.fournisseur === "acp" && s.modele_outil
+    ? `${s.modele_outil} (${s.modele})`
+    : (s.modele || "(modèle non encore choisi)");
   zone.textContent = `${modele} · ${nomFournisseur}`;
   afficherChoixVersion(s);
 }
 
-// US-78 (phase 27) : les versions où la conversation peut passer — même agent,
-// même outil (`acp:<agent>` pour un pont, le fournisseur direct sinon). Changer
-// d'outil demande une nouvelle conversation : le serveur le refuse aussi.
+// US-78, US-82 (phase 27) : les versions où la conversation peut passer —
+// toutes celles de son agent, quel que soit l'outil (le serveur exige le même
+// agent). Les versions dont l'outil a disparu ne sont pas proposées.
 async function afficherChoixVersion(s) {
   const choix = document.getElementById("choix-version");
   if (!choix) return;
@@ -3659,25 +3680,52 @@ async function afficherChoixVersion(s) {
     // Une réponse arrivée après un changement de conversation ne s'affiche pas.
     if (s.id !== idSessionCourante) return;
   }
-  const outil = s.fournisseur === "acp" ? `acp:${s.modele}` : s.fournisseur;
-  const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && v.outil === outil);
+  const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && !v.outil_disparu && !v.orpheline);
   const actuelle = compatibles.some((v) => v.id === s.version_id) ? s.version_id : "";
   if (!compatibles.length || (compatibles.length === 1 && actuelle)) { choix.hidden = true; return; }
   choix.innerHTML = (actuelle ? "" : `<option value="" selected disabled>version : ${echapper(s.version || "aucune")}</option>`)
     + compatibles.map((v) => `<option value="${echapper(v.id)}"${v.id === actuelle ? " selected" : ""}>version : ${echapper(v.nom)}</option>`).join("");
   choix.hidden = false;
 }
-document.getElementById("choix-version").onchange = (e) => tenter(async () => {
+// US-83 : le changement attend la réponse à « continuer ou repartir à vide »
+// quand le fil a déjà des échanges ; sur un fil vide, il part tout de suite.
+let versionDemandee = null;
+function changerVersion(reprise) {
   const id = idSessionCourante;
-  if (!id || !e.target.value) return;
-  try {
-    await appel("POST", `/sessions/${id}/version`, { version: e.target.value });
-  } finally {
-    // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
-    versionsConnues = null;
-    rafraichir();
-  }
-});
+  const version = versionDemandee;
+  document.getElementById("reprise-version").hidden = true;
+  versionDemandee = null;
+  return tenter(async () => {
+    if (!id || !version) return;
+    try {
+      await appel("POST", `/sessions/${id}/version`, { version, reprise });
+    } finally {
+      // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
+      versionsConnues = null;
+      rafraichir();
+    }
+  });
+}
+document.getElementById("choix-version").onchange = (e) => {
+  if (!idSessionCourante || !e.target.value) return undefined;
+  versionDemandee = e.target.value;
+  const fil = dernierFil && dernierFil.id === idSessionCourante ? (dernierFil.tours || []) : [];
+  if (!fil.length) return changerVersion("vierge");
+  const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
+  document.getElementById("reprise-version-question").textContent =
+    `Passer à « ${nom} » : la nouvelle version reprend-elle la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).`;
+  document.getElementById("reprise-version").hidden = false;
+  document.getElementById("reprise-continuer").focus();
+  return undefined;
+};
+document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
+document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
+document.getElementById("reprise-annuler").onclick = () => {
+  document.getElementById("reprise-version").hidden = true;
+  versionDemandee = null;
+  versionsConnues = null;
+  afficherModeleCourant();
+};
 
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable.
 // Le bouton ▾ dans l'en-tête cache/rappelle le contenu ; le bouton « + » suit

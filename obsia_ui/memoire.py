@@ -190,6 +190,35 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
     return messages
 
 
+#: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
+#: tomber ses échanges les plus anciens.
+BUDGET_REPRISE = 12000
+
+
+def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REPRISE) -> tuple[str, int, int]:
+    """La transcription du fil remise à une nouvelle version qui reprend la
+    conversation (US-83, phase 27) : les derniers échanges aboutis, questions
+    et réponses telles quelles, **sans le raisonnement**, en remontant tant
+    que `budget` le permet. Rend `(texte, échanges transmis, échanges du fil)` ;
+    texte vide s'il n'y a rien à transmettre."""
+    messages = historique(tours, courant, agent)
+    echanges = [(messages[i]["content"], messages[i + 1]["content"]) for i in range(0, len(messages), 2)]
+    retenus, taille = [], 0
+    for question, reponse in reversed(echanges):
+        bloc = f"Utilisateur : {question}\n\nAgent : {reponse}"
+        if retenus and taille + len(bloc) > budget:
+            break
+        retenus.insert(0, bloc[-budget:] if not retenus and len(bloc) > budget else bloc)
+        taille += len(bloc)
+    if not retenus:
+        return "", 0, len(echanges)
+    coupe = len(retenus) < len(echanges)
+    entete = ("[Reprise de conversation] Tu reprends une conversation commencée avec une autre version. "
+              f"Voici la transcription de {'ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges)) if coupe else 'ses échanges'}"
+              ", sans le raisonnement. Poursuis à partir de là.")
+    return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
+
+
 #: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM
 #: (`<|tool_call_start|>…<|tool_call_end|>`) et balises `<tool_call>…</tool_call>`
 #: (Qwen, Hermes…). Un marqueur ouvert jamais refermé court jusqu'à la fin.
