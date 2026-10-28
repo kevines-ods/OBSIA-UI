@@ -13,6 +13,8 @@ const ETAT = `(() => {
   return {
     vu: !e.hidden && r.width > 0 && r.height > 0,
     texte: e.textContent,
+    nom: e.getAttribute("aria-label"),
+    tronque: e.scrollWidth > e.clientWidth,
     lignesBarre: centres.filter((c, i) => i === 0 || c - centres[i - 1] > 12).length,
     largeurPage: document.documentElement.scrollWidth,
     fil: document.getElementById("tache").textContent.length > 0,

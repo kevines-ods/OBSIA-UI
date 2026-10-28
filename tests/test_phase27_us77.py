@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as dossier:
 
 # --- 2. le serveur : chemins « chantier » et « équipe » ----------------------
 AGENT = "---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n"
-CARNET = "---\nprojet: Alpha Projet\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n"
+CARNET = "---\nprojet: Voix et dictée\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n"
 CARNET_ANCIEN = "---\nprojet: beta\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n"
 coffre = tempfile.mkdtemp(prefix="obsia-us77-coffre-")
 donnees = tempfile.mkdtemp(prefix="obsia-us77-donnees-")
@@ -89,10 +89,10 @@ def creer(corps):
 try:
     s1 = creer({"chantier": carnet})
     verifier("POST /sessions depuis un chantier : nom et projet = champ projet: du carnet",
-             s1.get("nom") == "Alpha Projet" and s1.get("projet") == "Alpha Projet", str({k: s1.get(k) for k in ("nom", "projet")}))
+             s1.get("nom") == "Voix et dictée" and s1.get("projet") == "Voix et dictée", str({k: s1.get(k) for k in ("nom", "projet")}))
     s2 = creer({"equipe": "Équipe alpha"})
     verifier("POST /sessions depuis une équipe à chantier : même projet, numéroté",
-             s2.get("projet") == "Alpha Projet" and s2.get("nom") == "Alpha Projet (2)", str({k: s2.get(k) for k in ("nom", "projet")}))
+             s2.get("projet") == "Voix et dictée" and s2.get("nom") == "Voix et dictée (2)", str({k: s2.get(k) for k in ("nom", "projet")}))
 
     # --- 3. la page : l'étiquette, à 1280 et 390 px --------------------------
     node = shutil.which("node")
@@ -105,10 +105,11 @@ try:
         for largeur in (1280, 390):
             o = m.get(f"{largeur}:courante", {})
             verifier(f"{largeur} : l'étiquette montre le projet, et le fil est rendu",
-                     o.get("vu") and o.get("texte") == "Projet : Alpha Projet" and o.get("fil"), str(o))
+                     o.get("vu") and o.get("texte") == "Voix et dictée" and o.get("nom") == "Projet : Voix et dictée" and o.get("fil"), str(o))
             v = m.get(f"{largeur}:ancienne", {})
             verifier(f"{largeur} : une conversation d'avant la phase 27 a son étiquette, par le dossier du carnet",
-                     v.get("vu") and v.get("texte") == "Projet : beta", str(v))
+                     v.get("vu") and v.get("texte") == "beta", str(v))
+        verifier("390 : le nom du projet tient sans être tronqué", m.get("390:courante", {}).get("tronque") is False, str(m.get("390:courante")))
         t = m.get("390:courante", {})
         verifier("390 : avec l'étiquette, la barre tient sur deux lignes au plus, sans défilement horizontal",
                  1 <= t.get("lignesBarre", 0) <= 2 and t.get("largeurPage", 999) <= 390, str(t))
