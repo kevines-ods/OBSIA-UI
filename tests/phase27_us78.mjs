@@ -2,7 +2,7 @@
 // Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session d'équipe> <id session à fil> <id version pour ce fil>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, idSession, idCible, idEquipe, idFil, idVersionFil] = process.argv.slice(2);
+const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion] = process.argv.slice(2);
 const ETAT = `(() => {
   const c = document.getElementById("choix-version");
   const r = c.getBoundingClientRect();
@@ -27,6 +27,10 @@ try {
   await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idEquipe)}; s.dispatchEvent(new Event("change")); })()`);
   await attendre(1000);
   emettre({ scenario: "equipe", ...(await n.evaluer(ETAT)) });
+  // US-81 : une conversation sans version dit comment en créer une.
+  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSansVersion)}; s.dispatchEvent(new Event("change")); })()`);
+  await attendre(1000);
+  emettre({ scenario: "sans-version", texte: await n.evaluer(`document.getElementById("tache").textContent`) });
   // US-83 : sur un fil non vide, le changement demande « continuer ou vierge ».
   await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idFil)}; s.dispatchEvent(new Event("change")); })()`);
   await attendre(1000);
@@ -46,6 +50,11 @@ try {
   await n.evaluer(`document.getElementById("reprise-annuler").click()`);
   await attendre(400);
   emettre({ scenario: "reprise-annulee", ...(await n.evaluer(`({ panneau: !document.getElementById("reprise-version").hidden, focus: document.activeElement.id })`)) });
+  // Échap vaut « Annuler » et ne remonte pas au document.
+  await choisir(idCible);
+  await n.evaluer(`(() => { window.__echap = 0; document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.__echap += 1; }); document.getElementById("reprise-version").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); })()`);
+  await attendre(300);
+  emettre({ scenario: "reprise-echap", ...(await n.evaluer(`({ panneau: !document.getElementById("reprise-version").hidden, focus: document.activeElement.id, remonte: window.__echap })`)) });
   await choisir(idCible);
   const ouvert = await n.evaluer(`!document.getElementById("reprise-version").hidden`);
   await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSession)}; s.dispatchEvent(new Event("change")); })()`);

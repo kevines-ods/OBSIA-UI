@@ -1742,8 +1742,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         def _version_pour_agent(self, agent: str) -> dict | None:
             """La version de départ d'une conversation de l'agent `agent`
             (US-81) : la version par défaut si elle est de cet agent, sinon la
-            première de cet agent ; seules comptent celles dont l'outil est
-            disponible sur cette machine."""
+            première de cet agent **dans l'ordre de création** (celui du
+            registre) ; seules comptent celles dont l'outil est disponible sur
+            cette machine."""
             candidates = [v for v in registre_versions.lister()
                           if v["agent"] == agent and self._outil_valide(v["outil"])]
             defaut = registre_versions.defaut()

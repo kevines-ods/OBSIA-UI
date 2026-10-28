@@ -69,6 +69,8 @@ coffre = os.path.join(racine, "coffre")
 donnees = os.path.join(racine, "donnees")
 binaires = os.path.join(racine, "bin")
 evenements = os.path.join(racine, "evenements.jsonl")
+#: Présent, le faux opencode meurt à son lancement (FAKE_ACP_PANNE=crash).
+panne = os.path.join(racine, "panne")
 for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), donnees, binaires):
     os.makedirs(d, exist_ok=True)
 for nom in ("batisseur", "assistant", "administrateur"):
@@ -81,6 +83,7 @@ for projet, agent in (("alpha", "batisseur"), ("beta", "assistant"), ("gamma", "
         f.write(f"---\nprojet: {projet}\nagent: {agent}\nstatut: en cours\n---\n\n# Carnet\n")
 with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
     f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_MODELES'] = 'oc/a'\n"
+            f"if os.path.exists({panne!r}): os.environ['FAKE_ACP_PANNE'] = 'crash'\n"
             f"os.environ['FAKE_ACP_EVENEMENTS'] = {evenements!r}\n"
             f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
 os.chmod(os.path.join(binaires, "opencode"), 0o755)
@@ -227,6 +230,32 @@ try:
              "D1 direct" in texte and texte.rstrip().endswith("A2 acp")
              and any(a.startswith("Reprise") for a in t.get("avis", [])), texte[:200])
 
+    # Vérification PR #101 : un pont qui meurt pendant la reprise ne la perd pas.
+    _, s7 = appel("POST", "/sessions", {"version": b_direct["id"]})
+    tour(s7["id"], "P1 direct")
+    appel("POST", f"/sessions/{s7['id']}/version", {"version": b_acp["id"], "reprise": "continuer"})
+    open(panne, "w").close()
+    t = tour(s7["id"], "P2 acp")
+    os.unlink(panne)
+    _, etat7 = appel("GET", f"/sessions/{s7['id']}")
+    verifier("un pont qui meurt au tour de reprise : tour en erreur, aucun avis « Reprise », reprise gardée",
+             t.get("erreur") and not any(a.startswith("Reprise") for a in t.get("avis", [])) and etat7.get("reprise_en_attente") is True,
+             f"{t.get('erreur')} {t.get('avis')} {etat7.get('reprise_en_attente')}")
+    t = tour(s7["id"], "P3 acp")
+    texte = (prompts_acp() or [""])[-1]
+    verifier("le renvoi transmet la transcription, et le fil le dit alors",
+             "P1 direct" in texte and texte.rstrip().endswith("P3 acp") and any(a.startswith("Reprise") for a in t.get("avis", [])),
+             texte[:200])
+
+    # Vérification PR #101 : vider le fil solde aussi une reprise en attente.
+    appel("POST", f"/sessions/{s7['id']}/version", {"version": b_direct["id"], "reprise": "continuer"})
+    appel("POST", f"/sessions/{s7['id']}/version", {"version": b_acp["id"], "reprise": "continuer"})
+    appel("POST", f"/sessions/{s7['id']}/reinitialisation", {})
+    _, etat7 = appel("GET", f"/sessions/{s7['id']}")
+    t = tour(s7["id"], "Neuf")
+    verifier("vider le fil solde une reprise en attente : rien n'est annoncé au premier tour",
+             etat7.get("reprise_en_attente") is False and not any(a.startswith("Reprise") for a in t.get("avis", [])), f"{etat7.get('reprise_en_attente')} {t.get('avis')}")
+
     # FAIBLE 6 : une conversation qui n'a jamais parlé n'annonce pas de session neuve.
     _, s6 = appel("POST", "/sessions", {"version": b_direct["id"]})
     appel("POST", f"/sessions/{s6['id']}/version", {"version": b_acp["id"], "reprise": "vierge"})
@@ -246,8 +275,11 @@ try:
              "QUESTION-LONGUE" in texte and "Dx" in texte and "xF" not in texte and "tronquée" in texte and "partielle" in texte
              and len(texte) < 1600, f"{len(texte)} {texte[:120]!r}")
     texte, transmis, total = memoire.transcription([T("vieux", "a" * 900), T("récent", "b" * 300), courant], courant, "batisseur", budget=1000)
+    borne, _, _ = memoire.transcription([T("Q" * 5000, "R" * 5000), courant], courant, "batisseur", budget=1000)
+    verifier("une question plus longue que le budget est coupée aussi : la transcription reste bornée",
+             len(borne) < 1800 and "question tronquée" in borne, str(len(borne)))
     verifier("au-delà du budget, les échanges les plus anciens tombent, et c'est dit",
-             transmis == 1 and total == 2 and "récent" in texte and "vieux" not in texte and "1 derniers échanges sur 2" in texte, texte[:160])
+             transmis == 1 and total == 2 and "récent" in texte and "vieux" not in texte and "dernier échange sur 2" in texte, texte[:160])
 finally:
     srv.shutdown()
     srv.server_close()

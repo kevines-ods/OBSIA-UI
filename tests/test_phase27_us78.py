@@ -176,10 +176,11 @@ try:
 
     # --- la page -------------------------------------------------------------
     _, page_s = appel("POST", "/sessions", {"version": va["id"]})
+    _, nue = appel("POST", "/sessions", {"agent": "batisseur", "fournisseur": "openai_compat", "modele": "modele-a"})
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"], nue["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
@@ -190,6 +191,8 @@ try:
         verifier("choisir une version la fait suivre : modèle affiché et version cochée",
                  "modele-b" in ap.get("modele", "") and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
         verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
+        verifier("US-81 : une conversation sans version dit comment en créer une",
+                 "créez-en une au panneau Agents" in m.get("sans-version", {}).get("texte", ""), m.get("sans-version", {}).get("texte", "")[:200])
         rd = m.get("reprise-demandee", {}).get("panneau") or {}
         verifier("US-83 : sur un fil non vide, la page demande « continuer ou vierge », focus sur Continuer",
                  rd.get("vu") and "reprend" in rd.get("question", "") and rd.get("focus") == "reprise-continuer", str(rd))
@@ -197,6 +200,9 @@ try:
         ra = m.get("reprise-annulee", {})
         verifier("« Annuler » ferme la question et rend le focus au choix de version",
                  ra.get("panneau") is False and ra.get("focus") == "choix-version", str(ra))
+        re_ = m.get("reprise-echap", {})
+        verifier("Échap ferme la question, rend le focus, et ne remonte pas (les tiroirs restent)",
+                 re_.get("panneau") is False and re_.get("focus") == "choix-version" and re_.get("remonte") == 0, str(re_))
         rq = m.get("reprise-quittee", {})
         verifier("changer de conversation pendant la question la referme",
                  rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))

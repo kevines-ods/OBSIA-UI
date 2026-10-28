@@ -3723,12 +3723,17 @@ document.getElementById("choix-version").onchange = (e) => tenter(async () => {
   if (!idSessionCourante || !e.target.value) return;
   versionDemandee = e.target.value;
   sessionDemandee = idSessionCourante;
+  const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
   // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
   // rien demander (relecture PR #101, FAIBLE 3).
   let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
-  if (!Array.isArray(fil)) fil = (await appel("GET", `/sessions/${sessionDemandee}`)).tours || [];
+  if (!Array.isArray(fil)) {
+    const vise = sessionDemandee;
+    fil = (await appel("GET", `/sessions/${vise}`)).tours || [];
+    // Une lecture revenue après un changement de conversation ne pose rien.
+    if (vise !== idSessionCourante || sessionDemandee !== vise) return;
+  }
   if (!fil.length) { await changerVersion("vierge"); return; }
-  const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
   document.getElementById("reprise-version-question").textContent =
     `Passer à « ${nom} » : la nouvelle version reprend-elle la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).`;
   document.getElementById("reprise-version").hidden = false;
@@ -3744,7 +3749,7 @@ function annulerReprise() {
 document.getElementById("reprise-annuler").onclick = annulerReprise;
 // Échap referme la question comme « Annuler » (relecture PR #101, FAIBLE 7).
 document.getElementById("reprise-version").onkeydown = (e) => {
-  if (e.key === "Escape") { e.preventDefault(); annulerReprise(); }
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); annulerReprise(); }
 };
 
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable.
