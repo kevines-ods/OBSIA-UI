@@ -8,7 +8,7 @@ try {
   await n.s("Emulation.setDeviceMetricsOverride", { width: +largeur, height: 900, deviceScaleFactor: 1, mobile: +largeur < 600 });
   await n.s("Page.navigate", { url });
   await attendre(1500);
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSession)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1500);
   emettre({ scenario: `${largeur}`, ...(await n.evaluer(`(() => {
     const tache = document.getElementById("tache").getBoundingClientRect();
