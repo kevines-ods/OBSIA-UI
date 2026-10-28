@@ -840,7 +840,7 @@ nommant.
 ### 1. Le fil est un dialogue en bulles (phase 27, US-84 — remplace « un registre »)
 
 *Jusqu'à la phase 27, le fil était un registre de blocs pleine largeur, et le message
-envoyé n'y apparaissait pas. Kev a demandé un dialogue (retour du 2026-10-28), maquette
+envoyé n'y apparaissait pas. Kev a demandé un dialogue (retour du 2026-10-28), maquette validée.*
 
 Vos messages sont **au bord gauche** du fil, dans une bulle bleutée, ouverte par
 `Vous · heure` ; ceux de l'agent sont **à droite, décalés du bord** (6 %, 4 % au
