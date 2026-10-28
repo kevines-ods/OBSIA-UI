@@ -806,8 +806,11 @@ nommant.
 
 ### 14 bis. La version de l'agent et la reprise (phase 27, US-77, US-82, US-83)
 
-- **La barre du haut porte, après le choix de la conversation, l'étiquette du projet**
-  (le nom seul ; « Projet : » en infobulle et en nom accessible) **puis le choix
+- **La barre du haut porte l'étiquette de la conversation ouverte** — le projet, suivi
+  du nom de la conversation quand il en dit plus (ni le projet, ni le nom automatique
+  « agent — date ») ; « Projet : » en infobulle et en nom accessible. Il n'y a plus de
+  menu des conversations (US-85) : on les choisit au panneau Conversations, où un projet
+  qui en a plusieurs les déplie sous lui. **Puis vient le choix
   « version : … »** — toutes les versions de l'agent de la conversation, tous outils ;
   caché quand il n'y a rien à choisir ou sur une équipe rappelée.
 - **Sur un fil non vide, choisir une version ouvre une question en pleine largeur sous la

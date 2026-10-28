@@ -78,7 +78,7 @@ async function main() {
   //    data-chantier (l'identité de la ligne) et, avec une session,
   //    data-ouvrir-session (le clic rouvre la dernière session).
   const listeChantiers = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     return {
       nombre: items.length,
       textes: items.map((li) => li.textContent.trim()),
@@ -102,7 +102,7 @@ async function main() {
   //    session du chantier dans le fil.
   const avant = await evaluer(`idSessionCourante`);
   await evaluer(`(() => {
-    const b = document.querySelector("#liste-chantiers-gauche button[data-ouvrir-session]");
+    const b = document.querySelector("#liste-chantiers-gauche > li > .bloc-nom button[data-ouvrir-session]");
     if (b) b.click();
   })()`);
   await attendre(800);
@@ -121,7 +121,7 @@ async function main() {
   //    (relecture PR #89, MOYEN 2 : une session sous chantier doit rester
   //    renommable et supprimable depuis l'interface).
   const gestes = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     return {
       nombre: items.length,
       avecRenommer: items.filter((li) => li.querySelector("button[data-renommer-session]")).length,

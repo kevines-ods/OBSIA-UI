@@ -68,7 +68,7 @@ async function main() {
   //    chantier (alpha ET bêta), le nom du chantier en titre — pas le nom de
   //    la session, pas le nom de l'agent.
   const listeChantiers = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     return {
       nombre: items.length,
       textes: items.map((li) => li.textContent.trim()),
@@ -91,7 +91,7 @@ async function main() {
   //    au format local jj/mm/aaaa hh:mm. La ligne alpha porte la date de s3
   //    (la plus récente), la ligne bêta dit « aucune session ».
   const dates = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     return items.map((li) => {
       const b = li.querySelector("button[data-chantier]");
       const sous = li.querySelector(".bloc-nom .sous");
@@ -107,7 +107,7 @@ async function main() {
   // 3. Les gestes renommer/supprimer ne sont présents que sur les lignes avec
   //    session (alpha oui, bêta non) — et ils visent la dernière session.
   const gestes = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     return items.map((li) => {
       const b = li.querySelector("button[data-chantier]");
       const renommer = li.querySelector("button[data-renommer-session]");
@@ -194,7 +194,7 @@ async function main() {
   //    session »), le clic doit rouvrir s4, et `data-chantier` doit porter
   //    le **nouveau** carnet (celui que le serveur rend).
   const gamma = await evaluer(`(() => {
-    const items = [...document.querySelectorAll("#liste-chantiers-gauche li")];
+    const items = [...document.querySelectorAll("#liste-chantiers-gauche > li")];
     const li = items.find((x) => {
       const b = x.querySelector("button[data-chantier]");
       return b && b.dataset.chantier.includes("gamma");
@@ -217,7 +217,7 @@ async function main() {
   //     carnet), pas une session neuve.
   const avantGamma = await evaluer(`idSessionCourante`);
   await evaluer(`(() => {
-    const li = [...document.querySelectorAll("#liste-chantiers-gauche li")]
+    const li = [...document.querySelectorAll("#liste-chantiers-gauche > li")]
       .find((x) => {
         const b = x.querySelector("button[data-chantier]");
         return b && b.dataset.chantier.includes("gamma");
@@ -240,7 +240,7 @@ async function main() {
   const sessionsOrphelines = await evaluer(`(() => {
     const ids = [...document.querySelectorAll("#liste-sessions button[data-ouvrir-session]")]
       .map((b) => b.dataset.ouvrirSession);
-    const chantiersIds = [...document.querySelectorAll("#liste-chantiers-gauche button[data-ouvrir-session]")]
+    const chantiersIds = [...document.querySelectorAll("#liste-chantiers-gauche > li > .bloc-nom button[data-ouvrir-session]")]
       .map((b) => b.dataset.ouvrirSession);
     return { idsSessions: ids, idsChantiers: chantiersIds };
   })()`);

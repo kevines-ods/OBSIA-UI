@@ -165,6 +165,9 @@ jobs:
           # Phase 27, US-84 : le fil en bulles (Chromium) et la consigne de
           # langue du raisonnement (direct et ACP).
           python3 tests/test_phase27_us84.py
+          # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
+          # · nom ; conversations d'un projet dépliées au panneau (Chromium).
+          python3 tests/test_phase27_us85.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

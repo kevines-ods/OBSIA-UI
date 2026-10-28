@@ -28,7 +28,7 @@ try {
     await n.s("Page.navigate", { url });
     await attendre(1500);
     for (const [nom, id] of [["courante", idSession], ["ancienne", idAncienne]]) {
-      await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event("change")); })()`);
+      await n.evaluer(`choisirSession(${JSON.stringify(id)})`);
       await attendre(800);
       emettre({ scenario: `${largeur}:${nom}`, ...(await n.evaluer(ETAT)) });
     }
