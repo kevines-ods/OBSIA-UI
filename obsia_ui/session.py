@@ -76,6 +76,9 @@ class Session:
     # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
     # racine du coffre, toujours (cf. `server._construire_fournisseur`).
     chantier: str = ""
+    # Le nom du projet de ce chantier (champ `projet:` du carnet), rangé à la
+    # création pour que l'en-tête du fil le montre sans relire le coffre (US-77).
+    projet: str = ""
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
     # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
@@ -137,6 +140,7 @@ class Session:
             modele=d["modele"],
             tours=tours,
             chantier=d.get("chantier", ""),
+            projet=d.get("projet", ""),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
@@ -217,8 +221,12 @@ class MagasinDeSessions:
         version: str = "",
         modele_outil: str = "",
         version_id: str = "",
+        projet: str = "",
     ) -> Session:
-        """`chantier` et `equipe` sont facultatifs : une session ouverte à la main
+        """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
+        le nom par défaut de la conversation, à la place de « agent — date ».
+
+        `chantier` et `equipe` sont facultatifs : une session ouverte à la main
         n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
         chantier servi et la composition rangée — jamais l'endroit où l'agent
         travaille, qui reste la racine du coffre.
@@ -234,6 +242,7 @@ class MagasinDeSessions:
             fournisseur=fournisseur,
             modele=modele,
             chantier=chantier,
+            projet=projet.strip(),
             equipe=equipe,
             cree=maintenant,
             version=version,
@@ -241,7 +250,7 @@ class MagasinDeSessions:
             version_id=version_id,
         )
         with self._verrou:
-            session.nom = self._nom_par_defaut(agent, maintenant)
+            session.nom = self._nom_par_defaut(agent, maintenant, projet)
             self._sessions[session.id] = session
         self._sauvegarder(session)
         return session
@@ -303,11 +312,11 @@ class MagasinDeSessions:
             self._sauvegarder(session)
         return sessions
 
-    def _nom_par_defaut(self, agent: str, instant: float) -> str:
-        """« agent — jj/mm hh:mm », suivi de « (2) », « (3) »… si ce nom est déjà
-        porté. À appeler sous le verrou : la liste des noms pris doit être celle du
-        moment où l'on choisit."""
-        base = f"{agent} — {time.strftime('%d/%m %H:%M', time.localtime(instant))}"
+    def _nom_par_defaut(self, agent: str, instant: float, projet: str = "") -> str:
+        """Le nom du projet s'il y en a un (US-77), sinon « agent — jj/mm hh:mm » ;
+        suivi de « (2) », « (3) »… si ce nom est déjà porté. À appeler sous le
+        verrou : la liste des noms pris doit être celle du moment où l'on choisit."""
+        base = projet.strip() or f"{agent} — {time.strftime('%d/%m %H:%M', time.localtime(instant))}"
         pris = {s.nom for s in self._sessions.values()}
         nom, rang = base, 2
         while nom in pris:

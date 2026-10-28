@@ -327,6 +327,9 @@
   .equipe-rappel li.manquant { border-left-color: var(--warn); }
   .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
   .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
+  .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+  /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
+  @media (max-width: 600px) { .projet-courant { max-width: 7.5rem; } }
   .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }
@@ -435,6 +438,9 @@
     <div class="topbar-actions">
       <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
       <select id="selecteur-sessions" aria-label="Conversation"></select>
+      <!-- US-77 (phase 27) : le projet de la conversation reste en vue, quel que
+           soit le défilement du fil. Caché pour une conversation sans chantier. -->
+      <span id="projet-courant" class="projet-courant" hidden></span>
       <!-- Renommer la conversation choisie (phase 18, US-40). Le choix reste une
            liste native — sur téléphone, le sélecteur du système. La corbeille
            voisine est partie en phase 19 (retour n°13) : elle doublait celle de
@@ -2455,11 +2461,22 @@ if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilR
 // ouverte qui n'a simplement pas encore de tour. Dans le second cas, dire
 // « Aucune session en cours » est faux — et c'est exactement ce qu'on lisait après
 // un envoi refusé, quand rien n'avait été créé.
+// US-77 : l'étiquette du projet dans la barre du haut. Une conversation d'avant
+// la phase 27 n'a pas de `projet` rangé : le dossier de son carnet le dit.
+function afficherProjet(etat) {
+  const etiquette = document.getElementById("projet-courant");
+  const projet = etat && (etat.projet || (etat.chantier ? dossierDeCarnet(etat.chantier).split("/").pop() : ""));
+  etiquette.hidden = !projet;
+  etiquette.textContent = projet ? `Projet : ${projet}` : "";
+  etiquette.title = projet ? `Projet : ${projet}` : "";
+}
+
 function rendreTache(etat, aucuneSession = false) {
   const zone = document.getElementById("tache");
   // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
   // tour par son index sans le recopier dans le HTML.
   dernierFil = etat;
+  afficherProjet(aucuneSession ? null : etat);
   const composition = rendreComposition(etat);
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
