@@ -32,9 +32,10 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-apparence"].filter(vu),
+    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"].filter(vu),
+    idsFichiers: document.querySelectorAll("#bouton-fichiers").length,
     focus: document.activeElement ? document.activeElement.id : "",
-    panneaux: ["mcp", "equipes", "appairage"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
+    panneaux: ["mcp", "equipes", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
     roles: [...document.querySelectorAll("#menu-configuration [role]")].map((e) => e.getAttribute("role")),
   };
@@ -92,9 +93,9 @@ async function main() {
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
-    // Une tabulation par entrée (sept depuis la tranche C2 : Apparence ajoutée),
+    // Une tabulation par entrée (huit depuis la phase 27 : Fichiers ajoutée, US-79),
     // plus celle qui sort.
-    for (let i = 0; i < 7; i += 1) await touche("Tab", "Tab", 9);
+    for (let i = 0; i < 8; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);
@@ -102,6 +103,17 @@ async function main() {
     await evaluer(`document.getElementById("bouton-appairer").click()`);
     await attendre(800);
     await releve("appairer-choisi");
+    // Fichiers, depuis la liste (US-79) : le chemin livré, pas un clic par id
+    // menu fermé. Puis rouvert, l'entrée est cochée.
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await evaluer(`document.querySelector("#menu-configuration #bouton-fichiers").click()`);
+    await attendre(800);
+    await releve("fichiers-choisi");
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
+    await attendre(200);
+    await releve("fichiers-coche");
+    await evaluer(`document.getElementById("bouton-configuration").click()`);
   }
 }
 

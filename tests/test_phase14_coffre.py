@@ -23,6 +23,7 @@ Usage : python3 tests/test_phase14_coffre.py
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -469,9 +470,13 @@ def main():
         with open(PAGE, encoding="utf-8") as f:
             page = f.read()
 
-        a_bouton = 'id="bouton-fichiers"' in page and 'id="fichiers"' in page
-        verifier("la page a un bouton et un panneau pour les fichiers du coffre", a_bouton,
-                 preciser(a_bouton, "bouton-fichiers ou panneau #fichiers absent"))
+        # US-79 : l'entrée naît du registre ; on lit la déclaration du module
+        # (l'ordre des clés est libre), le clic depuis le menu est éprouvé par
+        # test_tranche_18c.
+        declaration = re.search(r'\{[^{}]*\bid: "fichiers"[^{}]*\}', page)
+        a_bouton = bool(declaration) and "entree: true" in declaration.group(0) and 'id="fichiers"' in page
+        verifier("la page déclare Fichiers comme entrée de Configuration, et a son panneau", a_bouton,
+                 preciser(a_bouton, "entrée Fichiers de Configuration ou panneau #fichiers absent"))
         lit = '"/coffre?chemin="' in page and '"/coffre/fichier?chemin="' in page
         verifier("la page appelle les deux routes de lecture, et elles seules", lit,
                  preciser(lit, "appels de lecture absents"))

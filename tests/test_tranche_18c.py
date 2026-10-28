@@ -4,7 +4,7 @@ Ce que cette suite prouve, dans un vrai Chromium, à 390 et 1280 px :
 
   1. MCP, Équipes et Appairer ne sont plus en direct dans la barre du haut,
      mais dans **un seul sous-menu « Configuration »** ; les autres commandes
-     (conversations, Chantiers, Fichiers, « + session ») restent en direct.
+     (conversations, Chantiers, « + session » ; Fichiers est dans Configuration depuis US-79) restent en direct.
   2. Chaque entrée ouvre **le même panneau qu'avant**, et ferme le menu ;
      rouvert, le menu **coche** l'entrée dont le panneau est ouvert.
   3. Le menu se ferme par **Échap** (le focus revient au bouton) et par un
@@ -66,7 +66,7 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
-        entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-apparence"]
+        entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
             o = g("ouverture")
@@ -77,8 +77,10 @@ def main():
             verifier(f"{app} : les autres commandes restent en direct",
                      # Chantiers et « + session » vivent désormais dans le panneau des
                      # conversations, au bureau comme au téléphone (tranche F).
-                     all(e in o.get("directs", []) for e in ["selecteur-sessions", "bouton-fichiers"]),
+                     "selecteur-sessions" in o.get("directs", []),
                      str(o.get("directs")))
+            verifier(f"{app} : Fichiers n'est plus dans la barre, ni en double (US-79)",
+                     "bouton-fichiers" not in o.get("directs", []) and o.get("idsFichiers") == 1, str(o))
             mo = g("menu-ouvert")
             verifier(f"{app} : ouvert, le menu montre exactement les entrées qui existent (Fournisseurs depuis la tranche D)",
                      mo.get("menuOuvert") and mo.get("expanded") == "true" and sorted(mo.get("entrees", [])) == sorted(entrees), str(mo))
@@ -104,6 +106,11 @@ def main():
             verifier(f"{app} : Tab qui quitte la liste la referme", not ts.get("menuOuvert") and ts.get("focus") not in entrees, str(ts))
             verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),
                      str(g("appairer-choisi")))
+            fc = g("fichiers-choisi")
+            verifier(f"{app} : Fichiers, choisi dans la liste, ouvre son panneau et ferme le menu (US-79)",
+                     "fichiers" in fc.get("panneaux", []) and not fc.get("menuOuvert"), str(fc))
+            verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
+                     str(g("fichiers-coche")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

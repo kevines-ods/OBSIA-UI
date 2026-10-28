@@ -6,7 +6,7 @@ modulaire » du cadrage).
   2. Un appareil qui avait retenu « simple » s'ouvre **normalement** : le panneau
      des conversations, le sélecteur, la jauge et ↻ sont là, aucune erreur.
   3. La section Contexte garde le seuil, et plus aucune bascule.
-  4. Le menu Configuration montre ses entrées (sept avec Apparence, tranche C2).
+  4. Le menu Configuration montre ses entrées (huit : Apparence en C2, Fichiers en US-79).
   5. Côté serveur, ce qui reste d'US-35 : un fil neuf ouvert sans chantier part
      du coffre, sur `assistant`, sans chantier (US-53).
   7. La réouverture rend le fil où l'on était, même sur un appareil qui avait
@@ -128,8 +128,8 @@ def main():
         c = vu.get("contexte", {})
         verifier("3. la section Contexte garde le seuil, et plus aucune bascule",
                  c.get("ouvert") is True and c.get("seuil") is True and c.get("boutons") == ["bouton-seuil"], str(c))
-        verifier("4. le menu Configuration montre ses entrées (sept avec Apparence, tranche C2)",
-                 vu.get("menu", {}).get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs", "Apparence ▾"],
+        verifier("4. le menu Configuration montre ses entrées (huit : Apparence en C2, Fichiers en US-79)",
+                 vu.get("menu", {}).get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs", "Fichiers", "Apparence ▾"],
                  str(vu.get("menu")))
     finally:
         srv.shutdown()
