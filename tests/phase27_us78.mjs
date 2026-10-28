@@ -18,21 +18,21 @@ try {
   await n.s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await n.s("Page.navigate", { url });
   await attendre(1500);
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSession)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1000);
   emettre({ scenario: "avant", ...(await n.evaluer(ETAT)) });
   await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idCible)}; c.dispatchEvent(new Event("change")); })()`);
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idEquipe)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idEquipe)})`);
   await attendre(1000);
   emettre({ scenario: "equipe", ...(await n.evaluer(ETAT)) });
   // US-81 : une conversation sans version dit comment en créer une.
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSansVersion)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idSansVersion)})`);
   await attendre(1000);
   emettre({ scenario: "sans-version", texte: await n.evaluer(`document.getElementById("tache").textContent`) });
   // US-83 : sur un fil non vide, le changement demande « continuer ou vierge ».
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idFil)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idFil)})`);
   await attendre(1000);
   await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idVersionFil)}; c.dispatchEvent(new Event("change")); })()`);
   await attendre(300);
@@ -57,7 +57,7 @@ try {
   emettre({ scenario: "reprise-echap", ...(await n.evaluer(`({ panneau: !document.getElementById("reprise-version").hidden, focus: document.activeElement.id, remonte: window.__echap })`)) });
   await choisir(idCible);
   const ouvert = await n.evaluer(`!document.getElementById("reprise-version").hidden`);
-  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSession)}; s.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(800);
   emettre({ scenario: "reprise-quittee", ouvert, panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
 } finally {

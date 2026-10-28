@@ -957,7 +957,9 @@ async function scenarioReouverture() {
 
   // 1. Ouverture ordinaire : le premier fil, et le chantier dit.
   const ordinaire = await ouvrirEtLaisserFaire(plan);
-  r.push(verif("le premier fil est celui qui s'ouvre", ordinaire.el("selecteur-sessions").value === "s1", ordinaire.el("selecteur-sessions").value));
+  // US-85 (phase 27) : plus de menu des conversations — la conversation ouverte
+  // est celle que la page mémorise.
+  r.push(verif("le premier fil est celui qui s'ouvre", ordinaire.stockage()["obsia.session"] === "s1", ordinaire.stockage()["obsia.session"]));
   r.push(verif("le fil nomme son chantier", ordinaire.htmlPanneau().includes(CHANTIER), "chantier absent"));
 
   // 2. On rouvre : le fil laissé — pas le premier de la liste —, même sur un
@@ -966,7 +968,7 @@ async function scenarioReouverture() {
     stockage: { "obsia.mode": "simple", "obsia.session": "s2" },
   });
   r.push(verif("la réouverture rend le fil où l'on était", rouvert.htmlPanneau().includes("réponse du second fil"), "ce n'est pas le fil mémorisé"));
-  r.push(verif("et il est choisi dans la liste", rouvert.el("selecteur-sessions").value === "s2", rouvert.el("selecteur-sessions").value));
+  r.push(verif("et c'est lui qui est ouvert", rouvert.stockage()["obsia.session"] === "s2", rouvert.stockage()["obsia.session"]));
   r.push(verif("le chantier y est nommé, comme partout", rouvert.htmlPanneau().includes(CHANTIER), "chantier absent"));
   r.push(verif("la clé de l'ancien mode est effacée de l'appareil", !("obsia.mode" in rouvert.stockage()), JSON.stringify(rouvert.stockage())));
   return r;
@@ -1133,11 +1135,6 @@ const GESTES = [
     },
   },
   { geste: "bouton-appairer:click", cible: "GET /appairage", declencher: (p) => p.cliquer("bouton-appairer") },
-  {
-    geste: "selecteur-sessions:change",
-    cible: "GET /sessions/s1",
-    declencher: (p) => p.evenement("selecteur-sessions", "change", { target: { value: "s1" } }),
-  },
   {
     geste: "chantiers:click",
     cible: "POST /sessions",
@@ -1551,7 +1548,8 @@ async function scenarioEquipeEtatSuitLeTravail() {
   // que fait chaque évènement du flux) — un état figé au chargement serait un
   // mensonge dès le premier tour.
   tours = [{ agent: "contradicteur", termine: false, reponse: "je relis…", raisonnement: "" }];
-  await page.evenement("selecteur-sessions", "change", { target: { value: "s1" } });
+  // US-85 : la conversation se rouvre au panneau Conversations.
+  await page.evenement("panneau-gauche", "click", { target: { closest: (q) => (q === "button" ? { dataset: { ouvrirSession: "s1" } } : null) } });
   const apres = etats(lignesDesAgents(page))["contradicteur"] || "";
   return [
     verif("un agent sans tour est dit au repos", avant.includes("au repos"), "avant : « " + avant + " »"),

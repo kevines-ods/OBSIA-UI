@@ -18,11 +18,12 @@ if (!url) {
 }
 
 const ETAT = `(() => {
-  const sel = document.getElementById("selecteur-sessions");
+  // US-85 (phase 27) : plus de menu des conversations — la liste et la
+  // conversation ouverte se lisent dans l'état de la page.
   return {
-    options: [...sel.options].map((o) => o.textContent),
-    nombre: sel.options.length,
-    courante: sel.value,
+    options: derniereListeSessions.map((s) => s.nom || s.agent + " · " + s.modele),
+    nombre: derniereListeSessions.length,
+    courante: idSessionCourante || "",
     etatVide: !!document.querySelector("#tache .etat-vide"),
   };
 })()`;
@@ -50,16 +51,16 @@ async function main() {
   await attendre(600);
   await releve("renommee");
 
-  await evaluer(`window.confirm = () => false; document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
+  await evaluer(`window.confirm = () => false; document.querySelector('[data-supprimer-session="' + idSessionCourante + '"]').click()`);
   await attendre(600);
   await releve("suppression-refusee-sans-confirmation");
 
-  const supprimee = await evaluer(`document.getElementById("selecteur-sessions").value`);
-  await evaluer(`window.confirm = () => true; document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
+  const supprimee = await evaluer(`idSessionCourante`);
+  await evaluer(`window.confirm = () => true; document.querySelector('[data-supprimer-session="' + idSessionCourante + '"]').click()`);
   await attendre(800);
   await releve("supprimee-ouverte", { supprimee });
 
-  await evaluer(`document.querySelector('[data-supprimer-session="' + document.getElementById("selecteur-sessions").value + '"]').click()`);
+  await evaluer(`document.querySelector('[data-supprimer-session="' + idSessionCourante + '"]').click()`);
   await attendre(800);
   await releve("plus-aucune");
 }

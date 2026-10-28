@@ -36,7 +36,8 @@ async function main() {
     bascule: await evaluer(`!!document.getElementById("mode-simple") || !!document.getElementById("mode-complet")`),
     modeSurLeDocument: await evaluer(`document.body.hasAttribute("data-mode")`),
     panneauGauche: await evaluer(visible("panneau-gauche")),
-    selecteur: await evaluer(visible("selecteur-sessions")),
+    // US-85 : l'étiquette de la conversation a remplacé le menu déroulant.
+    selecteur: await evaluer(visible("projet-courant")),
     jauge: await evaluer(visible("jauge")),
     raz: await evaluer(visible("bouton-reinitialiser")),
     erreurs: await evaluer(`window.__erreurs || []`),

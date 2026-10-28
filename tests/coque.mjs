@@ -38,7 +38,7 @@ const ETAT = `(() => {
     // liste les chantiers du coffre. On compte les boutons data-chantier (pas
     // les li, dont le placeholder « Aucun chantier en cours » est un aussi).
     chantiersGauche: document.querySelectorAll("#liste-chantiers-gauche [data-chantier]").length,
-    courante: document.getElementById("selecteur-sessions").value,
+    courante: idSessionCourante || "",
     nouvelleOuverte: getComputedStyle(document.getElementById("nouvelle-session")).display !== "none",
     focus: document.activeElement ? document.activeElement.id : "",
     lignesBarre: (() => {

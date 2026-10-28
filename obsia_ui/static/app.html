@@ -179,7 +179,6 @@
     display: flex; gap: var(--space-2); align-items: center;
     flex-wrap: wrap; justify-content: flex-end; min-width: 0;
   }
-  #selecteur-sessions { max-width: 100%; }
   .menu-config { position: relative; }
   /* L'engrenage seul ouvre Configuration : au doigt, une cible de 44 px (US-79). */
   @media (pointer: coarse) { #bouton-configuration { min-width: 44px; min-height: 44px; } }
@@ -352,6 +351,9 @@
   .equipe-rappel li.manquant { border-left-color: var(--warn); }
   .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
   .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
+  .sous-conversations { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--border); flex-basis: 100%; }
+  .sous-conversations li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .sous-conversations .nom-conv { font-size: .85rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
   @media (max-width: 600px) { .projet-courant { max-width: 11rem; } }
@@ -462,7 +464,6 @@
     <h1>OBSIA</h1>
     <div class="topbar-actions">
       <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
-      <select id="selecteur-sessions" aria-label="Conversation"></select>
       <!-- US-77 (phase 27) : le projet de la conversation reste en vue, quel que
            soit le défilement du fil. Caché pour une conversation sans chantier. -->
       <span id="projet-courant" class="projet-courant" hidden></span>
@@ -2528,12 +2529,21 @@ if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilR
 function afficherProjet(etat) {
   const etiquette = document.getElementById("projet-courant");
   const projet = etat && (etat.projet || (etat.chantier ? dossierDeCarnet(etat.chantier).split("/").pop() : ""));
-  etiquette.hidden = !projet;
-  // Le nom seul à l'écran (retour du 2026-10-28) ; « Projet : » reste dans
-  // l'infobulle et le nom accessible.
-  etiquette.textContent = projet || "";
-  if (projet) etiquette.setAttribute("aria-label", `Projet : ${projet}`); else etiquette.removeAttribute("aria-label");
-  etiquette.title = projet ? `Projet : ${projet}` : "";
+  // US-85 : l'étiquette est le seul repère de la conversation ouverte dans la
+  // barre — le projet, suivi du nom de la conversation s'il en diffère ; sans
+  // projet, le nom seul.
+  const listee = etat && derniereListeSessions.find((s) => s.id === etat.id);
+  const nom = (listee && listee.nom) || (etat && etat.nom) || "";
+  // Le nom n'est ajouté que s'il dit quelque chose de plus que le projet : ni
+  // le projet lui-même, ni le nom automatique « agent — jj/mm hh:mm ».
+  const automatique = etat && nom.startsWith(`${etat.agent} — `);
+  const parle = nom && nom !== projet && !automatique;
+  const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : nom;
+  etiquette.hidden = !texte;
+  etiquette.textContent = texte;
+  const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (nom ? `Conversation : ${nom}` : "");
+  if (dit) etiquette.setAttribute("aria-label", dit); else etiquette.removeAttribute("aria-label");
+  etiquette.title = dit;
 }
 
 function rendreTache(etat, aucuneSession = false) {
@@ -2974,10 +2984,6 @@ function choisirSession(id) {
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
-  // La liste suit toujours la session courante : elle peut être choisie par un
-  // autre chemin que le sélecteur (fil créé sans chantier, réouverture).
-  const sel = document.getElementById("selecteur-sessions");
-  if (sel) sel.value = id;
   document.getElementById("chantiers").style.display = "none";
   document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
@@ -2999,19 +3005,16 @@ function chargerSessions() {
       appel("GET", "/sessions"),
       appel("GET", "/chantiers"),
     ]);
-    const sel = document.getElementById("selecteur-sessions");
-    // Le nom de la conversation (US-40) — et non plus « agent · modèle », que
-    // deux conversations du même agent partageaient.
-    sel.innerHTML = sessions.map(s => `<option value="${s.id}">${echapper(s.nom || `${s.agent} · ${s.modele}`)}</option>`).join("");
+    // US-85 (phase 27) : plus de menu déroulant des conversations — on les
+    // choisit au panneau Conversations ; l'étiquette dit laquelle est ouverte.
     derniereListeSessions = sessions;
     derniereListeChantiers = chantiers || [];
     rendreConversations();
     // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
     // et des chantiers — la rafraîchir en même temps que la liste.
     rendreChantiersEnCours();
-    // Réécrire les options ramène la liste sur la première : on la remet sur
-    // la conversation ouverte.
-    if (idSessionCourante && sessions.some(s => s.id === idSessionCourante)) sel.value = idSessionCourante;
+    // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
+    if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
     // Réouverture (US-36) : on rend **le fil où l'on était**, pas le premier de
     // la liste. Un identifiant mémorisé qui n'existe plus — session effacée,
     // autre profil — ne condamne rien : on retombe sur le premier disponible.
@@ -3034,7 +3037,6 @@ function chargerSessions() {
   });
 }
 
-document.getElementById("selecteur-sessions").onchange = (e) => choisirSession(e.target.value);
 
 // Renommer (US-40) : le dialogue natif, qui a un vrai champ sur téléphone.
 // Annuler ne fait rien ; un refus du serveur (nom vide, trop long) s'affiche.
@@ -3913,6 +3915,15 @@ function rendreChantiersEnCours() {
       // en premier, le clic rouvre alors la dernière session au lieu d'en
       // créer une neuve.
       const courant = s && s.id === idSessionCourante;
+      // US-85 : un projet qui a plusieurs conversations les montre dépliées
+      // sous lui, la plus récente en tête ; chacune s'ouvre d'un clic.
+      const siennes = derniereListeSessions.filter((x) => x.chantier && dossierDeCarnet(x.chantier) === c.dossier)
+        .sort((a, b) => (b.cree || 0) - (a.cree || 0));
+      const depliees = siennes.length > 1 ? `
+        <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
+          <li><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
+          <span class="sous">${formaterDate(x.cree || 0)}</span></li>`).join("")}
+        </ul>` : "";
       return `
       <li>
         <div class="bloc-nom">
@@ -3921,7 +3932,7 @@ function rendreChantiersEnCours() {
         </div>
         ${s ? `
         <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${depliees}
       </li>`;
     }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
