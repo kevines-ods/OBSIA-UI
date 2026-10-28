@@ -804,6 +804,20 @@ nommant.
 
 ---
 
+### 14 bis. La version de l'agent et la reprise (phase 27, US-77, US-82, US-83)
+
+- **La barre du haut porte, après le choix de la conversation, l'étiquette du projet**
+  (le nom seul ; « Projet : » en infobulle et en nom accessible) **puis le choix
+  « version : … »** — toutes les versions de l'agent de la conversation, tous outils ;
+  caché quand il n'y a rien à choisir ou sur une équipe rappelée.
+- **Sur un fil non vide, choisir une version ouvre une question en pleine largeur sous la
+  barre** : « Continuer la conversation » (accent, focus posé dessus), « Repartir avec un
+  contexte vierge », « Annuler ». Échap vaut « Annuler » ; à la fermeture, le focus revient
+  au choix de version ; changer de conversation la referme. Un texte, pas une modale : rien
+  ne bloque l'écran, et la question dit ce qui part (la transcription, sans le raisonnement).
+- Ce qui s'est passé se lit **dans le fil**, comme tout avis : « Reprise : n échanges sur m
+  transmis… » ou « Session neuve : … ».
+
 ## 15. Ce qui est conventionnel
 
 - **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :

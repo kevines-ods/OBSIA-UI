@@ -573,6 +573,10 @@ class MagasinDeSessions:
                 raise FilOccupe(en_vol)
             retires = len(session.tours)
             session.tours.clear()
+            # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
+            # début — un `debut_contexte` resté plus loin couperait tout l'historique.
+            session.debut_contexte = 0
+            session.reprise_en_attente = False
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.
         self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})

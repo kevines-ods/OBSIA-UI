@@ -731,6 +731,10 @@ const MODULES = [];
 // US-78 : les versions d'agent connues de la page, relues au panneau Agents ou
 // après un changement de version (null : à relire).
 let versionsConnues = null;
+// US-83 : la version choisie en attente de « continuer ou vierge », et la
+// conversation qu'elle vise.
+let versionDemandee = null;
+let sessionDemandee = null;
 // Les cinq dispositions toutes faites (tranche C2, US-52) : preset → largeurs
 // des colonnes en CSS grid. Pas de proportion sur mesure — les largeurs viennent
 // des dispositions toutes faites, choisies d'avance.
@@ -2914,6 +2918,9 @@ document.getElementById("terminal-fermer").onclick = terminalFermer;
 document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 
 function choisirSession(id) {
+  // US-83 : une question de reprise posée pour une autre conversation se ferme
+  // (relecture PR #101, FAIBLE 3).
+  if (versionDemandee) fermerReprise(false);
   idSessionCourante = id;
   // Vider l'état de la conversation précédente : tant que `GET /sessions/<id>`
   // n'est pas revenu, `cibleCourante()` ne doit pas rendre le chantier de
@@ -3689,12 +3696,18 @@ async function afficherChoixVersion(s) {
 }
 // US-83 : le changement attend la réponse à « continuer ou repartir à vide »
 // quand le fil a déjà des échanges ; sur un fil vide, il part tout de suite.
-let versionDemandee = null;
-function changerVersion(reprise) {
-  const id = idSessionCourante;
-  const version = versionDemandee;
+// La conversation visée est figée au moment du choix : un changement de
+// conversation pendant la question ne la déplace pas (relecture PR #101).
+function fermerReprise(rendreFocus) {
   document.getElementById("reprise-version").hidden = true;
   versionDemandee = null;
+  sessionDemandee = null;
+  if (rendreFocus) document.getElementById("choix-version").focus();
+}
+function changerVersion(reprise) {
+  const id = sessionDemandee || idSessionCourante;
+  const version = versionDemandee;
+  fermerReprise(true);
   return tenter(async () => {
     if (!id || !version) return;
     try {
@@ -3706,25 +3719,32 @@ function changerVersion(reprise) {
     }
   });
 }
-document.getElementById("choix-version").onchange = (e) => {
-  if (!idSessionCourante || !e.target.value) return undefined;
+document.getElementById("choix-version").onchange = (e) => tenter(async () => {
+  if (!idSessionCourante || !e.target.value) return;
   versionDemandee = e.target.value;
-  const fil = dernierFil && dernierFil.id === idSessionCourante ? (dernierFil.tours || []) : [];
-  if (!fil.length) return changerVersion("vierge");
+  sessionDemandee = idSessionCourante;
+  // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
+  // rien demander (relecture PR #101, FAIBLE 3).
+  let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
+  if (!Array.isArray(fil)) fil = (await appel("GET", `/sessions/${sessionDemandee}`)).tours || [];
+  if (!fil.length) { await changerVersion("vierge"); return; }
   const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
   document.getElementById("reprise-version-question").textContent =
     `Passer à « ${nom} » : la nouvelle version reprend-elle la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).`;
   document.getElementById("reprise-version").hidden = false;
   document.getElementById("reprise-continuer").focus();
-  return undefined;
-};
+});
 document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
 document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
-document.getElementById("reprise-annuler").onclick = () => {
-  document.getElementById("reprise-version").hidden = true;
-  versionDemandee = null;
+function annulerReprise() {
+  fermerReprise(true);
   versionsConnues = null;
   afficherModeleCourant();
+}
+document.getElementById("reprise-annuler").onclick = annulerReprise;
+// Échap referme la question comme « Annuler » (relecture PR #101, FAIBLE 7).
+document.getElementById("reprise-version").onkeydown = (e) => {
+  if (e.key === "Escape") { e.preventDefault(); annulerReprise(); }
 };
 
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable.

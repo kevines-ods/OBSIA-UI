@@ -194,6 +194,12 @@ try:
         verifier("US-83 : sur un fil non vide, la page demande « continuer ou vierge », focus sur Continuer",
                  rd.get("vu") and "reprend" in rd.get("question", "") and rd.get("focus") == "reprise-continuer", str(rd))
         _, apres = appel("GET", f"/sessions/{s['id']}")
+        ra = m.get("reprise-annulee", {})
+        verifier("« Annuler » ferme la question et rend le focus au choix de version",
+                 ra.get("panneau") is False and ra.get("focus") == "choix-version", str(ra))
+        rq = m.get("reprise-quittee", {})
+        verifier("changer de conversation pendant la question la referme",
+                 rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))
         verifier("US-83 : « Continuer » change la version et ferme la question",
                  m.get("reprise-continuee", {}).get("panneau") is False and apres.get("version_id") == va["id"], str(m.get("reprise-continuee")))
 finally:

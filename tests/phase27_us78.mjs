@@ -36,6 +36,21 @@ try {
   await n.evaluer(`document.getElementById("reprise-continuer").click()`);
   await attendre(1200);
   emettre({ scenario: "reprise-continuee", panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
+  // Relecture PR #101 : « Annuler » rend le focus au sélecteur ; changer de
+  // conversation referme la question.
+  const choisir = async (v) => {
+    await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event("change")); })()`);
+    await attendre(400);
+  };
+  await choisir(idCible);
+  await n.evaluer(`document.getElementById("reprise-annuler").click()`);
+  await attendre(400);
+  emettre({ scenario: "reprise-annulee", ...(await n.evaluer(`({ panneau: !document.getElementById("reprise-version").hidden, focus: document.activeElement.id })`)) });
+  await choisir(idCible);
+  const ouvert = await n.evaluer(`!document.getElementById("reprise-version").hidden`);
+  await n.evaluer(`(() => { const s = document.getElementById("selecteur-sessions"); s.value = ${JSON.stringify(idSession)}; s.dispatchEvent(new Event("change")); })()`);
+  await attendre(800);
+  emettre({ scenario: "reprise-quittee", ouvert, panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
 } finally {
   n.fermer();
 }

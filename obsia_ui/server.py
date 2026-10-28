@@ -814,14 +814,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 agent = vault.lire_agent(config.chemin_coffre, session.agent)
             except (vault.AgentIntrouvable, vault.FicheIllisible,
                     vault.CoffreIntrouvable):
-                return contexte.usage(None, session.tours)
+                return contexte.usage(None, session.tours[session.debut_contexte:])
             # Ce qui part vraiment comme message système : pour un fournisseur
             # direct, la fiche **et** le contexte OBSIA compact (phase 18).
             if memoire.est_direct(session.fournisseur):
                 corps = memoire.prompt_systeme(config.chemin_coffre, agent)
             else:
                 corps = agent.corps
-            return contexte.usage(corps, session.tours)
+            # US-83 : la jauge compte ce qui part — depuis un contexte vierge.
+            return contexte.usage(corps, session.tours[session.debut_contexte:])
 
         def _presence_des_agents(self, session: Session) -> dict:
             """Ce que le coffre dit **maintenant** de chaque agent que la session
@@ -1786,9 +1787,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             except FilOccupe as exc:
                 self._json(409, {"erreur": str(exc)})
                 return
-            if reprise == "vierge":
-                # Même un pont dont le réglage ne change pas repart à neuf.
+            if reprise == "vierge" and session.tours:
+                # Même un pont dont le réglage ne change pas repart à neuf. Sans
+                # fil, rien n'a existé : pas d'avis « session neuve » (FAIBLE 6).
                 reserve.oublier(id_session, raison="un contexte vierge a été demandé au changement de version")
+            elif reprise == "continuer" and fournisseur == "acp":
+                # Le pont repart toujours, pour recevoir la transcription : un pont
+                # encore vivant n'aurait pas vu les tours d'une autre version
+                # (relecture PR #101, FAIBLE 1). L'avis de reprise tient lieu
+                # d'avis de session neuve.
+                reserve.oublier(id_session)
             self._json(200, self._session_json(session))
 
         def _reinitialiser(self, id_session: str) -> None:
@@ -2290,7 +2298,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return self._demander_permission(session, tour, demande)
 
             etat_reserve = {"garde": None}
-            reprise_neuve = {"oui": False}
+            reprise_neuve = {"avis": ""}
 
             def travailler():
                 try:
@@ -2383,7 +2391,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         etat_reserve["garde"] = jeton_reserve
                         fournisseur_obj.demander_permission = demander_permission
                         fournisseur_obj.noter_effort = noter_effort
-                        reprise_neuve["oui"] = bool(avis_session)
                         if avis_session and not session.reprise_en_attente:
                             magasin.ajouter_avis(session, tour, avis_session)
                     else:
@@ -2410,17 +2417,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         instruction = tour.instruction
                         if (fournisseur == "acp" and session.reprise_en_attente
                                 and tour.agent in ("", session.agent)):
-                            # US-83 : « continuer » vers un pont qui repart à neuf —
-                            # la transcription du fil part avec ce premier tour.
-                            if reprise_neuve["oui"]:
-                                texte, transmis, total = memoire.transcription(
-                                    session.tours[session.debut_contexte:], tour, agent.nom)
-                                if texte:
-                                    instruction = texte + instruction
-                                    magasin.ajouter_avis(session, tour, (
-                                        f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
-                                        "transmis à la nouvelle version (transcription, sans le raisonnement)."))
-                            magasin.solder_reprise(session)
+                            # US-83 : « continuer » vers un pont (qui repart toujours à
+                            # neuf, cf. _changer_version) — la transcription du fil part
+                            # avec ce premier tour ; l'avis et le solde attendent que le
+                            # tour ait abouti (relecture PR #101, FAIBLE 2).
+                            texte, transmis, total = memoire.transcription(
+                                session.tours[session.debut_contexte:], tour, agent.nom)
+                            instruction = texte + instruction
+                            reprise_neuve["avis"] = (
+                                f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                                "transmis à la nouvelle version (transcription, sans le raisonnement)."
+                                if texte else "Reprise : aucun échange abouti à transmettre à la nouvelle version.")
                         flux = fournisseur_obj.repondre(agent.corps, instruction)
                     for morceau in flux:
                         if morceau.type == "raisonnement":
@@ -2457,6 +2464,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if delegation_brute is not None and autoriser_delegation:
                         self._traiter_delegation(session, tour, delegation_brute)
 
+                    if reprise_neuve.get("avis"):
+                        magasin.ajouter_avis(session, tour, reprise_neuve["avis"])
+                        magasin.solder_reprise(session)
                     magasin.terminer_tour(session, tour)
                 except FournisseurInjoignable as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))

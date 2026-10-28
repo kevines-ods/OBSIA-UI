@@ -203,18 +203,24 @@ def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REP
     texte vide s'il n'y a rien à transmettre."""
     messages = historique(tours, courant, agent)
     echanges = [(messages[i]["content"], messages[i + 1]["content"]) for i in range(0, len(messages), 2)]
-    retenus, taille = [], 0
+    retenus, taille, tronque = [], 0, False
     for question, reponse in reversed(echanges):
         bloc = f"Utilisateur : {question}\n\nAgent : {reponse}"
         if retenus and taille + len(bloc) > budget:
             break
-        retenus.insert(0, bloc[-budget:] if not retenus and len(bloc) > budget else bloc)
+        if len(bloc) > budget:
+            # Un seul échange plus grand que le budget : la question entière, le
+            # début de la réponse, et la coupe dite (relecture PR #101, FAIBLE 4).
+            tete = f"Utilisateur : {question}\n\nAgent : "
+            bloc = tete + reponse[:max(0, budget - len(tete))] + "\n[… réponse tronquée …]"
+            tronque = True
+        retenus.insert(0, bloc)
         taille += len(bloc)
     if not retenus:
         return "", 0, len(echanges)
-    coupe = len(retenus) < len(echanges)
+    coupe = len(retenus) < len(echanges) or tronque
     entete = ("[Reprise de conversation] Tu reprends une conversation commencée avec une autre version. "
-              f"Voici la transcription de {'ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges)) if coupe else 'ses échanges'}"
+              f"Voici la transcription {'partielle de ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges)) if coupe else 'de ses échanges'}"
               ", sans le raisonnement. Poursuis à partir de là.")
     return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
 

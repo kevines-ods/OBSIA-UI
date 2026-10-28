@@ -193,6 +193,61 @@ try:
     verifier("le fil, lui, garde tous ses tours", len(etat.get("tours", [])) == 7, str(len(etat.get("tours", []))))
     code, r = appel("POST", f"/sessions/{sid}/version", {"version": b_direct["id"], "reprise": "peut-être"})
     verifier("une reprise inconnue est refusée", code == 400, f"{code}")
+
+    # --- relecture PR #101 ---------------------------------------------------
+    # BLOQUANT : vierge, puis « vider le fil » → l'historique repart du début.
+    appel("POST", f"/sessions/{sid}/version", {"version": b_direct["id"], "reprise": "vierge"})
+    appel("POST", f"/sessions/{sid}/reinitialisation", {})
+    tour(sid, "R1")
+    tour(sid, "R2")
+    contenus = [m["content"] for m in RECUS[-1].get("messages", []) if m["role"] == "user"]
+    verifier("après un contexte vierge puis un fil vidé, l'historique repart du début", contenus == ["R1", "R2"], str(contenus))
+
+    # FAIBLE 5 : la jauge compte depuis le contexte vierge.
+    tour(sid, "R3")
+    _, etat = appel("GET", f"/sessions/{sid}")
+    plein = (etat.get("usage_contexte") or {})
+    appel("POST", f"/sessions/{sid}/version", {"version": b_direct["id"], "reprise": "vierge"})
+    _, etat = appel("GET", f"/sessions/{sid}")
+    vide = (etat.get("usage_contexte") or {})
+    cle = next((k for k, v in plein.items() if isinstance(v, (int, float)) and v), None)
+    verifier("après un contexte vierge, la jauge ne compte plus le fil d'avant",
+             cle is not None and vide.get(cle, 0) < plein[cle], f"{plein} → {vide}")
+
+    # FAIBLE 1 : retour sur la même version ACP, « continuer » → le pont repart
+    # et voit les tours faits ailleurs.
+    _, s5 = appel("POST", "/sessions", {"version": b_acp["id"]})
+    tour(s5["id"], "A1 acp")
+    appel("POST", f"/sessions/{s5['id']}/version", {"version": b_direct["id"], "reprise": "continuer"})
+    tour(s5["id"], "D1 direct")
+    appel("POST", f"/sessions/{s5['id']}/version", {"version": b_acp["id"], "reprise": "continuer"})
+    t = tour(s5["id"], "A2 acp")
+    texte = (prompts_acp() or [""])[-1]
+    verifier("retour sur la même version ACP en continuant : le pont reçoit les tours faits ailleurs",
+             "D1 direct" in texte and texte.rstrip().endswith("A2 acp")
+             and any(a.startswith("Reprise") for a in t.get("avis", [])), texte[:200])
+
+    # FAIBLE 6 : une conversation qui n'a jamais parlé n'annonce pas de session neuve.
+    _, s6 = appel("POST", "/sessions", {"version": b_direct["id"]})
+    appel("POST", f"/sessions/{s6['id']}/version", {"version": b_acp["id"], "reprise": "vierge"})
+    t = tour(s6["id"], "Premier")
+    verifier("sans fil, un contexte vierge n'ajoute pas d'avis « session neuve »",
+             not any("contexte vierge" in a for a in t.get("avis", [])), str(t.get("avis")))
+
+    # FAIBLE 4 : la coupe garde la question, le début de la réponse, et le dit.
+    from obsia_ui import memoire
+
+    class T:
+        def __init__(self, i, r):
+            self.instruction, self.reponse, self.termine, self.erreur, self.agent = i, r, True, None, ""
+    courant = T("maintenant", "")
+    texte, transmis, total = memoire.transcription([T("QUESTION-LONGUE", "D" + "x" * 20000 + "F"), courant], courant, "batisseur", budget=1000)
+    verifier("un échange trop long garde sa question et le début de sa réponse, coupe dite",
+             "QUESTION-LONGUE" in texte and "Dx" in texte and "xF" not in texte and "tronquée" in texte and "partielle" in texte
+             and len(texte) < 1600, f"{len(texte)} {texte[:120]!r}")
+    texte, transmis, total = memoire.transcription([T("vieux", "a" * 900), T("récent", "b" * 300), courant], courant, "batisseur", budget=1000)
+    verifier("au-delà du budget, les échanges les plus anciens tombent, et c'est dit",
+             transmis == 1 and total == 2 and "récent" in texte and "vieux" not in texte and "1 derniers échanges sur 2" in texte, texte[:160])
 finally:
     srv.shutdown()
     srv.server_close()
