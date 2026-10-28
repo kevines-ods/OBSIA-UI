@@ -155,6 +155,9 @@ jobs:
           # Phase 27, US-77 : une conversation ouverte depuis un chantier porte
           # le nom de son projet et le garde au relu du disque.
           python3 tests/test_phase27_us77.py
+          # Phase 27, US-78 : changer la version d'une conversation ouverte —
+          # même agent, même outil ; le fil reste ; refus dits ; page (Chromium).
+          python3 tests/test_phase27_us78.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

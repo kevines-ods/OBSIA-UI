@@ -171,6 +171,8 @@ GESTES_ATTENDUS = [
     "bouton-version-defaut:click",
     "bouton-version-defaut:keydown",
     "chantiers:click",
+    # Phase 27 (US-78) : changer la version de la conversation ouverte.
+    "choix-version:change",
     "equipes:click",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
     # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par

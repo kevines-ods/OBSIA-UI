@@ -168,6 +168,11 @@ class FilOccupe(Exception):
             # une réponse en train de s'écrire la perdrait de la même façon.
             message = (f"{tours} : la conversation ne se supprime pas pendant qu'un agent "
                        "écrit sa réponse. Attendez qu'il ait terminé, puis supprimez-la.")
+        elif geste == "changer de version":
+            # US-78 (phase 27) : changer de version sous une réponse en cours
+            # mêlerait deux modèles dans un même tour.
+            message = (f"{tours} : la version ne change pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis changez-la.")
         else:
             message = (f"{tours} : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
                        "Attendez qu'il ait terminé, puis repartez à zéro.")
@@ -347,6 +352,21 @@ class MagasinDeSessions:
         with self._verrou:
             session.modele = modele
         self._sauvegarder(session)
+
+    def changer_version(self, session: Session, version: dict, fournisseur: str, modele: str,
+                        modele_outil: str) -> None:
+        """Passe la conversation sur une autre version (US-78) pour les tours
+        suivants ; le fil reste. Refuse tant qu'un tour tourne (`FilOccupe`).
+        Que la version soit du même agent et du même outil, c'est à
+        l'appelant de l'avoir vérifié."""
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if en_vol:
+                raise FilOccupe(en_vol, geste="changer de version")
+            session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
+            session.version, session.version_id = version["nom"], version["id"]
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
