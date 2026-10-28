@@ -79,6 +79,12 @@ class Session:
     # Le nom du projet de ce chantier (champ `projet:` du carnet), rangé à la
     # création pour que l'en-tête du fil le montre sans relire le coffre (US-77).
     projet: str = ""
+    # US-83 (phase 27) : au changement de version, « repartir avec un contexte
+    # vierge » fait commencer ici ce qui repart vers un fournisseur direct ; et
+    # « continuer » vers un pont ACP qui repart à neuf laisse une reprise en
+    # attente — la transcription du fil, jointe à son premier tour.
+    debut_contexte: int = 0
+    reprise_en_attente: bool = False
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
     # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
@@ -141,6 +147,8 @@ class Session:
             tours=tours,
             chantier=d.get("chantier", ""),
             projet=d.get("projet", ""),
+            debut_contexte=d.get("debut_contexte", 0),
+            reprise_en_attente=d.get("reprise_en_attente", False),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
@@ -354,7 +362,7 @@ class MagasinDeSessions:
         self._sauvegarder(session)
 
     def changer_version(self, session: Session, version: dict, fournisseur: str, modele: str,
-                        modele_outil: str) -> None:
+                        modele_outil: str, reprise: str = "vierge") -> None:
         """Passe la conversation sur une autre version (US-78) pour les tours
         suivants ; le fil reste. Refuse tant qu'un tour tourne (`FilOccupe`).
         Que la version soit du même agent et du même outil, c'est à
@@ -365,6 +373,11 @@ class MagasinDeSessions:
                 raise FilOccupe(en_vol, geste="changer de version")
             session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
             session.version, session.version_id = version["nom"], version["id"]
+            if reprise == "continuer":
+                session.reprise_en_attente = fournisseur == "acp"
+            else:
+                session.debut_contexte = len(session.tours)
+                session.reprise_en_attente = False
         self._sauvegarder(session)
         self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
@@ -455,6 +468,11 @@ class MagasinDeSessions:
         self._publier(
             session.id, {"type": "raisonnement", "morceau": morceau}
         )
+
+    def solder_reprise(self, session: Session) -> None:
+        with self._verrou:
+            session.reprise_en_attente = False
+        self._sauvegarder(session)
 
     def ajouter_avis(self, session: Session, tour: Tour, avis: str) -> None:
         with self._verrou:
@@ -555,6 +573,10 @@ class MagasinDeSessions:
                 raise FilOccupe(en_vol)
             retires = len(session.tours)
             session.tours.clear()
+            # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
+            # début — un `debut_contexte` resté plus loin couperait tout l'historique.
+            session.debut_contexte = 0
+            session.reprise_en_attente = False
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.
         self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})

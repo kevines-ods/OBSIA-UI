@@ -158,6 +158,10 @@ jobs:
           # Phase 27, US-78 : changer la version d'une conversation ouverte —
           # même agent, même outil ; le fil reste ; refus dits ; page (Chromium).
           python3 tests/test_phase27_us78.py
+          # Phase 27, US-81 à 83 : version de départ d'une conversation de
+          # chantier, changement de version tous outils, reprise vierge ou
+          # transcription (faux service OpenAI et faux pont ACP).
+          python3 tests/test_phase27_versions.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

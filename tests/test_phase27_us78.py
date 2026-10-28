@@ -1,5 +1,5 @@
 """Phase 27, US-78 : changer la version d'une conversation ouverte, parmi
-celles du même agent et du même outil. Le fil reste ; le tour suivant part
+celles du même agent (tous outils depuis US-82). Le fil reste ; le tour suivant part
 sur le nouveau modèle ; changer d'agent, d'outil, ou une équipe, est refusé
 en le disant. La page (Chromium) propose le choix et le suit."""
 import contextlib
@@ -125,7 +125,7 @@ try:
     tour(s["id"], "premier")
     verifier("le premier tour part sur le modèle de la version de départ", RECUS[-1].get("model") == "modele-a", str(RECUS[-1].get("model")))
 
-    code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": vb["id"]})
+    code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": vb["id"], "reprise": "continuer"})
     verifier("changer pour une version du même agent et du même outil répond 200",
              code == 200 and r.get("version") == "assistant (b)" and r.get("modele") == "modele-b", f"{code} {r.get('erreur') or r.get('version')}")
     etat = tour(s["id"], "second")
@@ -134,9 +134,10 @@ try:
     roles = [m["role"] for m in RECUS[-1].get("messages", [])]
     verifier("le nouveau modèle reçoit l'historique du fil", roles == ["system", "user", "assistant", "user"], str(roles))
 
+    # US-82 : changer d'outil est accepté (la règle « même outil » d'US-78 est levée).
     code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": vautre_outil["id"]})
-    verifier("changer d'outil est refusé, en disant d'ouvrir une nouvelle conversation",
-             code == 400 and "nouvelle conversation" in r.get("erreur", ""), f"{code} {r}")
+    verifier("changer d'outil est accepté (US-82)", code == 200 and r.get("fournisseur", "").startswith("enregistre:"), f"{code} {r.get('erreur')}")
+    appel("POST", f"/sessions/{s['id']}/version", {"version": vb["id"]})
     code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": vautre["id"]})
     verifier("changer d'agent est refusé, en le nommant", code == 400 and "batisseur" in r.get("erreur", ""), f"{code} {r}")
     code, r = appel("POST", f"/sessions/{s['id']}/version", {"version": "inconnue"})
@@ -175,20 +176,38 @@ try:
 
     # --- la page -------------------------------------------------------------
     _, page_s = appel("POST", "/sessions", {"version": va["id"]})
+    _, nue = appel("POST", "/sessions", {"agent": "batisseur", "fournisseur": "openai_compat", "modele": "modele-a"})
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"], nue["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
         av, ap = m.get("avant", {}), m.get("apres", {})
         ids = [o[0] for o in av.get("options", [])]
-        verifier("la page propose les deux versions du même agent et du même outil, pas les autres",
-                 av.get("vu") and ids == [va["id"], vb["id"]] and av.get("nom") == "Version de l'agent", str(av))
+        verifier("la page propose toutes les versions de l'agent, tous outils, pas celles d'un autre agent (US-82)",
+                 av.get("vu") and ids == [va["id"], vb["id"], vautre_outil["id"]] and av.get("nom") == "Version de l'agent", str(av))
         verifier("choisir une version la fait suivre : modèle affiché et version cochée",
                  "modele-b" in ap.get("modele", "") and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
         verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
+        verifier("US-81 : une conversation sans version dit comment en créer une",
+                 "créez-en une au panneau Agents" in m.get("sans-version", {}).get("texte", ""), m.get("sans-version", {}).get("texte", "")[:200])
+        rd = m.get("reprise-demandee", {}).get("panneau") or {}
+        verifier("US-83 : sur un fil non vide, la page demande « continuer ou vierge », focus sur Continuer",
+                 rd.get("vu") and "reprend" in rd.get("question", "") and rd.get("focus") == "reprise-continuer", str(rd))
+        _, apres = appel("GET", f"/sessions/{s['id']}")
+        ra = m.get("reprise-annulee", {})
+        verifier("« Annuler » ferme la question et rend le focus au choix de version",
+                 ra.get("panneau") is False and ra.get("focus") == "choix-version", str(ra))
+        re_ = m.get("reprise-echap", {})
+        verifier("Échap ferme la question, rend le focus, et ne remonte pas (les tiroirs restent)",
+                 re_.get("panneau") is False and re_.get("focus") == "choix-version" and re_.get("remonte") == 0, str(re_))
+        rq = m.get("reprise-quittee", {})
+        verifier("changer de conversation pendant la question la referme",
+                 rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))
+        verifier("US-83 : « Continuer » change la version et ferme la question",
+                 m.get("reprise-continuee", {}).get("panneau") is False and apres.get("version_id") == va["id"], str(m.get("reprise-continuee")))
 finally:
     srv.shutdown()
     srv.server_close()

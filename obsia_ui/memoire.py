@@ -190,6 +190,44 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
     return messages
 
 
+#: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
+#: tomber ses échanges les plus anciens.
+BUDGET_REPRISE = 12000
+
+
+def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REPRISE) -> tuple[str, int, int]:
+    """La transcription du fil remise à une nouvelle version qui reprend la
+    conversation (US-83, phase 27) : les derniers échanges aboutis, questions
+    et réponses telles quelles, **sans le raisonnement**, en remontant tant
+    que `budget` le permet. Rend `(texte, échanges transmis, échanges du fil)` ;
+    texte vide s'il n'y a rien à transmettre."""
+    messages = historique(tours, courant, agent)
+    echanges = [(messages[i]["content"], messages[i + 1]["content"]) for i in range(0, len(messages), 2)]
+    retenus, taille, tronque = [], 0, False
+    for question, reponse in reversed(echanges):
+        bloc = f"Utilisateur : {question}\n\nAgent : {reponse}"
+        if retenus and taille + len(bloc) > budget:
+            break
+        if len(bloc) > budget:
+            # Un seul échange plus grand que le budget : la question entière, le
+            # début de la réponse, et la coupe dite (relecture PR #101, FAIBLE 4).
+            moitie = budget // 2
+            if len(question) > moitie:
+                question = question[:moitie] + "\n[… question tronquée …]"
+            tete = f"Utilisateur : {question}\n\nAgent : "
+            bloc = tete + reponse[:max(0, budget - len(tete))] + "\n[… réponse tronquée …]"
+            tronque = True
+        retenus.insert(0, bloc)
+        taille += len(bloc)
+    if not retenus:
+        return "", 0, len(echanges)
+    coupe = len(retenus) < len(echanges) or tronque
+    entete = ("[Reprise de conversation] Tu reprends une conversation commencée avec une autre version. "
+              f"Voici la transcription {('partielle de son dernier échange sur ' + str(len(echanges)) if len(retenus) == 1 else 'partielle de ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges))) if coupe else 'de ses échanges'}"
+              ", sans le raisonnement. Poursuis à partir de là.")
+    return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
+
+
 #: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM
 #: (`<|tool_call_start|>…<|tool_call_end|>`) et balises `<tool_call>…</tool_call>`
 #: (Qwen, Hermes…). Un marqueur ouvert jamais refermé court jusqu'à la fin.

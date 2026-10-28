@@ -197,6 +197,10 @@ GESTES_ATTENDUS = [
     "menu-version-defaut:click",
     "menu-version-defaut:keydown",
     "panneau-gauche:click",
+    "reprise-annuler:click",
+    "reprise-continuer:click",
+    "reprise-version:keydown",
+    "reprise-vierge:click",
     "selecteur-sessions:change",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.
     "tache:change",
