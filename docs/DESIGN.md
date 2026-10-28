@@ -381,7 +381,7 @@ deux répondent à « où je suis / comment je regarde ».
   pas mentir sur un état plus vieux que la session.
 - **Pourquoi la session entière** et non le dernier envoi : le dernier envoi donne un
   nombre **constant**, qui ne suivrait pas la session (critère 14). Le prix est écrit et
-  éprouvé : pour un fournisseur **direct** (ollama, compatible OpenAI), l'interface ne
+  éprouvé : pour un fournisseur **direct** (compatible OpenAI), l'interface ne
   rejoue pas le fil, donc le compte est une **borne haute** de ce qui part réellement — on
   prévient trop tôt, jamais trop tard. Pour un agent qui garde la conversation (ACP), c'est
   ce que le modèle a sous les yeux.
@@ -479,7 +479,7 @@ deux répondent à « où je suis / comment je regarde ».
 - **L'effort de réflexion** se choisit sous les MCP de la version, dans une liste à quatre
   niveaux — aucun, faible, normal, élevé. Un niveau impossible reste **visible et inactif**, sa
   raison en survol (« inconnu tant qu'aucune session… », « n'expose pas ce réglage ») ; un
-  niveau qui ne change rien le dit dans son libellé (Ollama ; et sur un service compatible OpenAI, faible et élevé disent que sur llama.cpp
+  niveau qui ne change rien le dit dans son libellé (sur un service compatible OpenAI, faible et élevé disent que sur llama.cpp
   l'effet dépend du modèle). Normal n'envoie
   rien : c'est le défaut du fournisseur.
 - **Le mode simple ne montre ni le bouton ni le panneau** : c'est un outil d'atelier.

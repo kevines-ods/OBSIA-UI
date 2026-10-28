@@ -4,8 +4,6 @@ Quatre niveaux lisibles — aucun, faible, normal, élevé —, jamais ceux de c
 fournisseur. **Normal n'envoie rien** : c'est le défaut du fournisseur, et le
 comportement d'avant la phase. Les deux autres se traduisent :
 
-- Ollama : un seul levier, `think` oui ou non ; « aucun » le retire, « faible »
-  et « élevé » sont **dits** identiques à « normal » ;
 - API compatibles OpenAI : `reasoning_effort` `none` / `low` / `high` (schéma
   officiel `ReasoningEffort`, https://github.com/openai/openai-openapi). Sur
   llama.cpp, `none` coupe la réflexion ; `low` et `high` ne sont que passés au
@@ -83,11 +81,7 @@ def niveaux(outil: str, agent_cli: str, modele: str, exposes: Exposes) -> dict[s
     possible ; une raison accompagne tout niveau impossible, ou qui ne change
     rien."""
     possibles = {"normal": {"possible": True, "raison": ""}}
-    if outil == "ollama":
-        possibles["aucun"] = {"possible": True, "raison": ""}
-        for n in ("faible", "eleve"):
-            possibles[n] = {"possible": True, "raison": "identique à normal sur Ollama, qui ne sait que penser ou non"}
-    elif agent_cli:
+    if agent_cli:
         valeurs = exposes.obtenir(agent_cli, modele)
         for niveau, valeur in VALEURS_ACP.items():
             if valeurs is None:

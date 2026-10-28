@@ -96,7 +96,7 @@ def main():
         f.write("---\nname: assistant\ndescription: un agent pour la suite\nread_only: true\n---\n\nBonjour.\n")
     # Une conversation d'avant la tranche : son document n'a ni nom ni date.
     ancienne = {
-        "id": "a" * 32, "agent": "assistant", "fournisseur": "ollama", "modele": "m",
+        "id": "a" * 32, "agent": "assistant", "fournisseur": "openai_compat", "modele": "m",
         "tours": [{"instruction": "Un tour d'avant.", "reponse": "Une réponse d'avant.", "termine": True}],
     }
     with open(os.path.join(donnees, f"{'a' * 32}.json"), "w", encoding="utf-8") as f:
@@ -126,8 +126,8 @@ def main():
         verifier("elle garde son fil", statut == 200 and len(etat.get("tours", [])) == 1)
 
         # -- 1. deux conversations neuves, deux noms -------------------------
-        _, une = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "ollama", "modele": "m"})
-        _, deux = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "ollama", "modele": "m"})
+        _, une = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"})
+        _, deux = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"})
         _, liste = appel("GET", "/sessions")
         noms = {s["id"]: s.get("nom", "") for s in liste["sessions"]}
         verifier("deux conversations neuves du même agent ne portent pas le même nom",
@@ -176,7 +176,7 @@ def main():
 
     # Un tour qui tourne : le magasin refuse, avec la raison.
     magasin = module_session.MagasinDeSessions(tempfile.mkdtemp(prefix="obsia-18b-magasin-"))
-    occupee = magasin.creer(agent="assistant", fournisseur="ollama", modele="m")
+    occupee = magasin.creer(agent="assistant", fournisseur="openai_compat", modele="m")
     magasin.demarrer_tour(occupee, "Un tour qui n'a pas fini.")
     try:
         magasin.supprimer(occupee.id)
@@ -191,7 +191,7 @@ def main():
     # renommage arrivé trop tard ne recréent son document (constat n°1).
     dossier_m = tempfile.mkdtemp(prefix="obsia-18b-resurrection-")
     magasin = module_session.MagasinDeSessions(dossier_m)
-    vivante = magasin.creer(agent="assistant", fournisseur="ollama", modele="m")
+    vivante = magasin.creer(agent="assistant", fournisseur="openai_compat", modele="m")
     tour = magasin.demarrer_tour(vivante, "Un tour qui finira après la suppression.")
     magasin.terminer_tour(vivante, tour)
     magasin.supprimer(vivante.id)
@@ -207,7 +207,7 @@ def main():
     # Un autre état du dossier, qui ressemble à une session, n'est pas adopté
     # (constat n°3).
     with open(os.path.join(dossier_m, "mcp.json"), "w", encoding="utf-8") as f:
-        json.dump({"id": "x", "agent": "a", "fournisseur": "ollama", "modele": "m"}, f)
+        json.dump({"id": "x", "agent": "a", "fournisseur": "openai_compat", "modele": "m"}, f)
     verifier("un autre document JSON du dossier n'est pas pris pour une conversation",
              all(s.id != "x" for s in module_session.MagasinDeSessions(dossier_m).lister()))
 
@@ -218,8 +218,8 @@ def main():
     vraie_heure = module_session.time.time
     module_session.time.time = lambda: 1_790_000_000.0
     try:
-        premier = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
-        second = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="ollama", modele="m")
+        premier = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="openai_compat", modele="m")
+        second = module_session.MagasinDeSessions(dossier_m).creer(agent="assistant", fournisseur="openai_compat", modele="m")
     finally:
         module_session.time.time = vraie_heure
     verifier("après un redémarrage, une conversation neuve ne reprend pas le nom d'une conversation du disque",

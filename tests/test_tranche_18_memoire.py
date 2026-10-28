@@ -5,7 +5,8 @@ reçoivent (on juge ce qui part, pas ce que le code croit envoyer) :
 
   1. **L'historique part** : au 3ᵉ tour, la requête porte le message système,
      puis les deux tours précédents (question, réponse) dans l'ordre, puis la
-     nouvelle question — chez le fournisseur compatible OpenAI comme chez Ollama.
+     nouvelle question — chez le fournisseur compatible OpenAI (Ollama, qui
+     l'éprouvait aussi, est retiré depuis la phase 27).
   2. **Le contexte OBSIA part, compact, et relu à chaque envoi** : le message
      système porte la fiche de l'agent, les règles du contrat (titres et
      premières phrases) et la liste de ses compétences sur une ligne chacune ;
@@ -15,13 +16,10 @@ reçoivent (on juge ce qui part, pas ce que le code croit envoyer) :
   4. **La jauge compte ce qui part** : message système réellement envoyé, plus
      les tours.
   5. **Le modèle par défaut est annoncé par le fournisseur**, jamais écrit dans
-     le dépôt : sans modèle, la session prend le premier de `/models` (ou de
-     `/api/tags`) ; sans modèle annoncé, la création est refusée en le disant.
+     le dépôt : sans modèle, la session prend le premier de `/models` ; sans modèle annoncé, la création est refusée en le disant.
   6. **Une erreur se lit** : un serveur injoignable donne « Le serveur de
      modèles ne répond pas sur … », sans exception brute ; et l'écran, dans un
      vrai Chromium, ne laisse pas de bloc de tâche vide.
-  7. **Ollama ne reçoit `think` que si le modèle annonce savoir réfléchir**
-     (`capabilities` de `/api/show`).
 
 Usage : python3 tests/test_tranche_18_memoire.py
 """
@@ -55,7 +53,7 @@ def verifier(nom, condition, detail=""):
 class FauxServeur:
     """Un faux serveur de modèles qui retient chaque corps reçu."""
 
-    def __init__(self, sorte, modeles, reflechissants=()):
+    def __init__(self, sorte, modeles):
         self.recus = []
         faux = self
 
@@ -71,16 +69,11 @@ class FauxServeur:
             def do_GET(self):
                 if sorte == "openai" and self.path.endswith("/models"):
                     return self._json({"data": [{"id": m} for m in modeles]})
-                if sorte == "ollama" and self.path == "/api/tags":
-                    return self._json({"models": [{"name": m} for m in modeles]})
                 self.send_response(404)
                 self.end_headers()
 
             def do_POST(self):
                 corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
-                if sorte == "ollama" and self.path == "/api/show":
-                    capacites = ["completion"] + (["thinking"] if corps.get("model") in reflechissants else [])
-                    return self._json({"capabilities": capacites})
                 faux.recus.append(corps)
                 rang = len(faux.recus)
                 dernier_message = (corps.get("messages") or [{}])[-1].get("content", "")
@@ -89,16 +82,10 @@ class FauxServeur:
                     self.end_headers()
                     return
                 self.send_response(200)
-                if sorte == "openai":
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.end_headers()
-                    morceau = {"choices": [{"delta": {"content": f"réponse {rang}"}}]}
-                    self.wfile.write(f"data: {json.dumps(morceau)}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                else:
-                    self.send_header("Content-Type", "application/x-ndjson")
-                    self.end_headers()
-                    self.wfile.write((json.dumps({"message": {"content": f"réponse {rang}"}, "done": False}) + "\n").encode())
-                    self.wfile.write((json.dumps({"message": {"content": ""}, "done": True}) + "\n").encode())
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                morceau = {"choices": [{"delta": {"content": f"réponse {rang}"}}]}
+                self.wfile.write(f"data: {json.dumps(morceau)}\n\ndata: [DONE]\n\n".encode("utf-8"))
 
             def log_message(self, *args):
                 pass
@@ -141,14 +128,12 @@ def main():
                 "## 4. Exécution de code\n\n- Toute exécution se fait en sandbox, sans exception.\n- Suite.\n")
 
     openai = FauxServeur("openai", ["petit-modele", "gros-modele"])
-    ollama = FauxServeur("ollama", ["sans-pensee", "avec-pensee"], reflechissants=("avec-pensee",))
     jeton = "jeton-memoire"
     os.environ.update({
         "OBSIA_UI_TOKEN": jeton, "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
         "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{openai.port}/v1",
         "OBSIA_UI_OPENAI_API_KEY": "cle-factice",
-        "OLLAMA_HOST": f"http://127.0.0.1:{ollama.port}",
     })
     from obsia_ui import config, server
 
@@ -180,7 +165,6 @@ def main():
         # -- 5. le modèle par défaut -------------------------------------------
         statut, s = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat"})
         verifier("sans modèle, la session se crée sans attendre le serveur", statut == 201, str(statut))
-        statut, so = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "ollama", "modele": ""})
 
         # -- 1, 2, 4. l'historique et le contexte --------------------------------
         sid = s["id"]
@@ -257,21 +241,6 @@ def main():
         roles = [m["role"] for m in openai.recus[-1]["messages"]]
         verifier("« Repartir à zéro » vide l'historique renvoyé", roles == ["system", "user"], str(roles))
 
-        # -- 1 et 7. Ollama ----------------------------------------------------
-        sido = so["id"]
-        tour(sido, "Ollama un")
-        verifier("une session Ollama sans modèle prend le premier de /api/tags", ollama.recus[-1].get("model") == "sans-pensee",
-                 str(ollama.recus[-1].get("model")))
-        tour(sido, "Ollama deux")
-        dernier_o = ollama.recus[-1]
-        verifier("Ollama reçoit aussi l'historique",
-                 [m["role"] for m in dernier_o.get("messages", [])] == ["system", "user", "assistant", "user"],
-                 str([m["role"] for m in dernier_o.get("messages", [])]))
-        verifier("un modèle Ollama qui ne sait pas réfléchir ne reçoit pas « think »", "think" not in dernier_o, str(dernier_o.keys()))
-        _, sp = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "ollama", "modele": "avec-pensee"})
-        tour(sp["id"], "Réfléchis")
-        verifier("un modèle Ollama qui annonce « thinking » reçoit « think »", ollama.recus[-1].get("think") is True)
-
         # -- 6. erreurs lisibles -------------------------------------------------
         ferme = port_ferme()
         from obsia_ui import config as module_config
@@ -310,7 +279,6 @@ def main():
         srv.shutdown()
         srv.server_close()
         openai.arreter()
-        ollama.arreter()
         shutil.rmtree(coffre, ignore_errors=True)
         shutil.rmtree(donnees, ignore_errors=True)
 

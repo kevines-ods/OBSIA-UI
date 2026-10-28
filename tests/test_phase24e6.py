@@ -5,7 +5,7 @@ par défaut à la création d'une session sans version est `openai_compat`
   1. Côté serveur : POST /sessions sans `fournisseur` → la session créée
      porte `fournisseur == "openai_compat"`.
   2. Côté serveur : POST /sessions avec `fournisseur: "ollama"` explicite →
-     la session porte `fournisseur == "ollama"` (le choix explicite est tenu).
+     refusé en le disant (Ollama retiré, phase 27, US-80).
   3. Côté serveur : POST /sessions avec `fournisseur: "acp"` explicite →
      la session porte `fournisseur == "acp"` (idem).
   4. Côté serveur : une session créée via une version garde l'outil de la
@@ -16,7 +16,7 @@ par défaut à la création d'une session sans version est `openai_compat`
   6. Aller-retour réel : une session créée sans fournisseur ni modèle part
      sur llama-swap, découvre le modèle via GET /models, et répond au premier
      tour (critère 3 de la tranche E6).
-  7. Falsifiabilité : si le serveur retombait sur `ollama`, le test 1
+  7. Falsifiabilité : si le serveur retombait sur un autre défaut, le test 1
      tomberait.
 
 Usage : python3 tests/test_phase24e6.py
@@ -140,22 +140,23 @@ def main() -> int:
         dernier = etat["tours"][-1] if etat.get("tours") else {}
         verifier(
             "6. la session par défaut part sur llama-swap et répond au premier tour",
-            dernier.get("reponse") == "Réponse de l'API compatible OpenAI."
+            # fake_openai rejoue ce scénario pour « test-model » (phase 27).
+            dernier.get("reponse") == "J'ai trouvé la note et je la complète."
             and dernier.get("erreur") is None
             and etat.get("modele") == "test-model",
             f"réponse={dernier.get('reponse')!r}, erreur={dernier.get('erreur')!r}, "
             f"modèle={etat.get('modele')!r}",
         )
 
-        # --- 2. fournisseur explicite « ollama » : tenu -----------------------
+        # --- 2. fournisseur explicite « ollama » : refusé (US-80) ------------
         code, session = requete(
             "POST", f"{base}/sessions", jeton,
             {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
         )
         verifier(
-            "2. POST /sessions avec fournisseur=ollama explicite → la session porte ollama",
-            code == 201 and session.get("fournisseur") == "ollama",
-            f"reçu {code}, fournisseur={session.get('fournisseur')!r}",
+            "2. POST /sessions avec fournisseur=ollama explicite → refusé, en le disant (US-80)",
+            code == 400 and "Ollama" in (session or {}).get("erreur", ""),
+            f"reçu {code}, {session!r}",
         )
 
         # --- 3. fournisseur explicite « acp » : tenu -------------------------
@@ -170,24 +171,30 @@ def main() -> int:
         )
 
         # --- 4. une version garde son outil propre ---------------------------
-        # La version porte ollama — délibérément différent du nouveau défaut
-        # (openai_compat) : si la branche version était cassée et retombait sur
-        # le défaut, la session porterait openai_compat et le test tomberait.
-        # C'est la falsifiabilité du critère 5 du PLAN.
+        # La version porte un fournisseur enregistré — délibérément différent du
+        # défaut (openai_compat) : si la branche version était cassée et
+        # retombait sur le défaut, la session porterait openai_compat et le test
+        # tomberait. C'est la falsifiabilité du critère 5 du PLAN. (Ollama tenait
+        # ce rôle jusqu'à son retrait, phase 27.)
+        code, enregistre = requete(
+            "POST", f"{base}/fournisseurs", jeton,
+            {"nom": "Relais d'essai", "adresse": f"http://127.0.0.1:{port_openai}", "cle": "bonne-cle-assez-longue"},
+        )
+        outil_enregistre = "enregistre:" + (enregistre or {}).get("id", "")
         code, rep = requete(
             "POST", f"{base}/versions", jeton,
-            {"nom": "assistant (ollama)", "agent": "assistant",
-             "outil": "ollama", "modele": "test-model"},
+            {"nom": "assistant (enregistré)", "agent": "assistant",
+             "outil": outil_enregistre, "modele": "test-model"},
         )
-        verifier("4. une version se crée sur ollama", code == 201, f"reçu {code}")
+        verifier("4. une version se crée sur un fournisseur enregistré", code == 201, f"reçu {code} {rep!r}")
         id_version = rep.get("id", "")
         code, session = requete(
             "POST", f"{base}/sessions", jeton,
             {"version": id_version},
         )
         verifier(
-            "4. une session créée via une version garde l'outil de la version (ollama, pas le défaut)",
-            code == 201 and session.get("fournisseur") == "ollama"
+            "4. une session créée via une version garde l'outil de la version (pas le défaut)",
+            code == 201 and session.get("fournisseur") == outil_enregistre
             and bool(session.get("version")),
             f"reçu {code}, fournisseur={session.get('fournisseur')!r}, "
             f"version={session.get('version')!r}",

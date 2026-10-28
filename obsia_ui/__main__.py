@@ -1,7 +1,7 @@
 """Point d'entrée : `python3 -m obsia_ui`.
 
 Tranche 1a de la Phase 1 (docs/PLAN.md) : une session, l'agent `assistant`,
-un modèle Ollama, l'état suivi en direct (SSE) et persistant. Rien d'autre
+un modèle local (Ollama à l'époque, retiré en phase 27), l'état suivi en direct (SSE) et persistant. Rien d'autre
 — voir obsia_ui/server.py pour le détail des routes et ce qui manque
 encore (multi-sessions, QR : tranche 1c).
 """

@@ -1,9 +1,8 @@
 """Fournisseur générique pour toute API compatible OpenAI (OpenAI lui-même,
-OpenRouter, un serveur llama.cpp/vLLM en mode compatible…) — c'est le
-second fournisseur de la Phase 2, dont le seul but est de prouver que
-`obsia_ui.providers` n'est pas câblé en dur sur Ollama.
+OpenRouter, llama-swap, un serveur llama.cpp/vLLM en mode compatible…) —
+le seul fournisseur direct depuis le retrait d'Ollama (phase 27, US-80).
 
-Même contrat que providers/ollama.py : bibliothèque standard uniquement,
+Bibliothèque standard uniquement,
 sépare raisonnement et réponse quand le fournisseur le donne (certaines
 API compatibles OpenAI exposent `delta.reasoning_content`), lève une
 erreur nommant le modèle si la connexion échoue.

@@ -1,7 +1,7 @@
 """Une délégation proposée par un agent est un bloc balisé dans sa réponse :
 
     ```delegation
-    {"agent": "assistant", "fournisseur": "ollama", "modele": "un-autre-modele",
+    {"agent": "assistant", "fournisseur": "openai_compat", "modele": "un-autre-modele",
      "instruction": "sous-tâche à confier"}
     ```
 

@@ -195,7 +195,7 @@ def main():
             edi.get("formulaireVisible") is True
             and edi.get("nom") == "assistant (un)"
             and edi.get("agent") == "assistant"
-            and edi.get("outil") == "ollama"
+            and edi.get("outil") == "openai_compat"
             and "enregistrer" in (edi.get("boutonTexte") or "").lower()
             and edi.get("supprimerVisible") is True and edi.get("annulerVisible") is True,
             f"formulaire={edi.get('formulaireVisible')}, nom={edi.get('nom')!r}, "

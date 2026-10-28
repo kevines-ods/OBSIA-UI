@@ -131,7 +131,7 @@ jobs:
           python3 tests/test_phase23.py
           # Phase 24, tranche E6 (US-72) : le fournisseur par défaut à la
           # création d'une session sans version est llama-swap (openai_compat),
-          # pas ollama — choix explicite tenu, version garde son outil, page
+          # pas ollama (retiré en phase 27, US-80 : refusé) — version garde son outil, page
           # présélectionnée.
           python3 tests/test_phase24e6.py
           # Phase 24, tranche E1 (US-64/65) : le raisonnement déplié porte une

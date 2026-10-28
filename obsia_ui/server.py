@@ -31,8 +31,9 @@ sessions, elles, s'écrivent dans le dossier de données de l'interface depuis l
 phase 2 : ce n'est pas le coffre, et la remise à zéro de la phase 12 en est un
 usage de plus, pas une exception nouvelle.)
 
-Trois fournisseurs, choisis à la création d'une session : `ollama` (local),
-`openai_compat` (toute API compatible OpenAI — Phase 2 du plan) et `acp`
+Deux fournisseurs, choisis à la création d'une session (Ollama est retiré
+depuis la phase 27, US-80) : `openai_compat` (toute API compatible OpenAI,
+llama-swap compris — Phase 2 du plan) et `acp`
 (un agent en ligne de commande piloté par le protocole ACP — Phase 5, voir
 docs/ACP.md). Pour `acp`, le champ `modele` porte le **nom de l'agent à
 lancer** (`claude`, `opencode`, `vibe`) : ces agents n'ont pas de nom de
@@ -73,7 +74,6 @@ FRAPPE_MAX = 4096
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
-from .providers.ollama import OllamaProvider
 from .providers.openai_compat import OpenAICompatProvider
 from .session import FilOccupe, MagasinDeSessions, Session
 
@@ -179,7 +179,12 @@ def _construire_fournisseur(
     sauraient pas appeler.
     """
     if fournisseur == "ollama":
-        return OllamaProvider(config.ollama_host, modele, delai_connexion=config.delai_modele, effort=effort)
+        # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
+        # dit au lieu d'échouer sur une connexion refusée.
+        raise FournisseurMalConfigure(
+            "Ollama n'est plus pris en charge : les modèles locaux passent par opencode (ACP) "
+            "ou par l'API compatible OpenAI (llama-swap). Ouvrez une nouvelle conversation."
+        )
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(
             config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele,
@@ -285,8 +290,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             {"id": module_versions.PREFIXE_ACP + a.nom, "nom": f"{a.nom} (ACP)"}
             for a in agents_cli.detecter() if a.pilotable
         ]
-        outils += [{"id": "ollama", "nom": "Ollama (local)"},
-                   {"id": "openai_compat", "nom": "API compatible OpenAI"}]
+        outils += [{"id": "openai_compat", "nom": "API compatible OpenAI"}]
         try:
             outils += [{"id": module_fournisseurs.PREFIXE + f["id"], "nom": f["nom"]}
                        for f in registre_fournisseurs.lister(*env_fournisseurs)]
@@ -1195,6 +1199,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # d'emblée, en nommant le fautif : c'est une ligne du fichier
                     # d'équipe qu'il faut corriger, et on dit laquelle.
                     for a in equipe.agents:
+                        if a.fournisseur == "ollama":
+                            # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
+                            # chaque tour (relecture PR #98, BLOQUANT).
+                            self._json(400, {"erreur": (
+                                f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
+                                "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
+                                "(openai_compat ou acp).")})
+                            return
                         try:
                             vault.lire_agent(config.chemin_coffre, a.agent)
                         except vault.AgentIntrouvable as exc:
@@ -1305,6 +1317,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # premier que le serveur annonce, cherché au premier tour —
                 # créer une session ne dépend pas d'un serveur qui répond.
                 modele = (corps.get("modele") or "").strip()
+                if fournisseur == "ollama":
+                    # US-80 (phase 27) : plus de session neuve sur Ollama.
+                    self._json(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
+                    return
                 if fournisseur == "acp" and not modele:
                     # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
                     # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
@@ -1827,13 +1843,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
                     })
             agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+            # Un outil disparu (Ollama retiré, pont désinstallé) : la version ne
+            # peut plus tourner, et le panneau le dit (relecture PR #98).
+            outil_disparu = not self._outil_valide(v["outil"])
+            niveaux = module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), efforts_exposes)
+            if outil_disparu:
+                raison = "l'outil de cette version n'est plus disponible"
+                niveaux = {n: ({"possible": True, "raison": ""} if n == "normal" else {"possible": False, "raison": raison})
+                           for n in ("aucun", "faible", "normal", "eleve")}
             return {
                 **v,
                 "orpheline": orpheline,
+                "outil_disparu": outil_disparu,
                 "mcp_proposes": proposes,
                 "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
                 "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
-                "effort_niveaux": module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), efforts_exposes),
+                "effort_niveaux": niveaux,
             }
 
         def _regler_effort(self, identifiant: str, effort) -> None:

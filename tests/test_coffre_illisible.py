@@ -166,7 +166,7 @@ nom: Revue de code
 chantier: {carnet}
 agents:
   - contradicteur | acp | claude | relire le changement
-  - batisseur | ollama | qwen3 | corriger ce que la relecture a trouvé
+  - batisseur | openai_compat | qwen3 | corriger ce que la relecture a trouvé
 ---
 
 Une équipe pour relire un changement avant de le fusionner.

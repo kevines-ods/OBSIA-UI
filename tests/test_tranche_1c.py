@@ -20,7 +20,7 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-import fake_ollama  # noqa: E402
+import fake_openai  # noqa: E402
 
 ECHECS = []
 
@@ -67,11 +67,11 @@ def main() -> int:
         with open(os.path.join(dossier_agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT_MD.format(nom=nom))
 
-    serveur_ollama, port_ollama = fake_ollama.demarrer()
+    serveur_ollama, port_ollama = fake_openai.demarrer()
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = dossier_temp
-    os.environ["OLLAMA_HOST"] = f"http://127.0.0.1:{port_ollama}"
+    os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{port_ollama}"; os.environ["OBSIA_UI_OPENAI_API_KEY"] = "bonne-cle"
     os.environ["OBSIA_UI_HOST"] = "127.0.0.1"
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
@@ -123,12 +123,12 @@ def main() -> int:
     # --- sessions multiples, visibles et indépendantes (US-11) --------------
     _, _, corps1 = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "assistant", "fournisseur": "ollama", "modele": "test-model"},
+        {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"},
     )
     id1 = json.loads(corps1)["id"]
     _, _, corps2 = requete(
         "POST", f"{base}/sessions", jeton,
-        {"agent": "batisseur", "fournisseur": "ollama", "modele": "test-model"},
+        {"agent": "batisseur", "fournisseur": "openai_compat", "modele": "test-model"},
     )
     id2 = json.loads(corps2)["id"]
 

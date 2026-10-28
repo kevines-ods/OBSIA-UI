@@ -102,7 +102,7 @@ nom: Revue de code
 chantier: {carnet}
 agents:
   - contradicteur | acp | claude | relire le changement
-  - batisseur | ollama | qwen3 | corriger ce que la relecture a trouvé
+  - batisseur | openai_compat | qwen3 | corriger ce que la relecture a trouvé
 ---
 
 Une équipe pour relire un changement avant de le fusionner : d'abord la
@@ -203,7 +203,7 @@ def main() -> int:
         and equipe.agents[0].fournisseur == "acp"
         and equipe.agents[0].modele == "claude"
         and equipe.agents[0].role == "relire le changement"
-        and equipe.agents[1].fournisseur == "ollama"
+        and equipe.agents[1].fournisseur == "openai_compat"
         and equipe.agents[1].modele == "qwen3",
         f"premier agent : {equipe.agents[0] if equipe else None}",
     )
@@ -262,7 +262,7 @@ def main() -> int:
         and rappeles[0].get("fournisseur") == "acp"
         and rappeles[0].get("modele") == "claude"
         and rappeles[0].get("role") == "relire le changement"
-        and rappeles[1].get("fournisseur") == "ollama"
+        and rappeles[1].get("fournisseur") == "openai_compat"
         and rappeles[1].get("modele") == "qwen3",
         f"rangés : {rappeles}",
     )
@@ -322,7 +322,7 @@ def main() -> int:
         f.write(
             EQUIPE.format(carnet=CARN)
             .replace("nom: Revue de code", "nom: Équipe avec fantôme")
-            .replace("batisseur | ollama | qwen3", "agent-fantome | ollama | qwen3")
+            .replace("batisseur | openai_compat | qwen3", "agent-fantome | openai_compat | qwen3")
         )
 
     _, sessions_avant = requete("GET", f"{base}/sessions", jeton)

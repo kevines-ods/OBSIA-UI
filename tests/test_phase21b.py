@@ -4,8 +4,7 @@ Trois niveaux, faible / normal / élevé, « normal » au départ. **Normal
 n'envoie rien** : c'est le défaut du fournisseur, et le comportement d'avant
 la phase reste intact. Ce que cette suite prouve, sur ce qui part réellement :
 
-  1. Ollama : « faible » envoie sans `think`, « normal » et « élevé » avec —
-     « élevé » est **dit** identique à « normal » au panneau.
+  1. (Ollama, retiré en phase 27 — US-80 : sa section est partie avec lui.)
   2. API compatibles OpenAI : « faible » envoie `reasoning_effort: low`,
      « élevé » `high`, « normal » rien (schéma officiel `ReasoningEffort`).
   3. ACP : l'option de catégorie `thought_level` est demandée par
@@ -53,7 +52,7 @@ def verifier(nom, condition, detail=""):
 
 
 class Capteur(BaseHTTPRequestHandler):
-    """Un faux Ollama et un faux service compatible OpenAI à la fois : il
+    """Un faux service compatible OpenAI : il
     garde le corps de chaque requête de conversation, et répond le minimum."""
 
     corps = []
@@ -63,19 +62,7 @@ class Capteur(BaseHTTPRequestHandler):
 
     def do_POST(self):
         brut = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        if self.path == "/api/show":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"capabilities": ["completion", "thinking"]}).encode())
-            return
         Capteur.corps.append(json.loads(brut or b"{}"))
-        if self.path == "/api/chat":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            self.end_headers()
-            self.wfile.write(json.dumps({"message": {"content": "ok"}, "done": True}).encode() + b"\n")
-            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -95,7 +82,6 @@ def empreinte(dossier):
 
 
 def main():
-    from obsia_ui.providers.ollama import OllamaProvider
     from obsia_ui.providers.openai_compat import OpenAICompatProvider
 
     capteur = HTTPServer(("127.0.0.1", 0), Capteur)
@@ -106,13 +92,6 @@ def main():
         Capteur.corps.clear()
         list(fournisseur.repondre("Tu es un test.", "Bonjour."))
         return Capteur.corps[-1] if Capteur.corps else {}
-
-    # -- 1. Ollama ------------------------------------------------------------
-    corps = {e: envoye(OllamaProvider(adresse, "m", effort=e)) for e in ("aucun", "faible", "normal", "eleve")}
-    verifier("Ollama, aucun : la requête part sans `think`", "think" not in corps["aucun"] and corps["aucun"], f"{corps['aucun']}")
-    verifier("Ollama, normal : `think` comme avant la phase", corps["normal"].get("think") is True, f"{corps['normal']}")
-    verifier("Ollama, faible et élevé : la même requête que normal",
-             corps["eleve"] == corps["normal"] == corps["faible"], f"{corps['faible']} {corps['eleve']}")
 
     # -- 2. API compatibles OpenAI ---------------------------------------------
     corps = {e: envoye(OpenAICompatProvider(adresse + "/v1", "cle", "m", effort=e)) for e in ("aucun", "faible", "normal", "eleve")}
@@ -203,7 +182,6 @@ def main():
         empreinte_avant = empreinte(coffre)
         _, va = appel("POST", "/versions", {"nom": "assistant (a)", "agent": "assistant", "outil": "acp:opencode", "modele": "oc/a"})
         _, vb = appel("POST", "/versions", {"nom": "assistant (b)", "agent": "assistant", "outil": "acp:opencode", "modele": "oc/b"})
-        _, vo = appel("POST", "/versions", {"nom": "assistant (ollama)", "agent": "assistant", "outil": "ollama", "modele": "m"})
         _, vc = appel("POST", "/versions", {"nom": "assistant (compat)", "agent": "assistant", "outil": "openai_compat", "modele": "m"})
 
         # -- 4. avant toute session : inconnu -----------------------------------
@@ -246,17 +224,13 @@ def main():
                  version(va["id"]).get("effort_niveaux", {}).get("eleve", {}).get("possible") is True)
 
         # -- 1, 2. les fournisseurs directs au panneau ------------------------
-        o = version(vo["id"]).get("effort_niveaux", {})
-        verifier("Ollama : aucun possible, faible et élevé dits identiques à normal",
-                 o.get("aucun", {}).get("possible") is True
-                 and "identique" in o.get("eleve", {}).get("raison", "") and "identique" in o.get("faible", {}).get("raison", ""), f"{o}")
         c = version(vc["id"]).get("effort_niveaux", {})
         verifier("API compatible OpenAI : les quatre niveaux sont possibles, et faible/élevé disent leur limite sur llama.cpp",
                  all(c.get(n, {}).get("possible") for n in ("aucun", "faible", "normal", "eleve"))
                  and "llama.cpp" in c.get("faible", {}).get("raison", ""), f"{c}")
 
         # -- 5. refus, persistance, coffre -----------------------------------
-        s, r = appel("POST", f"/versions/{vo['id']}/effort", {"effort": "extreme"})
+        s, r = appel("POST", f"/versions/{vc['id']}/effort", {"effort": "extreme"})
         verifier("un niveau inconnu est refusé", s == 400, f"{s} {r}")
         appel("POST", f"/versions/{vc['id']}/effort", {"effort": "aucun"})
         arreter()

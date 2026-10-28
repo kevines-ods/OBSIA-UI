@@ -14,7 +14,7 @@ comptent aussi : la session les a portés.
 n'occupe donc pas sa fenêtre.
 
 **Ce que ce compte suit de près.** Depuis la phase 18 (tranche MÉMOIRE), l'interface
-renvoie le fil à un fournisseur direct (ollama, compatible OpenAI) : le message système
+renvoie le fil à un fournisseur direct (compatible OpenAI) : le message système
 — la fiche **et** le contexte OBSIA compact — puis les tours précédents. Le compte est
 donc ce qui part au prochain envoi, à une approximation près : un tour en échec ou
 délégué est compté ici mais ne repart pas. Pour un agent qui garde lui-même la

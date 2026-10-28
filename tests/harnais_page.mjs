@@ -1387,10 +1387,10 @@ async function scenarioChargement() {
 
 const EQUIPE_CINQ = [
   { agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" },
-  { agent: "batisseur", fournisseur: "ollama", modele: "qwen3", role: "corriger" },
+  { agent: "batisseur", fournisseur: "openai_compat", modele: "qwen3", role: "corriger" },
   { agent: "assistant", fournisseur: "openai", modele: "gpt-4o", role: "ranger" },
-  { agent: "visionnaire", fournisseur: "ollama", modele: "gemma3", role: "garder le cap" },
-  { agent: "disparu", fournisseur: "ollama", modele: "mistral", role: "vieux" },
+  { agent: "visionnaire", fournisseur: "openai_compat", modele: "gemma3", role: "garder le cap" },
+  { agent: "disparu", fournisseur: "openai_compat", modele: "mistral", role: "vieux" },
 ];
 
 const TOUS_PRESENTS = {
@@ -1582,7 +1582,7 @@ async function scenarioEquipeNomHorsAttribut() {
           agent: NOM_QUI_SORT,
           modele: "qwen3",
           chantier: "0-PROJETS/x/carnets/c.md",
-          equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "ollama", modele: "qwen3", role: "piégé" }] },
+          equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "openai_compat", modele: "qwen3", role: "piégé" }] },
           tours: [],
           presence_agents: { [NOM_QUI_SORT]: "present" },
         },

@@ -21,7 +21,7 @@ async function main() {
   await s("Page.navigate", { url });
   await attendre(1500);
 
-  // Créer deux versions via l'API (outil ollama : toujours connu, aucun
+  // Créer deux versions via l'API (outil openai_compat : toujours connu, aucun
   // serveur externe à simuler).
   const cree = await evaluer(`(async () => {
     const appel = async (methode, chemin, corps) => {
@@ -33,10 +33,10 @@ async function main() {
       return rep.json();
     };
     const v1 = await appel("POST", "/versions", {
-      nom: "assistant (un)", agent: "assistant", outil: "ollama", modele: "", ecrire: false,
+      nom: "assistant (un)", agent: "assistant", outil: "openai_compat", modele: "", ecrire: false,
     });
     const v2 = await appel("POST", "/versions", {
-      nom: "assistant (deux)", agent: "assistant", outil: "ollama", modele: "", ecrire: false,
+      nom: "assistant (deux)", agent: "assistant", outil: "openai_compat", modele: "", ecrire: false,
     });
     return { v1: v1.id, v2: v2.id };
   })()`);

@@ -220,7 +220,7 @@ def main():
         _, v_ct = appel("POST", "/versions", {"nom": "contradicteur (opencode)", "agent": "contradicteur",
                                               "outil": "acp:opencode", "modele": ""})
         _, v_dir = appel("POST", "/versions", {"nom": "assistant (local)", "agent": "assistant",
-                                               "outil": "ollama", "modele": "m"})
+                                               "outil": "openai_compat", "modele": "m"})
 
         # -- 1. ce qu'une version propose -------------------------------------
         oc = version(v_oc["id"])
