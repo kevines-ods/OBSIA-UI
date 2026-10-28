@@ -92,8 +92,12 @@ def main():
             # US-84 (phase 27) : le fil occupe sa colonne (bulles aux bords) ;
             # ce sont les bulles qui bornent la largeur de lecture.
             bulles = o.get("bulles") or []
-            verifier(f"{largeur} : les bulles gardent une largeur de lecture bornée (≤ {LECTURE_MAX} px)",
-                     len(bulles) == 2 and all(0 < b <= LECTURE_MAX for b in bulles), str(bulles))
+            # Les bornes promises par DESIGN §16.1 : 560 px pour vos bulles, 680
+            # pour celles de l'agent, et 72 % / 82 % du fil (relecture PR #102).
+            filw = fl.get("l", 0)
+            verifier(f"{largeur} : les bulles gardent leur largeur de lecture (560 et 680 px, 72 % et 82 % du fil)",
+                     len(bulles) == 2 and 0 < bulles[0] <= min(560, 0.72 * filw) + 1 and 0 < bulles[1] <= min(680, 0.82 * filw) + 1,
+                     f"{bulles} fil {filw}")
             mcp, fi = o.get("mcp") or {}, o.get("fichiers") or {}
             verifier(f"{largeur} : le fichier s'affiche sous les réglages ouverts, sans les remplacer",
                      mcp.get("vu") and fi.get("vu") and fi.get("h", 0) >= mcp.get("b", 0) - 1, f"mcp {mcp} · fichiers {fi}")

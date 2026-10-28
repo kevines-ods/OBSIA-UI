@@ -121,6 +121,14 @@ try:
         verifier(f"{largeur} : la bulle de l'agent suit votre message",
                  len(agent) == 2 and agent[0]["h"] > vous[0]["h"] and vous[1]["h"] > agent[0]["h"], "")
         verifier(f"{largeur} : aucun défilement horizontal", o.get("largeurPage", 9999) <= largeur, str(o.get("largeurPage")))
+        e = o.get("echappe", {})
+        verifier(f"{largeur} : un message envoyé s'affiche tel quel, sans être interprété",
+                 e.get("texte") == "a < b & c <b>gras</b>" and e.get("balise") is False, str(e))
+        d = o.get("delegue", {})
+        verifier(f"{largeur} : un tour délégué n'a pas de bulle « Vous » ; sa consigne est dite de l'agent délégant",
+                 d.get("vous") is False and d.get("demande", "").startswith("assistant a demandé à aide") and d.get("texte") == "compte les fichiers", str(d))
+        verifier(f"{largeur} : chaque bulle est un groupe nommé (qui parle)",
+                 o.get("groupes", [])[:2] == ["Vous", "assistant"], str(o.get("groupes", [])[:4]))
 finally:
     srv.shutdown()
     srv.server_close()
