@@ -2429,6 +2429,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                                 f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
                                 "transmis à la nouvelle version (transcription, sans le raisonnement)."
                                 if texte else "Reprise : aucun échange abouti à transmettre à la nouvelle version.")
+                        if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_langue_donnee", False):
+                            # US-84 : la consigne de langue part au premier message de
+                            # chaque session du pont.
+                            instruction = memoire.CONSIGNE_LANGUE + "\n\n" + instruction
+                            fournisseur_obj.consigne_langue_donnee = True
                         flux = fournisseur_obj.repondre(agent.corps, instruction)
                     for morceau in flux:
                         if morceau.type == "raisonnement":

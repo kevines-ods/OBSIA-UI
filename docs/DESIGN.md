@@ -837,17 +837,24 @@ nommant.
 
 ## 16. Ce qui est pris comme risque
 
-### 1. Le fil n'est pas une conversation à bulles : c'est un registre
+### 1. Le fil est un dialogue en bulles (phase 27, US-84 — remplace « un registre »)
 
-Chaque échange est un bloc pleine largeur, ouvert par un en-tête en monospace —
-`qui · quel modèle · à quelle heure` — et séparé du précédent par un filet. On ne devine
-pas qui parle à la couleur ou à la position, on le lit.
+*Jusqu'à la phase 27, le fil était un registre de blocs pleine largeur, et le message
+envoyé n'y apparaissait pas. Kev a demandé un dialogue (retour du 2026-10-28), maquette
 
-- **Gagné** : plusieurs agents dans un même fil restent lisibles ; le fil se relit comme un
-  carnet de chantier, ce que la mémoire du coffre fait déjà ; aucun arc-en-ciel de couleurs
-  d'agents à tenir.
-- **Payé** : qui n'a connu que des applications de messagerie peut être dérouté au premier
-  regard. Rien ne se met en gras tout seul, la hiérarchie demande un peu d'attention.
+Vos messages sont **au bord gauche** du fil, dans une bulle bleutée, ouverte par
+`Vous · heure` ; ceux de l'agent sont **à droite, décalés du bord** (6 %, 4 % au
+téléphone), dans une bulle sombre ouverte par `agent · heure` (« délégué » pour un tour
+confié), raisonnement replié puis réponse. Les avis de l'interface (changement de
+version, reprise, session neuve) passent **entre** les bulles, en pastille centrée : ce
+n'est la parole de personne. Le fil occupe toute sa colonne ; la largeur de lecture est
+bornée par les bulles (560 et 680 px).
+
+- **Gagné** : on relit ce qu'on a demandé, et qui parle se voit à la position autant qu'à
+  l'en-tête, qui reste écrit.
+- **Payé** : sur très grand écran, l'espace entre vos bulles et celles de l'agent est
+  large ; plusieurs agents dans un fil se distinguent par leur en-tête, pas par la couleur
+  (le §2 tient toujours).
 
 ### 2. Un seul accent, et jamais pour identifier un agent
 

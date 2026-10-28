@@ -161,6 +161,7 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     if agent.skills:
         lignes = [f"- {nom} — {_description_de_competence(chemin_coffre, nom)}" for nom in agent.skills]
         parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/) :\n" + "\n".join(lignes))
+    parties.append(CONSIGNE_LANGUE)
     return "\n\n".join(p for p in parties if p)
 
 
@@ -188,6 +189,13 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
         messages.append({"role": "user", "content": tour.instruction})
         messages.append({"role": "assistant", "content": tour.reponse})
     return messages
+
+
+#: US-84 (phase 27) : la consigne de langue du raisonnement, ajoutée par
+#: l'interface — la consigne d'OBSIA tient pour la réponse, rarement pour le
+#: raisonnement. Sans garantie : certains modèles l'ignorent.
+CONSIGNE_LANGUE = ("Consigne de l'interface : rédige aussi ton raisonnement (ta réflexion interne) "
+                   "en français, comme ta réponse.")
 
 
 #: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
