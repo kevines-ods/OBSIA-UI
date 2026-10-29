@@ -161,7 +161,12 @@ def main():
         verifier("et ne le renvoie pas au message d'après", (tour(s["id"], "Encore.") and "[Reprise" not in dernier_prompt()))
 
         # -- inactivité ---------------------------------------------------------
-        time.sleep(4.5)
+        # Attendre que le pont soit réellement refermé, pas une durée fixe
+        # (relecture PR #106, remarque 8).
+        pid_inactif = sorted({e["pid"] for e in lus()})[0]
+        fin = time.monotonic() + 20
+        while vivant(pid_inactif) and time.monotonic() < fin:
+            time.sleep(0.2)
         vider()
         t5 = tour(s["id"], "Après l'inactivité.")
         verifier("inactivité : le fil part avec le message suivant", reprend(t5, dernier_prompt(), "Après la mort du pont."), texte_tour(t5))
@@ -179,12 +184,49 @@ def main():
         t7 = tour(s["id"], "Après le redémarrage.")
         verifier("redémarrage : le fil part avec le message suivant", reprend(t7, dernier_prompt(), "Après le réglage."), texte_tour(t7))
 
+        # -- un tour repris qui échoue avant d'envoyer --------------------------
+        pid = sorted({e["pid"] for e in lus()})[0]
+        with contextlib.suppress(OSError):
+            os.kill(pid, 9)
+        time.sleep(0.3)
+        os.chmod(os.path.join(binaires, "opencode"), 0o644)  # le pont ne démarre plus
+        t_ko = tour(s["id"], "Pendant la panne.")
+        os.chmod(os.path.join(binaires, "opencode"), 0o755)
+        verifier("échec avant l'envoi : le tour est en erreur et ne prétend rien transmettre",
+                 t_ko.get("erreur") and "reprise :" not in texte_tour(t_ko), f"{t_ko.get('erreur')!r} {texte_tour(t_ko)!r}")
+        vider()
+        t_ok = tour(s["id"], "Après la panne.")
+        verifier("… et le message suivant reprend le fil",
+                 reprend(t_ok, dernier_prompt(), "Après le redémarrage."), texte_tour(t_ok))
+
+        # -- « continuer » (US-83) et reprise subie le même tour ----------------
+        _, v2 = appel("POST", "/versions", {"nom": "assistant (oc2)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
+        pid = sorted({e["pid"] for e in lus()})[0]
+        with contextlib.suppress(OSError):
+            os.kill(pid, 9)
+        time.sleep(0.3)
+        appel("POST", f"/sessions/{s['id']}/version", {"version": v2["id"], "reprise": "continuer"})
+        vider()
+        t_c = tour(s["id"], "Avec la nouvelle version.")
+        p = dernier_prompt()
+        verifier("« continuer » après une fermeture subie : une seule transcription part",
+                 p.count("[Reprise de conversation]") == 1 and "Après la panne." in p, f"{p.count('[Reprise de conversation]')} {p[:200]!r}")
+
         # -- remise à zéro voulue -----------------------------------------------
         appel("POST", f"/sessions/{s['id']}/reinitialisation")
         vider()
         t8 = tour(s["id"], "Repartons de zéro.")
         verifier("remise à zéro voulue : rien n'est transmis", "[Reprise" not in dernier_prompt() and "reprise :" not in texte_tour(t8),
                  f"{dernier_prompt()[:200]!r} {texte_tour(t8)!r}")
+        # -- le budget de la transcription est tenu (relecture PR #106, remarque 6)
+        from obsia_ui import memoire
+        from obsia_ui.session import Tour
+        longs = [Tour(instruction=f"q{i}", agent="assistant", reponse="x" * 5000, termine=True) for i in range(6)]
+        courant = Tour(instruction="maintenant", agent="assistant")
+        texte, transmis, total = memoire.transcription(longs + [courant], courant, "assistant", motif="m")
+        verifier("une transcription longue tient dans son budget, en gardant les derniers échanges",
+                 transmis < total == 6 and len(texte) < memoire.BUDGET_REPRISE + 1000 and "q5" in texte and "q0" not in texte,
+                 f"{transmis}/{total} {len(texte)}")
     finally:
         with contextlib.suppress(Exception):
             arreter()

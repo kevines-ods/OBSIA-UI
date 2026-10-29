@@ -2471,9 +2471,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         fournisseur_obj.noter_effort = noter_effort
                         # Phase 30 (US-87) : une session neuve subie reprend le fil ;
                         # « continuer » d'US-83 garde sa propre transcription.
-                        reprise_neuve["auto"] = (reserve.fil_a_reprendre(session.id)
-                                                 and not session.reprise_en_attente)
-                        if avis_session and reprise_neuve["auto"]:
+                        if reserve.fil_a_reprendre(session.id) and not session.reprise_en_attente:
+                            # Transcription brute, jamais un résumé (garde du
+                            # visionnaire : l'interface relaie, elle n'interprète pas).
+                            texte, transmis, total = memoire.transcription(
+                                session.tours[session.debut_contexte:], tour, agent.nom,
+                                motif="dont ta session précédente s'est refermée")
+                            if texte:
+                                reprise_neuve.update(auto=texte, avis_auto=(
+                                    f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                                    "transmis à la session neuve (transcription, sans le raisonnement)."))
+                        if avis_session and reprise_neuve.get("auto"):
                             # Le fil part : « sans le contexte » serait faux.
                             avis_session = avis_session.replace(reserve_acp.SANS_CONTEXTE, "")
                         if avis_session and not session.reprise_en_attente:
@@ -2515,17 +2523,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                                 "transmis à la nouvelle version (transcription, sans le raisonnement)."
                                 if texte else "Reprise : aucun échange abouti à transmettre à la nouvelle version.")
                         elif reprise_neuve.get("auto"):
-                            # Phase 30 (US-87) : le fil part avec ce message —
-                            # transcription brute, jamais un résumé (garde du
-                            # visionnaire : l'interface relaie, elle n'interprète pas).
-                            texte, transmis, total = memoire.transcription(
-                                session.tours[session.debut_contexte:], tour, agent.nom,
-                                motif="dont ta session précédente s'est refermée")
-                            if texte:
-                                instruction = texte + instruction
-                                magasin.ajouter_avis(session, tour, (
-                                    f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
-                                    "transmis à la session neuve (transcription, sans le raisonnement)."))
+                            # Phase 30 (US-87) : le fil part avec ce message ; l'avis
+                            # attend que le message soit parti (comme US-83).
+                            instruction = reprise_neuve["auto"] + instruction
+                            reprise_neuve["avis"] = reprise_neuve["avis_auto"]
                         if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_langue_donnee", False):
                             # US-84 : la consigne de langue part au premier message de
                             # chaque session du pont.
@@ -2566,6 +2567,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if arretable["arret"].is_set():
                         with contextlib.suppress(Exception):
                             flux.close()
+                        if reprise_neuve.get("auto"):
+                            # Le message est parti, la transcription avec lui.
+                            magasin.ajouter_avis(session, tour, reprise_neuve["avis_auto"])
                         magasin.terminer_tour(session, tour, arrete=True)
                         return
                     brut = tour.reponse
@@ -2587,6 +2591,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if arretable["arret"].is_set():
                         magasin.terminer_tour(session, tour, arrete=True)
                     else:
+                        if reprise_neuve.get("auto"):
+                            # Phase 30 : le fil n'a pas pu partir — le message
+                            # suivant le reprendra (relecture PR #106, constat 1).
+                            reserve.rearmer(session.id)
                         magasin.terminer_tour(session, tour, erreur=str(exc))
                 except Exception as exc:  # noqa: BLE001
                     # Un tour **revient toujours** : c'est ce que la phase 5
@@ -2599,6 +2607,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # que le protocole autorise). Le défaut est corrigé à la
                     # source ; ce filet-ci est là pour que le prochain ne se
                     # paie pas en attente muette.
+                    if reprise_neuve.get("auto"):
+                        reserve.rearmer(session.id)
                     magasin.terminer_tour(
                         session, tour,
                         erreur=(

@@ -16,9 +16,10 @@ Ce qu'elle tient :
 - supprimer une conversation, repartir à zéro, arrêter l'interface : le pont
   est refermé.
 
-La mémoire durable vit dans OBSIA (les carnets) : rien n'est repris d'une
-session à l'autre, et c'est dit — l'agent repart sans le contexte interne des
-tours précédents.
+La mémoire durable vit dans OBSIA (les carnets). Depuis la phase 30 (US-87),
+une session neuve **subie** reprend le fil : son premier message porte la
+transcription brute des échanges, et c'est dit ; une remise à zéro voulue ne
+transmet rien, et l'agent repart alors sans le contexte des tours précédents.
 """
 
 from __future__ import annotations
@@ -100,6 +101,12 @@ class Reserve:
                 return True
             return False
 
+    def rearmer(self, id_session: str) -> None:
+        """Le tour qui devait reprendre le fil a échoué avant de l'envoyer :
+        le suivant le reprendra."""
+        with self._verrou:
+            self._reprises.add(id_session)
+
     def rendre(self, id_session: str, jeton: object = None) -> None:
         with self._verrou:
             entree = self._entrees.get(id_session)
@@ -113,6 +120,7 @@ class Reserve:
             if raison:
                 self._raisons[id_session] = raison
             self._subies.discard(id_session)
+            self._reprises.discard(id_session)
         if entree is not None:
             entree["fournisseur"].fermer()
 
