@@ -123,21 +123,31 @@ MCP_GRISE_DIRECT = (
 
 
 def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]]:
-    """`(valides, disparus)` des MCP cochés sur une version (phase 21).
+    """`(valides, disparus)` — voir `_mcp_de_version_detail`."""
+    valides, disparus, _ = _mcp_de_version_detail(config, version)
+    return valides, disparus
+
+
+def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[str, str], dict[str, str]]:
+    """`(valides, disparus, a_regler)` des MCP cochés sur une version — une
+    seule lecture, un seul prédicat (relecture PR #107, n° 5).
 
     Un MCP ne part que s'il est **encore** déclaré par l'agent, a sa fiche et
-    son entrée au gabarit ; sinon il est rangé dans `disparus`, avec la raison
-    qu'on dira sur la version. Un coffre ou un gabarit illisible lève, comme
-    avant : une liste vide dirait « aucun outil », ce qui serait faux.
+    son entrée au gabarit ; sinon il est rangé dans `disparus` (phase 21), avec
+    la raison qu'on dira sur la version — et sa coche est effacée. Un MCP qui
+    remplit tout cela mais garde un champ à régler (valeur d'exemple, champ
+    requis absent) va dans `a_regler` : il ne part pas, **sa coche reste**, et
+    le tour le dit. Un coffre ou un gabarit illisible lève, comme avant : une
+    liste vide dirait « aucun outil », ce qui serait faux.
     """
     if not version.get("mcp"):
-        return [], {}
+        return [], {}, {}
     try:
         declares = set(vault.lire_agent(config.chemin_coffre, version["agent"]).mcp)
     except vault.AgentIntrouvable:
         declares = set()
-    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
-    valides, disparus = [], {}
+    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
+    valides, disparus, a_regler = [], {}, {}
     for nom in version["mcp"]:
         if nom not in declares:
             disparus[nom] = f"l'agent « {version['agent']} » ne le déclare plus"
@@ -145,24 +155,13 @@ def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]
             disparus[nom] = f"sa fiche n'existe plus dans {mcp.DOSSIER_FICHES}/"
         elif not serveurs[nom].configurable:
             disparus[nom] = f"il n'a plus d'entrée dans {mcp.GABARIT}"
-        elif mcp.marque_places(serveurs[nom]):
-            # Un outil lancé avec une adresse d'exemple est un outil cassé
-            # envoyé en silence : il ne part pas. Ce n'est pas une disparition
-            # (la coche reste, le réglage suffira) : `_mcp_a_regler` le dit.
-            continue
         else:
-            valides.append(serveurs[nom])
-    return valides, disparus
-
-
-def _mcp_a_regler(config: Config, version: dict) -> dict[str, str]:
-    """Les MCP cochés sur la version qui gardent une valeur d'exemple du
-    gabarit — gardés cochés, non envoyés, et dits au fil du tour."""
-    if not version.get("mcp"):
-        return {}
-    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
-    return {nom: mcp.raison_exemple(mcp.marque_places(serveurs[nom]))
-            for nom in version["mcp"] if nom in serveurs and mcp.marque_places(serveurs[nom])}
+            champs = mcp.marque_places(serveurs[nom])
+            if champs:
+                a_regler[nom] = mcp.raison_exemple(champs)
+            else:
+                valides.append(serveurs[nom])
+    return valides, disparus, a_regler
 
 
 def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
@@ -491,7 +490,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # l'identique — une fiche retirée du coffre disparaît sans
                 # qu'on ait rien à faire ici, et aucune route n'écrit de fiche.
                 try:
-                    serveurs = mcp.lister(config.chemin_coffre)
+                    serveurs = mcp.lister(config.chemin_coffre, config.dossier_donnees)
                 except mcp.McpIllisible as exc:
                     # Une fiche qu'on n'a pas su lire n'est pas une fiche
                     # absente : répondre une liste plus courte ferait croire à
@@ -1982,7 +1981,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 if disparus:
                     registre_versions.noter_disparus(v["id"], disparus)
                     v = registre_versions.obtenir(v["id"]) or v
-                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
                 for nom in vault.lire_agent(config.chemin_coffre, v["agent"]).mcp:
                     s = serveurs.get(nom)
                     proposes.append({
@@ -2043,7 +2042,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
             try:
                 declares = vault.lire_agent(config.chemin_coffre, version["agent"]).mcp
-                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+                serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
             except vault.AgentIntrouvable:
                 self._json(400, {"erreur": f"La version est orpheline : l'agent « {version['agent']} » n'est plus déclaré."})
                 return
@@ -2444,10 +2443,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     version = (registre_versions.obtenir(session.version_id)
                                if session.version_id and tour.agent in ("", session.agent) else None)
                     if version is not None and fournisseur == "acp":
-                        valides, disparus = _mcp_de_version(config, version)
+                        valides, disparus, a_regler = _mcp_de_version_detail(config, version)
                         registre_versions.noter_disparus(version["id"], disparus)
-                        for nom, raison in _mcp_a_regler(config, version).items():
-                            magasin.ajouter_avis(session, tour, f"MCP « {nom} » non envoyé : {raison}.")
+                        # Dit une fois, pas à chaque message : seulement si le tour
+                        # précédent ne le disait pas déjà (PR #107, n° 7).
+                        precedent = next((t for t in reversed(session.tours) if t is not tour), None)
+                        for nom, raison in a_regler.items():
+                            avis = f"MCP « {nom} » non envoyé : {raison}."
+                            if precedent is None or avis not in (precedent.avis or []):
+                                magasin.ajouter_avis(session, tour, avis)
                         # L'outil de l'interface part à sa vraie adresse, avec une
                         # clé propre à la conversation — jamais le gabarit fictif.
                         serveurs_mcp = [
