@@ -2625,8 +2625,11 @@ document.getElementById("tache").addEventListener("change", (e) => {
 });
 
 document.getElementById("tache").addEventListener("click", (e) => {
-  const resume = e.target.closest("details[data-pli] > summary");
-  if (resume) return basculerPli(resume.parentElement);
+  // Le résumé d'un pli, et seulement le sien : un clic dans le corps ne
+  // bascule rien.
+  const pli = e.target.closest("details[data-pli]");
+  const resume = e.target.closest("summary");
+  if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
   const sous = e.target.closest("[data-sous-agent]");
   if (sous && sous.dataset.sousAgent) {
     const id = sous.dataset.sousAgent;
