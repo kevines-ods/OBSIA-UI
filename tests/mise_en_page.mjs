@@ -47,7 +47,9 @@ const MESURE = `(() => {
     saisieVisible: dans(saisie) && dans(envoyer),
     barreVisible: barre.top >= 0 && barre.bottom <= vue.h + 0.5,
     envoyerSousSaisie: re.top >= rs.bottom - 0.5,
-    saisiePleineLargeur: Math.abs(rs.width - re.width) <= 1,
+    // Phase 29 : « Envoyer » partage sa ligne avec « Arrêter » — la saisie a
+    // la largeur de cette ligne entière, pas celle du seul bouton.
+    saisiePleineLargeur: Math.abs(rs.width - envoyer.parentElement.getBoundingClientRect().width) <= 1,
     filAuDessus: rf.top < rs.top,
     url: location.href,
     // Depuis la tranche C1, le terminal est un module : éteint, son entrée de

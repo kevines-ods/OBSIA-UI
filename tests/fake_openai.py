@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SEQUENCE = [
@@ -59,6 +60,8 @@ SCENARIOS = {
 #: Le dernier corps de requête reçu, tel quel. Pour les tests qui doivent vérifier
 #: **ce qui part réellement** vers le modèle, et non ce qu'on croit envoyer.
 DERNIER_CORPS: dict = {}
+#: Phase 29 : posé quand un client a coupé un flux « boucle » en cours.
+COUPE = threading.Event()
 
 
 class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
@@ -97,6 +100,23 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
             # même contacter ce faux serveur (clé absente = pas d'appel).
             self.wfile.write('data: {"choices":[{"delta":{"content":"refuse"}}]}\n\n'.encode("utf-8"))
             self.wfile.write(b"data: [DONE]\n\n")
+            return
+
+        if corps.get("model") == "boucle":
+            # Phase 29 : un modèle qui réfléchit sans fin. Ce qui compte n'est
+            # pas que l'écran se taise mais que la génération s'arrête : quand
+            # le client coupe, l'écriture suivante échoue et `COUPE` le note.
+            COUPE.clear()
+            try:
+                # Borné à 30 s : une épreuve rouge ne doit pas bloquer l'arrêt du
+                # faux serveur pour toujours.
+                fin = time.monotonic() + 30
+                while time.monotonic() < fin:
+                    self.wfile.write(b'data: {"choices":[{"delta":{"reasoning_content":" encore"}}]}\n\n')
+                    self.wfile.flush()
+                    time.sleep(0.05)
+            except OSError:
+                COUPE.set()
             return
 
         for objet in sequence:

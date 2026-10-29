@@ -51,6 +51,7 @@ import base64
 import binascii
 import hmac
 import atexit
+import contextlib
 import json
 import shutil
 import sys
@@ -71,6 +72,9 @@ from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
 #: ce n'est pas le sujet de ce terminal (US-16).
 FRAPPE_MAX = 4096
+#: Phase 29 : un pont qui n'a pas obéi à `session/cancel` au bout de ce délai
+#: est fermé — un arrêt qui n'arrête pas n'en est pas un.
+DELAI_ARRET = 5.0
 from .config import Config
 from .providers.acp import AcpProvider
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -279,6 +283,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     reserve = reserve_acp.Reserve(inactivite)
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
     pupitre = sous_agents.Pupitre()
+    # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
+    # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
+    arretables: dict[str, list[dict]] = {}
+    verrou_arretables = threading.Lock()
     pupitre.jeton, pupitre.hote = config.jeton, config.hote
 
     def outils_connus() -> list[dict]:
@@ -1381,6 +1389,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._changer_version(morceaux[1], corps)
                 return
 
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "arret":
+                self._arreter_tour(morceaux[1])
+                return
+
             if (
                 len(morceaux) == 3
                 and morceaux[0] == "sessions"
@@ -1799,6 +1811,41 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # d'avis de session neuve.
                 reserve.oublier(id_session)
             self._json(200, self._session_json(session))
+
+        def _arreter_tour(self, id_session: str) -> None:
+            """Phase 29 (US-86) : arrête les tours en cours de la conversation.
+
+            ACP : `session/cancel`, et le pont rend `cancelled` (mesuré sur les
+            trois ponts) ; direct : la connexion coupée. Une permission en
+            attente est refusée. Si un pont ignore l'annulation, il est fermé au
+            bout de `DELAI_ARRET` s : un arrêt qui n'arrête pas n'en est pas un.
+            """
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "conversation inconnue"})
+                return
+            with verrou_arretables:
+                entrees = list(arretables.get(id_session, []))
+            if not entrees:
+                self._json(409, {"erreur": "Aucun tour en cours dans cette conversation : rien à arrêter."})
+                return
+            for entree in entrees:
+                entree["arret"].set()
+                fournisseur_obj = entree.get("fournisseur")
+                if fournisseur_obj is not None:
+                    fournisseur_obj.annuler()
+
+                    def forcer(entree=entree, fournisseur_obj=fournisseur_obj):
+                        with verrou_arretables:
+                            encore = entree in arretables.get(id_session, [])
+                        if encore and hasattr(fournisseur_obj, "fermer"):
+                            fournisseur_obj.fermer()
+
+                    minuterie = threading.Timer(DELAI_ARRET, forcer)
+                    minuterie.daemon = True
+                    minuterie.start()
+            magasin.refuser_permissions(id_session)
+            self._json(200, {"arretes": len(entrees)})
 
         def _reinitialiser(self, id_session: str) -> None:
             """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).
@@ -2300,11 +2347,32 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             etat_reserve = {"garde": None}
             reprise_neuve = {"avis": ""}
+            # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
+            # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
+            arretable = {"arret": threading.Event(), "fournisseur": None}
+            with verrou_arretables:
+                arretables.setdefault(session.id, []).append(arretable)
+
+            def rendre_arretable(fournisseur_obj) -> None:
+                # Un fournisseur qui ne sait pas s'arrêter (un double de test,
+                # par exemple) reste arrêtable par le drapeau seul.
+                if not hasattr(fournisseur_obj, "annuler"):
+                    return
+                fournisseur_obj.nouveau_tour()
+                arretable["fournisseur"] = fournisseur_obj
+                if arretable["arret"].is_set():
+                    fournisseur_obj.annuler()
 
             def travailler():
                 try:
                     _travailler()
                 finally:
+                    with verrou_arretables:
+                        liste = arretables.get(session.id, [])
+                        if arretable in liste:
+                            liste.remove(arretable)
+                        if not liste:
+                            arretables.pop(session.id, None)
                     if etat_reserve["garde"] is not None:
                         reserve.rendre(session.id, etat_reserve["garde"])
 
@@ -2398,6 +2466,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         fournisseur_obj = fabriquer()
                     if fournisseur == "acp":
                         fournisseur_obj.attente_externe = lambda: pupitre.occupe_pour(session.id)
+                    rendre_arretable(fournisseur_obj)
                 except mcp.McpIllisible as exc:
                     magasin.terminer_tour(session, tour, erreur=str(exc))
                     return
@@ -2436,6 +2505,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             fournisseur_obj.consigne_langue_donnee = True
                         flux = fournisseur_obj.repondre(agent.corps, instruction)
                     for morceau in flux:
+                        # Phase 29 : arrêté — en direct, on cesse de lire (la
+                        # connexion est déjà coupée) ; un pont ACP, lui, finit
+                        # son tour de lui-même en rendant `cancelled`.
+                        if arretable["arret"].is_set() and memoire.est_direct(fournisseur):
+                            break
                         if morceau.type == "raisonnement":
                             magasin.ajouter_raisonnement(session, tour, morceau.texte)
                         elif morceau.type == "avis":
@@ -2461,6 +2535,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     # glissé dans un faux appel d'outil ne doit pas partir pour de
                     # vrai pendant que l'écran dit « rien n'a été fait »
                     # (relecture de la PR #61). Une délégation écrite à côté reste.
+                    if arretable["arret"].is_set():
+                        with contextlib.suppress(Exception):
+                            flux.close()
+                        magasin.terminer_tour(session, tour, arrete=True)
+                        return
                     brut = tour.reponse
                     if memoire.est_direct(fournisseur):
                         brut = memoire.neutraliser_appels_outils(brut)
@@ -2475,7 +2554,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         magasin.solder_reprise(session)
                     magasin.terminer_tour(session, tour)
                 except FournisseurInjoignable as exc:
-                    magasin.terminer_tour(session, tour, erreur=str(exc))
+                    # Phase 29 : un pont fermé faute d'avoir obéi à l'arrêt —
+                    # c'est l'arrêt demandé, pas une panne.
+                    if arretable["arret"].is_set():
+                        magasin.terminer_tour(session, tour, arrete=True)
+                    else:
+                        magasin.terminer_tour(session, tour, erreur=str(exc))
                 except Exception as exc:  # noqa: BLE001
                     # Un tour **revient toujours** : c'est ce que la phase 5
                     # promet. Ce fil est un démon, personne ne l'attend, et une

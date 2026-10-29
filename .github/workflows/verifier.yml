@@ -171,6 +171,11 @@ jobs:
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           python3 tests/test_phase28_replis_mobile.py
+          # Phase 29, US-86 : arrêter le tour en cours — ACP (session/cancel,
+          # pont gardé), direct (connexion coupée, serveur qui cesse d'écrire),
+          # permission refusée, pont sourd fermé au délai ; puis le bouton carré.
+          python3 tests/test_phase29_stop.py
+          python3 tests/test_phase29_stop_page.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

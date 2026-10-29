@@ -66,6 +66,7 @@ Bibliothèque standard uniquement, comme les deux autres fournisseurs.
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import os
 import queue
@@ -310,6 +311,8 @@ class AcpProvider(Fournisseur):
         #: fenêtre ne voyait encore aucun `_cnx` et ne faisait rien. Posé ici,
         #: lu avant `Popen` et revérifié juste après l'affectation de `_cnx`.
         self._fermeture_demandee = threading.Event()
+        #: Phase 29 : un arrêt demandé pour le tour en cours (voir `annuler`).
+        self._annulation = threading.Event()
 
     @property
     def _argv(self) -> str:
@@ -421,10 +424,15 @@ class AcpProvider(Fournisseur):
                     + " / ".join(dites[-5:])
                 )
 
+            ecriture = threading.Lock()
+
             def envoyer(message: dict) -> None:
                 try:
-                    processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
-                    processus.stdin.flush()  # type: ignore[union-attr]
+                    # Phase 29 : `annuler` écrit d'un autre fil — une ligne ne
+                    # doit jamais se mêler à une autre.
+                    with ecriture:
+                        processus.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
+                        processus.stdin.flush()  # type: ignore[union-attr]
                 except (OSError, ValueError) as exc:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » a cessé d'écouter : {exc}"
@@ -634,6 +642,11 @@ class AcpProvider(Fournisseur):
             if not ouverte_ici:
                 prompt_systeme = ""
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
+            # Phase 29 : un arrêt demandé pendant la poignée de main — le
+            # prompt ne part pas, et la session ouverte reste pour le suivant.
+            if self._annulation.is_set():
+                fini = True
+                return
             envoyer(
                 {
                     "jsonrpc": "2.0",
@@ -645,6 +658,9 @@ class AcpProvider(Fournisseur):
                     },
                 }
             )
+            cnx["tour_en_cours"] = id_session_acp
+            if self._annulation.is_set():
+                self.annuler()  # tombé entre le contrôle et l'envoi
 
             while True:
                 try:
@@ -683,8 +699,29 @@ class AcpProvider(Fournisseur):
                 if morceau is not None:
                     yield morceau
         finally:
+            if cnx is not None:
+                cnx["tour_en_cours"] = ""
             if not (fini and self.persistante):
                 self.fermer()
+
+    def nouveau_tour(self) -> None:
+        """Phase 29 : oublie l'arrêt du tour précédent — appelé par le serveur
+        **avant** de rendre le fournisseur arrêtable, jamais par `repondre`, qui
+        effacerait un arrêt tombé avant sa première ligne."""
+        self._annulation.clear()
+
+    def annuler(self) -> None:
+        """Phase 29 : `session/cancel`, la voie du protocole. Mesuré le
+        2026-10-29 sur `opencode acp`, `vibe-acp` et `claude-agent-acp` : les
+        trois rendent `stopReason: cancelled` en moins de 50 ms, et la session
+        reste ouverte — le pont n'est pas tué, la conversation continue."""
+        self._annulation.set()
+        cnx = self._cnx
+        if cnx is None or not cnx.get("tour_en_cours"):
+            return
+        with contextlib.suppress(FournisseurInjoignable):
+            cnx["envoyer"]({"jsonrpc": "2.0", "method": "session/cancel",
+                            "params": {"sessionId": cnx["tour_en_cours"]}})
 
     def fermer(self) -> None:
         """Referme la session gardée, s'il y en a une (phase 23). Pose aussi

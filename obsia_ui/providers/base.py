@@ -52,6 +52,15 @@ class Fournisseur:
         """
         raise NotImplementedError
 
+    def nouveau_tour(self) -> None:
+        """Phase 29 : prépare un tour neuf — oublie l'arrêt du précédent."""
+
+    def annuler(self) -> None:
+        """Arrête le tour en cours (phase 29, US-86) — appelé d'un **autre** fil
+        que celui qui lit `repondre`. Le tour doit alors revenir vite, sans que
+        le fournisseur invente une erreur. Ne lève jamais : arrêter un tour déjà
+        fini n'est pas une faute."""
+
     def modeles(self) -> list[str]:
         """Les modèles que le serveur annonce, dans son ordre (phase 18) — pour
         choisir un modèle par défaut **réellement disponible** plutôt qu'un nom

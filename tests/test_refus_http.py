@@ -95,6 +95,8 @@ GESTES_ATTENDUS = [
     # `tests/test_phase20c2_page.py`.
     "bouton-apparence:click",
     "bouton-apparence:keydown",
+    # Phase 29 (US-86) : arrêter le tour en cours.
+    "bouton-arreter:click",
     "bouton-chantiers:click",
     # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
     # (ouvrir, fermer, parcourir) : ils ne demandent rien au serveur, et sont

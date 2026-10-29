@@ -10,8 +10,10 @@ erreur nommant le modèle si la connexion échoue.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
+import threading
 import urllib.error
 import urllib.request
 from typing import Iterator
@@ -43,6 +45,9 @@ class OpenAICompatProvider(Fournisseur):
         self.effort = effort
         self.modele = modele
         self.delai_connexion = delai_connexion
+        #: Phase 29 : la réponse en cours de lecture, et l'arrêt demandé.
+        self._reponse = None
+        self._annulation = threading.Event()
 
     def modeles(self) -> list[str]:
         requete = urllib.request.Request(
@@ -87,6 +92,7 @@ class OpenAICompatProvider(Fournisseur):
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
             raise serveur_muet(self.base_url, exc, self.modele) from exc
 
+        self._reponse = reponse
         try:
             with reponse:
                 for ligne_brute in reponse:
@@ -108,5 +114,26 @@ class OpenAICompatProvider(Fournisseur):
                     texte = delta.get("content")
                     if texte:
                         yield Morceau(type="reponse", texte=texte)
-        except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
+        except (urllib.error.URLError, ConnectionError, socket.timeout, OSError, ValueError) as exc:
+            # Phase 29 : une connexion coupée par `annuler` n'est pas une panne.
+            if self._annulation.is_set():
+                return
             raise coupure(self.base_url, self.modele, self.delai_connexion, exc) from exc
+        finally:
+            self._reponse = None
+
+    def nouveau_tour(self) -> None:
+        self._annulation.clear()
+
+    def annuler(self) -> None:
+        """Phase 29 : coupe la connexion au serveur de modèles. Un serveur
+        compatible OpenAI n'a pas de « cancel » : c'est la connexion fermée qui
+        lui dit d'arrêter de générer (llama.cpp le fait — à mesurer sur
+        llama-swap). On coupe la **socket** et non la réponse : `close()` d'un
+        autre fil ne réveille pas une lecture bloquée, `shutdown` si."""
+        self._annulation.set()
+        reponse = self._reponse
+        if reponse is None:
+            return
+        with contextlib.suppress(Exception):
+            reponse.fp.raw._sock.shutdown(socket.SHUT_RDWR)

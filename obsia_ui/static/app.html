@@ -300,6 +300,10 @@
   /* La saisie prend toute la largeur, « Envoyer » passe dessous (retour n°5). */
   .lancer-row { display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
   .lancer-row textarea { max-height: 30vh; }
+  .lancer-boutons { display: flex; gap: var(--space-2); }
+  .lancer-boutons #bouton-lancer { flex: 1; }
+  .bouton-arreter { flex: 0 0 auto; display: grid; place-items: center; min-width: 44px; }
+  .bouton-arreter:not(:disabled) { color: var(--error); border-color: currentColor; }
 
   /* US-65 (phase 24, tranche E1) : le modèle en cours se lit sous « Envoyer »,
      en texte fixe, discret — monospace, petit, en --text-muted. */
@@ -697,7 +701,12 @@
   <div class="lancer-bloc">
     <div class="lancer-row">
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
-      <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
+      <!-- Phase 29 (US-86) : « Arrêter », un carré à côté d'« Envoyer » ;
+           actif seulement pendant qu'un tour tourne. -->
+      <div class="lancer-boutons">
+        <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
+        <button type="button" id="bouton-arreter" class="bouton-arreter" disabled aria-label="Arrêter le tour en cours" title="Arrêter le tour en cours"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg></button>
+      </div>
     </div>
     <!-- US-65 (phase 24, tranche E1) : le modèle en cours (nom + fournisseur)
          se lit sous « Envoyer », en texte fixe — à l'opposé de la barre d'état.
@@ -2199,7 +2208,12 @@ function rendreTour(tour, index, agentSession) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
 
-  html += `<div class="panel-body">${echapper(tour.reponse) || "…"}</div></div>`;
+  html += `<div class="panel-body">${echapper(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
+  // Phase 29 (US-86) : un tour arrêté n'est pas une erreur — ce qu'il a
+  // produit reste au-dessus, et le fil dit pourquoi il s'est arrêté là.
+  if (tour.arrete) {
+    html += `<div class="avis-tour tour-arrete" role="note">Arrêté par l'utilisateur.</div>`;
+  }
 
   if (tour.erreur) {
     html += `<div class="erreur">${echapper(tour.erreur)}</div>`;
@@ -2581,6 +2595,7 @@ function afficherProjet(etat) {
 }
 
 function rendreTache(etat, aucuneSession = false) {
+  suivreArret(aucuneSession ? null : etat);
   sessionRendue = (etat && etat.id) || "";
   const zone = document.getElementById("tache");
   // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
@@ -3202,6 +3217,20 @@ document.getElementById("bouton-creer").onclick = () => {
 // L'envoi d'une tâche. Le champ ne se vide **qu'ici**, après un envoi accepté :
 // c'est la ligne qui a coûté un tour de travail, quand elle s'exécutait après un
 // refus — on perdait ce qu'on venait d'écrire, sans un mot d'explication.
+// Phase 29 (US-86) : « Arrêter » ne vit que pendant un tour — il suit le fil.
+function suivreArret(etat) {
+  const bouton = document.getElementById("bouton-arreter");
+  bouton.disabled = !(etat && (etat.tours || []).some((t) => !t.termine));
+}
+
+document.getElementById("bouton-arreter").onclick = () => {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    await appel("POST", `/sessions/${idSessionCourante}/arret`, {});
+    await rafraichir();
+  });
+};
+
 document.getElementById("bouton-lancer").onclick = () => {
   return tenter(async () => {
     const champ = document.getElementById("instruction");

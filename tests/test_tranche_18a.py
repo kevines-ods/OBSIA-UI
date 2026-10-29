@@ -144,7 +144,7 @@ def main():
             m = par_scenario.get(f"{appareil}:ouverture", {})
             verifier(f"{appareil} : le fil est au-dessus de la saisie", m.get("filAuDessus"))
             verifier(f"{appareil} : Envoyer est sous la saisie", m.get("envoyerSousSaisie"))
-            verifier(f"{appareil} : la saisie prend toute la largeur (même largeur qu'Envoyer)", m.get("saisiePleineLargeur"))
+            verifier(f"{appareil} : la saisie prend toute la largeur (celle de la ligne Envoyer · Arrêter)", m.get("saisiePleineLargeur"))
             verifier(f"{appareil} : l'adresse ne porte plus le jeton", "token=" not in m.get("url", "token="), m.get("url", ""))
             verifier(f"{appareil} : terminal éteint, son entrée de Configuration est absente et il quitte le registre",
                      m.get("boutonTerminal") is False and m.get("terminalAuRegistre") is False)
