@@ -2469,6 +2469,13 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         etat_reserve["garde"] = jeton_reserve
                         fournisseur_obj.demander_permission = demander_permission
                         fournisseur_obj.noter_effort = noter_effort
+                        # Phase 30 (US-87) : une session neuve subie reprend le fil ;
+                        # « continuer » d'US-83 garde sa propre transcription.
+                        reprise_neuve["auto"] = (reserve.fil_a_reprendre(session.id)
+                                                 and not session.reprise_en_attente)
+                        if avis_session and reprise_neuve["auto"]:
+                            # Le fil part : « sans le contexte » serait faux.
+                            avis_session = avis_session.replace(reserve_acp.SANS_CONTEXTE, "")
                         if avis_session and not session.reprise_en_attente:
                             magasin.ajouter_avis(session, tour, avis_session)
                     else:
@@ -2507,6 +2514,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                                 f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
                                 "transmis à la nouvelle version (transcription, sans le raisonnement)."
                                 if texte else "Reprise : aucun échange abouti à transmettre à la nouvelle version.")
+                        elif reprise_neuve.get("auto"):
+                            # Phase 30 (US-87) : le fil part avec ce message —
+                            # transcription brute, jamais un résumé (garde du
+                            # visionnaire : l'interface relaie, elle n'interprète pas).
+                            texte, transmis, total = memoire.transcription(
+                                session.tours[session.debut_contexte:], tour, agent.nom,
+                                motif="dont ta session précédente s'est refermée")
+                            if texte:
+                                instruction = texte + instruction
+                                magasin.ajouter_avis(session, tour, (
+                                    f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                                    "transmis à la session neuve (transcription, sans le raisonnement)."))
                         if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_langue_donnee", False):
                             # US-84 : la consigne de langue part au premier message de
                             # chaque session du pont.
