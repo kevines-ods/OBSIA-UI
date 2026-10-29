@@ -271,6 +271,13 @@
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  /* Phase 28 : une carte tient dans son écran — un long chemin se coupe, un
+     menu de versions ne dépasse pas la carte (un téléphone fait 390 px). */
+  .action-card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .action-card > * { min-width: 0; max-width: 100%; }
+  /* Le fil, enfant d'une grille, ne s'élargit plus au plus long de ses mots. */
+  #tache { min-width: 0; }
+  .action-card select { max-width: 100%; }
   .suivi-sous-agent { flex-basis: 100%; margin: 0; padding-left: var(--space-4); font-size: .82rem; max-height: 10rem; overflow: auto; }
   .suivi-sous-agent li { margin: .1rem 0; }
   .action-apercu { flex-basis: 100%; max-height: 12rem; overflow: auto; margin: 0; padding: var(--space-2); border-radius: var(--radius); background: rgba(0,0,0,.25); font-family: "JetBrains Mono", monospace; font-size: .78rem; white-space: pre-wrap; }
@@ -2185,7 +2192,7 @@ function rendreTour(tour, index, agentSession) {
   html += `</div>`;
 
   if (tour.raisonnement) {
-    html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
+    html += `<details class="reasoning-fold"${ouvertSi(`r${index}`)} data-pli="r${index}"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
   } else if (tour.termine) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
@@ -2229,6 +2236,22 @@ function rendreTour(tour, index, agentSession) {
 
   return html;
 }
+
+// Phase 28 : un pli ouvert le reste. Le fil se redessine à chaque événement
+// d'un tour en cours ; sans mémoire, chaque rendu refermait le pli qu'on venait
+// d'ouvrir. La clé porte la conversation : un index de tour n'a de sens que
+// dans la sienne.
+const plisOuverts = new Set();
+function clePli(cle) { return `${idSessionCourante || ""}:${cle}`; }
+function ouvertSi(cle) { return plisOuverts.has(clePli(cle)) ? " open" : ""; }
+// Le clic, pas l'événement « toggle » : celui-ci arrive après coup, et un rendu
+// glissé entre les deux rouvrirait le pli qu'on vient de fermer.
+document.getElementById("tache").addEventListener("click", (e) => {
+  const resume = e.target.closest("details[data-pli] > summary");
+  if (!resume) return;
+  const pli = resume.parentElement;
+  if (pli.open) plisOuverts.delete(clePli(pli.dataset.pli)); else plisOuverts.add(clePli(pli.dataset.pli));
+});
 
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
@@ -2313,7 +2336,7 @@ function rendreSousAgent(c) {
       <div>${arreter}</div></div>`;
   }
   const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
-  return `<details class="sous-agent-fini"><summary>Sous-agent — ${echapper(issue)}</summary>
+  return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
