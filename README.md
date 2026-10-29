@@ -152,6 +152,7 @@ python3 tests/test_phase22_b2.py        # le suivi en direct du sous-agent : fic
 python3 tests/test_phase28_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
 python3 tests/test_phase29_stop.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_phase29_stop_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
+python3 tests/test_mcp_local.py         # data/mcp.local.json remplace le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confronté à sa source dans le dépôt OBSIA
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur

@@ -145,9 +145,24 @@ def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]
             disparus[nom] = f"sa fiche n'existe plus dans {mcp.DOSSIER_FICHES}/"
         elif not serveurs[nom].configurable:
             disparus[nom] = f"il n'a plus d'entrée dans {mcp.GABARIT}"
+        elif mcp.marque_places(serveurs[nom]):
+            # Un outil lancé avec une adresse d'exemple est un outil cassé
+            # envoyé en silence : il ne part pas. Ce n'est pas une disparition
+            # (la coche reste, le réglage suffira) : `_mcp_a_regler` le dit.
+            continue
         else:
             valides.append(serveurs[nom])
     return valides, disparus
+
+
+def _mcp_a_regler(config: Config, version: dict) -> dict[str, str]:
+    """Les MCP cochés sur la version qui gardent une valeur d'exemple du
+    gabarit — gardés cochés, non envoyés, et dits au fil du tour."""
+    if not version.get("mcp"):
+        return {}
+    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre)}
+    return {nom: mcp.raison_exemple(mcp.marque_places(serveurs[nom]))
+            for nom in version["mcp"] if nom in serveurs and mcp.marque_places(serveurs[nom])}
 
 
 def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
@@ -2431,6 +2446,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     if version is not None and fournisseur == "acp":
                         valides, disparus = _mcp_de_version(config, version)
                         registre_versions.noter_disparus(version["id"], disparus)
+                        for nom, raison in _mcp_a_regler(config, version).items():
+                            magasin.ajouter_avis(session, tour, f"MCP « {nom} » non envoyé : {raison}.")
                         # L'outil de l'interface part à sa vraie adresse, avec une
                         # clé propre à la conversation — jamais le gabarit fictif.
                         serveurs_mcp = [

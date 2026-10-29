@@ -16,6 +16,14 @@ Deux sources, l'une pour l'existence, l'autre pour le lancement :
   résoudre n'est pas le travail de l'interface (§4 : un secret ne se recopie
   pas), et le faire de travers serait pire que de ne rien faire.
 
+Le gabarit est **publié** : ses valeurs sont des exemples
+(`https://searxng.example.tld`, « /chemin/absolu/vers/Mon coffre », `${JETON}`).
+Les vraies valeurs de la machine vivent dans `<données>/mcp.local.json` (même
+forme, hors dépôt) : une entrée locale **remplace** celle du gabarit pour son
+nom. Une entrée qui garde une valeur d'exemple n'est jamais envoyée à un agent
+— elle est dite, avec le fichier à régler (retour d'usage du 2026-10-29 : deux
+MCP cochés, aucun utilisable, et rien ne le disait).
+
 Une fiche sans entrée dans le gabarit est **listée quand même**, avec l'état
 « configuration absente » : la cacher reviendrait à mentir sur ce que le coffre
 déclare. Son activation est refusée, en nommant le fichier qui manque.
@@ -38,6 +46,12 @@ from urllib.parse import urlparse
 
 DOSSIER_FICHES = os.path.join("OBSIA", "IA", "MCP")
 GABARIT = "mcp.example.json"
+#: Les vraies valeurs de cette machine — dans le dossier de données, hors dépôt.
+LOCAL = "mcp.local.json"
+#: Ce qui trahit une valeur d'exemple du gabarit publié.
+_EXEMPLES = ("${", "/chemin/absolu/", ".example.tld")
+#: L'outil servi par l'interface : son jeton est posé par elle au lancement.
+_POSES_PAR_L_INTERFACE = ("proposer-un-sous-agent",)
 
 # Délai d'une éprouve http, en secondes. Court : on veut distinguer « muet »
 # de « présent », pas attendre un serveur qui ne viendra pas.
@@ -85,8 +99,39 @@ def _lire_frontmatter(texte: str, chemin: str) -> dict:
     raise McpIllisible(f"{chemin} : frontmatter non refermé (pas de second « --- »).")
 
 
-def _lire_gabarit(dossier: str) -> dict:
-    chemin = os.path.join(dossier, GABARIT)
+def chemin_local() -> str:
+    return os.path.join(os.environ.get("OBSIA_UI_DATA", "data"), LOCAL)
+
+
+def marque_places(serveur: "ServeurMcp") -> list[str]:
+    """Les valeurs d'exemple que l'entrée de lancement garde encore."""
+    if serveur.lancement is None or serveur.nom in _POSES_PAR_L_INTERFACE:
+        return []
+    trouvees: list[str] = []
+
+    def parcourir(valeur) -> None:
+        if isinstance(valeur, dict):
+            for v in valeur.values():
+                parcourir(v)
+        elif isinstance(valeur, list):
+            for v in valeur:
+                parcourir(v)
+        elif isinstance(valeur, str) and any(e in valeur for e in _EXEMPLES):
+            trouvees.append(valeur)
+
+    parcourir(serveur.lancement)
+    return trouvees
+
+
+def raison_exemple(valeurs: list[str]) -> str:
+    """Ce qu'on dit d'un serveur qui garde une valeur d'exemple — sans jamais
+    recopier un secret : seules les valeurs **d'exemple** sont citées."""
+    return (f"valeur d'exemple du gabarit : {', '.join(valeurs)} — à régler dans "
+            f"{chemin_local()} (hors dépôt)")
+
+
+def _lire_gabarit(dossier: str, nom_fichier: str = GABARIT) -> dict:
+    chemin = os.path.join(dossier, nom_fichier)
     if not os.path.exists(chemin):
         return {}
     try:
@@ -112,6 +157,9 @@ def lister(chemin_coffre: str) -> list[ServeurMcp]:
     if not os.path.isdir(dossier):
         return []
     gabarit = _lire_gabarit(dossier)
+    # Les vraies valeurs de la machine l'emportent, entrée par entrée.
+    local = chemin_local()
+    gabarit = {**gabarit, **_lire_gabarit(os.path.dirname(local) or ".", os.path.basename(local))}
     serveurs: list[ServeurMcp] = []
     for nom_fichier in sorted(os.listdir(dossier)):
         if not nom_fichier.endswith(".md"):
@@ -192,6 +240,9 @@ def eprouver(serveur: ServeurMcp, delai: float = DELAI_EPREUVE) -> tuple[bool, s
     """
     if serveur.lancement is None:
         return False, f"configuration absente : aucune entrée dans {GABARIT}"
+    exemples = marque_places(serveur)
+    if exemples:
+        return False, raison_exemple(exemples)
     genre = (serveur.lancement.get("type") or "stdio").lower()
     if genre == "stdio":
         commande = str(serveur.lancement.get("command") or "")
