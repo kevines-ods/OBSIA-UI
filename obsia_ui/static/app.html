@@ -277,6 +277,8 @@
   .action-card > * { min-width: 0; max-width: 100%; }
   /* Le fil, enfant d'une grille, ne s'élargit plus au plus long de ses mots. */
   #tache { min-width: 0; }
+  /* Un sous-agent fini n'est plus une carte d'action : même règle de coupe. */
+  .sous-agent-fini { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .action-card select { max-width: 100%; }
   .suivi-sous-agent { flex-basis: 100%; margin: 0; padding-left: var(--space-4); font-size: .82rem; max-height: 10rem; overflow: auto; }
   .suivi-sous-agent li { margin: .1rem 0; }
@@ -2240,18 +2242,22 @@ function rendreTour(tour, index, agentSession) {
 // Phase 28 : un pli ouvert le reste. Le fil se redessine à chaque événement
 // d'un tour en cours ; sans mémoire, chaque rendu refermait le pli qu'on venait
 // d'ouvrir. La clé porte la conversation : un index de tour n'a de sens que
-// dans la sienne.
+// dans la sienne — celle **rendue** à l'écran, pas la courante, qui peut avoir
+// changé pendant un appel. Le clic est traité par le routeur du fil, plus bas.
 const plisOuverts = new Set();
-function clePli(cle) { return `${idSessionCourante || ""}:${cle}`; }
+let sessionRendue = "";
+function clePli(cle) { return `${sessionRendue}:${cle}`; }
 function ouvertSi(cle) { return plisOuverts.has(clePli(cle)) ? " open" : ""; }
 // Le clic, pas l'événement « toggle » : celui-ci arrive après coup, et un rendu
 // glissé entre les deux rouvrirait le pli qu'on vient de fermer.
-document.getElementById("tache").addEventListener("click", (e) => {
-  const resume = e.target.closest("details[data-pli] > summary");
-  if (!resume) return;
-  const pli = resume.parentElement;
+function basculerPli(pli) {
   if (pli.open) plisOuverts.delete(clePli(pli.dataset.pli)); else plisOuverts.add(clePli(pli.dataset.pli));
-});
+}
+// Une conversation réinitialisée repart du tour 0, une supprimée n'a plus de
+// tours : leurs plis s'oublient, sans quoi un tour neuf naîtrait ouvert.
+function oublierPlis(idSession) {
+  for (const cle of [...plisOuverts]) if (cle.startsWith(`${idSession}:`)) plisOuverts.delete(cle);
+}
 
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
@@ -2537,6 +2543,7 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
     await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
+    oublierPlis(idSessionCourante);
     await rafraichir();
   });
 };
@@ -2574,6 +2581,7 @@ function afficherProjet(etat) {
 }
 
 function rendreTache(etat, aucuneSession = false) {
+  sessionRendue = (etat && etat.id) || "";
   const zone = document.getElementById("tache");
   // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
   // tour par son index sans le recopier dans le HTML.
@@ -2617,6 +2625,8 @@ document.getElementById("tache").addEventListener("change", (e) => {
 });
 
 document.getElementById("tache").addEventListener("click", (e) => {
+  const resume = e.target.closest("details[data-pli] > summary");
+  if (resume) return basculerPli(resume.parentElement);
   const sous = e.target.closest("[data-sous-agent]");
   if (sous && sous.dataset.sousAgent) {
     const id = sous.dataset.sousAgent;
@@ -2654,7 +2664,10 @@ document.getElementById("tache").addEventListener("click", (e) => {
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
-    const etat = await appel("GET", `/sessions/${idSessionCourante}`);
+    const demandee = idSessionCourante;
+    const etat = await appel("GET", `/sessions/${demandee}`);
+    // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
+    if (demandee !== idSessionCourante) return;
     dernierEtat = etat;
     rendreTache(etat);
     // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
@@ -3094,6 +3107,7 @@ function supprimerSession(id) {
     if (!id) return;
     if (!confirm(`Supprimer « ${nomDeSession(id)} » ?\nSon fil est effacé de l'interface ; aucune note du coffre n'est touchée.`)) return;
     await appel("POST", `/sessions/${id}/suppression`, {});
+    oublierPlis(id);
     if (id === idSessionCourante) {
       if (source) { source.close(); source = null; }
       idSessionCourante = null;

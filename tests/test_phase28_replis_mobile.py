@@ -1,6 +1,7 @@
 """Phase 28 : un pli ouvert (raisonnement, sous-agent fini) le reste quand le
-fil se redessine ; la carte d'un sous-agent tient dans un écran de téléphone
-(Chromium)."""
+fil se redessine, pour son tour et sa conversation seulement ; une conversation
+réinitialisée oublie ses plis ; la carte d'un sous-agent, en cours ou finie,
+tient dans un écran de téléphone (Chromium)."""
 import contextlib
 import io
 import json
@@ -60,23 +61,28 @@ def appel(methode, chemin, corps=None):
 
 
 try:
+    session = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"})
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase28_replis_mobile.mjs"), f"{base}/?token=j"],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase28_replis_mobile.mjs"), f"{base}/?token=j", session["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
         for largeur in (1280, 390):
             c = m.get(f"{largeur}:carte", {})
-            verifier(f"{largeur} : la carte du sous-agent est rendue", c.get("carte") is True, str(c))
-            verifier(f"{largeur} : la carte ne dépasse pas l'écran", (c.get("droite") or 9999) <= largeur, str(c))
-            verifier(f"{largeur} : aucun défilement horizontal", c.get("largeurPage", 9999) <= largeur, str(c))
-        o, r, f = m.get("ouverts", {}), m.get("redessine", {}), m.get("referme", {})
-        verifier("les deux plis s'ouvrent d'un clic", o.get("raisonnementOuvert") and o.get("sousAgentOuvert"), str(o))
-        verifier("le raisonnement ouvert le reste après un nouveau rendu", r.get("raisonnementOuvert") is True, str(r))
+            verifier(f"{largeur} : la carte d'un sous-agent proposé ne dépasse pas l'écran", (c.get("carte") or 9999) <= largeur, str(c))
+            verifier(f"{largeur} : la carte d'un sous-agent fini ne dépasse pas l'écran", (c.get("fini") or 9999) <= largeur, str(c))
+            verifier(f"{largeur} : le texte d'un sous-agent fini ne déborde pas de sa carte", c.get("finiDeborde") is False, str(c))
+            verifier(f"{largeur} : le fil ne défile pas en largeur", c.get("zoneDeborde") is False, str(c))
+            verifier(f"{largeur} : la page ne défile pas en largeur", c.get("largeurPage", 9999) <= largeur, str(c))
+        r, a, f, o, z = (m.get(k, {}) for k in ("redessine", "autre", "referme", "rouvert", "reinitialise"))
+        verifier("le raisonnement ouvert le reste après un nouveau rendu, et lui seul", r.get("plis") == [True, False], str(r))
         verifier("le sous-agent fini ouvert le reste après un nouveau rendu", r.get("sousAgentOuvert") is True, str(r))
-        verifier("un pli refermé le reste après un nouveau rendu", f.get("raisonnementOuvert") is False, str(f))
+        verifier("une autre conversation n'hérite pas des plis ouverts", a.get("plis") == [False, False] and a.get("sousAgentOuvert") is False, str(a))
+        verifier("un pli refermé le reste après un nouveau rendu", f.get("plis") == [False, False], str(f))
+        verifier("un pli rouvert l'est bien avant la réinitialisation", o.get("plis") == [True, False], str(o))
+        verifier("une conversation réinitialisée oublie ses plis", z.get("plis") == [False, False] and z.get("sousAgentOuvert") is False, str(z))
 finally:
     srv.shutdown()
     srv.server_close()
