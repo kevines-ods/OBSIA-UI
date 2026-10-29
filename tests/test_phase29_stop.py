@@ -143,12 +143,33 @@ def main():
         verifier("ACP : c'est `session/cancel` qui a arrêté l'agent",
                  any(e["nature"] == "session/cancel" for e in lus()), f"{[e['nature'] for e in lus()]}")
         pids = sorted({e["pid"] for e in lus()})
-        verifier("ACP : le pont n'est pas tué", len(pids) == 1 and vivant(pids[0]), f"{pids}")
+        # Au-delà du délai d'arrêt : la minuterie de secours ne doit pas tuer
+        # un pont qui a obéi (relecture PR #105, constat 3).
+        time.sleep(5.5)
+        verifier("ACP : le pont n'est pas tué, même après le délai d'arrêt", len(pids) == 1 and vivant(pids[0]), f"{pids}")
         verifier("ACP : la conversation reprend aussitôt, dans la même session",
                  lancer_en_boucle(s["id"], "Encore.") and sorted({e["pid"] for e in lus()}) == pids
                  and [e["nature"] for e in lus()].count("session/new") == 1, f"{[e['nature'] for e in lus()]}")
         appel("POST", f"/sessions/{s['id']}/arret", {})
         attendre(lambda: dernier(s["id"]).get("termine"), 5)
+        time.sleep(5.5)
+        verifier("ACP : après le second arrêt et son délai, le même pont vit toujours",
+                 vivant(pids[0]) if pids else False, f"{pids}")
+
+        # -- 1 bis. un tour délégué qui boucle ---------------------------------
+        _, dl = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat",
+                                            "modele": "test-model-delegation-boucle"})
+        appel("POST", f"/sessions/{dl['id']}/tours", {"instruction": "Délègue."})
+        delegue = lambda: next((t for t in appel("GET", f"/sessions/{dl['id']}")[1].get("tours", [])
+                                if t.get("instruction") == "sous-tâche qui boucle"), {})
+        verifier("délégation : le tour délégué boucle", attendre(lambda: "encore" in (delegue().get("raisonnement") or "")))
+        st, r = appel("POST", f"/sessions/{dl['id']}/arret", {})
+        fini = attendre(lambda: delegue().get("termine"), 5)
+        tours = appel("GET", f"/sessions/{dl['id']}")[1].get("tours", [])
+        verifier("délégation : l'arrêt atteint le tour délégué, arrêté sans erreur",
+                 st == 200 and fini and delegue().get("arrete") is True and not delegue().get("erreur"), f"{st} {r} {delegue()}")
+        verifier("délégation : plus aucun tour en cours dans la conversation",
+                 all(t.get("termine") for t in tours), f"{tours}")
         os.environ.pop("FAKE_ACP_PANNE")
 
         # -- 2. direct ---------------------------------------------------------

@@ -1836,10 +1836,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     fournisseur_obj.annuler()
 
                     def forcer(entree=entree, fournisseur_obj=fournisseur_obj):
+                        # Sous le verrou : le tour ne peut pas rendre son pont
+                        # (et un tour suivant le reprendre) entre le constat et
+                        # la fermeture. Une permission demandée après le premier
+                        # balayage est refusée ici aussi.
                         with verrou_arretables:
-                            encore = entree in arretables.get(id_session, [])
-                        if encore and hasattr(fournisseur_obj, "fermer"):
-                            fournisseur_obj.fermer()
+                            if entree in arretables.get(id_session, []):
+                                magasin.refuser_permissions(id_session)
+                                if hasattr(fournisseur_obj, "fermer"):
+                                    fournisseur_obj.fermer()
 
                     minuterie = threading.Timer(DELAI_ARRET, forcer)
                     minuterie.daemon = True
@@ -2343,6 +2348,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # Passé au fournisseur ACP : c'est par ici, et par ici
                 # seulement, qu'un agent obtient le droit d'agir. Ça bloque le
                 # tour — l'agent attend vraiment sa réponse.
+                # Phase 29 : un tour arrêté ne pose plus de question — une
+                # demande partie avant l'arrêt reçoit « non » sans attendre.
+                if arretable["arret"].is_set():
+                    return False
                 return self._demander_permission(session, tour, demande)
 
             etat_reserve = {"garde": None}
@@ -2354,8 +2363,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 arretables.setdefault(session.id, []).append(arretable)
 
             def rendre_arretable(fournisseur_obj) -> None:
-                # Un fournisseur qui ne sait pas s'arrêter (un double de test,
-                # par exemple) reste arrêtable par le drapeau seul.
+                # Tout `Fournisseur` sait s'arrêter ; un objet qui n'en hérite
+                # pas (un double de test) reste arrêtable par le drapeau seul.
                 if not hasattr(fournisseur_obj, "annuler"):
                     return
                 fournisseur_obj.nouveau_tour()

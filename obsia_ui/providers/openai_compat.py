@@ -10,9 +10,9 @@ erreur nommant le modèle si la connexion échoue.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -115,9 +115,12 @@ class OpenAICompatProvider(Fournisseur):
                     if texte:
                         yield Morceau(type="reponse", texte=texte)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError, ValueError) as exc:
-            # Phase 29 : une connexion coupée par `annuler` n'est pas une panne.
+            # Phase 29 : une connexion coupée par `annuler` n'est pas une panne
+            # (une lecture sur une réponse fermée lève `ValueError`).
             if self._annulation.is_set():
                 return
+            if isinstance(exc, ValueError):
+                raise
             raise coupure(self.base_url, self.modele, self.delai_connexion, exc) from exc
         finally:
             self._reponse = None
@@ -135,5 +138,11 @@ class OpenAICompatProvider(Fournisseur):
         reponse = self._reponse
         if reponse is None:
             return
-        with contextlib.suppress(Exception):
+        try:
             reponse.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        except Exception as exc:  # noqa: BLE001 — attributs privés de CPython
+            # Repli : le serveur cesse de lire au morceau suivant (`break`), ou
+            # au délai de lecture si le flux s'est tu. On le **dit** : un arrêt
+            # devenu lent doit avoir une trace.
+            print(f"[obsia-ui] arrêt : la socket n'a pas pu être coupée ({type(exc).__name__}) ; "
+                  f"repli sur la lecture suivante.", file=sys.stderr)

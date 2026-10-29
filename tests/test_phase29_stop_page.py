@@ -69,7 +69,7 @@ try:
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
         for largeur in (1280, 390):
             c = m.get(f"{largeur}:repos", {})
-            verifier(f"{largeur} : un carré, nommé « Arrêter le tour en cours »",
+            verifier(f"{largeur} : un carré d'au moins 44 px, nommé « Arrêter le tour en cours »",
                      c.get("carre") and c.get("nom") == "Arrêter le tour en cours", str(c))
             verifier(f"{largeur} : sur la ligne d'« Envoyer », à sa droite, dans l'écran",
                      c.get("memeLigne") and c.get("aDroite") and c.get("dansEcran"), str(c))

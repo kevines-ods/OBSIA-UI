@@ -297,7 +297,9 @@ def traiter(message: dict) -> None:
                     with contextlib.suppress(ValueError):
                         recu = json.loads(ligne)
                         # `sourde` : un pont qui n'obéit pas à l'annulation.
-                        if recu.get("method") == "session/cancel" and PANNE == "boucle":
+                        # Une annulation qui vise une autre session ne l'arrête pas.
+                        if (recu.get("method") == "session/cancel" and PANNE == "boucle"
+                                and (recu.get("params") or {}).get("sessionId") == session):
                             evenement("session/cancel", "")
                             envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"stopReason": "cancelled"}})
                             return

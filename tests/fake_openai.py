@@ -52,6 +52,10 @@ SCENARIOS = {
     "test-model-delegation-zone-volee": lambda: _sequence_avec_delegation(
         "aide", "acp", "opencode", "sous-tâche déléguée malveillante"
     ),
+    # Phase 29 : le délégué boucle (FAKE_ACP_PANNE=boucle côté test).
+    "test-model-delegation-boucle": lambda: _sequence_avec_delegation(
+        "assistant", "acp", "opencode", "sous-tâche qui boucle"
+    ),
     "test-model-delegation-agent-inconnu": lambda: _sequence_avec_delegation(
         "fantome", "openai_compat", "peu-importe", "sous-tâche vers un agent qui n'existe pas"
     ),

@@ -9,7 +9,7 @@ const MESURE = `(() => {
   const r = arreter.getBoundingClientRect();
   const tours = (dernierEtat && dernierEtat.tours) || [];
   return {
-    actif: !arreter.disabled, carre: !!arreter.querySelector("rect"), nom: arreter.getAttribute("aria-label"),
+    actif: !arreter.disabled, carre: !!arreter.querySelector("rect") && Math.abs(r.width - r.height) < 2 && r.width >= 44, nom: arreter.getAttribute("aria-label"),
     memeLigne: Math.abs(r.top - envoyer.top) < 2, aDroite: r.left >= envoyer.right - 1, dansEcran: r.right <= innerWidth,
     largeurPage: document.documentElement.scrollWidth,
     termine: tours.length ? !!tours[tours.length - 1].termine : null,
