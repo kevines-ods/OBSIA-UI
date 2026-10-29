@@ -271,6 +271,15 @@
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
+  /* Phase 28 : une carte tient dans son écran — un long chemin se coupe, un
+     menu de versions ne dépasse pas la carte (un téléphone fait 390 px). */
+  .action-card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .action-card > * { min-width: 0; max-width: 100%; }
+  /* Le fil, enfant d'une grille, ne s'élargit plus au plus long de ses mots. */
+  #tache { min-width: 0; }
+  /* Un sous-agent fini n'est plus une carte d'action : même règle de coupe. */
+  .sous-agent-fini { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .action-card select { max-width: 100%; }
   .suivi-sous-agent { flex-basis: 100%; margin: 0; padding-left: var(--space-4); font-size: .82rem; max-height: 10rem; overflow: auto; }
   .suivi-sous-agent li { margin: .1rem 0; }
   .action-apercu { flex-basis: 100%; max-height: 12rem; overflow: auto; margin: 0; padding: var(--space-2); border-radius: var(--radius); background: rgba(0,0,0,.25); font-family: "JetBrains Mono", monospace; font-size: .78rem; white-space: pre-wrap; }
@@ -2185,7 +2194,7 @@ function rendreTour(tour, index, agentSession) {
   html += `</div>`;
 
   if (tour.raisonnement) {
-    html += `<details class="reasoning-fold"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
+    html += `<details class="reasoning-fold"${ouvertSi(`r${index}`)} data-pli="r${index}"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
   } else if (tour.termine) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
@@ -2228,6 +2237,26 @@ function rendreTour(tour, index, agentSession) {
   }
 
   return html;
+}
+
+// Phase 28 : un pli ouvert le reste. Le fil se redessine à chaque événement
+// d'un tour en cours ; sans mémoire, chaque rendu refermait le pli qu'on venait
+// d'ouvrir. La clé porte la conversation : un index de tour n'a de sens que
+// dans la sienne — celle **rendue** à l'écran, pas la courante, qui peut avoir
+// changé pendant un appel. Le clic est traité par le routeur du fil, plus bas.
+const plisOuverts = new Set();
+let sessionRendue = "";
+function clePli(cle) { return `${sessionRendue}:${cle}`; }
+function ouvertSi(cle) { return plisOuverts.has(clePli(cle)) ? " open" : ""; }
+// Le clic, pas l'événement « toggle » : celui-ci arrive après coup, et un rendu
+// glissé entre les deux rouvrirait le pli qu'on vient de fermer.
+function basculerPli(pli) {
+  if (pli.open) plisOuverts.delete(clePli(pli.dataset.pli)); else plisOuverts.add(clePli(pli.dataset.pli));
+}
+// Une conversation réinitialisée repart du tour 0, une supprimée n'a plus de
+// tours : leurs plis s'oublient, sans quoi un tour neuf naîtrait ouvert.
+function oublierPlis(idSession) {
+  for (const cle of [...plisOuverts]) if (cle.startsWith(`${idSession}:`)) plisOuverts.delete(cle);
 }
 
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
@@ -2313,7 +2342,7 @@ function rendreSousAgent(c) {
       <div>${arreter}</div></div>`;
   }
   const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
-  return `<details class="sous-agent-fini"><summary>Sous-agent — ${echapper(issue)}</summary>
+  return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
@@ -2514,6 +2543,7 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
     await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
+    oublierPlis(idSessionCourante);
     await rafraichir();
   });
 };
@@ -2551,6 +2581,7 @@ function afficherProjet(etat) {
 }
 
 function rendreTache(etat, aucuneSession = false) {
+  sessionRendue = (etat && etat.id) || "";
   const zone = document.getElementById("tache");
   // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
   // tour par son index sans le recopier dans le HTML.
@@ -2594,6 +2625,11 @@ document.getElementById("tache").addEventListener("change", (e) => {
 });
 
 document.getElementById("tache").addEventListener("click", (e) => {
+  // Le résumé d'un pli, et seulement le sien : un clic dans le corps ne
+  // bascule rien.
+  const pli = e.target.closest("details[data-pli]");
+  const resume = e.target.closest("summary");
+  if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
   const sous = e.target.closest("[data-sous-agent]");
   if (sous && sous.dataset.sousAgent) {
     const id = sous.dataset.sousAgent;
@@ -2631,7 +2667,10 @@ document.getElementById("tache").addEventListener("click", (e) => {
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
-    const etat = await appel("GET", `/sessions/${idSessionCourante}`);
+    const demandee = idSessionCourante;
+    const etat = await appel("GET", `/sessions/${demandee}`);
+    // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
+    if (demandee !== idSessionCourante) return;
     dernierEtat = etat;
     rendreTache(etat);
     // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
@@ -3071,6 +3110,7 @@ function supprimerSession(id) {
     if (!id) return;
     if (!confirm(`Supprimer « ${nomDeSession(id)} » ?\nSon fil est effacé de l'interface ; aucune note du coffre n'est touchée.`)) return;
     await appel("POST", `/sessions/${id}/suppression`, {});
+    oublierPlis(id);
     if (id === idSessionCourante) {
       if (source) { source.close(); source = null; }
       idSessionCourante = null;
