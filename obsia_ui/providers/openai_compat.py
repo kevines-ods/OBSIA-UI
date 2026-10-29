@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
+import threading
 import urllib.error
 import urllib.request
 from typing import Iterator
@@ -43,6 +45,9 @@ class OpenAICompatProvider(Fournisseur):
         self.effort = effort
         self.modele = modele
         self.delai_connexion = delai_connexion
+        #: Phase 29 : la réponse en cours de lecture, et l'arrêt demandé.
+        self._reponse = None
+        self._annulation = threading.Event()
 
     def modeles(self) -> list[str]:
         requete = urllib.request.Request(
@@ -87,6 +92,7 @@ class OpenAICompatProvider(Fournisseur):
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
             raise serveur_muet(self.base_url, exc, self.modele) from exc
 
+        self._reponse = reponse
         try:
             with reponse:
                 for ligne_brute in reponse:
@@ -108,5 +114,35 @@ class OpenAICompatProvider(Fournisseur):
                     texte = delta.get("content")
                     if texte:
                         yield Morceau(type="reponse", texte=texte)
-        except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
+        except (urllib.error.URLError, ConnectionError, socket.timeout, OSError, ValueError) as exc:
+            # Phase 29 : une connexion coupée par `annuler` n'est pas une panne
+            # (une lecture sur une réponse fermée lève `ValueError`).
+            if self._annulation.is_set():
+                return
+            if isinstance(exc, ValueError):
+                raise
             raise coupure(self.base_url, self.modele, self.delai_connexion, exc) from exc
+        finally:
+            self._reponse = None
+
+    def nouveau_tour(self) -> None:
+        self._annulation.clear()
+
+    def annuler(self) -> None:
+        """Phase 29 : coupe la connexion au serveur de modèles. Un serveur
+        compatible OpenAI n'a pas de « cancel » : c'est la connexion fermée qui
+        lui dit d'arrêter de générer (llama.cpp le fait — à mesurer sur
+        llama-swap). On coupe la **socket** et non la réponse : `close()` d'un
+        autre fil ne réveille pas une lecture bloquée, `shutdown` si."""
+        self._annulation.set()
+        reponse = self._reponse
+        if reponse is None:
+            return
+        try:
+            reponse.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        except Exception as exc:  # noqa: BLE001 — attributs privés de CPython
+            # Repli : le serveur cesse de lire au morceau suivant (`break`), ou
+            # au délai de lecture si le flux s'est tu. On le **dit** : un arrêt
+            # devenu lent doit avoir une trace.
+            print(f"[obsia-ui] arrêt : la socket n'a pas pu être coupée ({type(exc).__name__}) ; "
+                  f"repli sur la lecture suivante.", file=sys.stderr)

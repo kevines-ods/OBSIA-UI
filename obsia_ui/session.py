@@ -42,6 +42,9 @@ class Tour:
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    # Phase 29 (US-86) : l'utilisateur a arrêté ce tour. Ce n'est pas une
+    # erreur — ce qui a été produit reste, et le fil le dit.
+    arrete: bool = False
     permission: dict | None = None
     # Ce que l'interface dit du tour sans que ce soit la parole de l'agent
     # (phase 18, tranche E) : un modèle refusé par le pont, et celui retenu.
@@ -492,8 +495,21 @@ class MagasinDeSessions:
         with self._verrou:
             tour.reponse = texte_final
 
-    def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None) -> None:
+    def refuser_permissions(self, id_session: str) -> None:
+        """Phase 29 : un arrêt refuse toute demande de permission en attente
+        dans cette conversation — l'agent attend, on lui répond « non »."""
         with self._verrou:
+            attentes = [a for a in self._attentes.values() if a["session"] == id_session]
+            for attente in attentes:
+                if not attente["choix"]:
+                    attente["choix"].append(False)
+        for attente in attentes:
+            attente["evenement"].set()
+
+    def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None,
+                      arrete: bool = False) -> None:
+        with self._verrou:
+            tour.arrete = arrete
             tour.termine = True
             tour.erreur = erreur
             # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
@@ -529,7 +545,7 @@ class MagasinDeSessions:
             with self._verrou:
                 tour.erreur = erreur
         self._publier(
-            session.id, {"type": "tour_termine", "erreur": erreur}
+            session.id, {"type": "tour_termine", "erreur": erreur, "arrete": arrete}
         )
 
     @staticmethod

@@ -38,6 +38,7 @@ et le critère « c'est l'agent qui agit » passerait sans être tenu.
 
 Hors de ce mode, il ne touche à rien : il répond, c'est tout.
 """
+import contextlib
 import json
 import os
 import sys
@@ -280,6 +281,35 @@ def traiter(message: dict) -> None:
                 "sessionUpdate": "agent_thought_chunk", "messageId": "m1",
                 "content": {"type": "text", "text": RAISONNEMENT}}},
         })
+        if PANNE in ("boucle", "sourde"):
+            # Phase 29 : l'agent réfléchit sans fin — la boucle qu'a vue Kev.
+            # Seul `session/cancel` l'arrête, et il répond alors comme les trois
+            # ponts réels mesurés le 2026-10-29 : `stopReason: cancelled`. S'il
+            # reçoit une autre ligne, il l'ignore ; si l'entrée se ferme, il meurt.
+            import select
+            import time
+            while True:
+                pret, _, _ = select.select([sys.stdin], [], [], 0.1)
+                if pret:
+                    ligne = sys.stdin.readline()
+                    if ligne == "":
+                        sys.exit(0)
+                    with contextlib.suppress(ValueError):
+                        recu = json.loads(ligne)
+                        # `sourde` : un pont qui n'obéit pas à l'annulation.
+                        # Une annulation qui vise une autre session ne l'arrête pas.
+                        if (recu.get("method") == "session/cancel" and PANNE == "boucle"
+                                and (recu.get("params") or {}).get("sessionId") == session):
+                            evenement("session/cancel", "")
+                            envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"stopReason": "cancelled"}})
+                            return
+                envoyer({
+                    "jsonrpc": "2.0", "method": "session/update",
+                    "params": {"sessionId": session, "update": {
+                        "sessionUpdate": "agent_thought_chunk", "messageId": "m1",
+                        "content": {"type": "text", "text": " encore"}}},
+                })
+                time.sleep(0.05)
         if PANNE == "permission":
             # une DEMANDE, pas une notification : elle porte `method` ET `id`.
             # L'agent attend la réponse **pour de bon** — c'est le client qui
