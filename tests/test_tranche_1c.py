@@ -104,6 +104,13 @@ def main() -> int:
         f"code={code}, type={ctype}, taille={len(corps)}",
     )
 
+    code, ctype, corps = requete("GET", f"{base}/icone.svg", "")
+    verifier(
+        "l'icône de l'onglet se sert SANS jeton (chargée par <link rel=\"icon\">)",
+        code == 200 and ctype == "image/svg+xml" and corps.lstrip().startswith(b"<svg"),
+        f"code={code}, type={ctype}, taille={len(corps)}",
+    )
+
     code, ctype, corps = requete("GET", f"{base}/fonts/../../.env", "")
     verifier(
         "un nom de police hors liste blanche est refusé (pas de traversée)",

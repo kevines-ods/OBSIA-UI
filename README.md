@@ -1,5 +1,7 @@
 # OBSIA-UI
 
+![OBSIA](docs/logo/logotype.svg)
+
 L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantiers, les agents et les compétences là où ils sont décrits, et sert à mener un chantier de bout en bout — sans rien réexpliquer à un outil généraliste.
 
 > **Renommé le 2026-10-15** : ce projet et son paquet Python portaient le nom `obsia-link` / `obsia_link`. Le paquet s'appelle désormais `obsia_ui` — donc `python3 -m obsia_ui` — et les variables d'environnement `OBSIA_UI_*`. Un `.env` écrit avant cette date doit être renommé d'autant : mêmes valeurs, un autre préfixe.

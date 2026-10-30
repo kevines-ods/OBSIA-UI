@@ -452,9 +452,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if chemin == "/favicon.ico":
                 # demandé automatiquement par tout navigateur, sans jeton
                 # possible — répondre vide plutôt que de laisser un 401
-                # muet polluer la console
+                # muet polluer la console ; l'icône réelle est `/icone.svg`
                 self.send_response(204)
                 self.end_headers()
+                return
+
+            # l'icône de l'onglet : chargée par `<link rel="icon">`, sans
+            # en-tête qui porterait le jeton — et rien de sensible
+            if chemin == "/icone.svg":
+                with open(os.path.join(DOSSIER_STATIQUE, "icone.svg"), "rb") as f:
+                    corps = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Length", str(len(corps)))
+                self.end_headers()
+                self.wfile.write(corps)
                 return
 
             # exemptées du jeton : ce sont des fichiers de police, rien de
