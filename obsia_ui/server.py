@@ -482,6 +482,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
+                # Servie sans jeton, la page ne doit pas pouvoir être encadrée
+                # par un site tiers : elle y lirait son propre jeton et un clic
+                # détourné y accepterait une permission (relecture PR #109).
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                # Revalidée à chaque chargement : jamais un vieux code face à
+                # des routes qui ont changé.
+                self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.wfile.write(corps)
                 return

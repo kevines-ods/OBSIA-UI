@@ -71,20 +71,36 @@ def code(chemin, methode="GET"):
 
 
 try:
-    st, corps = code("/")
+    requete = urllib.request.Request(f"{base}/")
+    with urllib.request.urlopen(requete) as r:
+        st, corps, entetes = r.status, r.read(), r.headers
     verifier("la page s'ouvre sans jeton", st == 200 and b"<html" in corps.lower(), f"{st}")
     verifier("… et ne porte pas le jeton", b"le-vrai-jeton" not in corps)
-    for chemin, methode in (("/sessions", "GET"), ("/chantiers", "GET"), ("/agents", "GET"), ("/mcp", "GET"),
-                            ("/versions", "GET"), ("/sessions", "POST"), ("/?token=faux", "GET")):
-        st, _ = code(chemin if chemin != "/?token=faux" else "/sessions?token=faux", methode)
-        verifier(f"{methode} {chemin.replace('/?token=faux', '/sessions avec un faux jeton')} : refusé sans le bon jeton (401)", st == 401, f"{st}")
-    st, _ = code("/sessions?token=le-vrai-jeton")
-    verifier("avec le bon jeton, les données répondent", st == 200, f"{st}")
+    verifier("… et refuse d'être encadrée par un site tiers",
+             entetes.get("X-Frame-Options") == "DENY" and "frame-ancestors 'none'" in (entetes.get("Content-Security-Policy") or ""),
+             str(dict(entetes)))
+    verifier("… et se revalide à chaque chargement", entetes.get("Cache-Control") == "no-cache", str(dict(entetes)))
+    st, _ = code("/?token=faux")
+    verifier("la page s'ouvre aussi avec un faux jeton (c'est l'API qui refuse)", st == 200, f"{st}")
 
     appel = urllib.request.Request(f"{base}/sessions?token=le-vrai-jeton", method="POST",
                                    data=json.dumps({"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"}).encode(),
                                    headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(appel).read()
+    sid = json.load(urllib.request.urlopen(appel))["id"]
+    # Les routes dont une exemption serait la pire : le jeton lui-même
+    # (/appairage), un fil entier et son flux, les gestes sur un fil.
+    for chemin, methode in (("/sessions", "GET"), ("/chantiers", "GET"), ("/agents", "GET"), ("/mcp", "GET"),
+                            ("/versions", "GET"), ("/appairage", "GET"), (f"/sessions/{sid}", "GET"),
+                            (f"/sessions/{sid}/events", "GET"), ("/sessions", "POST"),
+                            (f"/sessions/{sid}/tours", "POST"), (f"/sessions/{sid}/arret", "POST")):
+        st, corps = code(chemin, methode)
+        verifier(f"{methode} {chemin.replace(sid, '<id>')} : refusé sans jeton (401)", st == 401, f"{st}")
+        st, _ = code(chemin + "?token=faux", methode)
+        verifier(f"{methode} {chemin.replace(sid, '<id>')} : refusé avec un faux jeton (401)", st == 401, f"{st}")
+    st, corps = code("/appairage?token=faux")
+    verifier("un refus d'/appairage ne laisse pas sortir le jeton", b"le-vrai-jeton" not in corps)
+    st, _ = code("/sessions?token=le-vrai-jeton")
+    verifier("avec le bon jeton, les données répondent", st == 200, f"{st}")
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
