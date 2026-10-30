@@ -73,7 +73,7 @@ CONSTRAINTS = os.path.join(RACINE, "CONSTRAINTS.md")
 # commande **refuse** la ligne. À l'inverse, insérer un nombre avant le seuil la
 # laisse indifférente là où le garde crie au seuil desserré — ce faux constat se
 # **conteste** — et pas ici : le garde vit dans OBSIA, servi à cette CI par
-# `kevines-ods/OBSIA-atelier` ; en tracer une exception ici ne serait que le
+# le dépôt public `kevines-ods/OBSIA` ; en tracer une exception ici ne serait que le
 # premier des mauvais leviers, le suivant étant d'éteindre le travail
 # `plancher`. L'exception que le garde conseille alors apparie sur (règle,
 # fichier) et ferait taire **tous** les « seuil-desserre » de ce fichier.

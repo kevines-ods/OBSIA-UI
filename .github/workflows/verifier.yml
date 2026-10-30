@@ -286,15 +286,15 @@ jobs:
   #
   # Deux choses qui ne se voient pas dans ces lignes-ci :
   #
-  # 1. Le garde vit dans le dépôt OBSIA-atelier (`IA/skills/plancher-qualite/`), pas ici :
-  #    on ne le recopie pas — une copie se désynchronise de la règle, et c'est la
-  #    règle qui juge. Il se lit donc à sa source, avec un jeton en lecture seule
-  #    sur ce dépôt-là (secret `OBSIA_LECTURE`). Tant qu'il manque, ce travail est
-  #    rouge, et c'est voulu : un contrôle qui ne tourne pas n'est pas un contrôle,
-  #    et un contrôle qui se saute se lit comme un vert.
+  # 1. Le garde vit dans OBSIA (`IA/skills/plancher-qualite/`), pas ici : on ne le
+  #    recopie pas — une copie se désynchronise de la règle, et c'est la règle qui
+  #    juge. Il se lit dans le dépôt **public** OBSIA, sans jeton ni secret : plus
+  #    de contrôle qui ne tourne pas faute d'un secret expiré. Le prix : le public
+  #    est dérivé de l'atelier par publication, une règle changée là-bas ne
+  #    s'applique ici qu'une fois publiée.
   # 2. C'est un demi-verrou : la *définition* de ce workflow, GitHub la lit dans la
   #    tête de la PR, qui peut donc réécrire ces lignes-ci. Et la règle est lue sur
-  #    la `main` d'OBSIA-atelier, pas sur une base de ce dépôt : là-bas, un changement de
+  #    la `main` d'OBSIA, pas sur une base de ce dépôt : là-bas, un changement de
   #    règle s'applique ici sans pull request ici. La relecture humaine reste la
   #    dernière marche.
   plancher:
@@ -303,28 +303,17 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Le jeton de lecture sur OBSIA
-        env:
-          JETON: ${{ secrets.OBSIA_LECTURE }}
-        run: |
-          if [ -z "$JETON" ]; then
-            echo "::error::Le secret OBSIA_LECTURE manque : la règle du plancher ne peut pas être lue à sa source, et un contrôle qui ne tourne pas n'est pas un contrôle. Un jeton fin, en lecture seule et sur le seul dépôt kevines-ods/OBSIA-atelier, puis : gh secret set OBSIA_LECTURE -R kevines-ods/OBSIA-UI"
-            exit 1
-          fi
-
       # `fetch-depth: 0` : le garde cherche la base commune et compare deux points
       # de l'historique — un clone superficiel ne les a pas.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # La règle, lue à sa source. Le jeton sert à cette lecture et ne reste pas
-      # dans le dossier (`persist-credentials: false`).
+      # La règle, lue à sa source publique : aucun jeton.
       - uses: actions/checkout@v7
         with:
-          repository: kevines-ods/OBSIA-atelier
+          repository: kevines-ods/OBSIA
           ref: main
-          token: ${{ secrets.OBSIA_LECTURE }}
           path: .regle
           fetch-depth: 1
           persist-credentials: false

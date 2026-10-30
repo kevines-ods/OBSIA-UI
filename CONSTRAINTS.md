@@ -298,7 +298,7 @@ seuil n'y étant pour rien — alors que le seuil n'a pas bougé — un **faux**
 qu'à tracer en exception : l'exception apparie sur (règle, fichier-glob) et
 ferait taire **tous** les constats `seuil-desserre` de ce fichier. La
 contestation ne se fait pas ici, d'ailleurs : le garde vit dans OBSIA, et c'est
-`kevines-ods/OBSIA-atelier` qui le sert à cette CI. Dans OBSIA-UI, l'exception
+le dépôt public `kevines-ods/OBSIA` qui le sert à cette CI. Dans OBSIA-UI, l'exception
 ne serait que le premier des mauvais leviers ; le suivant serait d'éteindre le
 travail `plancher`.
 L'écart joue aussi dans l'autre sens, et c'est la commande qui est alors la
