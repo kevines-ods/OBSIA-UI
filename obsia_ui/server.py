@@ -2,7 +2,7 @@
 QR d'appairage (exception documentée dans docs/STACK.md).
 
 Routes :
-  GET  /                        l'interface (obsia_ui/static/app.html)
+  GET  /                        l'interface (obsia_ui/static/app.html) — sans jeton : une coquille sans donnée
   GET  /fonts/<nom>              les trois polices auto-hébergées de l'interface
   GET  /agents                   liste des agents du coffre (US-5)
   GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
@@ -470,18 +470,34 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.wfile.write(corps)
                 return
 
-            if not self._autorise():
-                self._json(401, {"erreur": "jeton manquant ou invalide"})
-                return
-
+            # La page elle-même, sans jeton : ce n'est qu'une coquille, sans
+            # donnée ni secret — tout ce qui est réel passe par des routes qui
+            # exigent le jeton. L'exiger ici cassait chaque rafraîchissement : la
+            # page retire le jeton de l'adresse (US-47) et le garde dans le
+            # navigateur, mais le serveur la refusait avant qu'elle puisse le
+            # relire (retour d'usage du 2026-10-30).
             if chemin == "/":
                 with open(os.path.join(DOSSIER_STATIQUE, "app.html"), "rb") as f:
                     corps = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
+                # Servie sans jeton, la page ne doit pas pouvoir être encadrée
+                # par un site tiers : elle y lirait son propre jeton et un clic
+                # détourné y accepterait une permission (relecture PR #109).
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                # Revalidée à chaque chargement : jamais un vieux code face à
+                # des routes qui ont changé.
+                self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.wfile.write(corps)
+                return
+
+            if not self._autorise():
+                self._json(401, {"erreur": "jeton manquant ou invalide"})
                 return
 
             if morceaux == ["mcp"]:

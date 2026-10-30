@@ -313,7 +313,7 @@ class UniteSystemd(OutilsDuLanceur):
                 # Pendant la reprise, la connexion peut être refusée le temps
                 # du redémarrage : ce n'est pas un échec, c'est l'attente.
                 try:
-                    if code_http(f"http://127.0.0.1:{self.port}/?token={jeton}") == 200:
+                    if code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}") == 200:
                         return pid
                 except OSError:
                     pass
@@ -339,7 +339,7 @@ class UniteSystemd(OutilsDuLanceur):
 
         # Le serveur démarre et répond.
         self.assertEqual(self.lancer().returncode, 0)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
         # Son propre cgroup : le nom de l'unité, pas celui d'un autre service.
         pid = self.pid_du_service()
@@ -350,7 +350,7 @@ class UniteSystemd(OutilsDuLanceur):
         os.kill(pid, 9)
         pid_neuf = self.attendre_reprise(pid, FAIBLE)
         self.assertNotEqual(pid_neuf, pid)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
     def test_stop_arrete_lunite_et_statut_le_dit(self):
         self.assertEqual(self.lancer().returncode, 0)
@@ -400,7 +400,7 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertNotIn(FAIBLE, sortie)
         # Ni l'écraser dans le dos de qui lance.
         self.assertEqual(self.jeton_env(), FAIBLE)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
     def test_nouveau_jeton_ecrit_affiche_et_redemarre(self):
         self.assertEqual(self.lancer().returncode, 0)
@@ -428,8 +428,8 @@ class UniteSystemd(OutilsDuLanceur):
 
         # Le serveur a été relu : nouveau jeton accepté, ancien refusé.
         self.assertEqual(code_http(adresse), 200)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 401)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/"), 401)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 401)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions"), 401)
 
         # Le journal a bien reçu la vie du serveur — et jamais le jeton.
         journal = self.journal()
@@ -464,8 +464,8 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertIn(f"    OBSIA_UI_TOKEN={jeton}", contenu)
         # L'ancien jeton n'est plus nulle part : ni en valeur, ni en doublon.
         self.assertNotIn(FAIBLE, contenu)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={jeton}"), 200)
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={FAIBLE}"), 401)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 401)
 
     def test_ligne_ajoutee_quand_elle_manque(self):
         self.env.write_text("# aucun jeton ici\nOBSIA_UI_MODELES_CLE=cle-factice\n")
@@ -480,7 +480,7 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertIn("# aucun jeton ici", contenu)
         self.assertIn("OBSIA_UI_MODELES_CLE=cle-factice", contenu)
         self.assertEqual(contenu.splitlines()[-1], f"OBSIA_UI_TOKEN={jeton}")
-        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/?token={jeton}"), 200)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}"), 200)
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ OBSIA_UI_HOST=0.0.0.0        # écouter sur toutes les interfaces, pas seulement
 OBSIA_UI_PUBLIC_HOST=100.64.0.6
 ```
 
-puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0` n'ouvre rien : **le jeton reste exigé sur chaque requête**, y compris `/chantiers` et `/equipes`. C'est vérifié par `tests/test_phase7_chantiers.py`, qui interroge une adresse **non locale** de la machine — un vrai chemin réseau, pas la boucle locale — et contrôle que sans jeton, la réponse est un 401. La vérification dit dans sa sortie l'adresse qu'elle a éprouvée : elle ne peut pas dire que c'est `100.64.0.6` sur une machine où ce n'est pas le cas.
+puis `http://100.64.0.6:8080/?token=<le jeton de .env>`. `OBSIA_UI_HOST=0.0.0.0` n'ouvre aucune donnée : **le jeton reste exigé sur chaque requête de données**, y compris `/chantiers`, `/equipes`, les fils et leur flux, et `/appairage` (qui porte le jeton). Trois réponses sortent sans jeton : la **page** elle-même — une coquille sans donnée, servie sans jeton pour qu'un rafraîchissement ne le redemande pas, interdite d'encadrement (`X-Frame-Options: DENY`) —, les polices et l'icône. Le prix est assumé : un visiteur du réseau apprend que l'interface tourne et voit le plan de ses routes, sans pouvoir en lire aucune. C'est vérifié par `tests/test_phase7_chantiers.py`, qui interroge une adresse **non locale** de la machine — un vrai chemin réseau, pas la boucle locale — et contrôle que sans jeton, la réponse est un 401. La vérification dit dans sa sortie l'adresse qu'elle a éprouvée : elle ne peut pas dire que c'est `100.64.0.6` sur une machine où ce n'est pas le cas.
 
 ### La relancer en une commande
 
@@ -169,6 +169,7 @@ python3 tests/test_phase29_stop_page.py # le bouton carré « Arrêter » à cô
 python3 tests/test_phase30_reprise.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
+python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confronté à sa source dans le dépôt OBSIA
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur

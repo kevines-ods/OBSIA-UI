@@ -197,7 +197,7 @@ statut)
         echo "  ./$(basename "$0") installer-unite l'écrit, puis la lance."
     fi
     if curl -m 2 -s -o /dev/null "http://127.0.0.1:$PORT/"; then
-        echo "Quelque chose répond sur le port $PORT (jeton exigé)."
+        echo "Quelque chose répond sur le port $PORT (jeton exigé pour les données)."
     else
         echo "Rien ne répond sur le port $PORT."
     fi
@@ -434,7 +434,7 @@ if [ -z "$repondu" ]; then
     tail -5 "$JOURNAL" >&2
     exit 1
 fi
-echo "Le serveur répond sur $adresse (jeton exigé sur chaque requête)."
+echo "Le serveur répond sur $adresse (jeton exigé sur chaque requête de données ; la page seule s'ouvre sans)."
 
 # Le pare-feu, éprouvé depuis l'extérieur.
 if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
