@@ -1,0 +1,111 @@
+"""Le panneau des chantiers se met à jour seul (Chromium) — question d'usage du
+2026-10-30. Le serveur relit le coffre à chaque appel ; la page, elle, ne
+chargeait le panneau qu'une fois. Un carnet né pendant que la page est ouverte
+doit apparaître : au retour sur l'onglet, à la fin d'un tour, et sans aucun
+geste au bout de 60 s. Rien ne se recharge tant qu'aucun de ces moments n'est
+venu (le panneau ne clignote pas en permanence)."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+sys.path.insert(0, ICI)
+import fake_openai  # noqa: E402
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+coffre = tempfile.mkdtemp(prefix="obsia-chantiers-coffre-")
+donnees = tempfile.mkdtemp(prefix="obsia-chantiers-donnees-")
+signal = os.path.join(donnees, "signal")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+
+
+def carnet(projet):
+    chemin = os.path.join(coffre, "0-PROJETS", projet, "carnets", f"2026-10-30-{projet}.md")
+    os.makedirs(os.path.dirname(chemin), exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(f"---\nprojet: {projet}\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")
+
+
+carnet("Alpha")
+modeles, port_modeles = fake_openai.demarrer()
+avant = dict(os.environ)
+os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                   "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port_modeles}", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
+from obsia_ui import config, server  # noqa: E402
+
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        srv = server.construire_serveur(config.charger())
+finally:
+    os.environ.clear()
+    os.environ.update(avant)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def appel(methode, chemin, corps=None):
+    requete = urllib.request.Request(f"{base}{chemin}?token=j", method=methode,
+                                     data=json.dumps(corps).encode() if corps is not None else None,
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(requete) as r:
+        return json.load(r)
+
+
+def veiller(fini):
+    """Crée le carnet que la page demande, au moment où elle le demande."""
+    vus = set()
+    while not fini.is_set():
+        with contextlib.suppress(OSError):
+            with open(signal, encoding="utf-8") as f:
+                etape = f.read().strip()
+            if etape and etape not in vus:
+                vus.add(etape)
+                carnet({"visibilite": "Bravo", "tour": "Charlie", "minuterie": "Delta"}[etape])
+        time.sleep(0.05)
+
+
+try:
+    session = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"})
+    node = shutil.which("node")
+    verifier("node est là (requis pour l'épreuve de page)", bool(node))
+    if node:
+        fini = threading.Event()
+        threading.Thread(target=veiller, args=(fini,), daemon=True).start()
+        sortie = subprocess.run([node, os.path.join(ICI, "chantiers_a_jour.mjs"), f"{base}/?token=j", session["id"], signal],
+                                capture_output=True, text=True, timeout=240)
+        fini.set()
+        m = {x["scenario"]: x.get("noms", []) for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
+        verifier("au départ, le chantier existant est listé", "Alpha" in m.get("depart", []), str(m.get("depart")))
+        verifier("sans aucun geste, le panneau ne se recharge pas en continu", "Bravo" not in m.get("sans-geste", []), str(m.get("sans-geste")))
+        verifier("au retour sur l'onglet, un carnet né entre-temps apparaît", "Bravo" in m.get("visibilite", []), str(m.get("visibilite")))
+        verifier("à la fin d'un tour, un carnet né pendant le tour apparaît", "Charlie" in m.get("fin-de-tour", []), str(m.get("fin-de-tour")))
+        verifier("sans aucun geste, au bout de 60 s, un nouveau carnet apparaît", "Delta" in m.get("minuterie", []), str(m.get("minuterie")))
+finally:
+    srv.shutdown()
+    srv.server_close()
+    modeles.shutdown()
+    shutil.rmtree(coffre, ignore_errors=True)
+    shutil.rmtree(donnees, ignore_errors=True)
+
+sys.exit(1 if echecs else 0)
