@@ -56,12 +56,15 @@ cd "$(dirname "$0")"
 # --- Réglages — tout ce qui change d'une machine à l'autre est ici --------
 HOTE="0.0.0.0"             # écouter toutes les interfaces, pas seulement la boucle
 PORT="8081"                # 8080 reste à llama.cpp (llama-server)
-HOTE_PUBLIC="100.64.0.6"   # l'adresse qu'un autre appareil compose (tailnet)
-CHEMIN_COFFRE="/srv/mon-coffre"
+# Les trois valeurs propres à une installation ne s'écrivent pas ici : vides,
+# elles se reprennent de .env (jamais versionné) — OBSIA_UI_PUBLIC_HOST,
+# OBSIA_VAULT_PATH, OBSIA_UI_HOTE_TEST.
+HOTE_PUBLIC=""             # l'adresse qu'un autre appareil compose (tailnet)
+CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
 VENV="/tmp/venv-obsia-ui"
-HOTE_TEST="proxmox"        # alias SSH d'une autre machine du réseau privé, pour
+HOTE_TEST=""               # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
 SOURCE_TAILNET="100.64.0.0/10"   # plage source des connexions à autoriser
@@ -224,17 +227,6 @@ if grep -q $'\r' .env; then
     exit 1
 fi
 
-# 1 bis. Le jeton se tire à neuf AVANT la lecture de sa valeur : cette commande
-#        existe précisément pour les cas où il est vide ou trop court, et
-#        refuser pour cette raison serait un cercle. Elle réécrit .env, montre
-#        le résultat, puis relance — un seul geste, celui qu'on peut taper
-#        depuis un téléphone.
-if [ "$commande" = nouveau-jeton ]; then
-    nouveau_jeton
-    echo "Redémarrage avec le nouveau jeton…"
-    exec "$0" lancer
-fi
-
 erreur_env=$(mktemp)
 set -a
 if ! . ./.env 2>"$erreur_env"; then
@@ -247,6 +239,43 @@ if ! . ./.env 2>"$erreur_env"; then
 fi
 set +a
 rm -f "$erreur_env"
+
+# 1 bis. Les valeurs propres à l'installation viennent de .env quand le script
+#        n'en impose pas ; l'adresse et le coffre sont exigés, le test du
+#        pare-feu non. Contrôlées AVANT nouveau-jeton : un jeton tourné que le
+#        redémarrage refuserait ensuite laisserait l'ancien en service.
+[ -n "$HOTE_PUBLIC" ] || HOTE_PUBLIC="${OBSIA_UI_PUBLIC_HOST:-}"
+[ -n "$CHEMIN_COFFRE" ] || CHEMIN_COFFRE="${OBSIA_VAULT_PATH:-}"
+[ -n "$HOTE_TEST" ] || HOTE_TEST="${OBSIA_UI_HOTE_TEST:-}"
+for paire in "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
+    [ -n "${paire#*:}" ] || {
+        echo "${paire%%:*} est absente ou vide dans .env — c'est là que vit cette valeur propre à la machine." >&2
+        exit 1
+    }
+done
+# Un nom d'hôte ou une adresse, rien d'autre : ces deux valeurs passent dans
+# une URL et dans une commande ssh — un exemple recopié (<…>), un blanc, un
+# port ou un « ; » y feraient autre chose que ce qu'on croit.
+for paire in "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_UI_HOTE_TEST:$HOTE_TEST"; do
+    case "${paire#*:}" in
+    *[!A-Za-z0-9._-]*)
+        echo "${paire%%:*} n'est pas un nom d'hôte ni une adresse (lettres, chiffres, « . », « - », « _ ») — un exemple non remplacé ?" >&2
+        exit 1
+        ;;
+    esac
+done
+
+# 1 ter. Le jeton se tire à neuf AVANT la lecture de sa valeur : cette commande
+#         existe précisément pour les cas où il est vide ou trop court, et
+#         refuser pour cette raison serait un cercle. Elle réécrit .env, montre
+#         le résultat, puis relance — un seul geste, celui qu'on peut taper
+#         depuis un téléphone.
+if [ "$commande" = nouveau-jeton ]; then
+    nouveau_jeton
+    echo "Redémarrage avec le nouveau jeton…"
+    exec "$0" lancer
+fi
+
 [ -n "${OBSIA_UI_TOKEN:-}" ] || {
     echo "OBSIA_UI_TOKEN est vide dans .env." >&2
     exit 1
@@ -264,7 +293,9 @@ fi
 # Une divergence entre .env et les réglages du script se dit — les réglages
 # font foi, mais elle doit s'entendre au lieu de se découvrir. Une variable
 # ABSENTE du .env n'est pas une divergence : c'est le cas normal, elle se
-# tait ; seule une variable présente et différente s'annonce.
+# tait ; seule une variable présente et différente s'annonce. L'adresse et
+# le coffre, repris de .env quand l'en-tête est vide, ne divergent que si
+# l'en-tête en impose un (c'est ce que font les tests).
 for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
     var=${paire%%:*}
     valeur=${paire#*:}
@@ -273,7 +304,7 @@ for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$
     fi
 done
 
-# Les deux variables où .env gagne : sans valeur dans .env, le repli du
+# Deux des variables où .env gagne : sans valeur dans .env, le repli du
 # script s'applique — ça doit s'entendre aussi.
 if [ -z "${OBSIA_UI_OPENAI_BASE_URL:-}" ]; then
     echo "OBSIA_UI_OPENAI_BASE_URL absent de .env — le script met son repli : $URL_MODELES"

@@ -237,6 +237,35 @@ class RefusDuLanceur(OutilsDuLanceur):
         self.assertIn("CRLF", resultat.stderr)
         self.assertEqual(self.env.read_bytes(), avant)
 
+    def _entete_sans_adresse(self) -> None:
+        """L'en-tête n'impose plus d'adresse : elle doit venir de .env."""
+        texte = self.script.read_text(encoding="utf-8")
+        texte, combien = re.subn(r'^HOTE_PUBLIC="[^"\n]*"', 'HOTE_PUBLIC=""', texte, count=1, flags=re.MULTILINE)
+        self.assertEqual(combien, 1, "réglage HOTE_PUBLIC introuvable — le test a dérivé")
+        self.script.write_text(texte, encoding="utf-8")
+
+    def test_adresse_absente_refusee_avant_de_tourner_le_jeton(self):
+        # Sans adresse, le redémarrage refuserait : le jeton ne doit pas
+        # tourner, sinon l'ancien resterait servi.
+        self._entete_sans_adresse()
+        avant = self.env.read_bytes()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("OBSIA_UI_PUBLIC_HOST est absente ou vide", resultat.stderr)
+        self.assertEqual(self.env.read_bytes(), avant)
+
+    def test_adresse_exemple_non_remplacee_refusee(self):
+        self._entete_sans_adresse()
+        with self.env.open("a", encoding="utf-8") as f:
+            f.write("\nOBSIA_UI_PUBLIC_HOST='<adresse-de-la-machine>'\n")
+        avant = self.env.read_bytes()
+
+        resultat = self.lancer("nouveau-jeton")
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("n'est pas un nom d'hôte", resultat.stderr)
+        self.assertEqual(self.env.read_bytes(), avant)
+
     def test_usage_nomme_la_commande(self):
         resultat = self.lancer("inconnue")
         self.assertNotEqual(resultat.returncode, 0)

@@ -327,7 +327,7 @@ class Registre:
 
     Un seul, volontairement. Deux terminaux ouverts, ce serait deux shells
     qu'on oublie de fermer : une page qu'on recharge trois fois laisserait
-    trois shells à tourner sur `ia`, et personne pour les compter. Ici, une
+    trois shells à tourner sur la machine d'hébergement, et personne pour les compter. Ici, une
     seconde ouverture rend **le même** terminal, et le nombre de shells est
     borné par construction : zéro ou un.
 
