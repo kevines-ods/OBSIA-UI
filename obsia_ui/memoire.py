@@ -203,7 +203,8 @@ CONSIGNE_LANGUE = ("Consigne de l'interface : rédige aussi ton raisonnement (ta
 BUDGET_REPRISE = 12000
 
 
-def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REPRISE) -> tuple[str, int, int]:
+def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REPRISE,
+                  motif: str = "") -> tuple[str, int, int]:
     """La transcription du fil remise à une nouvelle version qui reprend la
     conversation (US-83, phase 27) : les derniers échanges aboutis, questions
     et réponses telles quelles, **sans le raisonnement**, en remontant tant
@@ -230,7 +231,10 @@ def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REP
     if not retenus:
         return "", 0, len(echanges)
     coupe = len(retenus) < len(echanges) or tronque
-    entete = ("[Reprise de conversation] Tu reprends une conversation commencée avec une autre version. "
+    # Phase 30 (US-87) : la même transcription sert une session neuve subie ;
+    # seul le motif change (sinon : une autre version, US-83).
+    entete = ("[Reprise de conversation] Tu reprends une conversation "
+              + (motif or "commencée avec une autre version") + ". "
               f"Voici la transcription {('partielle de son dernier échange sur ' + str(len(echanges)) if len(retenus) == 1 else 'partielle de ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges))) if coupe else 'de ses échanges'}"
               ", sans le raisonnement. Poursuis à partir de là.")
     return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)

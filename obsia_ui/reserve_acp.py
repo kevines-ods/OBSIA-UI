@@ -16,9 +16,10 @@ Ce qu'elle tient :
 - supprimer une conversation, repartir à zéro, arrêter l'interface : le pont
   est refermé.
 
-La mémoire durable vit dans OBSIA (les carnets) : rien n'est repris d'une
-session à l'autre, et c'est dit — l'agent repart sans le contexte interne des
-tours précédents.
+La mémoire durable vit dans OBSIA (les carnets). Depuis la phase 30 (US-87),
+une session neuve **subie** reprend le fil : son premier message porte la
+transcription brute des échanges, et c'est dit ; une remise à zéro voulue ne
+transmet rien, et l'agent repart alors sans le contexte des tours précédents.
 """
 
 from __future__ import annotations
@@ -31,9 +32,13 @@ from typing import Callable
 INACTIVITE_DEFAUT = 30 * 60
 
 
+#: La fin de l'avis quand rien n'est repris — retirée quand le fil l'est (US-87).
+SANS_CONTEXTE = (" L'agent repart sans le contexte des tours précédents — la mémoire "
+                 "durable, elle, reste dans OBSIA.")
+
+
 def avis_session_neuve(raison: str) -> str:
-    return (f"Session neuve : {raison}. L'agent repart sans le contexte des tours "
-            "précédents — la mémoire durable, elle, reste dans OBSIA.")
+    return f"Session neuve : {raison}.{SANS_CONTEXTE}"
 
 
 class Reserve:
@@ -41,6 +46,12 @@ class Reserve:
         self.inactivite = inactivite
         self._entrees: dict[str, dict] = {}
         self._raisons: dict[str, str] = {}
+        #: Phase 30 (US-87) : les conversations dont la session neuve doit
+        #: reprendre le fil — toute fermeture **subie** (pont arrêté,
+        #: inactivité, redémarrage, réglage changé), jamais une remise à zéro
+        #: voulue (`oublier`).
+        self._reprises: set[str] = set()
+        self._subies: set[str] = set()
         self._verrou = threading.Lock()
         self._fin = threading.Event()
         threading.Thread(target=self._veiller, daemon=True).start()
@@ -56,9 +67,15 @@ class Reserve:
             elif entree is not None and not entree["fournisseur"].vivant:
                 raison = "l'agent s'était arrêté"
             elif entree is None:
-                raison = self._raisons.pop(id_session, None) or (
-                    "l'interface a redémarré" if a_deja_parle else None)
+                subie = id_session in self._subies
+                self._subies.discard(id_session)
+                raison = self._raisons.pop(id_session, None)
+                if raison is None and a_deja_parle:
+                    raison, subie = "l'interface a redémarré", True
+                if raison and subie:
+                    self._reprises.add(id_session)
             if raison and entree is not None:
+                self._reprises.add(id_session)
                 entree["fournisseur"].fermer()
                 entree = None
         if entree is None:
@@ -74,6 +91,22 @@ class Reserve:
             self._entrees[id_session] = entree
         return entree["fournisseur"], (avis_session_neuve(raison) if raison else None), jeton
 
+    def fil_a_reprendre(self, id_session: str) -> bool:
+        """Phase 30 (US-87) : vrai, **une fois**, si la session que vient de
+        rendre `prendre` est neuve pour une raison subie — le fil doit alors
+        partir avec le message."""
+        with self._verrou:
+            if id_session in self._reprises:
+                self._reprises.discard(id_session)
+                return True
+            return False
+
+    def rearmer(self, id_session: str) -> None:
+        """Le tour qui devait reprendre le fil a échoué avant de l'envoyer :
+        le suivant le reprendra."""
+        with self._verrou:
+            self._reprises.add(id_session)
+
     def rendre(self, id_session: str, jeton: object = None) -> None:
         with self._verrou:
             entree = self._entrees.get(id_session)
@@ -86,6 +119,8 @@ class Reserve:
             entree = self._entrees.pop(id_session, None)
             if raison:
                 self._raisons[id_session] = raison
+            self._subies.discard(id_session)
+            self._reprises.discard(id_session)
         if entree is not None:
             entree["fournisseur"].fermer()
 
@@ -116,4 +151,5 @@ class Reserve:
                         continue
                     self._entrees.pop(sid)
                     self._raisons[sid] = f"l'agent était inactif depuis plus de {duree}"
+                    self._subies.add(sid)
                 e["fournisseur"].fermer()
