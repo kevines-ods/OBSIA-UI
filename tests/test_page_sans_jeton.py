@@ -1,0 +1,106 @@
+"""La page se rafraîchit sans redemander le jeton (retour d'usage, 2026-10-30).
+
+La page lit le jeton dans l'adresse, le range dans le stockage du navigateur
+et le retire de l'adresse (US-47). Mais le serveur exigeait ce jeton **dans
+l'adresse** pour servir la page elle-même : au rafraîchissement, « jeton
+manquant ou invalide », avant que la page ait pu relire le sien.
+
+La page n'est qu'une coquille — aucune donnée, aucun secret : tout ce qui est
+réel passe par des routes qui, elles, gardent le jeton obligatoire. Ce que
+cette suite prouve :
+
+  1. `GET /` répond la page sans jeton ;
+  2. les routes de données refusent toujours sans jeton, ou avec un faux (401) ;
+  3. bout à bout (Chromium) : ouverte avec le jeton, la page le retire de
+     l'adresse ; rafraîchie, elle se recharge et liste les conversations, sans
+     aucun refus.
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+coffre = tempfile.mkdtemp(prefix="obsia-jeton-coffre-")
+donnees = tempfile.mkdtemp(prefix="obsia-jeton-donnees-")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+avant = dict(os.environ)
+os.environ.update({"OBSIA_UI_TOKEN": "le-vrai-jeton", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                   "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1", "OBSIA_UI_OPENAI_API_KEY": "cle"})
+from obsia_ui import config, server  # noqa: E402
+
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        srv = server.construire_serveur(config.charger())
+finally:
+    os.environ.clear()
+    os.environ.update(avant)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def code(chemin, methode="GET"):
+    requete = urllib.request.Request(f"{base}{chemin}", method=methode, data=b"{}" if methode == "POST" else None,
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(requete) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+try:
+    st, corps = code("/")
+    verifier("la page s'ouvre sans jeton", st == 200 and b"<html" in corps.lower(), f"{st}")
+    verifier("… et ne porte pas le jeton", b"le-vrai-jeton" not in corps)
+    for chemin, methode in (("/sessions", "GET"), ("/chantiers", "GET"), ("/agents", "GET"), ("/mcp", "GET"),
+                            ("/versions", "GET"), ("/sessions", "POST"), ("/?token=faux", "GET")):
+        st, _ = code(chemin if chemin != "/?token=faux" else "/sessions?token=faux", methode)
+        verifier(f"{methode} {chemin.replace('/?token=faux', '/sessions avec un faux jeton')} : refusé sans le bon jeton (401)", st == 401, f"{st}")
+    st, _ = code("/sessions?token=le-vrai-jeton")
+    verifier("avec le bon jeton, les données répondent", st == 200, f"{st}")
+
+    appel = urllib.request.Request(f"{base}/sessions?token=le-vrai-jeton", method="POST",
+                                   data=json.dumps({"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"}).encode(),
+                                   headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(appel).read()
+    node = shutil.which("node")
+    verifier("node est là (requis pour l'épreuve de page)", bool(node))
+    if node:
+        sortie = subprocess.run([node, os.path.join(ICI, "page_sans_jeton.mjs"), f"{base}/?token=le-vrai-jeton"],
+                                capture_output=True, text=True, timeout=120)
+        m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 2, sortie.stderr.strip()[-300:])
+        p, r = m.get("premier", {}), m.get("rafraichi", {})
+        verifier("ouverte avec le jeton, la page le retire de l'adresse et liste la conversation",
+                 "token" not in p.get("adresse", "token") and p.get("conversations") == 1, str(p))
+        verifier("rafraîchie, la page se recharge sans redemander le jeton",
+                 r.get("conversations") == 1 and r.get("refus") == 0, str(r))
+finally:
+    srv.shutdown()
+    srv.server_close()
+    shutil.rmtree(coffre, ignore_errors=True)
+    shutil.rmtree(donnees, ignore_errors=True)
+
+sys.exit(1 if echecs else 0)

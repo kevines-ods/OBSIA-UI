@@ -169,6 +169,7 @@ python3 tests/test_phase29_stop_page.py # le bouton carré « Arrêter » à cô
 python3 tests/test_phase30_reprise.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
+python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confronté à sa source dans le dépôt OBSIA
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur
