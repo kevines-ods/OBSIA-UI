@@ -176,6 +176,9 @@ jobs:
           # permission refusée, pont sourd fermé au délai ; puis le bouton carré.
           python3 tests/test_phase29_stop.py
           python3 tests/test_phase29_stop_page.py
+          # Phase 30, US-87 : une session neuve subie (pont arrêté, inactivité,
+          # réglage, redémarrage) reprend le fil ; une remise à zéro, non.
+          python3 tests/test_phase30_reprise.py
           # Les MCP lancés avec les vraies valeurs de la machine (mcp.local.json),
           # jamais une valeur d'exemple du gabarit envoyée en silence.
           python3 tests/test_mcp_local.py
