@@ -3061,7 +3061,15 @@ function choisirSession(id) {
 
 // Relit conversations et chantiers et redessine le panneau — sans rien ouvrir
 // ni choisir : c'est ce que les rafraîchissements de fond appellent.
-async function relireListes() {
+// Deux garanties (relecture PR #108) : la relecture **partie la dernière**
+// gagne, quel que soit l'ordre d'arrivée des réponses (une liste d'avant un
+// renommage ou une suppression n'écrase pas celle d'après) ; et une relecture
+// de fond qui ne trouve rien de neuf ne redessine rien (focus, clic en cours
+// et menu de versions ouvert sont préservés).
+let relireSeq = 0;
+let derniereSignatureListes = "";
+async function relireListes({ deFond = false } = {}) {
+  const seq = ++relireSeq;
   // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
   // du coffre — la liste des chantiers est relue en même temps que celle des
   // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
@@ -3070,6 +3078,10 @@ async function relireListes() {
     appel("GET", "/sessions"),
     appel("GET", "/chantiers"),
   ]);
+  if (seq !== relireSeq) return sessions;  // une relecture plus récente est partie
+  const signature = JSON.stringify([sessions, chantiers || []]);
+  if (deFond && signature === derniereSignatureListes) return sessions;
+  derniereSignatureListes = signature;
   // US-85 (phase 27) : plus de menu déroulant des conversations — on les
   // choisit au panneau Conversations ; l'étiquette dit laquelle est ouverte.
   derniereListeSessions = sessions;
@@ -3089,10 +3101,16 @@ async function relireListes() {
 // ne s'affiche pas : la liste d'avant reste, et le prochain geste dira l'erreur.
 const INTERVALLE_LISTES_MS = 60000;
 let relectureEnCours = false;
+// Lus par l'épreuve de page : les demandes (une par déclencheur, pas plus) et
+// les relectures réellement parties (aucune quand la page est cachée).
+let demandesDeRelecture = 0;
+let relecturesDeFond = 0;
 function relireListesEnFond() {
+  demandesDeRelecture += 1;
   if (relectureEnCours || document.hidden) return Promise.resolve();
   relectureEnCours = true;
-  return relireListes().catch(() => {}).finally(() => { relectureEnCours = false; });
+  relecturesDeFond += 1;
+  return relireListes({ deFond: true }).catch(() => {}).finally(() => { relectureEnCours = false; });
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) relireListesEnFond(); });
 setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);

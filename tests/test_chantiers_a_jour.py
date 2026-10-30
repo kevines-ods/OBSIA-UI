@@ -94,13 +94,21 @@ try:
         sortie = subprocess.run([node, os.path.join(ICI, "chantiers_a_jour.mjs"), f"{base}/?token=j", session["id"], signal],
                                 capture_output=True, text=True, timeout=240)
         fini.set()
-        m = {x["scenario"]: x.get("noms", []) for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
-        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
-        verifier("au départ, le chantier existant est listé", "Alpha" in m.get("depart", []), str(m.get("depart")))
-        verifier("sans aucun geste, le panneau ne se recharge pas en continu", "Bravo" not in m.get("sans-geste", []), str(m.get("sans-geste")))
-        verifier("au retour sur l'onglet, un carnet né entre-temps apparaît", "Bravo" in m.get("visibilite", []), str(m.get("visibilite")))
-        verifier("à la fin d'un tour, un carnet né pendant le tour apparaît", "Charlie" in m.get("fin-de-tour", []), str(m.get("fin-de-tour")))
-        verifier("sans aucun geste, au bout de 60 s, un nouveau carnet apparaît", "Delta" in m.get("minuterie", []), str(m.get("minuterie")))
+        m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 7, sortie.stderr.strip()[-300:])
+        d, sg, vi, rn, ca, ft, mi = (m.get(k, {}) for k in ("depart", "sans-geste", "visibilite", "rien-de-neuf", "cachee", "fin-de-tour", "minuterie"))
+        verifier("la page est visible (sinon rien ne se relirait, et ce serait voulu)", d.get("visible") is True, str(d))
+        verifier("au départ, le chantier existant est listé", "Alpha" in d.get("noms", []), str(d))
+        verifier("sans geste, aucune relecture en 5 s — même si un carnet naît",
+                 sg.get("delta") == 0 and "Bravo" not in sg.get("noms", ["Bravo"]), str(sg))
+        verifier("au retour sur l'onglet, un carnet né entre-temps apparaît", "Bravo" in vi.get("noms", []), str(vi))
+        verifier("une relecture qui ne trouve rien de neuf ne redessine pas (le nœud survit, donc le focus)",
+                 rn.get("marqueAvant") is True and rn.get("marque") is True and rn.get("relectures", 0) >= 2, str(rn))
+        verifier("page cachée : aucune relecture", ca.get("delta") == 0, str(ca))
+        verifier("à la fin d'un tour, un carnet né pendant le tour apparaît", "Charlie" in ft.get("noms", []), str(ft))
+        verifier("… le tour est bien terminé sans erreur", ft.get("fini") is True, str(ft))
+        verifier("… et une seule demande de relecture pour tout le tour, pas une par morceau", ft.get("delta") == 1, str(ft))
+        verifier("sans aucun geste, au bout de 60 s, un nouveau carnet apparaît", "Delta" in mi.get("noms", []), str(mi))
 finally:
     srv.shutdown()
     srv.server_close()

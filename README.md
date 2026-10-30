@@ -60,6 +60,10 @@ Sur la VM `ia`, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `.env`, 
 
 **L'interface répond alors sur `http://100.64.0.6:8081/?token=<le jeton de .env>`** — le script prend le port 8081, là où le lancement à la main décrit ci-dessus ouvre le 8080 par défaut. Une valeur de `.env` qui contient un espace se cite : `CLE="valeur avec espace"`.
 
+### Le panneau se met à jour seul
+
+Les conversations et les chantiers du panneau de gauche sont relus à la fin de chaque tour, au retour sur l'onglet, et toutes les 60 s tant que la page est visible — jamais quand elle est cachée. Un carnet ouvert, clos ou touché par un agent apparaît donc sans recharger la page ; si rien n'a changé, rien n'est redessiné.
+
 ### Les MCP de cette machine — `data/mcp.local.json`
 
 Les MCP se lancent depuis le gabarit **publié** du coffre (`OBSIA/IA/MCP/mcp.example.json`), dont les valeurs sont des exemples (`${JETON}`, `/chemin/absolu/…`, `….example.tld`). Les vraies valeurs de la machine vont dans `data/mcp.local.json`, hors dépôt, même forme ; chaque entrée **complète** celle du gabarit (ses champs l'emportent, `env` et `headers` se fusionnent clé par clé) :
