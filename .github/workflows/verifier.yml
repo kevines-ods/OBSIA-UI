@@ -182,6 +182,9 @@ jobs:
           # Les MCP lancés avec les vraies valeurs de la machine (mcp.local.json),
           # jamais une valeur d'exemple du gabarit envoyée en silence.
           python3 tests/test_mcp_local.py
+          # Le panneau des chantiers se met à jour seul : retour sur l'onglet,
+          # fin d'un tour, toutes les 60 s (Chromium ; ≈ 75 s).
+          python3 tests/test_chantiers_a_jour.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

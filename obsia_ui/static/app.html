@@ -3049,30 +3049,75 @@ function choisirSession(id) {
   document.getElementById("bouton-renommer").disabled = false;
   if (source) source.close();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
-  source.onmessage = rafraichir;
+  source.onmessage = (e) => {
+    rafraichir();
+    // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet.
+    let type = "";
+    try { type = JSON.parse(e.data).type; } catch { /* événement sans corps */ }
+    if (type === "tour_termine") relireListesEnFond();
+  };
   rafraichir();
 }
 
+// Relit conversations et chantiers et redessine le panneau — sans rien ouvrir
+// ni choisir : c'est ce que les rafraîchissements de fond appellent.
+// Deux garanties (relecture PR #108) : la relecture **partie la dernière**
+// gagne, quel que soit l'ordre d'arrivée des réponses (une liste d'avant un
+// renommage ou une suppression n'écrase pas celle d'après) ; et une relecture
+// de fond qui ne trouve rien de neuf ne redessine rien (focus, clic en cours
+// et menu de versions ouvert sont préservés).
+let relireSeq = 0;
+let derniereSignatureListes = "";
+async function relireListes({ deFond = false } = {}) {
+  const seq = ++relireSeq;
+  // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
+  // du coffre — la liste des chantiers est relue en même temps que celle des
+  // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
+  // quitte la liste de lui-même, US-2).
+  const [{ sessions }, { chantiers }] = await Promise.all([
+    appel("GET", "/sessions"),
+    appel("GET", "/chantiers"),
+  ]);
+  if (seq !== relireSeq) return sessions;  // une relecture plus récente est partie
+  const signature = JSON.stringify([sessions, chantiers || []]);
+  if (deFond && signature === derniereSignatureListes) return sessions;
+  derniereSignatureListes = signature;
+  // US-85 (phase 27) : plus de menu déroulant des conversations — on les
+  // choisit au panneau Conversations ; l'étiquette dit laquelle est ouverte.
+  derniereListeSessions = sessions;
+  derniereListeChantiers = chantiers || [];
+  rendreConversations();
+  // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
+  // et des chantiers — la rafraîchir en même temps que la liste.
+  rendreChantiersEnCours();
+  // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
+  if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
+  return sessions;
+}
+
+// Le panneau se met à jour seul (question d'usage du 2026-10-30) : à la fin
+// d'un tour — un agent vient souvent de toucher un carnet —, au retour sur
+// l'onglet, et toutes les 60 s tant que la page est visible. Un échec de fond
+// ne s'affiche pas : la liste d'avant reste, et le prochain geste dira l'erreur.
+const INTERVALLE_LISTES_MS = 60000;
+let relectureEnCours = false;
+// Lus par l'épreuve de page : les demandes (une par déclencheur, pas plus) et
+// les relectures réellement parties (aucune quand la page est cachée).
+let demandesDeRelecture = 0;
+let relecturesDeFond = 0;
+function relireListesEnFond() {
+  demandesDeRelecture += 1;
+  if (relectureEnCours || document.hidden) return Promise.resolve();
+  relectureEnCours = true;
+  relecturesDeFond += 1;
+  return relireListes({ deFond: true }).catch(() => {}).finally(() => { relectureEnCours = false; });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) relireListesEnFond(); });
+setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);
+
 function chargerSessions() {
   return tenter(async () => {
-    // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
-    // du coffre — la liste des chantiers est relue en même temps que celle des
-    // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
-    // quitte la liste de lui-même, US-2).
-    const [{ sessions }, { chantiers }] = await Promise.all([
-      appel("GET", "/sessions"),
-      appel("GET", "/chantiers"),
-    ]);
-    // US-85 (phase 27) : plus de menu déroulant des conversations — on les
-    // choisit au panneau Conversations ; l'étiquette dit laquelle est ouverte.
-    derniereListeSessions = sessions;
-    derniereListeChantiers = chantiers || [];
-    rendreConversations();
-    // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
-    // et des chantiers — la rafraîchir en même temps que la liste.
-    rendreChantiersEnCours();
-    // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
-    if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
+    const sessions = await relireListes();
     // Réouverture (US-36) : on rend **le fil où l'on était**, pas le premier de
     // la liste. Un identifiant mémorisé qui n'existe plus — session effacée,
     // autre profil — ne condamne rien : on retombe sur le premier disponible.

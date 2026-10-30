@@ -60,6 +60,10 @@ Sur la VM `ia`, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `.env`, 
 
 **L'interface répond alors sur `http://100.64.0.6:8081/?token=<le jeton de .env>`** — le script prend le port 8081, là où le lancement à la main décrit ci-dessus ouvre le 8080 par défaut. Une valeur de `.env` qui contient un espace se cite : `CLE="valeur avec espace"`.
 
+### Le panneau se met à jour seul
+
+Les conversations et les chantiers du panneau de gauche sont relus à la fin de chaque tour, au retour sur l'onglet, et toutes les 60 s tant que la page est visible — jamais quand elle est cachée. Un carnet ouvert, clos ou touché par un agent apparaît donc sans recharger la page ; si rien n'a changé, rien n'est redessiné.
+
 ### Les MCP de cette machine — `data/mcp.local.json`
 
 Les MCP se lancent depuis le gabarit **publié** du coffre (`OBSIA/IA/MCP/mcp.example.json`), dont les valeurs sont des exemples (`${JETON}`, `/chemin/absolu/…`, `….example.tld`). Les vraies valeurs de la machine vont dans `data/mcp.local.json`, hors dépôt, même forme ; chaque entrée **complète** celle du gabarit (ses champs l'emportent, `env` et `headers` se fusionnent clé par clé) :
@@ -164,6 +168,7 @@ python3 tests/test_phase29_stop.py      # arrêter le tour en cours : ACP (sessi
 python3 tests/test_phase29_stop_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
 python3 tests/test_phase30_reprise.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
+python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confronté à sa source dans le dépôt OBSIA
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur

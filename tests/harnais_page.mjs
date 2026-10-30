@@ -285,6 +285,11 @@ function ouvrirPage(plan, depart = {}) {
     atob,
     setTimeout,
     clearTimeout,
+    // Le panneau des chantiers se relit toutes les 60 s : une vraie minuterie
+    // garderait node en vie sans fin. Celle-ci ne se déclenche jamais — la
+    // relecture périodique est éprouvée sous Chromium (test_chantiers_a_jour).
+    setInterval: () => 0,
+    clearInterval() {},
     location: { search: "?token=jeton-de-test" },
     // Phase 18 (US-47) : la page retire le jeton de l'adresse dès qu'elle l'a lu.
     // Le harnais retient l'adresse réécrite au lieu de la jeter.
