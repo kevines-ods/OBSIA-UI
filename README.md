@@ -60,6 +60,16 @@ Sur la VM `ia`, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `.env`, 
 
 **L'interface répond alors sur `http://100.64.0.6:8081/?token=<le jeton de .env>`** — le script prend le port 8081, là où le lancement à la main décrit ci-dessus ouvre le 8080 par défaut. Une valeur de `.env` qui contient un espace se cite : `CLE="valeur avec espace"`.
 
+### Les MCP de cette machine — `data/mcp.local.json`
+
+Les MCP se lancent depuis le gabarit **publié** du coffre (`OBSIA/IA/MCP/mcp.example.json`), dont les valeurs sont des exemples (`${JETON}`, `/chemin/absolu/…`, `….example.tld`). Les vraies valeurs de la machine vont dans `data/mcp.local.json`, hors dépôt, même forme ; chaque entrée **complète** celle du gabarit (ses champs l'emportent, `env` et `headers` se fusionnent clé par clé) :
+
+```json
+{"mcpServers": {"searxng": {"env": {"SEARXNG_URL": "http://adresse-réelle:8888"}}}}
+```
+
+Un MCP coché qui garde une valeur d'exemple, ou à qui manque `command` (stdio) ou `url` (http), **n'est pas envoyé** à l'agent : sa coche reste, le fil le dit une fois en nommant les champs à régler (jamais leurs valeurs), et le panneau MCP l'éprouve en échec. Une entrée qui n'est pas un objet est refusée en nommant le fichier et l'entrée.
+
 ### Les équipes, et où elles vivent
 
 Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/documents/équipes/`.
@@ -153,6 +163,7 @@ python3 tests/test_phase28_replis_mobile.py  # un pli ouvert (raisonnement, sous
 python3 tests/test_phase29_stop.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_phase29_stop_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
 python3 tests/test_phase30_reprise.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
+python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confronté à sa source dans le dépôt OBSIA
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur

@@ -16,6 +16,14 @@ Deux sources, l'une pour l'existence, l'autre pour le lancement :
   résoudre n'est pas le travail de l'interface (§4 : un secret ne se recopie
   pas), et le faire de travers serait pire que de ne rien faire.
 
+Le gabarit est **publié** : ses valeurs sont des exemples
+(`https://searxng.example.tld`, « /chemin/absolu/vers/Mon coffre », `${JETON}`).
+Les vraies valeurs de la machine vivent dans `<données>/mcp.local.json` (même
+forme, hors dépôt) : une entrée locale **complète** celle du gabarit pour son
+nom (ses champs l'emportent, `env` et `headers` se fusionnent). Une entrée qui garde une valeur d'exemple n'est jamais envoyée à un agent
+— elle est dite, avec le fichier à régler (retour d'usage du 2026-10-29 : deux
+MCP cochés, aucun utilisable, et rien ne le disait).
+
 Une fiche sans entrée dans le gabarit est **listée quand même**, avec l'état
 « configuration absente » : la cacher reviendrait à mentir sur ce que le coffre
 déclare. Son activation est refusée, en nommant le fichier qui manque.
@@ -38,6 +46,12 @@ from urllib.parse import urlparse
 
 DOSSIER_FICHES = os.path.join("OBSIA", "IA", "MCP")
 GABARIT = "mcp.example.json"
+#: Les vraies valeurs de cette machine — dans le dossier de données, hors dépôt.
+LOCAL = "mcp.local.json"
+#: Ce qui trahit une valeur d'exemple du gabarit publié.
+_EXEMPLES = ("${", "/chemin/absolu/", ".example.tld")
+#: L'outil servi par l'interface : son jeton est posé par elle au lancement.
+_POSES_PAR_L_INTERFACE = ("proposer-un-sous-agent",)
 
 # Délai d'une éprouve http, en secondes. Court : on veut distinguer « muet »
 # de « présent », pas attendre un serveur qui ne viendra pas.
@@ -85,8 +99,47 @@ def _lire_frontmatter(texte: str, chemin: str) -> dict:
     raise McpIllisible(f"{chemin} : frontmatter non refermé (pas de second « --- »).")
 
 
-def _lire_gabarit(dossier: str) -> dict:
-    chemin = os.path.join(dossier, GABARIT)
+def chemin_local(dossier_donnees: str | None = None) -> str:
+    return os.path.join(dossier_donnees or os.environ.get("OBSIA_UI_DATA", "data"), LOCAL)
+
+
+def marque_places(serveur: "ServeurMcp") -> list[str]:
+    """Les **champs** de l'entrée de lancement encore à régler : une valeur
+    d'exemple du gabarit, ou un champ requis absent (`command` d'un serveur
+    stdio, `url` d'un serveur http). Rend des chemins de champ (`env.X`,
+    `args[2]`), **jamais les valeurs** : une valeur peut mêler un exemple et un
+    vrai secret (relecture PR #107, constat 4)."""
+    if serveur.lancement is None or serveur.nom in _POSES_PAR_L_INTERFACE:
+        return []
+    trouves: list[str] = []
+
+    def parcourir(valeur, chemin: str) -> None:
+        if isinstance(valeur, dict):
+            for cle, v in valeur.items():
+                parcourir(v, f"{chemin}.{cle}" if chemin else str(cle))
+        elif isinstance(valeur, list):
+            for n, v in enumerate(valeur):
+                parcourir(v, f"{chemin}[{n}]")
+        elif isinstance(valeur, str) and any(e in valeur for e in _EXEMPLES):
+            trouves.append(chemin)
+
+    parcourir(serveur.lancement, "")
+    genre = str(serveur.lancement.get("type") or "stdio").lower()
+    requis = "url" if genre in ("http", "sse") else "command"
+    if not serveur.lancement.get(requis):
+        trouves.append(f"{requis} (absent)")
+    return trouves
+
+
+def raison_exemple(champs: list[str]) -> str:
+    """Ce qu'on dit d'un serveur à régler : les champs, le fichier — jamais une
+    valeur, et pas le chemin absolu de la machine."""
+    return (f"à régler — {', '.join(champs)} — dans {LOCAL} "
+            f"(dossier de données de l'interface, hors dépôt)")
+
+
+def _lire_gabarit(dossier: str, nom_fichier: str = GABARIT) -> dict:
+    chemin = os.path.join(dossier, nom_fichier)
     if not os.path.exists(chemin):
         return {}
     try:
@@ -99,10 +152,27 @@ def _lire_gabarit(dossier: str) -> dict:
         raise McpIllisible(f"{chemin} : pas de clé « mcpServers ».")
     if not isinstance(serveurs, dict):
         raise McpIllisible(f"{chemin} : « mcpServers » n'est pas un objet.")
+    for nom, entree in serveurs.items():
+        # Une chaîne, un nombre ou `null` cassaient le tour plus loin avec un
+        # message Python qui ne nommait ni le fichier ni l'entrée (PR #107, n° 3).
+        if not isinstance(entree, dict):
+            raise McpIllisible(f"{chemin} : l'entrée « {nom} » doit être un objet "
+                               f"(type, command, args, env… ou type, url, headers).")
     return serveurs
 
 
-def lister(chemin_coffre: str) -> list[ServeurMcp]:
+def _fusionner(gabarit: dict, local: dict) -> dict:
+    """L'entrée locale **complète** celle du gabarit : ses champs l'emportent,
+    `env` et `headers` se fusionnent clé par clé — écrire seulement
+    `{"env": {"SEARXNG_URL": …}}` garde la commande du gabarit (PR #107, n° 1)."""
+    fusion = {**gabarit, **local}
+    for cle in ("env", "headers"):
+        if isinstance(gabarit.get(cle), dict) or isinstance(local.get(cle), dict):
+            fusion[cle] = {**(gabarit.get(cle) or {}), **(local.get(cle) or {})}
+    return fusion
+
+
+def lister(chemin_coffre: str, dossier_donnees: str | None = None) -> list[ServeurMcp]:
     """Les serveurs que le coffre déclare, triés par nom.
 
     Un fichier illisible lève `McpIllisible` en le nommant : la liste ne se
@@ -112,6 +182,10 @@ def lister(chemin_coffre: str) -> list[ServeurMcp]:
     if not os.path.isdir(dossier):
         return []
     gabarit = _lire_gabarit(dossier)
+    # Les vraies valeurs de la machine complètent le gabarit, entrée par entrée.
+    local = chemin_local(dossier_donnees)
+    for nom, entree in _lire_gabarit(os.path.dirname(local) or ".", os.path.basename(local)).items():
+        gabarit[nom] = _fusionner(gabarit.get(nom) or {}, entree)
     serveurs: list[ServeurMcp] = []
     for nom_fichier in sorted(os.listdir(dossier)):
         if not nom_fichier.endswith(".md"):
@@ -192,6 +266,9 @@ def eprouver(serveur: ServeurMcp, delai: float = DELAI_EPREUVE) -> tuple[bool, s
     """
     if serveur.lancement is None:
         return False, f"configuration absente : aucune entrée dans {GABARIT}"
+    exemples = marque_places(serveur)
+    if exemples:
+        return False, raison_exemple(exemples)
     genre = (serveur.lancement.get("type") or "stdio").lower()
     if genre == "stdio":
         commande = str(serveur.lancement.get("command") or "")
