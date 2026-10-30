@@ -141,7 +141,22 @@ def fabriquer_coffre() -> str:
 #: jamais écrite dans le dépôt. Éprouvée quand elle appartient à la machine qui
 #: exécute la suite, ignorée sinon : elle n'est pas une propriété du logiciel,
 #: seulement le lieu où il tourne.
-ADRESSE_DU_PLAN = os.environ.get("OBSIA_UI_PUBLIC_HOST", "")
+def _adresse_du_plan() -> str:
+    """`OBSIA_UI_PUBLIC_HOST` de l'environnement, sinon du `.env` du dépôt —
+    celui que lit `lancer-obsia-ui.sh` : sur la machine d'hébergement, la
+    vérification tourne sans rien exporter."""
+    adresse = os.environ.get("OBSIA_UI_PUBLIC_HOST", "")
+    env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if not adresse and os.path.isfile(env):
+        with open(env, encoding="utf-8") as f:
+            for ligne in f:
+                cle, _, valeur = ligne.strip().partition("=")
+                if cle == "OBSIA_UI_PUBLIC_HOST":
+                    adresse = valeur.strip().strip('"').strip("'")
+    return adresse
+
+
+ADRESSE_DU_PLAN = _adresse_du_plan()
 
 
 def est_sur_cette_machine(adresse: str) -> bool:
