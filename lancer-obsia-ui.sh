@@ -56,12 +56,15 @@ cd "$(dirname "$0")"
 # --- Réglages — tout ce qui change d'une machine à l'autre est ici --------
 HOTE="0.0.0.0"             # écouter toutes les interfaces, pas seulement la boucle
 PORT="8081"                # 8080 reste à llama.cpp (llama-server)
-HOTE_PUBLIC="100.64.0.6"   # l'adresse qu'un autre appareil compose (tailnet)
-CHEMIN_COFFRE="/srv/mon-coffre"
+# Les trois valeurs propres à une installation ne s'écrivent pas ici : vides,
+# elles se reprennent de .env (jamais versionné) — OBSIA_UI_PUBLIC_HOST,
+# OBSIA_VAULT_PATH, OBSIA_UI_HOTE_TEST.
+HOTE_PUBLIC=""             # l'adresse qu'un autre appareil compose (tailnet)
+CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
 VENV="/tmp/venv-obsia-ui"
-HOTE_TEST="proxmox"        # alias SSH d'une autre machine du réseau privé, pour
+HOTE_TEST=""               # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
 SOURCE_TAILNET="100.64.0.0/10"   # plage source des connexions à autoriser
@@ -161,8 +164,10 @@ nouveau_jeton() {
     echo
     echo "    $jeton"
     echo
+    local hote="$HOTE_PUBLIC"
+    [ -n "$hote" ] || hote=$(set -a; . ./.env >/dev/null 2>&1; echo "${OBSIA_UI_PUBLIC_HOST:-<adresse-de-la-machine>}")
     echo "Adresse à ouvrir depuis un autre appareil :"
-    echo "    http://$HOTE_PUBLIC:$PORT/?token=$jeton"
+    echo "    http://$hote:$PORT/?token=$jeton"
     echo
     echo "Il ne s'affiche qu'ici : le journal du serveur n'en garde rien. Un"
     echo "navigateur le retient au premier chargement de cette adresse — c'est"
@@ -251,6 +256,18 @@ rm -f "$erreur_env"
     echo "OBSIA_UI_TOKEN est vide dans .env." >&2
     exit 1
 }
+
+# Les valeurs propres à l'installation viennent de .env quand le script n'en
+# impose pas ; l'adresse et le coffre sont exigés, le test du pare-feu non.
+[ -n "$HOTE_PUBLIC" ] || HOTE_PUBLIC="${OBSIA_UI_PUBLIC_HOST:-}"
+[ -n "$CHEMIN_COFFRE" ] || CHEMIN_COFFRE="${OBSIA_VAULT_PATH:-}"
+[ -n "$HOTE_TEST" ] || HOTE_TEST="${OBSIA_UI_HOTE_TEST:-}"
+for paire in "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
+    [ -n "${paire#*:}" ] || {
+        echo "${paire%%:*} est vide dans .env — c'est là que vit cette valeur propre à la machine." >&2
+        exit 1
+    }
+done
 
 # Un jeton court se devine sur le réseau privé et laisse entrer dans le coffre :
 # on le dit ici, sans l'afficher ni le remplacer — le choix reste à l'humain, et

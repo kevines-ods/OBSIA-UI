@@ -18,8 +18,8 @@ sous-entendues :
 
   * le critère 1 du plan (« sept jours sans avoir besoin d'AionUi ») se compte
     sur une semaine d'usage réel, pas dans une suite de tests ;
-  * l'adresse exacte `100.64.0.6` appartient à la VM `ia`, pas à une machine
-    quelconque. Ce qui est éprouvé ici est ce dont elle dépend : le serveur
+  * l'adresse exacte de la machine d'hébergement (`OBSIA_UI_PUBLIC_HOST`)
+    est bien la sienne. Ce qui est éprouvé ici est ce dont elle dépend : le serveur
     écoute bien sur l'hôte configuré, et répond à une adresse **non locale** de
     la machine — la vérification le dit dans sa sortie.
 
@@ -137,10 +137,11 @@ def fabriquer_coffre() -> str:
     return coffre
 
 
-#: L'adresse que le plan nomme pour la VM `ia` (critère 7). Éprouvée quand elle
-#: appartient à la machine qui exécute la suite, ignorée sinon : elle n'est pas
-#: une propriété du logiciel, seulement le lieu où il tourne.
-ADRESSE_DU_PLAN = "100.64.0.6"
+#: L'adresse de la machine d'hébergement (critère 7), lue dans l'environnement —
+#: jamais écrite dans le dépôt. Éprouvée quand elle appartient à la machine qui
+#: exécute la suite, ignorée sinon : elle n'est pas une propriété du logiciel,
+#: seulement le lieu où il tourne.
+ADRESSE_DU_PLAN = os.environ.get("OBSIA_UI_PUBLIC_HOST", "")
 
 
 def est_sur_cette_machine(adresse: str) -> bool:
@@ -435,8 +436,8 @@ def main() -> int:
                 == ["delta", "alpha"],
                 f"reçu {code} : {[c['nom'] for c in charge.get('chantiers', [])]}",
             )
-            if est_sur_cette_machine(ADRESSE_DU_PLAN):
-                # c'est bien la VM `ia` : l'adresse du critère 7 elle-même répond,
+            if ADRESSE_DU_PLAN and est_sur_cette_machine(ADRESSE_DU_PLAN):
+                # c'est bien la machine d'hébergement : l'adresse du critère 7 elle-même répond,
                 # au lieu d'une adresse quelconque qui en tiendrait lieu
                 code, charge = requete(
                     "GET", f"http://{ADRESSE_DU_PLAN}:{port_large}/chantiers", jeton
@@ -450,7 +451,7 @@ def main() -> int:
                 )
             else:
                 print(
-                    f"[note] {ADRESSE_DU_PLAN} n'est pas une adresse de cette machine : "
+                    f"[note] {ADRESSE_DU_PLAN or 'OBSIA_UI_PUBLIC_HOST (absente)'} n'est pas une adresse de cette machine : "
                     "la vérification porte sur une autre adresse non locale."
                 )
         finally:

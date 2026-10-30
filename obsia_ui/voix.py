@@ -79,7 +79,7 @@ class DicteeVide(Exception):
 
 
 def service(adresse: str) -> str:
-    """« 100.64.0.6:9000 » — l'hôte et le port, jamais le chemin ni un jeton.
+    """« <adresse-de-la-machine>:9000 » — l'hôte et le port, jamais le chemin ni un jeton.
 
     Le chemin d'une adresse peut porter un identifiant, et l'écran se lit
     par-dessus une épaule : ce qui s'affiche ne doit pas être un secret.

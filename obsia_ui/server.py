@@ -322,7 +322,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
-    #: laisser trois shells à tourner sur `ia`.
+    #: laisser trois shells à tourner sur la machine d'hébergement.
     terminaux = terminal.Registre()
 
     class Gestionnaire(BaseHTTPRequestHandler):
@@ -667,7 +667,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if morceaux and morceaux[0] == "terminal" and not config.terminal_actif:
                 self._json(404, {"erreur": "le terminal est éteint sur ce serveur (OBSIA_UI_TERMINAL=1 l'allume)"})
                 return
-            # US-16 : le terminal de l'utilisateur sur `ia`. Il n'est **jamais**
+            # US-16 : le terminal de l'utilisateur sur la machine d'hébergement. Il n'est **jamais**
             # requis pour le reste, et l'interface ne l'annonce à aucun agent :
             # ce sont deux routes pour **lui**, pas une capacité ACP.
             if morceaux == ["terminal"]:
@@ -948,7 +948,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             """Ouvre le terminal, ou rend celui qui tourne déjà (US-16).
 
             Un seul par interface, et c'est le registre qui le tient : une page
-            rechargée trois fois ne doit pas laisser trois shells sur `ia`. Un
+            rechargée trois fois ne doit pas laisser trois shells sur la machine d'hébergement. Un
             second appel n'est donc pas une erreur — il dit seulement qu'il n'a
             rien créé.
             """

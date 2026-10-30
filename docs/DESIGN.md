@@ -644,7 +644,7 @@ entrée vit dans **Configuration** — plus dans la barre du haut —, et il s'o
 le tiroir temporaire. Jamais dans un parcours ; rien ne renvoie jamais vers lui.
 Terminal éteint côté serveur, l'entrée et le module disparaissent ensemble.
 
-Ce qu'il est, tel qu'il a été livré : le terminal **de Kev sur `ia`**, pas un
+Ce qu'il est, tel qu'il a été livré : le terminal **de Kev sur la machine d'hébergement**, pas un
 terminal d'agent. Il s'ouvre en un geste, il exécute ce qu'on lui tape, et il
 reste vivant quand on referme le tiroir — c'est en le rouvrant qu'on retrouve
 son historique, rejoué depuis le début du tampon.

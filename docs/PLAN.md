@@ -17,8 +17,8 @@
 - **Accès au coffre** : un chemin configuré vers la racine du coffre parent, lu au démarrage. Agents chargés depuis `IA/agents/*.md` (frontmatter pour la liste, corps pour le prompt de base). Skills chargés à la demande via un appel d'outil du modèle, jamais tous d'un coup — le chargement paresseux du coffre, reproduit ici.
 - **Écriture dans le coffre** : toute action proposée par un modèle est vérifiée **côté serveur**, jamais fait confiance au modèle seul, contre les zones autorisées par le §2 du contrat (`brouillon/`, `mémoire/<agent>/`). Cette vérification est **attachée à la session**, jamais à l'agent partagé entre sessions — le scénario exact de la fuite de droits déjà rencontrée dans un projet précédent (AIo) ne doit pas se reproduire ici.
   **L'interface, elle, n'écrit rien.** Le seul chemin d'écriture est le fil : on demande à un agent d'agir, et c'est **l'agent qui agit**, avec ses propres outils, dans les règles du coffre. L'interface **ne transmet qu'un accord ou un refus** (critère 16 révisé). La phase 6 n'est donc pas la première tranche qui touche l'écriture : c'est la première qui la **déplace**. Le chemin livré en phase 1 — où l'interface appliquait l'action validée, le serveur vérifiant les zones *avant même la validation* — **est remplacé par la phase 6**, et les critères des phases 1 à 4 qui le décrivent restent cochés comme trace de ce qui a été livré. Deux chemins d'écriture neufs et anciens ne doivent pas coexister : c'est la phase 6 qui referme le premier.
-- **Où tourne le serveur** : sur **`ia`** — la VM du réseau privé, `100.64.0.6` —, pas sur le poste de travail. C'est là que s'exécutent les agents en ligne de commande (phase 5) et le terminal (phase 15) ; l'interface se rejoint depuis n'importe quel appareil du réseau privé. La porte 6 avait laissé ce point ouvert ; il est tranché.
-- **Frontières tierces** : **llama-swap**, sur `100.64.0.6:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. **Ce que désigne le mot « Ollama » dans ce document** : ce qui a été construit en septembre — un fournisseur `ollama` et une variable `OLLAMA_HOST`, qui, eux, existent et fonctionnent —, jamais un service qui tournerait ici ; la bascule vers llama-swap date du 2026-10-05. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt. **Révisé le 2026-10-19 (tranche D de la phase 18)** : une clé peut aussi être **enregistrée une fois pour toutes** dans le dossier de données de l'interface — droits `600`, hors du dépôt et hors du coffre, jamais rendue en clair par l'interface ni journalisée —, la variable d'environnement restant le repli quand aucune clé n'est enregistrée. Ce qui **ne change pas** : aucune clé n'entre jamais dans le dépôt ni dans une note du coffre.
+- **Où tourne le serveur** : sur **la machine d'hébergement** — une VM du réseau privé, `<adresse-de-la-machine>` —, pas sur le poste de travail. C'est là que s'exécutent les agents en ligne de commande (phase 5) et le terminal (phase 15) ; l'interface se rejoint depuis n'importe quel appareil du réseau privé. La porte 6 avait laissé ce point ouvert ; il est tranché.
+- **Frontières tierces** : **llama-swap**, sur `<adresse-de-la-machine>:8090`, est le chemin réel du premier fournisseur — il expose une API compatible OpenAI et sert plusieurs modèles derrière une seule adresse, ce qui est aussi pourquoi la phase 2 a livré un fournisseur générique plutôt qu'un candidat nommé. La mention du plan d'origine, « Ollama en HTTP local (port 11434) », était **fausse** : aucun service n'écoute à cette adresse. **Ce que désigne le mot « Ollama » dans ce document** : ce qui a été construit en septembre — un fournisseur `ollama` et une variable `OLLAMA_HOST`, qui, eux, existent et fonctionnent —, jamais un service qui tournerait ici ; la bascule vers llama-swap date du 2026-10-05. Tout fournisseur API additionnel lit sa clé depuis une variable d'environnement, jamais depuis le dépôt. **Révisé le 2026-10-19 (tranche D de la phase 18)** : une clé peut aussi être **enregistrée une fois pour toutes** dans le dossier de données de l'interface — droits `600`, hors du dépôt et hors du coffre, jamais rendue en clair par l'interface ni journalisée —, la variable d'environnement restant le repli quand aucune clé n'est enregistrée. Ce qui **ne change pas** : aucune clé n'entre jamais dans le dépôt ni dans une note du coffre.
 
 ---
 
@@ -199,14 +199,14 @@ Phase 5.
 
 ### Ce qu'on livre
 
-Ouvrir sur le chantier en cours, présenter les chantiers, charger l'agent qui convient, et **atteindre le tout sur `ia`**.
+Ouvrir sur le chantier en cours, présenter les chantiers, charger l'agent qui convient, et **atteindre le tout sur la machine d'hébergement**.
 
 ### Critères d'acceptation
 
 - [x] À l'ouverture, l'interface est sur le chantier en cours — ou propose ses chantiers (**critère 3**).
 - [ ] Une semaine d'usage courant sans désigner un dossier de travail : **zéro** (**critère 2**).
 - [x] L'agent qui convient est chargé sans qu'on le nomme.
-- [x] OBSIA et le coffre sont atteints là où ils tournent : le serveur sur `ia`, `100.64.0.6` (**critère 7**).
+- [x] OBSIA et le coffre sont atteints là où ils tournent : le serveur sur la machine d'hébergement (**critère 7**).
 - [ ] Le compteur ouvre : sept jours sans avoir besoin d'AionUi (**critère 1**).
 
 ### Bloquée par
@@ -361,11 +361,11 @@ Aucune — hors le noyau livré (phases 1 à 4), dont cette tranche s'exerce.
 
 ### Ce qu'on livre
 
-Un terminal dans l'interface — celui de Kev, sur `ia`. Il n'est **jamais requis** pour le reste.
+Un terminal dans l'interface — celui de Kev, sur la machine d'hébergement. Il n'est **jamais requis** pour le reste.
 
 ### Critères d'acceptation
 
-- [x] Un terminal s'ouvre depuis l'interface et exécute une commande sur `ia` — éprouvé dans Chromium : le tiroir s'ouvre depuis la barre haute, `echo preuve-du-terminal` s'exécute dans un vrai shell et sa sortie remonte par le flux déjà là, `printf` avec `01;34` pose du gras bleu **et** `31;41` du rouge sur fond rouge, `Ctrl+C` interrompt un `sleep 30` (code `130`).
+- [x] Un terminal s'ouvre depuis l'interface et exécute une commande sur la machine d'hébergement — éprouvé dans Chromium : le tiroir s'ouvre depuis la barre haute, `echo preuve-du-terminal` s'exécute dans un vrai shell et sa sortie remonte par le flux déjà là, `printf` avec `01;34` pose du gras bleu **et** `31;41` du rouge sur fond rouge, `Ctrl+C` interrompt un `sleep 30` (code `130`).
 - [x] Sans lui, tout le reste de l'interface fonctionne (US-16) — il n'est jamais requis par un parcours, il est absent du mode simple (`display: none`, mesuré), et en mode simple la page ne fait **aucune** requête vers `/terminal`.
 - [x] La limite est dite dans l'interface et non seulement dans le code : le tiroir écrit lui-même que `vim` et `htop` ne s'affichent pas.
 - [x] Un shell mort se remplace tout seul à la demande, et le tiroir ne prétend jamais qu'il est encore ouvert.

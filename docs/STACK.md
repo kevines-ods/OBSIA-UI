@@ -105,7 +105,7 @@ rendre joignable (MagicDNS du tailnet, ou un proxy dédié) relève de la porte
 `mise-en-ligne`, pas de ce document.
 
 **Accès distant.** OBSIA (les agents, les modèles) et le coffre
-(`/srv/mon-coffre`) tournent sur la **même** machine — la VM Fedora `ia`. Le
+(`<chemin-du-coffre>`) tournent sur la **même** machine — la machine d'hébergement (Fedora). Le
 serveur les atteint donc **par chemin local** (`OBSIA_VAULT_PATH`), ce qui est
 déjà la façon dont le code lit le coffre. Ce qui traverse le réseau, c'est le
 **client** : le navigateur du poste ou du téléphone joint le serveur via le

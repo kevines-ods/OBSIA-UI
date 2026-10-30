@@ -175,7 +175,7 @@ d'ajouter une ligne neuve — la plus étroite reste vraie, la plus large dit ce
 qu'elle ignore — plutôt que de réécrire l'ancienne. Le geste a coûté une ligne de
 tableau ; il a évité d'apprendre au garde à ne plus regarder.*
 
-État mesuré le **2026-10-15**, avant la première tranche, sur la VM `ia` (Python
+État mesuré le **2026-10-15**, avant la première tranche, sur la machine d'hébergement (Python
 3.14.7) : compilation propre, la suite passe, couverture des instructions de
 `obsia_ui/` **87,5 %** (502 / 574). Le seuil du tableau est ce relevé arrondi au
 point inférieur — pas un objectif, l'état actuel qu'on ne laisse pas descendre. Le

@@ -7,7 +7,7 @@ par six sondes jetables décrites plus bas. Le site
 document dit ce qui a été **observé**, et rien d'autre.
 
 **Sur quelle machine, et pourquoi ça compte.** Tout ce qui suit est relevé sur
-**`ia`** (`100.64.0.6`, `hostname` → `ia`) — la machine où le service tourne,
+**la machine d'hébergement** — la machine où le service tourne,
 donc celle dont `detecter()` lit le `PATH` et celle que verra le navigateur du
 téléphone par le tailnet. Ce n'est pas un détail de rédaction : `/agents-cli`
 répond l'état du `PATH` **de la machine qui exécute l'interface**. Relevé
@@ -17,7 +17,7 @@ qui parle d'ailleurs.
 
 ## Qui parle ACP, et qui ne parle pas
 
-Vérifié par `--help` et par une sonde réelle sur chacun **sur `ia`** le
+Vérifié par `--help` et par une sonde réelle sur chacun **sur la machine d'hébergement** le
 2026-10-15. Attention à la dernière colonne : **un pont ACP n'est pas toujours
 une sous-commande.**
 
@@ -87,7 +87,7 @@ jamais de poignée de main ACP ». C'est exactement ce que le cadrage refuse
 (« l'interface n'embarque aucun pont et n'adapte aucun agent », cadrage l. 312) — et ce n'est
 pas nécessaire : **le pont public suffit, à condition de le laisser venir.**
 
-Mesuré le 2026-10-15 **sur `ia`** (la machine qui sert, `100.64.0.6`), **sans
+Mesuré le 2026-10-15 **sur la machine d'hébergement**, **sans
 rien installer** — au sens strict, et ce mot est précisé plus bas, parce que
 `npx` en met une copie en cache :
 
