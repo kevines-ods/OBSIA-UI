@@ -8,21 +8,26 @@ jobs:
   verifier:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       # Node 22 au moins : `tests/mise_en_page.mjs` pilote Chromium par le
       # WebSocket **natif** de Node (sans dépendance), absent du Node 20 que
       # l'image fournit par défaut (relecture de la PR #54, constat n°1).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les cinquante-six suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
-          python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
+          # Tout le paquet, sous-dossiers compris : un module ajouté n'a pas à
+          # être nommé ici pour être compilé.
+          find obsia_ui -name '*.py' -exec python3 -m py_compile {} +
+          # Aucune suite oubliée dans la liste ci-dessous (P3 de l'analyse
+          # extérieure) : une suite qui n'est pas appelée ne tourne jamais.
+          python3 tests/test_ci_complete.py
           # L'outil qui régénère les captures de `docs/design/` n'est pas lancé ici
           # (il faudrait un Chromium) : il est au moins compilé, pour qu'une faute
           # de syntaxe ne s'installe pas dans un fichier que personne n'exécute en
@@ -309,13 +314,13 @@ jobs:
 
       # `fetch-depth: 0` : le garde cherche la base commune et compare deux points
       # de l'historique — un clone superficiel ne les a pas.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       # La règle, lue à sa source. Le jeton sert à cette lecture et ne reste pas
       # dans le dossier (`persist-credentials: false`).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: kevines-ods/OBSIA-atelier
           ref: main

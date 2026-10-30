@@ -1,0 +1,7 @@
+# Les actions GitHub du workflow se tiennent à jour par PR, relue comme les autres.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
