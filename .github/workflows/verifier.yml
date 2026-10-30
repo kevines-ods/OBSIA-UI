@@ -309,7 +309,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # La règle, lue à sa source publique : aucun jeton.
+      # La règle, lue à sa source publique : aucun secret.
       - uses: actions/checkout@v7
         with:
           repository: kevines-ods/OBSIA
@@ -324,9 +324,12 @@ jobs:
           # branche de PR est une donnée de l'auteur, pas du code.
           BASE: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |
+          # La règle qui juge se nomme : deux exécutions jugées par deux
+          # révisions différentes se distinguent au journal.
+          echo "Règle lue : kevines-ods/OBSIA@$(git -C .regle rev-parse HEAD)"
           # La base peut manquer selon la façon dont la référence a été
-          # récupérée : on la demande, plutôt que de laisser le garde sortir en
-          # 2 (n'a pas pu tourner) et se lire comme un 0.
+          # récupérée : on la demande, plutôt qu'un faux rouge du garde
+          # (sortie 2, « n'a pas pu tourner »).
           git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           python3 .regle/IA/skills/plancher-qualite/scripts/garde_plancher.py \
             --depot . --base "origin/$BASE"
