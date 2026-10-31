@@ -2234,6 +2234,7 @@ function rendreTour(tour, index, agentSession) {
       const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
       html += `<div class="action-card">
         <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
+        ${p.niveau ? `<div class="action-niveau">Demandée sous le niveau ${echapper(p.niveau)}${dernierEtat && dernierEtat.niveau && dernierEtat.niveau !== p.niveau ? ` — la conversation est maintenant en ${echapper(dernierEtat.niveau)}` : ""}.</div>` : ""}
         ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
         ${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}
         ${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}
@@ -3071,6 +3072,9 @@ function choisirSession(id) {
     // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet.
     let type = "";
     try { type = JSON.parse(e.data).type; } catch { /* événement sans corps */ }
+    // `niveau_regle` (un autre appareil a changé le niveau) passe, comme les
+    // autres événements, par `rafraichir()` ci-dessus : un filtre par type
+    // ajouté ici doit le garder.
     if (type === "tour_termine") relireListesEnFond();
   };
   rafraichir();

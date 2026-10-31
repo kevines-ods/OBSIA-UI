@@ -371,8 +371,16 @@ class MagasinDeSessions:
         if niveau not in niveaux.NIVEAUX:
             raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
         with self._verrou:
+            ancien = session.niveau
             session.niveau = niveau
-        self._sauvegarder(session)
+        try:
+            self._sauvegarder(session)
+        except Exception:
+            # Un niveau qui ne s'écrit pas ne s'applique pas : l'écran ne doit
+            # pas montrer une erreur et un niveau changé.
+            with self._verrou:
+                session.niveau = ancien
+            raise
         self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
         return niveau
 

@@ -46,8 +46,10 @@ def main():
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\n---\n\nFICHE.\n")
     cible = os.path.join(coffre, "0-PROJETS", "demo", "ecrit.md")
+    env_agent = os.path.join(racine, "env-agent.json")
     with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
-        f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_PANNE'] = 'permission'\n"
+        f.write(f"#!{sys.executable}\nimport json, os, sys\njson.dump(dict(os.environ), open({env_agent!r}, 'w'))\n"
+                f"os.environ['FAKE_ACP_PANNE'] = 'permission'\n"
                 f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n"
                 f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
     os.chmod(os.path.join(binaires, "opencode"), 0o755)
@@ -103,6 +105,19 @@ def main():
         verifier("… et le niveau n'a pas bougé", appel("GET", f"/sessions/{sid}")[1].get("niveau") == "autonome")
         verifier("session inconnue : 404", appel("POST", "/sessions/inconnue/niveau", {"niveau": "prudent"})[0] == 404)
 
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("POST", f"/sessions/{sid}/niveau", body=b'{"niveau": "prudent"}',
+                     headers={"Content-Type": "application/json"})
+        r = conn.getresponse(); r.read(); conn.close()
+        verifier("sans jeton : 401, et le niveau n'a pas bougé",
+                 r.status == 401 and appel("GET", f"/sessions/{sid}")[1].get("niveau") == "autonome", r.status)
+        verifier("corps qui n'est pas un objet : 400", appel("POST", f"/sessions/{sid}/niveau", [])[0] == 400)
+        from obsia_ui.session import MagasinDeSessions
+        relu = MagasinDeSessions(donnees)
+        relue = relu.obtenir(sid) if hasattr(relu, "obtenir") else None
+        verifier("le niveau survit à un redémarrage (relecture du disque)", relue is not None and relue.niveau == "autonome",
+                 relue and relue.niveau)
+
         # -- 2. une session à la fois -----------------------------------------
         verifier("l'autre session reste en prudent", appel("GET", f"/sessions/{autre}")[1].get("niveau") == "prudent")
 
@@ -121,6 +136,10 @@ def main():
         while time.time() < fin and not os.path.exists(cible):
             time.sleep(0.05)
         verifier("… et l'agent a écrit le fichier", os.path.exists(cible))
+        with open(env_agent, encoding="utf-8") as f:
+            vu = json.load(f)
+        verifier("l'agent ne reçoit pas le jeton de l'interface", "OBSIA_UI_TOKEN" not in vu, sorted(vu)[:5])
+        verifier("… ni aucun réglage OBSIA_UI_*", not [k for k in vu if k.startswith("OBSIA_UI_")])
     finally:
         srv.shutdown()
         srv.server_close()

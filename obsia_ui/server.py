@@ -2214,7 +2214,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             if session is None:
                 self._json(404, {"erreur": "session introuvable"})
                 return
-            niveau = corps.get("niveau")
+            niveau = corps.get("niveau") if isinstance(corps, dict) else None
             if niveau == "dangereux":
                 self._json(400, {"erreur": "le niveau Dangereux demande une confirmation explicite, pas encore disponible"})
                 return
@@ -2315,6 +2315,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             chemins = permissions.chemins_demandes(demande)
             # Un agent dont la fiche ne se lit pas est tenu pour lecture seule :
             # dans le doute, on n'élargit rien.
+            # Le niveau se lit **une fois** : c'est celui qui juge et celui
+            # qu'on écrit au fil, même si l'utilisateur le change entre-temps.
+            niveau = session.niveau
             try:
                 lecture_seule = vault.lire_agent(config.chemin_coffre, tour.agent).read_only
             except Exception:
@@ -2332,7 +2335,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 # Le modèle local (niveau Dangereux, secrets) : tranche D.
                 verdict = module_niveaux.decider(
-                    session.niveau, categorie, lecture_seule=lecture_seule, modele_local=False
+                    niveau, categorie, lecture_seule=lecture_seule, modele_local=False
                 )
             except Exception:
                 # Une demande qui ne se juge pas est refusée, jamais laissée
@@ -2373,7 +2376,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 statut = "en_attente"
             permission["categorie"] = categorie
             permission["motif"] = motif if statut == "en_attente" else ""
-            permission["niveau"] = session.niveau
+            permission["niveau"] = niveau
             return magasin.demander_permission(session, tour, permission, statut)
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:
