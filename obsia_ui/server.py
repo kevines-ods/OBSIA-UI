@@ -89,7 +89,6 @@ DOSSIER_STATIQUE = os.path.join(os.path.dirname(__file__), "static")
 #: fichier** (il n'y aurait alors rien à vérifier contre les zones). Elle n'est
 #: pas une liste blanche des genres acceptés — un genre inconnu passe, mais s'il
 #: annonce un chemin, ce chemin est vérifié.
-_GENRES_QUI_ECRIVENT = ("edit", "write")
 
 
 class CorpsInvalide(Exception):
@@ -2259,7 +2258,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             1. **Juger les chemins, ici et nulle part ailleurs.** La demande
                vient d'un modèle : c'est une *prétention*, et un modèle n'a
                aucune autorité sur les zones. On vérifie donc chaque chemin
-               demandé contre les zones de `tour.agent` — de **son** agent,
+               demandé contre les zones de `tour.agent` (`permissions.juger` :
+               lecture dans tout le coffre, écriture dans les zones du contrat) — de **son** agent,
                jamais de celui de la session : c'est la leçon d'AIo reprise en
                phase 4, un délégataire n'écrit que chez lui. Un seul chemin hors
                zone, et la demande est refusée d'office : elle s'affiche comme
@@ -2286,35 +2286,42 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             outil = outil if isinstance(outil, dict) else {}
             genre = str(outil.get("kind") or "")
             chemins = permissions.chemins_demandes(demande)
-            raison = ""
-            if chemins:
-                for chemin in chemins:
-                    try:
-                        permissions.chemin_autorise(
-                            config.chemin_coffre, tour.agent, chemin
-                        )
-                    except permissions.HorsZone as exc:
-                        raison = str(exc)
-                        break
-            elif genre in _GENRES_QUI_ECRIVENT:
-                # Refus par précaution : la demande *dit* qu'elle écrit mais ne
-                # nomme aucun fichier — il n'y a donc rien à vérifier, et
-                # accorder serait accorder à l'aveugle.
-                raison = (
-                    "la demande annonce une écriture sans nommer de fichier, "
-                    "et rien d'invérifiable ne s'accorde."
+            # Un agent dont la fiche ne se lit pas est tenu pour lecture seule :
+            # dans le doute, on n'élargit rien.
+            try:
+                lecture_seule = vault.lire_agent(config.chemin_coffre, tour.agent).read_only
+            except Exception:
+                lecture_seule = True
+            try:
+                noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+            except Exception:
+                noms_agents = None  # inconnus : aucun worktree accordé
+            try:
+                raison = permissions.juger(
+                    config.chemin_coffre, tour.agent, lecture_seule,
+                    config.dossier_worktrees, chemins, genre,
+                    ecrit=permissions.porte_une_ecriture(demande),
+                    noms_agents=noms_agents,
                 )
+            except Exception:
+                # Une demande qui ne se juge pas est refusée, jamais laissée
+                # sans réponse ni accordée.
+                raison = "la demande n'a pas pu être jugée : refusée par précaution."
+            options = demande.get("options")
+            options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
+            # Un accord se donne une fois : un accord « toujours » ferait que
+            # l'agent ne demande plus, et le serveur ne verrait plus aucun
+            # chemin — filtre des secrets et zones compris.
+            if not raison and permissions.toujours_seul(options):
+                raison = "la demande n'offre pas d'accord valable une seule fois."
             titre = outil.get("title")
             permission = {
                 "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",
                 "genre": genre,
                 "chemins": chemins,
                 "apercu": permissions.apercu_de_la_demande(demande),
-                "options": [
-                    option
-                    for option in (demande.get("options") or [])
-                    if isinstance(option, dict)
-                ],
+                "commande": permissions.commande_de(demande),
+                "options": options,
                 "raison": raison,
             }
             return magasin.demander_permission(
