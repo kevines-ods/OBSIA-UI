@@ -70,9 +70,15 @@ for chemin in (c("0-PROJETS", "demo", "carnets", "x.md"), c("0-PERSONNELS", "not
     verifier(f"lecture recevable : {os.path.relpath(chemin, coffre)}", j(chemin, "read") == "", j(chemin, "read"))
 verifier("lecture d'un worktree de son agent recevable",
          j(os.path.join(worktrees, "batisseur-demo", "a.py"), "read") == "")
-verifier("lecture hors du coffre refusée", j("/etc/passwd", "read") != "")
-verifier("lecture par un lien qui sort du coffre refusée",
-         j(c("0-PROJETS", "lien-dehors", "x"), "read") != "")
+# Hors du coffre, une lecture se demande (l'Administrateur lit le système) ;
+# seuls les secrets restent refusés d'office.
+for chemin in ("/etc/fstab", "/var/log/messages", c("AGENTS.md"), c("0-PROJETS", "demo", "llama.log"),
+               c("0-PROJETS", "demo", "x.LOG"), c("dossier-hors-liste", "n.md")):
+    verifier(f"lecture demandée : {chemin}", j(chemin, "read") == "", j(chemin, "read"))
+for chemin in ("/etc/shadow", "/etc/gshadow", "/proc/self/environ", "/proc/1/cmdline", "/dev/sda",
+               os.path.expanduser("~/.ssh/id_ed25519"), os.path.expanduser("~/.config/obsia/noms-interdits"),
+               "/srv/x/cle.key", "/srv/x/cert.PEM", "/srv/x/coffre.kdbx", "/home/u/id_rsa"):
+    verifier(f"secret refusé à la lecture : {chemin}", j(chemin, "read") != "")
 verifier("lecture d'un agent en lecture seule recevable",
          j(c("0-PROJETS", "demo", "x.md"), "read", lecture_seule=True) == "")
 
@@ -126,8 +132,7 @@ for genre in ("delete", "move", "other", ""):
     verifier(f"agent en lecture seule : « {genre or 'sans genre'} » sans chemin refusé",
              j(None, genre, lecture_seule=True, chemins=[]) != "")
 for morceaux in ((".git", "config"), ("OBSIA", ".git", "config"), (".stversions", "v.md"), (".env",),
-                 ("0-PROJETS", "demo", ".env"), ("main.log",), ("0-PROJETS", "demo", "serveur.log"),
-                 (".obsidian", "app.json"), ("dossier-hors-liste", "n.md")):
+                 ("0-PROJETS", "demo", ".env"), (".obsidian", "app.json")):
     verifier(f"lecture refusée : {'/'.join(morceaux)}", j(c(*morceaux), "read") != "")
 verifier("lecture du .git d'un worktree refusée",
          j(os.path.join(worktrees, "batisseur-demo", ".git", "config"), "read") != "")
@@ -168,7 +173,6 @@ verifier("un « read » qui porte de quoi écrire sans chemin est refusé",
 verifier("fiches illisibles : aucun worktree accordé",
          juger(coffre, "assistant", False, worktrees, [os.path.join(worktrees, "assistant-demo", "a")], "edit",
                noms_agents=None) != "")
-verifier("journal en majuscules refusé à la lecture", j(c("0-PROJETS", "demo", "x.LOG"), "read") != "")
 verifier("la commande d'une demande se lit pour l'écran",
          commande_de({"toolCall": {"rawInput": {"command": "git log -3"}}}) == "git log -3"
          and commande_de({"toolCall": {"rawInput": {"command": ["git", "log"]}}}) == "git log")

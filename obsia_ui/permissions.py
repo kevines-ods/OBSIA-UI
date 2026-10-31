@@ -28,13 +28,6 @@ class HorsZone(Exception):
     """Le chemin demandé sort des zones que le §2 autorise pour cet agent."""
 
 
-#: Les dossiers de premier niveau du coffre (§7.1) : la lecture s'y limite.
-DOSSIERS_DU_COFFRE = (
-    "_MAINTENANCE", "0-PROJETS", "0-MEMOIRES", "0-DOCUMENTS", "0-PERSONNELS",
-    "0-SAVOIRS", "0-EN-VRAC", "OBSIA",
-)
-
-
 def _norme(chemin: str) -> str:
     # NFC des deux côtés : un nom en NFD (venu d'un poste macOS) ne doit pas
     # rater sa zone.
@@ -122,26 +115,39 @@ def chemin_autorise(
     raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
 
 
-def _cache(candidat: str, racine: str) -> bool:
-    """Un élément caché (`.git`, `.env`, `.stversions`…) ou un journal :
-    hors de la mémoire que le contrat décrit, jamais lu par cette porte."""
-    relatif = os.path.relpath(candidat, racine)
-    return any(m.startswith(".") for m in relatif.split(os.sep)) or candidat.lower().endswith(".log")
+#: Ce qu'aucune lecture n'obtient, ni dans le coffre ni hors : les secrets
+#: (§4). Tout élément caché du chemin (`.ssh`, `.git`, `.env`, `.config`,
+#: `.stversions`, `.gnupg`…), les pseudo-systèmes qui exposent l'environnement
+#: des processus (jetons compris) ou les disques, et les fichiers de clés.
+_RACINES_SECRETES = ("/proc", "/sys", "/dev", "/etc/shadow", "/etc/gshadow", "/etc/sudoers.d")
+_NOMS_SECRETS = ("shadow", "gshadow", "shadow-", "gshadow-")
+_SUFFIXES_SECRETS = (".key", ".pem", ".p12", ".pfx", ".kdbx", ".gpg", ".asc")
+
+
+def _secret(candidat: str) -> str:
+    """La raison pour laquelle ce chemin est un secret, ou `""`."""
+    if any(m.startswith(".") for m in candidat.split(os.sep)):
+        return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
+    if any(_dans(candidat, r) for r in _RACINES_SECRETES):
+        return "ce chemin système expose des secrets (environnement des processus, mots de passe)"
+    nom = os.path.basename(candidat).lower()
+    if nom in _NOMS_SECRETS or nom.startswith("id_") or nom.endswith(_SUFFIXES_SECRETS):
+        return "ce fichier porte une clé ou un mot de passe"
+    return ""
 
 
 def chemin_lisible(
     chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
 ) -> str:
-    """Un chemin à **lire** : les dossiers du coffre (§7.1, §7.2) et les
-    worktrees de l'agent — sans élément caché ni journal."""
+    """Un chemin à **lire** : partout, la question est posée — l'Administrateur
+    lit le système, un agent lit la racine du coffre ou un journal (décision
+    de l'utilisateur, 2026-10-31). Seuls les secrets sont refusés d'office,
+    après résolution des liens."""
     candidat = _candidat(chemin)
-    racines = [_norme(os.path.join(chemin_coffre, d)) for d in DOSSIERS_DU_COFFRE]
-    if _nom_valide(nom_agent):
-        racines += _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
-    for racine in racines:
-        if _dans(candidat, racine) and not _cache(candidat, racine):
-            return candidat
-    raise HorsZone(f"« {chemin} » n'est pas une note du coffre : sa lecture ne se demande pas.")
+    raison = _secret(candidat)
+    if raison:
+        raise HorsZone(f"« {chemin} » n'est pas lisible : {raison}.")
+    return candidat
 
 
 #: Les genres ACP qui ne font que lire — à condition que la demande ne porte
