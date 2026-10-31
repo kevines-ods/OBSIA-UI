@@ -2235,6 +2235,9 @@ function rendreTour(tour, index, agentSession) {
       </div>`;
     } else if (p.statut === "hors_zone") {
       html += `<div class="action-hors-zone">Demande refusée d'office — ${echapper(p.raison || "elle sort des zones autorisées pour cet agent.")}</div>`;
+    } else if (p.statut === "acceptee_auto") {
+      const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
+      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(p.titre)}${chemins ? ` sur ${chemins}` : ""}${p.commande ? ` : <code>${echapper(p.commande)}</code>` : ""}</div>`;
     } else if (p.statut === "expiree") {
       html += `<div class="action-decidee">Demande expirée — personne n'a tranché, donc l'agent n'a pas eu le droit d'agir.</div>`;
     } else {

@@ -53,7 +53,7 @@ class Tour:
     # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
     # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
     # `options`, et un `statut` posé par le SERVEUR — "en_attente" (les chemins
-    # sont dans les zones de CET agent) | "acceptee" | "refusee" | "hors_zone"
+    # sont dans les zones de CET agent) | "acceptee" | "acceptee_auto" | "refusee" | "hors_zone"
     # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
     # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
     # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
@@ -112,6 +112,10 @@ class Session:
     #: tour — décocher agit au tour suivant. Vide : aucune version, aucun MCP.
     version_id: str = ""
     modele_outil: str = ""
+    #: Le niveau d'autorisation de la session (`niveaux.NIVEAUX`) : ce qui
+    #: s'accorde d'office, se demande ou se refuse. Prudent par défaut, et pour
+    #: une session d'avant les niveaux.
+    niveau: str = "prudent"
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -158,6 +162,7 @@ class Session:
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
+            niveau=d.get("niveau") or "prudent",
         )
 
 
@@ -626,6 +631,11 @@ class MagasinDeSessions:
         """
         identifiant = demande.get("id") or uuid.uuid4().hex
         permission = {**demande, "id": identifiant, "statut": statut}
+        if statut == "acceptee_auto":
+            # Accordée d'office par le niveau de la session : personne n'attend,
+            # mais la demande reste écrite au fil.
+            self._poser_permission(session, tour, permission)
+            return True
         if statut != "en_attente":
             self._poser_permission(session, tour, permission)
             return False

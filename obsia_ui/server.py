@@ -66,7 +66,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, disposition as module_disposition, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, disposition as module_disposition, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -2297,16 +2297,25 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             except Exception:
                 noms_agents = None  # inconnus : aucun worktree accordé
             try:
-                raison = permissions.juger(
+                categorie, raison = permissions.classer(
                     config.chemin_coffre, tour.agent, lecture_seule,
                     config.dossier_worktrees, chemins, genre,
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
                 )
+                # Le modèle local (niveau Dangereux, secrets) : tranche D.
+                verdict = module_niveaux.decider(
+                    session.niveau, categorie, lecture_seule=lecture_seule, modele_local=False
+                )
             except Exception:
                 # Une demande qui ne se juge pas est refusée, jamais laissée
                 # sans réponse ni accordée.
+                categorie, verdict = "refus", module_niveaux.REFUSER
                 raison = "la demande n'a pas pu être jugée : refusée par précaution."
+            if verdict == module_niveaux.REFUSER:
+                raison = raison or "le niveau de la session refuse ce genre de demande."
+            else:
+                raison = ""
             options = demande.get("options")
             options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
             # Un accord se donne une fois : un accord « toujours » ferait que
@@ -2324,9 +2333,15 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "options": options,
                 "raison": raison,
             }
-            return magasin.demander_permission(
-                session, tour, permission, "hors_zone" if raison else "en_attente"
-            )
+            if raison:
+                statut = "hors_zone"
+            elif verdict == module_niveaux.ACCORDER:
+                statut = "acceptee_auto"
+            else:
+                statut = "en_attente"
+            permission["categorie"] = categorie
+            permission["niveau"] = session.niveau
+            return magasin.demander_permission(session, tour, permission, statut)
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:
             session = magasin.obtenir(id_session)
