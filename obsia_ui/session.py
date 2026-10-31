@@ -244,6 +244,7 @@ class MagasinDeSessions:
         modele_outil: str = "",
         version_id: str = "",
         projet: str = "",
+        niveau: str = "prudent",
     ) -> Session:
         """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
         le nom par défaut de la conversation, à la place de « agent — date ».
@@ -270,6 +271,7 @@ class MagasinDeSessions:
             version=version,
             modele_outil=modele_outil,
             version_id=version_id,
+            niveau=niveau,
         )
         with self._verrou:
             session.nom = self._nom_par_defaut(agent, maintenant, projet)

@@ -39,6 +39,22 @@ PREFIXE_ACP = "acp:"
 NOM_MAX = 60
 
 
+#: Les niveaux qu'une version peut porter par défaut. Dangereux viendra avec
+#: sa confirmation explicite (niveaux, tranche D).
+NIVEAUX_DE_VERSION = ("prudent", "confiance", "autonome")
+
+
+def _niveau(niveau: object, actuel: str = "prudent") -> str:
+    """Le niveau demandé, celui de la version s'il n'est pas donné, ou une
+    VersionInvalide qui dit quoi choisir."""
+    if niveau is None:
+        return actuel
+    if niveau not in NIVEAUX_DE_VERSION:
+        raise VersionInvalide(
+            f"Niveau d'autorisation inconnu ou pas encore disponible : choisissez parmi {', '.join(NIVEAUX_DE_VERSION)}.")
+    return niveau
+
+
 class VersionInvalide(ValueError):
     """Une version mal formée — la raison dit quoi corriger."""
 
@@ -102,6 +118,9 @@ class Registre:
                 v["effort"] = "normal"
             if not isinstance(v.get("ecrire"), bool):
                 v["ecrire"] = False
+            # Une version d'avant les niveaux d'autorisation est prudente.
+            if v.get("niveau") not in NIVEAUX_DE_VERSION + ("dangereux",):
+                v["niveau"] = "prudent"
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
@@ -146,18 +165,21 @@ class Registre:
     def _deja_pris(versions: list[dict], nom: str, sauf: str = "") -> bool:
         return any(v["nom"].casefold() == nom.casefold() and v["id"] != sauf for v in versions)
 
-    def creer(self, nom: object, agent: str, outil: str, modele: object, ecrire: object = False) -> dict:
+    def creer(self, nom: object, agent: str, outil: str, modele: object, ecrire: object = False,
+              niveau: object = None) -> dict:
         """`agent` et `outil` arrivent **déjà vérifiés** par le serveur.
         `ecrire` (phase 22, tranche B2) dit si un sous-agent lancé sur cette
         version a le droit d'écrire dans le coffre ; par défaut, non."""
         nom = self._nom(nom)
         modele = modele.strip() if isinstance(modele, str) else ""
+        niveau = _niveau(niveau)
         with self._verrou:
             versions = self._lire()
             if self._deja_pris(versions, nom):
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
             version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
-                       "mcp": [], "mcp_disparus": [], "effort": "normal", "ecrire": ecrire is True}
+                       "mcp": [], "mcp_disparus": [], "effort": "normal", "ecrire": ecrire is True,
+                       "niveau": niveau}
             versions.append(version)
             self._ecrire(versions)
         return version
@@ -176,7 +198,7 @@ class Registre:
         return version
 
     def editer(self, identifiant: str, nom: object, agent: str, outil: str,
-               modele: object, ecrire: object = False) -> dict | None:
+               modele: object, ecrire: object = False, niveau: object = None) -> dict | None:
         """Mise à jour complète d'une version (phase 24, tranche E2, US-66) :
         le formulaire d'édition de la page envoie les cinq champs en une
         écriture. `agent` et `outil` arrivent **déjà vérifiés** par le serveur,
@@ -196,6 +218,7 @@ class Registre:
             version["outil"] = outil
             version["modele"] = modele
             version["ecrire"] = ecrire is True
+            version["niveau"] = _niveau(niveau, version.get("niveau", "prudent"))
             self._ecrire(versions)
         return version
 

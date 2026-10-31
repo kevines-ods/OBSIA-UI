@@ -636,6 +636,11 @@
         <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
         <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
         <label class="case"><input type="checkbox" id="version-ecrire"> peut écrire comme sous-agent (dans les règles du coffre)</label>
+        <label class="ou">niveau d'autorisation par défaut <select id="version-niveau" aria-label="Niveau d'autorisation par défaut des conversations ouvertes sur cette version">
+          <option value="prudent">Prudent — tout se demande</option>
+          <option value="confiance">Confiance — lecture du coffre libre</option>
+          <option value="autonome">Autonome — coffre et commandes libres</option>
+        </select></label>
         <div id="bloc-version-effort" class="ou mcp-version" hidden><label>effort de réflexion <select id="version-effort" aria-label="Effort de réflexion"></select></label></div>
         <div id="bloc-version-mcp" hidden></div>
         <p class="aide" id="version-raison-orpheline" hidden></p>
@@ -3661,6 +3666,7 @@ function fermerFormulaireVersion() {
   document.getElementById("version-nom").value = "";
   document.getElementById("version-modele-libre").value = "";
   document.getElementById("version-ecrire").checked = false;
+  document.getElementById("version-niveau").value = "prudent";
 }
 
 function basculerFormulaireVersion() {
@@ -3701,6 +3707,7 @@ async function ouvrirEditionVersion(id) {
     document.getElementById("version-modele-libre").value = v.modele;
   }
   document.getElementById("version-ecrire").checked = !!v.ecrire;
+  document.getElementById("version-niveau").value = v.niveau || "prudent";
   const selectEffort = document.getElementById("version-effort");
   selectEffort.innerHTML = ["aucun", "faible", "normal", "eleve"].map((n) => {
     const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };
@@ -3746,6 +3753,7 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     outil: document.getElementById("version-outil").value,
     modele,
     ecrire: document.getElementById("version-ecrire").checked,
+    niveau: document.getElementById("version-niveau").value,
   };
   if (versionEnEdition) await appel("POST", `/versions/${versionEnEdition}/edition`, corps);
   else await appel("POST", "/versions", corps);
