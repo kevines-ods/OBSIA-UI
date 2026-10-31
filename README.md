@@ -30,8 +30,9 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 ## Lancer
 
 ```bash
-cp .env.example .env      # puis remplir OBSIA_UI_TOKEN, OBSIA_VAULT_PATH, OBSIA_UI_PUBLIC_HOST
-set -a; . ./.env; set +a  # le serveur ne lit que l'environnement : c'est le shell qui lit .env
+mkdir -p ~/.config/obsia-ui && cp .env.example ~/.config/obsia-ui/.env && chmod 600 ~/.config/obsia-ui/.env
+# puis remplir OBSIA_UI_TOKEN, OBSIA_VAULT_PATH, OBSIA_UI_PUBLIC_HOST
+set -a; . ~/.config/obsia-ui/.env; set +a  # le serveur ne lit que l'environnement
 pip install -r requirements.txt     # une seule dépendance : segno, pour le QR (docs/STACK.md)
 python3 -m obsia_ui
 ```
@@ -54,7 +55,7 @@ puis `http://<adresse-de-la-machine>:8080/?token=<le jeton de .env>`. `OBSIA_UI_
 
 ### La relancer en une commande
 
-Sur la machine d'hébergement, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `.env`, fixe l'écoute (`0.0.0.0:8081`, pour laisser le port 8080 à llama.cpp), reprend de `.env` l'adresse publique et le coffre (`OBSIA_UI_PUBLIC_HOST`, `OBSIA_VAULT_PATH`, exigés) et la machine d'où éprouver le pare-feu (`OBSIA_UI_HOTE_TEST`, facultative), recrée le venv s'il a disparu (`/tmp` est vidé à chaque redémarrage), vérifie que le service de modèles répond, (re)démarre l'interface, attend sa réponse, puis l'éprouve depuis une autre machine — sans droits, le seul moyen de voir le pare-feu ; s'il bloque, la commande `firewall-cmd` à lancer s'affiche. `./lancer-obsia-ui.sh stop` arrête, `statut` dit où en est le serveur. L'écoute réseau se règle dans le script ; le jeton, les valeurs propres à la machine et les adresses des fournisseurs restent dans `.env`, jamais dans le dépôt.
+Sur la machine d'hébergement, `./lancer-obsia-ui.sh` fait tout : il lit le jeton dans `~/.config/obsia-ui/.env` (hors du dépôt et du coffre ; `OBSIA_UI_ENV` en désigne un autre, que l'unité systemd retient à `installer-unite` ; un `.env` posé à côté du script est encore lu, avec un avertissement, et deux fichiers à la fois sont refusés). Ce déplacement ôte le jeton de ce qu'un agent lit par l'outil de lecture, pas de ce qu'une commande lit : au niveau Autonome, `cat ~/.config/obsia-ui/.env` passe, fixe l'écoute (`0.0.0.0:8081`, pour laisser le port 8080 à llama.cpp), reprend de `.env` l'adresse publique et le coffre (`OBSIA_UI_PUBLIC_HOST`, `OBSIA_VAULT_PATH`, exigés) et la machine d'où éprouver le pare-feu (`OBSIA_UI_HOTE_TEST`, facultative), recrée le venv s'il a disparu (`/tmp` est vidé à chaque redémarrage), vérifie que le service de modèles répond, (re)démarre l'interface, attend sa réponse, puis l'éprouve depuis une autre machine — sans droits, le seul moyen de voir le pare-feu ; s'il bloque, la commande `firewall-cmd` à lancer s'affiche. `./lancer-obsia-ui.sh stop` arrête, `statut` dit où en est le serveur. L'écoute réseau se règle dans le script ; le jeton, les valeurs propres à la machine et les adresses des fournisseurs restent dans `.env`, jamais dans le dépôt.
 
 **Qui sert, qui relance : une unité systemd utilisateur**, pas un processus détaché à la main. Une fois par installation, `./lancer-obsia-ui.sh installer-unite` écrit l'unité (`obsia-ui.service`, dans `~/.config/systemd/user`, **aucun `sudo`**), l'active au démarrage de la session — qui vit même déconnecté par le *linger* — et la lance. L'unité appelle le script en mode `service`, qui sert au premier plan ; systemd la relance si elle meurt (`Restart=on-failure`), et le serveur vit dans **son propre cgroup** : la fin d'une session ne l'emporte plus, et une mort silencieuse se voit dans `systemctl --user status obsia-ui`. Les secrets restent dans `.env` — le mode `service` les relit à chaque démarrage, **aucun secret n'est écrit dans l'unité**. Sans l'unité installée, `lancer` refuse en disant la commande à lancer. Après un déménagement du dossier, relancer `installer-unite` : l'unité garde les chemins d'installation. Le journal reste `data/serveur.log`, et le serveur **horodate ses bannières** — une fenêtre d'arrêt s'y borne, au prochain constat, entre deux bannières datées.
 
