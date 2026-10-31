@@ -1,0 +1,62 @@
+"""Les niveaux d'autorisation d'une session (2026-10-31).
+
+Pour chaque catégorie de demande (`permissions.classer`), le niveau dit s'il
+faut **accorder** d'office, **demander** à l'utilisateur ou **refuser**. Ce
+module ne lit rien et n'écrit rien : c'est le tableau, et lui seul.
+
+Deux bornes qu'aucun niveau ne franchit :
+- un **secret** n'est jamais accordé d'office, et ne se demande qu'au niveau
+  Dangereux avec un modèle local — le contrat du coffre (§4) veut qu'un secret
+  ne sorte pas de la machine ;
+- un agent en **lecture seule** n'obtient d'office que la lecture : tout le
+  reste se demande, au mieux.
+
+**Ce que vaut Autonome** (décision de l'utilisateur, 2026-10-31) : les
+commandes passent sans question. Une commande n'a pas de chemin à juger —
+`cat ~/.ssh/…` passe comme `git status` : à partir d'Autonome, l'agent a la
+main sur la machine, dans les limites de l'utilisateur qui fait tourner le
+serveur. La borne des secrets ne vaut que pour les chemins nommés.
+"""
+
+from __future__ import annotations
+
+NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
+PAR_DEFAUT = "prudent"
+
+ACCORDER, DEMANDER, REFUSER = "accorder", "demander", "refuser"
+
+_TABLEAU = {
+    #               lecture_coffre lecture_hors ecriture_zone ecriture_hors commande autre
+    "prudent":   {"lecture_coffre": DEMANDER, "lecture_hors_coffre": DEMANDER,
+                  "ecriture_zone": DEMANDER, "ecriture_hors_zone": REFUSER,
+                  "commande": DEMANDER, "autre": DEMANDER},
+    "confiance": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
+                  "ecriture_zone": DEMANDER, "ecriture_hors_zone": REFUSER,
+                  "commande": DEMANDER, "autre": DEMANDER},
+    "autonome":  {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
+                  "ecriture_zone": ACCORDER, "ecriture_hors_zone": DEMANDER,
+                  "commande": ACCORDER, "autre": DEMANDER},
+    "dangereux": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": ACCORDER,
+                  "ecriture_zone": ACCORDER, "ecriture_hors_zone": ACCORDER,
+                  "commande": ACCORDER, "autre": ACCORDER},
+}
+
+_LECTURES = ("lecture_coffre", "lecture_hors_coffre")
+
+
+def normaliser(niveau) -> str:
+    """Un niveau connu, ou le niveau par défaut."""
+    return niveau if niveau in NIVEAUX else PAR_DEFAUT
+
+
+def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool) -> str:
+    """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau."""
+    niveau = normaliser(niveau)
+    if categorie == "refus":
+        return REFUSER
+    if categorie == "secret":
+        return DEMANDER if niveau == "dangereux" and modele_local else REFUSER
+    verdict = _TABLEAU[niveau].get(categorie, DEMANDER)
+    if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
+        return DEMANDER
+    return verdict

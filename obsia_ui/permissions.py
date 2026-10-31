@@ -137,7 +137,13 @@ _SUFFIXES_SECRETS = (
 )
 
 
-def _secret(candidat: str, racines=()) -> str:
+#: Les éléments cachés qui restent des secrets même dans une zone d'écriture :
+#: un `.gitignore` ou un `.github/` se créent, un `.git/` (crochets exécutés)
+#: ou un `.ssh/` non.
+_CACHES_SECRETS = (".git", ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".password-store")
+
+
+def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
     """La raison pour laquelle ce chemin est un secret, ou `""`. Les éléments
     cachés se cherchent **sous** le coffre ou un worktree quand le chemin y
     est : un coffre rangé dans un dossier à point reste lisible."""
@@ -146,7 +152,10 @@ def _secret(candidat: str, racines=()) -> str:
         if racine and _dans(candidat, racine):
             partie = os.path.relpath(candidat, racine)
             break
-    if any(m.startswith(".") and m not in (".", "..") for m in partie.split(os.sep)):
+    caches = [m for m in partie.split(os.sep) if m.startswith(".") and m not in (".", "..")]
+    if ecriture_en_zone:
+        caches = [m for m in caches if m in _CACHES_SECRETS]
+    if caches:
         return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
     if any(_dans(candidat, r) for r in _RACINES_SECRETES):
         return "ce chemin système porte des secrets (processus, clés, mots de passe)"
@@ -182,6 +191,8 @@ _CLES_DE_LECTURE = frozenset(
         "pattern", "glob", "query", "regex", "include", "exclude", "recursive",
         "case_sensitive", "caseSensitive", "max_results", "maxResults", "type",
         "output_mode", "head_limit", "url", "prompt", "description",
+        "method", "headers", "timeout", "start_line", "end_line", "startLine", "endLine",
+        "max_bytes", "max_length", "maxLength", "format", "encoding", "follow_redirects",
     )
 )
 
@@ -222,11 +233,89 @@ def toujours_seul(options) -> bool:
 
 
 def une_fois_offerte(options) -> bool:
-    """L'agent offre-t-il un accord valable une seule fois ?"""
+    """L'agent offre-t-il un accord valable une seule fois ? Limite : on croit
+    le `kind` que l'agent déclare — c'est une garde, pas un verrou."""
     return isinstance(options, list) and any(
         isinstance(o, dict) and str(o.get("kind", "")).replace("-", "_") == "allow_once"
         for o in options
     )
+
+
+#: Les catégories d'une demande, de la plus bénigne à la plus grave : une
+#: demande à plusieurs chemins prend la plus grave des leurs.
+CATEGORIES = (
+    "autre", "lecture_coffre", "commande", "lecture_hors_coffre",
+    "ecriture_zone", "ecriture_hors_zone", "secret",
+)
+
+
+def classer(
+    chemin_coffre: str,
+    nom_agent: str,
+    lecture_seule: bool,
+    dossier_worktrees: str,
+    chemins: list[str],
+    genre: str,
+    *,
+    ecrit: bool = False,
+    noms_agents=None,
+) -> tuple[str, str]:
+    """La catégorie d'une demande et sa raison, ou `("refus", raison)` pour ce
+    qu'aucun niveau n'accorde. Le niveau (`niveaux.decider`) tranche ensuite.
+
+    Lecture seulement si le genre est de lecture **et** que la demande ne
+    porte rien à écrire (`ecrit`). Un agent `read_only: true` ne fait que lire
+    et demander des commandes (§2). Une écriture qui ne nomme aucun fichier est
+    refusée. Limite : seuls les chemins nommés sont jugés — un déplacement dont
+    la destination n'est pas nommée n'en montre que la source.
+    """
+    lit = genre in GENRES_QUI_LISENT and not ecrit
+    # Une commande sans fichier nommé : le serveur ne lit pas ce qu'elle fait
+    # (limite écrite dans server.py), l'écran la montre.
+    commande_nue = genre == "execute" and not chemins
+    if lecture_seule and not lit and not commande_nue:
+        return "refus", f"l'agent « {nom_agent} » est en lecture seule : il ne fait que lire."
+    if not chemins:
+        # `ecrit` ne compte que pour un genre de lecture : une commande porte
+        # toujours un `command`, ce n'est pas un fichier à écrire.
+        if genre in GENRES_QUI_ECRIVENT or (ecrit and genre in GENRES_QUI_LISENT):
+            return "refus", (
+                "la demande annonce une écriture sans nommer de fichier, "
+                "et rien d'invérifiable ne s'accorde."
+            )
+        return ("commande" if commande_nue else "autre"), ""
+    racines = [_norme(chemin_coffre)] + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
+    chez_soi = [_norme(chemin_coffre)]
+    if _nom_valide(nom_agent):
+        chez_soi += _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    pire, raison = "autre", ""
+    for chemin in chemins:
+        try:
+            candidat = _candidat(chemin)
+        except HorsZone as exc:
+            return "refus", str(exc)
+        en_zone = False
+        if not lit:
+            try:
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                en_zone = True
+            except HorsZone:
+                pass
+        secret = _secret(candidat, racines, ecriture_en_zone=en_zone)
+        if secret:
+            categorie, motif = "secret", f"« {chemin} » est un secret : {secret}."
+        elif lit:
+            dedans = any(_dans(candidat, r) for r in chez_soi)
+            categorie, motif = ("lecture_coffre" if dedans else "lecture_hors_coffre"), ""
+        else:
+            try:
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                categorie, motif = "ecriture_zone", ""
+            except HorsZone as exc:
+                categorie, motif = "ecriture_hors_zone", str(exc)
+        if CATEGORIES.index(categorie) > CATEGORIES.index(pire):
+            pire, raison = categorie, motif
+    return pire, raison
 
 
 def juger(
@@ -240,42 +329,17 @@ def juger(
     ecrit: bool = False,
     noms_agents=None,
 ) -> str:
-    """La raison d'un refus d'office, ou `""` si la question peut être posée.
+    """La raison d'un refus d'office au niveau Prudent, ou `""` si la question
+    peut être posée."""
+    from . import niveaux
 
-    Lecture seulement si le genre est de lecture **et** que la demande ne
-    porte rien à écrire (`ecrit`). Un agent `read_only: true` ne fait rien
-    d'autre que lire (§2), chemin nommé ou pas. Un seul chemin hors zone
-    suffit à refuser ; une écriture qui ne nomme aucun fichier est refusée.
-    Limite : seuls les chemins nommés sont jugés — un déplacement dont la
-    destination n'est pas nommée n'en montre que la source.
-    """
-    lit = genre in GENRES_QUI_LISENT and not ecrit
-    # Une commande sans fichier nommé reste demandée, même en lecture seule :
-    # le serveur ne lit pas ce qu'elle fait (limite écrite dans server.py),
-    # l'écran la montre, l'utilisateur tranche. La refuser priverait un
-    # relecteur de `git log`.
-    commande_nue = genre == "execute" and not chemins
-    if lecture_seule and not lit and not commande_nue:
-        return f"l'agent « {nom_agent} » est en lecture seule : il ne fait que lire."
-    if not chemins:
-        # `ecrit` ne compte que pour un genre de lecture : une commande porte
-        # toujours un `command`, ce n'est pas un fichier à écrire.
-        if genre in GENRES_QUI_ECRIVENT or (ecrit and genre in GENRES_QUI_LISENT):
-            return (
-                "la demande annonce une écriture sans nommer de fichier, "
-                "et rien d'invérifiable ne s'accorde."
-            )
-        return ""
-    for chemin in chemins:
-        try:
-            if lit:
-                chemin_lisible(chemin_coffre, chemin, dossier_worktrees)
-            else:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
-        except HorsZone as exc:
-            return str(exc)
+    categorie, raison = classer(
+        chemin_coffre, nom_agent, lecture_seule, dossier_worktrees, chemins, genre,
+        ecrit=ecrit, noms_agents=noms_agents,
+    )
+    if niveaux.decider("prudent", categorie, lecture_seule=lecture_seule, modele_local=False) == "refuser":
+        return raison or "la demande est refusée d'office."
     return ""
-
 
 #: Les clés sous lesquelles un agent ACP a été vu nommer le fichier qu'il
 #: s'apprête à écrire dans `rawInput`. `file_path` est celle qu'un vrai agent a

@@ -66,7 +66,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
-from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, disposition as module_disposition, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
+from . import efforts as module_efforts, agents_cli, chantiers, coffre, contexte, disposition as module_disposition, fournisseurs as module_fournisseurs, memoire, delegation as delegation_module, equipes, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, permissions, sous_agents, terminal, vault, versions as module_versions, voix
 
 #: Ce qu'une page a le droit d'envoyer en une frappe, en octets. Une frappe,
 #: c'est une touche ou un collage ; au-delà, c'est un transfert de fichier, et
@@ -2258,12 +2258,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             1. **Juger les chemins, ici et nulle part ailleurs.** La demande
                vient d'un modèle : c'est une *prétention*, et un modèle n'a
                aucune autorité sur les zones. On vérifie donc chaque chemin
-               demandé contre les zones de `tour.agent` (`permissions.juger` :
-               lecture dans tout le coffre, écriture dans les zones du contrat) — de **son** agent,
-               jamais de celui de la session : c'est la leçon d'AIo reprise en
-               phase 4, un délégataire n'écrit que chez lui. Un seul chemin hors
-               zone, et la demande est refusée d'office : elle s'affiche comme
-               telle, jamais comme acceptable.
+               demandé pour `tour.agent` — **son** agent, jamais celui de la
+               session : un délégataire n'écrit que chez lui (phase 4).
+               `permissions.classer` range la demande (lecture du coffre ou
+               hors, écriture en zone ou hors, secret, commande), puis le
+               **niveau de la session** (`niveaux.decider`) l'accorde d'office,
+               la pose à l'écran ou la refuse. Au niveau Prudent, une écriture
+               hors zone est refusée d'office ; en Autonome elle se demande, en
+               Dangereux elle s'accorde. Un secret ne s'accorde jamais d'office.
             2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
                titre, genre, chemins, et le texte que l'agent se propose
                d'écrire — puis on attend la décision, jusqu'à `DELAI_PERMISSION`.
@@ -2297,16 +2299,28 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             except Exception:
                 noms_agents = None  # inconnus : aucun worktree accordé
             try:
-                raison = permissions.juger(
+                categorie, raison = permissions.classer(
                     config.chemin_coffre, tour.agent, lecture_seule,
                     config.dossier_worktrees, chemins, genre,
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
                 )
+                # Le modèle local (niveau Dangereux, secrets) : tranche D.
+                verdict = module_niveaux.decider(
+                    session.niveau, categorie, lecture_seule=lecture_seule, modele_local=False
+                )
             except Exception:
                 # Une demande qui ne se juge pas est refusée, jamais laissée
                 # sans réponse ni accordée.
+                categorie, verdict = "refus", module_niveaux.REFUSER
                 raison = "la demande n'a pas pu être jugée : refusée par précaution."
+            # Le motif d'une demande qui se pose (écriture hors zone en
+            # autonome…) reste à l'écran : c'est ce qui la distingue d'une autre.
+            motif = raison
+            if verdict == module_niveaux.REFUSER:
+                raison = raison or "le niveau de la session refuse ce genre de demande."
+            else:
+                raison = ""
             options = demande.get("options")
             options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
             # Un accord se donne une fois : un accord « toujours » ferait que
@@ -2324,9 +2338,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 "options": options,
                 "raison": raison,
             }
-            return magasin.demander_permission(
-                session, tour, permission, "hors_zone" if raison else "en_attente"
-            )
+            if raison:
+                statut = "hors_zone"
+            elif verdict == module_niveaux.ACCORDER and permissions.une_fois_offerte(options):
+                # Sans option « une fois » offerte, rien ne s'accorde d'office :
+                # le fil dirait « accordée » quand l'agent recevrait un refus.
+                statut = "acceptee_auto"
+            else:
+                statut = "en_attente"
+            permission["categorie"] = categorie
+            permission["motif"] = motif if statut == "en_attente" else ""
+            permission["niveau"] = session.niveau
+            return magasin.demander_permission(session, tour, permission, statut)
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:
             session = magasin.obtenir(id_session)
