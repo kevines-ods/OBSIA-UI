@@ -163,7 +163,9 @@ class Session:
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
-            niveau=d.get("niveau") or "prudent",
+            # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
+            # relisent ; Dangereux attend sa confirmation (tranche D).
+            niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
         )
 
 
@@ -244,6 +246,7 @@ class MagasinDeSessions:
         modele_outil: str = "",
         version_id: str = "",
         projet: str = "",
+        niveau: str = "prudent",
     ) -> Session:
         """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
         le nom par défaut de la conversation, à la place de « agent — date ».
@@ -270,6 +273,7 @@ class MagasinDeSessions:
             version=version,
             modele_outil=modele_outil,
             version_id=version_id,
+            niveau=niveau,
         )
         with self._verrou:
             session.nom = self._nom_par_defaut(agent, maintenant, projet)

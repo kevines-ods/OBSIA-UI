@@ -1321,7 +1321,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     session = magasin.creer(
                         version["agent"], fournisseur, modele,
                         version=version["nom"], modele_outil=modele_outil,
-                        version_id=version["id"],
+                        version_id=version["id"], niveau=version.get("niveau", "prudent"),
                     )
                     self._json(201, self._session_json(session))
                     return
@@ -1398,6 +1398,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                         agent, fournisseur, modele,
                         chantier=chantier.carnet, projet=chantier.nom,
                         version=version["nom"], modele_outil=modele_outil, version_id=version["id"],
+                        niveau=version.get("niveau", "prudent"),
                     )
                 else:
                     session = magasin.creer(
@@ -2118,7 +2119,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return
                 try:
                     cree = registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
-                                                   corps.get("ecrire"))
+                                                   corps.get("ecrire"), corps.get("niveau"))
                 except module_versions.VersionInvalide as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
@@ -2179,7 +2180,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     return
                 try:
                     editee = registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
-                                                      corps.get("modele"), corps.get("ecrire"))
+                                                      corps.get("modele"), corps.get("ecrire"), corps.get("niveau"))
                 except module_versions.VersionInvalide as exc:
                     self._json(400, {"erreur": str(exc)})
                     return
@@ -2332,6 +2333,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     config.dossier_worktrees, chemins, genre,
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
+                    interdits=[config.dossier_donnees],
                 )
                 # Le modèle local (niveau Dangereux, secrets) : tranche D.
                 verdict = module_niveaux.decider(
