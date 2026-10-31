@@ -66,6 +66,20 @@ cas = [
 for chemins, genre, attendu in cas:
     obtenu = k(chemins, genre)[0]
     verifier(f"{genre} {[os.path.basename(x) for x in chemins]} → {attendu}", obtenu == attendu, obtenu)
+# Relecture #115 : un fichier caché ordinaire écrit dans une zone n'est pas un secret.
+for nom in (".gitignore", ".env.example", ".editorconfig", os.path.join(".github", "workflows", "ci.yml")):
+    obtenu = k([c("0-PROJETS", "demo", nom)], "edit")[0]
+    verifier(f"écrire {nom} dans une zone → ecriture_zone", obtenu == "ecriture_zone", obtenu)
+for nom in (".env", os.path.join(".git", "config"), os.path.join(".ssh", "authorized_keys"), "cle.pem"):
+    obtenu = k([c("0-PROJETS", "demo", nom)], "edit")[0]
+    verifier(f"écrire {nom} dans une zone → secret", obtenu == "secret", obtenu)
+from obsia_ui.permissions import porte_une_ecriture  # noqa: E402
+verifier("un fetch avec method et headers reste une lecture",
+         not porte_une_ecriture({"toolCall": {"kind": "fetch", "rawInput": {"url": "https://x", "method": "GET", "headers": {}}}}))
+verifier("une lecture avec start_line/end_line reste une lecture",
+         not porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": {"file_path": "/etc/fstab", "start_line": 1, "end_line": 9}}}))
+verifier("une écriture hors zone garde sa raison même quand elle se demande",
+         k([c("0-DOCUMENTS", "d.md")], "edit")[1] != "")
 verifier("chemin relatif : refus sans catégorie", k(["x.md"], "read")[0] == "refus" and k(["x.md"], "read")[1])
 verifier("écriture sans fichier : refus", k([], "edit")[0] == "refus")
 verifier("agent en lecture seule qui écrit : refus", k([c("0-PROJETS", "x")], "edit", lecture_seule=True)[0] == "refus")

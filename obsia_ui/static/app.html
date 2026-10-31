@@ -2226,11 +2226,12 @@ function rendreTour(tour, index, agentSession) {
       const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
       html += `<div class="action-card">
         <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
+        ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
         ${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}
         ${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}
         <div>
-          <button data-decision="refuser" data-permission="${echapper(p.id)}">Refuser</button>
-          <button class="accent" data-decision="accepter" data-permission="${echapper(p.id)}">Accepter</button>
+          <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
+          <button class="accent" data-decision="accepter" data-permission="${attribut(p.id)}">Accepter</button>
         </div>
       </div>`;
     } else if (p.statut === "hors_zone") {

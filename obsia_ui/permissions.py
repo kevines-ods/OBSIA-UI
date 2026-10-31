@@ -137,7 +137,13 @@ _SUFFIXES_SECRETS = (
 )
 
 
-def _secret(candidat: str, racines=()) -> str:
+#: Les éléments cachés qui restent des secrets même dans une zone d'écriture :
+#: un `.gitignore` ou un `.github/` se créent, un `.git/` (crochets exécutés)
+#: ou un `.ssh/` non.
+_CACHES_SECRETS = (".git", ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".password-store")
+
+
+def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
     """La raison pour laquelle ce chemin est un secret, ou `""`. Les éléments
     cachés se cherchent **sous** le coffre ou un worktree quand le chemin y
     est : un coffre rangé dans un dossier à point reste lisible."""
@@ -146,7 +152,10 @@ def _secret(candidat: str, racines=()) -> str:
         if racine and _dans(candidat, racine):
             partie = os.path.relpath(candidat, racine)
             break
-    if any(m.startswith(".") and m not in (".", "..") for m in partie.split(os.sep)):
+    caches = [m for m in partie.split(os.sep) if m.startswith(".") and m not in (".", "..")]
+    if ecriture_en_zone:
+        caches = [m for m in caches if m in _CACHES_SECRETS]
+    if caches:
         return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
     if any(_dans(candidat, r) for r in _RACINES_SECRETES):
         return "ce chemin système porte des secrets (processus, clés, mots de passe)"
@@ -182,6 +191,8 @@ _CLES_DE_LECTURE = frozenset(
         "pattern", "glob", "query", "regex", "include", "exclude", "recursive",
         "case_sensitive", "caseSensitive", "max_results", "maxResults", "type",
         "output_mode", "head_limit", "url", "prompt", "description",
+        "method", "headers", "timeout", "start_line", "end_line", "startLine", "endLine",
+        "max_bytes", "max_length", "maxLength", "format", "encoding", "follow_redirects",
     )
 )
 
@@ -222,7 +233,8 @@ def toujours_seul(options) -> bool:
 
 
 def une_fois_offerte(options) -> bool:
-    """L'agent offre-t-il un accord valable une seule fois ?"""
+    """L'agent offre-t-il un accord valable une seule fois ? Limite : on croit
+    le `kind` que l'agent déclare — c'est une garde, pas un verrou."""
     return isinstance(options, list) and any(
         isinstance(o, dict) and str(o.get("kind", "")).replace("-", "_") == "allow_once"
         for o in options
@@ -282,7 +294,14 @@ def classer(
             candidat = _candidat(chemin)
         except HorsZone as exc:
             return "refus", str(exc)
-        secret = _secret(candidat, racines)
+        en_zone = False
+        if not lit:
+            try:
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                en_zone = True
+            except HorsZone:
+                pass
+        secret = _secret(candidat, racines, ecriture_en_zone=en_zone)
         if secret:
             categorie, motif = "secret", f"« {chemin} » est un secret : {secret}."
         elif lit:

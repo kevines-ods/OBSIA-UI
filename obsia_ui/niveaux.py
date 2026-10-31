@@ -10,6 +10,12 @@ Deux bornes qu'aucun niveau ne franchit :
   ne sorte pas de la machine ;
 - un agent en **lecture seule** n'obtient d'office que la lecture : tout le
   reste se demande, au mieux.
+
+**Ce que vaut Autonome** (décision de l'utilisateur, 2026-10-31) : les
+commandes passent sans question. Une commande n'a pas de chemin à juger —
+`cat ~/.ssh/…` passe comme `git status` : à partir d'Autonome, l'agent a la
+main sur la machine, dans les limites de l'utilisateur qui fait tourner le
+serveur. La borne des secrets ne vaut que pour les chemins nommés.
 """
 
 from __future__ import annotations

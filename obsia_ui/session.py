@@ -53,7 +53,8 @@ class Tour:
     # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
     # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
     # `options`, et un `statut` posé par le SERVEUR — "en_attente" (les chemins
-    # sont dans les zones de CET agent) | "acceptee" | "acceptee_auto" | "refusee" | "hors_zone"
+    # se pose) | "acceptee" | "acceptee_auto" (accordée d'office par le niveau
+    # de la session) | "refusee" | "hors_zone"
     # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
     # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
     # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
