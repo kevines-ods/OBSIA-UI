@@ -1516,6 +1516,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._fournisseurs(morceaux[1:], corps)
                 return
 
+            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "niveau":
+                self._regler_niveau(morceaux[1], corps)
+                return
+
             if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "nom":
                 self._renommer(morceaux[1], corps)
                 return
@@ -2203,6 +2207,27 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 return
             self._json(200, {"nom": nom})
 
+        def _regler_niveau(self, id_session: str, corps: dict) -> None:
+            """Règle le niveau d'autorisation d'une session (tranche B). Dangereux
+            attend sa confirmation explicite (tranche D) : refusé d'ici là."""
+            session = magasin.obtenir(id_session)
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            niveau = corps.get("niveau") if isinstance(corps, dict) else None
+            if niveau == "dangereux":
+                self._json(400, {"erreur": "le niveau Dangereux demande une confirmation explicite, pas encore disponible"})
+                return
+            if not isinstance(niveau, str):
+                self._json(400, {"erreur": "le niveau manque : envoyez {\"niveau\": \"…\"}"})
+                return
+            try:
+                regle = magasin.regler_niveau(session, niveau)
+            except ValueError as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(200, {"niveau": regle})
+
         def _supprimer(self, id_session: str) -> None:
             """Supprime une conversation du dossier de données (US-41, phase 18).
             409 tant qu'un tour tourne, avec la raison, comme « repartir à zéro »."""
@@ -2290,6 +2315,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             chemins = permissions.chemins_demandes(demande)
             # Un agent dont la fiche ne se lit pas est tenu pour lecture seule :
             # dans le doute, on n'élargit rien.
+            # Le niveau se lit **une fois** : c'est celui qui juge et celui
+            # qu'on écrit au fil, même si l'utilisateur le change entre-temps.
+            niveau = session.niveau
             try:
                 lecture_seule = vault.lire_agent(config.chemin_coffre, tour.agent).read_only
             except Exception:
@@ -2307,7 +2335,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 # Le modèle local (niveau Dangereux, secrets) : tranche D.
                 verdict = module_niveaux.decider(
-                    session.niveau, categorie, lecture_seule=lecture_seule, modele_local=False
+                    niveau, categorie, lecture_seule=lecture_seule, modele_local=False
                 )
             except Exception:
                 # Une demande qui ne se juge pas est refusée, jamais laissée
@@ -2348,7 +2376,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 statut = "en_attente"
             permission["categorie"] = categorie
             permission["motif"] = motif if statut == "en_attente" else ""
-            permission["niveau"] = session.niveau
+            permission["niveau"] = niveau
             return magasin.demander_permission(session, tour, permission, statut)
 
         def _demarrer_tour(self, id_session: str, instruction: str) -> None:

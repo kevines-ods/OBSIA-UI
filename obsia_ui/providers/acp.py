@@ -95,6 +95,16 @@ DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 DELAI_REPONSE = 300.0
 
 
+def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str]:
+    """L'environnement d'un agent lancé : celui du serveur **sans** ses propres
+    réglages (`OBSIA_UI_*`). Le jeton de l'interface y était : un agent qui
+    lisait son environnement (`printenv`) pouvait appeler l'API à la place de
+    l'utilisateur — accepter ses propres demandes, monter son niveau."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
+    env.update(supplement or {})
+    return env
+
+
 def _option_de(genre: str, options: list) -> Optional[str]:
     """L'`optionId` que l'agent a lui-même offert pour ce genre de décision.
 
@@ -372,7 +382,7 @@ class AcpProvider(Fournisseur):
                     errors="replace",
                     bufsize=1,
                     cwd=self.dossier_travail,
-                    env={**os.environ, **self.environnement} if self.environnement else None,
+                    env=environnement_de_l_agent(self.environnement),
                 )
             except OSError as exc:
                 raise FournisseurInjoignable(

@@ -363,6 +363,27 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "session_renommee", "nom": propre})
         return propre
 
+    def regler_niveau(self, session: Session, niveau: str) -> str:
+        """Règle le niveau d'autorisation de **cette** session seulement — le
+        défaut d'une version ne se change que dans le menu Agents."""
+        from . import niveaux
+
+        if niveau not in niveaux.NIVEAUX:
+            raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
+        with self._verrou:
+            ancien = session.niveau
+            session.niveau = niveau
+        try:
+            self._sauvegarder(session)
+        except Exception:
+            # Un niveau qui ne s'écrit pas ne s'applique pas : l'écran ne doit
+            # pas montrer une erreur et un niveau changé.
+            with self._verrou:
+                session.niveau = ancien
+            raise
+        self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
+        return niveau
+
     def fixer_modele(self, session: Session, modele: str) -> None:
         """Retient le modèle choisi au premier tour d'une session ouverte sans
         modèle (phase 18) : le premier que le serveur annonçait alors."""
