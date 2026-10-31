@@ -25,19 +25,19 @@ convention, pas un verrou — la fusion reste possible et reste humaine.
      ce qui est vert. Pour ce dépôt :
 
      python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
-     python3 tests/test_tranche_1a.py
-     python3 tests/test_tranche_1b.py
-     python3 tests/test_tranche_1c.py
-     python3 tests/test_phase2_fournisseur_openai.py
-     python3 tests/test_phase3_fil_des_tours.py
-     python3 tests/test_phase4_delegation.py
-     python3 tests/test_phase5_agents_cli.py
-     python3 tests/test_phase7_chantiers.py
-     python3 tests/test_phase8_equipes.py
+     python3 tests/test_session_et_agent.py
+     python3 tests/test_ecriture_par_permission.py
+     python3 tests/test_sessions_multiples.py
+     python3 tests/test_fournisseur_openai.py
+     python3 tests/test_fil_des_tours.py
+     python3 tests/test_delegation.py
+     python3 tests/test_agents_cli_acp.py
+     python3 tests/test_chantiers.py
+     python3 tests/test_equipes.py
      python3 tests/test_coffre_illisible.py   # parle au serveur en direct, sans écran
      python3 tests/test_refus_http.py         # demande `node` (exécute la page servie)
-     python3 tests/test_phase9_equipe_au_travail.py  # demande `node` aussi (même harnais)
-     python3 tests/test_phase10_saisie_copie.py      # `node`, et un vrai serveur en direct
+     python3 tests/test_equipe_au_travail.py  # demande `node` aussi (même harnais)
+     python3 tests/test_saisie_et_copie.py      # `node`, et un vrai serveur en direct
      python3 tests/test_plancher_couverture.py
      python3 tests/mesurer_couverture.py     # fin de tranche : seuil de CONSTRAINTS.md
 

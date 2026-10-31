@@ -1,6 +1,6 @@
 // Phase 24, tranche E3 — le module Conversations liste le réel (US-68),
 // dans un vrai Chromium. Ne juge rien : une ligne JSON par mesure,
-// `test_phase24e3_page.py` compare.
+// `test_module_conversations_page.py` compare.
 //
 // Usage : node tests/phase24e3.mjs <url avec jeton>
 

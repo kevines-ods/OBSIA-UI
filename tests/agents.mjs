@@ -1,5 +1,5 @@
 // Le panneau « Agents », dans un vrai Chromium (phase 18, tranche E).
-// Ne juge rien : une ligne JSON par état, `test_tranche_18e.py` compare.
+// Ne juge rien : une ligne JSON par état, `test_agents_et_modeles.py` compare.
 //
 // Usage : node tests/agents.mjs <url avec jeton> [préfixe des captures]
 

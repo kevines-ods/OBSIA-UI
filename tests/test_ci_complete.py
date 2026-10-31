@@ -37,6 +37,8 @@ def lire(chemin: str) -> str:
 
 def main() -> int:
     workflow = lire(os.path.join(RACINE, ".github", "workflows", "verifier.yml"))
+    with open(os.path.join(RACINE, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
     fautes = []
 
     # Une suite rangée dans un sous-dossier échapperait à la liste : elle se dit.
@@ -47,6 +49,8 @@ def main() -> int:
         nom = os.path.basename(chemin)
         if f"python3 tests/{nom}" not in workflow:
             fautes.append(f"{nom} n'est pas appelée par verifier.yml")
+        if f"python3 tests/{nom}" not in readme:
+            fautes.append(f"{nom} n'est pas dans la liste du README.md (CONSTRAINTS.md la donne comme porte)")
 
     soi = os.path.abspath(__file__)
     sources = {

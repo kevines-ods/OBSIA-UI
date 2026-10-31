@@ -1,6 +1,6 @@
 // Un tour en échec, vu dans un vrai Chromium (phase 18, tranche MÉMOIRE) :
 // l'erreur doit se lire, et aucun bloc de tâche vide ne doit rester à l'écran.
-// Ne juge rien : imprime une ligne JSON, `test_tranche_18_memoire.py` compare.
+// Ne juge rien : imprime une ligne JSON, `test_fournisseurs_directs.py` compare.
 //
 // Usage : node tests/fil_en_echec.mjs <url avec jeton> <identifiant de session>
 

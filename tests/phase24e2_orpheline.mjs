@@ -1,7 +1,7 @@
 // Phase 24, tranche E2 — un défaut orphelin reste listé et coché dans le
 // sous-menu « Version par défaut » (relecture #91, R4), dans un vrai
 // Chromium. Ne juge rien : une ligne JSON par mesure,
-// `test_phase24e2_orpheline_page.py` compare.
+// `test_version_par_defaut_orpheline_page.py` compare.
 //
 // Usage : node tests/phase24e2_orpheline.mjs <url avec jeton> <id version orpheline>
 

@@ -1,6 +1,6 @@
 // Phase 20, tranche B — le cas « coffre sans agents » du critère : le module
 // Agents doit le dire dans son cadre, et la page reste utilisable. Ne juge
-// rien : une ligne JSON, `test_phase20b.py` compare.
+// rien : une ligne JSON, `test_modules_et_disposition.py` compare.
 //
 // Usage : node tests/phase20b_agents_vide.mjs <url avec jeton>
 

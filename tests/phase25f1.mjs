@@ -1,6 +1,6 @@
 // Phase 25, tranche F1 — « Chantiers en cours » liste le chantier (US-73),
 // dans un vrai Chromium. Ne juge rien : une ligne JSON par mesure,
-// `test_phase25f1_page.py` compare.
+// `test_chantiers_en_cours_page.py` compare.
 //
 // Usage : node tests/phase25f1.mjs <url avec jeton>
 

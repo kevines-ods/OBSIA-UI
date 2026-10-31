@@ -1,7 +1,7 @@
 // Phase 21, tranche A, dans un vrai Chromium : les cases MCP d'une version, le
 // refus à la coche, la version par défaut, la version sous le fil, et le module
 // MCP qui ne fait plus que contrôler. Ne juge rien : une ligne JSON par état,
-// `test_phase21a.py` compare.
+// `test_mcp_par_version.py` compare.
 //
 // Tranche E2 (US-66/67) : les cases MCP et le réglage d'effort vivent dans le
 // formulaire d'édition (ouvert par un clic sur le nom de la version), et la

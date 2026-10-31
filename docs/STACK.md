@@ -140,7 +140,7 @@ tableau. **Deux suites exécutent la page servie** (son `<script>` extrait de
 `obsia_ui/static/app.html`) dans un DOM simulé et avec un `fetch` simulé, par le
 harnais `tests/harnais_page.mjs` : `tests/test_refus_http.py` regarde ce que la
 page fait **après** un refus du serveur — ce qu'elle affiche, ce qu'elle garde
-dans le champ d'instruction — et `tests/test_phase9_equipe_au_travail.py` ce
+dans le champ d'instruction — et `tests/test_equipe_au_travail.py` ce
 qu'elle dit de **chaque agent d'une équipe**. C'est le seul moyen de le voir : lire
 le source de la page ne prouverait que la présence d'une chaîne de caractères.
 

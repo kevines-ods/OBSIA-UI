@@ -1,5 +1,5 @@
 // Phase 20, tranche A — le mode simple retiré, dans un vrai Chromium.
-// Ne juge rien : une ligne JSON par état, `test_phase20a.py` compare.
+// Ne juge rien : une ligne JSON par état, `test_mode_simple_retire.py` compare.
 //
 // Le cas qui compte : un appareil qui avait retenu « simple » avant la tranche
 // doit s'ouvrir normalement — rien de caché, aucune erreur.

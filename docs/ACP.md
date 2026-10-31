@@ -184,7 +184,7 @@ La phase 7 a essayé de restreindre ce dossier au chantier en cours, en croyant
 que l'US-4 (« ne jamais avoir à désigner un dossier de travail ») le demandait.
 L'US-4 porte en réalité sur le **geste de l'utilisateur** : c'est l'interface qui
 doit trouver le dossier seule, pas l'agent qui doit travailler plus étroit. Le
-choix a été corrigé, et `tests/test_phase7_chantiers.py` le garde : il vérifie
+choix a été corrigé, et `tests/test_chantiers.py` le garde : il vérifie
 que le dossier de travail est celui qui porte `CLAUDE.md`, et qu'il n'est jamais
 celui du chantier.
 

@@ -16,7 +16,7 @@ lève, et le reste de l'interface ne s'en aperçoit pas. Avec une adresse mais l
 service éteint, le refus **nomme le service** et le tour n'est pas perdu
 (critère 12, US-30).
 
-Les témoins de cette promesse sont dans `tests/test_phase16_voix.py` : deux
+Les témoins de cette promesse sont dans `tests/test_voix.py` : deux
 serveurs jetables y tiennent les rôles, et l'un des deux se tait exprès.
 """
 

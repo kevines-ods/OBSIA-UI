@@ -1,5 +1,5 @@
 // Phase 20, tranche D — une disposition par chantier (US-53), dans un vrai
-// Chromium. Ne juge rien : une ligne JSON par état, `test_phase20d_page.py`
+// Chromium. Ne juge rien : une ligne JSON par état, `test_disposition_par_chantier_page.py`
 // compare.
 //
 // Usage : node tests/phase20d.mjs <url avec jeton> <carnet-alpha> <carnet-delta>

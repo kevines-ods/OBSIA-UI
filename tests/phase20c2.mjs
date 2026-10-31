@@ -1,5 +1,5 @@
 // Phase 20, tranche C2 — le menu Apparence, dans un vrai Chromium. Ne juge
-// rien : une ligne JSON par état, `test_phase20c2_page.py` compare.
+// rien : une ligne JSON par état, `test_menu_apparence_page.py` compare.
 //
 // Usage : node tests/phase20c2.mjs <url avec jeton>
 

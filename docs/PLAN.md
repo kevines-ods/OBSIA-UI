@@ -75,7 +75,7 @@ Phase 1.
 
 ### Livrée
 
-Fournisseur générique pour toute API compatible OpenAI (OpenAI, OpenRouter, un serveur llama.cpp/vLLM en mode compatible…), pas seulement un fournisseur nommé — plus utile qu'un candidat unique, et rien de plus coûteux à écrire. Vérifié par `tests/test_phase2_fournisseur_openai.py` (deux fournisseurs répondant en parallèle sans changement de code, clé absente jamais confondue avec une panne réseau, clé absente du dépôt vérifiée par recherche automatisée) et par un vrai parcours en navigateur sur le sélecteur de fournisseur.
+Fournisseur générique pour toute API compatible OpenAI (OpenAI, OpenRouter, un serveur llama.cpp/vLLM en mode compatible…), pas seulement un fournisseur nommé — plus utile qu'un candidat unique, et rien de plus coûteux à écrire. Vérifié par `tests/test_fournisseur_openai.py` (deux fournisseurs répondant en parallèle sans changement de code, clé absente jamais confondue avec une panne réseau, clé absente du dépôt vérifiée par recherche automatisée) et par un vrai parcours en navigateur sur le sélecteur de fournisseur.
 
 ---
 
@@ -95,7 +95,7 @@ Phase 1.
 
 ### Livrée
 
-Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `rendreTache()` boucle sur tous les tours de la session au lieu de n'afficher que le dernier. Chaque action (valider/refuser) cible désormais explicitement son tour (`{"tour": index}`), déjà supporté côté serveur depuis la tranche 1b. Vérifié par `tests/test_phase3_fil_des_tours.py` (deux tours indépendants, chacun sa propre action, valider l'un n'affecte pas l'autre, le fil complet survit à un redémarrage) et par un vrai parcours en navigateur : déplier le raisonnement du premier tour ne déplie pas celui du second. *(La phase 6 a remplacé « valider/refuser une action » par « trancher une demande de permission » : le test éprouve aujourd'hui chacune des deux demandes, et la décision se désigne par l'identifiant de la demande — plus solide encore qu'un index de tour, qui aurait désigné le mauvais tour dès qu'un autre se termine.)*
+Uniquement l'écran, comme prévu : `rendreTour()` extrait le rendu d'un tour, `rendreTache()` boucle sur tous les tours de la session au lieu de n'afficher que le dernier. Chaque action (valider/refuser) cible désormais explicitement son tour (`{"tour": index}`), déjà supporté côté serveur depuis la tranche 1b. Vérifié par `tests/test_fil_des_tours.py` (deux tours indépendants, chacun sa propre action, valider l'un n'affecte pas l'autre, le fil complet survit à un redémarrage) et par un vrai parcours en navigateur : déplier le raisonnement du premier tour ne déplie pas celui du second. *(La phase 6 a remplacé « valider/refuser une action » par « trancher une demande de permission » : le test éprouve aujourd'hui chacune des deux demandes, et la décision se désigne par l'identifiant de la demande — plus solide encore qu'un index de tour, qui aurait désigné le mauvais tour dès qu'un autre se termine.)*
 
 ---
 
@@ -128,7 +128,7 @@ Un délégataire ne peut donc écrire que dans sa propre zone, jamais dans
 celle de l'agent qui délègue, exactement comme deux sessions distinctes
 depuis la tranche 1b. Une seule sous-tâche par délégation (pas de chaîne) :
 hors du périmètre du cadrage, et ça évite d'emblée toute boucle. Vérifié par
-`tests/test_phase4_delegation.py` (tour distinct attribuable, écriture dans
+`tests/test_delegation.py` (tour distinct attribuable, écriture dans
 la propre zone du délégataire acceptée, tentative dans la zone du délégant
 rejetée, délégation vers un agent inconnu refusée sans tour fantôme,
 persistance après redémarrage) et par un vrai parcours en navigateur : le
@@ -628,12 +628,12 @@ Sources lues le 2026-10-22 : `session/new` prend `mcpServers` par session (https
 
 #### Critères d'acceptation
 
-- [x] Dans le module **Agents**, le formulaire d'une version porte une case par MCP **que son agent déclare**, aucune cochée au départ ; un MCP non déclaré n'est pas proposé — vérifié sur deux agents aux déclarations différentes. Sur une version à fournisseur direct, les cases sont **grisées avec leur raison** — observé. *Observé le 2026-10-22 : `tests/test_phase21a.py` §1 et §9 (`phase21a.mjs`, Chromium) — assistant propose ses quatre MCP, contradicteur aucun, la version Ollama dit pourquoi sans case.*
+- [x] Dans le module **Agents**, le formulaire d'une version porte une case par MCP **que son agent déclare**, aucune cochée au départ ; un MCP non déclaré n'est pas proposé — vérifié sur deux agents aux déclarations différentes. Sur une version à fournisseur direct, les cases sont **grisées avec leur raison** — observé. *Observé le 2026-10-22 : `tests/test_mcp_par_version.py` §1 et §9 (`phase21a.mjs`, Chromium) — assistant propose ses quatre MCP, contradicteur aucun, la version Ollama dit pourquoi sans case.*
 - [x] Une session ouverte sur une version ACP transmet **exactement** les MCP cochés et encore valides ; sur une version neuve ou un agent sans version, une liste vide — vérifié sur la requête `session/new` réellement partie (critère 17). *Vérifié le 2026-10-22 : §3, sur `session/new` relu au journal du faux pont — alpha et delta traduits, liste vide sans version malgré l'ancien `mcp.json`, décocher agit au tour suivant.*
 - [x] Un MCP sans configuration est refusé **à la coche**, en nommant le fichier qui manque ; un MCP coché qui disparaît ensuite (fiche, gabarit, déclaration) est **dit sur la version**, sa coche effacée, et ne revient pas s'il est redéclaré ; la conversation en cours ne casse pas — vérifié pour les trois disparitions. *Vérifié le 2026-10-22 : §2 (refus nommant `mcp.example.json`, MCP non déclaré, fournisseur direct) et §4 (gabarit, fiche, déclaration retirés : tour sans erreur, trois avis, coches effacées, pas de retour) ; à l'écran, §9.*
 - [x] Le module MCP liste, dit la configuration et l'état de réponse, **n'active plus rien et n'affiche plus d'état « actif »**, et dit qu'un agent sans version n'a aucun MCP — observé. *Observé le 2026-10-22 : §5 (pas de clé `actif`, note, activation en 410) et §9 (aucun bouton dans le module).*
 - [x] L'ancien réglage global (`mcp.json`) n'est **plus lu** — ni transmis ni affiché — et ne casse pas le démarrage — vérifié avec un dossier de données d'avant la phase. *Vérifié le 2026-10-22 : §3, un `mcp.json` d'avant la phase activant alpha au démarrage — rien ne part ; `EtatMcp` retiré du code.*
-- [x] Une **version par défaut** se choisit dans Configuration — en tête du module Agents, qui en est une entrée ; un fil neuf s'ouvre sur elle et le fil affiche la version en cours ; sans elle, il part sur `assistant` sans MCP et le dit (US-59) — observé. *Observé le 2026-10-22 : §6 (refus d'une inconnue, redémarrage, fil neuf sur elle avec ses MCP, défaut retiré avec la version) et §9 (choix à l'écran ; la version se lit dans l'invite de la zone de message, « Lancer une tâche — version … », pour laisser sous le fil le seul contexte et ↻ d'US-50 — vérifié aussi par `tests/test_phase19.py`). Elle se choisit au module Agents, entrée de Configuration.*
+- [x] Une **version par défaut** se choisit dans Configuration — en tête du module Agents, qui en est une entrée ; un fil neuf s'ouvre sur elle et le fil affiche la version en cours ; sans elle, il part sur `assistant` sans MCP et le dit (US-59) — observé. *Observé le 2026-10-22 : §6 (refus d'une inconnue, redémarrage, fil neuf sur elle avec ses MCP, défaut retiré avec la version) et §9 (choix à l'écran ; la version se lit dans l'invite de la zone de message, « Lancer une tâche — version … », pour laisser sous le fil le seul contexte et ↻ d'US-50 — vérifié aussi par `tests/test_retours_serie_2_page.py`). Elle se choisit au module Agents, entrée de Configuration.*
 - [ ] **Mesuré sur un vrai agent ACP** : la liste transmise remplace-t-elle ou s'ajoute-t-elle à sa configuration propre ? Mesuré sur opencode et claude, le résultat écrit ici ; s'il s'ajoute, l'agent est lancé **sans sa configuration MCP propre** par son réglage documenté (source citée), **seulement si ce réglage n'emporte que les MCP** — mesuré : l'agent ainsi lancé charge encore `CLAUDE.md`/`AGENTS.md` et suit les règles du coffre ; un fichier de réglage éventuel vit au dossier de données de l'interface, jamais dans le coffre. Sinon, ou à défaut de réglage, la version l'avertit (critère 17). *Mesuré le 2026-10-22 sur **opencode 2.0.32** (carnet de la phase, sondes MCP qui laissent une trace) : la liste **s'ajoute**. Coupure documentée (https://opencode.ai/docs/config/ — `OPENCODE_CONFIG_CONTENT`, fusion par clé) : une entrée **complète** `enabled: false` empêche le lancement, une entrée partielle non ; sous coupure, `AGENTS.md` reste dans la requête envoyée au modèle — la coupure n'emporte que les MCP. Les noms se lisent dans les fichiers documentés (compte, `OPENCODE_CONFIG`, projet) : `opencode mcp list` ne voyait pas ce que le pont chargeait ; une source distante ou gérée est **avouée** sur la version. **claude : non mesuré** — son pont n'est pas installé ici ; sa version dit que ses MCP propres ne sont pas mesurés.*
 - [x] Le réglage vit au dossier de données et n'écrit rien dans le coffre (critère 16) — vérifié en relisant le coffre. *Vérifié le 2026-10-22 : §8, empreinte du coffre identique avant et après.*
 
@@ -647,7 +647,7 @@ Rien.
 
 #### Critères d'acceptation
 
-- [x] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié. *Vérifié le 2026-10-23 : `tests/test_phase21b.py` §4-5 (normal au départ, redémarrage) et §6 dans Chromium (`phase21b.mjs`).*
+- [x] Le formulaire de version offre faible / normal / élevé, « normal » au départ ; le choix survit à un redémarrage du serveur — vérifié. *Vérifié le 2026-10-23 : `tests/test_effort_de_reflexion.py` §4-5 (normal au départ, redémarrage) et §6 dans Chromium (`phase21b.mjs`).*
 - [x] **Avant le code** : les valeurs `thought_level` réellement exposées par opencode et claude sont relevées et écrites ici, avec la valeur envoyée pour chaque niveau ; le levier des API compatibles OpenAI est lu à sa source et cité. *Relevé le 2026-10-23, avant le code (carnet de la phase) : **opencode 2.0.32 n'expose aucune** option `thought_level` (mesuré) → ses versions ont faible et élevé grisés ; **claude** expose `category: "thought_level"` aux niveaux du modèle (source lue : `src/session-effort.ts` de https://github.com/agentclientprotocol/claude-agent-acp — **non mesuré**, pont absent) ; API compatibles OpenAI : `reasoning_effort` (schéma `ReasoningEffort`, https://github.com/openai/openai-openapi, défaut `medium`). Valeurs envoyées : **aucun = `none`, faible = `low`, élevé = `high`, normal = rien** (le défaut du fournisseur, le comportement d'avant).*
 - [x] Sur un agent ACP qui expose une option de catégorie `thought_level`, `session/set_config_option` part avec **son `configId`** et la **valeur écrite ci-dessus** — vérifié sur la requête réellement partie, avec un agent émulé ; un niveau sans valeur correspondante est grisé. *Vérifié le 2026-10-23 : §3, journal du faux pont — `configId` `effort`, `low` puis `high`, rien à normal.*
 - [x] Le panneau sait ce qu'un agent expose par les `configOptions` de la **dernière ouverture de session** pour le couple **(agent, modèle)** — les options dépendent du modèle —, retenues au dossier de données ; changer le modèle d'une version la fait repartir de « inconnu » ; avant toute session, il dit « inconnu tant qu'aucune session n'a été ouverte », et l'information se rafraîchit à chaque ouverture — observé, y compris après l'installation d'un agent absent. *Observé le 2026-10-23 : §4 (« inconnu » avant session, refus du réglage ; deux modèles du même agent, états distincts) et §5 (survit au redémarrage). Le cas « agent installé après coup » se ramène au même chemin : l'état se remplit à la première session.*
@@ -666,7 +666,7 @@ Décision de l'utilisateur : corriger **avant** la tranche B1. La mémoire durab
 
 ### Critères d'acceptation
 
-- [x] Une conversation garde **le même processus et la même session ACP** d'un tour à l'autre : le deuxième tour ne refait ni `initialize` ni `session/new` — vérifié sur le journal du pont ; mesuré sur opencode : le modèle reçoit le premier tour au deuxième. *Vérifié le 2026-10-23 : `tests/test_phase23.py` §1 (un pid, un `initialize`, un `session/new`, « [tour 2] », fiche au premier tour seulement). **Mesuré sur opencode 2.0.32** (banc de la phase 22, faux modèle) : au second tour, le modèle reçoit 4 messages dont le premier tour — il n'en recevait que 2 avant.*
+- [x] Une conversation garde **le même processus et la même session ACP** d'un tour à l'autre : le deuxième tour ne refait ni `initialize` ni `session/new` — vérifié sur le journal du pont ; mesuré sur opencode : le modèle reçoit le premier tour au deuxième. *Vérifié le 2026-10-23 : `tests/test_session_par_conversation.py` §1 (un pid, un `initialize`, un `session/new`, « [tour 2] », fiche au premier tour seulement). **Mesuré sur opencode 2.0.32** (banc de la phase 22, faux modèle) : au second tour, le modèle reçoit 4 messages dont le premier tour — il n'en recevait que 2 avant.*
 - [x] Changer de version, de modèle, de MCP ou d'effort sur une conversation ouverte **relance** la session au tour suivant, et le fil le dit — vérifié. *Vérifié : §2 (MCP changés → nouveau `session/new`, ancien pont arrêté, « Session neuve : un réglage… » dans le fil).*
 - [x] Un agent inactif au-delà d'un délai réglable (30 min par défaut) est **arrêté** ; le tour suivant repart d'une session neuve et le fil le dit — vérifié. *Vérifié : §4 (délai réglé à 3 s par `OBSIA_UI_INACTIVITE_ACP`, pont arrêté, session neuve dite). Défaut : 30 min.*
 - [x] Un redémarrage de l'interface, ou un agent qui meurt, fait repartir d'une session neuve, dit dans le fil, sans erreur du tour — vérifié (dont `kill -9` du pont). *Vérifié : §3 (`kill -9` du pont) et §8 (redémarrage : « l'interface a redémarré »).*
@@ -703,7 +703,7 @@ Deux renversements à prouver, sans quoi B1 ne se construit pas : l'interface, q
 
 #### Critères d'acceptation
 
-- [x] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`. *L'entrée du gabarit (adresse fictive, jeton en placeholder) est remplacée par la vraie adresse de l'interface, `/mcp-interface/<clé>`, où la clé — tirée au hasard, en mémoire — dit la conversation ; le jeton part en en-tête (`tests/test_phase22_b1.py`).*
+- [x] L'interface sert l'outil MCP déclaré par la fiche ; une version qui le coche le transmet à sa session (phase 21) — vérifié sur `session/new`. *L'entrée du gabarit (adresse fictive, jeton en placeholder) est remplacée par la vraie adresse de l'interface, `/mcp-interface/<clé>`, où la clé — tirée au hasard, en mémoire — dit la conversation ; le jeton part en en-tête (`tests/test_sous_agent_en_lecture.py`).*
 - [x] Un appel de l'outil affiche une **carte** dans le fil : tâche, chemins, version proposée et ses MCP — observé dans Chromium. *Le 2026-10-24, banc local à faux pont : carte, changement de version (ses MCP suivent), validation, « en cours » avec Arrêter, compte rendu replié ; console sans erreur propre à la carte. Les versions dont l'outil n'est pas opencode sont listées, grisées, avec la raison. **Le droit d'écrire n'est plus affirmé** (relecture #82, R3, deux passes) : un premier calcul (`permission: elevated`) a été essayé, puis retiré — `obsidian`, en `permission: normal`, écrit et supprime sans limite, et le calcul l'aurait dit « n'écrit pas ». La carte liste les MCP et dit que rien ici ne sait s'ils écrivent, dans aucun des deux sens.*
 - [x] **Refuser n'envoie rien** et l'agent reçoit « refusé par l'utilisateur » ; valider lance le sous-agent — vérifié sur les processus et les requêtes.
 - [x] Le sous-agent part d'un **contexte minimal** : la tâche, les chemins, et la **fiche de l'agent** de sa version (`IA/agents/<nom>.md`) — **ni** le contrat **ni** les index — vérifié sur ce que reçoit le pont et sur son dossier de travail. *Dossier de travail : un dossier temporaire vide hors du coffre, retiré à la fin — aucun `CLAUDE.md`/`AGENTS.md` n'y remonte. Il ne reçoit pas l'outil de proposition : pas de chaîne de sous-agents.*
@@ -721,8 +721,8 @@ Tranches A et B0.
 
 #### Critères d'acceptation
 
-- [ ] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — *le code tient, prouvé par `tests/test_phase22_b2.py` (traduction ACP `tool_call`/`tool_call_update`/`usage_update` → morceaux `outil`/`usage`, fusion par `toolCallId`, carte `en_cours` avec `evenements` publiée à chaque morceau, remplacée par la carte terminée) ; **l'observation dans Chromium n'est pas faite** — le harnais de page ne rend pas encore de carte de sous-agent proposée (trou de couverture signalé en relecture #82, 4e passe). La case reste décochée tant que l'observation n'est pas faite ; le trou est écrit au carnet.*
-- [x] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — *vérifié par `tests/test_phase22_b2.py` : `versions.py` porte `ecrire` (défaut false, toléré absent), `server.py` copie `AGENTS.md` du coffre (le contrat réel, chargé par opencode — mesuré B0 ; `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`) dans le dossier du sous-agent, pose `permission: {write: allow, edit: allow, shell: deny}` (`shell` reste refusé par la config — la barrière mesurée en B0), et le rappel de permission accorde read/search/edit/write/move **dans le coffre seulement**. **Honnêteté** : avec `write`/`edit` à `allow`, opencode n'appelle pas le rappel pour écrire (mesuré B0) — l'écriture n'est donc **pas bornée au coffre par la config** ; la règle est le contrat chargé. La carte le dit (« write, edit ; shell reste refusé »). **Non vérifié sur un vrai opencode** — le banc utilise un faux agent ACP.*
+- [ ] Le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle et consommation, Arrêter toujours visible, puis se replie sur le compte rendu — *le code tient, prouvé par `tests/test_sous_agent_qui_ecrit.py` (traduction ACP `tool_call`/`tool_call_update`/`usage_update` → morceaux `outil`/`usage`, fusion par `toolCallId`, carte `en_cours` avec `evenements` publiée à chaque morceau, remplacée par la carte terminée) ; **l'observation dans Chromium n'est pas faite** — le harnais de page ne rend pas encore de carte de sous-agent proposée (trou de couverture signalé en relecture #82, 4e passe). La case reste décochée tant que l'observation n'est pas faite ; le trou est écrit au carnet.*
+- [x] Une case « peut écrire comme sous-agent » à la création d'une version ; cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans ses règles ; la carte le dit — *vérifié par `tests/test_sous_agent_qui_ecrit.py` : `versions.py` porte `ecrire` (défaut false, toléré absent), `server.py` copie `AGENTS.md` du coffre (le contrat réel, chargé par opencode — mesuré B0 ; `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`) dans le dossier du sous-agent, pose `permission: {write: allow, edit: allow, shell: deny}` (`shell` reste refusé par la config — la barrière mesurée en B0), et le rappel de permission accorde read/search/edit/write/move **dans le coffre seulement**. **Honnêteté** : avec `write`/`edit` à `allow`, opencode n'appelle pas le rappel pour écrire (mesuré B0) — l'écriture n'est donc **pas bornée au coffre par la config** ; la règle est le contrat chargé. La carte le dit (« write, edit ; shell reste refusé »). **Non vérifié sur un vrai opencode** — le banc utilise un faux agent ACP.*
 - [x] Rien n'est écrit dans le coffre par l'interface (critère 16) — *vérifié en relisant le coffre après le plancher complet (41 suites vertes) : aucune écriture nouvelle dans le coffre imputable à l'interface.*
 
 #### Bloquée par
@@ -760,7 +760,7 @@ Chaque contenu existant (sessions et chantiers, fil, MCP, agents, fournisseurs, 
 
 #### Critères d'acceptation
 
-- [x] À 1280, 1920 et 2560 px, la page montre deux colonnes — sessions et chantiers, puis le fil —, sans bande vide ni défilement horizontal — mesuré, avec captures. *(Observé, PR #72 : `tests/test_phase20b.py` mesure les trois largeurs dans un vrai Chromium — colonnes, couverture de la largeur, débordement nul ; captures au dépôt `docs/design/captures/coque-2560.png`, `coque-1920.png`, `coque-1280.png`, et au coffre `0-PROJETS/OBSIA-UI/captures/`.)*
+- [x] À 1280, 1920 et 2560 px, la page montre deux colonnes — sessions et chantiers, puis le fil —, sans bande vide ni défilement horizontal — mesuré, avec captures. *(Observé, PR #72 : `tests/test_modules_et_disposition.py` mesure les trois largeurs dans un vrai Chromium — colonnes, couverture de la largeur, débordement nul ; captures au dépôt `docs/design/captures/coque-2560.png`, `coque-1920.png`, `coque-1280.png`, et au coffre `0-PROJETS/OBSIA-UI/captures/`.)*
 - [x] Chaque entrée de Configuration ouvre son module en tiroir temporaire, qui se referme d'un geste (et par Échap) sans changer la disposition — observé pour chaque entrée. *(Observé, PR #72 : les six entrées éprouvées par la suite — tiroir à droite par-dessus le fil, refermé par Échap, disposition intacte ; et Échap sur le menu referme le menu sans emporter le tiroir — relecture, constat 1 corrigé.)*
 - [x] Les modules d'une même colonne se partagent la hauteur à parts égales, et chacun défile en lui-même s'il dépasse — mesuré avec deux modules longs dans une colonne. *(Observé, PR #72 : deux modules longs — `essai`, `essai-2` — dans la colonne des conversations, hauteurs égales à 2 px près, chacun défilant en lui-même.)*
 - [x] À 390 px, le fil est en plein écran et les autres modules s'ouvrent en tiroir ; aucun défilement horizontal ; la saisie reste visible — mesuré. *(Observé, PR #72 : le fil occupe la largeur, la saisie visible, les conversations rangées derrière ☰, MCP en tiroir, débordement nul.)*
@@ -778,11 +778,11 @@ Avant le menu Apparence, le registre des modules doit pouvoir tout porter. Trois
 
 #### Critères d'acceptation
 
-- [x] Une déclaration sans chargeur est **refusée** par le registre, avec un message qui nomme le module — vérifié ; chaque module existant déclare le sien, et son contenu s'affiche comme avant. *Observé le 2026-10-22 : `tests/test_phase20c1.py`, groupe 1 — le refus nomme `sans-chargeur`, aucune entrée n'en naît, les onze modules déclarent leur chargeur.*
+- [x] Une déclaration sans chargeur est **refusée** par le registre, avec un message qui nomme le module — vérifié ; chaque module existant déclare le sien, et son contenu s'affiche comme avant. *Observé le 2026-10-22 : `tests/test_registre_des_modules_page.py`, groupe 1 — le refus nomme `sans-chargeur`, aucune entrée n'en naît, les onze modules déclarent leur chargeur.*
 - [x] Le terminal est **déclaré au registre** : son entrée de Configuration naît de la déclaration, il s'ouvre en tiroir, et son shell, son flux et le rejeu de l'écran se comportent comme avant — observé. *Observé le 2026-10-22 : groupe 2 — entrée dans Configuration et plus dans la barre, tiroir, shell qui répond, rejeu à la réouverture ; ranger par l'entrée, par le ✕ ou par la disposition coupe le flux ; rangé pendant son chargement il reste rangé, par l'entrée comme par la disposition (relecture #74, constats 1 et 2 ; contre-relecture, constat B).*
 - [x] L'entrée de Configuration d'un module **placé** dit vrai : elle ne prétend ni l'ouvrir ni le fermer (état lisible, aucun geste mort) — vérifié pour un module placé et un module en tiroir. *Observé le 2026-10-22 : groupe 3 — MCP placé, chargé à son arrivée, entrée « · placé » sans `aria-pressed`, la choisir ne le ferme pas ; Équipes en tiroir bascule `false` → `true`.*
 - [x] Sur un coffre qui ne déclare aucun agent, « Créer la version » est **inactif et dit pourquoi**, au lieu d'un refus après coup — vérifié sur un coffre vide. *Observé le 2026-10-22 : groupe 4, second serveur au coffre vide — bouton inactif, raison visible.*
-- [x] Échap tapé dans la saisie du terminal appartient au shell et ne referme pas le tiroir — **écrit ici** et gardé par une suite. *Observé le 2026-10-22 : groupe 2, et `tests/test_phase20b.py`.*
+- [x] Échap tapé dans la saisie du terminal appartient au shell et ne referme pas le tiroir — **écrit ici** et gardé par une suite. *Observé le 2026-10-22 : groupe 2, et `tests/test_modules_et_disposition.py`.*
 
 #### Bloquée par
 
@@ -794,11 +794,11 @@ Un menu **Apparence** dans Configuration choisit la disposition toute faite (deu
 
 #### Critères d'acceptation
 
-- [x] Chaque disposition toute faite donne ses largeurs à l'écran — mesuré pour les cinq à 1280 et 2560 px. *Mesuré le 2026-10-24 : `tests/test_phase20c2_page.py` — deux-fil-large [308, 924] à 1280 px, [628, 1884] à 2560 px ; trois-fil-centre [304, 608, 304] / [624, 1248, 624] ; trois-egales [405, 405, 405] / [832, 832, 832] ; quatre-egales [300, 300, 300, 300] / [620, 620, 620, 620] ; une-colonne-fil-seul [1248] / [2528].*
-- [x] Placer, déplacer, retirer et ordonner un module se fait depuis Apparence, au clavier aussi, sans glisser-déposer obligatoire — observé. *Observé le 2026-10-24 : `tests/test_phase20c2_page.py` — placer MCP dans la colonne 3, retirer MCP (part au tiroir, fermé), entrée Apparence focusable au clavier. Le déplacement au clavier (flèches) et l'ordonnancement restent à éprouver en navigation réelle — le geste existe (`obsiaModules.placer`), l'observation au clavier est partielle.*
-- [x] Une disposition sans le fil reste refusée ou signalée : la conversation ne disparaît jamais sans un mot — vérifié. *Vérifié le 2026-10-24 : `tests/test_phase20c2.py` (serveur, 400) et `tests/test_phase20c2_page.py` (page, exception avec raison).*
-- [x] Le réglage survit à un rechargement et à un redémarrage du serveur ; il vit au dossier de données de l'interface et n'écrit rien dans le coffre (**critère 16**) — vérifié en relisant le coffre. *Vérifié le 2026-10-24 : `tests/test_phase20c2.py` (redémarrage, fichier au dossier de données, aucun fichier dans le coffre) et `tests/test_phase20c2_page.py` (rechargement de la page, preset et modules conservés).*
-- [x] « Une colonne, le fil seul » rend l'écran épuré de l'ancien mode simple — observé. *Observé le 2026-10-24 : `tests/test_phase20c2_page.py` — une seule colonne, le fil visible, les conversations hors colonne.*
+- [x] Chaque disposition toute faite donne ses largeurs à l'écran — mesuré pour les cinq à 1280 et 2560 px. *Mesuré le 2026-10-24 : `tests/test_menu_apparence_page.py` — deux-fil-large [308, 924] à 1280 px, [628, 1884] à 2560 px ; trois-fil-centre [304, 608, 304] / [624, 1248, 624] ; trois-egales [405, 405, 405] / [832, 832, 832] ; quatre-egales [300, 300, 300, 300] / [620, 620, 620, 620] ; une-colonne-fil-seul [1248] / [2528].*
+- [x] Placer, déplacer, retirer et ordonner un module se fait depuis Apparence, au clavier aussi, sans glisser-déposer obligatoire — observé. *Observé le 2026-10-24 : `tests/test_menu_apparence_page.py` — placer MCP dans la colonne 3, retirer MCP (part au tiroir, fermé), entrée Apparence focusable au clavier. Le déplacement au clavier (flèches) et l'ordonnancement restent à éprouver en navigation réelle — le geste existe (`obsiaModules.placer`), l'observation au clavier est partielle.*
+- [x] Une disposition sans le fil reste refusée ou signalée : la conversation ne disparaît jamais sans un mot — vérifié. *Vérifié le 2026-10-24 : `tests/test_menu_apparence.py` (serveur, 400) et `tests/test_menu_apparence_page.py` (page, exception avec raison).*
+- [x] Le réglage survit à un rechargement et à un redémarrage du serveur ; il vit au dossier de données de l'interface et n'écrit rien dans le coffre (**critère 16**) — vérifié en relisant le coffre. *Vérifié le 2026-10-24 : `tests/test_menu_apparence.py` (redémarrage, fichier au dossier de données, aucun fichier dans le coffre) et `tests/test_menu_apparence_page.py` (rechargement de la page, preset et modules conservés).*
+- [x] « Une colonne, le fil seul » rend l'écran épuré de l'ancien mode simple — observé. *Observé le 2026-10-24 : `tests/test_menu_apparence_page.py` — une seule colonne, le fil visible, les conversations hors colonne.*
 
 #### Bloquée par
 
@@ -868,10 +868,10 @@ La section « Sessions » liste **uniquement les sessions sans chantier**. La se
 
 #### Critères d'acceptation
 
-- [x] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium (`test_phase24e3_page.py`, test 1 : s1 présent, s2/s3 absents).
-- [x] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé (`test_phase24e3_page.py`, test 2 : s3 présent, s2 absent, aucun `data-chantier`).
-- [x] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé (`test_phase24e3_page.py`, test 3 : `idSessionCourante` passe à s3).
-- [x] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié (`test_phase24e3_page.py`, test 4).
+- [x] « Sessions » ne liste que les sessions sans chantier — observé dans Chromium (`test_module_conversations_page.py`, test 1 : s1 présent, s2/s3 absents).
+- [x] « Chantiers en cours » liste la dernière session de chaque chantier, pas le chantier lui-même — observé (`test_module_conversations_page.py`, test 2 : s3 présent, s2 absent, aucun `data-chantier`).
+- [x] Un clic sur une ligne de « Chantiers en cours » ouvre la session correspondante dans le fil — observé (`test_module_conversations_page.py`, test 3 : `idSessionCourante` passe à s3).
+- [x] Une session sous chantier n'apparaît plus dans « Sessions » — vérifié (`test_module_conversations_page.py`, test 4).
 - [x] Le plancher reste vert.
 
 #### Corrections de la relecture PR #89
@@ -893,12 +893,12 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 
 #### Critères d'acceptation
 
-- [x] Un bouton de rétraction cache/rappelle le module Conversations — observé dans Chromium (`test_phase24e4_page.py`, tests 1/3/5 : bouton visible, contenu caché, dérétraction).
-- [x] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé (`test_phase24e4_page.py`, tests 2/3/5 : `plusVisible` false quand rétracté, true quand déplié).
-- [x] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié (`test_phase24e4_page.py`, test 6 : pas de ✕, pas dans « Au tiroir »).
-- [x] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page (`test_phase24e4.py` test 1, `test_phase24e4_page.py` test 7).
-- [x] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium (`test_phase24e4_page.py`, test 4 : comparaison avant/après, `filLargeur` 924 → 1184, colonne réduite à 48 px).
-- [x] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé (`test_phase24e4_page.py`, test 8 : MCP en colonne 0, `mcpLargeur` 308 avant et après, fil reste à droite).
+- [x] Un bouton de rétraction cache/rappelle le module Conversations — observé dans Chromium (`test_conversations_retractable_page.py`, tests 1/3/5 : bouton visible, contenu caché, dérétraction).
+- [x] Le bouton « + » disparaît avec le module et réapparaît avec lui — observé (`test_conversations_retractable_page.py`, tests 2/3/5 : `plusVisible` false quand rétracté, true quand déplié).
+- [x] Le module Conversations n'apparaît pas dans le menu Apparence (pas de jeton, pas de placement) — vérifié (`test_conversations_retractable_page.py`, test 6 : pas de ✕, pas dans « Au tiroir »).
+- [x] Retirer le module Conversations de la disposition est refusé, avec un message qui le dit — vérifié côté serveur et page (`test_conversations_retractable.py` test 1, `test_conversations_retractable_page.py` test 7).
+- [x] Quand le module est rétracté, le fil prend la première colonne — observé dans Chromium (`test_conversations_retractable_page.py`, test 4 : comparaison avant/après, `filLargeur` 924 → 1184, colonne réduite à 48 px).
+- [x] Quand le module est rétracté et qu'un autre module est placé en colonne 1, le fil ne prend pas la première colonne — observé (`test_conversations_retractable_page.py`, test 8 : MCP en colonne 0, `mcpLargeur` 308 avant et après, fil reste à droite).
 - [x] Le plancher reste vert.
 
 #### Corrections de la relecture PR #90
@@ -916,23 +916,23 @@ Le module Conversations porte un **bouton de rétraction** (cacher/rappeler). Le
 > | 4e | `6260804` | 0 MOYEN, 4 FAIBLE |
 > | 5e | (documentation seule) | 0 MOYEN, 1 FAIBLE |
 
-- **MOYEN 1** (disposition d'avant E4 bloquait toute écriture) → `_lire()` migre automatiquement un document sans `conversations` (ajout en tête de la première colonne, réécriture du fichier). Test 4 de `test_phase24e4.py`.
-- **MOYEN 2** (en-tête rétracté débordait de la colonne 48 px) → CSS `.retracte` : `overflow: hidden`, titre caché, bouton ▾ centré. Test 3b de `test_phase24e4_page.py` (`titreVisible` false, `boutonDedans` true).
+- **MOYEN 1** (disposition d'avant E4 bloquait toute écriture) → `_lire()` migre automatiquement un document sans `conversations` (ajout en tête de la première colonne, réécriture du fichier). Test 4 de `test_conversations_retractable.py`.
+- **MOYEN 2** (en-tête rétracté débordait de la colonne 48 px) → CSS `.retracte` : `overflow: hidden`, titre caché, bouton ▾ centré. Test 3b de `test_conversations_retractable_page.py` (`titreVisible` false, `boutonDedans` true).
 - **MOYEN 3** (test 8 ne mordait pas) → le test compare désormais `mcpLargeur` après à avant (ratio ≥ 0,9), pas deux seuils absolus.
 - **MOYEN 4** (test 4, seuil absolu) → comparaison avant/après : `filLargeur` après > avant + 200, et `panneauLargeur` après < 100.
 - **FAIBLE 1** (test 6, `jetonsPlaces` non asserté) → le test exige `jetonsPlaces >= 1` (le jeton doit exister, pas seulement ne pas avoir de ✕).
 - **FAIBLE 2** (geste ▾ non éprouvé dans le harnais) → `bouton-retracter-conversations:click` ajouté au tableau `GESTES` de `harnais_page.mjs` (geste local, aucun appel serveur).
 - **FAIBLE 3** (commentaires décrivaient un code qui n'existe pas) → commentaires corrigés (« réduit la colonne à 48 px », pas « retire des colonnes »), alias mort `colonnesEffectives` supprimé.
-- **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_phase24e4_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
+- **FAIBLE 4** (preset « une colonne, le fil seul » divisait la hauteur du fil) → quand le panneau est rétracté, sa ligne dans la grille passe à 48 px (`gridTemplateRows` posé par `appliquerDisposition`), le fil récupère la hauteur. Test 9 de `test_conversations_retractable_page.py` (`filHauteur` 366 → 683, `panneauHauteur` 48).
 
 #### Corrections de la 2e relecture PR #90
 
-- **MOYEN 1** (copies propres d'avant E4 jamais migrées) → `_lire()` migre aussi chaque copie propre invalide (même règle : ajout de `conversations` en colonne 1), même quand le document global est valide. Test 5 de `test_phase24e4.py`.
-- **MOYEN 2** (migration créait un doublon si `conversations` était ailleurs) → `_migrer_colonnes()` retire `conversations` des autres colonnes avant de le préfixer. Test 6 de `test_phase24e4.py`.
+- **MOYEN 1** (copies propres d'avant E4 jamais migrées) → `_lire()` migre aussi chaque copie propre invalide (même règle : ajout de `conversations` en colonne 1), même quand le document global est valide. Test 5 de `test_conversations_retractable.py`.
+- **MOYEN 2** (migration créait un doublon si `conversations` était ailleurs) → `_migrer_colonnes()` retire `conversations` des autres colonnes avant de le préfixer. Test 6 de `test_conversations_retractable.py`.
 - **MOYEN 3** (persistance de la migration non testée) → le test 4 relit le fichier après `GET /disposition` et vérifie qu'il contient `conversations`.
 - **FAIBLE 5** (test 8, deux seuils absolus) → comparaison ratio : `mcpLargeur_après >= mcpLargeur_avant * 0,9`.
 - **FAIBLE 6** (une lecture écrivait) → l'`OSError` de l'écriture de migration est attrapé : la lecture réussit, la migration reste en mémoire (refaite à la prochaine lecture).
-- **FAIBLE 7** (migration écrasait `propres` mal formé) → `_migrer_avant_e4` refuse (None) si `propres` n'est pas un objet → `DispositionIllisible`, comme le chemin sans migration. Test 7 de `test_phase24e4.py`.
+- **FAIBLE 7** (migration écrasait `propres` mal formé) → `_migrer_avant_e4` refuse (None) si `propres` n'est pas un objet → `DispositionIllisible`, comme le chemin sans migration. Test 7 de `test_conversations_retractable.py`.
 - **FAIBLE 8** (couplage à une sous-chaîne du message) → constante nommée `MSG_CONVERSATIONS_OBLIGATOIRE`, utilisée par `valider` et par le déclencheur de migration.
 - **FAIBLE 9** (migration jetait les clés inconnues) → `{**disposition, "colonnes": ...}` conserve toutes les clés de premier niveau.
 
@@ -967,11 +967,11 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 
 #### Critères d'acceptation
 
-- [x] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium (`test_phase24e2_page.py`, tests 1/1b/1c/2 : déplié au clic, `aria-expanded`, replié au second clic).
-- [x] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé (`test_phase24e2_page.py`, tests 3/3b : deux noms, aucun « · », aucun select, aucune case, aucun geste).
-- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_phase24e2_page.py`, tests 4/4b/4d : titre « Modifier », champs pré-remplis, bloc effort visible, bloc MCP visible ; test 4c : « Annuler » referme).
-- [x] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé (`test_phase24e2_page.py`, tests 5/5b : ancien `<select>` parti, sous-menu ouvert, « — aucune — » et les deux versions listées).
-- [x] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé (`test_phase24e2_page.py`, tests 6/6b/6c : menu fermé, `aria-pressed`, défaut enregistré côté serveur et relu au ré-ouverture).
+- [x] Le bouton « Créer une version d'agent » déplie/replie le formulaire de création — observé dans Chromium (`test_panneau_agents_page.py`, tests 1/1b/1c/2 : déplié au clic, `aria-expanded`, replié au second clic).
+- [x] La liste des versions montre les noms seuls, sans les détails (MCP, effort, outil) — observé (`test_panneau_agents_page.py`, tests 3/3b : deux noms, aucun « · », aucun select, aucune case, aucun geste).
+- [x] Un clic sur un nom de version ouvre son édition (formulaire pré-rempli, avec effort et MCP) — observé (`test_panneau_agents_page.py`, tests 4/4b/4d : titre « Modifier », champs pré-remplis, bloc effort visible, bloc MCP visible ; test 4c : « Annuler » referme).
+- [x] Le bouton « Version par défaut ▾ » ouvre un sous-menu déroulant listant les versions — observé (`test_panneau_agents_page.py`, tests 5/5b : ancien `<select>` parti, sous-menu ouvert, « — aucune — » et les deux versions listées).
+- [x] Le choix dans le sous-menu coche la version et ferme le sous-menu — observé (`test_panneau_agents_page.py`, tests 6/6b/6c : menu fermé, `aria-pressed`, défaut enregistré côté serveur et relu au ré-ouverture).
 - [x] Le plancher reste vert.
 
 #### Corrections de la relecture PR #91
@@ -985,7 +985,7 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 > |---|---|---|
 > | 1re (initiale) | `f110245` | 1 MOYEN, 6 FAIBLE |
 
-- **MOYEN 1** (bloc MCP de l'édition jamais asserté — `mcpVisible` émis, personne ne le lisait) → test 4d de `test_phase24e2_page.py` : `mcpVisible is True` dans le scénario « edition ».
+- **MOYEN 1** (bloc MCP de l'édition jamais asserté — `mcpVisible` émis, personne ne le lisait) → test 4d de `test_panneau_agents_page.py` : `mcpVisible is True` dans le scénario « edition ».
 - **FAIBLE 2** (marqueur `data-version-edition` jamais effacé ; l'attente de `phase21b` échouait en silence) → `fermerFormulaireVersion` efface le marqueur ; `phase21a.mjs` et `phase21b.mjs` lèvent une erreur si le marqueur n'arrive pas après la scrutation.
 - **FAIBLE 3** (clavier du sous-menu dans le catalogue attendu, jamais exercé par le harnais) → `menu-version-defaut:keydown` et `bouton-version-defaut:keydown` ajoutés au tableau `GESTES` de `harnais_page.mjs` (gestes locaux, aucun appel serveur).
 - **FAIBLE 4** (une version par défaut devenue orpheline disparaissait du sous-menu, la coche avec) → le sous-menu garde la version par défaut même orpheline (`!v.orpheline || v.id === defaut`), avec le badge « orpheline ».
@@ -1005,9 +1005,9 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 > | 2e | `68155e8` | 0 MOYEN, 4 FAIBLE |
 
 - **FAIBLE R1** (le message d'erreur des scrutations affichait littéralement `${id}`) → `+ id` au lieu de `+ "${id}"` dans `phase21a.mjs` et `phase21b.mjs`.
-- **FAIBLE R2** (seule la branche Échap du clavier du sous-menu était exercée) → scénario « menu-clavier » de `phase24e2.mjs` : les flèches déplacent le focus avec rebouclage dans les deux sens, Échap referme (test 6d de `test_phase24e2_page.py`) ; un second geste `menu-version-defaut:keydown` (ArrowDown) ajouté à `GESTES` de `harnais_page.mjs`.
-- **FAIBLE R3** (l'effacement du marqueur `data-version-edition` n'était pas asserté) → le scénario « annule » de `phase24e2.mjs` mesure `marqueurEfface` ; test 4e de `test_phase24e2_page.py`.
-- **FAIBLE R4** (aucun scénario n'avait de défaut orphelin) → nouvelle suite `test_phase24e2_orpheline_page.py` + `phase24e2_orpheline.mjs` : un défaut orphelin reste listé et coché dans le sous-menu, avec le badge ; l'édition dit pourquoi dans le formulaire ; « Annuler » referme, cache la raison et efface le marqueur. Plancher 54 → 55 suites (README et `verifier.yml` à jour).
+- **FAIBLE R2** (seule la branche Échap du clavier du sous-menu était exercée) → scénario « menu-clavier » de `phase24e2.mjs` : les flèches déplacent le focus avec rebouclage dans les deux sens, Échap referme (test 6d de `test_panneau_agents_page.py`) ; un second geste `menu-version-defaut:keydown` (ArrowDown) ajouté à `GESTES` de `harnais_page.mjs`.
+- **FAIBLE R3** (l'effacement du marqueur `data-version-edition` n'était pas asserté) → le scénario « annule » de `phase24e2.mjs` mesure `marqueurEfface` ; test 4e de `test_panneau_agents_page.py`.
+- **FAIBLE R4** (aucun scénario n'avait de défaut orphelin) → nouvelle suite `test_version_par_defaut_orpheline_page.py` + `phase24e2_orpheline.mjs` : un défaut orphelin reste listé et coché dans le sous-menu, avec le badge ; l'édition dit pourquoi dans le formulaire ; « Annuler » referme, cache la raison et efface le marqueur. Plancher 54 → 55 suites (README et `verifier.yml` à jour).
 
 #### Corrections de la 3e relecture PR #91
 
@@ -1020,7 +1020,7 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 > |---|---|---|
 > | 3e | `a371859` | 0 MOYEN, 1 FAIBLE |
 
-- **FAIBLE S1** (la raison d'une version orpheline disait « cette version ne s'ouvre plus » — un reste du panneau d'avant E2, alors que le formulaire d'édition vient de s'ouvrir et permet de réparer) → le texte devient « choisissez un agent déclaré pour enregistrer cette version », aux trois endroits (title du badge de liste, branche édition de `chargerVersions`, `ouvrirEditionVersion`) ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` exigent désormais « enregistrer » présent et « ne s'ouvre plus » absent.
+- **FAIBLE S1** (la raison d'une version orpheline disait « cette version ne s'ouvre plus » — un reste du panneau d'avant E2, alors que le formulaire d'édition vient de s'ouvrir et permet de réparer) → le texte devient « choisissez un agent déclaré pour enregistrer cette version », aux trois endroits (title du badge de liste, branche édition de `chargerVersions`, `ouvrirEditionVersion`) ; les vérifications 1 et 3 de `test_version_par_defaut_orpheline_page.py` exigent désormais « enregistrer » présent et « ne s'ouvre plus » absent.
 
 #### Corrections de la 4e relecture PR #91
 
@@ -1028,8 +1028,8 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 > |---|---|---|
 > | 4e | `a00e0c6` | 0 MOYEN, 2 FAIBLE |
 
-- **FAIBLE T1** (la phrase de la raison d'orphelinat était écrite deux fois — branche édition de `chargerVersions` et `ouvrirEditionVersion` — et seule la seconde était assertée ; remettre « ne s'ouvre plus » au premier endroit laissait les suites vertes) → la phrase est extraite dans `texteRaisonOrpheline(v)`, une seule copie appelée aux deux endroits ; les vérifications 1 et 3 de `test_phase24e2_orpheline_page.py` gardent désormais les deux chemins.
-- **FAIBLE T2** (le refus serveur d'ouvrir une session sur une version orpheline disait « où on peut la supprimer » — depuis US-66, on peut aussi réaffecter un agent déclaré et enregistrer) → le message devient « où vous pouvez lui réaffecter un agent déclaré, ou la supprimer » ; la vérification de `test_tranche_18e.py` exige désormais « réaffecter » et « supprimer » dans le refus.
+- **FAIBLE T1** (la phrase de la raison d'orphelinat était écrite deux fois — branche édition de `chargerVersions` et `ouvrirEditionVersion` — et seule la seconde était assertée ; remettre « ne s'ouvre plus » au premier endroit laissait les suites vertes) → la phrase est extraite dans `texteRaisonOrpheline(v)`, une seule copie appelée aux deux endroits ; les vérifications 1 et 3 de `test_version_par_defaut_orpheline_page.py` gardent désormais les deux chemins.
+- **FAIBLE T2** (le refus serveur d'ouvrir une session sur une version orpheline disait « où on peut la supprimer » — depuis US-66, on peut aussi réaffecter un agent déclaré et enregistrer) → le message devient « où vous pouvez lui réaffecter un agent déclaré, ou la supprimer » ; la vérification de `test_agents_et_modeles.py` exige désormais « réaffecter » et « supprimer » dans le refus.
 
 #### Corrections de la 5e relecture PR #91
 
@@ -1037,7 +1037,7 @@ Le panneau Agents montre en haut un bouton **« Créer une version d'agent »** 
 > |---|---|---|
 > | 5e | `46b54fa` | 0 MOYEN, 1 FAIBLE |
 
-- **FAIBLE U1** (la phrase de la raison d'orphelinat restait écrite deux fois : la fonction `texteRaisonOrpheline` et le `title` du badge de liste en dur — une reformulation dans la fonction laissait l'infobulle dire autre chose que le formulaire, les deux vérifications restant vertes) → le `title` du badge devient `attribut(texteRaisonOrpheline(v))` : une seule copie de la phrase dans `app.html`, appelée aux trois endroits ; le scénario « edition » de `phase24e2_orpheline.mjs` émet aussi le `titre` du badge, et la vérification 3d de `test_phase24e2_orpheline_page.py` exige l'égalité des deux textes.
+- **FAIBLE U1** (la phrase de la raison d'orphelinat restait écrite deux fois : la fonction `texteRaisonOrpheline` et le `title` du badge de liste en dur — une reformulation dans la fonction laissait l'infobulle dire autre chose que le formulaire, les deux vérifications restant vertes) → le `title` du badge devient `attribut(texteRaisonOrpheline(v))` : une seule copie de la phrase dans `app.html`, appelée aux trois endroits ; le scénario « edition » de `phase24e2_orpheline.mjs` émet aussi le `titre` du badge, et la vérification 3d de `test_version_par_defaut_orpheline_page.py` exige l'égalité des deux textes.
 
 #### Bloquée par
 
@@ -1049,10 +1049,10 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
 
 #### Critères d'acceptation
 
-- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_phase24e5_page.py`, tests 2/2b/2c/2d : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, la zone de lecture `pre.coffre-texte` occupe 622 px (≥ 70 % de la colonne — le plafond 45vh est levé), et le bandeau d'actions reste visible quand on défile le fichier jusqu'en bas).
-- [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_phase24e5_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
-- [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_phase24e5_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
-- [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_phase24e5_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
+- [x] Ouvrir un fichier fait prendre au module Fichiers toute la largeur de sa colonne — mesuré dans Chromium (`test_fichier_pleine_largeur_page.py`, tests 2/2b/2c/2d : `agents` masqué, `fichiersHauteur` 366 → 739 = hauteur de la colonne, `colonneLargeur` 405 inchangée, la zone de lecture `pre.coffre-texte` occupe 622 px (≥ 70 % de la colonne — le plafond 45vh est levé), et le bandeau d'actions reste visible quand on défile le fichier jusqu'en bas).
+- [x] Les autres modules de la colonne sont masqués, pas déplacés — vérifié (`test_fichier_pleine_largeur_page.py`, test 3 : `agentsParentEstColonne` vrai, `modulesDansColonne` inchangé).
+- [x] Fermer le fichier restaure la colonne telle qu'elle était — observé (`test_fichier_pleine_largeur_page.py`, test 4 : `agents` visible, `fichiersHauteur` 739 → 366).
+- [x] La disposition enregistrée n'est pas modifiée par l'ouverture d'un fichier — vérifié (`test_fichier_pleine_largeur_page.py`, test 5 : snapshots `dispositionCourante` émis avant et après la fermeture identiques).
 - [x] Le plancher reste vert.
 
 #### Corrections de la relecture PR #92
@@ -1071,14 +1071,14 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   « vide » restait, déplacé dans la boîte) → règle
   `.colonne.fichier-ouvert .coffre-texte { max-height: none }` : quand le
   module occupe toute la colonne, la zone de lecture profite de la hauteur
-  libérée. Test 2c de `test_phase24e5_page.py` (`preHauteur` 360 → 2092) ;
+  libérée. Test 2c de `test_fichier_pleine_largeur_page.py` (`preHauteur` 360 → 2092) ;
   le fichier de test est allongé (60 lignes) pour que la mesure morde.
   Falsifiabilité éprouvée : retirer la règle rougit 2c.
 - **FAIBLE 2** (l'appel à la fin d'`appliquerDisposition` — qui repose la
   classe après la reconstruction des colonnes — n'était exercé par aucun
   scénario) → scénario « redisposition » de `phase24e5.mjs` : fichier
   rouvert, `placerModule("agents", 2, 0)` (geste enregistré), Agents reste
-  masqué. Test 3b de `test_phase24e5_page.py`. Falsifiabilité éprouvée :
+  masqué. Test 3b de `test_fichier_pleine_largeur_page.py`. Falsifiabilité éprouvée :
   supprimer l'appel rougit 3b. Le scénario se déroule après la mesure
   « ferme » pour ne pas interférer avec la vérification 5 (le geste modifie
   la disposition).
@@ -1105,7 +1105,7 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   flex-direction: column; overflow: hidden }` — le `!important` est
   nécessaire, la disposition pose `display: block` en ligne) et le `<pre>`
   défile seul (`flex: 1; min-height: 0`). Test 2d de
-  `test_phase24e5_page.py` : le bouton « Revenir au dossier » reste dans la
+  `test_fichier_pleine_largeur_page.py` : le bouton « Revenir au dossier » reste dans la
   colonne après défilement jusqu'en bas. Falsifiabilité éprouvée : retirer
   la règle flex rougit 2d.
 - **FAIBLE 2** (le seuil de la vérif 2c, `preHauteur > 360`, était lié
@@ -1136,12 +1136,12 @@ Quand un fichier est ouvert dans le module Fichiers, le module **remplace tempor
   commentaire réécrit avec le seuil actuel (≥ 70 % de la colonne, ~517 px,
   une soixantaine de lignes) ; le scénario émet `preDefile`
   (`scrollHeight > clientHeight`, lu avant le défilement) et le test 2e de
-  `test_phase24e5_page.py` l'exige. Falsifiabilité éprouvée : raccourcir
+  `test_fichier_pleine_largeur_page.py` l'exige. Falsifiabilité éprouvée : raccourcir
   le fichier de test à 10 lignes rougit 2e (`preDefile` false).
 - **FAIBLE 2** (le dénominateur des comparaisons 2/2c était protégé par un
   défaut de 0 — si la clé `colonneHauteur` disparaissait du scénario, le
   seuil vaudrait 0 et la vérification passerait toujours) → test 2a de
-  `test_phase24e5_page.py` : les mesures de la colonne sont présentes
+  `test_fichier_pleine_largeur_page.py` : les mesures de la colonne sont présentes
   (`colonneHauteur` et `colonneLargeur` entiers > 0, dans « avant » et
   « ouvert »), exigé avant toute comparaison. Falsifiabilité éprouvée :
   supprimer `colonneHauteur` du scénario « ouvert » rougit 2a.
@@ -1210,14 +1210,14 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 
 #### Critères d'acceptation
 
-- [x] « Chantiers en cours » liste les chantiers du coffre, le nom du chantier en premier — observé dans Chromium (`test_phase25f1_page.py`, test 1 : alpha et bêta, titres « alpha » / « bêta »).
+- [x] « Chantiers en cours » liste les chantiers du coffre, le nom du chantier en premier — observé dans Chromium (`test_chantiers_en_cours_page.py`, test 1 : alpha et bêta, titres « alpha » / « bêta »).
 - [x] La date et l'heure de la dernière session s'affichent sous le nom, au format local — observé dans Chromium (test 2 : « 25/10/2026 21:07 » pour alpha, « aucune session » pour bêta).
 - [x] Un chantier sans session a une ligne (« aucune session ») — observé dans Chromium (test 1/2 : bêta présent sans session).
 - [x] Un clic rouvre la dernière session du chantier si elle existe, ouvre une session neuve sinon — observé dans Chromium (tests 5 et 7 : s3 rouverte, session neuve sur bêta).
 - [x] Les gestes renommer/supprimer ne sont présents que sur les lignes avec session — vérifié dans Chromium (test 3 : présents sur alpha, absents sur bêta, visant s3).
 - [x] Le tri place le chantier avec la session la plus récente en premier — vérifié dans Chromium (test 4 : alpha avant bêta).
-- [x] Les tests de la tranche E3, adaptés au comportement amendé, restent verts — `test_phase24e3_page.py` 6/6, `test_phase24e3.py` vert, harnais complet 109/109.
-- [x] Le plancher reste vert — 57 suites relancées une à une, vertes ; couverture 91,0 % (3409/3748), seuil 87 %. Écart constaté : `test_phase5_agents_cli` échoue aussi sur `main` dans cet environnement (`FournisseurQuiCasse.fermer`, Python 3.11 et 3.14) — préexistant, non causé par cette tranche.
+- [x] Les tests de la tranche E3, adaptés au comportement amendé, restent verts — `test_module_conversations_page.py` 6/6, `test_module_conversations.py` vert, harnais complet 109/109.
+- [x] Le plancher reste vert — 57 suites relancées une à une, vertes ; couverture 91,0 % (3409/3748), seuil 87 %. Écart constaté : `test_agents_cli_acp` échoue aussi sur `main` dans cet environnement (`FournisseurQuiCasse.fermer`, Python 3.11 et 3.14) — préexistant, non causé par cette tranche.
 
 #### Correction de la relecture PR #93 (2026-10-25)
 
@@ -1228,7 +1228,7 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 - **FAIBLE 2** : le test 7 avait une logique `A and B or C` et n'assertionnait pas le compte de sessions. Corrigé : `nombreSessions == nombreAvant + 1`.
 - **FAIBLE 3** : le test 2 utilisait un sélecteur générique. Corrigé : `.bloc-nom .sous`.
 - **Tests 9 et 10 ajoutés** : chantier gamma à 2 carnets, session sur l'ancien (créée côté Python via le magasin) — vérifie que la date s'affiche, que le clic rouvre la session, et que le clic sur le bloc-nom fonctionne.
-- `test_phase25f1_page.py` : **10/10 verts**. Harnais : 109/0. Capture : `captures/2026-10-25-tranche-f1-fix-bloquant-pr93.png`.
+- `test_chantiers_en_cours_page.py` : **10/10 verts**. Harnais : 109/0. Capture : `captures/2026-10-25-tranche-f1-fix-bloquant-pr93.png`.
 
 #### Correction du FAIBLE résiduel (2026-10-25)
 
@@ -1238,7 +1238,7 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 
 **Test 11 ajouté** : fixture delta (carnet `clos`), session s5 créée côté Python — vérifie que s5 est dans « Sessions », pas dans « Chantiers en cours ». Test 8 ajusté.
 
-- `test_phase25f1_page.py` : **11/11 verts**. Harnais : 109/0.
+- `test_chantiers_en_cours_page.py` : **11/11 verts**. Harnais : 109/0.
 
 #### Correction des 2 FAIBLES de la relecture (2026-10-25)
 
@@ -1247,7 +1247,7 @@ La section « Chantiers en cours » liste **les chantiers du coffre** (`GET /cha
 - **FAIBLE (CADRAGE)** : US-68 disait « Sessions = uniquement les sessions sans chantier » — le code liste aussi les orphelines. Corrigé : US-68 amendée dans `docs/CADRAGE.md`, rappel de la vision mis à jour.
 - **FAIBLE (fixture harnais)** : `tests/harnais_page.mjs` rendait `carnet: "c.md"` avec `dossier: "0-PROJETS/x"` — paire impossible côté serveur. Corrigé : 6 occurrences remplacées par `"0-PROJETS/x/carnets/c.md"`.
 
-- Harnais : 109/0. `test_phase9_equipe_au_travail.py`, `test_refus_http.py`, `test_phase20a.py` : verts.
+- Harnais : 109/0. `test_equipe_au_travail.py`, `test_refus_http.py`, `test_mode_simple_retire.py` : verts.
 
 #### Bloquée par
 

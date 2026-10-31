@@ -1,5 +1,5 @@
 // Phase 20, tranche C1 — le registre complété, dans un vrai Chromium. Ne juge
-// rien : une ligne JSON par état, `test_phase20c1.py` compare.
+// rien : une ligne JSON par état, `test_registre_des_modules_page.py` compare.
 //
 // Usage : node tests/phase20c1.mjs <url avec jeton> <plein|vide>
 
