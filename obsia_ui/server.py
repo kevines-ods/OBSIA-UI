@@ -170,6 +170,23 @@ def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
     return chantier.nom if chantier else ""
 
 
+def modele_local(config: Config, fournisseur: str) -> bool:
+    """Le fournisseur de la session est-il un modèle local (niveau Dangereux,
+    secrets) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
+    voit pas : distant."""
+    if fournisseur == "openai_compat":
+        return module_niveaux.adresse_locale(config.openai_base_url)
+    if fournisseur.startswith(module_fournisseurs.PREFIXE):
+        try:
+            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
+                fournisseur[len(module_fournisseurs.PREFIXE):]
+            )
+        except Exception:
+            return False
+        return bool(enregistre) and module_niveaux.adresse_locale(enregistre.get("adresse", ""))
+    return False
+
+
 def _construire_fournisseur(
     config: Config,
     fournisseur: str,
@@ -844,6 +861,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             etat = session.vers_dict()
             etat["presence_agents"] = self._presence_des_agents(session)
             etat["usage_contexte"] = self._usage_du_contexte(session)
+            etat["modele_local"] = modele_local(config, session.fournisseur)
             return etat
 
         def _usage_du_contexte(self, session: Session) -> dict:
@@ -2209,15 +2227,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self._json(200, {"nom": nom})
 
         def _regler_niveau(self, id_session: str, corps: dict) -> None:
-            """Règle le niveau d'autorisation d'une session (tranche B). Dangereux
-            attend sa confirmation explicite (tranche D) : refusé d'ici là."""
+            """Règle le niveau d'autorisation d'une session. Dangereux exige sa
+            confirmation écrite (`"confirmation": "dangereux"`, exacte)."""
             session = magasin.obtenir(id_session)
             if session is None:
                 self._json(404, {"erreur": "session introuvable"})
                 return
             niveau = corps.get("niveau") if isinstance(corps, dict) else None
-            if niveau == "dangereux":
-                self._json(400, {"erreur": "le niveau Dangereux demande une confirmation explicite, pas encore disponible"})
+            if niveau == "dangereux" and corps.get("confirmation") != module_niveaux.CONFIRMATION_DANGEREUX:
+                self._json(400, {"erreur": (
+                    "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
+                    "la lecture et l'écriture hors du coffre.")})
                 return
             if not isinstance(niveau, str):
                 self._json(400, {"erreur": "le niveau manque : envoyez {\"niveau\": \"…\"}"})
@@ -2337,7 +2357,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 )
                 # Le modèle local (niveau Dangereux, secrets) : tranche D.
                 verdict = module_niveaux.decider(
-                    niveau, categorie, lecture_seule=lecture_seule, modele_local=False
+                    niveau, categorie, lecture_seule=lecture_seule,
+                    modele_local=modele_local(config, session.fournisseur),
                 )
             except Exception:
                 # Une demande qui ne se juge pas est refusée, jamais laissée

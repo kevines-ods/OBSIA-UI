@@ -287,6 +287,7 @@
   .action-decidee { padding: var(--space-3); font-size: .84rem; color: var(--text-muted); }
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
 
+  .bandeau-dangereux { padding: var(--space-2) var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.18); color: var(--error); font-weight: 600; margin-bottom: var(--space-2); }
   .erreur { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.08); font-size: .9rem; }
 
   .delegation-info { margin: 0 var(--space-3) var(--space-3); font-size: .82rem; color: var(--accent); }
@@ -504,10 +505,11 @@
       <!-- Le niveau d'autorisation de cette conversation (niveaux, tranche B) :
            ce qui s'accorde d'office, se demande ou se refuse. Pour cette
            session seulement ; le défaut de la version se règle dans Agents. -->
-      <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres" disabled>
+      <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
         <option value="prudent">Prudent</option>
         <option value="confiance">Confiance</option>
         <option value="autonome">Autonome</option>
+        <option value="dangereux">⚠ Dangereux</option>
       </select>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-nouvelle">+ session</button>
@@ -559,6 +561,8 @@
        tiroir temporaire posé par-dessus, la saisie et la barre d'état. -->
   <section id="module-fil" data-module="fil" aria-label="Le fil">
   <div id="zone-fil">
+    <!-- Niveau Dangereux (tranche D) : tant qu'il est posé, il se voit. -->
+    <div id="bandeau-dangereux" class="bandeau-dangereux" role="alert" hidden></div>
   <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
        panneau entièrement, et un refus écrit dedans disparaîtrait au premier
        rendu — c'est-à-dire avant d'avoir été lu. -->
@@ -2709,6 +2713,11 @@ function rafraichir() {
     dernierEtat = etat;
     const choixNiveau = document.getElementById("choix-niveau");
     if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
+    const bandeau = document.getElementById("bandeau-dangereux");
+    bandeau.hidden = etat.niveau !== "dangereux";
+    bandeau.textContent = etat.niveau === "dangereux"
+      ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
+      : "";
     rendreTache(etat);
     // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
     // session sans modèle explicite) — la zone sous « Envoyer » suit.
@@ -3193,7 +3202,15 @@ document.getElementById("choix-niveau").onchange = (e) => {
   if (!id) return;
   tenter(async () => {
     try {
-      await appel("POST", `/sessions/${id}/niveau`, { niveau: e.target.value });
+      const corps = { niveau: e.target.value };
+      if (e.target.value === "dangereux") {
+        // Une confirmation écrite, pas un clic : le niveau accorde d'office
+        // ce qui sort du coffre.
+        const mot = prompt("Le niveau Dangereux accorde d'office la lecture et l'écriture HORS du coffre, et toutes les commandes — y compris une commande qui lirait un secret (cat ~/.ssh/…). Seules les demandes de lecture d'un fichier secret nommé restent refusées.\n\nÉcrivez « dangereux » pour confirmer :");
+        if (mot === null) return;
+        corps.confirmation = mot.trim().toLowerCase();
+      }
+      await appel("POST", `/sessions/${id}/niveau`, corps);
     } finally {
       e.target.blur();
       await rafraichir();

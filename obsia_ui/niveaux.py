@@ -5,8 +5,10 @@ faut **accorder** d'office, **demander** à l'utilisateur ou **refuser**. Ce
 module ne lit rien et n'écrit rien : c'est le tableau, et lui seul.
 
 Deux bornes qu'aucun niveau ne franchit :
-- un **secret** n'est jamais accordé d'office, et ne se demande qu'au niveau
-  Dangereux avec un modèle local — le contrat du coffre (§4) veut qu'un secret
+- un **secret nommé** n'est jamais accordé d'office, et ne se demande qu'au
+  niveau Dangereux avec un modèle local — branche aujourd'hui inatteignable :
+  seuls les agents ACP demandent, et ils comptent comme distants ; elle sert
+  le jour où un modèle local agira lui-même — le contrat du coffre (§4) veut qu'un secret
   ne sorte pas de la machine ;
 - un agent en **lecture seule** n'obtient d'office que la lecture : tout le
   reste se demande, au mieux.
@@ -19,6 +21,9 @@ serveur. La borne des secrets ne vaut que pour les chemins nommés.
 """
 
 from __future__ import annotations
+
+import ipaddress
+from urllib.parse import urlparse
 
 NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
 PAR_DEFAUT = "prudent"
@@ -60,3 +65,28 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
     return verdict
+
+
+#: Le mot qu'il faut écrire pour passer une session en Dangereux.
+CONFIRMATION_DANGEREUX = "dangereux"
+
+_TAILNET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def adresse_locale(url: str) -> bool:
+    """Le modèle derrière cette adresse tourne-t-il sur la machine ou le
+    réseau privé ? Boucle, IP privée ou tailnet : oui. Un **nom** d'hôte
+    (hors `localhost`) ne se juge pas sans le résoudre, et une adresse
+    publique est distante : non. Dans le doute, distant — un secret ne doit
+    pas sortir de la machine (§4 du contrat)."""
+    try:
+        hote = urlparse(url or "").hostname or ""
+    except ValueError:
+        return False
+    if hote == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(hote)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private or (ip.version == 4 and ip in _TAILNET)
