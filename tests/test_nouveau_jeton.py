@@ -283,6 +283,20 @@ class RefusDuLanceur(OutilsDuLanceur):
         self.assertIn("n'est pas un nom d'hôte", resultat.stderr)
         self.assertFalse((self.dossier / ".env").exists())
 
+    def test_deux_fichiers_de_reglages_refuses(self):
+        # Le .env du test à côté du script, plus un autre à l'emplacement
+        # nouveau : on ne choisit pas en silence.
+        config = self.dossier / "xdg"
+        (config / "obsia-ui").mkdir(parents=True)
+        (config / "obsia-ui" / ".env").write_text("OBSIA_UI_TOKEN=autre\n", encoding="utf-8")
+        avant = self.env.read_bytes()
+        env = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_ENV"}
+        resultat = subprocess.run([str(self.script), "nouveau-jeton"], cwd=self.dossier, capture_output=True,
+                                  text=True, timeout=30, env={**env, "XDG_CONFIG_HOME": str(config)})
+        self.assertNotEqual(resultat.returncode, 0)
+        self.assertIn("Deux fichiers de réglages", resultat.stderr)
+        self.assertEqual(self.env.read_bytes(), avant)
+
     def test_usage_nomme_la_commande(self):
         resultat = self.lancer("inconnue")
         self.assertNotEqual(resultat.returncode, 0)

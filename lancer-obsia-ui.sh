@@ -57,12 +57,23 @@ cd "$(dirname "$0")"
 # une commande d'agent pourrait le lire : par défaut
 # ~/.config/obsia-ui/.env. `OBSIA_UI_ENV` en désigne un autre ; un `.env` posé
 # à côté du script est encore lu (ancien emplacement), en le disant.
+ENV_NOUVEAU="${XDG_CONFIG_HOME:-${HOME:?HOME non défini : impossible de trouver ~/.config/obsia-ui/.env}/.config}/obsia-ui/.env"
 if [ -n "${OBSIA_UI_ENV:-}" ]; then
     FICHIER_ENV="$OBSIA_UI_ENV"
+elif [ -f "$ENV_NOUVEAU" ] && [ -f .env ]; then
+    # Deux fichiers : on ne choisit pas en silence — un jeton tourné dans le
+    # mauvais resterait dans le coffre, l'autre servirait.
+    echo "Deux fichiers de réglages : $ENV_NOUVEAU et $(pwd)/.env." >&2
+    echo "  Garder le premier et effacer le second : rm $(pwd)/.env" >&2
+    exit 1
 elif [ -f .env ]; then
-    FICHIER_ENV=".env"
+    FICHIER_ENV="$(pwd)/.env"
 else
-    FICHIER_ENV="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
+    FICHIER_ENV="$ENV_NOUVEAU"
+fi
+# On écrit dans la cible d'un lien (gestionnaire de dotfiles), pas sur le lien.
+if [ -L "$FICHIER_ENV" ]; then
+    FICHIER_ENV="$(readlink -f "$FICHIER_ENV")"
 fi
 
 # --- Réglages — tout ce qui change d'une machine à l'autre est ici --------
@@ -143,7 +154,9 @@ ecrire_jeton_env() {
         fi
     done < "$FICHIER_ENV" > "$tmp"
     [ -n "$trouve" ] || printf 'OBSIA_UI_TOKEN=%s\n' "$jeton" >> "$tmp"
-    chmod --reference="$FICHIER_ENV" "$tmp" 2>/dev/null || true
+    # Un secret : lisible par l'utilisateur seul, quels que soient les droits
+    # du fichier d'avant.
+    chmod 600 "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$FICHIER_ENV" || { rm -f "$tmp"; return 1; }
 }
 
@@ -241,7 +254,7 @@ fi
 
 erreur_env=$(mktemp)
 set -a
-if ! . "$(realpath "$FICHIER_ENV")" 2>"$erreur_env"; then
+if ! . "$FICHIER_ENV" 2>"$erreur_env"; then
     set +a
     echo ".env ne se source pas — souvent une valeur avec un espace non protégé :" >&2
     sed 's/^/  /' "$erreur_env" >&2
@@ -252,10 +265,12 @@ fi
 set +a
 rm -f "$erreur_env"
 
-if [ "$FICHIER_ENV" = ".env" ]; then
-    echo "NOTE : le .env est lu à côté du script (ancien emplacement) : une commande"
-    echo "  d'agent peut le lire. Le déplacer : mkdir -p ~/.config/obsia-ui &&"
-    echo "  mv .env ~/.config/obsia-ui/.env && chmod 600 ~/.config/obsia-ui/.env"
+if [ "$FICHIER_ENV" = "$(pwd)/.env" ]; then
+    echo "NOTE : le .env est lu à côté du script (ancien emplacement, dans le dépôt) :"
+    echo "  le déplacer : mkdir -p \"$(dirname "$ENV_NOUVEAU")\" && mv \"$(pwd)/.env\" \"$ENV_NOUVEAU\" && chmod 600 \"$ENV_NOUVEAU\""
+fi
+if [ -n "$(find "$FICHIER_ENV" -perm /077 2>/dev/null)" ]; then
+    echo "ATTENTION : $FICHIER_ENV est lisible par d'autres comptes que le tien — chmod 600 \"$FICHIER_ENV\""
 fi
 
 # 1 bis. Les valeurs propres à l'installation viennent de .env quand le script
@@ -407,7 +422,7 @@ if [ "$commande" = installer-unite ]; then
     neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
     cat >"$neuve" <<FIN
 # OBSIA-UI — unité utilisateur, générée par lancer-obsia-ui.sh installer-unite.
-# Les secrets restent dans .env : le mode « service » ci-dessous les lit à
+# Les secrets restent dans ${FICHIER_ENV} : le mode « service » les lit à
 # chaque démarrage — aucun secret n'est écrit ici. Après un déménagement du
 # dossier, relancer installer-unite : l'unité garde les chemins d'installation.
 [Unit]
@@ -417,6 +432,9 @@ Description=OBSIA-UI — interface du coffre
 Type=simple
 WorkingDirectory=${REPERTOIRE}
 ExecStart=${REPERTOIRE}/lancer-obsia-ui.sh service
+# Le fichier de réglages choisi à l'installation (un chemin, pas un secret) :
+# le gestionnaire systemd n'a pas l'environnement du shell.
+Environment=OBSIA_UI_ENV=${FICHIER_ENV}
 # Une mort inattendue se relance ; un arrêt demandé (systemctl stop) ne boucle pas.
 Restart=on-failure
 RestartSec=2

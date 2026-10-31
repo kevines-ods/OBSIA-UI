@@ -146,8 +146,14 @@ def _adresse_du_plan() -> str:
     celui que lit `lancer-obsia-ui.sh` : sur la machine d'hébergement, la
     vérification tourne sans rien exporter."""
     adresse = os.environ.get("OBSIA_UI_PUBLIC_HOST", "")
-    env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
-    if not adresse and os.path.isfile(env):
+    # Le même fichier que lit le lanceur : OBSIA_UI_ENV, ~/.config/obsia-ui/.env,
+    # puis l'ancien emplacement à côté du script.
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    env = next((c for c in (os.environ.get("OBSIA_UI_ENV", ""),
+                            os.path.join(config, "obsia-ui", ".env"),
+                            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+                if c and os.path.isfile(c)), "")
+    if not adresse and env:
         with open(env, encoding="utf-8") as f:
             for ligne in f:
                 cle, _, valeur = ligne.strip().partition("=")
