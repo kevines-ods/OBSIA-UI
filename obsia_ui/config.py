@@ -38,6 +38,9 @@ class Config:
     # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
     # page ne montre pas son bouton.
     terminal_actif: bool = False
+    # Le dossier des worktrees (`OBSIA_UI_WORKTREES`) : un agent y écrit dans
+    # les siens, `<agent>-*`. Vide, aucun worktree n'est une zone.
+    dossier_worktrees: str = ""
     # Combien de secondes on attend un morceau de réponse d'un fournisseur direct
     # avant de dire qu'il ne répond pas (phase 18). Sur une machine sans carte
     # graphique, un modèle met plusieurs dizaines de secondes à se charger à sa
@@ -108,6 +111,7 @@ def charger() -> Config:
         openai_base_url=os.environ.get("OBSIA_UI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
         openai_cle_api=os.environ.get("OBSIA_UI_OPENAI_API_KEY", ""),
         terminal_actif=os.environ.get("OBSIA_UI_TERMINAL", "") == "1",
+        dossier_worktrees=os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip()),
         delai_modele=delai_modele,
         modele_par_defaut=os.environ.get("OBSIA_UI_MODELE_PAR_DEFAUT", "").strip(),
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),

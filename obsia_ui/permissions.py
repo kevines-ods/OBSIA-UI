@@ -24,42 +24,117 @@ class HorsZone(Exception):
     """Le chemin demandé sort des zones que le §2 autorise pour cet agent."""
 
 
-def zones_autorisees(chemin_coffre: str, nom_agent: str) -> list[str]:
-    """Chemins absolus et résolus (realpath) des deux zones directes du §2 —
-    `brouillon/` (sans restriction) et `mémoire/<nom_agent>/` (jamais un
-    autre agent). `IA/skills/` (créateur-de-skill) n'entre pas dans le
-    périmètre de cette tranche.
+def zones_autorisees(
+    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = ""
+) -> list[str]:
+    """Chemins absolus et résolus (realpath) des zones où l'agent **écrit**,
+    selon le §7.3 du contrat actuel (la mémoire vit dans le coffre parent) :
+
+    - `0-EN-VRAC/`, `0-SAVOIRS/`, `_MAINTENANCE/`, `0-PROJETS/` (en entier,
+      décision de l'utilisateur : chaque écriture lui est de toute façon
+      demandée) ;
+    - `0-MEMOIRES/préférences/`, `0-MEMOIRES/<nom_agent>/expériences/` (jamais
+      celles d'un autre agent), `0-PERSONNELS/profil-utilisateur.md` ;
+    - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
+      clause de transition du contrat court ;
+    - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`, quand le
+      dossier est configuré (`OBSIA_UI_WORKTREES`).
 
     `nom_agent` est celui du **tour** (`tour.agent`), jamais celui de la
     session : depuis la phase 4 (US-10), un tour né d'une délégation porte
     l'agent du délégataire, et un délégataire n'écrit que chez lui.
     """
-    racine_obsia = os.path.join(chemin_coffre, "OBSIA")
-    return [
-        os.path.realpath(os.path.join(racine_obsia, "brouillon")),
-        os.path.realpath(os.path.join(racine_obsia, "mémoire", nom_agent)),
+    def r(*morceaux: str) -> str:
+        return os.path.realpath(os.path.join(chemin_coffre, *morceaux))
+
+    zones = [
+        r("0-EN-VRAC"), r("0-SAVOIRS"), r("_MAINTENANCE"), r("0-PROJETS"),
+        r("0-MEMOIRES", "préférences"), r("0-MEMOIRES", nom_agent, "expériences"),
+        r("0-PERSONNELS", "profil-utilisateur.md"),
+        r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
     ]
+    if dossier_worktrees and os.path.isdir(dossier_worktrees):
+        for nom in sorted(os.listdir(dossier_worktrees)):
+            if nom.startswith(nom_agent + "-"):
+                zones.append(os.path.realpath(os.path.join(dossier_worktrees, nom)))
+    return zones
 
 
-def chemin_autorise(chemin_coffre: str, nom_agent: str, chemin: str) -> str:
-    """Vérifie un chemin **déjà absolu** et le rend résolu, ou lève HorsZone.
+def _dans(candidat: str, zone: str) -> bool:
+    # Préfixe de **dossier**, pas de chaîne : `mémoire/assistant-2` ne passe
+    # pas pour `mémoire/assistant`.
+    return candidat == zone or candidat.startswith(zone + os.sep)
 
-    C'est la forme dont la phase 6 a besoin : la demande de permission d'un
-    agent ACP porte des chemins **absolus** (`locations[].path`, et le
-    `file_path` de son outil), pas un chemin relatif à la racine comme le
-    faisait le bloc ```action de la phase 1. La règle, elle, ne change pas —
-    `realpath()` résout `../` avant la comparaison, et la comparaison se fait
-    sur un **préfixe de dossier**, pas de chaîne : `mémoire/assistant-2` ne
-    doit pas passer pour `mémoire/assistant`.
-    """
+
+def chemin_autorise(
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = ""
+) -> str:
+    """Vérifie un chemin **déjà absolu** à écrire et le rend résolu, ou lève
+    HorsZone. `realpath()` résout `../` et les liens avant la comparaison."""
     candidat = os.path.realpath(chemin)
-    for zone in zones_autorisees(chemin_coffre, nom_agent):
-        if candidat == zone or candidat.startswith(zone + os.sep):
+    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees):
+        if _dans(candidat, zone):
             return candidat
     raise HorsZone(
-        f"« {chemin} » sort des zones autorisées pour l'agent "
-        f"« {nom_agent} » (brouillon/, mémoire/{nom_agent}/)."
+        f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit."
     )
+
+
+def chemin_lisible(
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = ""
+) -> str:
+    """Un chemin à **lire** : tout le coffre (§7.2), et les worktrees de l'agent."""
+    candidat = os.path.realpath(chemin)
+    zones = [os.path.realpath(chemin_coffre)] + [
+        z for z in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees)
+        if dossier_worktrees and _dans(z, os.path.realpath(dossier_worktrees))
+    ]
+    for zone in zones:
+        if _dans(candidat, zone):
+            return candidat
+    raise HorsZone(f"« {chemin} » sort du coffre : sa lecture ne se demande pas.")
+
+
+#: Les genres ACP qui ne font que lire ; tout autre genre est jugé comme une
+#: écriture — un genre inconnu ne passe pas pour inoffensif.
+GENRES_QUI_LISENT = ("read", "search")
+#: Les genres qui écrivent forcément un fichier : sans chemin, refus.
+GENRES_QUI_ECRIVENT = ("edit", "write")
+
+
+def juger(
+    chemin_coffre: str,
+    nom_agent: str,
+    lecture_seule: bool,
+    dossier_worktrees: str,
+    chemins: list[str],
+    genre: str,
+) -> str:
+    """La raison d'un refus d'office, ou `""` si la question peut être posée.
+
+    Un seul chemin hors zone suffit à refuser. Un agent `read_only: true`
+    n'écrit nulle part (§2). Une écriture qui ne nomme aucun fichier est
+    refusée : accorder serait accorder à l'aveugle.
+    """
+    lit = genre in GENRES_QUI_LISENT
+    if not chemins:
+        if genre in GENRES_QUI_ECRIVENT:
+            return (
+                "la demande annonce une écriture sans nommer de fichier, "
+                "et rien d'invérifiable ne s'accorde."
+            )
+        return ""
+    for chemin in chemins:
+        try:
+            if lit:
+                chemin_lisible(chemin_coffre, nom_agent, chemin, dossier_worktrees)
+            elif lecture_seule:
+                return f"l'agent « {nom_agent} » est en lecture seule : il n'écrit nulle part."
+            else:
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees)
+        except HorsZone as exc:
+            return str(exc)
+    return ""
 
 
 #: Les clés sous lesquelles un agent ACP a été vu nommer le fichier qu'il
