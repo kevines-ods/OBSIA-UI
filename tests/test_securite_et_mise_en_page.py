@@ -17,7 +17,7 @@ Ce que cette suite prouve :
   4. **Le jeton quitte l'adresse** dès qu'il est lu, et le bouton du terminal
      est absent quand le terminal est éteint.
 
-Usage : python3 tests/test_fil_et_saisie.py [dossier où écrire les captures]
+Usage : python3 tests/test_securite_et_mise_en_page.py [dossier où écrire les captures]
 """
 
 import dataclasses

@@ -217,7 +217,7 @@ GESTES_ATTENDUS = [
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne
-    # s'en échappe, et dans `tests/test_fil_et_saisie.py` pour ce qu'il fait.
+    # s'en échappe, et dans `tests/test_securite_et_mise_en_page.py` pour ce qu'il fait.
     "zone-configuration:focusout",
     "zone-fil:scroll",
 ]

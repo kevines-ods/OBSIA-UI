@@ -20,7 +20,7 @@ pré-remplie). L'agent et l'outil sont vérifiés comme à la création.
   9. Falsifiabilité : chaque refus ci-dessus tombe si on retire la garde
      qu'il nomme (commentaire en regard de chaque vérification).
 
-Usage : python3 tests/test_panneau_agents.py
+Usage : python3 tests/test_edition_dune_version.py
 """
 
 import hashlib

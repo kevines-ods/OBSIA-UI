@@ -6,7 +6,7 @@
 // hors de l'écran. Un DOM simulé n'a pas de géométrie : il dirait oui à tout.
 //
 // Comme `harnais_page.mjs`, ce script ne juge **rien** : il rejoue des gestes
-// et imprime une ligne JSON par mesure. C'est `test_fil_et_saisie.py` qui
+// et imprime une ligne JSON par mesure. C'est `test_securite_et_mise_en_page.py` qui
 // compare, parce que c'est là que vivent les critères d'acceptation.
 //
 // Le navigateur est piloté par le protocole DevTools, avec le WebSocket natif

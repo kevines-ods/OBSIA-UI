@@ -169,10 +169,10 @@ jobs:
           python3 tests/test_versions_utilisables.py
           # Phase 27, US-84 : le fil en bulles (Chromium) et la consigne de
           # langue du raisonnement (direct et ACP).
-          python3 tests/test_fil_en_bulles.py
+          python3 tests/test_fil_en_bulles_et_langue.py
           # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
           # · nom ; conversations d'un projet dépliées au panneau (Chromium).
-          python3 tests/test_menu_des_conversations.py
+          python3 tests/test_pas_de_menu_des_conversations.py
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           python3 tests/test_replis_mobile.py
@@ -203,7 +203,7 @@ jobs:
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).
           python3 tests/test_conversations_retractable.py
           python3 tests/test_conversations_retractable_page.py
-          python3 tests/test_panneau_agents.py
+          python3 tests/test_edition_dune_version.py
           python3 tests/test_panneau_agents_page.py
           python3 tests/test_version_par_defaut_orpheline_page.py
           python3 tests/test_fichier_pleine_largeur_page.py
@@ -233,7 +233,7 @@ jobs:
           # **mesurée dans un vrai Chromium** à 390 et 1280 px — fil au-dessus,
           # saisie pleine largeur, Envoyer dessous, rien qui sorte de l'écran
           # quand un panneau s'ouvre, jeton retiré de l'adresse.
-          python3 tests/test_fil_et_saisie.py
+          python3 tests/test_securite_et_mise_en_page.py
           # Phase 18, tranche B : renommer et supprimer une conversation — noms
           # par défaut distincts, nom qui survit au redémarrage, 409 pendant un
           # tour, coffre intact (empreintes), et les gestes rejoués dans Chromium.
