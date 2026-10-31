@@ -96,6 +96,15 @@ def main():
             verifier(f"adresse {url or '(vide)'} → {'locale' if attendu else 'distante'}",
                      niveaux.adresse_locale(url) is attendu)
 
+        from obsia_ui import config as module_config, fournisseurs as module_fournisseurs
+        cfg = module_config.charger()
+        reg_f = module_fournisseurs.Registre(cfg.dossier_donnees)
+        f_loc = reg_f.enregistrer("local", "http://192.168.1.20:8090/v1", "")
+        f_dist = reg_f.enregistrer("distant", "https://api.exemple.org/v1", "")
+        pre = module_fournisseurs.PREFIXE
+        verifier("fournisseur enregistré local reconnu", modele_local(cfg, pre + f_loc["id"]) is True)
+        verifier("fournisseur enregistré distant reconnu", modele_local(cfg, pre + f_dist["id"]) is False)
+        verifier("un agent ACP compte comme distant", modele_local(cfg, "acp") is False)
         _, v = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant",
                                            "outil": "acp:opencode", "modele": ""})
         _, s = appel("POST", "/sessions", {"version": v["id"]})

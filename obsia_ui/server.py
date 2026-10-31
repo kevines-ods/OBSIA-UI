@@ -2227,8 +2227,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             self._json(200, {"nom": nom})
 
         def _regler_niveau(self, id_session: str, corps: dict) -> None:
-            """Règle le niveau d'autorisation d'une session (tranche B). Dangereux
-            attend sa confirmation explicite (tranche D) : refusé d'ici là."""
+            """Règle le niveau d'autorisation d'une session. Dangereux exige sa
+            confirmation écrite (`"confirmation": "dangereux"`, exacte)."""
             session = magasin.obtenir(id_session)
             if session is None:
                 self._json(404, {"erreur": "session introuvable"})

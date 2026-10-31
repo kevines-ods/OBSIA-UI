@@ -5,8 +5,10 @@ faut **accorder** d'office, **demander** à l'utilisateur ou **refuser**. Ce
 module ne lit rien et n'écrit rien : c'est le tableau, et lui seul.
 
 Deux bornes qu'aucun niveau ne franchit :
-- un **secret** n'est jamais accordé d'office, et ne se demande qu'au niveau
-  Dangereux avec un modèle local — le contrat du coffre (§4) veut qu'un secret
+- un **secret nommé** n'est jamais accordé d'office, et ne se demande qu'au
+  niveau Dangereux avec un modèle local — branche aujourd'hui inatteignable :
+  seuls les agents ACP demandent, et ils comptent comme distants ; elle sert
+  le jour où un modèle local agira lui-même — le contrat du coffre (§4) veut qu'un secret
   ne sorte pas de la machine ;
 - un agent en **lecture seule** n'obtient d'office que la lecture : tout le
   reste se demande, au mieux.
