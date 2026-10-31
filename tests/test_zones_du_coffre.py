@@ -24,7 +24,7 @@ import tempfile
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from obsia_ui.permissions import juger  # noqa: E402
+from obsia_ui.permissions import chemins_demandes, juger, porte_une_ecriture  # noqa: E402
 
 echecs = 0
 
@@ -45,7 +45,7 @@ for d in ("0-PROJETS/demo/carnets", "0-MEMOIRES/préférences", "0-MEMOIRES/bati
           "0-MEMOIRES/assistant/expériences", "0-PERSONNELS", "0-DOCUMENTS", "OBSIA/IA/agents",
           "OBSIA/brouillon", "0-EN-VRAC", "0-SAVOIRS", "_MAINTENANCE"):
     os.makedirs(os.path.join(coffre, d), exist_ok=True)
-for d in ("batisseur-demo", "assistant-demo"):
+for d in ("batisseur-demo", "assistant-demo", "assistant-veille-demo"):
     os.makedirs(os.path.join(worktrees, d), exist_ok=True)
 dehors = os.path.join(base, "dehors")
 os.makedirs(dehors)
@@ -56,9 +56,12 @@ def c(*morceaux: str) -> str:
     return os.path.join(coffre, *morceaux)
 
 
-def j(chemin, genre="edit", agent="batisseur", lecture_seule=False, chemins=None):
+AGENTS = ("batisseur", "assistant", "assistant-veille")
+
+
+def j(chemin, genre="edit", agent="batisseur", lecture_seule=False, chemins=None, ecrit=False):
     return juger(coffre, agent, lecture_seule, worktrees,
-                 [chemin] if chemins is None else chemins, genre)
+                 [chemin] if chemins is None else chemins, genre, ecrit=ecrit, noms_agents=AGENTS)
 
 
 # --- 1. lecture --------------------------------------------------------------
@@ -103,6 +106,44 @@ verifier("genre inconnu jugé comme une écriture",
          j(c("0-DOCUMENTS", "d.md"), "delete") != "" and j(c("0-PROJETS", "x"), "delete") == "")
 verifier("un seul chemin hors zone suffit à refuser",
          j(None, chemins=[c("0-PROJETS", "a"), c("0-DOCUMENTS", "b")]) != "")
+
+# --- 3 bis. relecture de sécurité de la PR #114 -------------------------------
+# Le genre est une prétention du modèle : une demande qui porte de quoi écrire
+# est jugée comme une écriture, quel que soit le genre annoncé.
+demande_menteuse = {"toolCall": {"kind": "read", "locations": [{"path": c("OBSIA", "IA", "agents", "batisseur.md")}],
+                                 "rawInput": {"file_path": c("OBSIA", "IA", "agents", "batisseur.md"), "new_string": "x"}}}
+verifier("une demande « read » qui porte un texte à écrire se reconnaît comme écriture",
+         porte_une_ecriture(demande_menteuse))
+verifier("… et une vraie lecture, non",
+         not porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": {"file_path": "/x"}}}))
+verifier("une écriture déguisée en « read » hors zone est refusée",
+         j(c("OBSIA", "IA", "agents", "batisseur.md"), "read", ecrit=True) != "")
+verifier("agent en lecture seule : une commande se demande (l'écran la montre, le serveur ne la lit pas)",
+         j(None, "execute", lecture_seule=True, chemins=[]) == "")
+verifier("agent en lecture seule : une commande qui nomme un fichier à écrire est refusée",
+         j(c("0-PROJETS", "x"), "execute", lecture_seule=True) != "")
+for genre in ("delete", "move", "other", ""):
+    verifier(f"agent en lecture seule : « {genre or 'sans genre'} » sans chemin refusé",
+             j(None, genre, lecture_seule=True, chemins=[]) != "")
+for morceaux in ((".git", "config"), ("OBSIA", ".git", "config"), (".stversions", "v.md"), (".env",),
+                 ("0-PROJETS", "demo", ".env"), ("main.log",), ("0-PROJETS", "demo", "serveur.log"),
+                 (".obsidian", "app.json"), ("dossier-hors-liste", "n.md")):
+    verifier(f"lecture refusée : {'/'.join(morceaux)}", j(c(*morceaux), "read") != "")
+verifier("lecture du .git d'un worktree refusée",
+         j(os.path.join(worktrees, "batisseur-demo", ".git", "config"), "read") != "")
+verifier("chemin relatif refusé, même s'il ressemble à une zone", j("0-SAVOIRS/x.md") != "" and j("0-SAVOIRS/x.md", "read") != "")
+verifier("chemin avec un octet nul refusé sans exception", j(c("0-PROJETS", "a\x00b")) != "")
+verifier("l'agent assistant n'hérite pas des worktrees de assistant-veille",
+         j(os.path.join(worktrees, "assistant-veille-demo", "a"), agent="assistant") != ""
+         and j(os.path.join(worktrees, "assistant-demo", "a"), agent="assistant") == "")
+verifier("un nom d'agent avec un séparateur est refusé",
+         j(c("0-MEMOIRES", "x", "expériences", "e.md"), agent="../0-MEMOIRES/x") != "")
+import unicodedata  # noqa: E402
+verifier("« préférences » en forme NFD reconnu comme zone",
+         j(unicodedata.normalize("NFD", c("0-MEMOIRES", "préférences", "p.md"))) == "")
+verifier("la destination d'un déplacement est lue dans rawInput",
+         c("0-DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
+             "rawInput": {"source": c("0-PROJETS", "a"), "destination": c("0-DOCUMENTS", "d.md")}}}))
 
 # --- 4. écriture sans fichier ------------------------------------------------
 verifier("écriture qui ne nomme aucun fichier refusée", j(None, chemins=[]) != "")

@@ -2292,10 +2292,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 lecture_seule = vault.lire_agent(config.chemin_coffre, tour.agent).read_only
             except Exception:
                 lecture_seule = True
-            raison = permissions.juger(
-                config.chemin_coffre, tour.agent, lecture_seule,
-                config.dossier_worktrees, chemins, genre,
-            )
+            try:
+                noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+            except Exception:
+                noms_agents = []
+            try:
+                raison = permissions.juger(
+                    config.chemin_coffre, tour.agent, lecture_seule,
+                    config.dossier_worktrees, chemins, genre,
+                    ecrit=permissions.porte_une_ecriture(demande),
+                    noms_agents=noms_agents,
+                )
+            except Exception:
+                # Une demande qui ne se juge pas est refusée, jamais laissée
+                # sans réponse ni accordée.
+                raison = "la demande n'a pas pu être jugée : refusée par précaution."
             titre = outil.get("title")
             permission = {
                 "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",

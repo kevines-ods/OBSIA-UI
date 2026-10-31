@@ -72,7 +72,7 @@ def main():
     for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), fiches, donnees, binaires):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
-        f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: true\nmcp:\n  - alpha\n---\n\nFICHE-DE-L-AGENT-77.\n")
+        f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\nmcp:\n  - alpha\n---\n\nFICHE-DE-L-AGENT-77.\n")
     with open(os.path.join(fiches, "alpha.md"), "w", encoding="utf-8") as f:
         f.write("---\nkind: mcp\nname: alpha\ndescription: alpha\ntransport: stdio\npermission: normal\n---\n")
     with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:

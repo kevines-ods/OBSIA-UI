@@ -1,5 +1,8 @@
-"""Les zones d'écriture du §2 de VAULT-CONTRACT.md — appliquées ici côté
-serveur, jamais laissées à la confiance du modèle.
+"""Les zones du contrat (VAULT-CONTRACT.md §2, §7.2, §7.3) — appliquées ici côté
+serveur. Le modèle fournit les entrées du jugement (chemins, genre) : rien de
+ce qu'il annonce n'élargit ce qui est permis, et toute demande recevable est
+encore montrée à l'utilisateur avant d'être accordée. Ce n'est pas un bac à
+sable : seuls les chemins que l'agent nomme sont jugés.
 
 Point central de cette tranche (1b) : la fuite qu'AIo a connue venait de
 droits posés sur l'agent, partagé entre sessions, plutôt que sur la
@@ -24,11 +27,46 @@ class HorsZone(Exception):
     """Le chemin demandé sort des zones que le §2 autorise pour cet agent."""
 
 
+import unicodedata
+
+#: Les dossiers de premier niveau du coffre (§7.1) : la lecture s'y limite.
+DOSSIERS_DU_COFFRE = (
+    "_MAINTENANCE", "0-PROJETS", "0-MEMOIRES", "0-DOCUMENTS", "0-PERSONNELS",
+    "0-SAVOIRS", "0-EN-VRAC", "OBSIA",
+)
+
+
+def _norme(chemin: str) -> str:
+    # NFC des deux côtés : un nom en NFD (venu d'un poste macOS) ne doit pas
+    # rater sa zone.
+    return unicodedata.normalize("NFC", os.path.realpath(chemin))
+
+
+def _nom_valide(nom_agent: str) -> bool:
+    return bool(nom_agent) and os.sep not in nom_agent and nom_agent not in (".", "..") \
+        and not (os.altsep and os.altsep in nom_agent)
+
+
+def _worktrees_de(nom_agent: str, dossier_worktrees: str, noms_agents) -> list[str]:
+    """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
+    prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`)."""
+    if not dossier_worktrees or not os.path.isdir(dossier_worktrees):
+        return []
+    plus_longs = [n for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-")]
+    trouves = []
+    for nom in sorted(os.listdir(dossier_worktrees)):
+        if not nom.startswith(nom_agent + "-"):
+            continue
+        if any(nom.startswith(autre + "-") for autre in plus_longs):
+            continue
+        trouves.append(_norme(os.path.join(dossier_worktrees, nom)))
+    return trouves
+
+
 def zones_autorisees(
-    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = ""
+    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=()
 ) -> list[str]:
-    """Chemins absolus et résolus (realpath) des zones où l'agent **écrit**,
-    selon le §7.3 du contrat actuel (la mémoire vit dans le coffre parent) :
+    """Chemins absolus et résolus des zones où l'agent **écrit** (§7.3) :
 
     - `0-EN-VRAC/`, `0-SAVOIRS/`, `_MAINTENANCE/`, `0-PROJETS/` (en entier,
       décision de l'utilisateur : chaque écriture lui est de toute façon
@@ -37,27 +75,23 @@ def zones_autorisees(
       celles d'un autre agent), `0-PERSONNELS/profil-utilisateur.md` ;
     - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
       clause de transition du contrat court ;
-    - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`, quand le
-      dossier est configuré (`OBSIA_UI_WORKTREES`).
+    - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`.
 
     `nom_agent` est celui du **tour** (`tour.agent`), jamais celui de la
-    session : depuis la phase 4 (US-10), un tour né d'une délégation porte
-    l'agent du délégataire, et un délégataire n'écrit que chez lui.
+    session : un délégataire n'écrit que chez lui (phase 4, US-10).
     """
-    def r(*morceaux: str) -> str:
-        return os.path.realpath(os.path.join(chemin_coffre, *morceaux))
+    if not _nom_valide(nom_agent):
+        return []
 
-    zones = [
+    def r(*morceaux: str) -> str:
+        return _norme(os.path.join(chemin_coffre, *morceaux))
+
+    return [
         r("0-EN-VRAC"), r("0-SAVOIRS"), r("_MAINTENANCE"), r("0-PROJETS"),
         r("0-MEMOIRES", "préférences"), r("0-MEMOIRES", nom_agent, "expériences"),
         r("0-PERSONNELS", "profil-utilisateur.md"),
         r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
-    ]
-    if dossier_worktrees and os.path.isdir(dossier_worktrees):
-        for nom in sorted(os.listdir(dossier_worktrees)):
-            if nom.startswith(nom_agent + "-"):
-                zones.append(os.path.realpath(os.path.join(dossier_worktrees, nom)))
-    return zones
+    ] + _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
 
 
 def _dans(candidat: str, zone: str) -> bool:
@@ -66,40 +100,80 @@ def _dans(candidat: str, zone: str) -> bool:
     return candidat == zone or candidat.startswith(zone + os.sep)
 
 
+def _candidat(chemin: str) -> str:
+    """Le chemin résolu, ou HorsZone s'il n'est pas jugeable : relatif (il se
+    résoudrait contre le dossier du serveur, pas celui que l'écran montre) ou
+    porteur d'un octet nul."""
+    if "\x00" in chemin or not os.path.isabs(chemin):
+        raise HorsZone(f"« {chemin} » n'est pas un chemin absolu : il ne se juge pas.")
+    return _norme(chemin)
+
+
 def chemin_autorise(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = ""
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=()
 ) -> str:
-    """Vérifie un chemin **déjà absolu** à écrire et le rend résolu, ou lève
-    HorsZone. `realpath()` résout `../` et les liens avant la comparaison."""
-    candidat = os.path.realpath(chemin)
-    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees):
+    """Vérifie un chemin à écrire et le rend résolu, ou lève HorsZone.
+    `realpath()` résout `../` et les liens avant la comparaison."""
+    candidat = _candidat(chemin)
+    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents):
         if _dans(candidat, zone):
             return candidat
-    raise HorsZone(
-        f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit."
-    )
+    raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
+
+
+def _cache(candidat: str, racine: str) -> bool:
+    """Un élément caché (`.git`, `.env`, `.stversions`…) ou un journal :
+    hors de la mémoire que le contrat décrit, jamais lu par cette porte."""
+    relatif = os.path.relpath(candidat, racine)
+    return any(m.startswith(".") for m in relatif.split(os.sep)) or candidat.endswith(".log")
 
 
 def chemin_lisible(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = ""
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=()
 ) -> str:
-    """Un chemin à **lire** : tout le coffre (§7.2), et les worktrees de l'agent."""
-    candidat = os.path.realpath(chemin)
-    zones = [os.path.realpath(chemin_coffre)] + [
-        z for z in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees)
-        if dossier_worktrees and _dans(z, os.path.realpath(dossier_worktrees))
-    ]
-    for zone in zones:
-        if _dans(candidat, zone):
+    """Un chemin à **lire** : les dossiers du coffre (§7.1, §7.2) et les
+    worktrees de l'agent — sans élément caché ni journal."""
+    candidat = _candidat(chemin)
+    racines = [_norme(os.path.join(chemin_coffre, d)) for d in DOSSIERS_DU_COFFRE]
+    if _nom_valide(nom_agent):
+        racines += _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    for racine in racines:
+        if _dans(candidat, racine) and not _cache(candidat, racine):
             return candidat
-    raise HorsZone(f"« {chemin} » sort du coffre : sa lecture ne se demande pas.")
+    raise HorsZone(f"« {chemin} » n'est pas une note du coffre : sa lecture ne se demande pas.")
 
 
-#: Les genres ACP qui ne font que lire ; tout autre genre est jugé comme une
-#: écriture — un genre inconnu ne passe pas pour inoffensif.
+#: Les genres ACP qui ne font que lire — à condition que la demande ne porte
+#: rien à écrire (`porte_une_ecriture`) : le genre est une prétention du modèle.
 GENRES_QUI_LISENT = ("read", "search")
 #: Les genres qui écrivent forcément un fichier : sans chemin, refus.
 GENRES_QUI_ECRIVENT = ("edit", "write")
+#: Les clés d'une matière à écrire, dans `rawInput` ou un morceau de `content`.
+_CLES_D_ECRITURE = (
+    "content", "newText", "new_string", "newString", "oldText", "old_string",
+    "diff", "edits", "patch", "text", "destination", "new_path", "newPath", "target",
+)
+
+
+def porte_une_ecriture(demande: dict) -> bool:
+    """La demande transporte-t-elle de quoi écrire, quel que soit son genre ?"""
+    outil = (demande or {}).get("toolCall") or {}
+    if not isinstance(outil, dict):
+        return False
+    entree = outil.get("rawInput")
+    if isinstance(entree, dict) and any(cle in entree for cle in _CLES_D_ECRITURE):
+        return True
+    morceaux = outil.get("content")
+    if isinstance(morceaux, dict):
+        morceaux = [morceaux]
+    if isinstance(morceaux, list):
+        for morceau in morceaux:
+            if isinstance(morceau, dict) and (
+                morceau.get("type") == "diff"
+                or any(cle in morceau for cle in ("newText", "oldText", "diff"))
+            ):
+                return True
+    return False
 
 
 def juger(
@@ -109,16 +183,29 @@ def juger(
     dossier_worktrees: str,
     chemins: list[str],
     genre: str,
+    *,
+    ecrit: bool = False,
+    noms_agents=(),
 ) -> str:
     """La raison d'un refus d'office, ou `""` si la question peut être posée.
 
-    Un seul chemin hors zone suffit à refuser. Un agent `read_only: true`
-    n'écrit nulle part (§2). Une écriture qui ne nomme aucun fichier est
-    refusée : accorder serait accorder à l'aveugle.
+    Lecture seulement si le genre est de lecture **et** que la demande ne
+    porte rien à écrire (`ecrit`). Un agent `read_only: true` ne fait rien
+    d'autre que lire (§2), chemin nommé ou pas. Un seul chemin hors zone
+    suffit à refuser ; une écriture qui ne nomme aucun fichier est refusée.
+    Limite : seuls les chemins nommés sont jugés — un déplacement dont la
+    destination n'est pas nommée n'en montre que la source.
     """
-    lit = genre in GENRES_QUI_LISENT
+    lit = genre in GENRES_QUI_LISENT and not ecrit
+    # Une commande sans fichier nommé reste demandée, même en lecture seule :
+    # le serveur ne lit pas ce qu'elle fait (limite écrite dans server.py),
+    # l'écran la montre, l'utilisateur tranche. La refuser priverait un
+    # relecteur de `git log`.
+    commande_nue = genre == "execute" and not chemins and not ecrit
+    if lecture_seule and not lit and not commande_nue:
+        return f"l'agent « {nom_agent} » est en lecture seule : il ne fait que lire."
     if not chemins:
-        if genre in GENRES_QUI_ECRIVENT:
+        if genre in GENRES_QUI_ECRIVENT or ecrit:
             return (
                 "la demande annonce une écriture sans nommer de fichier, "
                 "et rien d'invérifiable ne s'accorde."
@@ -127,11 +214,9 @@ def juger(
     for chemin in chemins:
         try:
             if lit:
-                chemin_lisible(chemin_coffre, nom_agent, chemin, dossier_worktrees)
-            elif lecture_seule:
-                return f"l'agent « {nom_agent} » est en lecture seule : il n'écrit nulle part."
+                chemin_lisible(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
             else:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees)
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
         except HorsZone as exc:
             return str(exc)
     return ""
@@ -144,7 +229,9 @@ def juger(
 #: emploiera sans que rien ne l'en empêche. En ajouter une n'affaiblit rien :
 #: tout chemin trouvé est **vérifié**, et c'est `locations[].path` qui fait foi
 #: quand il est là.
-_CLES_DE_CHEMIN = ("file_path", "filePath", "path")
+_CLES_DE_CHEMIN = (
+    "file_path", "filePath", "path", "source", "destination", "new_path", "newPath", "target",
+)
 
 
 def chemins_demandes(demande: dict) -> list[str]:
