@@ -1,0 +1,134 @@
+"""Niveaux d'autorisation — tranche B : le niveau se règle dans la session.
+
+Ce que cette suite prouve, sur un vrai serveur et un agent ACP factice :
+
+  1. `POST /sessions/<id>/niveau` règle le niveau de **cette** session
+     (prudent, confiance, autonome), le garde après relecture, et le rend
+     dans `GET /sessions/<id>` ; un niveau inconnu est refusé (400), Dangereux
+     aussi tant que sa confirmation n'existe pas (tranche D) ; une session
+     inconnue répond 404 ;
+  2. le niveau d'une session ne touche pas celui d'une autre ;
+  3. bout à bout : l'agent demande à écrire dans `0-PROJETS/` — en Prudent la
+     question est posée, en Autonome l'écriture est accordée d'office, le
+     fichier est écrit par l'agent et le fil dit « acceptee_auto ».
+"""
+import contextlib
+import http.client
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+RACINE = os.path.join(ICI, "..")
+sys.path.insert(0, RACINE)
+
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+def main():
+    racine = tempfile.mkdtemp(prefix="obsia-niveau-")
+    coffre = os.path.join(racine, "coffre")
+    donnees = os.path.join(racine, "donnees")
+    binaires = os.path.join(racine, "bin")
+    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "0-PROJETS", "demo"),
+              donnees, binaires):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\n---\n\nFICHE.\n")
+    cible = os.path.join(coffre, "0-PROJETS", "demo", "ecrit.md")
+    with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
+        f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_PANNE'] = 'permission'\n"
+                f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n"
+                f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
+    os.chmod(os.path.join(binaires, "opencode"), 0o755)
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+    })
+    from obsia_ui import config, server
+
+    with contextlib.redirect_stderr(io.StringIO()):
+        srv = server.construire_serveur(config.charger())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+
+    def appel(methode, chemin, corps=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        data = json.dumps(corps).encode() if corps is not None else None
+        conn.request(methode, f"{chemin}?token=j", body=data,
+                     headers={"Content-Type": "application/json"} if data else {})
+        r = conn.getresponse()
+        brut = r.read().decode("utf-8", "replace")
+        conn.close()
+        return r.status, (json.loads(brut) if brut.startswith(("{", "[")) else {})
+
+    def permission_du_dernier_tour(sid, attendus, delai=15.0):
+        fin = time.time() + delai
+        while time.time() < fin:
+            tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+            p = tours[-1].get("permission") if tours else None
+            if p and p.get("statut") in attendus:
+                return p
+            time.sleep(0.05)
+        return None
+
+    try:
+        _, v = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant",
+                                           "outil": "acp:opencode", "modele": ""})
+        _, s1 = appel("POST", "/sessions", {"version": v["id"]})
+        _, s2 = appel("POST", "/sessions", {"version": v["id"]})
+        sid, autre = s1["id"], s2["id"]
+
+        # -- 1. la route ------------------------------------------------------
+        verifier("une session neuve est en prudent", appel("GET", f"/sessions/{sid}")[1].get("niveau") == "prudent")
+        code, corps = appel("POST", f"/sessions/{sid}/niveau", {"niveau": "autonome"})
+        verifier("régler autonome : 200", code == 200 and corps.get("niveau") == "autonome", (code, corps))
+        verifier("le niveau se relit", appel("GET", f"/sessions/{sid}")[1].get("niveau") == "autonome")
+        for mauvais in ("n-importe", "", None, 3):
+            code, _ = appel("POST", f"/sessions/{sid}/niveau", {"niveau": mauvais})
+            verifier(f"niveau {mauvais!r} refusé (400)", code == 400, code)
+        code, corps = appel("POST", f"/sessions/{sid}/niveau", {"niveau": "dangereux"})
+        verifier("dangereux refusé tant qu'il n'a pas sa confirmation (400)", code == 400, (code, corps))
+        verifier("… et le niveau n'a pas bougé", appel("GET", f"/sessions/{sid}")[1].get("niveau") == "autonome")
+        verifier("session inconnue : 404", appel("POST", "/sessions/inconnue/niveau", {"niveau": "prudent"})[0] == 404)
+
+        # -- 2. une session à la fois -----------------------------------------
+        verifier("l'autre session reste en prudent", appel("GET", f"/sessions/{autre}")[1].get("niveau") == "prudent")
+
+        # -- 3. bout à bout ---------------------------------------------------
+        appel("POST", f"/sessions/{autre}/tours", {"instruction": "Écris."})
+        p = permission_du_dernier_tour(autre, ("en_attente", "acceptee_auto", "hors_zone"))
+        verifier("en prudent, l'écriture dans 0-PROJETS se demande", p and p["statut"] == "en_attente", p)
+        if p:
+            appel("POST", f"/sessions/{autre}/permissions", {"id": p["id"], "accepte": False})
+
+        appel("POST", f"/sessions/{sid}/tours", {"instruction": "Écris."})
+        p = permission_du_dernier_tour(sid, ("en_attente", "acceptee_auto", "hors_zone"))
+        verifier("en autonome, elle s'accorde d'office", p and p["statut"] == "acceptee_auto", p)
+        verifier("… le fil dit le niveau qui l'a accordée", p and p.get("niveau") == "autonome", p)
+        fin = time.time() + 10
+        while time.time() < fin and not os.path.exists(cible):
+            time.sleep(0.05)
+        verifier("… et l'agent a écrit le fichier", os.path.exists(cible))
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    print()
+    print("Toutes les vérifications passent." if not ECHECS else f"{len(ECHECS)} échec(s).")
+    return 1 if ECHECS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

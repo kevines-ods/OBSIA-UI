@@ -173,6 +173,10 @@ GESTES_ATTENDUS = [
     "bouton-version-defaut:click",
     "bouton-version-defaut:keydown",
     "chantiers:click",
+    # Niveaux, tranche B : régler le niveau de la conversation ouverte — une
+    # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
+    # choix affiché revient au niveau réel (tests/test_niveau_session.py).
+    "choix-niveau:change",
     # Phase 27 (US-78) : changer la version de la conversation ouverte.
     "choix-version:change",
     "equipes:click",

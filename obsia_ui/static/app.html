@@ -501,6 +501,14 @@
            voisine est partie en phase 19 (retour n°13) : elle doublait celle de
            chaque ligne du panneau des conversations. -->
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+      <!-- Le niveau d'autorisation de cette conversation (niveaux, tranche B) :
+           ce qui s'accorde d'office, se demande ou se refuse. Pour cette
+           session seulement ; le défaut de la version se règle dans Agents. -->
+      <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres" disabled>
+        <option value="prudent">Prudent</option>
+        <option value="confiance">Confiance</option>
+        <option value="autonome">Autonome</option>
+      </select>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
@@ -2693,6 +2701,8 @@ function rafraichir() {
     // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
     if (demandee !== idSessionCourante) return;
     dernierEtat = etat;
+    const choixNiveau = document.getElementById("choix-niveau");
+    if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
     rendreTache(etat);
     // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
     // session sans modèle explicite) — la zone sous « Envoyer » suit.
@@ -3053,6 +3063,7 @@ function choisirSession(id) {
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   document.getElementById("bouton-renommer").disabled = false;
+  document.getElementById("choix-niveau").disabled = false;
   if (source) source.close();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
   source.onmessage = (e) => {
@@ -3166,6 +3177,20 @@ function renommerSession(id) {
 }
 
 document.getElementById("bouton-renommer").onclick = () => renommerSession(idSessionCourante);
+// Le niveau ne vaut que pour la session ouverte ; un refus du serveur remet
+// le choix affiché sur le niveau réel, au lieu de laisser croire qu'il a pris.
+document.getElementById("choix-niveau").onchange = (e) => {
+  const id = idSessionCourante;
+  if (!id) return;
+  tenter(async () => {
+    try {
+      await appel("POST", `/sessions/${id}/niveau`, { niveau: e.target.value });
+    } finally {
+      e.target.blur();
+      await rafraichir();
+    }
+  });
+};
 
 // Supprimer (US-41) : après confirmation seulement. Seul le fil de
 // l'interface disparaît — le coffre n'est pas touché, et l'écran le dit. Si
@@ -3183,6 +3208,7 @@ function supprimerSession(id) {
       document.getElementById("instruction").disabled = true;
       document.getElementById("bouton-lancer").disabled = true;
       document.getElementById("bouton-renommer").disabled = true;
+      document.getElementById("choix-niveau").disabled = true;
     }
     await chargerSessions();
   });
