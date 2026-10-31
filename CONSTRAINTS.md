@@ -298,7 +298,7 @@ seuil n'y étant pour rien — alors que le seuil n'a pas bougé — un **faux**
 qu'à tracer en exception : l'exception apparie sur (règle, fichier-glob) et
 ferait taire **tous** les constats `seuil-desserre` de ce fichier. La
 contestation ne se fait pas ici, d'ailleurs : le garde vit dans OBSIA, et c'est
-`kevines-ods/OBSIA-atelier` qui le sert à cette CI. Dans OBSIA-UI, l'exception
+le dépôt public `kevines-ods/OBSIA` qui le sert à cette CI. Dans OBSIA-UI, l'exception
 ne serait que le premier des mauvais leviers ; le suivant serait d'éteindre le
 travail `plancher`.
 L'écart joue aussi dans l'autre sens, et c'est la commande qui est alors la
@@ -368,8 +368,8 @@ aucun pas de `verifier.yml` ne l'appelait, seul le dépôt OBSIA le lançait che
 lui, sur lui. Le paragraphe ci-dessus décrivait donc une protection qui n'existait
 que sur invocation manuelle. Un travail `plancher` de
 `.github/workflows/verifier.yml` l'appelle désormais à chaque pull request, en
-lisant la règle **à sa source** (dépôt OBSIA, jeton en lecture seule) : il est
-**rouge** tant que ce jeton n'existe pas, et c'est voulu, parce qu'un contrôle qui
+lisant la règle **à sa source** (dépôt public OBSIA, sans secret) : il est
+**rouge** si la règle ne peut pas être lue, et c'est voulu, parce qu'un contrôle qui
 se saute se lit comme un vert. La condition de la note plus haut est remplie — le
 correctif de la PR n° 184 est sur `main` du dépôt OBSIA — donc « le garde qui
 tourne ici » se lit désormais au sens propre. Deux demi-verrous restent, et le

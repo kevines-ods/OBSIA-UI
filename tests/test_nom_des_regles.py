@@ -180,7 +180,10 @@ def main() -> int:
                 os.path.relpath(SOURCE, RACINE)
             )
         )
-        return 0
+        # En CI, la règle est toujours posée par le travail « plancher » : son
+        # absence veut dire que ce contrôle a été déplacé ailleurs, et un saut
+        # y serait un vert à chaque PR.
+        return 1 if os.environ.get("CI") else 0
 
     with open(SOURCE, encoding="utf-8") as f:
         source = f.read()
