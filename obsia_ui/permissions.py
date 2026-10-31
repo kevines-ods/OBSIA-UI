@@ -21,13 +21,12 @@ l'appelant, lui, a changé.
 from __future__ import annotations
 
 import os
+import unicodedata
 
 
 class HorsZone(Exception):
     """Le chemin demandé sort des zones que le §2 autorise pour cet agent."""
 
-
-import unicodedata
 
 #: Les dossiers de premier niveau du coffre (§7.1) : la lecture s'y limite.
 DOSSIERS_DU_COFFRE = (
@@ -50,7 +49,9 @@ def _nom_valide(nom_agent: str) -> bool:
 def _worktrees_de(nom_agent: str, dossier_worktrees: str, noms_agents) -> list[str]:
     """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
     prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`)."""
-    if not dossier_worktrees or not os.path.isdir(dossier_worktrees):
+    # Sans la liste des agents, le garde du nom plus long ne peut pas jouer :
+    # aucun worktree plutôt qu'un worktree d'autrui.
+    if noms_agents is None or not dossier_worktrees or not os.path.isdir(dossier_worktrees):
         return []
     plus_longs = [n for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-")]
     trouves = []
@@ -64,7 +65,7 @@ def _worktrees_de(nom_agent: str, dossier_worktrees: str, noms_agents) -> list[s
 
 
 def zones_autorisees(
-    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=()
+    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=None
 ) -> list[str]:
     """Chemins absolus et résolus des zones où l'agent **écrit** (§7.3) :
 
@@ -110,7 +111,7 @@ def _candidat(chemin: str) -> str:
 
 
 def chemin_autorise(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=()
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
 ) -> str:
     """Vérifie un chemin à écrire et le rend résolu, ou lève HorsZone.
     `realpath()` résout `../` et les liens avant la comparaison."""
@@ -125,11 +126,11 @@ def _cache(candidat: str, racine: str) -> bool:
     """Un élément caché (`.git`, `.env`, `.stversions`…) ou un journal :
     hors de la mémoire que le contrat décrit, jamais lu par cette porte."""
     relatif = os.path.relpath(candidat, racine)
-    return any(m.startswith(".") for m in relatif.split(os.sep)) or candidat.endswith(".log")
+    return any(m.startswith(".") for m in relatif.split(os.sep)) or candidat.lower().endswith(".log")
 
 
 def chemin_lisible(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=()
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
 ) -> str:
     """Un chemin à **lire** : les dossiers du coffre (§7.1, §7.2) et les
     worktrees de l'agent — sans élément caché ni journal."""
@@ -145,35 +146,51 @@ def chemin_lisible(
 
 #: Les genres ACP qui ne font que lire — à condition que la demande ne porte
 #: rien à écrire (`porte_une_ecriture`) : le genre est une prétention du modèle.
-GENRES_QUI_LISENT = ("read", "search")
+GENRES_QUI_LISENT = ("read", "search", "fetch")
 #: Les genres qui écrivent forcément un fichier : sans chemin, refus.
 GENRES_QUI_ECRIVENT = ("edit", "write")
-#: Les clés d'une matière à écrire, dans `rawInput` ou un morceau de `content`.
-_CLES_D_ECRITURE = (
-    "content", "newText", "new_string", "newString", "oldText", "old_string",
-    "diff", "edits", "patch", "text", "destination", "new_path", "newPath", "target",
+#: Les seules clés qu'une **lecture** porte dans `rawInput`. Une liste blanche
+#: se ferme, une liste d'écriture jamais : toute autre clé vaut écriture.
+_CLES_DE_LECTURE = frozenset(
+    (
+        "file_path", "filePath", "path", "paths", "offset", "limit", "line", "lines",
+        "pattern", "glob", "query", "regex", "include", "exclude", "recursive",
+        "case_sensitive", "caseSensitive", "max_results", "maxResults", "type",
+        "output_mode", "head_limit", "url", "prompt", "description",
+    )
 )
 
 
 def porte_une_ecriture(demande: dict) -> bool:
-    """La demande transporte-t-elle de quoi écrire, quel que soit son genre ?"""
+    """La demande transporte-t-elle autre chose qu'une lecture, quel que soit
+    son genre ? Une clé hors `_CLES_DE_LECTURE`, ou un contenu joint, suffit."""
     outil = (demande or {}).get("toolCall") or {}
     if not isinstance(outil, dict):
         return False
     entree = outil.get("rawInput")
-    if isinstance(entree, dict) and any(cle in entree for cle in _CLES_D_ECRITURE):
+    if isinstance(entree, dict) and any(cle not in _CLES_DE_LECTURE for cle in entree):
         return True
-    morceaux = outil.get("content")
-    if isinstance(morceaux, dict):
-        morceaux = [morceaux]
-    if isinstance(morceaux, list):
-        for morceau in morceaux:
-            if isinstance(morceau, dict) and (
-                morceau.get("type") == "diff"
-                or any(cle in morceau for cle in ("newText", "oldText", "diff"))
-            ):
-                return True
-    return False
+    if entree is not None and not isinstance(entree, dict):
+        return True
+    return bool(outil.get("content"))
+
+
+def commande_de(demande: dict) -> str:
+    """La commande qu'une demande veut lancer, pour que l'écran la montre."""
+    outil = (demande or {}).get("toolCall") or {}
+    entree = outil.get("rawInput") if isinstance(outil, dict) else None
+    commande = entree.get("command") if isinstance(entree, dict) else None
+    if isinstance(commande, list):
+        commande = " ".join(str(m) for m in commande)
+    return commande[:2000] if isinstance(commande, str) else ""
+
+
+def une_fois_offerte(options) -> bool:
+    """L'agent offre-t-il un accord valable une seule fois ?"""
+    return isinstance(options, list) and any(
+        isinstance(o, dict) and str(o.get("kind", "")).replace("-", "_") == "allow_once"
+        for o in options
+    )
 
 
 def juger(
@@ -185,7 +202,7 @@ def juger(
     genre: str,
     *,
     ecrit: bool = False,
-    noms_agents=(),
+    noms_agents=None,
 ) -> str:
     """La raison d'un refus d'office, ou `""` si la question peut être posée.
 
@@ -201,11 +218,13 @@ def juger(
     # le serveur ne lit pas ce qu'elle fait (limite écrite dans server.py),
     # l'écran la montre, l'utilisateur tranche. La refuser priverait un
     # relecteur de `git log`.
-    commande_nue = genre == "execute" and not chemins and not ecrit
+    commande_nue = genre == "execute" and not chemins
     if lecture_seule and not lit and not commande_nue:
         return f"l'agent « {nom_agent} » est en lecture seule : il ne fait que lire."
     if not chemins:
-        if genre in GENRES_QUI_ECRIVENT or ecrit:
+        # `ecrit` ne compte que pour un genre de lecture : une commande porte
+        # toujours un `command`, ce n'est pas un fichier à écrire.
+        if genre in GENRES_QUI_ECRIVENT or (ecrit and genre in GENRES_QUI_LISENT):
             return (
                 "la demande annonce une écriture sans nommer de fichier, "
                 "et rien d'invérifiable ne s'accorde."

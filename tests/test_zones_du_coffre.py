@@ -24,7 +24,7 @@ import tempfile
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from obsia_ui.permissions import chemins_demandes, juger, porte_une_ecriture  # noqa: E402
+from obsia_ui.permissions import chemins_demandes, commande_de, juger, porte_une_ecriture, une_fois_offerte  # noqa: E402
 
 echecs = 0
 
@@ -144,6 +144,37 @@ verifier("« préférences » en forme NFD reconnu comme zone",
 verifier("la destination d'un déplacement est lue dans rawInput",
          c("0-DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
              "rawInput": {"source": c("0-PROJETS", "a"), "destination": c("0-DOCUMENTS", "d.md")}}}))
+
+# --- 3 ter. seconde relecture ------------------------------------------------
+# Une lecture ne porte que des clés de lecture : toute autre clé vaut écriture.
+for entree in ({"file_path": "/x", "old_str": "a", "new_str": "b"}, {"path": "/x", "replacement": "b"},
+               {"path": "/x", "find": "a", "replace": "b"}, {"path": "/x", "insert_after": 3}):
+    verifier(f"« read » avec {sorted(entree)} jugé comme écriture",
+             porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": entree}}))
+verifier("« read » qui joint un contenu texte jugé comme écriture",
+         porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": {"path": "/x"},
+                                          "content": [{"type": "text", "text": "x"}]}}))
+for entree in ({"file_path": "/x", "offset": 1, "limit": 20}, {"pattern": "a", "path": "/x", "glob": "*.md"},
+               {"url": "https://exemple.org", "prompt": "résume"}):
+    verifier(f"vraie lecture {sorted(entree)} reconnue",
+             not porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": entree}}))
+verifier("agent en lecture seule : « fetch » sans chemin se demande", j(None, "fetch", lecture_seule=True, chemins=[]) == "")
+verifier("une commande d'un agent ordinaire se demande, même avec sa clé command",
+         j(None, "execute", chemins=[], ecrit=True) == "")
+verifier("une commande d'un agent en lecture seule se demande aussi",
+         j(None, "execute", lecture_seule=True, chemins=[], ecrit=True) == "")
+verifier("un « read » qui porte de quoi écrire sans chemin est refusé",
+         j(None, "read", chemins=[], ecrit=True) != "")
+verifier("fiches illisibles : aucun worktree accordé",
+         juger(coffre, "assistant", False, worktrees, [os.path.join(worktrees, "assistant-demo", "a")], "edit",
+               noms_agents=None) != "")
+verifier("journal en majuscules refusé à la lecture", j(c("0-PROJETS", "demo", "x.LOG"), "read") != "")
+verifier("la commande d'une demande se lit pour l'écran",
+         commande_de({"toolCall": {"rawInput": {"command": "git log -3"}}}) == "git log -3"
+         and commande_de({"toolCall": {"rawInput": {"command": ["git", "log"]}}}) == "git log")
+verifier("une option « une fois » se reconnaît",
+         une_fois_offerte([{"kind": "allow_always"}, {"kind": "allow-once"}])
+         and not une_fois_offerte([{"kind": "allow_always"}, {"kind": "reject_once"}]) and not une_fois_offerte(5))
 
 # --- 4. écriture sans fichier ------------------------------------------------
 verifier("écriture qui ne nomme aucun fichier refusée", j(None, chemins=[]) != "")

@@ -2295,7 +2295,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             try:
                 noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
             except Exception:
-                noms_agents = []
+                noms_agents = None  # inconnus : aucun worktree accordé
             try:
                 raison = permissions.juger(
                     config.chemin_coffre, tour.agent, lecture_seule,
@@ -2307,17 +2307,23 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 # Une demande qui ne se juge pas est refusée, jamais laissée
                 # sans réponse ni accordée.
                 raison = "la demande n'a pas pu être jugée : refusée par précaution."
+            options = demande.get("options")
+            options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
+            # Un agent en lecture seule n'obtient une commande qu'une fois : un
+            # accord « toujours » ouvrirait toutes les suivantes sans question.
+            if not raison and lecture_seule and genre == "execute" and not permissions.une_fois_offerte(options):
+                raison = (
+                    f"l'agent « {tour.agent} » est en lecture seule et sa demande "
+                    "n'offre pas d'accord valable une seule fois."
+                )
             titre = outil.get("title")
             permission = {
                 "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",
                 "genre": genre,
                 "chemins": chemins,
                 "apercu": permissions.apercu_de_la_demande(demande),
-                "options": [
-                    option
-                    for option in (demande.get("options") or [])
-                    if isinstance(option, dict)
-                ],
+                "commande": permissions.commande_de(demande),
+                "options": options,
                 "raison": raison,
             }
             return magasin.demander_permission(
