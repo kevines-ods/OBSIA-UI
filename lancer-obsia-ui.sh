@@ -53,6 +53,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Le fichier des réglages et du jeton. Hors du dépôt — et hors du coffre, où
+# une commande d'agent pourrait le lire : par défaut
+# ~/.config/obsia-ui/.env. `OBSIA_UI_ENV` en désigne un autre ; un `.env` posé
+# à côté du script est encore lu (ancien emplacement), en le disant.
+if [ -n "${OBSIA_UI_ENV:-}" ]; then
+    FICHIER_ENV="$OBSIA_UI_ENV"
+elif [ -f .env ]; then
+    FICHIER_ENV=".env"
+else
+    FICHIER_ENV="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
+fi
+
 # --- Réglages — tout ce qui change d'une machine à l'autre est ici --------
 HOTE="0.0.0.0"             # écouter toutes les interfaces, pas seulement la boucle
 PORT="8081"                # 8080 reste à llama.cpp (llama-server)
@@ -110,9 +122,9 @@ tirer_jeton() {
 # si la machine s'arrête au mauvais moment.
 ecrire_jeton_env() {
     local jeton=$1 tmp trouve="" ligne nu
-    [ -w .env ] || return 1
+    [ -w "$FICHIER_ENV" ] || return 1
     mkdir -p data
-    tmp=$(mktemp data/.env.neuf.XXXXXX) || return 1
+    tmp=$(mktemp "$(dirname "$FICHIER_ENV")/.env.neuf.XXXXXX") || return 1
     while IFS= read -r ligne || [ -n "$ligne" ]; do
         # Une affectation peut s'écrire « OBSIA_UI_TOKEN=… », « export
         # OBSIA_UI_TOKEN=… » ou indentée : on reconnaît les trois formes et on
@@ -129,10 +141,10 @@ ecrire_jeton_env() {
         else
             printf '%s\n' "$ligne"
         fi
-    done < .env > "$tmp"
+    done < "$FICHIER_ENV" > "$tmp"
     [ -n "$trouve" ] || printf 'OBSIA_UI_TOKEN=%s\n' "$jeton" >> "$tmp"
-    chmod --reference=.env "$tmp" 2>/dev/null || true
-    mv -f "$tmp" .env || { rm -f "$tmp"; return 1; }
+    chmod --reference="$FICHIER_ENV" "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$FICHIER_ENV" || { rm -f "$tmp"; return 1; }
 }
 
 # `nouveau-jeton` : tirer, écrire, afficher, relancer. C'est le seul endroit où
@@ -217,19 +229,19 @@ esac
 # 1. Le .env d'abord — tout ce qui peut refuser sans rien toucher : une
 #    instance qui tourne ne doit pas être coupée par un refus qui n'a
 #    pas besoin d'elle.
-[ -f .env ] || {
-    echo ".env est absent — copier .env.example en .env et remplir OBSIA_UI_TOKEN." >&2
+[ -f "$FICHIER_ENV" ] || {
+    echo "$FICHIER_ENV est absent — copier .env.example à cet endroit (chmod 600) et remplir OBSIA_UI_TOKEN." >&2
     exit 1
 }
-if grep -q $'\r' .env; then
+if grep -q $'\r' "$FICHIER_ENV"; then
     echo ".env contient des retours à la ligne Windows (CRLF) — chaque valeur en" >&2
-    echo "serait faussée. Le convertir d'abord : dos2unix .env" >&2
+    echo "serait faussée. Le convertir d'abord : dos2unix $FICHIER_ENV" >&2
     exit 1
 fi
 
 erreur_env=$(mktemp)
 set -a
-if ! . ./.env 2>"$erreur_env"; then
+if ! . "$(realpath "$FICHIER_ENV")" 2>"$erreur_env"; then
     set +a
     echo ".env ne se source pas — souvent une valeur avec un espace non protégé :" >&2
     sed 's/^/  /' "$erreur_env" >&2
@@ -239,6 +251,12 @@ if ! . ./.env 2>"$erreur_env"; then
 fi
 set +a
 rm -f "$erreur_env"
+
+if [ "$FICHIER_ENV" = ".env" ]; then
+    echo "NOTE : le .env est lu à côté du script (ancien emplacement) : une commande"
+    echo "  d'agent peut le lire. Le déplacer : mkdir -p ~/.config/obsia-ui &&"
+    echo "  mv .env ~/.config/obsia-ui/.env && chmod 600 ~/.config/obsia-ui/.env"
+fi
 
 # 1 bis. Les valeurs propres à l'installation viennent de .env quand le script
 #        n'en impose pas ; l'adresse et le coffre sont exigés, le test du

@@ -182,9 +182,12 @@ class OutilsDuLanceur(unittest.TestCase):
         return texte
 
     def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
+        # Le .env du test, toujours : sans `OBSIA_UI_ENV`, un .env absent
+        # ferait lire — et `nouveau-jeton` réécrire — celui de la machine.
         return subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
+            env={**os.environ, "OBSIA_UI_ENV": str(self.env)},
             capture_output=True,
             text=True,
             timeout=90,
@@ -194,6 +197,7 @@ class OutilsDuLanceur(unittest.TestCase):
         subprocess.run(
             [str(self.script), "stop"],
             cwd=self.dossier,
+            env={**os.environ, "OBSIA_UI_ENV": str(self.env)},
             capture_output=True,
             text=True,
             timeout=30,
@@ -265,6 +269,19 @@ class RefusDuLanceur(OutilsDuLanceur):
         self.assertNotEqual(resultat.returncode, 0)
         self.assertIn("n'est pas un nom d'hôte", resultat.stderr)
         self.assertEqual(self.env.read_bytes(), avant)
+
+    def test_env_hors_du_dossier_du_script(self):
+        # Le .env vit ailleurs (~/.config/obsia-ui/ en vrai) : il est lu et
+        # réécrit là, et rien n'est créé à côté du script.
+        ailleurs = self.dossier / "config" / ".env"
+        ailleurs.parent.mkdir()
+        self.env.rename(ailleurs)
+        self.env = ailleurs
+        self._entete_sans_adresse()
+        ailleurs.write_text(ailleurs.read_text(encoding="utf-8") + "\nOBSIA_UI_PUBLIC_HOST='<x>'\n", encoding="utf-8")
+        resultat = self.lancer("nouveau-jeton")
+        self.assertIn("n'est pas un nom d'hôte", resultat.stderr)
+        self.assertFalse((self.dossier / ".env").exists())
 
     def test_usage_nomme_la_commande(self):
         resultat = self.lancer("inconnue")
