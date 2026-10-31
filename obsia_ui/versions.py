@@ -119,7 +119,9 @@ class Registre:
             if not isinstance(v.get("ecrire"), bool):
                 v["ecrire"] = False
             # Une version d'avant les niveaux d'autorisation est prudente.
-            if v.get("niveau") not in NIVEAUX_DE_VERSION + ("dangereux",):
+            # Dangereux ne se relit pas d'un fichier : il attend sa confirmation
+            # explicite (tranche D), et un fichier se réécrit sans elle.
+            if v.get("niveau") not in NIVEAUX_DE_VERSION:
                 v["niveau"] = "prudent"
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):

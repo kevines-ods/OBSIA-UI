@@ -163,7 +163,9 @@ class Session:
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
-            niveau=d.get("niveau") or "prudent",
+            # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
+            # relisent ; Dangereux attend sa confirmation (tranche D).
+            niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
         )
 
 

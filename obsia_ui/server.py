@@ -2333,6 +2333,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                     config.dossier_worktrees, chemins, genre,
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
+                    interdits=[config.dossier_donnees],
                 )
                 # Le modèle local (niveau Dangereux, secrets) : tranche D.
                 verdict = module_niveaux.decider(

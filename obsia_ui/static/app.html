@@ -3575,7 +3575,7 @@ function chargerVersions() {
     document.getElementById("liste-versions").innerHTML = versions.length
       ? versions.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}</button>
         </li>`).join("")
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
@@ -3707,7 +3707,11 @@ async function ouvrirEditionVersion(id) {
     document.getElementById("version-modele-libre").value = v.modele;
   }
   document.getElementById("version-ecrire").checked = !!v.ecrire;
-  document.getElementById("version-niveau").value = v.niveau || "prudent";
+  // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
+  // sur un choix vide que l'enregistrement refuserait.
+  const choixNiveauVersion = document.getElementById("version-niveau");
+  choixNiveauVersion.value = v.niveau || "prudent";
+  if (!choixNiveauVersion.value) choixNiveauVersion.value = "prudent";
   const selectEffort = document.getElementById("version-effort");
   selectEffort.innerHTML = ["aucun", "faible", "normal", "eleve"].map((n) => {
     const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };

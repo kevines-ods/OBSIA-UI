@@ -259,6 +259,7 @@ def classer(
     *,
     ecrit: bool = False,
     noms_agents=None,
+    interdits=(),
 ) -> tuple[str, str]:
     """La catégorie d'une demande et sa raison, ou `("refus", raison)` pour ce
     qu'aucun niveau n'accorde. Le niveau (`niveaux.decider`) tranche ensuite.
@@ -294,6 +295,11 @@ def classer(
             candidat = _candidat(chemin)
         except HorsZone as exc:
             return "refus", str(exc)
+        # Les dossiers de l'interface elle-même (ses données : versions,
+        # sessions, niveaux) : ni lus ni écrits par un agent, à aucun niveau —
+        # sinon un agent réécrirait le niveau de sa propre version.
+        if any(_dans(candidat, _norme(i)) for i in interdits if i):
+            return "refus", f"« {chemin} » appartient à l'interface elle-même : un agent n'y touche pas."
         en_zone = False
         if not lit:
             try:
