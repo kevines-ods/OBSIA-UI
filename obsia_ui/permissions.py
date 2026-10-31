@@ -116,35 +116,54 @@ def chemin_autorise(
 
 
 #: Ce qu'aucune lecture n'obtient, ni dans le coffre ni hors : les secrets
-#: (§4). Tout élément caché du chemin (`.ssh`, `.git`, `.env`, `.config`,
-#: `.stversions`, `.gnupg`…), les pseudo-systèmes qui exposent l'environnement
-#: des processus (jetons compris) ou les disques, et les fichiers de clés.
-_RACINES_SECRETES = ("/proc", "/sys", "/dev", "/etc/shadow", "/etc/gshadow", "/etc/sudoers.d")
-_NOMS_SECRETS = ("shadow", "gshadow", "shadow-", "gshadow-")
-_SUFFIXES_SECRETS = (".key", ".pem", ".p12", ".pfx", ".kdbx", ".gpg", ".asc")
+#: (§4). Liste raisonnable, pas exhaustive — et une **commande** (`cat …`) n'a
+#: pas de chemin : elle n'est que montrée, jamais filtrée (limite écrite dans
+#: server.py). Pas de sous-chaînes (`secret`, `token`) : elles refuseraient des
+#: notes.
+_RACINES_SECRETES = (
+    "/proc", "/sys", "/dev", "/root", "/etc/ssh", "/etc/ssl/private", "/etc/kubernetes",
+    "/etc/wireguard", "/etc/openvpn", "/etc/sudoers.d", "/run/secrets", "/run/user",
+    "/var/run", "/var/lib/docker", "/var/lib/containers",
+)
+_NOMS_SECRETS = ("sudoers", "environment", "auth.conf", "auth.json", "htpasswd", ".htpasswd")
+_PREFIXES_SECRETS = (
+    "shadow", "gshadow", "credentials", "credstore", "secrets.",
+    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+)
+_SUFFIXES_SECRETS = (
+    ".key", ".pem", ".p12", ".pfx", ".pkcs12", ".p8", ".kdbx", ".kdb", ".gpg", ".pgp",
+    ".asc", ".jks", ".keystore", ".ovpn", ".tfstate", ".env", ".priv",
+    "_key", "_rsa", "_dsa", "_ecdsa", "_ed25519",
+)
 
 
-def _secret(candidat: str) -> str:
-    """La raison pour laquelle ce chemin est un secret, ou `""`."""
-    if any(m.startswith(".") for m in candidat.split(os.sep)):
+def _secret(candidat: str, racines=()) -> str:
+    """La raison pour laquelle ce chemin est un secret, ou `""`. Les éléments
+    cachés se cherchent **sous** le coffre ou un worktree quand le chemin y
+    est : un coffre rangé dans un dossier à point reste lisible."""
+    partie = candidat
+    for racine in racines:
+        if racine and _dans(candidat, racine):
+            partie = os.path.relpath(candidat, racine)
+            break
+    if any(m.startswith(".") and m not in (".", "..") for m in partie.split(os.sep)):
         return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
     if any(_dans(candidat, r) for r in _RACINES_SECRETES):
-        return "ce chemin système expose des secrets (environnement des processus, mots de passe)"
+        return "ce chemin système porte des secrets (processus, clés, mots de passe)"
     nom = os.path.basename(candidat).lower()
-    if nom in _NOMS_SECRETS or nom.startswith("id_") or nom.endswith(_SUFFIXES_SECRETS):
-        return "ce fichier porte une clé ou un mot de passe"
+    if nom in _NOMS_SECRETS or nom.startswith(_PREFIXES_SECRETS) or nom.endswith(_SUFFIXES_SECRETS):
+        return "ce fichier porte une clé, un jeton ou un mot de passe"
     return ""
 
 
-def chemin_lisible(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
-) -> str:
+def chemin_lisible(chemin_coffre: str, chemin: str, dossier_worktrees: str = "") -> str:
     """Un chemin à **lire** : partout, la question est posée — l'Administrateur
     lit le système, un agent lit la racine du coffre ou un journal (décision
     de l'utilisateur, 2026-10-31). Seuls les secrets sont refusés d'office,
     après résolution des liens."""
     candidat = _candidat(chemin)
-    raison = _secret(candidat)
+    racines = [_norme(chemin_coffre)] + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
+    raison = _secret(candidat, racines)
     if raison:
         raise HorsZone(f"« {chemin} » n'est pas lisible : {raison}.")
     return candidat
@@ -189,6 +208,17 @@ def commande_de(demande: dict) -> str:
     if isinstance(commande, list):
         commande = " ".join(str(m) for m in commande)
     return commande[:2000] if isinstance(commande, str) else ""
+
+
+def toujours_seul(options) -> bool:
+    """L'agent n'offre d'accord que « toujours » ? (sans aucun accord offert,
+    rien ne peut s'étendre au reste de la session)"""
+    accords = [
+        str(o.get("kind", "")).replace("-", "_")
+        for o in (options if isinstance(options, list) else [])
+        if isinstance(o, dict) and str(o.get("kind", "")).startswith("allow")
+    ]
+    return bool(accords) and "allow_once" not in accords
 
 
 def une_fois_offerte(options) -> bool:
@@ -239,7 +269,7 @@ def juger(
     for chemin in chemins:
         try:
             if lit:
-                chemin_lisible(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                chemin_lisible(chemin_coffre, chemin, dossier_worktrees)
             else:
                 chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
         except HorsZone as exc:

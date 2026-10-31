@@ -24,7 +24,7 @@ import tempfile
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from obsia_ui.permissions import chemins_demandes, commande_de, juger, porte_une_ecriture, une_fois_offerte  # noqa: E402
+from obsia_ui.permissions import chemins_demandes, commande_de, toujours_seul, juger, porte_une_ecriture, une_fois_offerte  # noqa: E402
 
 echecs = 0
 
@@ -179,6 +179,28 @@ verifier("la commande d'une demande se lit pour l'écran",
 verifier("une option « une fois » se reconnaît",
          une_fois_offerte([{"kind": "allow_always"}, {"kind": "allow-once"}])
          and not une_fois_offerte([{"kind": "allow_always"}, {"kind": "reject_once"}]) and not une_fois_offerte(5))
+
+# --- 3 quater. troisième relecture --------------------------------------------
+for chemin in ("/home/u/appli/prod.env", "/home/u/appli/credentials.json", "/home/u/appli/secrets.yaml",
+               "/home/u/appli/auth.json", "/etc/apache2/htpasswd", "/home/u/infra/terraform.tfstate",
+               "/home/u/vpn/client.ovpn", "/home/u/base.kdb", "/home/u/keystore.jks", "/home/u/AuthKey.p8",
+               "/home/u/deploy_ed25519", "/home/u/server_key", "/etc/environment", "/etc/apt/auth.conf",
+               "/etc/kubernetes/admin.conf", "/etc/wireguard/wg0.conf", "/etc/ssh/ssh_host_ed25519_key",
+               "/etc/shadow.bak", "/etc/shadow~", "/etc/sudoers", "/run/secrets/db", "/run/user/1000/x",
+               "/var/run/secrets/kubernetes.io/serviceaccount/token", "/root/notes.txt",
+               "/var/lib/docker/volumes/x/_data/a", "/etc/ssl/private/srv.crt"):
+    verifier(f"secret refusé à la lecture : {chemin}", j(chemin, "read") != "")
+verifier("une note nommée id_notes.md reste lisible", j(c("0-SAVOIRS", "id_notes.md"), "read") == "")
+cache = os.path.join(base, ".coffre-cache")
+for d in ("0-SAVOIRS",):
+    os.makedirs(os.path.join(cache, d), exist_ok=True)
+verifier("un coffre rangé sous un dossier caché reste lisible",
+         juger(cache, "batisseur", False, "", [os.path.join(cache, "0-SAVOIRS", "x.md")], "read") == "")
+verifier("… mais pas son .git", juger(cache, "batisseur", False, "", [os.path.join(cache, ".git", "config")], "read") != "")
+
+verifier("un accord « toujours » seul se repère ; « une fois » ou aucun accord, non",
+         toujours_seul([{"kind": "allow_always"}, {"kind": "reject_once"}])
+         and not toujours_seul([{"kind": "allow_always"}, {"kind": "allow-once"}]) and not toujours_seul([]))
 
 # --- 4. écriture sans fichier ------------------------------------------------
 verifier("écriture qui ne nomme aucun fichier refusée", j(None, chemins=[]) != "")

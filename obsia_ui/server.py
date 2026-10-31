@@ -2309,13 +2309,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 raison = "la demande n'a pas pu être jugée : refusée par précaution."
             options = demande.get("options")
             options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
-            # Un agent en lecture seule n'obtient une commande qu'une fois : un
-            # accord « toujours » ouvrirait toutes les suivantes sans question.
-            if not raison and lecture_seule and genre == "execute" and not permissions.une_fois_offerte(options):
-                raison = (
-                    f"l'agent « {tour.agent} » est en lecture seule et sa demande "
-                    "n'offre pas d'accord valable une seule fois."
-                )
+            # Un accord se donne une fois : un accord « toujours » ferait que
+            # l'agent ne demande plus, et le serveur ne verrait plus aucun
+            # chemin — filtre des secrets et zones compris.
+            if not raison and permissions.toujours_seul(options):
+                raison = "la demande n'offre pas d'accord valable une seule fois."
             titre = outil.get("title")
             permission = {
                 "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",
