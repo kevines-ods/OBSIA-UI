@@ -1,6 +1,6 @@
 // Phase 24, tranche E2 — le panneau Agents se restructure (US-66, US-67),
 // dans un vrai Chromium. Ne juge rien : une ligne JSON par mesure,
-// `test_phase24e2_page.py` compare.
+// `test_panneau_agents_page.py` compare.
 //
 // Usage : node tests/phase24e2.mjs <url avec jeton>
 

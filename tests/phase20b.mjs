@@ -1,5 +1,5 @@
 // Phase 20, tranche B — le socle des modules et la disposition par défaut, dans
-// un vrai Chromium. Ne juge rien : une ligne JSON par état, `test_phase20b.py`
+// un vrai Chromium. Ne juge rien : une ligne JSON par état, `test_modules_et_disposition.py`
 // compare.
 //
 // Constats de la relecture, éprouvés ici : Échap referme le menu Configuration

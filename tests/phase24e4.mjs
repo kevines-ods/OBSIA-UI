@@ -1,6 +1,6 @@
 // Phase 24, tranche E4 — le module Conversations est rétractable et
 // obligatoire (US-69, US-70), dans un vrai Chromium. Ne juge rien : une
-// ligne JSON par mesure, `test_phase24e4_page.py` compare.
+// ligne JSON par mesure, `test_conversations_retractable_page.py` compare.
 //
 // Usage : node tests/phase24e4.mjs <url avec jeton>
 

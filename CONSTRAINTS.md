@@ -138,8 +138,8 @@ pas un échec. Ce qui est interdit, c'est d'en ajouter un pour éviter d'affront
 un échec.
 
 *Le seul outil hors bibliothèque standard que la **vérification** demande est
-`node` : `tests/test_refus_http.py`, `tests/test_phase9_equipe_au_travail.py` et
-`tests/test_phase10_saisie_copie.py` exécutent la page réellement servie — pour voir
+`node` : `tests/test_refus_http.py`, `tests/test_equipe_au_travail.py` et
+`tests/test_saisie_et_copie.py` exécutent la page réellement servie — pour voir
 ce qu'elle fait après un refus du serveur, ce qu'elle dit à côté de quel agent, et
 si le champ de message est bien le contrôle multi-lignes sur lequel on appuie : lire
 son source ne prouverait que la présence d'une chaîne de caractères. Ce n'est **pas**
@@ -155,12 +155,12 @@ un vert, et ceux-là sont les seuls qui regardent l'écran.*
 | Compilation | **0 erreur** | `python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py` | chaque poussée |
 | Suite de tests | **0 échec** sur toute la suite | les `python3 tests/test_*.py` du `README.md`, et la CI | chaque poussée |
 | Refus montré | **0 refus muet** : tout statut non-2xx atteint l'écran, le champ d'instruction survit, et le refus levé **ne laisse aucun texte périmé** dans le document | `python3 tests/test_refus_http.py` (exécute la page servie) | chaque poussée |
-| Agent d'équipe | **0 agent sans état** : chaque agent d'une équipe rappelée est nommé avec son état, et sa présence est **relue du coffre à chaque appel** — jamais recopiée de la session | `python3 tests/test_phase9_equipe_au_travail.py` (serveur **et** page servie) | chaque poussée |
-| Nom d'agent porté | **0 nom qui sorte de son attribut** : le nom d'un agent part dans `data-agent`, un attribut, où `echapper` ne suffit pas — un guillemet non échappé refermerait l'attribut et ferait du reste du nom du balisage, donc un gestionnaire d'évènement exécutable dans une page qui porte son jeton | `python3 tests/test_phase9_equipe_au_travail.py` (exécute la page servie, avec un nom à guillemet) | chaque poussée |
-| Coffre illisible | **0 réponse perdue** : un fichier d'agent mal formé — même **hors** de l'équipe de la session — ne coupe ni `GET /sessions/<id>` ni le flux ; l'agent est dit « manquant » au lieu de laisser la connexion tomber sans réponse | `python3 tests/test_phase9_equipe_au_travail.py` | chaque poussée |
+| Agent d'équipe | **0 agent sans état** : chaque agent d'une équipe rappelée est nommé avec son état, et sa présence est **relue du coffre à chaque appel** — jamais recopiée de la session | `python3 tests/test_equipe_au_travail.py` (serveur **et** page servie) | chaque poussée |
+| Nom d'agent porté | **0 nom qui sorte de son attribut** : le nom d'un agent part dans `data-agent`, un attribut, où `echapper` ne suffit pas — un guillemet non échappé refermerait l'attribut et ferait du reste du nom du balisage, donc un gestionnaire d'évènement exécutable dans une page qui porte son jeton | `python3 tests/test_equipe_au_travail.py` (exécute la page servie, avec un nom à guillemet) | chaque poussée |
+| Coffre illisible | **0 réponse perdue** : un fichier d'agent mal formé — même **hors** de l'équipe de la session — ne coupe ni `GET /sessions/<id>` ni le flux ; l'agent est dit « manquant » au lieu de laisser la connexion tomber sans réponse | `python3 tests/test_equipe_au_travail.py` | chaque poussée |
 | Coffre illisible, et nommé | **0 chemin qui lise le coffre ne coupe, et la réponse dit lequel corriger** : `GET /agents`, l'ouverture d'une session (agent nommé ou équipe) et le lancement d'un tour reçoivent une réponse **qui nomme le fichier fautif** — et non une connexion fermée sans un octet — quand une fiche est mal formée ou que le dossier des agents a disparu | `python3 tests/test_coffre_illisible.py` | chaque poussée |
 | Panne imprévue | **0 connexion coupée sans réponse** : une exception que personne n'a anticipée reçoit un **500** avec un corps, au lieu d'une connexion fermée sans un octet ; une faute du client — corps qui n'est pas du JSON — reçoit un **400**, jamais un 500, et ne laisse pas de trace dans le journal du serveur | `python3 tests/test_coffre_illisible.py` (panne **injectée**) | chaque poussée |
-| Saisie multi-lignes | **0 champ d'une seule ligne** : le contrôle de message du document servi est un `<textarea>` — un `<input>` ne peut pas porter de retour à la ligne, donc « Entrée insère une ligne » et « coller garde les lignes » y sont hors d'atteinte, quel que soit le code autour —, **aucun** gestionnaire n'intercepte le clavier ni le collage dans ce champ, aucune règle de style n'empêche de sélectionner le fil, et une instruction de plusieurs lignes **part et revient au caractère près** | `python3 tests/test_phase10_saisie_copie.py` (serveur **et** page servie) | chaque poussée |
+| Saisie multi-lignes | **0 champ d'une seule ligne** : le contrôle de message du document servi est un `<textarea>` — un `<input>` ne peut pas porter de retour à la ligne, donc « Entrée insère une ligne » et « coller garde les lignes » y sont hors d'atteinte, quel que soit le code autour —, **aucun** gestionnaire n'intercepte le clavier ni le collage dans ce champ, aucune règle de style n'empêche de sélectionner le fil, et une instruction de plusieurs lignes **part et revient au caractère près** | `python3 tests/test_saisie_et_copie.py` (serveur **et** page servie) | chaque poussée |
 | Couverture | **≥ 87 %** des instructions — le plancher monte, il ne descend pas | `python3 tests/mesurer_couverture.py` | fin de tranche |
 | Zones d'écriture | **0 écriture hors zone**, refusée **côté serveur** | la suite de tests, par le script du refus d'écriture | chaque poussée |
 | Dépendances | **≤ 1** paquet tiers hors bibliothèque standard | `requirements.txt`, lu en revue | chaque revue |
@@ -220,7 +220,7 @@ a reçu, et la page rejouée sous `node`.
 
 Coûts remesurés le 2026-10-16, trois fois chacun, après la phase 10 : compilation
 **≈ 0,07 s**, les **quatorze** suites **≈ 23,7 s**, la couverture **≈ 28,5 s**. La
-suite neuve (`tests/test_phase10_saisie_copie.py`) en porte **≈ 1,6 s** : elle
+suite neuve (`tests/test_saisie_et_copie.py`) en porte **≈ 1,6 s** : elle
 démarre un vrai serveur, rejoue la page servie sous `node`, et l'interroge en
 direct. Plusieurs suites exécutent la page sous `node` ou parlent à un serveur
 réel : leur prix est compris dans les 23,7 s, et il n'est pas assez grand pour se

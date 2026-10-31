@@ -6,7 +6,7 @@
 // d'instruction, le HTML du panneau, les requêtes réellement parties. Ce sont les
 // comparateurs Python qui comparent, parce que c'est là que vivent les critères
 // d'acceptation : `tests/test_refus_http.py` pour le refus montré (tranche du refus
-// HTTP), `tests/test_phase9_equipe_au_travail.py` pour l'état de chaque agent d'une
+// HTTP), `tests/test_equipe_au_travail.py` pour l'état de chaque agent d'une
 // équipe (phase 9).
 //
 // Pourquoi exécuter la page plutôt que lire son source : ni le défaut réparé par la
@@ -1283,7 +1283,7 @@ const GESTES = [
   // Agents restructuré — déplier le formulaire de création, ouvrir le
   // sous-menu « Version par défaut », annuler le formulaire. Aucun ne demande
   // rien au serveur ; ce qu'ils font est mesuré dans Chromium par
-  // `tests/test_phase24e2_page.py`.
+  // `tests/test_panneau_agents_page.py`.
   {
     geste: "bouton-creer-version-deplier:click",
     cible: null,

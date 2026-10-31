@@ -1,5 +1,5 @@
 // Le panneau « Fournisseurs », dans un vrai Chromium (phase 18, tranche D).
-// Ne juge rien : une ligne JSON par état, `test_tranche_18d.py` compare.
+// Ne juge rien : une ligne JSON par état, `test_fournisseurs_enregistres.py` compare.
 //
 // La clé saisie ici est une valeur de test ; la suite la cherche ensuite dans
 // le DOM entier pour prouver qu'elle n'y reste pas.

@@ -1,6 +1,6 @@
 // Nommer et supprimer une conversation, dans un vrai Chromium (phase 18,
 // tranche B). Comme les autres mesures, ce script ne juge rien : il rejoue les
-// gestes et imprime une ligne JSON par état observé ; `test_tranche_18b.py`
+// gestes et imprime une ligne JSON par état observé ; `test_nommer_supprimer_conversation.py`
 // compare.
 //
 // `prompt` et `confirm` sont remplacés dans la page par des réponses écrites

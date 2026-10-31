@@ -1,6 +1,6 @@
 // La coque grand écran, adaptée au téléphone (phase 18, tranche F), mesurée
 // dans un vrai Chromium à 2560, 1920, 1280 et 390 px. Ne juge rien : une ligne
-// JSON par état, `test_tranche_18f.py` compare.
+// JSON par état, `test_coque_grand_ecran.py` compare.
 //
 // Usage : node tests/coque.mjs <url avec jeton>
 

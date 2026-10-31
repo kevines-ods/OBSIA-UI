@@ -1,6 +1,6 @@
 // Phase 21, tranche B, dans un vrai Chromium : le choix d'effort d'une version,
 // ses niveaux inactifs avec leur raison, l'enregistrement au changement.
-// Ne juge rien : une ligne JSON par état, `test_phase21b.py` compare.
+// Ne juge rien : une ligne JSON par état, `test_effort_de_reflexion.py` compare.
 //
 // Usage : node tests/phase21b.mjs <url avec jeton> <version a> <version b>
 

@@ -1,6 +1,6 @@
 // Phase 24, tranche E1 — le raisonnement se distingue, le modèle se lit sous
 // Envoyer (US-64, US-65), dans un vrai Chromium. Ne juge rien : une ligne JSON
-// par mesure, `test_phase24e1_page.py` compare.
+// par mesure, `test_raisonnement_et_modele_page.py` compare.
 //
 // Usage : node tests/phase24e1.mjs <url avec jeton>
 

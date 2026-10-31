@@ -33,15 +33,15 @@ jobs:
           # de syntaxe ne s'installe pas dans un fichier que personne n'exécute en
           # continu.
           python3 -m py_compile docs/design/capturer.py
-          python3 tests/test_tranche_1a.py
-          python3 tests/test_tranche_1b.py
-          python3 tests/test_tranche_1c.py
-          python3 tests/test_phase2_fournisseur_openai.py
-          python3 tests/test_phase3_fil_des_tours.py
-          python3 tests/test_phase4_delegation.py
-          python3 tests/test_phase5_agents_cli.py
-          python3 tests/test_phase7_chantiers.py
-          python3 tests/test_phase8_equipes.py
+          python3 tests/test_session_et_agent.py
+          python3 tests/test_ecriture_par_permission.py
+          python3 tests/test_sessions_multiples.py
+          python3 tests/test_fournisseur_openai.py
+          python3 tests/test_fil_des_tours.py
+          python3 tests/test_delegation.py
+          python3 tests/test_agents_cli_acp.py
+          python3 tests/test_chantiers.py
+          python3 tests/test_equipes.py
           # Celle-ci interroge le serveur **sans passer par l'écran** : elle
           # épingle qu'une panne du coffre se dit (un code, un corps, le nom du
           # fichier fautif) au lieu de couper la connexion sans un octet.
@@ -52,25 +52,25 @@ jobs:
           # comme un vert. Ce sont les seules qui regardent ce que l'écran fait
           # *après* un refus du serveur, et *à côté de quel agent* il le fait.
           python3 tests/test_refus_http.py
-          python3 tests/test_phase9_equipe_au_travail.py
+          python3 tests/test_equipe_au_travail.py
           # La phase 10 : le champ de message doit être un contrôle **multi-lignes**
           # (un `<input>` ne peut pas porter de retour à la ligne, donc les deux
           # premiers critères de la phase étaient hors d'atteinte), rien ne doit
           # intercepter le clavier ni le collage dedans, et une instruction de
           # plusieurs lignes doit partir et revenir au caractère près.
-          python3 tests/test_phase10_saisie_copie.py
+          python3 tests/test_saisie_et_copie.py
           # La phase 11 : l'usage du contexte compté par l'interface (corps de
           # l'agent plus instruction et réponse de chaque tour, sans le raisonnement),
           # la jauge hors du fil sans seuil et sans alerte, le seuil fixé à la main
           # sur l'appareil, et l'alerte qui arrive **avant** la limite.
-          python3 tests/test_phase11_jauge_et_seuil.py
+          python3 tests/test_jauge_de_contexte.py
           # La phase 12 : « repartir à zéro » vide le fil **sans** fermer la session
           # (même identifiant, même agent, même chantier, mêmes droits), le contexte
           # du tour suivant ne porte plus que le corps et la nouvelle instruction, la
           # jauge retombe au corps de l'agent et non à zéro, et le geste est refusé
           # (409) tant qu'un tour tourne — un tour inachevé relu après un redémarrage
           # ne bloquant pas, lui, la remise à zéro.
-          python3 tests/test_phase12_repartir_a_zero.py
+          python3 tests/test_repartir_a_zero.py
           # La phase 13 : la liste vient des fiches du coffre à l'identique, une
           # fiche retirée disparaît, activer et désactiver n'écrit que dans le
           # dossier de données de l'interface (fiches relues identiques octet pour
@@ -78,112 +78,112 @@ jobs:
           # en listes, pas de `type` pour stdio), l'agent reçoit ce qui est actif
           # — prouvé en le lui demandant —, et un serveur muet est nommé avec la
           # raison constatée, jamais « en panne ».
-          python3 tests/test_phase13_mcp.py
+          python3 tests/test_mcp_declares.py
           # La phase 14 : les fichiers du coffre, en lecture seule. Rien ne sort
           # de la racine (`..`, chemin absolu, et surtout lien symbolique résolu
           # *avant* le contrôle), la note relue est intacte (empreinte et date
           # avant/après), aucune route n'écrit (un POST y est une route inconnue),
           # un binaire ou un fichier trop gros est nommé avec sa raison, et la page
           # ne prétend pas avoir copié un chemin quand le navigateur ne le permet pas.
-          python3 tests/test_phase14_coffre.py
+          python3 tests/test_fichiers_du_coffre.py
           # La phase 15, le module du terminal : un vrai `/bin/sh` dans un vrai
           # pseudo-terminal, pas une doublure. Le curseur ne rejoue pas les mêmes
           # octets, le tampon est borné et le dit au lecteur en retard, fermer tue
           # le shell **et** son enfant qui traîne (un shell qui ignore SIGHUP et
           # ne relit plus son entrée doit tomber quand même), et la taille
           # annoncée arrive jusqu'à `stty size`.
-          python3 tests/test_phase15_terminal.py
+          python3 tests/test_terminal.py
           # La phase 15 par la porte de l'interface : un seul terminal pour la
           # page, rouvert quand le shell est mort, la sortie qui descend le flux
           # déjà là (SSE) et les frappes qui montent par POST. Une frappe trop
           # longue, vide ou qui n'est pas du texte est refusée en nommant la
           # borne ; un terminal mort rend 404 au lieu de mentir ; `exit 4` se lit
           # dans la fin du flux, et l'état ne prétend pas qu'il est encore ouvert.
-          python3 tests/test_phase15_terminal_http.py
+          python3 tests/test_terminal_routes.py
           # La voix (phase 16) : deux services du réseau privé, aucun d'eux
           # n'existant encore. Sans adresse, les deux commandes sont dites
           # indisponibles ; avec, l'aller-retour est éprouvé contre deux
           # serveurs témoins ; éteints, le refus nomme le service. Aucune
           # dépendance n'est entrée dans le dépôt pour autant (critère 12).
-          python3 tests/test_phase16_voix.py
+          python3 tests/test_voix.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui
           # empêchent le débordement à 390 px, reprises de la phase 17.
-          python3 tests/test_phase20a.py
+          python3 tests/test_mode_simple_retire.py
           # Phase 20, tranche B : le socle des modules — deux colonnes par défaut
           # à 1280, 1920 et 2560 px, chaque entrée de Configuration en tiroir
           # temporaire refermé par Échap, partage égal de la hauteur, un module
           # déclaré une seule fois ; un module à la fois à 390 px ; un module
           # dont la fonction manque le dit (sans serveur MCP, sans agents).
-          python3 tests/test_phase20b.py
+          python3 tests/test_modules_et_disposition.py
           # Phase 20, tranche C1 : le registre complété — une déclaration sans
           # chargeur refusée, le terminal déclaré comme module (shell, flux,
           # rejeu), un module placé chargé à son arrivée et dont l'entrée dit
           # « placé », « Créer la version » inactif sur un coffre sans agents.
-          python3 tests/test_phase20c1.py
+          python3 tests/test_registre_des_modules_page.py
           # Tranche C2 : le menu Apparence — serveur (persistance, validation)
           # puis page (cinq dispositions mesurées, placement, persistance).
-          python3 tests/test_phase20c2.py
-          python3 tests/test_phase20c2_page.py
+          python3 tests/test_menu_apparence.py
+          python3 tests/test_menu_apparence_page.py
           # Tranche D (US-53) : une disposition par chantier — serveur
           # (copie keyed par chantier/session, retour au défaut, copie
           # corrompue) puis page (deux chantiers, bouton, téléphone, alerte).
-          python3 tests/test_phase20d.py
-          python3 tests/test_phase20d_page.py
-          python3 tests/test_phase21a.py
-          python3 tests/test_phase21b.py
-          python3 tests/test_phase23.py
+          python3 tests/test_disposition_par_chantier.py
+          python3 tests/test_disposition_par_chantier_page.py
+          python3 tests/test_mcp_par_version.py
+          python3 tests/test_effort_de_reflexion.py
+          python3 tests/test_session_par_conversation.py
           # Phase 24, tranche E6 (US-72) : le fournisseur par défaut à la
           # création d'une session sans version est llama-swap (openai_compat),
           # pas ollama (retiré en phase 27, US-80 : refusé) — version garde son outil, page
           # présélectionnée.
-          python3 tests/test_phase24e6.py
+          python3 tests/test_fournisseur_par_defaut.py
           # Phase 24, tranche E1 (US-64/65) : le raisonnement déplié porte une
           # teinte dédiée (contraste 8,9:1 mesuré dans Chromium), et le modèle
           # en cours (nom + fournisseur) se lit sous « Envoyer » — serveur
           # (GET /sessions renvoie le fournisseur) puis page (Chromium).
-          python3 tests/test_phase24e1.py
-          python3 tests/test_phase24e1_page.py
+          python3 tests/test_raisonnement_et_modele.py
+          python3 tests/test_raisonnement_et_modele_page.py
           # Phase 24, tranche E3 (US-68, amendée par US-73) : le module
           # Conversations liste le réel — « Sessions » ne montre que les
           # sessions sans chantier, « Chantiers en cours » liste les chantiers
           # du coffre — serveur (GET /sessions renvoie le chantier) puis page
           # (Chromium).
-          python3 tests/test_phase24e3.py
-          python3 tests/test_phase24e3_page.py
+          python3 tests/test_module_conversations.py
+          python3 tests/test_module_conversations_page.py
           # Phase 25, tranche F1 (US-73) : « Chantiers en cours » liste le
           # chantier — nom du chantier en premier, date et heure de la
           # dernière session en dessous, ligne même sans session, un clic
           # rouvre la dernière session ou en ouvre une neuve — page (Chromium).
-          python3 tests/test_phase25f1_page.py
+          python3 tests/test_chantiers_en_cours_page.py
           # Phase 27, US-77 : une conversation ouverte depuis un chantier porte
           # le nom de son projet et le garde au relu du disque.
-          python3 tests/test_phase27_us77.py
+          python3 tests/test_conversation_de_chantier.py
           # Phase 27, US-78 : changer la version d'une conversation ouverte —
           # même agent, même outil ; le fil reste ; refus dits ; page (Chromium).
-          python3 tests/test_phase27_us78.py
+          python3 tests/test_changer_de_version.py
           # Phase 27, US-81 à 83 : version de départ d'une conversation de
           # chantier, changement de version tous outils, reprise vierge ou
           # transcription (faux service OpenAI et faux pont ACP).
-          python3 tests/test_phase27_versions.py
+          python3 tests/test_versions_utilisables.py
           # Phase 27, US-84 : le fil en bulles (Chromium) et la consigne de
           # langue du raisonnement (direct et ACP).
-          python3 tests/test_phase27_us84.py
+          python3 tests/test_fil_en_bulles.py
           # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
           # · nom ; conversations d'un projet dépliées au panneau (Chromium).
-          python3 tests/test_phase27_us85.py
+          python3 tests/test_menu_des_conversations.py
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
-          python3 tests/test_phase28_replis_mobile.py
+          python3 tests/test_replis_mobile.py
           # Phase 29, US-86 : arrêter le tour en cours — ACP (session/cancel,
           # pont gardé), direct (connexion coupée, serveur qui cesse d'écrire),
           # permission refusée, pont sourd fermé au délai ; puis le bouton carré.
-          python3 tests/test_phase29_stop.py
-          python3 tests/test_phase29_stop_page.py
+          python3 tests/test_arreter.py
+          python3 tests/test_arreter_page.py
           # Phase 30, US-87 : une session neuve subie (pont arrêté, inactivité,
           # réglage, redémarrage) reprend le fil ; une remise à zéro, non.
-          python3 tests/test_phase30_reprise.py
+          python3 tests/test_reprise_du_fil.py
           # Les MCP lancés avec les vraies valeurs de la machine (mcp.local.json),
           # jamais une valeur d'exemple du gabarit envoyée en silence.
           python3 tests/test_mcp_local.py
@@ -201,17 +201,17 @@ jobs:
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).
-          python3 tests/test_phase24e4.py
-          python3 tests/test_phase24e4_page.py
-          python3 tests/test_phase24e2.py
-          python3 tests/test_phase24e2_page.py
-          python3 tests/test_phase24e2_orpheline_page.py
-          python3 tests/test_phase24e5_page.py
-          python3 tests/test_phase22_b1.py
+          python3 tests/test_conversations_retractable.py
+          python3 tests/test_conversations_retractable_page.py
+          python3 tests/test_panneau_agents.py
+          python3 tests/test_panneau_agents_page.py
+          python3 tests/test_version_par_defaut_orpheline_page.py
+          python3 tests/test_fichier_pleine_largeur_page.py
+          python3 tests/test_sous_agent_en_lecture.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une
           # version — case à la création, contrat chargé, barrière levée.
-          python3 tests/test_phase22_b2.py
+          python3 tests/test_sous_agent_qui_ecrit.py
           # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
           # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes
           # et droits du fichier gardés, aucun fichier temporaire laissé —,
@@ -233,26 +233,26 @@ jobs:
           # **mesurée dans un vrai Chromium** à 390 et 1280 px — fil au-dessus,
           # saisie pleine largeur, Envoyer dessous, rien qui sorte de l'écran
           # quand un panneau s'ouvre, jeton retiré de l'adresse.
-          python3 tests/test_tranche_18a.py
+          python3 tests/test_fil_et_saisie.py
           # Phase 18, tranche B : renommer et supprimer une conversation — noms
           # par défaut distincts, nom qui survit au redémarrage, 409 pendant un
           # tour, coffre intact (empreintes), et les gestes rejoués dans Chromium.
-          python3 tests/test_tranche_18b.py
+          python3 tests/test_nommer_supprimer_conversation.py
           # Phase 18, tranche MÉMOIRE : un fournisseur direct reçoit l'historique
           # et un contexte OBSIA compact relu dans le coffre à chaque envoi ; le
           # modèle par défaut est annoncé par le serveur ; une erreur se lit.
-          python3 tests/test_tranche_18_memoire.py
+          python3 tests/test_fournisseurs_directs.py
           # Phase 18, tranche C : MCP, Équipes et Appairer dans un sous-menu
           # « Configuration », mesuré dans Chromium — mêmes panneaux qu'avant,
           # Échap, clic ailleurs, parcours au clavier.
-          python3 tests/test_tranche_18c.py
+          python3 tests/test_sous_menu_configuration.py
           # Le délai d'attente du modèle (45 s par défaut) et le modèle par
           # défaut, réglables dans l'environnement ; un délai illisible refusé.
           python3 tests/test_reglages_modele.py
           # Phase 18, tranche D : les fournisseurs, la clé enregistrée une fois
           # — fichier 600, jamais rendue, cherchée partout où elle ne doit pas
           # être (réponses, journal, coffre, dépôt), panneau dans Chromium.
-          python3 tests/test_tranche_18d.py
+          python3 tests/test_fournisseurs_enregistres.py
           # Un fournisseur direct n'a pas d'outils : la consigne ouvre son message
           # système, et un appel d'outil inventé se lit au lieu d'un marqueur brut.
           python3 tests/test_directs_sans_outils.py
@@ -260,16 +260,16 @@ jobs:
           # fil borné au centre, réglages puis fichiers à droite, panneaux
           # repliables et retenus, tiroir ☰ sur téléphone — mesurée dans Chromium
           # à 2560, 1920, 1280 et 390 px.
-          python3 tests/test_tranche_18f.py
+          python3 tests/test_coque_grand_ecran.py
           # Phase 18, tranche E : les versions nommées d'un agent du coffre, leur
           # outil et leur modèle — modèle demandé au pont ACP par le protocole,
           # sur deux ponts, refus du pont dit sans casser le tour, orpheline
           # gardée, panneau Agents dans Chromium.
-          python3 tests/test_tranche_18e.py
+          python3 tests/test_agents_et_modeles.py
           # Phase 19 : retours de test, série 2 — panneaux qui défilent jusqu'en
           # bas, section Contexte (bascule, seuil), ↻ qui demande confirmation,
           # titre « OBSIA », corbeille du haut retirée ; mesuré dans Chromium.
-          python3 tests/test_phase19.py
+          python3 tests/test_retours_serie_2_page.py
           # L'émulateur d'écran de la page, éprouvé sans navigateur : il est lu
           # dans app.html entre ses deux bornes, donc une copie ne peut pas
           # diverger. Couleurs composées, séquences coupées en deux, cap de

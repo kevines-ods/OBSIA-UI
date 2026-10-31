@@ -1,6 +1,6 @@
 // Phase 24, tranche E5 — un fichier ouvert prend toute la largeur de sa
 // colonne (US-71), dans un vrai Chromium. Ne juge rien : une ligne JSON par
-// mesure, `test_phase24e5_page.py` compare.
+// mesure, `test_fichier_pleine_largeur_page.py` compare.
 //
 // Usage : node tests/phase24e5.mjs <url avec jeton>
 

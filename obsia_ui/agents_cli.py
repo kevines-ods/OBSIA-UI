@@ -44,7 +44,7 @@ n'embarque donc toujours rien : elle nomme une commande que la machine
 exécuterait de toute façon. Et le pont **installé gagne toujours** — le repli
 n'est qu'un secours, jamais un détour.
 
-C'est ce que `tests/test_phase5_agents_cli.py` met à l'épreuve en
+C'est ce que `tests/test_agents_cli_acp.py` met à l'épreuve en
 **empoisonnant** le binaire `vibe` : si le fournisseur lançait `vibe` au lieu
 de `vibe-acp`, le tour échouerait au lieu de rendre un résultat.
 

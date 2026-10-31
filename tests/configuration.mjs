@@ -1,5 +1,5 @@
 // Le sous-menu « Configuration », dans un vrai Chromium (phase 18, tranche C).
-// Ne juge rien : une ligne JSON par état observé, `test_tranche_18c.py` compare.
+// Ne juge rien : une ligne JSON par état observé, `test_sous_menu_configuration.py` compare.
 //
 // Les gestes clavier passent par `Input.dispatchKeyEvent` — de vraies touches,
 // pas des événements fabriqués dans la page — pour que la navigation au clavier

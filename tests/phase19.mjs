@@ -1,5 +1,5 @@
 // Phase 19 — retours de test, série 2, dans un vrai Chromium.
-// Ne juge rien : une ligne JSON par état, `test_phase19.py` compare.
+// Ne juge rien : une ligne JSON par état, `test_retours_serie_2_page.py` compare.
 //
 // Usage : node tests/phase19.mjs <url avec jeton>
 

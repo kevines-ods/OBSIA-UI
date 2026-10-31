@@ -581,7 +581,7 @@ class AcpProvider(Fournisseur):
             # par n'importe quel autre fil) referme pour de bon, donc cette
             # seconde lecture ferme la fenêtre entièrement — prouvé par un
             # vrai `Popen`, seulement retenu sur un rendez-vous pendant qu'on
-            # ferme (`tests/test_phase22_b1.py`).
+            # ferme (`tests/test_sous_agent_en_lecture.py`).
             if self._fermeture_demandee.is_set():
                 self.fermer()
                 raise FournisseurInjoignable(

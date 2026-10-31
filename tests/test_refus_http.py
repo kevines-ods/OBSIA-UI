@@ -86,13 +86,13 @@ GESTES_ATTENDUS = [
     "bouton-agents:click",
     # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de
     # création/édition — un geste **local**, éprouvé dans Chromium par
-    # `tests/test_phase24e2_page.py`.
+    # `tests/test_panneau_agents_page.py`.
     "bouton-annuler-version:click",
     "bouton-appairer:click",
     # Phase 20, tranche C2 : le menu Apparence — des gestes **locaux** (ouvrir le
     # sous-menu, le fermer à Échap, parcourir au clavier), qui ne demandent rien
     # au serveur ; ce qu'ils font est mesuré dans Chromium par
-    # `tests/test_phase20c2_page.py`.
+    # `tests/test_menu_apparence_page.py`.
     "bouton-apparence:click",
     "bouton-apparence:keydown",
     # Phase 29 (US-86) : arrêter le tour en cours.
@@ -101,7 +101,7 @@ GESTES_ATTENDUS = [
     # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
     # (ouvrir, fermer, parcourir) : ils ne demandent rien au serveur, et sont
     # éprouvés ici pour qu'aucune exception ne s'en échappe ; ce qu'ils font est
-    # mesuré dans Chromium par `tests/test_tranche_18c.py`.
+    # mesuré dans Chromium par `tests/test_sous_menu_configuration.py`.
     "bouton-configuration:click",
     "bouton-configuration:keydown",
     # Phase 19 : ouvrir la section Contexte (rien n'y part au serveur).
@@ -112,7 +112,7 @@ GESTES_ATTENDUS = [
     "bouton-conversations:click",
     # Phase 24, tranche E2 (US-66) : déplier/replier le formulaire de création
     # — un geste **local**, éprouvé dans Chromium par
-    # `tests/test_phase24e2_page.py`. (Trié avant « bouton-creer-version:click » :
+    # `tests/test_panneau_agents_page.py`. (Trié avant « bouton-creer-version:click » :
     # « - » précède « : » dans l'ordre du relevé.)
     "bouton-creer-version-deplier:click",
     "bouton-creer-version:click",
@@ -152,7 +152,7 @@ GESTES_ATTENDUS = [
     "bouton-renommer:click",
     # Phase 24, tranche E4 (US-69) : le bouton de rétraction du module
     # Conversations — un geste **local** (pas d'appel au serveur), éprouvé
-    # dans Chromium par `tests/test_phase24e4_page.py`.
+    # dans Chromium par `tests/test_conversations_retractable_page.py`.
     "bouton-retracter-conversations:click",
     # Le seul geste **local** de l'interface : fixer le seuil du contexte ne demande
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
@@ -169,7 +169,7 @@ GESTES_ATTENDUS = [
     # Phase 24, tranche E2 (US-67) : le sous-menu « Version par défaut ▾ » —
     # des gestes **locaux** (ouvrir, fermer à Échap, parcourir au clavier), qui
     # ne demandent rien au serveur ; ce qu'ils font est mesuré dans Chromium
-    # par `tests/test_phase24e2_page.py`.
+    # par `tests/test_panneau_agents_page.py`.
     "bouton-version-defaut:click",
     "bouton-version-defaut:keydown",
     "chantiers:click",
@@ -182,7 +182,7 @@ GESTES_ATTENDUS = [
     "equipes:click",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
     # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par
-    # `tests/test_phase20b.py`.
+    # `tests/test_modules_et_disposition.py`.
     "fermer-tiroir:click",
     # Phase 14 : un geste de lecture du coffre (bouton-fichiers est plus haut dans
     # l'ordre alphabétique). Refusé, il doit nommer sa route comme les autres.
@@ -217,7 +217,7 @@ GESTES_ATTENDUS = [
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne
-    # s'en échappe, et dans `tests/test_tranche_18a.py` pour ce qu'il fait.
+    # s'en échappe, et dans `tests/test_fil_et_saisie.py` pour ce qu'il fait.
     "zone-configuration:focusout",
     "zone-fil:scroll",
 ]
@@ -288,7 +288,7 @@ def main() -> int:
     # tranches, et une vérification d'équipe qui tomberait ne dirait rien du refus.
     # Ce qu'il ne juge pas, il le **montre** quand même — un échec voisin qui
     # disparaîtrait sous le tapis serait pire qu'un échec ; c'est
-    # `tests/test_phase9_equipe_au_travail.py` qui a la charge de le refuser.
+    # `tests/test_equipe_au_travail.py` qui a la charge de le refuser.
     siennes = [v for v in rapport["verifications"] if v["scenario"] in SCENARIOS_ATTENDUS]
     autres = [v for v in rapport["verifications"] if v["scenario"] not in SCENARIOS_ATTENDUS]
     verifier(

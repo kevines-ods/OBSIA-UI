@@ -399,7 +399,7 @@ deux répondent à « où je suis / comment je regarde ».
   17** qui posera le geste de bascule, sans avoir à retoucher cette règle.
 - **Un compte inconnu s'affiche `—`**, jamais `0` : un zéro se lirait « contexte vide » et
   n'avertirait jamais.
-- Vérifié par `tests/test_phase11_jauge_et_seuil.py` (DOM simulé, et relevé de **ce qui
+- Vérifié par `tests/test_jauge_de_contexte.py` (DOM simulé, et relevé de **ce qui
   part réellement** au modèle), puis dans un vrai navigateur sur la page servie : jauge
   hors du fil, `96 %` avec un seuil de 200 pour 191 caractères, alerte « approche » dans le
   fil alors que l'usage est **sous** le seuil, et jauge `display:none` en mode simple
@@ -439,7 +439,7 @@ deux répondent à « où je suis / comment je regarde ».
   cas où elle est la seule issue.
 - **Un évènement est publié** (`fil_reinitialise`) : un second appareil ne garde pas un
   fil qui n'existe plus.
-- Vérifié par `tests/test_phase12_repartir_a_zero.py` (magasin froid pour la survie de la
+- Vérifié par `tests/test_repartir_a_zero.py` (magasin froid pour la survie de la
   session, disque pour la persistance, refus déterministe par un faux modèle qui attend,
   ce qui part réellement au tour suivant), page rejouée comprise, puis dans un vrai
   navigateur sur la page servie.
@@ -483,7 +483,7 @@ deux répondent à « où je suis / comment je regarde ».
   l'effet dépend du modèle). Normal n'envoie
   rien : c'est le défaut du fournisseur.
 - **Le mode simple ne montre ni le bouton ni le panneau** : c'est un outil d'atelier.
-- Vérifié par `tests/test_phase13_mcp.py` (fiches lues et nommées, fiche illisible nommée,
+- Vérifié par `tests/test_mcp_declares.py` (fiches lues et nommées, fiche illisible nommée,
   traduction dans la forme ACP du protocole, coffre identique octet pour octet après
   activation comme après refus, état dans le dossier de données, agent qui relit ce qu'il a
   reçu, serveur muet nommé, page rejouée comprise), puis dans un vrai navigateur sur la page
@@ -551,7 +551,7 @@ les fichiers, ouvrir une note et copier son chemin**.
   Le correctif est **déjà diagnostiqué et
   rattaché à la phase 17** (`flex-wrap: wrap` sur la rangée, `grid-template-columns: minmax(0,
   1fr)` sur `main`) ; cette phase ne le corrige pas et ne prétend pas le contraire.
-- Vérifié par `tests/test_phase14_coffre.py` (rien ne sort de la racine, y compris par un lien
+- Vérifié par `tests/test_fichiers_du_coffre.py` (rien ne sort de la racine, y compris par un lien
   symbolique ; la note relue est intacte par empreinte et par date ; un binaire ou un fichier
   trop gros est nommé avec sa raison ; aucune réponse ne révèle le chemin du coffre sur la
   machine ; la page rejouée sous `node` ne prétend pas avoir copié), puis dans Chromium sur la
