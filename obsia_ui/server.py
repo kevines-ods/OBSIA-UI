@@ -102,6 +102,36 @@ class CorpsInvalide(Exception):
 
 # whitelist explicite : jamais de chemin de fichier construit depuis la
 # requête sans passer par cette liste (pas de traversée de répertoire possible)
+#: Les fichiers servis **sans jeton** : rien de sensible, aucune donnée — tout
+#: ce qui est réel passe par des routes qui exigent le jeton. Les polices
+#: (`POLICES`, sous `/fonts/`) le sont aussi.
+FICHIERS_SANS_JETON = {
+    # La page elle-même : une coquille. L'exiger cassait chaque
+    # rafraîchissement — la page retire le jeton de l'adresse (US-47) et le
+    # relit dans le navigateur (retour d'usage du 2026-10-30). Elle ne doit pas
+    # pouvoir être encadrée par un site tiers : elle y lirait son propre jeton
+    # et un clic détourné y accepterait une permission (relecture PR #109).
+    # Revalidée à chaque chargement : jamais un vieux code face à des routes
+    # qui ont changé.
+    "/": ("app.html", "text/html; charset=utf-8", {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-cache",
+    }),
+    # Son style et son script : même statut que la page ; aucun site tiers ne
+    # les charge (une route sans jeton reste inoffensive ou protégée).
+    "/app.css": ("app.css", "text/css; charset=utf-8",
+                 {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+                  "Cache-Control": "no-cache"}),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8",
+                {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+                 "Cache-Control": "no-cache"}),
+    # L'icône de l'onglet, chargée par `<link rel="icon">` sans jeton possible.
+    "/icone.svg": ("icone.svg", "image/svg+xml", {}),
+}
+
 POLICES = {
     "space-grotesk-latin-variable.woff2",
     "inter-latin-variable.woff2",
@@ -461,6 +491,26 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             except Exception as exc:
                 self._erreur_imprevue(exc)
 
+        def _servir_sans_jeton(self, chemin: str, morceaux: list[str]) -> bool:
+            """Sert un fichier de `FICHIERS_SANS_JETON` s'il en est un, et le
+            dit ; sinon ne touche à rien."""
+            if len(morceaux) == 2 and morceaux[0] == "fonts" and morceaux[1] in POLICES:
+                fichier, type_contenu, entetes = os.path.join("fonts", morceaux[1]), "font/woff2", {}
+            elif chemin in FICHIERS_SANS_JETON:
+                fichier, type_contenu, entetes = FICHIERS_SANS_JETON[chemin]
+            else:
+                return False
+            with open(os.path.join(DOSSIER_STATIQUE, fichier), "rb") as f:
+                corps = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", type_contenu)
+            self.send_header("Content-Length", str(len(corps)))
+            for nom, valeur in entetes.items():
+                self.send_header(nom, valeur)
+            self.end_headers()
+            self.wfile.write(corps)
+            return True
+
         def _traiter_get(self):
             chemin = urlparse(self.path).path
             morceaux = [p for p in chemin.split("/") if p]
@@ -473,87 +523,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.end_headers()
                 return
 
-            # l'icône de l'onglet : chargée par `<link rel="icon">`, sans
-            # en-tête qui porterait le jeton — et rien de sensible
-            if chemin == "/icone.svg":
-                with open(os.path.join(DOSSIER_STATIQUE, "icone.svg"), "rb") as f:
-                    corps = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "image/svg+xml")
-                self.send_header("Content-Length", str(len(corps)))
-                self.end_headers()
-                self.wfile.write(corps)
-                return
-
-            # Le style de la page : aussi peu sensible que la page, chargé par
-            # `<link>` sans jeton ; revalidé comme elle à chaque chargement.
-            # Le script de la page : même statut que la page et son style —
-            # rien de sensible, aucune donnée ; c'est l'API qui exige le jeton.
-            if chemin == "/app.js":
-                with open(os.path.join(DOSSIER_STATIQUE, "app.js"), "rb") as f:
-                    corps = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/javascript; charset=utf-8")
-                self.send_header("Content-Length", str(len(corps)))
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                self.wfile.write(corps)
-                return
-
-            if chemin == "/app.css":
-                with open(os.path.join(DOSSIER_STATIQUE, "app.css"), "rb") as f:
-                    corps = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/css; charset=utf-8")
-                self.send_header("Content-Length", str(len(corps)))
-                self.send_header("X-Content-Type-Options", "nosniff")
-                # Aucun site tiers ne charge la feuille : une route sans jeton
-                # reste inoffensive ou protégée.
-                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                self.wfile.write(corps)
-                return
-
-            # exemptées du jeton : ce sont des fichiers de police, rien de
-            # sensible — et le navigateur les charge via @font-face, sans
-            # en-tête ni requête qui porterait le jeton
-            if len(morceaux) == 2 and morceaux[0] == "fonts" and morceaux[1] in POLICES:
-                with open(os.path.join(DOSSIER_STATIQUE, "fonts", morceaux[1]), "rb") as f:
-                    corps = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "font/woff2")
-                self.send_header("Content-Length", str(len(corps)))
-                self.end_headers()
-                self.wfile.write(corps)
-                return
-
-            # La page elle-même, sans jeton : ce n'est qu'une coquille, sans
-            # donnée ni secret — tout ce qui est réel passe par des routes qui
-            # exigent le jeton. L'exiger ici cassait chaque rafraîchissement : la
-            # page retire le jeton de l'adresse (US-47) et le garde dans le
-            # navigateur, mais le serveur la refusait avant qu'elle puisse le
-            # relire (retour d'usage du 2026-10-30).
-            if chemin == "/":
-                with open(os.path.join(DOSSIER_STATIQUE, "app.html"), "rb") as f:
-                    corps = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(corps)))
-                # Servie sans jeton, la page ne doit pas pouvoir être encadrée
-                # par un site tiers : elle y lirait son propre jeton et un clic
-                # détourné y accepterait une permission (relecture PR #109).
-                self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Referrer-Policy", "no-referrer")
-                # Revalidée à chaque chargement : jamais un vieux code face à
-                # des routes qui ont changé.
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                self.wfile.write(corps)
+            # Les fichiers servis sans jeton (`FICHIERS_SANS_JETON`) : la page,
+            # son style, son script, l'icône et les polices.
+            if self._servir_sans_jeton(chemin, morceaux):
                 return
 
             if not self._autorise():
