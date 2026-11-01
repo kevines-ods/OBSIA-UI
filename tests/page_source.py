@@ -2,7 +2,12 @@
 (app.css) et son script (app.js), séparés depuis l'analyse extérieure (P2).
 
 Les suites qui cherchent une ligne de la page — une route appelée, un module
-déclaré — la cherchent là où elle vit, sans savoir dans quel fichier."""
+déclaré — la cherchent là où elle vit, sans savoir dans quel fichier.
+
+Attention au sens : c'est juste pour une **absence** (« aucun sélecteur de
+dossier, nulle part ») ou un appel (« la page appelle GET /mcp ») ; c'est
+faux pour « le document déclare tel élément » — un élément créé par le
+script le satisferait. Celles-là lisent app.html seul."""
 import os
 
 STATIQUE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "obsia_ui", "static")

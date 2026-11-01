@@ -30,7 +30,7 @@ const cheminPage = process.argv[2];
 const html = fs.readFileSync(cheminPage, "utf8");
 // Le script vit dans app.js depuis la séparation de la page (P2) : on lit
 // celui que la page charge ; un script encore en ligne compte aussi.
-const source = html.match(/<script src="\.\/(app\.js)"><\/script>/);
+const source = html.match(/<script[^>]*\bsrc=["']\.?\/?([^"']+\.js)["']/);
 const extrait = source
   ? [null, fs.readFileSync(path.join(path.dirname(cheminPage), source[1]), "utf8")]
   : html.match(/<script>([\s\S]*?)<\/script>/);
