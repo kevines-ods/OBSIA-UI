@@ -94,7 +94,18 @@ CORPS = {
     "/disposition/defaut": {"cible": "session:inconnue"},
 }
 
+EXACTES = {
+    ("terminal",), ("terminal", "frappe"), ("terminal", "taille"), ("terminal", "fermeture"),
+    ("sessions",), ("voix", "ecoute"), ("disposition",), ("disposition", "defaut"),
+}
+ACTIONS = {"tours", "permission", "version", "arret", "reinitialisation",
+           "niveau", "nom", "suppression"}
+
 try:
+    verifier("les routes POST exactes du serveur sont celles figées ici",
+             set(server.ROUTES_POST) == EXACTES, sorted(set(server.ROUTES_POST) ^ EXACTES))
+    verifier("les actions de session du serveur sont celles figées ici",
+             set(server.SESSIONS_POST) == ACTIONS, sorted(set(server.SESSIONS_POST) ^ ACTIONS))
     for chemin, attendu in sorted(STATUTS.items()):
         st, corps = poster(chemin, CORPS.get(chemin))
         verifier(f"POST {chemin} : répond {attendu}, comme avant le découpage",

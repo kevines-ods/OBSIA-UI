@@ -153,6 +153,34 @@ ROUTES_GET = {
     tuple(["voix"]): "_get_voix",
 }
 
+#: Les routes POST exactes (sous jeton) et la méthode qui les sert ; les
+#: routes à préfixe (`versions…`, `fournisseurs…`, `mcp-interface/<clé>`,
+#: `mcp/<nom>/<sens>`) et celles dont un segment varie (`sessions/<id>/<action>`,
+#: `sessions/<id>/sous-agent/…`) se reconnaissent après la table, dans
+#: `_traiter_post` — la dictée et la garde du terminal avant la lecture du corps.
+ROUTES_POST = {
+    tuple(["terminal"]): "_post_terminal",
+    tuple(["terminal", "frappe"]): "_post_pilotage_terminal",
+    tuple(["terminal", "taille"]): "_post_pilotage_terminal",
+    tuple(["terminal", "fermeture"]): "_post_pilotage_terminal",
+    tuple(["sessions"]): "_post_sessions",
+    tuple(["voix", "ecoute"]): "_post_ecoute",
+    tuple(["disposition"]): "_post_disposition",
+    tuple(["disposition", "defaut"]): "_post_disposition_defaut",
+}
+
+#: Les actions POST sur une session ouverte (`sessions/<id>/<action>`).
+SESSIONS_POST = {
+    "tours": "_post_tours",
+    "permission": "_post_permission",
+    "version": "_post_version",
+    "arret": "_post_arret",
+    "reinitialisation": "_post_reinitialisation",
+    "niveau": "_post_niveau",
+    "nom": "_post_nom",
+    "suppression": "_post_suppression",
+}
+
 POLICES = {
     "space-grotesk-latin-variable.woff2",
     "inter-latin-variable.woff2",
@@ -1234,16 +1262,14 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             corps = self._corps_json()
 
-            if morceaux == ["terminal"]:
-                self._ouvrir_terminal()
-                return
-
-            if (
-                len(morceaux) == 2
-                and morceaux[0] == "terminal"
-                and morceaux[1] in ("frappe", "taille", "fermeture")
-            ):
-                self._pilotage_du_terminal(morceaux[1], corps)
+            # Le routage : une route exacte (`ROUTES_POST`), une action de
+            # session (`SESSIONS_POST`), puis les routes à préfixe, dont un
+            # segment varie.
+            gestion = ROUTES_POST.get(tuple(morceaux))
+            if gestion is None and len(morceaux) == 3 and morceaux[0] == "sessions":
+                gestion = SESSIONS_POST.get(morceaux[2])
+            if gestion is not None:
+                getattr(self, gestion)(chemin, morceaux, corps)
                 return
 
             if (
@@ -1251,306 +1277,288 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 and morceaux[0] == "mcp"
                 and morceaux[2] in ("activation", "desactivation")
             ):
-                # US-23 : activer ou désactiver **pour cette interface**. Aucune
-                # de ces deux routes n'ouvre un fichier du coffre en écriture —
-                # l'état va dans le dossier de données, et la fiche reste
-                # intacte (critère 10).
-                # Phase 21 (US-57) : l'activation pour toute l'interface n'existe
-                # plus — on la dit partie, et où elle vit désormais.
-                self._json(410, {"erreur": (
-                    "Les MCP ne s'activent plus pour toute l'interface : on les coche "
-                    "sur une version d'agent, au module Agents.")})
+                self._post_activation_mcp(chemin, morceaux, corps)
                 return
 
-            if morceaux == ["sessions"]:
-                # Une **équipe rappelée** (phase 8) range une session telle qu'elle
-                # a été enregistrée : ses agents, leurs fournisseurs et modèles,
-                # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
-                # foi** : ce qu'une requête proposerait en plus (`agent`,
-                # `fournisseur`, `modele`, `chantier`) ne la corrige pas. Pour la
-                # modifier, on corrige son fichier dans le coffre, puis on la
-                # rappelle (DESIGN.md §12 : « Pour la modifier, on corrige le
-                # fichier, puis on la rappelle. ») — rien ici ne le fait à votre
-                # place.
-                nom_equipe = corps.get("equipe")
-                if nom_equipe is not None:
-                    # Un nom porté par deux fichiers ne se rappelle pas : on ne
-                    # choisit pas à la place de l'auteur du coffre. Rendre la
-                    # première par ordre alphabétique rappellerait **une équipe en
-                    # croyant en rappeler une autre**, en 201 et sans un mot —
-                    # l'erreur la plus coûteuse, parce qu'elle a l'air de marcher.
-                    try:
-                        equipe = (
-                            equipes.resoudre(config.chemin_coffre, nom_equipe)
-                            if isinstance(nom_equipe, str)
-                            else None
-                        )
-                    except equipes.EquipeAmbigue as exc:
-                        self._json(400, {"erreur": str(exc)})
-                        return
-                    if equipe is None:
-                        self._json(
-                            400,
-                            {
-                                "erreur": (
-                                    f"Équipe inconnue : {nom_equipe!r}. L'interface "
-                                    "ne propose que les équipes du coffre."
-                                )
-                            },
-                        )
-                        return
-                    # Chaque agent de l'équipe doit exister dans le coffre, et
-                    # c'est **ici** qu'on s'en assure — pas au premier tour.
-                    # Les agents parlent chacun leur tour : un agent renommé ou
-                    # supprimé ne fait pas échouer le rappel, il fait mourir la
-                    # session **plus tard**, quand vient son tour — et sans
-                    # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
-                    # d'emblée, en nommant le fautif : c'est une ligne du fichier
-                    # d'équipe qu'il faut corriger, et on dit laquelle.
-                    for a in equipe.agents:
-                        if a.fournisseur == "ollama":
-                            # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
-                            # chaque tour (relecture PR #98, BLOQUANT).
-                            self._json(400, {"erreur": (
-                                f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
-                                "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
-                                "(openai_compat ou acp).")})
-                            return
-                        try:
-                            vault.lire_agent(config.chemin_coffre, a.agent)
-                        except vault.AgentIntrouvable as exc:
-                            self._json(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
-                            return
-                        except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-                            # Le coffre ne se lit pas : ce n'est pas une faute de
-                            # la requête (400), c'est une panne côté coffre (500)
-                            # — et la réponse nomme le fichier à corriger.
-                            self._json(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
-                            return
-                    premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
-                    session = magasin.creer(
-                        premier.agent,
-                        premier.fournisseur,
-                        premier.modele,
-                        chantier=equipe.chantier,
-                        # US-77 : le projet du chantier de l'équipe nomme aussi la
-                        # conversation (relecture PR #97, FAIBLE 1).
-                        projet=_projet_du_carnet(config.chemin_coffre, equipe.chantier),
-                        equipe={
-                            "nom": equipe.nom,
-                            "agents": [_agent_equipe_json(a) for a in equipe.agents],
+            if morceaux and morceaux[0] == "versions":
+                self._post_versions(chemin, morceaux, corps)
+                return
+
+            if morceaux and morceaux[0] == "fournisseurs":
+                self._post_fournisseurs(chemin, morceaux, corps)
+                return
+
+            if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
+                self._post_mcp_interface(chemin, morceaux, corps)
+                return
+
+            if len(morceaux) in (4, 5) and morceaux[0] == "sessions" and morceaux[2] == "sous-agent":
+                self._post_sous_agent(chemin, morceaux, corps)
+                return
+
+            self._json(404, {"erreur": "route inconnue"})
+
+        def _post_terminal(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._ouvrir_terminal()
+
+        def _post_pilotage_terminal(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._pilotage_du_terminal(morceaux[1], corps)
+
+        def _post_activation_mcp(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            # US-23 : activer ou désactiver **pour cette interface**. Aucune
+            # de ces deux routes n'ouvre un fichier du coffre en écriture —
+            # l'état va dans le dossier de données, et la fiche reste
+            # intacte (critère 10).
+            # Phase 21 (US-57) : l'activation pour toute l'interface n'existe
+            # plus — on la dit partie, et où elle vit désormais.
+            self._json(410, {"erreur": (
+                "Les MCP ne s'activent plus pour toute l'interface : on les coche "
+                "sur une version d'agent, au module Agents.")})
+
+        def _post_sessions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            # Une **équipe rappelée** (phase 8) range une session telle qu'elle
+            # a été enregistrée : ses agents, leurs fournisseurs et modèles,
+            # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
+            # foi** : ce qu'une requête proposerait en plus (`agent`,
+            # `fournisseur`, `modele`, `chantier`) ne la corrige pas. Pour la
+            # modifier, on corrige son fichier dans le coffre, puis on la
+            # rappelle (DESIGN.md §12 : « Pour la modifier, on corrige le
+            # fichier, puis on la rappelle. ») — rien ici ne le fait à votre
+            # place.
+            nom_equipe = corps.get("equipe")
+            if nom_equipe is not None:
+                # Un nom porté par deux fichiers ne se rappelle pas : on ne
+                # choisit pas à la place de l'auteur du coffre. Rendre la
+                # première par ordre alphabétique rappellerait **une équipe en
+                # croyant en rappeler une autre**, en 201 et sans un mot —
+                # l'erreur la plus coûteuse, parce qu'elle a l'air de marcher.
+                try:
+                    equipe = (
+                        equipes.resoudre(config.chemin_coffre, nom_equipe)
+                        if isinstance(nom_equipe, str)
+                        else None
+                    )
+                except equipes.EquipeAmbigue as exc:
+                    self._json(400, {"erreur": str(exc)})
+                    return
+                if equipe is None:
+                    self._json(
+                        400,
+                        {
+                            "erreur": (
+                                f"Équipe inconnue : {nom_equipe!r}. L'interface "
+                                "ne propose que les équipes du coffre."
+                            )
                         },
                     )
-                    self._json(201, self._session_json(session))
                     return
-
-                # Une **version** d'agent (tranche E) apporte tout : l'agent de
-                # base, l'outil et le modèle. Elle fait foi, comme une équipe.
-                id_version = corps.get("version")
-                # Un fil neuf sans rien de désigné s'ouvre sur la version par
-                # défaut, si l'utilisateur en a choisi une (US-59).
-                if id_version is None and not any(
-                    k in corps for k in ("agent", "chantier", "equipe", "fournisseur", "modele")
-                ):
-                    id_version = registre_versions.defaut() or None
-                if id_version is not None:
-                    version = registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
-                    if version is None:
-                        self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+                # Chaque agent de l'équipe doit exister dans le coffre, et
+                # c'est **ici** qu'on s'en assure — pas au premier tour.
+                # Les agents parlent chacun leur tour : un agent renommé ou
+                # supprimé ne fait pas échouer le rappel, il fait mourir la
+                # session **plus tard**, quand vient son tour — et sans
+                # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
+                # d'emblée, en nommant le fautif : c'est une ligne du fichier
+                # d'équipe qu'il faut corriger, et on dit laquelle.
+                for a in equipe.agents:
+                    if a.fournisseur == "ollama":
+                        # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
+                        # chaque tour (relecture PR #98, BLOQUANT).
+                        self._json(400, {"erreur": (
+                            f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
+                            "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
+                            "(openai_compat ou acp).")})
                         return
                     try:
-                        vault.lire_agent(config.chemin_coffre, version["agent"])
-                    except vault.AgentIntrouvable:
-                        self._json(400, {"erreur": (
-                            f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
-                            "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
+                        vault.lire_agent(config.chemin_coffre, a.agent)
+                    except vault.AgentIntrouvable as exc:
+                        self._json(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
                         return
                     except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-                        self._json(500, {"erreur": str(exc)})
+                        # Le coffre ne se lit pas : ce n'est pas une faute de
+                        # la requête (400), c'est une panne côté coffre (500)
+                        # — et la réponse nomme le fichier à corriger.
+                        self._json(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
                         return
-                    # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
-                    # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
-                    # suivi d'un premier tour en échec (relecture de la PR #67).
-                    if not self._outil_valide(version["outil"]):
-                        self._json(400, {"erreur": (
-                            f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
-                            f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
-                        return
-                    fournisseur, modele, modele_outil = module_versions.vers_session(version)
-                    session = magasin.creer(
-                        version["agent"], fournisseur, modele,
-                        version=version["nom"], modele_outil=modele_outil,
-                        version_id=version["id"], niveau=version.get("niveau", "prudent"),
-                    )
-                    self._json(201, self._session_json(session))
-                    return
+                premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
+                session = magasin.creer(
+                    premier.agent,
+                    premier.fournisseur,
+                    premier.modele,
+                    chantier=equipe.chantier,
+                    # US-77 : le projet du chantier de l'équipe nomme aussi la
+                    # conversation (relecture PR #97, FAIBLE 1).
+                    projet=_projet_du_carnet(config.chemin_coffre, equipe.chantier),
+                    equipe={
+                        "nom": equipe.nom,
+                        "agents": [_agent_equipe_json(a) for a in equipe.agents],
+                    },
+                )
+                self._json(201, self._session_json(session))
+                return
 
-                # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
-                # carnet, donc sans qu'on ait à le nommer (US-3). Il est
-                # identifié par son carnet, pris dans la liste servie par
-                # /chantiers : ce qui n'est pas un chantier du coffre ne résout
-                # rien.
-                #
-                # Le dossier de travail, lui, ne se déduit **pas** du chantier :
-                # il reste la racine du coffre, où vit le cerveau de l'agent
-                # (cf. `_construire_fournisseur`). Rien, dans une requête, ne le
-                # désigne — et l'US-4 porte sur le geste de l'utilisateur, pas sur
-                # la portée du dossier.
-                identifiant = corps.get("chantier")
-                chantier = None
-                if identifiant is not None:
-                    if isinstance(identifiant, str):
-                        chantier = chantiers.resoudre(config.chemin_coffre, identifiant)
-                    if chantier is None:
-                        self._json(
-                            400,
-                            {
-                                "erreur": (
-                                    f"Chantier inconnu : {identifiant!r}. L'interface "
-                                    "ne propose que les chantiers en cours du coffre."
-                                )
-                            },
-                        )
-                        return
-                agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
-                # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
-                # création d'une session sans version est openai_compat (llama-swap
-                # en local), pas ollama. Ce défaut ne s'applique que quand aucune
-                # version par défaut n'a été choisie (US-59) : une version par
-                # défaut reste prioritaire, c'est un choix explicite de
-                # l'utilisateur. `or` plutôt que `.get(clé, défaut)` : un client
-                # qui envoie explicitement `"fournisseur": null` retombe sur le
-                # défaut au lieu de créer une session au fournisseur nul.
-                fournisseur = corps.get("fournisseur") or "openai_compat"
-                # Plus de modèle écrit en dur (phase 18) : vide, il sera le
-                # premier que le serveur annonce, cherché au premier tour —
-                # créer une session ne dépend pas d'un serveur qui répond.
-                modele = (corps.get("modele") or "").strip()
-                if fournisseur == "ollama":
-                    # US-80 (phase 27) : plus de session neuve sur Ollama.
-                    self._json(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
-                    return
-                if fournisseur == "acp" and not modele:
-                    # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
-                    # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
-                    self._json(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+            # Une **version** d'agent (tranche E) apporte tout : l'agent de
+            # base, l'outil et le modèle. Elle fait foi, comme une équipe.
+            id_version = corps.get("version")
+            # Un fil neuf sans rien de désigné s'ouvre sur la version par
+            # défaut, si l'utilisateur en a choisi une (US-59).
+            if id_version is None and not any(
+                k in corps for k in ("agent", "chantier", "equipe", "fournisseur", "modele")
+            ):
+                id_version = registre_versions.defaut() or None
+            if id_version is not None:
+                version = registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
+                if version is None:
+                    self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
                     return
                 try:
-                    vault.lire_agent(config.chemin_coffre, agent)
-                except vault.AgentIntrouvable as exc:
-                    self._json(400, {"erreur": str(exc)})
+                    vault.lire_agent(config.chemin_coffre, version["agent"])
+                except vault.AgentIntrouvable:
+                    self._json(400, {"erreur": (
+                        f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
+                        "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
                     return
                 except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                     self._json(500, {"erreur": str(exc)})
                     return
-                # US-81 (phase 27) : une conversation de chantier, sans rien de
-                # désigné, part sur une version de l'agent du carnet — la version
-                # par défaut si elle est de cet agent, sinon la première de cet
-                # agent dont l'outil est disponible. Sans version, elle part comme
-                # avant, et la page le dit.
-                version = None
-                if chantier and not any(k in corps for k in ("agent", "fournisseur", "modele")):
-                    version = self._version_pour_agent(agent)
-                if version is not None:
-                    fournisseur, modele, modele_outil = module_versions.vers_session(version)
-                    session = magasin.creer(
-                        agent, fournisseur, modele,
-                        chantier=chantier.carnet, projet=chantier.nom,
-                        version=version["nom"], modele_outil=modele_outil, version_id=version["id"],
-                        niveau=version.get("niveau", "prudent"),
-                    )
-                else:
-                    session = magasin.creer(
-                        agent,
-                        fournisseur,
-                        modele,
-                        chantier=chantier.carnet if chantier else "",
-                        projet=chantier.nom if chantier else "",
-                    )
+                # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
+                # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
+                # suivi d'un premier tour en échec (relecture de la PR #67).
+                if not self._outil_valide(version["outil"]):
+                    self._json(400, {"erreur": (
+                        f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                        f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
+                    return
+                fournisseur, modele, modele_outil = module_versions.vers_session(version)
+                session = magasin.creer(
+                    version["agent"], fournisseur, modele,
+                    version=version["nom"], modele_outil=modele_outil,
+                    version_id=version["id"], niveau=version.get("niveau", "prudent"),
+                )
                 self._json(201, self._session_json(session))
                 return
 
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "tours":
-                self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
-                return
-
-            if morceaux == ["voix", "ecoute"]:
-                self._lire(corps.get("texte", ""))
-                return
-
-            if (
-                len(morceaux) == 3
-                and morceaux[0] == "sessions"
-                and morceaux[2] == "permission"
-            ):
-                self._decider_permission(morceaux[1], corps=corps)
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "version":
-                self._changer_version(morceaux[1], corps)
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "arret":
-                self._arreter_tour(morceaux[1])
-                return
-
-            if (
-                len(morceaux) == 3
-                and morceaux[0] == "sessions"
-                and morceaux[2] == "reinitialisation"
-            ):
-                self._reinitialiser(morceaux[1])
-                return
-
-            if morceaux and morceaux[0] == "versions":
-                try:
-                    self._versions(morceaux[1:], corps)
-                except module_versions.VersionsIllisibles as exc:
-                    self._json(500, {"erreur": str(exc)})
-                return
-
-            if morceaux == ["disposition"]:
-                # Enregistrer la disposition (tranche C2, US-52) — dans
-                # `disposition.json`, au dossier de données, jamais dans le
-                # coffre (critère 16). Tranche D (US-53) : avec une `cible`
-                # (`chantier:<carnet>` ou `session:<id>`), enregistre la **copie
-                # propre** de la cible ; sans, enregistre le défaut global.
-                cible = (corps or {}).get("cible")
-                try:
-                    if cible is None:
-                        enregistree = registre_disposition.enregistrer(corps)
-                    else:
-                        # La forme d'abord (le module la valide), l'existence
-                        # ensuite (ici, où vivent le coffre et le magasin).
-                        module_disposition.valider_cible(cible)
-                        if not self._cible_existe(cible):
-                            self._json(400, {"erreur": (
-                                f"Cible inconnue : « {cible} ». L'interface ne propose "
-                                "que les chantiers en cours du coffre et les sessions ouvertes."
-                            )})
-                            return
-                        enregistree = registre_disposition.enregistrer_pour(cible, corps)
-                except module_disposition.CibleInvalide as exc:
-                    self._json(400, {"erreur": str(exc)})
+            # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
+            # carnet, donc sans qu'on ait à le nommer (US-3). Il est
+            # identifié par son carnet, pris dans la liste servie par
+            # /chantiers : ce qui n'est pas un chantier du coffre ne résout
+            # rien.
+            #
+            # Le dossier de travail, lui, ne se déduit **pas** du chantier :
+            # il reste la racine du coffre, où vit le cerveau de l'agent
+            # (cf. `_construire_fournisseur`). Rien, dans une requête, ne le
+            # désigne — et l'US-4 porte sur le geste de l'utilisateur, pas sur
+            # la portée du dossier.
+            identifiant = corps.get("chantier")
+            chantier = None
+            if identifiant is not None:
+                if isinstance(identifiant, str):
+                    chantier = chantiers.resoudre(config.chemin_coffre, identifiant)
+                if chantier is None:
+                    self._json(
+                        400,
+                        {
+                            "erreur": (
+                                f"Chantier inconnu : {identifiant!r}. L'interface "
+                                "ne propose que les chantiers en cours du coffre."
+                            )
+                        },
+                    )
                     return
-                except module_disposition.DispositionInvalide as exc:
-                    self._json(400, {"erreur": str(exc)})
-                    return
-                except module_disposition.DispositionIllisible as exc:
-                    # Même règle qu'au GET : le chemin va dans le journal,
-                    # pas dans le message (relecture #84, 5e passe, FAIBLE-1).
-                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                self._json(200, enregistree)
+            agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
+            # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
+            # création d'une session sans version est openai_compat (llama-swap
+            # en local), pas ollama. Ce défaut ne s'applique que quand aucune
+            # version par défaut n'a été choisie (US-59) : une version par
+            # défaut reste prioritaire, c'est un choix explicite de
+            # l'utilisateur. `or` plutôt que `.get(clé, défaut)` : un client
+            # qui envoie explicitement `"fournisseur": null` retombe sur le
+            # défaut au lieu de créer une session au fournisseur nul.
+            fournisseur = corps.get("fournisseur") or "openai_compat"
+            # Plus de modèle écrit en dur (phase 18) : vide, il sera le
+            # premier que le serveur annonce, cherché au premier tour —
+            # créer une session ne dépend pas d'un serveur qui répond.
+            modele = (corps.get("modele") or "").strip()
+            if fournisseur == "ollama":
+                # US-80 (phase 27) : plus de session neuve sur Ollama.
+                self._json(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
                 return
+            if fournisseur == "acp" and not modele:
+                # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
+                # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
+                self._json(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+                return
+            try:
+                vault.lire_agent(config.chemin_coffre, agent)
+            except vault.AgentIntrouvable as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            # US-81 (phase 27) : une conversation de chantier, sans rien de
+            # désigné, part sur une version de l'agent du carnet — la version
+            # par défaut si elle est de cet agent, sinon la première de cet
+            # agent dont l'outil est disponible. Sans version, elle part comme
+            # avant, et la page le dit.
+            version = None
+            if chantier and not any(k in corps for k in ("agent", "fournisseur", "modele")):
+                version = self._version_pour_agent(agent)
+            if version is not None:
+                fournisseur, modele, modele_outil = module_versions.vers_session(version)
+                session = magasin.creer(
+                    agent, fournisseur, modele,
+                    chantier=chantier.carnet, projet=chantier.nom,
+                    version=version["nom"], modele_outil=modele_outil, version_id=version["id"],
+                    niveau=version.get("niveau", "prudent"),
+                )
+            else:
+                session = magasin.creer(
+                    agent,
+                    fournisseur,
+                    modele,
+                    chantier=chantier.carnet if chantier else "",
+                    projet=chantier.nom if chantier else "",
+                )
+            self._json(201, self._session_json(session))
 
-            if morceaux == ["disposition", "defaut"]:
-                # « Revenir à la disposition par défaut » (tranche D, US-53) :
-                # efface la copie propre de la cible. Une cible sans copie est
-                # refusée (404) — effacer deux fois n'est pas effacer une fois.
-                cible = (corps or {}).get("cible")
-                try:
+        def _post_tours(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
+
+        def _post_ecoute(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._lire(corps.get("texte", ""))
+
+        def _post_permission(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._decider_permission(morceaux[1], corps=corps)
+
+        def _post_version(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._changer_version(morceaux[1], corps)
+
+        def _post_arret(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._arreter_tour(morceaux[1])
+
+        def _post_reinitialisation(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._reinitialiser(morceaux[1])
+
+        def _post_versions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            try:
+                self._versions(morceaux[1:], corps)
+            except module_versions.VersionsIllisibles as exc:
+                self._json(500, {"erreur": str(exc)})
+
+        def _post_disposition(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            # Enregistrer la disposition (tranche C2, US-52) — dans
+            # `disposition.json`, au dossier de données, jamais dans le
+            # coffre (critère 16). Tranche D (US-53) : avec une `cible`
+            # (`chantier:<carnet>` ou `session:<id>`), enregistre la **copie
+            # propre** de la cible ; sans, enregistre le défaut global.
+            cible = (corps or {}).get("cible")
+            try:
+                if cible is None:
+                    enregistree = registre_disposition.enregistrer(corps)
+                else:
+                    # La forme d'abord (le module la valide), l'existence
+                    # ensuite (ici, où vivent le coffre et le magasin).
                     module_disposition.valider_cible(cible)
                     if not self._cible_existe(cible):
                         self._json(400, {"erreur": (
@@ -1558,59 +1566,79 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                             "que les chantiers en cours du coffre et les sessions ouvertes."
                         )})
                         return
-                    registre_disposition.effacer_pour(cible)
-                except module_disposition.CibleInvalide as exc:
-                    self._json(400, {"erreur": str(exc)})
+                    enregistree = registre_disposition.enregistrer_pour(cible, corps)
+            except module_disposition.CibleInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            except module_disposition.DispositionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            except module_disposition.DispositionIllisible as exc:
+                # Même règle qu'au GET : le chemin va dans le journal,
+                # pas dans le message (relecture #84, 5e passe, FAIBLE-1).
+                print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+                self._json(500, {"erreur": str(exc)})
+                return
+            self._json(200, enregistree)
+
+        def _post_disposition_defaut(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            # « Revenir à la disposition par défaut » (tranche D, US-53) :
+            # efface la copie propre de la cible. Une cible sans copie est
+            # refusée (404) — effacer deux fois n'est pas effacer une fois.
+            cible = (corps or {}).get("cible")
+            try:
+                module_disposition.valider_cible(cible)
+                if not self._cible_existe(cible):
+                    self._json(400, {"erreur": (
+                        f"Cible inconnue : « {cible} ». L'interface ne propose "
+                        "que les chantiers en cours du coffre et les sessions ouvertes."
+                    )})
                     return
-                except module_disposition.CibleSansCopie as exc:
-                    self._json(404, {"erreur": str(exc)})
+                registre_disposition.effacer_pour(cible)
+            except module_disposition.CibleInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            except module_disposition.CibleSansCopie as exc:
+                self._json(404, {"erreur": str(exc)})
+                return
+            except module_disposition.DispositionIllisible as exc:
+                print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+                self._json(500, {"erreur": str(exc)})
+                return
+            self._json(200, {"effacee": cible})
+
+        def _post_fournisseurs(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._fournisseurs(morceaux[1:], corps)
+
+        def _post_niveau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._regler_niveau(morceaux[1], corps)
+
+        def _post_nom(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._renommer(morceaux[1], corps)
+
+        def _post_suppression(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            pupitre.arreter_session(morceaux[1])
+            self._supprimer(morceaux[1])
+
+        def _post_mcp_interface(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            self._mcp_interface(morceaux[1], corps)
+
+        def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+            try:
+                if len(morceaux) == 5 and morceaux[4] == "arret":
+                    pupitre.arreter(morceaux[1], morceaux[3])
+                elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
+                    version = corps.get("version")
+                    pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
+                                    version if isinstance(version, str) and version else None)
+                else:
+                    self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
                     return
-                except module_disposition.DispositionIllisible as exc:
-                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                self._json(200, {"effacee": cible})
+            except ValueError as exc:
+                self._json(409, {"erreur": str(exc)})
                 return
+            self._json(200, {"ok": True})
 
-            if morceaux and morceaux[0] == "fournisseurs":
-                self._fournisseurs(morceaux[1:], corps)
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "niveau":
-                self._regler_niveau(morceaux[1], corps)
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "nom":
-                self._renommer(morceaux[1], corps)
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "suppression":
-                pupitre.arreter_session(morceaux[1])
-                self._supprimer(morceaux[1])
-                return
-
-            if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
-                self._mcp_interface(morceaux[1], corps)
-                return
-
-            if len(morceaux) in (4, 5) and morceaux[0] == "sessions" and morceaux[2] == "sous-agent":
-                try:
-                    if len(morceaux) == 5 and morceaux[4] == "arret":
-                        pupitre.arreter(morceaux[1], morceaux[3])
-                    elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
-                        version = corps.get("version")
-                        pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
-                                        version if isinstance(version, str) and version else None)
-                    else:
-                        self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
-                        return
-                except ValueError as exc:
-                    self._json(409, {"erreur": str(exc)})
-                    return
-                self._json(200, {"ok": True})
-                return
-
-            self._json(404, {"erreur": "route inconnue"})
 
         def _mcp_interface(self, cle: str, corps: dict) -> None:
             """Le serveur MCP de l'interface (phase 22, B1) : un seul outil,
