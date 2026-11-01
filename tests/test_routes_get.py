@@ -1,0 +1,79 @@
+"""Le routage GET : chaque route connue répond, sous jeton, et rien d'autre.
+
+Test de caractérisation du découpage de `server.py` (P1, étape 2) : la liste
+des routes GET exactes est figée ici. Une route perdue en chemin rendrait
+« route inconnue » (404) ; une route ajoutée sans décision ferait tomber la
+comparaison avec `server.ROUTES_GET`.
+"""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+racine = tempfile.mkdtemp(prefix="obsia-routes-get-")
+coffre = os.path.join(racine, "coffre")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: a\nread_only: false\n---\n\nFICHE.\n")
+os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": os.path.join(racine, "donnees"), "OBSIA_UI_TERMINAL": ""})
+from obsia_ui import config, server  # noqa: E402
+
+with contextlib.redirect_stderr(io.StringIO()):
+    srv = server.construire_serveur(config.charger())
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def lire(chemin, jeton=True):
+    url = f"{base}{chemin}" + ("?token=j" if jeton else "")
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+CONNUES = {
+    ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("disposition",),
+    ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
+    ("chantiers",), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+}
+try:
+    verifier("les routes GET exactes du serveur sont celles figées ici",
+             set(server.ROUTES_GET) == CONNUES, sorted(set(server.ROUTES_GET) ^ CONNUES))
+    for route in sorted(CONNUES):
+        chemin = "/" + "/".join(route)
+        st, corps = lire(chemin)
+        inconnue = st == 404 and b"route inconnue" in corps
+        verifier(f"{chemin} : servie (pas « route inconnue »)", not inconnue, st)
+        verifier(f"{chemin} : fermée sans jeton", lire(chemin, jeton=False)[0] == 401)
+    st, corps = lire("/terminal")
+    verifier("terminal éteint : 404 qui le dit", st == 404 and b"terminal est" in corps, (st, corps[:80]))
+    st, corps = lire("/sessions/inconnue")
+    verifier("une session inconnue : 404 « session introuvable »", st == 404 and b"route inconnue" not in corps, st)
+    verifier("une route inconnue : 404 « route inconnue »", lire("/n-importe")[0] == 404)
+    verifier("une route inconnue sans jeton : 401", lire("/n-importe", jeton=False)[0] == 401)
+finally:
+    srv.shutdown()
+    srv.server_close()
+
+print()
+print("Toutes les vérifications passent." if not ECHECS else f"{len(ECHECS)} échec(s).")
+sys.exit(1 if ECHECS else 0)
