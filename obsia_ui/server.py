@@ -132,6 +132,27 @@ FICHIERS_SANS_JETON = {
     "/icone.svg": ("icone.svg", "image/svg+xml", {}),
 }
 
+#: Les routes GET exactes (sous jeton) et la méthode qui les sert ; une
+#: session (`/sessions/<id>`) et son flux (`…/events`) se reconnaissent à part.
+ROUTES_GET = {
+    tuple(["mcp"]): "_get_mcp",
+    tuple(["coffre"]): "_get_coffre",
+    tuple(["coffre", "fichier"]): "_get_coffre",
+    tuple(["agents"]): "_get_agents",
+    tuple(["versions"]): "_get_versions",
+    tuple(["disposition"]): "_get_disposition",
+    tuple(["outils", "modeles"]): "_get_modeles_des_outils",
+    tuple(["agents-cli"]): "_get_agents_cli",
+    tuple(["appairage"]): "_get_appairage",
+    tuple(["terminal"]): "_get_terminal",
+    tuple(["terminal", "sortie"]): "_get_sortie_terminal",
+    tuple(["chantiers"]): "_get_chantiers",
+    tuple(["equipes"]): "_get_equipes",
+    tuple(["fournisseurs"]): "_get_fournisseurs",
+    tuple(["sessions"]): "_get_sessions",
+    tuple(["voix"]): "_get_voix",
+}
+
 POLICES = {
     "space-grotesk-latin-variable.woff2",
     "inter-latin-variable.woff2",
@@ -535,261 +556,274 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self._json(401, {"erreur": "jeton manquant ou invalide"})
                 return
 
-            if morceaux == ["mcp"]:
-                # Ce que le coffre déclare, tel qu'il le déclare (US-22,
-                # critère 10) : la liste vient des fiches de `IA/MCP/`, à
-                # l'identique — une fiche retirée du coffre disparaît sans
-                # qu'on ait rien à faire ici, et aucune route n'écrit de fiche.
-                try:
-                    serveurs = mcp.lister(config.chemin_coffre, config.dossier_donnees)
-                except mcp.McpIllisible as exc:
-                    # Une fiche qu'on n'a pas su lire n'est pas une fiche
-                    # absente : répondre une liste plus courte ferait croire à
-                    # un coffre en ordre. On nomme le fichier.
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                listing = []
-                for serveur in serveurs:
-                    # Phase 21 (US-57) : le module contrôle — plus d'état
-                    # « actif », l'activation vit sur les versions. On éprouve
-                    # tout serveur configuré : c'est ce qu'on vient voir ici.
-                    joignable, raison = mcp.eprouver(serveur) if serveur.configurable else (None, "")
-                    listing.append(
-                        {
-                            "nom": serveur.nom,
-                            "description": serveur.description,
-                            "transport": serveur.transport,
-                            "permission": serveur.permission,
-                            "configurable": serveur.configurable,
-                            "joignable": joignable,
-                            "raison": raison,
-                        }
-                    )
-                self._json(200, {"serveurs": listing, "note": NOTE_MCP})
-                return
-
-            if morceaux == ["coffre"] or morceaux == ["coffre", "fichier"]:
-                # Lire les fichiers du coffre, et rien d'autre (US-37,
-                # critère 16). Les deux routes sont des GET ; il n'existe
-                # aucune route qui écrive, renomme ou supprime — la lecture
-                # seule n'est pas promise ici, elle est constatée par l'absence.
-                demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-                relatif = demandes.get("chemin", [""])[0]
-                try:
-                    if morceaux == ["coffre", "fichier"]:
-                        self._json(200, coffre.lire(config.chemin_coffre, relatif))
-                    else:
-                        self._json(200, coffre.lister(config.chemin_coffre, relatif))
-                except coffre.HorsCoffre as exc:
-                    # 403 : le chemin existe peut-être, mais il n'est pas dans
-                    # le coffre — et on le nomme tel qu'il a été demandé.
-                    self._json(403, {"erreur": str(exc)})
-                except coffre.Absent as exc:
-                    self._json(404, {"erreur": str(exc)})
-                except (
-                    coffre.PasUnDossier,
-                    coffre.PasUnFichier,
-                    coffre.TropGros,
-                    coffre.PasDuTexte,
-                ) as exc:
-                    # 400 : la demande ne vise pas ce qu'il faut, ou ce qu'on
-                    # refuse de faire — la raison est dans le message.
-                    self._json(400, {"erreur": str(exc)})
-                return
-
-            if morceaux == ["agents"]:
-                try:
-                    agents = vault.lister_agents(config.chemin_coffre)
-                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-                    # Un coffre illisible n'est pas un coffre sans agents :
-                    # répondre « aucun agent » ferait proposer à l'écran un
-                    # travail que le serveur ne saurait pas faire, et personne
-                    # n'irait voir le fichier qui bloque. La réponse le nomme.
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                self._json(
-                    200,
-                    {"agents": [{"nom": a.nom, "description": a.description} for a in agents]},
-                )
-                return
-
-            if morceaux == ["versions"]:
-                # Les versions d'agents (tranche E), chacune dite **orpheline**
-                # quand son agent de base a quitté le coffre : relu à chaque
-                # appel, jamais supprimée en silence.
-                try:
-                    declares = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
-                    liste = registre_versions.lister()
-                except (vault.CoffreIntrouvable, vault.FicheIllisible, module_versions.VersionsIllisibles) as exc:
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                try:
-                    self._json(200, {
-                        "versions": [self._version_json(v, declares) for v in liste],
-                        "agents": declares,
-                        "outils": outils_connus(),
-                        "defaut": registre_versions.defaut(),
-                    })
-                except mcp.McpIllisible as exc:
-                    self._json(500, {"erreur": str(exc)})
-                return
-
-            if morceaux == ["disposition"]:
-                # La disposition de l'interface (tranche C2, US-52) : le preset
-                # et les modules par colonne. Relue à chaque appel — jamais en
-                # mémoire seule, pour qu'un redémarrage ne la perde pas.
-                # Tranche D (US-53) : avec `?cible=chantier:<carnet>` ou
-                # `?cible=session:<id>`, rend la copie propre de la cible, ou le
-                # défaut global avec `propre: false` — et une `alerte` si la
-                # copie existe mais ne se lit pas.
-                cible = parse_qs(urlparse(self.path).query).get("cible", [None])[0]
-                try:
-                    if cible is None:
-                        courante = registre_disposition.obtenir()
-                        propre, alerte = False, None
-                    else:
-                        courante, propre, alerte = registre_disposition.obtenir_pour(cible)
-                        # L'existence de la cible est une affaire de serveur :
-                        # le module valide la forme, ici on résout.
-                        if not self._cible_existe(cible):
-                            self._json(400, {"erreur": (
-                                f"Cible inconnue : « {cible} ». L'interface ne propose "
-                                "que les chantiers en cours du coffre et les sessions ouvertes."
-                            )})
-                            return
-                except module_disposition.CibleInvalide as exc:
-                    self._json(400, {"erreur": str(exc)})
-                    return
-                except module_disposition.DispositionIllisible as exc:
-                    # Le chemin du fichier est une affaire de serveur : il va
-                    # dans le journal, jamais dans le message à l'utilisateur
-                    # (relecture #84, 5e passe, FAIBLE-1).
-                    print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                reponse = {
-                    **courante,
-                    "presets": module_disposition.Registre.presets(),
-                    "propre": propre,
-                }
-                if alerte:
-                    reponse["alerte"] = alerte
-                self._json(200, reponse)
-                return
-
-            if morceaux == ["outils", "modeles"]:
-                outil = parse_qs(urlparse(self.path).query).get("outil", [""])[0]
-                self._modeles_d_un_outil(outil)
-                return
-
-            if morceaux == ["agents-cli"]:
-                # relu à chaque appel : un agent installé ou retiré pendant que
-                # le service tourne doit se voir sans rien relancer (US-32)
-                self._json(
-                    200,
-                    {"agents": [a.vers_dict() for a in agents_cli.detecter()]},
-                )
-                return
-
-            if morceaux == ["appairage"]:
-                url = f"http://{config.hote_public}:{config.port}/?token={config.jeton}"
-                qr = segno.make(url)
-                self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
-                return
-
             # ----------------------------------------------------- terminal
             # Éteint par défaut (US-47) : ses routes n'existent pas.
             if morceaux and morceaux[0] == "terminal" and not config.terminal_actif:
                 self._json(404, {"erreur": "le terminal est éteint sur ce serveur (OBSIA_UI_TERMINAL=1 l'allume)"})
                 return
-            # US-16 : le terminal de l'utilisateur sur la machine d'hébergement. Il n'est **jamais**
-            # requis pour le reste, et l'interface ne l'annonce à aucun agent :
-            # ce sont deux routes pour **lui**, pas une capacité ACP.
-            if morceaux == ["terminal"]:
-                courant = terminaux.courant
-                self._json(
-                    200,
-                    {
-                        "ouvert": courant is not None and courant.vivant,
-                        "curseur": courant.curseur if courant is not None else 0,
-                    },
-                )
-                return
 
-            if morceaux == ["terminal", "sortie"]:
-                self._flux_du_terminal()
-                return
-
-            if morceaux == ["chantiers"]:
-                # relu à chaque appel, jamais mis en cache : un carnet passé à
-                # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
-                trouves = chantiers.lister_chantiers(config.chemin_coffre)
-                self._json(
-                    200,
-                    {
-                        "chantiers": [self._chantier_json(c) for c in trouves],
-                        # celui sur lequel l'interface ouvre (US-1) — le carnet
-                        # touché en dernier, ou rien s'il n'y a aucun chantier
-                        "courant": trouves[0].carnet if trouves else None,
-                    },
-                )
-                return
-
-            if morceaux == ["equipes"]:
-                # relu à chaque appel, jamais mis en cache : une équipe écrite
-                # « par le fil » apparaît de elle-même, sans rien relancer
-                # (cadrage : « ce qu'un agent vient d'écrire se montre »).
-                trouves = equipes.lister_equipes(config.chemin_coffre)
-                self._json(
-                    200,
-                    {"equipes": [self._equipe_json(e) for e in trouves]},
-                )
-                return
-
-            if morceaux == ["fournisseurs"]:
-                try:
-                    liste = registre_fournisseurs.lister(*env_fournisseurs)
-                except module_fournisseurs.FournisseursIllisibles as exc:
-                    self._json(500, {"erreur": str(exc)})
-                    return
-                self._json(200, {"fournisseurs": liste, "avertissement": registre_fournisseurs.avertissement_droits()})
-                return
-
-            if morceaux == ["sessions"]:
-                self._json(
-                    200,
-                    {
-                        "sessions": [
-                            {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
-                             "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
-                             "chantier": s.chantier}
-                            for s in magasin.lister()
-                        ]
-                    },
-                )
-                return
-
-            if len(morceaux) == 2 and morceaux[0] == "sessions":
-                session = magasin.obtenir(morceaux[1])
-                if session is None:
-                    self._json(404, {"erreur": "session introuvable"})
-                    return
-                self._json(200, self._session_json(session))
-                return
-
-            if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
-                self._flux_sse(magasin, morceaux[1])
-                return
-
-            if morceaux == ["voix"]:
-                # L'état des deux services, tel que l'écran doit le dire :
-                # configuré ou non, sous quel nom, à quelle adresse. Il ne
-                # sonde rien (voir voix.etat) — l'écran s'ouvre vite, et la
-                # panne se dit au geste.
-                self._json(200, voix.etat(config))
+            # Le routage : une route exacte (`ROUTES_GET`), ou une session et
+            # son flux, dont l'identifiant varie.
+            gestion = ROUTES_GET.get(tuple(morceaux))
+            if gestion is None and len(morceaux) == 2 and morceaux[0] == "sessions":
+                gestion = "_get_session"
+            if gestion is None and len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
+                gestion = "_get_flux_session"
+            if gestion is not None:
+                getattr(self, gestion)(chemin, morceaux)
                 return
 
             self._json(404, {"erreur": "route inconnue"})
+
+        def _get_mcp(self, chemin: str, morceaux: list[str]) -> None:
+            # Ce que le coffre déclare, tel qu'il le déclare (US-22,
+            # critère 10) : la liste vient des fiches de `IA/MCP/`, à
+            # l'identique — une fiche retirée du coffre disparaît sans
+            # qu'on ait rien à faire ici, et aucune route n'écrit de fiche.
+            try:
+                serveurs = mcp.lister(config.chemin_coffre, config.dossier_donnees)
+            except mcp.McpIllisible as exc:
+                # Une fiche qu'on n'a pas su lire n'est pas une fiche
+                # absente : répondre une liste plus courte ferait croire à
+                # un coffre en ordre. On nomme le fichier.
+                self._json(500, {"erreur": str(exc)})
+                return
+            listing = []
+            for serveur in serveurs:
+                # Phase 21 (US-57) : le module contrôle — plus d'état
+                # « actif », l'activation vit sur les versions. On éprouve
+                # tout serveur configuré : c'est ce qu'on vient voir ici.
+                joignable, raison = mcp.eprouver(serveur) if serveur.configurable else (None, "")
+                listing.append(
+                    {
+                        "nom": serveur.nom,
+                        "description": serveur.description,
+                        "transport": serveur.transport,
+                        "permission": serveur.permission,
+                        "configurable": serveur.configurable,
+                        "joignable": joignable,
+                        "raison": raison,
+                    }
+                )
+            self._json(200, {"serveurs": listing, "note": NOTE_MCP})
+            return
+
+        def _get_coffre(self, chemin: str, morceaux: list[str]) -> None:
+            # Lire les fichiers du coffre, et rien d'autre (US-37,
+            # critère 16). Les deux routes sont des GET ; il n'existe
+            # aucune route qui écrive, renomme ou supprime — la lecture
+            # seule n'est pas promise ici, elle est constatée par l'absence.
+            demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            relatif = demandes.get("chemin", [""])[0]
+            try:
+                if morceaux == ["coffre", "fichier"]:
+                    self._json(200, coffre.lire(config.chemin_coffre, relatif))
+                else:
+                    self._json(200, coffre.lister(config.chemin_coffre, relatif))
+            except coffre.HorsCoffre as exc:
+                # 403 : le chemin existe peut-être, mais il n'est pas dans
+                # le coffre — et on le nomme tel qu'il a été demandé.
+                self._json(403, {"erreur": str(exc)})
+            except coffre.Absent as exc:
+                self._json(404, {"erreur": str(exc)})
+            except (
+                coffre.PasUnDossier,
+                coffre.PasUnFichier,
+                coffre.TropGros,
+                coffre.PasDuTexte,
+            ) as exc:
+                # 400 : la demande ne vise pas ce qu'il faut, ou ce qu'on
+                # refuse de faire — la raison est dans le message.
+                self._json(400, {"erreur": str(exc)})
+            return
+
+        def _get_agents(self, chemin: str, morceaux: list[str]) -> None:
+            try:
+                agents = vault.lister_agents(config.chemin_coffre)
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                # Un coffre illisible n'est pas un coffre sans agents :
+                # répondre « aucun agent » ferait proposer à l'écran un
+                # travail que le serveur ne saurait pas faire, et personne
+                # n'irait voir le fichier qui bloque. La réponse le nomme.
+                self._json(500, {"erreur": str(exc)})
+                return
+            self._json(
+                200,
+                {"agents": [{"nom": a.nom, "description": a.description} for a in agents]},
+            )
+            return
+
+        def _get_versions(self, chemin: str, morceaux: list[str]) -> None:
+            # Les versions d'agents (tranche E), chacune dite **orpheline**
+            # quand son agent de base a quitté le coffre : relu à chaque
+            # appel, jamais supprimée en silence.
+            try:
+                declares = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+                liste = registre_versions.lister()
+            except (vault.CoffreIntrouvable, vault.FicheIllisible, module_versions.VersionsIllisibles) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            try:
+                self._json(200, {
+                    "versions": [self._version_json(v, declares) for v in liste],
+                    "agents": declares,
+                    "outils": outils_connus(),
+                    "defaut": registre_versions.defaut(),
+                })
+            except mcp.McpIllisible as exc:
+                self._json(500, {"erreur": str(exc)})
+            return
+
+        def _get_disposition(self, chemin: str, morceaux: list[str]) -> None:
+            # La disposition de l'interface (tranche C2, US-52) : le preset
+            # et les modules par colonne. Relue à chaque appel — jamais en
+            # mémoire seule, pour qu'un redémarrage ne la perde pas.
+            # Tranche D (US-53) : avec `?cible=chantier:<carnet>` ou
+            # `?cible=session:<id>`, rend la copie propre de la cible, ou le
+            # défaut global avec `propre: false` — et une `alerte` si la
+            # copie existe mais ne se lit pas.
+            cible = parse_qs(urlparse(self.path).query).get("cible", [None])[0]
+            try:
+                if cible is None:
+                    courante = registre_disposition.obtenir()
+                    propre, alerte = False, None
+                else:
+                    courante, propre, alerte = registre_disposition.obtenir_pour(cible)
+                    # L'existence de la cible est une affaire de serveur :
+                    # le module valide la forme, ici on résout.
+                    if not self._cible_existe(cible):
+                        self._json(400, {"erreur": (
+                            f"Cible inconnue : « {cible} ». L'interface ne propose "
+                            "que les chantiers en cours du coffre et les sessions ouvertes."
+                        )})
+                        return
+            except module_disposition.CibleInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            except module_disposition.DispositionIllisible as exc:
+                # Le chemin du fichier est une affaire de serveur : il va
+                # dans le journal, jamais dans le message à l'utilisateur
+                # (relecture #84, 5e passe, FAIBLE-1).
+                print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+                self._json(500, {"erreur": str(exc)})
+                return
+            reponse = {
+                **courante,
+                "presets": module_disposition.Registre.presets(),
+                "propre": propre,
+            }
+            if alerte:
+                reponse["alerte"] = alerte
+            self._json(200, reponse)
+            return
+
+        def _get_modeles_des_outils(self, chemin: str, morceaux: list[str]) -> None:
+            outil = parse_qs(urlparse(self.path).query).get("outil", [""])[0]
+            self._modeles_d_un_outil(outil)
+            return
+
+        def _get_agents_cli(self, chemin: str, morceaux: list[str]) -> None:
+            # relu à chaque appel : un agent installé ou retiré pendant que
+            # le service tourne doit se voir sans rien relancer (US-32)
+            self._json(
+                200,
+                {"agents": [a.vers_dict() for a in agents_cli.detecter()]},
+            )
+            return
+
+        def _get_appairage(self, chemin: str, morceaux: list[str]) -> None:
+            url = f"http://{config.hote_public}:{config.port}/?token={config.jeton}"
+            qr = segno.make(url)
+            self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
+            return
+
+        def _get_terminal(self, chemin: str, morceaux: list[str]) -> None:
+            # US-16 : le terminal de l'utilisateur sur la machine d'hébergement. Il n'est **jamais**
+            # requis pour le reste, et l'interface ne l'annonce à aucun agent :
+            # ce sont deux routes pour **lui**, pas une capacité ACP.
+            courant = terminaux.courant
+            self._json(
+                200,
+                {
+                    "ouvert": courant is not None and courant.vivant,
+                    "curseur": courant.curseur if courant is not None else 0,
+                },
+            )
+            return
+
+        def _get_sortie_terminal(self, chemin: str, morceaux: list[str]) -> None:
+            # US-16 : la seconde des deux routes du terminal (voir _get_terminal).
+            self._flux_du_terminal()
+            return
+
+        def _get_chantiers(self, chemin: str, morceaux: list[str]) -> None:
+            # relu à chaque appel, jamais mis en cache : un carnet passé à
+            # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
+            trouves = chantiers.lister_chantiers(config.chemin_coffre)
+            self._json(
+                200,
+                {
+                    "chantiers": [self._chantier_json(c) for c in trouves],
+                    # celui sur lequel l'interface ouvre (US-1) — le carnet
+                    # touché en dernier, ou rien s'il n'y a aucun chantier
+                    "courant": trouves[0].carnet if trouves else None,
+                },
+            )
+            return
+
+        def _get_equipes(self, chemin: str, morceaux: list[str]) -> None:
+            # relu à chaque appel, jamais mis en cache : une équipe écrite
+            # « par le fil » apparaît de elle-même, sans rien relancer
+            # (cadrage : « ce qu'un agent vient d'écrire se montre »).
+            trouves = equipes.lister_equipes(config.chemin_coffre)
+            self._json(
+                200,
+                {"equipes": [self._equipe_json(e) for e in trouves]},
+            )
+            return
+
+        def _get_fournisseurs(self, chemin: str, morceaux: list[str]) -> None:
+            try:
+                liste = registre_fournisseurs.lister(*env_fournisseurs)
+            except module_fournisseurs.FournisseursIllisibles as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            self._json(200, {"fournisseurs": liste, "avertissement": registre_fournisseurs.avertissement_droits()})
+            return
+
+        def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
+            self._json(
+                200,
+                {
+                    "sessions": [
+                        {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
+                         "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
+                         "chantier": s.chantier}
+                        for s in magasin.lister()
+                    ]
+                },
+            )
+            return
+
+        def _get_session(self, chemin: str, morceaux: list[str]) -> None:
+            session = magasin.obtenir(morceaux[1])
+            if session is None:
+                self._json(404, {"erreur": "session introuvable"})
+                return
+            self._json(200, self._session_json(session))
+            return
+
+        def _get_flux_session(self, chemin: str, morceaux: list[str]) -> None:
+            self._flux_sse(magasin, morceaux[1])
+            return
+
+        def _get_voix(self, chemin: str, morceaux: list[str]) -> None:
+            # L'état des deux services, tel que l'écran doit le dire :
+            # configuré ou non, sous quel nom, à quelle adresse. Il ne
+            # sonde rien (voir voix.etat) — l'écran s'ouvre vite, et la
+            # panne se dit au geste.
+            self._json(200, voix.etat(config))
+            return
 
         def _cible_existe(self, cible) -> bool:
             """Si une cible de copie propre (tranche D, US-53) désigne quelque
