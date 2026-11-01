@@ -86,6 +86,11 @@ def main():
                  'data-mode="simple"' not in page and "data-mode=" not in page)
 
         # -- 6. la largeur, repris de la phase 17 --------------------------------
+        # Le style vit dans /app.css depuis la séparation de la page (P2) :
+        # servi sans jeton, comme la page qui le charge.
+        code_css, _, style = appel("GET", "/app.css")
+        verifier("le style se sert à part (/app.css)", code_css == 200 and "main" in style, code_css)
+        page = page + style
         verifier("la colonne de `main` est bornée, pas laissée au `min-content`",
                  re.search(r"main\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", page) is not None)
         verifier("la rangée d'actions de la barre supérieure se replie",

@@ -161,7 +161,11 @@ def main() -> int:
     # n'a de sélection : ce qu'on peut refuser ici, c'est la seule façon dont une
     # page l'interdit — une règle de style. Ça ne prouve pas qu'on arrive à
     # copier ; ça prouve qu'on n'a rien mis en travers.
-    style = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", page, re.S))
+    # Le style vit dans app.css depuis la séparation de la page (P2) ; un
+    # reste de bloc <style> dans la page compte aussi.
+    with open(os.path.join(os.path.dirname(PAGE), "app.css"), encoding="utf-8") as f:
+        style = f.read() + "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", page, re.S))
+    verifier("la feuille de style lue n'est pas vide", len(style) > 1000, f"{len(style)} caractères")
     refus = re.findall(r"user-select\s*:\s*none", style, re.I)
     verifier(
         "aucune règle de style n'empêche de sélectionner le fil",
