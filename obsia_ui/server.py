@@ -487,6 +487,21 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
             # Le style de la page : aussi peu sensible que la page, chargé par
             # `<link>` sans jeton ; revalidé comme elle à chaque chargement.
+            # Le script de la page : même statut que la page et son style —
+            # rien de sensible, aucune donnée ; c'est l'API qui exige le jeton.
+            if chemin == "/app.js":
+                with open(os.path.join(DOSSIER_STATIQUE, "app.js"), "rb") as f:
+                    corps = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(corps)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(corps)
+                return
+
             if chemin == "/app.css":
                 with open(os.path.join(DOSSIER_STATIQUE, "app.css"), "rb") as f:
                     corps = f.read()

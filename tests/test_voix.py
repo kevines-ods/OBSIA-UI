@@ -374,8 +374,9 @@ def main():
     )
 
     # -- 7. la page : les commandes naissent cachées --------------------
-    with open(os.path.join(RACINE, "obsia_ui", "static", "app.html"), encoding="utf-8") as fichier:
-        page = fichier.read()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from page_source import lire_page
+    page = lire_page()
     barre_cachee = 'class="voix" id="voix" hidden' in page
     verifier(
         "la barre de la voix naît cachée",

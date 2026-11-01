@@ -22,12 +22,18 @@
 //
 // Usage : node tests/harnais_page.mjs obsia_ui/static/app.html
 
+import path from "node:path";
 import fs from "node:fs";
 import vm from "node:vm";
 
 const cheminPage = process.argv[2];
 const html = fs.readFileSync(cheminPage, "utf8");
-const extrait = html.match(/<script>([\s\S]*?)<\/script>/);
+// Le script vit dans app.js depuis la séparation de la page (P2) : on lit
+// celui que la page charge ; un script encore en ligne compte aussi.
+const source = html.match(/<script src="\.\/(app\.js)"><\/script>/);
+const extrait = source
+  ? [null, fs.readFileSync(path.join(path.dirname(cheminPage), source[1]), "utf8")]
+  : html.match(/<script>([\s\S]*?)<\/script>/);
 if (!extrait) {
   console.error("aucun <script> dans " + cheminPage);
   process.exit(2);

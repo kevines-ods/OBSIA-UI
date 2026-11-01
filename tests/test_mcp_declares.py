@@ -451,8 +451,8 @@ def main() -> int:
     )
 
     # --- l'interface ---------------------------------------------------------
-    with open(PAGE, encoding="utf-8") as f:
-        page = f.read()
+    from page_source import lire_page
+    page = lire_page()
     verifier(
         "le module MCP est déclaré une fois — son entrée de Configuration en naît",
         # Depuis la phase 20, l'entrée naît du registre des modules : on exige sa

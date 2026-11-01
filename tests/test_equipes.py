@@ -460,11 +460,9 @@ def main() -> int:
         f"reçu {code}",
     )
 
-    page = open(
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                     "obsia_ui", "static", "app.html"),
-        encoding="utf-8",
-    ).read()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from page_source import lire_page
+    page = lire_page()
     verifier(
         "aucun formulaire dans la page : une équipe ne se crée pas depuis l'interface",
         "<form" not in page.lower(),

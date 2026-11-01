@@ -35,7 +35,8 @@ function preciser(condition, detail) {
 
 // --------------------------------------------------------------------------
 
-const page = fs.readFileSync(PAGE, "utf8");
+// Le moteur vit dans app.js depuis la séparation de la page (P2).
+const page = fs.readFileSync(PAGE, "utf8") + "\n" + fs.readFileSync(path.join(path.dirname(PAGE), "app.js"), "utf8");
 
 const debuts = page.split(DEBUT).length - 1;
 const fins = page.split(FIN).length - 1;

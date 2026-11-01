@@ -467,8 +467,8 @@ def main():
                           "le fil du serveur tourne encore : il fausserait la mesure de couverture"))
 
         # --- 5. la page -------------------------------------------------------
-        with open(PAGE, encoding="utf-8") as f:
-            page = f.read()
+        from page_source import lire_page
+        page = lire_page()
 
         # US-79 : l'entrée naît du registre ; on lit la déclaration du module
         # (l'ordre des clés est libre), le clic depuis le menu est éprouvé par
