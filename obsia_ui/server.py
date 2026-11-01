@@ -752,6 +752,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
             return
 
         def _get_sortie_terminal(self, chemin: str, morceaux: list[str]) -> None:
+            # US-16 : la seconde des deux routes du terminal (voir _get_terminal).
             self._flux_du_terminal()
             return
 

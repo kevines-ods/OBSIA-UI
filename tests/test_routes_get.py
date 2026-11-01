@@ -55,20 +55,31 @@ CONNUES = {
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     ("chantiers",), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
 }
+#: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
+#: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
+#: lèverait (nom disparu) rendrait 500 et ferait tomber la suite.
+STATUTS = {r: 200 for r in CONNUES}
+STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("terminal",): 404,
+                ("terminal", "sortie"): 404})
+
 try:
     verifier("les routes GET exactes du serveur sont celles figées ici",
              set(server.ROUTES_GET) == CONNUES, sorted(set(server.ROUTES_GET) ^ CONNUES))
     for route in sorted(CONNUES):
         chemin = "/" + "/".join(route)
         st, corps = lire(chemin)
-        inconnue = st == 404 and b"route inconnue" in corps
-        verifier(f"{chemin} : servie (pas « route inconnue »)", not inconnue, st)
+        verifier(f"{chemin} : répond {STATUTS[route]}, comme avant le découpage", st == STATUTS[route],
+                 (st, corps[:100]))
         verifier(f"{chemin} : fermée sans jeton", lire(chemin, jeton=False)[0] == 401)
     st, corps = lire("/terminal")
     verifier("terminal éteint : 404 qui le dit", st == 404 and b"terminal est" in corps, (st, corps[:80]))
     st, corps = lire("/sessions/inconnue")
     verifier("une session inconnue : 404 « session introuvable »", st == 404 and b"route inconnue" not in corps, st)
-    verifier("une route inconnue : 404 « route inconnue »", lire("/n-importe")[0] == 404)
+    st, corps = lire("/sessions/inconnue/events")
+    verifier("le flux d'une session inconnue : 404 « session introuvable », pas « route inconnue »",
+             st == 404 and b"route inconnue" not in corps, (st, corps[:80]))
+    st, corps = lire("/n-importe")
+    verifier("une route inconnue : 404 « route inconnue »", st == 404 and b"route inconnue" in corps, st)
     verifier("une route inconnue sans jeton : 401", lire("/n-importe", jeton=False)[0] == 401)
 finally:
     srv.shutdown()
