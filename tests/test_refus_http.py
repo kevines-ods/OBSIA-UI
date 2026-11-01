@@ -53,6 +53,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from page_source import lire_page  # noqa: E402
+
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
 HARNAIS = os.path.join(RACINE, "tests", "harnais_page.mjs")
@@ -247,7 +250,7 @@ def main() -> int:
     )
     verifier(
         "il n'y a qu'un seul endroit où un refus s'annonce",
-        'id="refus-equipe"' not in page,
+        'id="refus-equipe"' not in page and 'id="refus-equipe"' not in lire_page(),
         "aucune zone de refus propre à un panneau : le même mécanisme sert tous les gestes",
     )
 

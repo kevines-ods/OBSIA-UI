@@ -86,6 +86,12 @@ try:
     verifier("le style de la page se charge sans jeton, et ne porte pas le jeton",
              st_css == 200 and b"le-vrai-jeton" not in corps_css and b"{" in corps_css, f"{st_css}")
     verifier("la page charge bien ce style", b'href="./app.css"' in corps)
+    st_js, corps_js = code("/app.js")
+    verifier("le script de la page se charge sans jeton, et ne porte pas le jeton",
+             st_js == 200 and b"le-vrai-jeton" not in corps_js, f"{st_js}")
+    verifier("la page charge bien ce script", b'src="./app.js"' in corps)
+    with open(os.path.join(ICI, "..", "obsia_ui", "static", "app.js"), "rb") as f:
+        verifier("le script servi est le fichier entier, octet pour octet", corps_js == f.read())
     with open(os.path.join(ICI, "..", "obsia_ui", "static", "app.css"), "rb") as f:
         verifier("le style servi est le fichier entier, octet pour octet", corps_css == f.read())
 

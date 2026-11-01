@@ -349,11 +349,9 @@ def main() -> int:
     # dans une page, c'est un `<input type="file">` — le seul moyen qu'un
     # navigateur offre de désigner un dossier. Il n'y en a pas, et il ne doit pas
     # en apparaître un.
-    page = open(
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                     "obsia_ui", "static", "app.html"),
-        encoding="utf-8",
-    ).read()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from page_source import lire_page
+    page = lire_page()  # un sélecteur créé par le script compte aussi
     verifier(
         "US-4 : l'interface n'offre aucun sélecteur de dossier, à aucun moment",
         'type="file"' not in page and "webkitdirectory" not in page,

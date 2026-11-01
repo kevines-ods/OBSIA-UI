@@ -259,7 +259,7 @@
   #menu-version-defaut button { border: 0; background: transparent; text-align: left; font-weight: 500; }
   #menu-version-defaut button:hover, #menu-version-defaut button:focus-visible { background: var(--surface-2); }
   /* La version par défaut courante se lit : coche et `aria-pressed`. */
-  #menu-version-defaut button[aria-pressed=\"true\"]::after { content: \" ✓\"; color: var(--accent); }
+  #menu-version-defaut button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   .statut-orpheline { font-size: .72rem; padding: 0 4px; color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; }
   .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
 

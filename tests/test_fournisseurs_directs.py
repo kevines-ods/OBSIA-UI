@@ -272,7 +272,9 @@ def main():
         srv_mort.server_close()
         port = port_vivant
 
-        page = open(os.path.join(RACINE, "obsia_ui", "static", "app.html"), encoding="utf-8").read()
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from page_source import lire_page
+        page = lire_page()  # html + css + js : un modèle en dur dans le script compte
         source = open(os.path.join(RACINE, "obsia_ui", "server.py"), encoding="utf-8").read()
         verifier("aucun modèle n'est plus écrit en dur dans la page ni le serveur", "llama3" not in page and "llama3" not in source)
     finally:
