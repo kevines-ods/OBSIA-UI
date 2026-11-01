@@ -494,6 +494,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         def _servir_sans_jeton(self, chemin: str, morceaux: list[str]) -> bool:
             """Sert un fichier de `FICHIERS_SANS_JETON` s'il en est un, et le
             dit ; sinon ne touche à rien."""
+            # Les polices : chargées par `@font-face`, sans en-tête qui
+            # porterait le jeton. Le nom doit être **dans** `POLICES` : aucun
+            # chemin ne se construit depuis la requête (pas de traversée).
             if len(morceaux) == 2 and morceaux[0] == "fonts" and morceaux[1] in POLICES:
                 fichier, type_contenu, entetes = os.path.join("fonts", morceaux[1]), "font/woff2", {}
             elif chemin in FICHIERS_SANS_JETON:

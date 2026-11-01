@@ -77,6 +77,19 @@ try:
         verifier(f"{chemin} : longueur annoncée exacte", h.get("Content-Length") == str(len(attendu)))
         vus = {k: h[k] for k in PROTEGES if k in h}
         verifier(f"{chemin} : en-têtes de protection inchangés", vus == entetes, vus)
+        # Dans les deux sens : un en-tête ajouté (CORS, cookie…) se voit aussi.
+        tous = {k for k in h if k not in ("Server", "Date", "Connection", "Content-Type", "Content-Length")}
+        verifier(f"{chemin} : aucun autre en-tête", tous == set(entetes), sorted(tous - set(entetes)))
+    # Toute exemption du jeton est une décision : la liste du serveur et celle
+    # de ce test ne divergent pas en silence.
+    verifier("toute route sans jeton du serveur est figée ici",
+             set(ATTENDU) == set(server.FICHIERS_SANS_JETON) | {f"/fonts/{p}" for p in server.POLICES},
+             sorted(set(server.FICHIERS_SANS_JETON) ^ {k for k in ATTENDU if not k.startswith("/fonts/")}))
+    # `//app.js` n'en est pas un : http.server ramène les « / » de tête à un
+    # seul (même fichier public), constaté sur le service.
+    for detour in ("/fonts/../app.js", "/APP.JS", "/app.js/", "/fonts/%2e%2e/app.js",
+                   "/fonts/..%2fapp.js", "/static/app.js"):
+        verifier(f"{detour} : pas un détour vers un fichier sans jeton", lire(detour)[0] == 401, lire(detour)[0])
     st, h, corps = lire("/favicon.ico")
     verifier("/favicon.ico : 204 vide, sans jeton", st == 204 and corps == b"", st)
     verifier("une police inconnue n'est pas servie sans jeton", lire("/fonts/inconnue.woff2")[0] == 401)
