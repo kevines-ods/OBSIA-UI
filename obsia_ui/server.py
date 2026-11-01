@@ -494,6 +494,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.send_header("Content-Type", "text/css; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
                 self.send_header("X-Content-Type-Options", "nosniff")
+                # Aucun site tiers ne charge la feuille : une route sans jeton
+                # reste inoffensive ou protégée.
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.wfile.write(corps)
