@@ -82,6 +82,10 @@ try:
     verifier("… et se revalide à chaque chargement", entetes.get("Cache-Control") == "no-cache", str(dict(entetes)))
     st, _ = code("/?token=faux")
     verifier("la page s'ouvre aussi avec un faux jeton (c'est l'API qui refuse)", st == 200, f"{st}")
+    st_css, corps_css = code("/app.css")
+    verifier("le style de la page se charge sans jeton, et ne porte pas le jeton",
+             st_css == 200 and b"le-vrai-jeton" not in corps_css and b"{" in corps_css, f"{st_css}")
+    verifier("la page charge bien ce style", b'href="./app.css"' in corps)
 
     appel = urllib.request.Request(f"{base}/sessions?token=le-vrai-jeton", method="POST",
                                    data=json.dumps({"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"}).encode(),

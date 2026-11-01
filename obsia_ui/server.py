@@ -485,6 +485,20 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
                 self.wfile.write(corps)
                 return
 
+            # Le style de la page : aussi peu sensible que la page, chargé par
+            # `<link>` sans jeton ; revalidé comme elle à chaque chargement.
+            if chemin == "/app.css":
+                with open(os.path.join(DOSSIER_STATIQUE, "app.css"), "rb") as f:
+                    corps = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/css; charset=utf-8")
+                self.send_header("Content-Length", str(len(corps)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(corps)
+                return
+
             # exemptées du jeton : ce sont des fichiers de police, rien de
             # sensible — et le navigateur les charge via @font-face, sans
             # en-tête ni requête qui porterait le jeton
