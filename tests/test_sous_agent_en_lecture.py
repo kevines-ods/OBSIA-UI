@@ -14,13 +14,17 @@ sous-agent, cette suite prouve les critères de la tranche (docs/PLAN.md) :
   6. le compte rendu revient ; Arrêter et le délai répondent toujours ;
   7. un redémarrage dit le sous-agent interrompu ;
   8. une version dont l'agent ne déclare pas l'outil ne peut pas le cocher ;
-  9. une seconde proposition attend la fin de la première.
+  9. une seconde proposition attend son tour **dans une file**, avec son rang ;
+  10. l'appel ne bloque plus : le tour finit pendant que le sous-agent travaille ;
+  11. l'ancien plafond de 600 s ne gouverne plus, le plafond de fond est de 4 h ;
+  12. Arrêter marche pendant l'attente de décision, dans la file, et en cours.
 
 Usage : python3 tests/test_sous_agent_en_lecture.py
 """
 
 import contextlib
 import http.client
+import importlib
 import io
 import json
 import os
@@ -129,6 +133,11 @@ def main():
         tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
         return tours[-1] if tours else {}
 
+    def tour_de(sid, position=-1):
+        """Un tour précisé par sa position (T2 : le sous-agent survit à son tour)."""
+        tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+        return tours[position] if len(tours) >= abs(position) else {}
+
     def attendre(sid, condition, essais=300):
         for _ in range(essais):
             t = dernier_tour(sid)
@@ -197,9 +206,12 @@ def main():
         # -- 3. refuser n'envoie rien ----------------------------------------
         pids_avant = {e["pid"] for e in lus(evenements)}
         st_ref, _ = decider(s["id"], t, {"decision": "refuser"})
-        t = attendre(s["id"], lambda t: t.get("termine"))
-        verifier("refuser : l'agent reçoit « refusé par l'utilisateur »",
-                 st_ref == 200 and "refusé par l'utilisateur" in (t.get("reponse") or ""), f"{st_ref} {t.get('reponse')!r} {t.get('erreur')!r}")
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee")
+        # T2 : l'appel a déjà rendu la main (accusé) ; c'est la carte, désormais,
+        # qui porte le sort de la proposition — plus la réponse de l'outil.
+        verifier("refuser : la carte dit le refus, l'appel avait rendu un accusé",
+                 st_ref == 200 and "refusee" == carte(t).get("statut")
+                 and "proposition posée" in (t.get("reponse") or ""), f"{st_ref} {carte(t)} {t.get('reponse')!r}")
         verifier("refuser ne lance aucun processus", {e["pid"] for e in lus(evenements)} == pids_avant,
                  f"{pids_avant} {lus(evenements)}")
         verifier("la carte dit le refus", carte(t).get("statut") == "refusee", f"{carte(t)}")
@@ -210,7 +222,9 @@ def main():
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
         st_val, _ = decider(s["id"], t, {"decision": "valider", "version": v_sous2["id"]})
-        t = attendre(s["id"], lambda t: t.get("termine"), essais=400)
+        # T2 : le tour de l'agent peut se terminer avant le sous-agent ; on
+        # attend donc la **carte**, pas le tour.
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT")
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         verifier("valider lance le sous-agent", st_val == 200 and len(sous) == 1, f"{st_val} {lus(journal)}")
@@ -231,8 +245,12 @@ def main():
         verifier("la barrière write, edit, shell à deny est posée",
                  all((config_oc.get("permission") or {}).get(o) == "deny" for o in ("write", "edit", "shell")), f"{config_oc}")
         verifier("sa demande d'écrire est refusée : le témoin n'existe pas", not os.path.exists(temoin))
-        verifier("le compte rendu revient à l'agent appelant comme réponse de l'outil",
-                 "[outil : Bonjour, c'est le faux agent." in (t.get("reponse") or ""), f"{t.get('reponse')!r} {t.get('erreur')!r}")
+        # T2 : le contrat a changé — le compte rendu ne revient plus dans la
+        # réponse de l'outil (un appel qui répond à la fin du travail *est* le
+        # blocage qu'on retire). L'appel rend un accusé ; la carte porte le reste.
+        verifier("l'appel a rendu un accusé, pas le compte rendu",
+                 "[outil : proposition posée" in (t.get("reponse") or "")
+                 and "[outil : Bonjour" not in (t.get("reponse") or ""), f"{t.get('reponse')!r} {t.get('erreur')!r}")
         verifier("la carte se termine sur le compte rendu",
                  carte(t).get("statut") == "termine" and "faux agent" in (carte(t).get("compte_rendu") or ""), f"{carte(t)}")
 
@@ -246,27 +264,35 @@ def main():
         time.sleep(1.0)
         pid_sous = next((j["_pid"] for j in lus(journal) if j.get("_cwd") and j["_cwd"] != coffre), 0)
         st_arr, _ = appel("POST", f"/sessions/{s['id']}/sous-agent/{carte(t).get('id')}/arret", {})
-        t = attendre(s["id"], lambda t: t.get("termine"))
-        verifier("Arrêter répond « arrêté par l'utilisateur » à l'appel",
-                 st_arr == 200 and "arrêté par l'utilisateur" in (t.get("reponse") or ""), f"{st_arr} {t.get('reponse')!r}")
+        # T2 : l'arrêt se lit sur la carte (l'appel, lui, a rendu la main depuis
+        # longtemps) et il doit couper le processus.
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "arrete")
+        verifier("Arrêter : la carte dit « arrêté par l'utilisateur »",
+                 st_arr == 200 and "arrêté par l'utilisateur" in (carte(t).get("compte_rendu") or ""), f"{st_arr} {carte(t)}")
         time.sleep(0.3)
         verifier("et le sous-agent est coupé", pid_sous and not vivant(pid_sous), f"{pid_sous}")
 
-        # -- 6 ter. le délai ------------------------------------------------------
+        # -- 6 ter. le plafond de fond -------------------------------------------
+        # T2 : `OBSIA_UI_DELAI_SOUS_AGENT` (600 s) ne gouverne plus le travail de
+        # fond ; c'est `OBSIA_UI_PLAFOND_SOUS_AGENT` (4 h par défaut).
         vider()
-        os.environ["OBSIA_UI_DELAI_SOUS_AGENT"] = "2"
+        os.environ["OBSIA_UI_PLAFOND_SOUS_AGENT"] = "2"
         lancer_tour(s["id"])
-        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s["id"], t, {"decision": "valider"})
-        t = attendre(s["id"], lambda t: t.get("termine"), essais=300)
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee", essais=300)
+        decider_no = decider(s["id"], t, {"decision": "valider"})
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "expiree", essais=300)
         pid_sous = next((j["_pid"] for j in lus(journal) if j.get("_cwd") and j["_cwd"] != coffre), 0)
-        verifier("un sous-agent trop long répond « délai dépassé »",
-                 "délai dépassé" in (t.get("reponse") or ""), f"{t.get('reponse')!r} {t.get('erreur')!r}")
+        verifier("un sous-agent qui dépasse le plafond de fond finit « délai dépassé » sur la carte",
+                 "délai dépassé" in (carte(t).get("compte_rendu") or ""), f"{decider_no} {carte(t)}")
         time.sleep(0.3)
         verifier("et il est coupé", pid_sous and not vivant(pid_sous), f"{pid_sous}")
-        os.environ.pop("OBSIA_UI_DELAI_SOUS_AGENT")
+        os.environ.pop("OBSIA_UI_PLAFOND_SOUS_AGENT")
 
-        # -- 9. une seconde proposition attend ---------------------------------
+        # -- 9. une seconde proposition : un accusé, puis une place dans la file
+        # T2 : « un seul à la fois » devient une file. La seconde proposition
+        # s'affiche tout de suite (on n'attend plus la place pour montrer la
+        # carte, donc plus pour décider) ; validée, elle attend son tour avec
+        # son rang ; puis elle part **sans nouveau clic**.
         os.environ["FAKE_ACP_LENT"] = "3"
         _, s_b = appel("POST", "/sessions", {"version": v_app["id"]})
         lancer_tour(s["id"])
@@ -274,38 +300,42 @@ def main():
         decider(s["id"], t, {"decision": "valider"})
         attendre(s["id"], lambda t: carte(t).get("statut") == "en_cours")
         lancer_tour(s_b["id"])
-        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") in ("en_file", "proposee"))
-        verifier("une seconde proposition attend la fin du premier", carte(t_b).get("statut") == "en_file", f"{carte(t_b)}")
-        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "proposee", essais=200)
-        verifier("puis se montre quand il a fini",
-                 carte(t_b).get("statut") == "proposee" and dernier_tour(s["id"]).get("termine"), f"{carte(t_b)}")
-        decider(s_b["id"], t_b, {"decision": "refuser"})
-        attendre(s_b["id"], lambda t: t.get("termine"))
+        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "proposee", essais=100)
+        verifier("une seconde proposition se montre sans attendre la première",
+                 carte(t_b).get("statut") == "proposee", f"{carte(t_b)}")
+        st_b, _ = decider(s_b["id"], t_b, {"decision": "valider"})
+        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "en_file", essais=100)
+        verifier("validée, elle prend rang 2 dans la file",
+                 st_b == 200 and carte(t_b).get("statut") == "en_file" and carte(t_b).get("rang") == 2, f"{carte(t_b)}")
+        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        verifier("puis elle part sans nouveau clic, et se termine sur son compte rendu",
+                 carte(t_b).get("statut") == "termine" and "faux agent" in (carte(t_b).get("compte_rendu") or ""),
+                 f"{carte(t_b)}")
         os.environ.pop("FAKE_ACP_LENT")
 
-        # -- R2 (relecture #82) : une seconde proposition dans le même tour --
+        # -- R2 (relecture #82) : une seconde proposition dans la même session --
+        # T2 : le tour n'est plus « en cours » quand le sous-agent travaille (l'appel
+        # a rendu la main), donc la seconde proposition part d'un **nouveau tour**.
+        # La réservation étant par tour, elle n'est plus refusée : elle entre dans la
+        # **file**. Ce qui doit tenir : la première carte n'est pas effacée, et la
+        # seconde attend son rang — une seule court à la fois.
         os.environ["FAKE_ACP_LENT"] = "3"
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
         id_premiere = carte(t).get("id")
-        # La clé est stable pour la vie de la session (`pupitre.cle_de` la met en
-        # cache) : celle captée au tout premier appel de `s` reste la bonne,
-        # même si la connexion ACP est gardée d'un tour à l'autre (phase 23) et
-        # qu'aucun nouveau `session/new` ne réapparaît dans le journal ici.
-        cle = entree.get("url", "").rsplit("/mcp-interface/", 1)[-1]
-        conn = http.client.HTTPConnection("127.0.0.1", etat["port"], timeout=10)
-        corps_double = json.dumps({"id": 99, "method": "tools/call",
-                                    "params": {"name": "proposer_sous_agent", "arguments": {"tache": "Autre."}}}).encode()
-        conn.request("POST", f"/mcp-interface/{cle}?token=jeton-b1",
-                     body=corps_double, headers={"Content-Type": "application/json", "Authorization": "Bearer jeton-b1"})
-        r2 = conn.getresponse(); rep2 = json.loads(r2.read()); conn.close()
-        texte2 = (rep2.get("result") or {}).get("content", [{}])[0].get("text", "")
-        verifier("une seconde proposition dans le même tour est refusée",
-                 "déjà en cours" in texte2, f"{rep2}")
-        verifier("la première carte n'a pas été effacée par la seconde",
-                 carte(dernier_tour(s["id"])).get("id") == id_premiere, f"{carte(dernier_tour(s['id']))}")
-        decider(s["id"], dernier_tour(s["id"]), {"decision": "refuser"})
-        attendre(s["id"], lambda t: t.get("termine"))
+        decider(s["id"], t, {"decision": "valider"})
+        attendre(s["id"], lambda t: carte(t).get("statut") == "en_cours")
+        lancer_tour(s["id"])
+        t2 = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee", essais=200)
+        verifier("une seconde proposition se montre sans effacer la première",
+                 carte(tour_de(s["id"], -2)).get("id") == id_premiere and carte(t2).get("id") != id_premiere,
+                 f"{carte(tour_de(s['id'], -2))} {carte(t2)}")
+        decider(s["id"], t2, {"decision": "valider"})
+        t2 = attendre(s["id"], lambda t: carte(t).get("statut") == "en_file", essais=200)
+        verifier("et elle prend rang 2 dans la même file", carte(t2).get("rang") == 2, f"{carte(t2)}")
+        appel("POST", f"/sessions/{s['id']}/sous-agent/{carte(t2).get('id')}/arret", {})
+        attendre(s["id"], lambda t: carte(t).get("statut") == "arrete", essais=200)
+        attendre(s["id"], lambda t: carte(tour_de(s["id"], -2)).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_LENT")
 
         # -- R3 (relecture #82, deuxième passe) : `permission` n'est pas un
@@ -335,7 +365,7 @@ def main():
         verifier("une version dont un MCP écrit malgré `permission: normal` n'est jamais dite « n'écrit pas »",
                  v_rendue.get("ecrire") is False and v_rendue.get("mcp") == ["beta-ecrivain"], f"{v_rendue}")
         decider(s["id"], t, {"decision": "refuser"})
-        attendre(s["id"], lambda t: t.get("termine"))
+        attendre(s["id"], lambda t: carte(t).get("statut") == "refusee")
 
         # -- 7. un redémarrage pendant un sous-agent ---------------------------
         os.environ["FAKE_ACP_LENT"] = "20"
@@ -362,6 +392,80 @@ def main():
                  j_nue and j_nue[0]["mcpServers"] == [], f"{j_nue}")
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})
         verifier("une version dont l'agent ne déclare pas l'outil ne peut pas le cocher", st_refus == 400, f"{st_refus}")
+
+        # -- 10. T2 : l'appel ne bloque plus la conversation ---------------------
+        # Le support de la tranche : un sous-agent qui dort 5 s ne doit plus
+        # retenir le tour de l'agent. Sur `main`, l'appel ne rend qu'après le
+        # compte rendu — le tour finit donc quand la carte est déjà terminée.
+        vider()
+        poser_appel({"tache": "Compte les lignes.", "chemins": [], "version": "lecteur"})
+        os.environ["FAKE_ACP_LENT"] = "5"
+        _, s_l = appel("POST", "/sessions", {"version": v_app["id"]})
+        lancer_tour(s_l["id"])
+        t = attendre(s_l["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s_l["id"], t, {"decision": "valider"})
+        attendre(s_l["id"], lambda t: carte(t).get("statut") == "en_cours")
+        t0 = time.time()
+        t = attendre(s_l["id"], lambda t: t.get("termine"), essais=400)
+        duree = time.time() - t0
+        verifier("le tour de l'agent se termine pendant que le sous-agent travaille encore",
+                 duree < 2 and carte(t).get("statut") == "en_cours",
+                 f"{duree:.1f}s carte={carte(t).get('statut')}")
+        t = attendre(s_l["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        verifier("et le compte rendu arrive ensuite, sur la carte",
+                 "faux agent" in (carte(t).get("compte_rendu") or ""), f"{carte(t)}")
+        os.environ.pop("FAKE_ACP_LENT", None)
+
+        # -- 11. T2 : l'ancien plafond de 600 s ne gouverne plus -----------------
+        vider()
+        poser_appel({"tache": "Compte les lignes.", "chemins": [], "version": "lecteur"})
+        # L'ancien nom, réglé à 1 s : s'il gouvernait encore, le travail de 3 s
+        # serait coupé. Il ne doit plus être lu du tout.
+        os.environ["OBSIA_UI_DELAI_SOUS_AGENT"] = "1"
+        os.environ["FAKE_ACP_LENT"] = "3"
+        _, s_c = appel("POST", "/sessions", {"version": v_app["id"]})
+        lancer_tour(s_c["id"])
+        t = attendre(s_c["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s_c["id"], t, {"decision": "valider"})
+        t = attendre(s_c["id"], lambda t: carte(t).get("statut") in ("termine", "expiree"), essais=400)
+        verifier("un travail plus long que l'ancien délai (600 s) n'est plus coupé",
+                 carte(t).get("statut") == "termine", f"{carte(t)}")
+        module_sous = importlib.import_module("obsia_ui.sous_agents")
+        plafond = getattr(module_sous, "plafond_fond", lambda: 0.0)()
+        verifier("le plafond de fond par défaut dépasse les 600 s", plafond > 600, f"{plafond}")
+        os.environ.pop("OBSIA_UI_DELAI_SOUS_AGENT", None)
+        os.environ.pop("FAKE_ACP_LENT", None)
+
+        # -- 12. T2 : Arrêter à chaque étape -------------------------------------
+        vider()
+        poser_appel({"tache": "Compte les lignes.", "chemins": [], "version": "lecteur"})
+        os.environ["FAKE_ACP_LENT"] = "3"
+        _, s_d = appel("POST", "/sessions", {"version": v_app["id"]})
+        lancer_tour(s_d["id"])
+        t = attendre(s_d["id"], lambda t: carte(t).get("statut") == "proposee")
+        st, _ = appel("POST", f"/sessions/{s_d['id']}/sous-agent/{carte(t).get('id')}/arret", {})
+        t = attendre(s_d["id"], lambda t: carte(t).get("statut") == "arrete")
+        verifier("Arrêter pendant l'attente de décision arrête la proposition",
+                 st == 200 and carte(t).get("statut") == "arrete", f"{st} {carte(t)}")
+
+        # dans la file : la première court, la seconde attend son tour puis s'arrête
+        _, s_e = appel("POST", "/sessions", {"version": v_app["id"]})
+        lancer_tour(s_d["id"])
+        t_a = attendre(s_d["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s_d["id"], t_a, {"decision": "valider"})
+        attendre(s_d["id"], lambda t: carte(t).get("statut") == "en_cours")
+        lancer_tour(s_e["id"])
+        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "proposee", essais=200)
+        decider(s_e["id"], t_b, {"decision": "valider"})
+        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "en_file", essais=200)
+        st_b, _ = appel("POST", f"/sessions/{s_e['id']}/sous-agent/{carte(t_b).get('id')}/arret", {})
+        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "arrete", essais=200)
+        verifier("Arrêter dans la file retire la proposition sans toucher au premier",
+                 st_b == 200 and carte(t_b).get("statut") == "arrete", f"{st_b} {carte(t_b)}")
+        t_a = attendre(s_d["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        verifier("le premier va au bout, et la file n'est pas restée bloquée",
+                 carte(t_a).get("statut") == "termine", f"{carte(t_a)}")
+        os.environ.pop("FAKE_ACP_LENT", None)
 
         # -- R1 (relecture #82) : Arrêter avant le lancement, puis Arrêter
         # pendant la poignée de main — ce second cas est couvert depuis la

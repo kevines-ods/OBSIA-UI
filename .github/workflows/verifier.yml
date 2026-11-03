@@ -223,6 +223,10 @@ jobs:
           python3 tests/test_version_par_defaut_orpheline_page.py
           python3 tests/test_fichier_pleine_largeur_page.py
           python3 tests/test_sous_agent_en_lecture.py
+          # T2 : la file des sous-agents vue par la page — une carte « en file »
+          # dit son rang, et un sous-agent qui finit **après** son tour affiche
+          # quand même son compte rendu (depuis que l'appel ne bloque plus).
+          python3 tests/test_file_sous_agents_page.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une
           # version — case à la création, contrat chargé, barrière levée.

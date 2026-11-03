@@ -1519,8 +1519,46 @@ const GESTES = [
   },
 ];
 
-async function scenarioTousLesGestes() {
-  const resultats = [];
+// T2 — la file des sous-agents. Depuis que l'appel ne bloque plus, un sous-agent
+// peut finir **après** son tour : son compte rendu doit donc s'afficher sur un tour
+// déjà terminé. Et une carte en file doit dire **son rang** — sans quoi une attente
+// longue se lirait comme une panne.
+async function scenarioFileSousAgents() {
+  const carteEnFile = {
+    id: "c1", appelant: "assistant", tache: "télécharger les données", chemins: ["0-PROJETS/x"],
+    statut: "en_file", rang: 2,
+  };
+  const carteTerminee = {
+    id: "c2", appelant: "assistant", tache: "compter les lignes", chemins: [],
+    statut: "termine", compte_rendu: "42 lignes comptées",
+  };
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [
+            { ...TOUR_DU_FIL, num: 1, sous_agent: carteTerminee },
+            { ...TOUR_DU_FIL, num: 2, reponse: "", sous_agent: carteEnFile },
+          ],
+        },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const fil = page.htmlPanneau();
+  return [
+    verif("une carte en file dit son rang",
+      fil.includes("2e dans la file"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("et elle nomme la tâche qui attend",
+      fil.includes("télécharger les données"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("un sous-agent qui finit après son tour affiche quand même son compte rendu",
+      fil.includes("42 lignes comptées"), "fil : « " + fil.slice(0, 200) + " »"),
+  ];
+}
+
+async function scenarioTousLesGestes() {  const resultats = [];
   for (const { geste, cible, declencher, depart } of GESTES) {
     if (cible === null) {
       // Un geste local n'a pas de refus à recevoir : ce qu'il doit prouver, c'est
@@ -2051,6 +2089,7 @@ async function main() {
     ["filet pendant un tour", scenarioFiletPendantUnTour],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["délégation non conduite", scenarioDelegationNonConduite],
+    ["file des sous-agents", scenarioFileSousAgents],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut
