@@ -92,6 +92,7 @@ os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_
                    "OBSIA_UI_TERMINAL": ""})
 from obsia_ui import server  # noqa: E402
 from obsia_ui.config import charger  # noqa: E402
+from obsia_ui.gestionnaire import commun  # noqa: E402
 
 
 def demander(base, chemin, corps=None, jeton=True, methode="GET"):
@@ -152,7 +153,40 @@ try:
         orphelines = sorted({m for m in table.values() if not callable(getattr(classe, m, None))})
         verifier(f"{nom} : toutes ses méthodes existent sur le gestionnaire", not orphelines, orphelines)
 
-    # 5. Le comportement HTTP, mesuré avant le déplacement.
+    # 5. Le point d'injection du fournisseur est `gestionnaire.commun`. `server`
+    #    ne le réexporte plus : un alias y serait un no-op silencieux pour qui
+    #    remplacerait `server._construire_fournisseur` — c'est exactement ce qui
+    #    a rendu douze suites rouges pendant le déplacement.
+    verifier("le fournisseur se remplace dans commun", callable(commun._construire_fournisseur))
+    verifier("server ne réexporte pas _construire_fournisseur (alias trompeur)",
+             not hasattr(server, "_construire_fournisseur"))
+    verifier("server ne réexporte pas AcpProvider (alias trompeur)",
+             not hasattr(server, "AcpProvider"))
+
+    # 6. Toutes les annotations se résolvent. Le paquet commence par
+    #    `from __future__ import annotations` : un nom cité dans une annotation
+    #    mais jamais importé reste inerte jusqu'à ce qu'on résolve, donc
+    #    `get_type_hints` est le seul contrôle qui le voie.
+    import typing
+
+    non_resolues = []
+    for domaine in [*DOMAINES, "commun"]:
+        module = importlib.import_module(f"obsia_ui.gestionnaire.{domaine}")
+        for objet in vars(module).values():
+            if not (inspect.isfunction(objet) or inspect.isclass(objet)):
+                continue
+            cibles = [objet]
+            if inspect.isclass(objet):
+                cibles += [v for v in vars(objet).values() if inspect.isfunction(v)]
+            for cible in cibles:
+                globaux = vars(sys.modules.get(getattr(cible, "__module__", ""), module))
+                try:
+                    typing.get_type_hints(cible, globalns=globaux)
+                except NameError as e:
+                    non_resolues.append(f"{cible.__qualname__} : {e}")
+    verifier("toutes les annotations se résolvent", not non_resolues, non_resolues[:5])
+
+    # 7. Le comportement HTTP, mesuré avant le déplacement.
     st, corps = demander(base, "/")
     verifier("GET / : la page, sans jeton", st == 200 and b"<!doctype html" in corps, (st, corps[:60]))
     st, corps = demander(base, "/versions")

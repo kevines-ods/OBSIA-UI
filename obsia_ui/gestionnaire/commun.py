@@ -9,10 +9,15 @@ les domaines, les domaines le serveur).
 from __future__ import annotations
 
 import os
-from .. import agents_cli, chantiers, mcp, mcp_propres, fournisseurs as module_fournisseurs, niveaux as module_niveaux, versions as module_versions, vault
+import threading
+from typing import Callable
+
+from .. import agents_cli, chantiers, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
 from ..providers.openai_compat import OpenAICompatProvider
+from ..session import MagasinDeSessions
 
 FRAPPE_MAX = 4096
 

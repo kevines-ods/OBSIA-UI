@@ -13,7 +13,7 @@ import queue
 import threading
 from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
-from ..session import FilOccupe
+from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
 from .commun import DELAI_ARRET, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
 

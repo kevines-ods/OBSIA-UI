@@ -93,13 +93,16 @@ def main():
     for v in ("OBSIA_UI_DELAI_MODELE", "OBSIA_UI_MODELE_PAR_DEFAUT"):
         os.environ.pop(v, None)
     from obsia_ui import config, server
+    # Le fournisseur se construit dans le paquet `gestionnaire` : `server` ne le
+    # réexporte plus (un alias y serait un point d'injection trompeur).
+    from obsia_ui.gestionnaire import commun
 
     try:
         # -- 1. le délai -------------------------------------------------------
         cfg = config.charger()
         verifier("sans réglage, le délai vaut 45 s", cfg.delai_modele == 45.0, str(cfg.delai_modele))
         for nom in ("openai_compat",):
-            f = server._construire_fournisseur(cfg, nom, "m")
+            f = commun._construire_fournisseur(cfg, nom, "m")
             verifier(f"{nom} reçoit le délai réglé", f.delai_connexion == 45.0, str(f.delai_connexion))
         for mauvais in ("abc", "0", "-3", "nan", "inf"):
             r = subprocess.run([sys.executable, "-c", "from obsia_ui import config; config.charger()"],

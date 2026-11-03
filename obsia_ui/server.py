@@ -12,15 +12,14 @@ import os
 import sys
 import threading
 from http.server import ThreadingHTTPServer
-from typing import Callable
 
 from . import efforts as module_efforts, disposition as module_disposition, fournisseurs as module_fournisseurs, reserve_acp, sous_agents, terminal, versions as module_versions
 from .config import Config
-from .providers.acp import AcpProvider
-from .providers.openai_compat import OpenAICompatProvider
 from .session import MagasinDeSessions
 
-# Ce que le gestionnaire et les tests lisaient ici reste lisible ici.
+# Ce que les tests lisent encore ici reste lisible ici. Le fournisseur, lui, se
+# construit désormais dans `gestionnaire.commun` : c'est là qu'un test remplace
+# `_construire_fournisseur` ou `AcpProvider`, pas ici (l'alias serait un no-op).
 from .gestionnaire import Gestionnaire
 from .gestionnaire.commun import (
     CorpsInvalide,
@@ -33,7 +32,6 @@ from .gestionnaire.commun import (
     NOTE_MCP,
     POLICES,
     _agent_equipe_json,
-    _construire_fournisseur,
     _mcp_de_version,
     _mcp_de_version_detail,
     _outils_connus,
