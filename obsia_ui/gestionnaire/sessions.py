@@ -1,0 +1,955 @@
+"""Les sessions d'agents : création, tours, permissions, délégation, flux
+SSE, et l'état que l'interface affiche.
+
+Méthodes du gestionnaire, étape 5 du découpage : une classe par domaine,
+assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import queue
+import threading
+from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
+from ..session import FilOccupe
+from . import commun
+from .commun import DELAI_ARRET, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
+
+class SessionsMixin:
+    """Les sessions d'agents : création, tours, permissions, délégation, flux"""
+
+    def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
+        self._json(
+            200,
+            {
+                "sessions": [
+                    {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
+                     "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
+                     "chantier": s.chantier}
+                    for s in self.deps.magasin.lister()
+                ]
+            },
+        )
+        return
+
+    def _get_session(self, chemin: str, morceaux: list[str]) -> None:
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        self._json(200, self._session_json(session))
+        return
+
+    def _get_flux_session(self, chemin: str, morceaux: list[str]) -> None:
+        self._flux_sse(self.deps.magasin, morceaux[1])
+        return
+
+    def _session_json(self, session: Session) -> dict:
+        """L'état d'une session tel que l'interface le reçoit — **une seule
+        forme, pour tous les chemins qui en envoient une**.
+
+        Pourquoi une fonction plutôt que `session.vers_dict()` semé dans les
+        routes : la session ne sait pas ce que le **coffre** dit de ses agents,
+        et c'est exactement ce que la phase 9 fait voir (« chaque agent de
+        l'équipe est visible avec son état », US-19 : « un agent absent du
+        coffre est nommé comme manquant »). Deux formes d'un même état, c'est
+        une qui se corrige un jour et l'autre qui reste fausse.
+
+        La présence est **relue du coffre à chaque appel**, jamais rangée dans
+        la session : un agent retiré pendant que la session est ouverte doit
+        apparaître manquant au rendu suivant, sans rien redémarrer — même règle
+        que les chantiers et les équipes (« ce qu'un agent vient d'écrire se
+        montre », et ici : ce qui disparaît du coffre se voit).
+        """
+        etat = session.vers_dict()
+        etat["presence_agents"] = self._presence_des_agents(session)
+        etat["usage_contexte"] = self._usage_du_contexte(session)
+        etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        return etat
+
+    def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
+        session = magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")  # cf. AIo — traverse un proxy sans tampon
+        self.end_headers()
+
+        # snapshot immédiat : un appareil qui rejoint en cours de route
+        # voit l'état déjà là, pas seulement les prochains morceaux (US-4).
+        # Même projection que la lecture et le rappel : l'instantané d'un
+        # appareil n'a pas à en dire moins que le reste (phase 9).
+        self._envoyer_evenement(self._session_json(session))
+
+        q = magasin.abonner(id_session)
+        try:
+            while True:
+                try:
+                    evenement = q.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")  # garde la connexion vivante
+                    self.wfile.flush()
+                    continue
+                self._envoyer_evenement(evenement)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            magasin.desabonner(id_session, q)
+
+    def _envoyer_evenement(self, contenu: dict) -> None:
+        donnee = json.dumps(contenu, ensure_ascii=False)
+        self.wfile.write(f"data: {donnee}\n\n".encode("utf-8"))
+        self.wfile.flush()
+
+    def _post_sessions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        # Une **équipe rappelée** (phase 8) range une session telle qu'elle
+        # a été enregistrée : ses agents, leurs fournisseurs et modèles,
+        # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
+        # foi** : ce qu'une requête proposerait en plus (`agent`,
+        # `fournisseur`, `modele`, `chantier`) ne la corrige pas. Pour la
+        # modifier, on corrige son fichier dans le coffre, puis on la
+        # rappelle (DESIGN.md §12 : « Pour la modifier, on corrige le
+        # fichier, puis on la rappelle. ») — rien ici ne le fait à votre
+        # place.
+        nom_equipe = corps.get("equipe")
+        if nom_equipe is not None:
+            # Un nom porté par deux fichiers ne se rappelle pas : on ne
+            # choisit pas à la place de l'auteur du coffre. Rendre la
+            # première par ordre alphabétique rappellerait **une équipe en
+            # croyant en rappeler une autre**, en 201 et sans un mot —
+            # l'erreur la plus coûteuse, parce qu'elle a l'air de marcher.
+            try:
+                equipe = (
+                    equipes.resoudre(self.deps.config.chemin_coffre, nom_equipe)
+                    if isinstance(nom_equipe, str)
+                    else None
+                )
+            except equipes.EquipeAmbigue as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            if equipe is None:
+                self._json(
+                    400,
+                    {
+                        "erreur": (
+                            f"Équipe inconnue : {nom_equipe!r}. L'interface "
+                            "ne propose que les équipes du coffre."
+                        )
+                    },
+                )
+                return
+            # Chaque agent de l'équipe doit exister dans le coffre, et
+            # c'est **ici** qu'on s'en assure — pas au premier tour.
+            # Les agents parlent chacun leur tour : un agent renommé ou
+            # supprimé ne fait pas échouer le rappel, il fait mourir la
+            # session **plus tard**, quand vient son tour — et sans
+            # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
+            # d'emblée, en nommant le fautif : c'est une ligne du fichier
+            # d'équipe qu'il faut corriger, et on dit laquelle.
+            for a in equipe.agents:
+                if a.fournisseur == "ollama":
+                    # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
+                    # chaque tour (relecture PR #98, BLOQUANT).
+                    self._json(400, {"erreur": (
+                        f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
+                        "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
+                        "(openai_compat ou acp).")})
+                    return
+                try:
+                    vault.lire_agent(self.deps.config.chemin_coffre, a.agent)
+                except vault.AgentIntrouvable as exc:
+                    self._json(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                    return
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    # Le coffre ne se lit pas : ce n'est pas une faute de
+                    # la requête (400), c'est une panne côté coffre (500)
+                    # — et la réponse nomme le fichier à corriger.
+                    self._json(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                    return
+            premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
+            session = self.deps.magasin.creer(
+                premier.agent,
+                premier.fournisseur,
+                premier.modele,
+                chantier=equipe.chantier,
+                # US-77 : le projet du chantier de l'équipe nomme aussi la
+                # conversation (relecture PR #97, FAIBLE 1).
+                projet=_projet_du_carnet(self.deps.config.chemin_coffre, equipe.chantier),
+                equipe={
+                    "nom": equipe.nom,
+                    "agents": [_agent_equipe_json(a) for a in equipe.agents],
+                },
+            )
+            self._json(201, self._session_json(session))
+            return
+
+        # Une **version** d'agent (tranche E) apporte tout : l'agent de
+        # base, l'outil et le modèle. Elle fait foi, comme une équipe.
+        id_version = corps.get("version")
+        # Un fil neuf sans rien de désigné s'ouvre sur la version par
+        # défaut, si l'utilisateur en a choisi une (US-59).
+        if id_version is None and not any(
+            k in corps for k in ("agent", "chantier", "equipe", "fournisseur", "modele")
+        ):
+            id_version = self.deps.registre_versions.defaut() or None
+        if id_version is not None:
+            version = self.deps.registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
+            if version is None:
+                self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+                return
+            try:
+                vault.lire_agent(self.deps.config.chemin_coffre, version["agent"])
+            except vault.AgentIntrouvable:
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
+                    "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
+            # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
+            # suivi d'un premier tour en échec (relecture de la PR #67).
+            if not self._outil_valide(version["outil"]):
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                    f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
+                return
+            fournisseur, modele, modele_outil = module_versions.vers_session(version)
+            session = self.deps.magasin.creer(
+                version["agent"], fournisseur, modele,
+                version=version["nom"], modele_outil=modele_outil,
+                version_id=version["id"], niveau=version.get("niveau", "prudent"),
+            )
+            self._json(201, self._session_json(session))
+            return
+
+        # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
+        # carnet, donc sans qu'on ait à le nommer (US-3). Il est
+        # identifié par son carnet, pris dans la liste servie par
+        # /chantiers : ce qui n'est pas un chantier du coffre ne résout
+        # rien.
+        #
+        # Le dossier de travail, lui, ne se déduit **pas** du chantier :
+        # il reste la racine du coffre, où vit le cerveau de l'agent
+        # (cf. `_construire_fournisseur`). Rien, dans une requête, ne le
+        # désigne — et l'US-4 porte sur le geste de l'utilisateur, pas sur
+        # la portée du dossier.
+        identifiant = corps.get("chantier")
+        chantier = None
+        if identifiant is not None:
+            if isinstance(identifiant, str):
+                chantier = chantiers.resoudre(self.deps.config.chemin_coffre, identifiant)
+            if chantier is None:
+                self._json(
+                    400,
+                    {
+                        "erreur": (
+                            f"Chantier inconnu : {identifiant!r}. L'interface "
+                            "ne propose que les chantiers en cours du coffre."
+                        )
+                    },
+                )
+                return
+        agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
+        # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
+        # création d'une session sans version est openai_compat (llama-swap
+        # en local), pas ollama. Ce défaut ne s'applique que quand aucune
+        # version par défaut n'a été choisie (US-59) : une version par
+        # défaut reste prioritaire, c'est un choix explicite de
+        # l'utilisateur. `or` plutôt que `.get(clé, défaut)` : un client
+        # qui envoie explicitement `"fournisseur": null` retombe sur le
+        # défaut au lieu de créer une session au fournisseur nul.
+        fournisseur = corps.get("fournisseur") or "openai_compat"
+        # Plus de modèle écrit en dur (phase 18) : vide, il sera le
+        # premier que le serveur annonce, cherché au premier tour —
+        # créer une session ne dépend pas d'un serveur qui répond.
+        modele = (corps.get("modele") or "").strip()
+        if fournisseur == "ollama":
+            # US-80 (phase 27) : plus de session neuve sur Ollama.
+            self._json(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
+            return
+        if fournisseur == "acp" and not modele:
+            # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
+            # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
+            self._json(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+            return
+        try:
+            vault.lire_agent(self.deps.config.chemin_coffre, agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        # US-81 (phase 27) : une conversation de chantier, sans rien de
+        # désigné, part sur une version de l'agent du carnet — la version
+        # par défaut si elle est de cet agent, sinon la première de cet
+        # agent dont l'outil est disponible. Sans version, elle part comme
+        # avant, et la page le dit.
+        version = None
+        if chantier and not any(k in corps for k in ("agent", "fournisseur", "modele")):
+            version = self._version_pour_agent(agent)
+        if version is not None:
+            fournisseur, modele, modele_outil = module_versions.vers_session(version)
+            session = self.deps.magasin.creer(
+                agent, fournisseur, modele,
+                chantier=chantier.carnet, projet=chantier.nom,
+                version=version["nom"], modele_outil=modele_outil, version_id=version["id"],
+                niveau=version.get("niveau", "prudent"),
+            )
+        else:
+            session = self.deps.magasin.creer(
+                agent,
+                fournisseur,
+                modele,
+                chantier=chantier.carnet if chantier else "",
+                projet=chantier.nom if chantier else "",
+            )
+        self._json(201, self._session_json(session))
+
+    def _demarrer_tour(self, id_session: str, instruction: str) -> None:
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        if not instruction.strip():
+            self._json(400, {"erreur": "instruction vide"})
+            return
+
+        # L'agent qui parle est celui de la session (un tour délégué, lui,
+        # passe par `_executer_tour` avec le sien). On le résout **avant**
+        # de créer le tour, et non après : un agent disparu du coffre entre
+        # la création de la session et ce tour doit se voir ici, en 400 —
+        # et ne rien laisser derrière lui. Résoudre après coup faisait
+        # remonter `AgentIntrouvable` hors de `do_POST` : la connexion se
+        # fermait sans réponse, l'écran ne montrait rien, et un tour
+        # attendait dans la session un résultat qui n'arriverait jamais.
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+            # Un fichier mal formé ne dit pas que l'agent n'existe pas, il
+            # dit que **le coffre ne se lit pas** : la requête n'y est pour
+            # rien, donc 500 — et la réponse nomme le fichier fautif, seul
+            # moyen pour son auteur de savoir quoi corriger.
+            self._json(500, {"erreur": str(exc)})
+            return
+
+        # Phase 23 : un tour à la fois par conversation — un second lancé
+        # pendant le premier ouvrirait un second pont pour la même session.
+        try:
+            tour = self.deps.magasin.demarrer_tour(session, instruction, seul=True)
+        except FilOccupe:
+            self._json(409, {"erreur": (
+                "Un message est encore en cours dans cette conversation : "
+                "attendez sa réponse avant d'en envoyer un autre.")})
+            return
+        self._json(202, {"tour": {"instruction": instruction}})
+        self._executer_tour(
+            session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True,
+            modele_outil=session.modele_outil,
+        )
+
+    def _executer_tour(
+        self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool,
+        modele_outil: str = "",
+    ) -> None:
+        """Fait vraiment tourner un tour — sur son propre thread, pour
+        l'appel direct (un tour lancé par l'utilisateur) comme pour un
+        tour né d'une délégation (Phase 4, US-10) : même code, seul
+        change ce qui l'a déclenché. `tour.agent` (jamais session.agent)
+        décide des zones d'écriture — c'est ce qui permet à un
+        délégataire de n'écrire que dans SA propre zone, même si la
+        session appartient à un autre agent. `agent` (déjà résolu par
+        l'appelant, cf. vault.AgentIntrouvable) porte le prompt de base.
+
+        `autoriser_delegation=False` pour un tour déjà né d'une
+        délégation : une seule sous-tâche par délégation, jamais de
+        chaîne — hors du périmètre décrit par le cadrage (US-10 parle
+        d'UN agent confiant une sous-tâche à UN autre), et ça évite
+        d'emblée toute boucle A délègue à B qui délègue à A.
+        """
+
+        def demander_permission(demande: dict) -> bool | None:
+            # Passé au fournisseur ACP : c'est par ici, et par ici
+            # seulement, qu'un agent obtient le droit d'agir. Ça bloque le
+            # tour — l'agent attend vraiment sa réponse.
+            # Phase 29 : un tour arrêté ne pose plus de question — une
+            # demande partie avant l'arrêt reçoit « non » sans attendre.
+            if arretable["arret"].is_set():
+                return False
+            return self._demander_permission(session, tour, demande)
+
+        etat_reserve = {"garde": None}
+        reprise_neuve = {"avis": ""}
+        # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
+        # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
+        arretable = {"arret": threading.Event(), "fournisseur": None}
+        with self.deps.verrou_arretables:
+            self.deps.arretables.setdefault(session.id, []).append(arretable)
+
+        def rendre_arretable(fournisseur_obj) -> None:
+            # Tout `Fournisseur` sait s'arrêter ; un objet qui n'en hérite
+            # pas (un double de test) reste arrêtable par le drapeau seul.
+            if not hasattr(fournisseur_obj, "annuler"):
+                return
+            fournisseur_obj.nouveau_tour()
+            arretable["fournisseur"] = fournisseur_obj
+            if arretable["arret"].is_set():
+                fournisseur_obj.annuler()
+
+        def travailler():
+            try:
+                _travailler()
+            finally:
+                with self.deps.verrou_arretables:
+                    liste = self.deps.arretables.get(session.id, [])
+                    if arretable in liste:
+                        liste.remove(arretable)
+                    if not liste:
+                        self.deps.arretables.pop(session.id, None)
+                if etat_reserve["garde"] is not None:
+                    self.deps.reserve.rendre(session.id, etat_reserve["garde"])
+
+        def _travailler():
+            choisi = modele
+            if fournisseur == "acp" and not choisi:
+                # Même refus qu'à la création, pour un tour né d'une
+                # délégation : sans nom, il n'y a pas d'agent à lancer.
+                self.deps.magasin.terminer_tour(session, tour, erreur=(
+                    "Un agent en ligne de commande se lance par son nom : "
+                    "la délégation n'en donnait aucun."))
+                return
+            try:
+                if not choisi and memoire.est_direct(fournisseur):
+                    # Le modèle par défaut réglé dans l'environnement, sinon
+                    # le premier que le serveur annonce ; retenu dans la
+                    # session pour les tours suivants (phase 18).
+                    annonces = commun._construire_fournisseur(self.deps.config, fournisseur, "").modeles()
+                    if self.deps.config.modele_par_defaut:
+                        # Le défaut réglé n'est retenu que si le serveur
+                        # l'annonce : une coquille dans `.env` ne doit pas
+                        # devenir une session bloquée sur un modèle qui
+                        # n'existe pas (relecture de la PR #59).
+                        if annonces and self.deps.config.modele_par_defaut not in annonces:
+                            self.deps.magasin.terminer_tour(session, tour, erreur=(
+                                f"OBSIA_UI_MODELE_PAR_DEFAUT vaut « {self.deps.config.modele_par_defaut} », "
+                                "que le serveur de modèles n'annonce pas. Modèles annoncés : "
+                                + ", ".join(annonces) + "."))
+                            return
+                        choisi = self.deps.config.modele_par_defaut
+                    elif annonces:
+                        choisi = annonces[0]
+                    else:
+                        self.deps.magasin.terminer_tour(session, tour, erreur=(
+                            "Le serveur de modèles n'annonce aucun modèle : "
+                            "ouvrez une session en en précisant un, ou réglez "
+                            "OBSIA_UI_MODELE_PAR_DEFAUT."))
+                        return
+                    # Seul un tour de l'agent de la session fixe le modèle de
+                    # la session : un tour délégué porte le sien, et ne doit
+                    # jamais l'écrire à sa place.
+                    if session.modele == "" and tour.agent in ("", session.agent):
+                        self.deps.magasin.fixer_modele(session, choisi)
+                serveurs_mcp = []
+                version = (self.deps.registre_versions.obtenir(session.version_id)
+                           if session.version_id and tour.agent in ("", session.agent) else None)
+                if version is not None and fournisseur == "acp":
+                    valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
+                    self.deps.registre_versions.noter_disparus(version["id"], disparus)
+                    # Dit une fois, pas à chaque message : seulement si le tour
+                    # précédent ne le disait pas déjà (PR #107, n° 7).
+                    precedent = next((t for t in reversed(session.tours) if t is not tour), None)
+                    for nom, raison in a_regler.items():
+                        avis = f"MCP « {nom} » non envoyé : {raison}."
+                        if precedent is None or avis not in (precedent.avis or []):
+                            self.deps.magasin.ajouter_avis(session, tour, avis)
+                    # L'outil de l'interface part à sa vraie adresse, avec une
+                    # clé propre à la conversation — jamais le gabarit fictif.
+                    serveurs_mcp = [
+                        self.deps.pupitre.entree_mcp(session.id) if e["name"] == sous_agents.NOM_OUTIL_MCP else e
+                        for e in mcp.configurer(valides)
+                    ]
+                # Ce qu'un pont expose en effort se retient par (agent,
+                # modèle), à chaque session — y compris sans version.
+                noter_effort = None
+                if fournisseur == "acp":
+                    agent_cli, modele_pont = choisi, modele_outil
+                    noter_effort = lambda valeurs: self.deps.efforts_exposes.noter(agent_cli, modele_pont, valeurs)
+                effort = version.get("effort", "normal") if version else "normal"
+
+                def fabriquer():
+                    return commun._construire_fournisseur(
+                        self.deps.config,
+                        fournisseur,
+                        choisi,
+                        demander_permission=demander_permission,
+                        modele_outil=modele_outil,
+                        serveurs_mcp=serveurs_mcp,
+                        effort=effort,
+                        noter_effort=noter_effort,
+                    )
+
+                # Phase 23 : le tour de l'agent d'une conversation reprend sa
+                # session ACP ; un tour délégué garde son pont d'un tour.
+                if fournisseur == "acp" and tour.agent in ("", session.agent):
+                    signature = json.dumps([choisi, modele_outil, serveurs_mcp, effort], sort_keys=True)
+                    a_deja_parle = any(
+                        t is not tour and t.agent in ("", session.agent) for t in session.tours
+                    )
+                    fournisseur_obj, avis_session, jeton_reserve = self.deps.reserve.prendre(
+                        session.id, signature, fabriquer, a_deja_parle)
+                    etat_reserve["garde"] = jeton_reserve
+                    fournisseur_obj.demander_permission = demander_permission
+                    fournisseur_obj.noter_effort = noter_effort
+                    # Phase 30 (US-87) : une session neuve subie reprend le fil ;
+                    # « continuer » d'US-83 garde sa propre transcription.
+                    if self.deps.reserve.fil_a_reprendre(session.id) and not session.reprise_en_attente:
+                        # Transcription brute, jamais un résumé (garde du
+                        # visionnaire : l'interface relaie, elle n'interprète pas).
+                        texte, transmis, total = memoire.transcription(
+                            session.tours[session.debut_contexte:], tour, agent.nom,
+                            motif="dont ta session précédente s'est refermée")
+                        if texte:
+                            reprise_neuve.update(auto=texte, avis_auto=(
+                                f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                                "transmis à la session neuve (transcription, sans le raisonnement)."))
+                    if avis_session and reprise_neuve.get("auto"):
+                        # Le fil part : « sans le contexte » serait faux.
+                        avis_session = avis_session.replace(reserve_acp.SANS_CONTEXTE, "")
+                    if avis_session and not session.reprise_en_attente:
+                        self.deps.magasin.ajouter_avis(session, tour, avis_session)
+                else:
+                    fournisseur_obj = fabriquer()
+                if fournisseur == "acp":
+                    fournisseur_obj.attente_externe = lambda: self.deps.pupitre.occupe_pour(session.id)
+                rendre_arretable(fournisseur_obj)
+            except mcp.McpIllisible as exc:
+                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                return
+            except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
+                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                return
+            try:
+                if memoire.est_direct(fournisseur):
+                    # Un fournisseur direct ne garde rien : l'historique et le
+                    # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
+                    flux = fournisseur_obj.repondre(
+                        memoire.prompt_systeme(self.deps.config.chemin_coffre, agent),
+                        tour.instruction,
+                        # US-83 : un contexte vierge commence au changement de version.
+                        historique=memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom),
+                    )
+                else:
+                    instruction = tour.instruction
+                    if (fournisseur == "acp" and session.reprise_en_attente
+                            and tour.agent in ("", session.agent)):
+                        # US-83 : « continuer » vers un pont (qui repart toujours à
+                        # neuf, cf. _changer_version) — la transcription du fil part
+                        # avec ce premier tour ; l'avis et le solde attendent que le
+                        # tour ait abouti (relecture PR #101, FAIBLE 2).
+                        texte, transmis, total = memoire.transcription(
+                            session.tours[session.debut_contexte:], tour, agent.nom)
+                        instruction = texte + instruction
+                        reprise_neuve["avis"] = (
+                            f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                            "transmis à la nouvelle version (transcription, sans le raisonnement)."
+                            if texte else "Reprise : aucun échange abouti à transmettre à la nouvelle version.")
+                    elif reprise_neuve.get("auto"):
+                        # Phase 30 (US-87) : le fil part avec ce message ; l'avis
+                        # attend que le message soit parti (comme US-83).
+                        instruction = reprise_neuve["auto"] + instruction
+                        reprise_neuve["avis"] = reprise_neuve["avis_auto"]
+                    if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_langue_donnee", False):
+                        # US-84 : la consigne de langue part au premier message de
+                        # chaque session du pont.
+                        instruction = memoire.CONSIGNE_LANGUE + "\n\n" + instruction
+                        fournisseur_obj.consigne_langue_donnee = True
+                    flux = fournisseur_obj.repondre(agent.corps, instruction)
+                for morceau in flux:
+                    # Phase 29 : arrêté — en direct, on cesse de lire (la
+                    # connexion est déjà coupée) ; un pont ACP, lui, finit
+                    # son tour de lui-même en rendant `cancelled`.
+                    if arretable["arret"].is_set() and memoire.est_direct(fournisseur):
+                        break
+                    if morceau.type == "raisonnement":
+                        self.deps.magasin.ajouter_raisonnement(session, tour, morceau.texte)
+                    elif morceau.type == "avis":
+                        self.deps.magasin.ajouter_avis(session, tour, morceau.texte)
+                    elif morceau.type == "reponse":
+                        self.deps.magasin.ajouter_reponse(session, tour, morceau.texte)
+                    # « outil » et « usage » (phase 22, tranche B2) : le
+                    # suivi en direct ne concerne que les sous-agents —
+                    # ici, un outil appelé par l'agent lui-même n'est ni
+                    # du raisonnement ni de la réponse : il est passé.
+
+                # Le bloc ```delegation ne peut être reconnu qu'une fois la
+                # réponse entière assemblée — un modèle en streaming peut le
+                # couper en plein milieu d'un morceau. Simplification
+                # connue : il reste visible tel quel pendant le direct, et
+                # disparaît du texte seulement à cette relecture finale.
+                # (Le bloc ```action, lui, a disparu avec la phase 6 : ce
+                # n'est plus à l'interface d'écrire, et il n'y a plus rien
+                # à extraire — cf. docs/ACP.md, relevé du 2026-10-15.)
+                # Un appel d'outil écrit par un modèle sans outils se lit comme
+                # tel, au lieu d'un marqueur brut — et il est neutralisé
+                # **avant** d'extraire la délégation : un bloc de délégation
+                # glissé dans un faux appel d'outil ne doit pas partir pour de
+                # vrai pendant que l'écran dit « rien n'a été fait »
+                # (relecture de la PR #61). Une délégation écrite à côté reste.
+                if arretable["arret"].is_set():
+                    with contextlib.suppress(Exception):
+                        flux.close()
+                    if reprise_neuve.get("auto"):
+                        # Le message est parti, la transcription avec lui.
+                        self.deps.magasin.ajouter_avis(session, tour, reprise_neuve["avis_auto"])
+                    self.deps.magasin.terminer_tour(session, tour, arrete=True)
+                    return
+                brut = tour.reponse
+                if memoire.est_direct(fournisseur):
+                    brut = memoire.neutraliser_appels_outils(brut)
+                texte_propre, delegation_brute = delegation_module.extraire_delegation(brut)
+                self.deps.magasin.finaliser_reponse(session, tour, texte_propre)
+
+                if delegation_brute is not None and autoriser_delegation:
+                    self._traiter_delegation(session, tour, delegation_brute)
+
+                if reprise_neuve.get("avis"):
+                    self.deps.magasin.ajouter_avis(session, tour, reprise_neuve["avis"])
+                    self.deps.magasin.solder_reprise(session)
+                self.deps.magasin.terminer_tour(session, tour)
+            except FournisseurInjoignable as exc:
+                # Phase 29 : un pont fermé faute d'avoir obéi à l'arrêt —
+                # c'est l'arrêt demandé, pas une panne.
+                if arretable["arret"].is_set():
+                    self.deps.magasin.terminer_tour(session, tour, arrete=True)
+                else:
+                    if reprise_neuve.get("auto"):
+                        # Phase 30 : le fil n'a pas pu partir — le message
+                        # suivant le reprendra (relecture PR #106, constat 1).
+                        self.deps.reserve.rearmer(session.id)
+                    self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+            except Exception as exc:  # noqa: BLE001
+                # Un tour **revient toujours** : c'est ce que la phase 5
+                # promet. Ce fil est un démon, personne ne l'attend, et une
+                # exception qu'on ne rattrape pas le tue en silence — le tour
+                # reste alors « en cours » pour toujours, sans erreur à
+                # montrer, et l'attente n'a plus de fin. Une forme de message
+                # inattendue a fait exactement ça le jour où un vrai `claude`
+                # a été lancé pour de bon (`content` en **liste** de blocs,
+                # que le protocole autorise). Le défaut est corrigé à la
+                # source ; ce filet-ci est là pour que le prochain ne se
+                # paie pas en attente muette.
+                if reprise_neuve.get("auto"):
+                    self.deps.reserve.rearmer(session.id)
+                self.deps.magasin.terminer_tour(
+                    session, tour,
+                    erreur=(
+                        f"Le tour s'est interrompu côté interface "
+                        f"({type(exc).__name__} : {exc}). Le modèle "
+                        f"« {session.modele} » a bien été lancé ; "
+                        f"l'interface n'a pas su lire ce qu'il a renvoyé."
+                    ),
+                )
+
+        threading.Thread(target=travailler, daemon=True).start()
+
+    def _arreter_tour(self, id_session: str) -> None:
+        """Phase 29 (US-86) : arrête les tours en cours de la conversation.
+
+        ACP : `session/cancel`, et le pont rend `cancelled` (mesuré sur les
+        trois ponts) ; direct : la connexion coupée. Une permission en
+        attente est refusée. Si un pont ignore l'annulation, il est fermé au
+        bout de `DELAI_ARRET` s : un arrêt qui n'arrête pas n'en est pas un.
+        """
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "conversation inconnue"})
+            return
+        with self.deps.verrou_arretables:
+            entrees = list(self.deps.arretables.get(id_session, []))
+        if not entrees:
+            self._json(409, {"erreur": "Aucun tour en cours dans cette conversation : rien à arrêter."})
+            return
+        for entree in entrees:
+            entree["arret"].set()
+            fournisseur_obj = entree.get("fournisseur")
+            if fournisseur_obj is not None:
+                fournisseur_obj.annuler()
+
+                def forcer(entree=entree, fournisseur_obj=fournisseur_obj):
+                    # Sous le verrou : le tour ne peut pas rendre son pont
+                    # (et un tour suivant le reprendre) entre le constat et
+                    # la fermeture. Une permission demandée après le premier
+                    # balayage est refusée ici aussi.
+                    with self.deps.verrou_arretables:
+                        if entree in self.deps.arretables.get(id_session, []):
+                            self.deps.magasin.refuser_permissions(id_session)
+                            if hasattr(fournisseur_obj, "fermer"):
+                                fournisseur_obj.fermer()
+
+                minuterie = threading.Timer(DELAI_ARRET, forcer)
+                minuterie.daemon = True
+                minuterie.start()
+        self.deps.magasin.refuser_permissions(id_session)
+        self._json(200, {"arretes": len(entrees)})
+
+    def _post_tours(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
+
+    def _post_arret(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._arreter_tour(morceaux[1])
+
+    def _traiter_delegation(self, session, tour_delegant, delegation_brute: dict) -> None:
+        """Vérifie que l'agent visé existe déjà dans le coffre (aucun
+        rôle n'est inventé, VAULT-CONTRACT.md §1) avant de lancer quoi
+        que ce soit pour lui. Le tour délégué est ajouté à LA MÊME
+        session — il y apparaît comme un tour distinct, attribuable à
+        l'agent délégataire (US-10) — pas dans une session séparée.
+
+        `tour_delegant` est passé explicitement, jamais déduit de
+        `session.tours[-1]` : plusieurs tours peuvent tourner en
+        parallèle sur une même session (Phase 3), et le dernier de la
+        liste au moment de l'appel n'est pas forcément celui qui délègue.
+        """
+        try:
+            agent_delegue = vault.lire_agent(self.deps.config.chemin_coffre, delegation_brute["agent"])
+        except vault.AgentIntrouvable:
+            # aucun tour créé pour un agent qui n'existe pas — seule la
+            # délégation elle-même est marquée refusée, sur le tour qui
+            # l'a proposée.
+            self.deps.magasin.proposer_delegation(session, tour_delegant, delegation_brute, "agent_inconnu")
+            return
+
+        self.deps.magasin.proposer_delegation(session, tour_delegant, delegation_brute, "acceptee")
+        tour_delegue = self.deps.magasin.demarrer_tour(
+            session, delegation_brute["instruction"], agent=delegation_brute["agent"]
+        )
+        self._executer_tour(
+            session,
+            tour_delegue,
+            agent_delegue,
+            delegation_brute["fournisseur"],
+            delegation_brute["modele"],
+            autoriser_delegation=False,
+        )
+
+    def _usage_du_contexte(self, session: Session) -> dict:
+        """Le contexte que la session porte, compté ici et **jamais rangé** dans la
+        session : il est recalculé à chaque lecture, donc il ne peut pas mentir.
+
+        Le corps de l'agent est relu du coffre, comme la présence : c'est le texte
+        qui part vraiment comme message système à chaque tour. S'il ne se lit pas
+        — agent retiré, fiche cassée, coffre absent — le compte vaut `None` plutôt
+        que zéro : un zéro se lirait « contexte vide » et n'avertirait jamais.
+
+        Le raisonnement n'est pas compté, et c'est voulu : il ne repart pas au
+        modèle. Ce qui est compté, et pourquoi la session entière plutôt que le
+        dernier envoi, est écrit dans `obsia_ui/contexte.py` — un seul endroit.
+        """
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except (vault.AgentIntrouvable, vault.FicheIllisible,
+                vault.CoffreIntrouvable):
+            return contexte.usage(None, session.tours[session.debut_contexte:])
+        # Ce qui part vraiment comme message système : pour un fournisseur
+        # direct, la fiche **et** le contexte OBSIA compact (phase 18).
+        if memoire.est_direct(session.fournisseur):
+            corps = memoire.prompt_systeme(self.deps.config.chemin_coffre, agent)
+        else:
+            corps = agent.corps
+        # US-83 : la jauge compte ce qui part — depuis un contexte vierge.
+        return contexte.usage(corps, session.tours[session.debut_contexte:])
+
+    def _presence_des_agents(self, session: Session) -> dict:
+        """Ce que le coffre dit **maintenant** de chaque agent que la session
+        utilise : le sien d'abord, puis ceux de son équipe, dans l'ordre où ils
+        travaillent.
+
+        « present » ou « manquant », jamais rien d'autre : ce n'est pas un avis
+        sur l'agent, c'est une réponse à une question qu'on peut reposer — le
+        fichier de l'agent est-il là, oui ou non. Une équipe dont un agent n'est
+        plus dans le coffre se voit donc **nommée**, au lieu de démarrer
+        tronquée en silence.
+
+        « manquant » veut dire « on ne peut pas compter sur lui », pas
+        seulement « son fichier est absent ». `lire_agent` passe par
+        `lister_agents`, qui lit **tout** le dossier : un seul fichier mal formé
+        — frontmatter jamais refermé, champ `name` ou `description` absent —
+        fait lever pour **tous** les noms, y compris ceux dont la fiche est
+        intacte. C'est le bon verdict : aucun de ces agents ne recevrait un tour
+        (`_demarrer_tour` refuse pareil), et une équipe ne doit pas se croire
+        complète quand le coffre ne se lit plus.
+
+        Et si le dossier des agents a disparu, c'est encore « manquant » : on ne
+        peut pas compter sur eux davantage. Les trois pannes du coffre —
+        `AgentIntrouvable`, `FicheIllisible`, `CoffreIntrouvable` — se lisent
+        donc ici de la même façon, parce qu'elles veulent dire la même chose
+        **pour l'écran**. Les autres chemins, eux, les distinguent : ils
+        répondent 400 quand l'agent manque, 500 quand le coffre ne se lit pas,
+        et les nomment quand ils savent quoi nommer.
+        """
+        noms = [session.agent]
+        for a in (session.equipe or {}).get("agents", []):
+            if a["agent"] not in noms:
+                noms.append(a["agent"])
+        presence = {}
+        for nom in noms:
+            try:
+                vault.lire_agent(self.deps.config.chemin_coffre, nom)
+                presence[nom] = "present"
+            except (vault.AgentIntrouvable, vault.FicheIllisible,
+                    vault.CoffreIntrouvable):
+                presence[nom] = "manquant"
+        return presence
+
+    def _post_permission(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._decider_permission(morceaux[1], corps=corps)
+
+    def _decider_permission(self, id_session: str, corps: dict) -> None:
+        """Transmet la décision de l'utilisateur à l'agent qui l'attend.
+
+        **Cette route n'écrit rien**, et c'est tout le point de la phase 6
+        (US-14, critère 16) : l'interface transmet un accord ou un refus, et
+        c'est l'agent qui agit ensuite, avec ses propres outils. Il n'y a
+        donc plus ici ni chemin, ni contenu, ni `open()` : la seule chose
+        qui entre est `accepte`, la seule qui sorte est l'accusé.
+
+        La demande est désignée par son **identifiant** (`{"id": …}`) et non
+        par la position du tour : dès que deux tours vivent en parallèle
+        (US-16), un index désignerait le mauvais tour à la première
+        rotation d'un autre.
+        """
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        identifiant = corps.get("id")
+        if not isinstance(identifiant, str) or not identifiant:
+            self._json(400, {"erreur": "identifiant de demande manquant"})
+            return
+        accepte = corps.get("accepte")
+        if not isinstance(accepte, bool):
+            self._json(400, {"erreur": "« accepte » doit être un booléen"})
+            return
+        try:
+            self.deps.magasin.decider_permission(session, identifiant, accepte)
+        except ValueError as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
+
+    def _demander_permission(self, session, tour, demande: dict) -> bool | None:
+        """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
+
+        Trois responsabilités, dans cet ordre, et pas une de plus :
+
+        1. **Juger les chemins, ici et nulle part ailleurs.** La demande
+           vient d'un modèle : c'est une *prétention*, et un modèle n'a
+           aucune autorité sur les zones. On vérifie donc chaque chemin
+           demandé pour `tour.agent` — **son** agent, jamais celui de la
+           session : un délégataire n'écrit que chez lui (phase 4).
+           `permissions.classer` range la demande (lecture du coffre ou
+           hors, écriture en zone ou hors, secret, commande), puis le
+           **niveau de la session** (`niveaux.decider`) l'accorde d'office,
+           la pose à l'écran ou la refuse. Au niveau Prudent, une écriture
+           hors zone est refusée d'office ; en Autonome elle se demande, en
+           Dangereux elle s'accorde. Un secret ne s'accorde jamais d'office.
+        2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
+           titre, genre, chemins, et le texte que l'agent se propose
+           d'écrire — puis on attend la décision, jusqu'à `DELAI_PERMISSION`.
+        3. **Rendre un verdict net.** `True` accordé, `False` refusé, `None`
+           personne n'a tranché — et `None` vaut refus, parce qu'une écriture
+           sans réponse n'est pas une écriture autorisée.
+
+        **Aucun fichier n'est ouvert ici**, et c'est tout le point : l'écriture
+        appartient à l'agent. Cette méthode ne fait que juger, montrer et
+        attendre.
+
+        Limite connue, écrite ici pour ne pas être découverte en production :
+        un agent peut demander à *exécuter* un programme plutôt qu'à écrire
+        un fichier. On ne vérifie alors que les chemins qu'il annonce — et il
+        n'en annonce aucun. La règle des zones ne s'applique pas à du code
+        qui tourne : ce que le coffre contrôle à cette porte, c'est
+        l'écriture de fichier, pas l'exécution (docs/ACP.md).
+        """
+        outil = demande.get("toolCall")
+        outil = outil if isinstance(outil, dict) else {}
+        genre = str(outil.get("kind") or "")
+        chemins = permissions.chemins_demandes(demande)
+        # Un agent dont la fiche ne se lit pas est tenu pour lecture seule :
+        # dans le doute, on n'élargit rien.
+        # Le niveau se lit **une fois** : c'est celui qui juge et celui
+        # qu'on écrit au fil, même si l'utilisateur le change entre-temps.
+        niveau = session.niveau
+        try:
+            lecture_seule = vault.lire_agent(self.deps.config.chemin_coffre, tour.agent).read_only
+        except Exception:
+            lecture_seule = True
+        try:
+            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
+        except Exception:
+            noms_agents = None  # inconnus : aucun worktree accordé
+        try:
+            categorie, raison = permissions.classer(
+                self.deps.config.chemin_coffre, tour.agent, lecture_seule,
+                self.deps.config.dossier_worktrees, chemins, genre,
+                ecrit=permissions.porte_une_ecriture(demande),
+                noms_agents=noms_agents,
+                interdits=[self.deps.config.dossier_donnees],
+            )
+            # Le modèle local (niveau Dangereux, secrets) : tranche D.
+            verdict = module_niveaux.decider(
+                niveau, categorie, lecture_seule=lecture_seule,
+                modele_local=modele_local(self.deps.config, session.fournisseur),
+            )
+        except Exception:
+            # Une demande qui ne se juge pas est refusée, jamais laissée
+            # sans réponse ni accordée.
+            categorie, verdict = "refus", module_niveaux.REFUSER
+            raison = "la demande n'a pas pu être jugée : refusée par précaution."
+        # Le motif d'une demande qui se pose (écriture hors zone en
+        # autonome…) reste à l'écran : c'est ce qui la distingue d'une autre.
+        motif = raison
+        if verdict == module_niveaux.REFUSER:
+            raison = raison or "le niveau de la session refuse ce genre de demande."
+        else:
+            raison = ""
+        options = demande.get("options")
+        options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
+        # Un accord se donne une fois : un accord « toujours » ferait que
+        # l'agent ne demande plus, et le serveur ne verrait plus aucun
+        # chemin — filtre des secrets et zones compris.
+        if not raison and permissions.toujours_seul(options):
+            raison = "la demande n'offre pas d'accord valable une seule fois."
+        titre = outil.get("title")
+        permission = {
+            "titre": titre if isinstance(titre, str) and titre else "Action de l'agent",
+            "genre": genre,
+            "chemins": chemins,
+            "apercu": permissions.apercu_de_la_demande(demande),
+            "commande": permissions.commande_de(demande),
+            "options": options,
+            "raison": raison,
+        }
+        if raison:
+            statut = "hors_zone"
+        elif verdict == module_niveaux.ACCORDER and permissions.une_fois_offerte(options):
+            # Sans option « une fois » offerte, rien ne s'accorde d'office :
+            # le fil dirait « accordée » quand l'agent recevrait un refus.
+            statut = "acceptee_auto"
+        else:
+            statut = "en_attente"
+        permission["categorie"] = categorie
+        permission["motif"] = motif if statut == "en_attente" else ""
+        permission["niveau"] = niveau
+        return self.deps.magasin.demander_permission(session, tour, permission, statut)

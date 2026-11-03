@@ -1,0 +1,308 @@
+"""Les versions d'agent : lecture, réglages, renommage, suppression,
+réinitialisation et changement de version d'une session.
+
+Méthodes du gestionnaire, étape 5 du découpage : une classe par domaine,
+assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
+"""
+
+from __future__ import annotations
+
+from .. import mcp, mcp_propres, efforts as module_efforts, versions as module_versions, vault
+from ..session import FilOccupe
+from .commun import MCP_GRISE_DIRECT, _mcp_de_version, _outils_connus
+
+class VersionsMixin:
+    """Les versions d'agent : lecture, réglages, renommage, suppression,"""
+
+    def _get_versions(self, chemin: str, morceaux: list[str]) -> None:
+        # Les versions d'agents (tranche E), chacune dite **orpheline**
+        # quand son agent de base a quitté le coffre : relu à chaque
+        # appel, jamais supprimée en silence.
+        try:
+            declares = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
+            liste = self.deps.registre_versions.lister()
+        except (vault.CoffreIntrouvable, vault.FicheIllisible, module_versions.VersionsIllisibles) as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        try:
+            self._json(200, {
+                "versions": [self._version_json(v, declares) for v in liste],
+                "agents": declares,
+                "outils": _outils_connus(self.deps),
+                "defaut": self.deps.registre_versions.defaut(),
+            })
+        except mcp.McpIllisible as exc:
+            self._json(500, {"erreur": str(exc)})
+        return
+
+    def _post_versions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        try:
+            self._versions(morceaux[1:], corps)
+        except module_versions.VersionsIllisibles as exc:
+            self._json(500, {"erreur": str(exc)})
+
+    def _post_version(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._changer_version(morceaux[1], corps)
+
+    def _post_reinitialisation(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._reinitialiser(morceaux[1])
+
+    def _post_nom(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._renommer(morceaux[1], corps)
+
+    def _post_suppression(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self.deps.pupitre.arreter_session(morceaux[1])
+        self._supprimer(morceaux[1])
+
+    def _versions(self, suite: list[str], corps: dict) -> None:
+        """Créer, renommer, supprimer une version d'agent (tranche E). Aucun
+        de ces gestes n'ouvre un fichier du coffre : seulement
+        `versions.json`, au dossier de données (critère 16)."""
+        if not suite:
+            agent = corps.get("agent")
+            try:
+                if not isinstance(agent, str):
+                    raise vault.AgentIntrouvable("Une version reprend un agent du coffre : choisissez-le dans la liste.")
+                vault.lire_agent(self.deps.config.chemin_coffre, agent)
+            except vault.AgentIntrouvable as exc:
+                self._json(400, {"erreur": f"{exc} Une version ne crée pas de rôle : elle reprend un agent que le coffre déclare."})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            outil = self._outil_valide(corps.get("outil"))
+            if not outil:
+                self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+                return
+            try:
+                cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
+                                               corps.get("ecrire"), corps.get("niveau"))
+            except module_versions.VersionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(201, cree)
+            return
+        if suite == ["defaut"]:
+            choisie = corps.get("version")
+            if not isinstance(choisie, str) or not self.deps.registre_versions.fixer_defaut(choisie):
+                self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
+                return
+            self._json(200, {"defaut": self.deps.registre_versions.defaut()})
+            return
+        if len(suite) != 2:
+            self._json(404, {"erreur": "route inconnue"})
+            return
+        identifiant, geste = suite
+        if geste == "mcp":
+            self._regler_mcp(identifiant, corps.get("mcp"))
+            return
+        if geste == "effort":
+            self._regler_effort(identifiant, corps.get("effort"))
+            return
+        if geste == "suppression":
+            if self.deps.registre_versions.supprimer(identifiant):
+                self._json(200, {"supprime": identifiant})
+            else:
+                self._json(404, {"erreur": "version introuvable"})
+            return
+        if geste == "renommage":
+            try:
+                renommee = self.deps.registre_versions.renommer(identifiant, corps.get("nom"))
+            except module_versions.VersionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            if renommee is None:
+                self._json(404, {"erreur": "version introuvable"})
+            else:
+                self._json(200, renommee)
+            return
+        if geste == "edition":
+            # Phase 24, tranche E2 (US-66) : le formulaire d'édition envoie
+            # les cinq champs en une écriture. L'agent et l'outil sont
+            # vérifiés ici, comme à la création — jamais pris tels quels.
+            agent = corps.get("agent")
+            try:
+                if not isinstance(agent, str):
+                    raise vault.AgentIntrouvable("Une version reprend un agent du coffre : choisissez-le dans la liste.")
+                vault.lire_agent(self.deps.config.chemin_coffre, agent)
+            except vault.AgentIntrouvable as exc:
+                self._json(400, {"erreur": f"{exc} Une version ne crée pas de rôle : elle reprend un agent que le coffre déclare."})
+                return
+            except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                self._json(500, {"erreur": str(exc)})
+                return
+            outil = self._outil_valide(corps.get("outil"))
+            if not outil:
+                self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+                return
+            try:
+                editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
+                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"))
+            except module_versions.VersionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            if editee is None:
+                self._json(404, {"erreur": "version introuvable"})
+            else:
+                self._json(200, editee)
+            return
+        self._json(404, {"erreur": "route inconnue"})
+
+    def _version_json(self, v: dict, declares: list[str]) -> dict:
+        """Une version telle que le module Agents la montre (phase 21) :
+        ce qu'elle propose, ce qui est grisé et pourquoi, ce qui est tombé.
+        Les disparitions constatées ici sont **rangées** : la coche s'efface
+        et l'avis reste, jusqu'à ce que l'utilisateur recoche."""
+        orpheline = v["agent"] not in declares
+        acp = v["outil"].startswith(module_versions.PREFIXE_ACP)
+        proposes = []
+        if acp and not orpheline:
+            _, disparus = _mcp_de_version(self.deps.config, v)
+            if disparus:
+                self.deps.registre_versions.noter_disparus(v["id"], disparus)
+                v = self.deps.registre_versions.obtenir(v["id"]) or v
+            serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}
+            for nom in vault.lire_agent(self.deps.config.chemin_coffre, v["agent"]).mcp:
+                s = serveurs.get(nom)
+                proposes.append({
+                    "nom": nom,
+                    "configurable": bool(s and s.configurable),
+                    "raison": "" if s and s.configurable else (
+                        f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
+                })
+        agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+        # Un outil disparu (Ollama retiré, pont désinstallé) : la version ne
+        # peut plus tourner, et le panneau le dit (relecture PR #98).
+        outil_disparu = not self._outil_valide(v["outil"])
+        niveaux = module_efforts.niveaux(v["outil"], agent_cli, v.get("modele", ""), self.deps.efforts_exposes)
+        if outil_disparu:
+            raison = "l'outil de cette version n'est plus disponible"
+            niveaux = {n: ({"possible": True, "raison": ""} if n == "normal" else {"possible": False, "raison": raison})
+                       for n in ("aucun", "faible", "normal", "eleve")}
+        return {
+            **v,
+            "orpheline": orpheline,
+            "outil_disparu": outil_disparu,
+            "mcp_proposes": proposes,
+            "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
+            "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
+            "effort_niveaux": niveaux,
+        }
+
+    def _version_pour_agent(self, agent: str) -> dict | None:
+        """La version de départ d'une conversation de l'agent `agent`
+        (US-81) : la version par défaut si elle est de cet agent, sinon la
+        première de cet agent **dans l'ordre de création** (celui du
+        registre) ; seules comptent celles dont l'outil est disponible sur
+        cette machine."""
+        candidates = [v for v in self.deps.registre_versions.lister()
+                      if v["agent"] == agent and self._outil_valide(v["outil"])]
+        defaut = self.deps.registre_versions.defaut()
+        return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
+
+    def _changer_version(self, id_session: str, corps: dict) -> None:
+        """Change la version d'une conversation ouverte (US-78, phase 27),
+        parmi celles **du même agent**, tous outils confondus (US-82 : la
+        règle « même outil » d'US-78 ne laissait rien à choisir). Le fil
+        reste ; ce que la nouvelle version en reçoit, c'est `reprise` qui le
+        décide (US-83)."""
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        if session.equipe:
+            self._json(400, {"erreur": "Une équipe rappelée garde sa composition : sa version ne se change pas ici."})
+            return
+        identifiant = (corps or {}).get("version")
+        version = self.deps.registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
+        if version is None:
+            self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+            return
+        if version["agent"] != session.agent:
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » est celle de l'agent « {version['agent']} », pas de "
+                f"« {session.agent} » : ouvrez une nouvelle conversation pour changer d'agent.")})
+            return
+        if not self._outil_valide(version["outil"]):
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                f"cette machine (« {version['outil']} »).")})
+            return
+        reprise = (corps or {}).get("reprise", "vierge")
+        if reprise not in ("vierge", "continuer"):
+            self._json(400, {"erreur": "« reprise » vaut « vierge » ou « continuer »."})
+            return
+        fournisseur, modele, modele_outil = module_versions.vers_session(version)
+        try:
+            self.deps.magasin.changer_version(session, version, fournisseur, modele, modele_outil, reprise=reprise)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        if reprise == "vierge" and session.tours:
+            # Même un pont dont le réglage ne change pas repart à neuf. Sans
+            # fil, rien n'a existé : pas d'avis « session neuve » (FAIBLE 6).
+            self.deps.reserve.oublier(id_session, raison="un contexte vierge a été demandé au changement de version")
+        elif reprise == "continuer" and fournisseur == "acp":
+            # Le pont repart toujours, pour recevoir la transcription : un pont
+            # encore vivant n'aurait pas vu les tours d'une autre version
+            # (relecture PR #101, FAIBLE 1). L'avis de reprise tient lieu
+            # d'avis de session neuve.
+            self.deps.reserve.oublier(id_session)
+        self._json(200, self._session_json(session))
+
+    def _renommer(self, id_session: str, corps: dict) -> None:
+        """Renomme une conversation (US-40, phase 18) — dans l'état de
+        l'interface seulement, jamais dans le coffre (critère 16)."""
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        if not isinstance(corps.get("nom"), str):
+            self._json(400, {"erreur": "le nom manque : envoyez {\"nom\": \"…\"}"})
+            return
+        try:
+            nom = self.deps.magasin.renommer(session, corps["nom"])
+        except ValueError as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        self._json(200, {"nom": nom})
+
+    def _supprimer(self, id_session: str) -> None:
+        """Supprime une conversation du dossier de données (US-41, phase 18).
+        409 tant qu'un tour tourne, avec la raison, comme « repartir à zéro »."""
+        try:
+            trouvee = self.deps.magasin.supprimer(id_session)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        if not trouvee:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
+        self._json(200, {"supprimee": id_session})
+
+    def _reinitialiser(self, id_session: str) -> None:
+        """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).
+
+        Ce que ça ne touche pas compte autant que ce que ça touche : la session,
+        son agent, son chantier et ses droits restent — même entrée du magasin,
+        même identifiant — et le tour suivant part de là comme avant. Seul `tours`
+        repart à vide, et avec lui ce que la jauge comptait.
+
+        Le refus (409) quand un tour tourne n'est pas une timidité : vider le fil
+        sous une réponse en train de s'écrire la perdrait sans un mot (cf.
+        `session.FilOccupe`). L'écran lit la raison dans `erreur` et l'affiche.
+        """
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        try:
+            retires = self.deps.magasin.reinitialiser(session)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        # Phase 23 : repartir à zéro vide aussi la session de l'agent —
+        # sinon il garderait en tête ce que l'écran vient d'effacer.
+        self.deps.reserve.oublier(id_session, raison="la conversation a été remise à zéro")
+        self._json(200, {"tours_retires": retires})

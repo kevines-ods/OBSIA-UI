@@ -149,6 +149,9 @@ def main():
 
         # Un agent ACP a de vrais outils : sa réponse n'est pas touchée.
         from obsia_ui.providers.base import Morceau
+        # Le fournisseur se construit dans le paquet `gestionnaire` : c'est son
+        # module qu'on remplace, pas `server` qui ne fait plus que le réexporter.
+        from obsia_ui.gestionnaire import commun
 
         class FauxAcp:
             # Phase 23 : la réserve garde le fournisseur d'une conversation.
@@ -161,8 +164,8 @@ def main():
             def repondre(self, prompt_systeme, instruction, historique=None):
                 yield Morceau(type="reponse", texte="<|tool_call_start|>[vrai_outil()]<|tool_call_end|>")
 
-        origine = server._construire_fournisseur
-        server._construire_fournisseur = lambda *a, **k: FauxAcp()
+        origine = commun._construire_fournisseur
+        commun._construire_fournisseur = lambda *a, **k: FauxAcp()
         try:
             sa = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp", "modele": "claude"})
             appel("POST", f"/sessions/{sa['id']}/tours", {"instruction": "Agis"})
@@ -174,7 +177,7 @@ def main():
                     break
                 time.sleep(0.05)
         finally:
-            server._construire_fournisseur = origine
+            commun._construire_fournisseur = origine
         verifier("un agent ACP (de vrais outils) n'est pas nettoyé", "<|tool_call_start|>" in (tour_acp.get("reponse") or ""), str(tour_acp))
     finally:
         srv.shutdown()

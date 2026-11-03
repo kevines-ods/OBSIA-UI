@@ -1,0 +1,309 @@
+"""Les agents de la machine, les fournisseurs, leurs efforts, les niveaux
+et la délégation à un sous-agent.
+
+Méthodes du gestionnaire, étape 5 du découpage : une classe par domaine,
+assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+
+import segno
+from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
+from ..providers.acp import AcpProvider
+from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
+from . import commun
+from .commun import _mcp_de_version
+
+class AgentsMixin:
+    """Les agents de la machine, les fournisseurs, leurs efforts, les niveaux"""
+
+    def _get_agents(self, chemin: str, morceaux: list[str]) -> None:
+        try:
+            agents = vault.lister_agents(self.deps.config.chemin_coffre)
+        except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+            # Un coffre illisible n'est pas un coffre sans agents :
+            # répondre « aucun agent » ferait proposer à l'écran un
+            # travail que le serveur ne saurait pas faire, et personne
+            # n'irait voir le fichier qui bloque. La réponse le nomme.
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._json(
+            200,
+            {"agents": [{"nom": a.nom, "description": a.description} for a in agents]},
+        )
+        return
+
+    def _get_agents_cli(self, chemin: str, morceaux: list[str]) -> None:
+        # relu à chaque appel : un agent installé ou retiré pendant que
+        # le service tourne doit se voir sans rien relancer (US-32)
+        self._json(
+            200,
+            {"agents": [a.vers_dict() for a in agents_cli.detecter()]},
+        )
+        return
+
+    def _get_appairage(self, chemin: str, morceaux: list[str]) -> None:
+        url = f"http://{self.deps.config.hote_public}:{self.deps.config.port}/?token={self.deps.config.jeton}"
+        qr = segno.make(url)
+        self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
+        return
+
+    def _get_fournisseurs(self, chemin: str, morceaux: list[str]) -> None:
+        try:
+            liste = self.deps.registre_fournisseurs.lister(*self.deps.env_fournisseurs)
+        except module_fournisseurs.FournisseursIllisibles as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._json(200, {"fournisseurs": liste, "avertissement": self.deps.registre_fournisseurs.avertissement_droits()})
+        return
+
+    def _post_fournisseurs(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._fournisseurs(morceaux[1:], corps)
+
+    def _fournisseurs(self, suite: list[str], corps: dict) -> None:
+        """Enregistrer, éprouver, effacer la clé, supprimer (tranche D).
+        Aucune réponse ne porte la clé : seulement son état (`public`)."""
+        try:
+            self._fournisseurs_geste(suite, corps)
+        except module_fournisseurs.FournisseursIllisibles as exc:
+            self._json(500, {"erreur": str(exc)})
+
+    def _fournisseurs_geste(self, suite: list[str], corps: dict) -> None:
+        env = self.deps.env_fournisseurs
+        if not suite:
+            try:
+                cree = self.deps.registre_fournisseurs.enregistrer(corps.get("nom"), corps.get("adresse"), corps.get("cle"))
+            except module_fournisseurs.FournisseurInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(201, self.deps.registre_fournisseurs.public(cree, *env))
+            return
+        if len(suite) != 2:
+            self._json(404, {"erreur": "route inconnue"})
+            return
+        identifiant, geste = suite
+        if geste == "suppression":
+            if self.deps.registre_fournisseurs.supprimer(identifiant):
+                self._json(200, {"supprime": identifiant})
+            else:
+                self._json(404, {"erreur": "fournisseur introuvable"})
+            return
+        if geste == "effacement-cle":
+            efface = self.deps.registre_fournisseurs.effacer_cle(identifiant)
+            if efface is None:
+                self._json(404, {"erreur": "fournisseur introuvable"})
+            else:
+                self._json(200, self.deps.registre_fournisseurs.public(efface, *env))
+            return
+        if geste == "epreuve":
+            enregistre = self.deps.registre_fournisseurs.obtenir(identifiant)
+            if enregistre is None:
+                self._json(404, {"erreur": "fournisseur introuvable"})
+                return
+            try:
+                modeles = commun._construire_fournisseur(self.deps.config, module_fournisseurs.PREFIXE + identifiant, "").modeles()
+            except (FournisseurInjoignable, FournisseurMalConfigure) as exc:
+                self._json(200, {"repond": False, "erreur": f"« {enregistre['nom']} » : {exc}"})
+                return
+            self._json(200, {"repond": True, "modeles": modeles})
+            return
+        self._json(404, {"erreur": "route inconnue"})
+
+    def _regler_effort(self, identifiant: str, effort) -> None:
+        """L'effort d'une version (US-58), refusé au réglage s'il ne peut
+        pas être tenu — jamais un réglage qui ne fait rien en silence."""
+        version = self.deps.registre_versions.obtenir(identifiant)
+        if version is None:
+            self._json(404, {"erreur": "version introuvable"})
+            return
+        if effort not in module_efforts.NIVEAUX:
+            self._json(400, {"erreur": "L'effort se règle sur aucun, faible, normal ou élevé."})
+            return
+        acp = version["outil"].startswith(module_versions.PREFIXE_ACP)
+        agent_cli = version["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
+        niveau = module_efforts.niveaux(version["outil"], agent_cli, version.get("modele", ""), self.deps.efforts_exposes)[effort]
+        if not niveau["possible"]:
+            self._json(400, {"erreur": f"Effort impossible sur cette version : {niveau['raison']}."})
+            return
+        self._json(200, self.deps.registre_versions.regler_effort(identifiant, effort))
+
+    def _post_niveau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._regler_niveau(morceaux[1], corps)
+
+    def _regler_niveau(self, id_session: str, corps: dict) -> None:
+        """Règle le niveau d'autorisation d'une session. Dangereux exige sa
+        confirmation écrite (`"confirmation": "dangereux"`, exacte)."""
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        niveau = corps.get("niveau") if isinstance(corps, dict) else None
+        if niveau == "dangereux" and corps.get("confirmation") != module_niveaux.CONFIRMATION_DANGEREUX:
+            self._json(400, {"erreur": (
+                "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
+                "la lecture et l'écriture hors du coffre.")})
+            return
+        if not isinstance(niveau, str):
+            self._json(400, {"erreur": "le niveau manque : envoyez {\"niveau\": \"…\"}"})
+            return
+        try:
+            regle = self.deps.magasin.regler_niveau(session, niveau)
+        except ValueError as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        self._json(200, {"niveau": regle})
+
+    def _appel_sous_agent(self, session, arguments: dict) -> tuple[str, bool]:
+        tache = arguments.get("tache")
+        if not isinstance(tache, str) or not tache.strip():
+            return "« tache » est obligatoire : elle doit dire tout ce que le sous-agent doit faire.", True
+        chemins = arguments.get("chemins")
+        absolus, faute = sous_agents.chemins_valides(self.deps.config.chemin_coffre, chemins)
+        if faute:
+            return faute, True
+        tour = next((t for t in reversed(session.tours)
+                     if not t.termine and t.agent in ("", session.agent)), None)
+        if tour is None:
+            return "aucun tour en cours dans cette conversation.", True
+        # Relecture #82, R2 (deuxième passe) : lire `tour.sous_agent` puis
+        # le poser étaient deux gestes séparés — deux appels simultanés
+        # (un `Promise.all` dans `execute`) lisaient tous deux « rien en
+        # cours » avant que l'un ait publié, et passaient tous les deux.
+        # `reserver_sous_agent` fait les deux sous le même verrou.
+        if not self.deps.magasin.reserver_sous_agent(tour):
+            return "une proposition de sous-agent est déjà en cours pour ce tour : tranche-la avant d'en proposer une autre.", True
+
+        # Relecture #82, C2 : la réservation qui précède n'avait aucun
+        # chemin de libération — une exception entre elle et la carte
+        # publiée (p. ex. `data/versions.json` illisible) laissait
+        # `tour.sous_agent` bloqué sur « en_file » pour toujours : plus
+        # aucune proposition n'était possible sur ce tour, sans carte à
+        # trancher pour s'en sortir.
+        try:
+            # Relecture #82, R3 (deuxième passe) : un calcul depuis
+            # `permission: elevated` a été essayé et retiré — le noyau
+            # réserve `elevated` à « touche un système externe », pas à
+            # « écrit » : la fiche `obsidian`, en `normal`, écrit et
+            # supprime sans limite ; `searxng`, en `elevated`, ne fait que
+            # lire. Rien dans les fiches MCP ne dit aujourd'hui si un
+            # serveur écrit — la carte ne l'invente pas, elle liste les
+            # MCP et le dit sans détour.
+            versions = []
+            for v in self.deps.registre_versions.lister():
+                ok, raison = sous_agents.lancable(v)
+                mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
+                versions.append({
+                    "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
+                    "mcp": mcp_coches,
+                    "ecrire": v.get("ecrire") is True,
+                    "lancable": ok, "raison": raison,
+                })
+        except Exception:
+            self.deps.magasin.liberer_sous_agent(tour)
+            raise
+        demandee = arguments.get("version")
+        proposee = next((v for v in versions if demandee in (v["nom"], v["id"])), None)
+        carte = {
+            "appelant": session.agent,
+            "tache": tache.strip(),
+            "chemins": list(chemins or []),
+            "version_id": proposee["id"] if proposee else "",
+            "versions": versions,
+        }
+
+        def lancer(dossier: str, version_id: str):
+            version = self.deps.registre_versions.obtenir(version_id) if version_id else None
+            if version is None:
+                raise ValueError("aucune version choisie sur la carte")
+            ok, raison = sous_agents.lancable(version)
+            if not ok:
+                raise ValueError(raison)
+            fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
+            _, nom_cli, modele_outil = module_versions.vers_session(version)
+            valides, _ = _mcp_de_version(self.deps.config, version)
+            serveurs = mcp.configurer([s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP])
+            coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
+            ecrire = version.get("ecrire") is True
+
+            def dans_le_coffre(demande: dict) -> bool:
+                lus = permissions.chemins_demandes(demande)
+                return bool(lus) and all(
+                    os.path.realpath(c) == coffre_reel or os.path.realpath(c).startswith(coffre_reel + os.sep)
+                    for c in lus)
+
+            def lecture_seule(demande: dict) -> bool:
+                # Une barrière de plus, jamais comptée seule (B0) : on
+                # n'accorde que lire, et seulement dans le coffre.
+                outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
+                return outil.get("kind") in sous_agents.GENRES_DE_LECTURE and dans_le_coffre(demande)
+
+            def lecture_ecriture(demande: dict) -> bool:
+                # Tranche B2 : la version porte `ecrire`. Le rappel accorde
+                # lire **et** écrire, dans le coffre — mais mesuré en B0,
+                # opencode ne demande jamais pour écrire : avec `write`/
+                # `edit` à `allow`, ce rappel ne borne pas l'écriture, il
+                # ne filtre que les demandes que l'agent pose quand même.
+                # La vraie règle est le contrat chargé (`AGENTS.md`) ;
+                # `shell` reste à `deny` par la barrière.
+                outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
+                return outil.get("kind") in sous_agents.GENRES_DE_LECTURE + sous_agents.GENRES_D_ECRITURE \
+                    and dans_le_coffre(demande)
+
+            environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
+            if not ecrire:
+                # La barrière `write`/`edit`/`shell` à `deny` reste la
+                # barrière mesurée en B0 — et la seule qui compte.
+                environnement = sous_agents.barriere_opencode(environnement)
+            else:
+                # Droit d'écrire : `write`/`edit` passent, **`shell` reste
+                # à `deny`** — la barrière mesurée en B0 ne se lève pas.
+                environnement = sous_agents.barriere_ecriture_opencode(environnement)
+                # Avec le droit d'écrire, le sous-agent charge le contrat
+                # du coffre : il écrit **dans ses règles**, pas à côté.
+                # C'est `AGENTS.md` qu'opencode charge (mesuré en B0) —
+                # `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`, une
+                # syntaxe Claude Code qu'opencode ne résout pas. Sans contrat,
+                # pas de droit d'écrire : le sous-agent ne part pas plutôt
+                # que d'écrire sans règle.
+                contrat = os.path.join(coffre_reel, "AGENTS.md")
+                if not os.path.isfile(contrat):
+                    raise FileNotFoundError(
+                        "le coffre n'a pas de AGENTS.md : un sous-agent avec le "
+                        "droit d'écrire ne part pas sans le contrat du coffre")
+                shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
+
+            fournisseur_sous = AcpProvider(
+                nom_cli,
+                dossier_travail=dossier,
+                demander_permission=lecture_ecriture if ecrire else lecture_seule,
+                serveurs_mcp=serveurs,
+                modele_outil=modele_outil,
+                environnement=environnement,
+                effort=version.get("effort", "normal"),
+            )
+            prompt, instruction = sous_agents.consigne(
+                fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, ecrire)
+            return fournisseur_sous, prompt, instruction
+
+        texte = self.deps.pupitre.proposer(
+            session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte, lancer)
+        return texte, False
+
+    def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        try:
+            if len(morceaux) == 5 and morceaux[4] == "arret":
+                self.deps.pupitre.arreter(morceaux[1], morceaux[3])
+            elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
+                version = corps.get("version")
+                self.deps.pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
+                                version if isinstance(version, str) and version else None)
+            else:
+                self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
+                return
+        except ValueError as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        self._json(200, {"ok": True})

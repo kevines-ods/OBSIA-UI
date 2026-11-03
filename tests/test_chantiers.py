@@ -218,6 +218,9 @@ def main() -> int:
     os.environ["OBSIA_UI_DATA"] = os.path.join(coffre, "data")
 
     from obsia_ui import chantiers, config, server, vault
+    # Le fournisseur se construit dans le paquet `gestionnaire` : c'est son
+    # module qu'on remplace, pas `server` qui ne fait plus que le réexporter.
+    from obsia_ui.gestionnaire import commun
 
     jeton = "jeton-de-test"
 
@@ -330,8 +333,8 @@ def main() -> int:
             recus["dossier_travail"] = dossier_travail
             recus["serveurs_mcp"] = serveurs_mcp
 
-    with mock.patch.object(server, "AcpProvider", FauxAcp):
-        server._construire_fournisseur(cfg, "acp", "assistant")
+    with mock.patch.object(commun, "AcpProvider", FauxAcp):
+        commun._construire_fournisseur(cfg, "acp", "assistant")
     verifier(
         "US-4 : l'agent est lancé dans le dossier où vit son cerveau",
         recus.get("dossier_travail") == coffre
