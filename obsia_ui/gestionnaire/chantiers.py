@@ -1,0 +1,204 @@
+"""Les chantiers du coffre, les équipes enregistrées et la disposition
+de l'écran.
+
+Méthodes du gestionnaire, étape 5 du découpage : une classe par domaine,
+assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from urllib.parse import parse_qs, urlparse
+from .. import chantiers, equipes, disposition as module_disposition
+from .commun import _agent_equipe_json
+
+class ChantiersMixin:
+    """Les chantiers du coffre, les équipes enregistrées et la disposition"""
+
+    def _get_chantiers(self, chemin: str, morceaux: list[str]) -> None:
+        # relu à chaque appel, jamais mis en cache : un carnet passé à
+        # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
+        trouves = chantiers.lister_chantiers(self.deps.config.chemin_coffre)
+        self._json(
+            200,
+            {
+                "chantiers": [self._chantier_json(c) for c in trouves],
+                # celui sur lequel l'interface ouvre (US-1) — le carnet
+                # touché en dernier, ou rien s'il n'y a aucun chantier
+                "courant": trouves[0].carnet if trouves else None,
+            },
+        )
+        return
+
+    def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
+        """Un chantier tel que l'interface le présente.
+
+        `dossier` est **relatif à la racine du coffre** : c'est le dossier du
+        **chantier**, celui dont on parle — **pas** celui dans lequel l'agent
+        s'exécute, qui reste la racine du coffre (`_construire_fournisseur`).
+        L'interface l'affiche pour dire de quoi il retourne ; aucun chemin
+        absolu du serveur ne sort, et l'identifiant qui circule est le
+        `carnet` — jamais un dossier.
+        """
+        return {
+            "carnet": chantier.carnet,
+            "nom": chantier.nom,
+            "agent": chantier.agent,
+            "dossier": os.path.relpath(chantier.dossier, self.deps.config.chemin_coffre),
+            "modifie_le": chantier.modifie_le,
+        }
+
+    def _get_equipes(self, chemin: str, morceaux: list[str]) -> None:
+        # relu à chaque appel, jamais mis en cache : une équipe écrite
+        # « par le fil » apparaît de elle-même, sans rien relancer
+        # (cadrage : « ce qu'un agent vient d'écrire se montre »).
+        trouves = equipes.lister_equipes(self.deps.config.chemin_coffre)
+        self._json(
+            200,
+            {"equipes": [self._equipe_json(e) for e in trouves]},
+        )
+        return
+
+    def _equipe_json(self, equipe: equipes.Equipe) -> dict:
+        """Une équipe telle que l'interface la présente.
+
+        `chantier` est l'identifiant du **carnet** — le même que partout
+        ailleurs (`POST /sessions`, `_chantier_json`) : l'interface n'a qu'une
+        seule façon de nommer un chantier, et celui qui la lit n'a rien de
+        nouveau à apprendre.
+
+        Les agents sont dans **l'ordre du fichier** : c'est cet ordre qui
+        décide qui parle en premier, et il n'existe nulle part ailleurs.
+        """
+        return {
+            "nom": equipe.nom,
+            "chantier": equipe.chantier,
+            "fichier": equipe.fichier,
+            "agents": [_agent_equipe_json(a) for a in equipe.agents],
+        }
+
+    def _get_disposition(self, chemin: str, morceaux: list[str]) -> None:
+        # La disposition de l'interface (tranche C2, US-52) : le preset
+        # et les modules par colonne. Relue à chaque appel — jamais en
+        # mémoire seule, pour qu'un redémarrage ne la perde pas.
+        # Tranche D (US-53) : avec `?cible=chantier:<carnet>` ou
+        # `?cible=session:<id>`, rend la copie propre de la cible, ou le
+        # défaut global avec `propre: false` — et une `alerte` si la
+        # copie existe mais ne se lit pas.
+        cible = parse_qs(urlparse(self.path).query).get("cible", [None])[0]
+        try:
+            if cible is None:
+                courante = self.deps.registre_disposition.obtenir()
+                propre, alerte = False, None
+            else:
+                courante, propre, alerte = self.deps.registre_disposition.obtenir_pour(cible)
+                # L'existence de la cible est une affaire de serveur :
+                # le module valide la forme, ici on résout.
+                if not self._cible_existe(cible):
+                    self._json(400, {"erreur": (
+                        f"Cible inconnue : « {cible} ». L'interface ne propose "
+                        "que les chantiers en cours du coffre et les sessions ouvertes."
+                    )})
+                    return
+        except module_disposition.CibleInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except module_disposition.DispositionIllisible as exc:
+            # Le chemin du fichier est une affaire de serveur : il va
+            # dans le journal, jamais dans le message à l'utilisateur
+            # (relecture #84, 5e passe, FAIBLE-1).
+            print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+            self._json(500, {"erreur": str(exc)})
+            return
+        reponse = {
+            **courante,
+            "presets": module_disposition.Registre.presets(),
+            "propre": propre,
+        }
+        if alerte:
+            reponse["alerte"] = alerte
+        self._json(200, reponse)
+        return
+
+    def _post_disposition(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        # Enregistrer la disposition (tranche C2, US-52) — dans
+        # `disposition.json`, au dossier de données, jamais dans le
+        # coffre (critère 16). Tranche D (US-53) : avec une `cible`
+        # (`chantier:<carnet>` ou `session:<id>`), enregistre la **copie
+        # propre** de la cible ; sans, enregistre le défaut global.
+        cible = (corps or {}).get("cible")
+        try:
+            if cible is None:
+                enregistree = self.deps.registre_disposition.enregistrer(corps)
+            else:
+                # La forme d'abord (le module la valide), l'existence
+                # ensuite (ici, où vivent le coffre et le magasin).
+                module_disposition.valider_cible(cible)
+                if not self._cible_existe(cible):
+                    self._json(400, {"erreur": (
+                        f"Cible inconnue : « {cible} ». L'interface ne propose "
+                        "que les chantiers en cours du coffre et les sessions ouvertes."
+                    )})
+                    return
+                enregistree = self.deps.registre_disposition.enregistrer_pour(cible, corps)
+        except module_disposition.CibleInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except module_disposition.DispositionInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except module_disposition.DispositionIllisible as exc:
+            # Même règle qu'au GET : le chemin va dans le journal,
+            # pas dans le message (relecture #84, 5e passe, FAIBLE-1).
+            print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._json(200, enregistree)
+
+    def _post_disposition_defaut(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        # « Revenir à la disposition par défaut » (tranche D, US-53) :
+        # efface la copie propre de la cible. Une cible sans copie est
+        # refusée (404) — effacer deux fois n'est pas effacer une fois.
+        cible = (corps or {}).get("cible")
+        try:
+            module_disposition.valider_cible(cible)
+            if not self._cible_existe(cible):
+                self._json(400, {"erreur": (
+                    f"Cible inconnue : « {cible} ». L'interface ne propose "
+                    "que les chantiers en cours du coffre et les sessions ouvertes."
+                )})
+                return
+            self.deps.registre_disposition.effacer_pour(cible)
+        except module_disposition.CibleInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except module_disposition.CibleSansCopie as exc:
+            self._json(404, {"erreur": str(exc)})
+            return
+        except module_disposition.DispositionIllisible as exc:
+            print(f"disposition illisible : {exc.chemin} — {exc}", file=sys.stderr)
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._json(200, {"effacee": cible})
+
+    def _cible_existe(self, cible) -> bool:
+        """Si une cible de copie propre (tranche D, US-53) désigne quelque
+        chose de réel : un chantier en cours du coffre, ou une session
+        ouverte. Le module `disposition` valide la **forme** de la cible ;
+        l'**existence** se vérifie ici, où vivent le coffre et le magasin.
+        """
+        if not isinstance(cible, str):
+            return False
+        prefixe, _, reste = cible.partition(":")
+        if prefixe == "chantier":
+            return chantiers.resoudre(self.deps.config.chemin_coffre, reste) is not None
+        if prefixe == "session":
+            # Un document illisible n'est pas une session : la cible
+            # n'existe pas (relecture #85, F5). `lister` attrape les mêmes
+            # exceptions pour la même raison.
+            try:
+                return self.deps.magasin.obtenir(reste) is not None
+            except (OSError, ValueError, KeyError, TypeError):
+                return False
+        return False

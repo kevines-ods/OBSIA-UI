@@ -1,0 +1,88 @@
+"""La carte des routes du serveur, et les notes qui vont avec.
+
+QR d'appairage (exception documentée dans docs/STACK.md).
+
+Routes :
+  GET  /                        l'interface (obsia_ui/static/app.html) — sans jeton : une coquille sans donnée
+  GET  /fonts/<nom>              les trois polices auto-hébergées de l'interface
+  GET  /agents                   liste des agents du coffre (US-5)
+  GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
+  GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
+  GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
+  GET  /equipes                   les équipes enregistrées du coffre (phase 8)
+  GET  /sessions                 liste des sessions actives (US-11)
+  POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
+                                   {"agent", "fournisseur", "modele"} — cf. plus bas
+  GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
+  POST /sessions/<id>/tours        lance un tour : {"instruction"}
+  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
+  POST /sessions/<id>/permission   transmet la décision sur une demande
+                                    d'agir : {"id", "accepte": bool} (US-14)
+  POST /sessions/<id>/reinitialisation
+                                    vide le fil sans fermer la session (US-27,
+                                    phase 12) — rien à envoyer ; 409 tant qu'un
+                                    tour tourne
+
+**Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
+le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
+retiré, pas doublé (phase 6, US-14, critère 16) : une demande d'agir est
+désormais *transmise* à l'agent, qui écrit lui-même, avec ses propres outils —
+la seule chose que cette interface transmette est un accord ou un refus. (Les
+sessions, elles, s'écrivent dans le dossier de données de l'interface depuis la
+phase 2 : ce n'est pas le coffre, et la remise à zéro de la phase 12 en est un
+usage de plus, pas une exception nouvelle.)
+
+Deux fournisseurs, choisis à la création d'une session (Ollama est retiré
+depuis la phase 27, US-80) : `openai_compat` (toute API compatible OpenAI,
+llama-swap compris — Phase 2 du plan) et `acp`
+(un agent en ligne de commande piloté par le protocole ACP — Phase 5, voir
+docs/ACP.md). Pour `acp`, le champ `modele` porte le **nom de l'agent à
+lancer** (`claude`, `opencode`, `vibe`) : ces agents n'ont pas de nom de
+modèle à nous, c'est leur propre configuration qui le choisit.
+
+Aucune route propre à la délégation (Phase 4, US-10) : un agent la propose
+dans sa réponse (bloc ```delegation, cf. delegation.py), le serveur la
+vérifie et ajoute le tour délégué à LA MÊME session — visible par les mêmes
+routes que n'importe quel autre tour.
+"""
+
+ROUTES_GET = {
+    tuple(["mcp"]): "_get_mcp",
+    tuple(["coffre"]): "_get_coffre",
+    tuple(["coffre", "fichier"]): "_get_coffre",
+    tuple(["agents"]): "_get_agents",
+    tuple(["versions"]): "_get_versions",
+    tuple(["disposition"]): "_get_disposition",
+    tuple(["outils", "modeles"]): "_get_modeles_des_outils",
+    tuple(["agents-cli"]): "_get_agents_cli",
+    tuple(["appairage"]): "_get_appairage",
+    tuple(["terminal"]): "_get_terminal",
+    tuple(["terminal", "sortie"]): "_get_sortie_terminal",
+    tuple(["chantiers"]): "_get_chantiers",
+    tuple(["equipes"]): "_get_equipes",
+    tuple(["fournisseurs"]): "_get_fournisseurs",
+    tuple(["sessions"]): "_get_sessions",
+    tuple(["voix"]): "_get_voix",
+}
+
+ROUTES_POST = {
+    tuple(["terminal"]): "_post_terminal",
+    tuple(["terminal", "frappe"]): "_post_pilotage_terminal",
+    tuple(["terminal", "taille"]): "_post_pilotage_terminal",
+    tuple(["terminal", "fermeture"]): "_post_pilotage_terminal",
+    tuple(["sessions"]): "_post_sessions",
+    tuple(["voix", "ecoute"]): "_post_ecoute",
+    tuple(["disposition"]): "_post_disposition",
+    tuple(["disposition", "defaut"]): "_post_disposition_defaut",
+}
+
+SESSIONS_POST = {
+    "tours": "_post_tours",
+    "permission": "_post_permission",
+    "version": "_post_version",
+    "arret": "_post_arret",
+    "reinitialisation": "_post_reinitialisation",
+    "niveau": "_post_niveau",
+    "nom": "_post_nom",
+    "suppression": "_post_suppression",
+}

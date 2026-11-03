@@ -199,6 +199,9 @@ jobs:
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           python3 tests/test_gestionnaire_module.py
+          # Le gestionnaire est découpé par domaine : une classe par module,
+          # chaque méthode à sa place, et toujours une seule classe utilisable.
+          python3 tests/test_domaines_gestionnaire.py
           python3 tests/test_zones_du_coffre.py
           python3 tests/test_niveaux_autorisation.py
           python3 tests/test_niveau_session.py

@@ -1,0 +1,32 @@
+"""Le gestionnaire HTTP, découpé par domaine.
+
+Une seule classe en sort : `Gestionnaire`, qui assemble les mixins d'un domaine
+chacun et reste le seul gestionnaire du serveur. Les tables de `routage` nomment
+ses méthodes ; ses dépendances se lisent par `self.deps`.
+
+Étape 5 du découpage de `server.py` (P1).
+"""
+from http.server import BaseHTTPRequestHandler
+
+from .socle import SocleMixin
+from .statique import StatiqueMixin
+from .sessions import SessionsMixin
+from .versions import VersionsMixin
+from .agents import AgentsMixin
+from .mcp import McpMixin
+from .terminal import TerminalMixin
+from .chantiers import ChantiersMixin
+
+
+class Gestionnaire(
+    SocleMixin,
+    StatiqueMixin,
+    SessionsMixin,
+    VersionsMixin,
+    AgentsMixin,
+    McpMixin,
+    TerminalMixin,
+    ChantiersMixin,
+    BaseHTTPRequestHandler,
+):
+    """Le gestionnaire HTTP du serveur : un domaine par mixin."""

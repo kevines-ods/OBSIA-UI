@@ -661,18 +661,21 @@ def main() -> int:
     # qui est arrivé, et l'attente n'avait plus de fin. On éprouve le filet
     # lui-même, avec une panne qui n'a rien d'un agent.
     from obsia_ui.providers.base import Morceau  # noqa: E402
+    # Le fournisseur se construit dans le paquet `gestionnaire` : c'est son
+    # module qu'on remplace, pas `server` qui ne fait plus que le réexporter.
+    from obsia_ui.gestionnaire import commun  # noqa: E402
 
     class FournisseurQuiCasse:
         def repondre(self, prompt_systeme, instruction):
             yield Morceau(type="reponse", texte="début de réponse")
             raise ValueError("panne inattendue, qui n'est pas une panne d'agent")
 
-    construire_origine = server._construire_fournisseur
-    server._construire_fournisseur = lambda *a, **k: FournisseurQuiCasse()
+    construire_origine = commun._construire_fournisseur
+    commun._construire_fournisseur = lambda *a, **k: FournisseurQuiCasse()
     try:
         tour_casse = confier_et_attendre(base, jeton, "opencode")
     finally:
-        server._construire_fournisseur = construire_origine
+        commun._construire_fournisseur = construire_origine
     verifier(
         "un tour dont le fil meurt d'une exception inattendue **revient** quand "
         "même, avec une erreur qui dit d'où ça vient — jamais une attente sans fin "

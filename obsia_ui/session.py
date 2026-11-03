@@ -78,7 +78,7 @@ class Session:
     # Le chantier que la session sert, quand elle est née d'un chantier ou d'une
     # équipe rappelée : le carnet du chantier, en chemin relatif au coffre. Il est
     # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
-    # racine du coffre, toujours (cf. `server._construire_fournisseur`).
+    # racine du coffre, toujours (cf. `gestionnaire.commun._construire_fournisseur`).
     chantier: str = ""
     # Le nom du projet de ce chantier (champ `projet:` du carnet), rangé à la
     # création pour que l'en-tête du fil le montre sans relire le coffre (US-77).
@@ -120,7 +120,7 @@ class Session:
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
-    # `server._construire_fournisseur`. Une session née d'un chantier travaille
+    # `gestionnaire.commun._construire_fournisseur`. Une session née d'un chantier travaille
     # donc au même endroit qu'une autre : le chantier est un contexte, pas une
     # clôture.
 

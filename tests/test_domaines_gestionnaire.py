@@ -1,0 +1,210 @@
+"""Le gestionnaire découpé par domaine : la répartition, et rien qui se masque.
+
+Étape 5 du découpage de `server.py` (P1) : les 85 méthodes du gestionnaire sont
+réparties en huit modules de mixins, assemblés par une seule classe.
+
+Ce que ce fichier fige :
+- la répartition elle-même, méthode par méthode (mesurée avant le déplacement) ;
+- l'absence de doublon entre mixins — un même nom défini deux fois serait
+  masqué en silence par l'ordre des classes, personne ne le verrait ;
+- l'ordre d'assemblage, et le fait que le serveur emploie bien cette classe ;
+- les réponses HTTP des deux tables, pour que la répartition ne change rien.
+
+Le comportement lui-même est déjà figé par `test_routes_post.py` et
+`test_routes_get.py` ; ici on vérifie qu'il traverse toujours le même code.
+"""
+import contextlib
+import importlib
+import inspect
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+#: Un module par domaine, et les méthodes qu'il porte — relevées sur le
+#: gestionnaire d'avant l'étape 5, avant que rien ne bouge.
+DOMAINES = {
+    "socle": {
+        "__init__", "send_response", "log_message", "_json", "_autorise", "_octets",
+        "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
+        "_traiter_get", "_traiter_post", "_servir_sans_jeton",
+    },
+    "statique": {"_lire", "_get_coffre"},
+    "sessions": {
+        "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
+        "_envoyer_evenement", "_post_sessions", "_demarrer_tour", "_executer_tour",
+        "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
+        "_usage_du_contexte", "_presence_des_agents", "_post_permission",
+        "_decider_permission", "_demander_permission",
+    },
+    "versions": {
+        "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
+        "_post_nom", "_post_suppression", "_versions", "_version_json",
+        "_version_pour_agent", "_changer_version", "_renommer", "_supprimer",
+        "_reinitialiser",
+    },
+    "agents": {
+        "_get_agents", "_get_agents_cli", "_get_appairage", "_get_fournisseurs",
+        "_post_fournisseurs", "_fournisseurs", "_fournisseurs_geste", "_regler_effort",
+        "_post_niveau", "_regler_niveau", "_appel_sous_agent", "_post_sous_agent",
+    },
+    "mcp": {
+        "_get_mcp", "_post_activation_mcp", "_mcp_interface", "_post_mcp_interface",
+        "_regler_mcp", "_outil_valide", "_modeles_d_un_outil", "_get_modeles_des_outils",
+    },
+    "terminal": {
+        "_get_terminal", "_get_sortie_terminal", "_post_terminal", "_ouvrir_terminal",
+        "_pilotage_du_terminal", "_post_pilotage_terminal", "_flux_du_terminal",
+        "_get_voix", "_dicter", "_post_ecoute",
+    },
+    "chantiers": {
+        "_get_chantiers", "_chantier_json", "_get_equipes", "_equipe_json",
+        "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
+    },
+}
+
+#: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
+ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "VersionsMixin",
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin"]
+
+racine = tempfile.mkdtemp(prefix="obsia-domaines-")
+coffre = os.path.join(racine, "coffre")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: a\nread_only: false\n---\n\nFICHE.\n")
+os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": os.path.join(racine, "donnees"),
+                   "OBSIA_UI_TERMINAL": ""})
+from obsia_ui import server  # noqa: E402
+from obsia_ui.config import charger  # noqa: E402
+from obsia_ui.gestionnaire import commun  # noqa: E402
+
+
+def demander(base, chemin, corps=None, jeton=True, methode="GET"):
+    url = f"{base}{chemin}" + ("?token=j" if jeton else "")
+    donnees = json.dumps(corps).encode() if corps is not None else None
+    req = urllib.request.Request(url, data=donnees, method=methode)
+    try:
+        with urllib.request.urlopen(req) as reponse:
+            return reponse.status, reponse.read()
+    except urllib.error.HTTPError as erreur:
+        return erreur.code, erreur.read()
+
+
+with contextlib.redirect_stderr(io.StringIO()):
+    srv = server.construire_serveur(charger())
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+try:
+    classe = server.Gestionnaire
+    verifier("le serveur emploie le gestionnaire assemblé", srv.RequestHandlerClass is classe,
+             srv.RequestHandlerClass)
+
+    # 1. Chaque domaine porte exactement les méthodes qui lui reviennent.
+    vus = {}
+    for domaine, attendues in DOMAINES.items():
+        module = importlib.import_module(f"obsia_ui.gestionnaire.{domaine}")
+        classes = [v for v in vars(module).values() if inspect.isclass(v) and v.__module__ == module.__name__]
+        verifier(f"{domaine} : un mixin, et un seul", len(classes) == 1, [c.__name__ for c in classes])
+        if not classes:
+            continue
+        mixin = classes[0]
+        portees = {n for n, v in vars(mixin).items() if inspect.isfunction(v)}
+        vus[domaine] = portees
+        manquantes = sorted(attendues - portees)
+        en_trop = sorted(portees - attendues)
+        verifier(f"{domaine} : les {len(attendues)} méthodes de son domaine et pas d'autre",
+                 not manquantes and not en_trop, {"manquantes": manquantes, "en trop": en_trop})
+        verifier(f"{domaine} : les méthodes sont bien des fonctions du module",
+                 all(getattr(mixin, n).__module__ == module.__name__ for n in portees & attendues),
+                 [n for n in portees & attendues if getattr(mixin, n).__module__ != module.__name__])
+
+    # 2. Aucun nom ne se masque : chaque méthode a un seul propriétaire.
+    tout = [n for portees in vus.values() for n in portees]
+    doublons = sorted({n for n in tout if tout.count(n) > 1})
+    verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
+    verifier("les 85 méthodes du gestionnaire sont toutes réparties", len(tout) == 85, len(tout))
+
+    # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
+    mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
+    verifier("les huit mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("le gestionnaire reste une seule classe du module",
+             inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
+
+    # 4. Les tables nomment toujours des méthodes que la classe porte.
+    for table, nom in ((server.ROUTES_GET, "ROUTES_GET"), (server.ROUTES_POST, "ROUTES_POST"),
+                       (server.SESSIONS_POST, "SESSIONS_POST")):
+        orphelines = sorted({m for m in table.values() if not callable(getattr(classe, m, None))})
+        verifier(f"{nom} : toutes ses méthodes existent sur le gestionnaire", not orphelines, orphelines)
+
+    # 5. Le point d'injection du fournisseur est `gestionnaire.commun`. `server`
+    #    ne le réexporte plus : un alias y serait un no-op silencieux pour qui
+    #    remplacerait `server._construire_fournisseur` — c'est exactement ce qui
+    #    a rendu douze suites rouges pendant le déplacement.
+    verifier("le fournisseur se remplace dans commun", callable(commun._construire_fournisseur))
+    verifier("server ne réexporte pas _construire_fournisseur (alias trompeur)",
+             not hasattr(server, "_construire_fournisseur"))
+    verifier("server ne réexporte pas AcpProvider (alias trompeur)",
+             not hasattr(server, "AcpProvider"))
+
+    # 6. Toutes les annotations se résolvent. Le paquet commence par
+    #    `from __future__ import annotations` : un nom cité dans une annotation
+    #    mais jamais importé reste inerte jusqu'à ce qu'on résolve, donc
+    #    `get_type_hints` est le seul contrôle qui le voie.
+    import typing
+
+    non_resolues = []
+    for domaine in [*DOMAINES, "commun"]:
+        module = importlib.import_module(f"obsia_ui.gestionnaire.{domaine}")
+        for objet in vars(module).values():
+            if not (inspect.isfunction(objet) or inspect.isclass(objet)):
+                continue
+            cibles = [objet]
+            if inspect.isclass(objet):
+                cibles += [v for v in vars(objet).values() if inspect.isfunction(v)]
+            for cible in cibles:
+                globaux = vars(sys.modules.get(getattr(cible, "__module__", ""), module))
+                try:
+                    typing.get_type_hints(cible, globalns=globaux)
+                except NameError as e:
+                    non_resolues.append(f"{cible.__qualname__} : {e}")
+    verifier("toutes les annotations se résolvent", not non_resolues, non_resolues[:5])
+
+    # 7. Le comportement HTTP, mesuré avant le déplacement.
+    st, corps = demander(base, "/")
+    verifier("GET / : la page, sans jeton", st == 200 and b"<!doctype html" in corps, (st, corps[:60]))
+    st, corps = demander(base, "/versions")
+    verifier("GET /versions : 200 et les versions", st == 200 and b'"versions"' in corps, (st, corps[:60]))
+    st, corps = demander(base, "/sessions")
+    verifier("GET /sessions : 200 et les sessions", st == 200 and b'"sessions"' in corps, (st, corps[:60]))
+    st, corps = demander(base, "/versions", jeton=False)
+    verifier("GET /versions sans jeton : 401", st == 401 and b"jeton manquant" in corps, (st, corps[:60]))
+    st, corps = demander(base, "/sessions/inconnue/tours", {"instruction": "x"}, methode="POST")
+    verifier("POST d'une action de session : 404 « session introuvable »",
+             st == 404 and b"session introuvable" in corps, (st, corps[:60]))
+    st, corps = demander(base, "/inconnue", {}, methode="POST")
+    verifier("POST d'une route inconnue : 404 « route inconnue »",
+             st == 404 and b"route inconnue" in corps, (st, corps[:60]))
+finally:
+    srv.shutdown()
+    srv.server_close()
+
+print()
+print("Toutes les vérifications passent." if not ECHECS else f"{len(ECHECS)} échec(s).")
+sys.exit(1 if ECHECS else 0)

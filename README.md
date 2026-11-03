@@ -181,6 +181,7 @@ python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : 
 python3 tests/test_routes_get.py    # le routage GET : chaque route connue servie sous jeton, la liste figée
 python3 tests/test_routes_post.py   # le routage POST : chaque route connue répond sous jeton, les statuts et les tables figés
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
+python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_arreter_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour

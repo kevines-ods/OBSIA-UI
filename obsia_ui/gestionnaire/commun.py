@@ -1,0 +1,299 @@
+"""Ce que le gestionnaire et `construire_serveur` partagent.
+
+Étape 5 du découpage : ces constantes, ces exceptions et ces fonctions étaient
+au niveau du module `server.py`. Les domaines du gestionnaire les lisent ; les
+laisser dans `server.py` aurait fait un import circulaire (le serveur importe
+les domaines, les domaines le serveur).
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from typing import Callable
+
+from .. import agents_cli, chantiers, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from ..config import Config
+from ..providers.acp import AcpProvider
+from ..providers.base import FournisseurMalConfigure
+from ..providers.openai_compat import OpenAICompatProvider
+from ..session import MagasinDeSessions
+
+FRAPPE_MAX = 4096
+
+DELAI_ARRET = 5.0
+
+# `__file__` est désormais celui de `gestionnaire/` : le statique reste au-dessus.
+DOSSIER_STATIQUE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+
+class CorpsInvalide(Exception):
+    """La requête est arrivée avec un corps qui ne se lit pas (`json.JSONDecodeError`).
+
+    Distincte des pannes du coffre : celle-ci est la faute du client et se solde
+    par un 400, pas par un 500. Le filet d'erreur a besoin de les distinguer,
+    sinon il répondrait « erreur interne » à ce que le demandeur a mal envoyé.
+    """
+
+FICHIERS_SANS_JETON = {
+    # La page elle-même : une coquille. L'exiger cassait chaque
+    # rafraîchissement — la page retire le jeton de l'adresse (US-47) et le
+    # relit dans le navigateur (retour d'usage du 2026-10-30). Elle ne doit pas
+    # pouvoir être encadrée par un site tiers : elle y lirait son propre jeton
+    # et un clic détourné y accepterait une permission (relecture PR #109).
+    # Revalidée à chaque chargement : jamais un vieux code face à des routes
+    # qui ont changé.
+    "/": ("app.html", "text/html; charset=utf-8", {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-cache",
+    }),
+    # Son style et son script : même statut que la page ; aucun site tiers ne
+    # les charge (une route sans jeton reste inoffensive ou protégée).
+    "/app.css": ("app.css", "text/css; charset=utf-8",
+                 {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+                  "Cache-Control": "no-cache"}),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8",
+                {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+                 "Cache-Control": "no-cache"}),
+    # L'icône de l'onglet, chargée par `<link rel="icon">` sans jeton possible.
+    "/icone.svg": ("icone.svg", "image/svg+xml", {}),
+}
+
+POLICES = {
+    "space-grotesk-latin-variable.woff2",
+    "inter-latin-variable.woff2",
+    "jetbrains-mono-latin-variable.woff2",
+}
+
+NOTE_MCP = (
+    "On choisit les MCP par version d'agent, au module Agents : un agent lancé "
+    "sans version n'a aucun MCP. Ce module contrôle seulement ce que le coffre "
+    "déclare, sa configuration, et s'il répond."
+)
+
+MCP_GRISE_DIRECT = (
+    "Seules les versions qui passent par ACP reçoivent des MCP : l'interface ne "
+    "fait pas le client MCP. Pour un modèle local outillé, créez une version sur "
+    "un agent ACP (opencode) réglé sur ce modèle."
+)
+
+def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]]:
+    """`(valides, disparus)` — voir `_mcp_de_version_detail`."""
+    valides, disparus, _ = _mcp_de_version_detail(config, version)
+    return valides, disparus
+
+def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[str, str], dict[str, str]]:
+    """`(valides, disparus, a_regler)` des MCP cochés sur une version — une
+    seule lecture, un seul prédicat (relecture PR #107, n° 5).
+
+    Un MCP ne part que s'il est **encore** déclaré par l'agent, a sa fiche et
+    son entrée au gabarit ; sinon il est rangé dans `disparus` (phase 21), avec
+    la raison qu'on dira sur la version — et sa coche est effacée. Un MCP qui
+    remplit tout cela mais garde un champ à régler (valeur d'exemple, champ
+    requis absent) va dans `a_regler` : il ne part pas, **sa coche reste**, et
+    le tour le dit. Un coffre ou un gabarit illisible lève, comme avant : une
+    liste vide dirait « aucun outil », ce qui serait faux.
+    """
+    if not version.get("mcp"):
+        return [], {}, {}
+    try:
+        declares = set(vault.lire_agent(config.chemin_coffre, version["agent"]).mcp)
+    except vault.AgentIntrouvable:
+        declares = set()
+    serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
+    valides, disparus, a_regler = [], {}, {}
+    for nom in version["mcp"]:
+        if nom not in declares:
+            disparus[nom] = f"l'agent « {version['agent']} » ne le déclare plus"
+        elif nom not in serveurs:
+            disparus[nom] = f"sa fiche n'existe plus dans {mcp.DOSSIER_FICHES}/"
+        elif not serveurs[nom].configurable:
+            disparus[nom] = f"il n'a plus d'entrée dans {mcp.GABARIT}"
+        else:
+            champs = mcp.marque_places(serveurs[nom])
+            if champs:
+                a_regler[nom] = mcp.raison_exemple(champs)
+            else:
+                valides.append(serveurs[nom])
+    return valides, disparus, a_regler
+
+def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
+    """Le nom du projet (champ `projet:`) du chantier en cours que `carnet`
+    désigne, ou la chaîne vide (US-77)."""
+    chantier = chantiers.resoudre(chemin_coffre, carnet) if carnet else None
+    return chantier.nom if chantier else ""
+
+def modele_local(config: Config, fournisseur: str) -> bool:
+    """Le fournisseur de la session est-il un modèle local (niveau Dangereux,
+    secrets) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
+    voit pas : distant."""
+    if fournisseur == "openai_compat":
+        return module_niveaux.adresse_locale(config.openai_base_url)
+    if fournisseur.startswith(module_fournisseurs.PREFIXE):
+        try:
+            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
+                fournisseur[len(module_fournisseurs.PREFIXE):]
+            )
+        except Exception:
+            return False
+        return bool(enregistre) and module_niveaux.adresse_locale(enregistre.get("adresse", ""))
+    return False
+
+def _construire_fournisseur(
+    config: Config,
+    fournisseur: str,
+    modele: str,
+    demander_permission: Callable[[dict], bool | None] | None = None,
+    modele_outil: str = "",
+    serveurs_mcp: list[dict] | None = None,
+    effort: str = "normal",
+    noter_effort: Callable[[list[str]], None] | None = None,
+):
+    """Le seul endroit qui sait quel fournisseur correspond à quel nom —
+    ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
+    Une erreur de configuration (clé absente, fournisseur inconnu) est
+    levée ici, donc AVANT toute tentative de connexion (Phase 2).
+
+    Reçoit `fournisseur`/`modele` explicitement plutôt qu'une session
+    entière : un tour né d'une délégation (Phase 4) porte les siens,
+    potentiellement différents de ceux de la session qui l'a lancé — c'est
+    tout le sens d'US-10 (« exécuté sur un modèle distinct »).
+
+    `demander_permission` n'a de sens que pour ACP, le seul fournisseur dont
+    l'agent agit de lui-même (Phase 6, US-14) : on le lui passe, et on ne le
+    passe pas aux autres — plutôt que de leur donner un rappel qu'ils ne
+    sauraient pas appeler.
+    """
+    if fournisseur == "ollama":
+        # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
+        # dit au lieu d'échouer sur une connexion refusée.
+        raise FournisseurMalConfigure(
+            "Ollama n'est plus pris en charge : les modèles locaux passent par opencode (ACP) "
+            "ou par l'API compatible OpenAI (llama-swap). Ouvrez une nouvelle conversation."
+        )
+    if fournisseur == "openai_compat":
+        return OpenAICompatProvider(
+            config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele,
+            effort=effort,
+        )
+    if fournisseur.startswith(module_fournisseurs.PREFIXE):
+        # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
+        # vient du fichier 600 du dossier de données, sinon de l'environnement.
+        # Les erreurs nomment le fournisseur, jamais la clé.
+        try:
+            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
+                fournisseur[len(module_fournisseurs.PREFIXE):]
+            )
+        except module_fournisseurs.FournisseursIllisibles as exc:
+            raise FournisseurMalConfigure(str(exc)) from exc
+        if enregistre is None:
+            raise FournisseurMalConfigure(
+                "Ce fournisseur n'est plus enregistré : il a été supprimé du panneau Fournisseurs."
+            )
+        cle, _ = module_fournisseurs.Registre.cle_effective(
+            enregistre, config.openai_cle_api, config.openai_base_url
+        )
+        if not cle:
+            raise FournisseurMalConfigure(
+                f"Le fournisseur « {enregistre['nom']} » n'a pas de clé : enregistrez-en une au "
+                "panneau Fournisseurs."
+            )
+        return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele,
+                                    effort=effort)
+    if fournisseur == "acp":
+        # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
+        # de travail est **la racine du coffre**, et rien d'autre.
+        #
+        # C'est là que vit le cerveau de l'agent : `CLAUDE.md` et `AGENTS.md`, que
+        # les harness chargent **par remontée hiérarchique depuis le dossier de
+        # travail**, et qui portent le contrat, les index des agents, des skills
+        # et des tâches. Un agent lancé ailleurs travaille sans contrat — donc
+        # sans être conforme à OBSIA. Restreindre ce dossier au chantier en cours
+        # a été essayé, puis corrigé : le gain était nul, la perte entière.
+        # Le chantier est un **contexte** que l'interface présente (nom, agent,
+        # dossier affiché), jamais une clôture.
+        return AcpProvider(
+            modele,
+            dossier_travail=config.chemin_coffre,
+            demander_permission=demander_permission,
+            # Phase 21 : les MCP sont ceux de la **version** de la session,
+            # passés par l'appelant ; sans version, aucun. Les MCP propres de
+            # l'agent, eux, sont coupés quand on sait le faire.
+            serveurs_mcp=serveurs_mcp or [],
+            environnement=mcp_propres.coupure(modele, config.chemin_coffre),
+            effort=effort,
+            noter_effort=noter_effort,
+            # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est
+            # déjà pris par le nom de l'agent à lancer.
+            modele_outil=modele_outil,
+        )
+    raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
+
+def _agent_equipe_json(a: equipes.AgentEquipe) -> dict:
+    """Un agent d'équipe tel qu'il se lit sur le fil.
+
+    La même projection sert à deux endroits — la liste des équipes
+    (`GET /equipes`) et la composition qu'une session rappelée range dans son
+    état (`POST /sessions`). Deux copies de cette forme, c'est une qui se
+    corrige un jour et l'autre qui reste fausse, sans que rien ne le dise.
+    """
+    return {
+        "agent": a.agent,
+        "fournisseur": a.fournisseur,
+        "modele": a.modele,
+        "role": a.role,
+    }
+
+class Dependances:
+    """Ce que le gestionnaire emprunte au serveur qui l'emploie.
+
+    Étape 4 du découpage : ces objets étaient captés par fermeture depuis
+    `construire_serveur`. Nommés ici, posés sur le serveur (`serveur.dependances`)
+    et lus par le gestionnaire, ils se voient : ce qu'une route peut atteindre se
+    lit à cet endroit, et la classe n'est plus locale à une fonction.
+    """
+
+    __slots__ = (
+        "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
+        "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
+        "reserve", "terminaux", "verrou_arretables",
+    )
+
+    def __init__(self, config: Config, magasin: MagasinDeSessions,
+                 registre_fournisseurs: module_fournisseurs.Registre,
+                 env_fournisseurs: tuple, registre_versions: module_versions.Registre,
+                 registre_disposition: module_disposition.Registre,
+                 efforts_exposes: module_efforts.Exposes, reserve: reserve_acp.Reserve,
+                 pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
+                 arretables: dict, verrou_arretables: threading.Lock) -> None:
+        self.config = config
+        self.magasin = magasin
+        self.registre_fournisseurs = registre_fournisseurs
+        self.env_fournisseurs = env_fournisseurs
+        self.registre_versions = registre_versions
+        self.registre_disposition = registre_disposition
+        self.efforts_exposes = efforts_exposes
+        self.reserve = reserve
+        self.pupitre = pupitre
+        self.terminaux = terminaux
+        self.arretables = arretables
+        self.verrou_arretables = verrou_arretables
+
+def _outils_connus(dependances: Dependances) -> list[dict]:
+    """Les outils qu'une version peut prendre (tranche E), relus à chaque
+    appel : les ponts ACP **pilotables** sur cette machine, puis les
+    fournisseurs directs. Un pont absent n'est pas proposé — une version
+    qui ne pourrait jamais tourner serait un choix décoratif."""
+    outils = [
+        {"id": module_versions.PREFIXE_ACP + a.nom, "nom": f"{a.nom} (ACP)"}
+        for a in agents_cli.detecter() if a.pilotable
+    ]
+    outils += [{"id": "openai_compat", "nom": "API compatible OpenAI"}]
+    try:
+        outils += [{"id": module_fournisseurs.PREFIXE + f["id"], "nom": f["nom"]}
+                   for f in dependances.registre_fournisseurs.lister(*dependances.env_fournisseurs)]
+    except module_fournisseurs.FournisseursIllisibles:
+        pass  # le panneau Fournisseurs le dit déjà ; ses outils manquent ici
+    return outils

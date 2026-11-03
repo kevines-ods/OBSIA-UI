@@ -102,14 +102,20 @@ try:
              getattr(classe, "__qualname__", None))
 
     if classe is not None:
-        perdues = sorted(METHODES - set(vars(classe)))
+        # Depuis l'étape 5, les méthodes vivent dans les mixins : on les cherche
+        # partout dans la classe, pas seulement dans son propre `__dict__`.
+        definies = {}
+        for origine in classe.__mro__:
+            for nom, valeur in vars(origine).items():
+                if inspect.isfunction(valeur):
+                    definies.setdefault(nom, valeur)
+        perdues = sorted(METHODES - set(definies))
         verifier("les 84 méthodes d'avant sont toutes là", not perdues, perdues)
         fermees = {}
-        for nom, valeur in vars(classe).items():
-            if inspect.isfunction(valeur):
-                nonlocaux = set(inspect.getclosurevars(valeur).nonlocals) - {"__class__"}
-                if nonlocaux:
-                    fermees[nom] = sorted(nonlocaux)
+        for nom, valeur in definies.items():
+            nonlocaux = set(inspect.getclosurevars(valeur).nonlocals) - {"__class__"}
+            if nonlocaux:
+                fermees[nom] = sorted(nonlocaux)
         verifier("aucune méthode ne capte plus rien par fermeture", not fermees, list(fermees)[:5])
 
     # 2. Les dépendances sont nommées sur le serveur.
