@@ -1425,7 +1425,11 @@ function rendreTour(tour, index, agentSession) {
       + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`;
   // Un tour qui a échoué sans rien recevoir ne laisse pas de bulle d'agent
   // vide à l'écran : seule l'erreur se montre (phase 18, tranche MÉMOIRE).
-  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent) {
+  // Sauf s'il a une délégation non conduite à dire : cette note est du contenu,
+  // pas un ornement de la réponse — un tour qui échoue après une délégation
+  // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
+  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
+    && !(tour.delegations_non_conduites || []).length) {
     return vous + `<div class="erreur">${echapper(tour.erreur)}</div>`;
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un

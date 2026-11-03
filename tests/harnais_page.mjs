@@ -986,6 +986,33 @@ async function scenarioDelegationNonConduite() {
     verif("aucun bouton de décision n'est offert — pas de validation rétroactive", !boutons,
       boutons ? "un bouton de décision est présent" : "aucun bouton"),
   );
+
+  // Relecture adverse, PR #129, point 2 — un tour qui **échoue** après une
+  // délégation native. Le garde « tour vide » ne regardait que réponse,
+  // raisonnement, permission, délégation et sous-agent : l'erreur seule faisait
+  // sortir avant la note, et la phrase disparaissait. La note est du contenu.
+  const planEnErreur = (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      corps.tours = [{
+        ...TOUR_DU_FIL,
+        reponse: "",
+        raisonnement: "",
+        erreur: "l'agent a quitté avant la fin",
+        delegations_non_conduites: [DELEGATION_NON_CONDUITE],
+      }];
+    }
+    return { statut: 200, corps };
+  };
+  const pageEnErreur = await ouvrirEtLaisserFaire(planEnErreur);
+  const filEnErreur = pageEnErreur.htmlPanneau();
+  resultats.push(
+    verif(
+      "un tour en erreur garde la phrase de la délégation",
+      filEnErreur.includes("delegation-non-conduite") && /n'a pas conduite/.test(filEnErreur),
+      "panneau : " + filEnErreur.slice(0, 220),
+    ),
+  );
   return resultats;
 }
 

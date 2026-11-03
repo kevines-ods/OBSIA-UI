@@ -104,6 +104,43 @@ def verifier_le_marquage():
              f"{morceau}")
 
 
+def sources_python(dossier):
+    for racine, _, fichiers in os.walk(dossier):
+        for nom in sorted(fichiers):
+            if nom.endswith(".py"):
+                yield os.path.join(racine, nom)
+
+
+def nom_appele(noeud):
+    if isinstance(noeud, ast.Name):
+        return noeud.id
+    if isinstance(noeud, ast.Attribute):
+        return noeud.attr
+    return ""
+
+
+def verifier_les_ponts():
+    """Tout `AcpProvider(...)` construit dans l'interface reçoit `outil=`.
+
+    Sans lui, le pont retombe sur le profil vide : les délégations natives qu'il
+    voit ne sont pas marquées, et l'interface se tait. Le pont du sous-agent
+    (`gestionnaire/agents.py`) l'avait oublié — une délégation native lancée par
+    un sous-agent restait muette (relecture adverse, PR #129, point 1).
+    """
+    muets = []
+    for chemin in sources_python(os.path.join(RACINE, "obsia_ui")):
+        with open(chemin, encoding="utf-8") as f:
+            arbre = ast.parse(f.read(), chemin)
+        for noeud in ast.walk(arbre):
+            if not isinstance(noeud, ast.Call) or nom_appele(noeud.func) != "AcpProvider":
+                continue
+            mots = {mot.arg for mot in noeud.keywords if mot.arg}
+            if "outil" not in mots:
+                muets.append(f"{os.path.relpath(chemin, RACINE)}:{noeud.lineno}")
+    verifier("chaque pont ACP construit reçoit `outil=` (sinon il ne voit rien)",
+             not muets, "sans profil : " + ", ".join(muets))
+
+
 # ============================================================================
 # 4 — aucun nom de harness dans la logique
 # ============================================================================
@@ -297,6 +334,7 @@ VERIFICATIONS_DE_LA_PAGE = [
     "elle nomme l'outil que le harness a lancé de lui-même",
     "aucune carte de sous-agent n'est affichée",
     "aucun bouton de décision n'est offert — pas de validation rétroactive",
+    "un tour en erreur garde la phrase de la délégation",
 ]
 
 
@@ -335,6 +373,7 @@ def main():
         ("le profil de version", verifier_le_profil),
         ("le marquage du morceau", verifier_le_marquage),
         ("la structure", verifier_la_structure),
+        ("les ponts", verifier_les_ponts),
         ("la note", verifier_la_note),
         ("de bout en bout", verifier_de_bout_en_bout),
         ("la page", verifier_la_page),
