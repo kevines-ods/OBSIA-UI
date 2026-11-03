@@ -166,7 +166,7 @@ python3 tests/test_edition_dune_version.py         # le panneau Agents restructu
 python3 tests/test_panneau_agents_page.py    # le panneau Agents restructuré (US-66/67), page : formulaire dépliable, liste par nom, édition pré-remplie, sous-menu « Version par défaut » — Chromium
 python3 tests/test_version_par_defaut_orpheline_page.py    # le panneau Agents restructuré (US-66/67), page : un défaut orphelin reste listé et coché dans le sous-menu — Chromium
 python3 tests/test_fichier_pleine_largeur_page.py    # un fichier ouvert prend toute la largeur de sa colonne (US-71), page : les autres modules de la colonne sont masqués, pas déplacés — Chromium
-python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, délai, un à la fois, redémarrage
+python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, plafond de fond, file, redémarrage
 python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue par la page : rang affiché, compte rendu arrivé après la fin du tour (T2)
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
