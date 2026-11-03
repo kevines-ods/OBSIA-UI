@@ -1971,13 +1971,25 @@ function rangerLeFilet() {
   minuterieTour = null;
 }
 
+// Chaque relecture prend un numéro : une plus récente rend la précédente inutile,
+// **même si elle revient après elle** — le réseau ne garantit pas l'ordre des
+// réponses. Même garde que `relireListes` : c'est ce qui manquait pour que le GET
+// lent du filet ou du `onopen` ne réaffiche pas « en cours » et ne réarme pas le
+// filet juste après la fin d'un tour (relecture du Contradicteur, PR #128).
+let rafraichirSeq = 0;
+
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
     const demandee = idSessionCourante;
+    const seq = ++rafraichirSeq;
     const etat = await appel("GET", `/sessions/${demandee}`);
     // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
     if (demandee !== idSessionCourante) return;
+    // Une relecture plus récente est partie depuis : la sienne est plus juste que
+    // la mienne, quel que soit l'ordre d'arrivée. On se tait — sinon le plus
+    // ancien écrase le plus récent, et le filet se réarme sur un tour fini.
+    if (seq !== rafraichirSeq) return;
     dernierEtat = etat;
     const choixNiveau = document.getElementById("choix-niveau");
     if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
@@ -1994,6 +2006,9 @@ function rafraichir() {
     // courante — sa copie propre si elle existe, le défaut global sinon.
     // `chargerDispositionPourSession` ne recharge que quand la cible change.
     await chargerDispositionPourSession();
+    // Une relecture plus récente a pu partir pendant ce chargement : c'est elle
+    // qui armera ou rangera le filet, sur un état plus récent que le nôtre.
+    if (seq !== rafraichirSeq) return;
     // Le filet suit l'état qu'on vient de lire : armé pendant un tour, rangé après.
     surveillerLeTour();
   });

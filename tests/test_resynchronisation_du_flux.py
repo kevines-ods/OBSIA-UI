@@ -11,7 +11,11 @@ Ce que ce fichier prouve, en rejouant la vraie page dans un DOM simulé
   peut rater la réouverture, les listes seules ne ramèneraient jamais le tour ;
 - **un filet périodique tourne pendant un tour** et **se range dès qu'il finit** :
   sans lui, une connexion qui ne rend plus rien laisserait l'écran figé sans
-  qu'aucun `open` ne vienne le réveiller.
+  qu'aucun `open` ne vienne le réveiller ;
+- **une relecture plus ancienne n'écrase pas une plus récente** (relecture du
+  Contradicteur) : deux relectures de la même conversation se chevauchent, le
+  réseau les rend dans le désordre, et la vieille réponse réafficherait « en
+  cours » tout en réarmant le filet — le symptôme d'origine, réintroduit.
 
 Ce que ce fichier ne prouve pas : que le navigateur peint ce résultat. La coupure
 est simulée (la source passe en erreur, puis rejoue `open`) ; le comportement d'un
@@ -34,12 +38,13 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
 HARNAIS = os.path.join(RACINE, "tests", "harnais_page.mjs")
 
-#: Les trois scénarios du harnais que ce fichier exige, et le nombre de critères
+#: Les quatre scénarios du harnais que ce fichier exige, et le nombre de critères
 #: attendus pour chacun — un scénario vidé de ses vérifications ne passe pas.
 ATTENDUS = {
     "flux coupé": 2,
     "retour sur l'onglet": 1,
     "filet pendant un tour": 4,
+    "relectures dans le désordre": 5,
 }
 
 ECHECS: list[str] = []

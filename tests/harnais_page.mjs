@@ -304,6 +304,10 @@ function ouvrirPage(plan, depart = {}) {
   // Les écouteurs du document (`visibilitychange`) : la page en pose un, un scénario
   // doit pouvoir le déclencher en rendant l'onglet visible.
   const ecouteursDocument = {};
+  // Les réponses que le plan retient (`differe`) : tant qu'elles ne sont pas
+  // libérées, la promesse du `fetch` reste en vol. C'est ce qui permet de faire
+  // revenir une relecture ancienne **après** une plus récente.
+  const reponsesEnAttente = [];
   sourcesOuvertes.length = 0;
   const bac = vm.createContext({
     console,
@@ -385,19 +389,29 @@ function ouvrirPage(plan, depart = {}) {
         (ecouteursDocument[type] = ecouteursDocument[type] || []).push(f);
       },
     },
-    fetch: async (chemin, options = {}) => {
+    fetch: (chemin, options = {}) => {
       const methode = options.method || "GET";
       const reponse = plan(methode, chemin);
       appels.push({ methode, chemin, corps: options.body, statut: reponse.reseau ? "réseau" : reponse.statut });
-      if (reponse.reseau) throw new TypeError("fetch failed");
-      return {
+      if (reponse.reseau) return Promise.reject(new TypeError("fetch failed"));
+      const rendre = () => ({
         ok: reponse.statut >= 200 && reponse.statut < 300,
         status: reponse.statut,
         json: async () => {
           if (reponse.brut !== undefined) throw new SyntaxError("Unexpected token B in JSON");
           return reponse.corps;
         },
-      };
+      });
+      // Le réseau ne répond pas dans l'ordre où on l'a questionné. Un plan peut
+      // retenir sa réponse (`differe`) : la promesse reste en vol, et c'est
+      // l'épreuve qui la libère — pour faire revenir une vieille relecture après
+      // une plus récente, ce qu'aucun ordre d'appel ne peut simuler.
+      if (reponse.differe) {
+        return new Promise((resoudre) => {
+          reponsesEnAttente.push({ methode, chemin, resoudre: () => resoudre(rendre()) });
+        });
+      }
+      return Promise.resolve(rendre());
     },
     EventSource: FauxEventSource,
   });
@@ -420,6 +434,20 @@ function ouvrirPage(plan, depart = {}) {
       return { ...balises };
     },
     appels,
+    // --- Le réseau qui traîne et qui double -------------------------------
+    // Les requêtes dont le plan a retenu la réponse : elles sont parties, elles
+    // ne sont pas revenues. Deux relectures qui se chevauchent, c'est ce qu'il
+    // faut pour éprouver l'ordre d'arrivée.
+    reponsesEnAttente() {
+      return reponsesEnAttente.map((r) => ({ methode: r.methode, chemin: r.chemin }));
+    },
+    // Libère une réponse retenue — dans l'ordre qu'on choisit, pas celui des
+    // appels. Sans argument : la plus ancienne en vol.
+    libererReponse(index = 0) {
+      const [retenue] = reponsesEnAttente.splice(index, 1);
+      if (!retenue) throw new Error(`aucune réponse en attente à l'indice ${index}`);
+      retenue.resoudre();
+    },
     // --- Le flux de la conversation ouverte ---------------------------------
     // La source SSE que la page a ouverte en dernier (celle de la conversation).
     source() {
@@ -1838,6 +1866,83 @@ async function scenarioFiletPendantUnTour() {
   return resultats;
 }
 
+// PR #128, relecture du Contradicteur — **une relecture plus ancienne ne doit pas
+// écraser une plus récente**. Deux relectures de la même conversation se
+// chevauchent (le filet, un `open`, un message du flux) : rien ne garantit que le
+// réseau les rende dans l'ordre du départ. Si la vieille réponse s'applique, elle
+// réaffiche « en cours » et réarme le filet — le symptôme d'origine, réintroduit
+// par la course. C'est un test d'ordre, pas de vitesse.
+async function scenarioRelecturesDansLeDesordre() {
+  const resultats = [];
+  const drapeaux = { termine: false };
+  const tenue = { retarder: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    const reponse = base(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1" && tenue.retarder) {
+      tenue.retarder = false;
+      // Partie maintenant, cette relecture lit « tour en cours » : elle reviendra
+      // plus tard, quand la page saura déjà que le tour est fini.
+      return { ...reponse, differe: true };
+    }
+    return reponse;
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  resultats.push(
+    verif(
+      "un tour en cours arme le filet",
+      page.minuteriesActives().includes(15000),
+      "filets : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+
+  // 1) Le filet relit la conversation ; sa réponse est retenue en route.
+  tenue.retarder = true;
+  page.avancerMinuteurs(15000);
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture du filet est retenue en route",
+      page.reponsesEnAttente().length === 1,
+      "en vol : " + JSON.stringify(page.reponsesEnAttente()),
+    ),
+  );
+
+  // 2) Le tour finit côté serveur : une relecture plus récente part, revient tout
+  //    de suite et affiche la réponse. Le filet se range.
+  drapeaux.termine = true;
+  page.evenementDuFlux({ type: "tour_termine" });
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture la plus récente affiche la fin du tour",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+
+  // 3) La vieille réponse arrive enfin — après celle qui sait la fin.
+  page.libererReponse(0);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "elle n'écrase pas l'état le plus récent",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+  resultats.push(
+    verif(
+      "et elle ne réarme pas le filet",
+      !page.minuteriesActives().includes(15000),
+      "filets : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+  return resultats;
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -1864,6 +1969,7 @@ async function main() {
     ["flux coupé", scenarioFluxCoupe],
     ["retour sur l'onglet", scenarioRetourSurLOnglet],
     ["filet pendant un tour", scenarioFiletPendantUnTour],
+    ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut
