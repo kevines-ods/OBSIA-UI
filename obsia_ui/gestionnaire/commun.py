@@ -228,6 +228,11 @@ def _construire_fournisseur(
             # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est
             # déjà pris par le nom de l'agent à lancer.
             modele_outil=modele_outil,
+            # T1 : l'identifiant de la version, pour que le pont sache ce que
+            # **ce** harness expose comme outils (profil_de_version). Même
+            # convention que `versions.outils_connus`, qui fabrique l'id ACP
+            # de la même façon.
+            outil=module_versions.PREFIXE_ACP + modele,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 

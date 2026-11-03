@@ -1497,6 +1497,15 @@ function rendreTour(tour, index, agentSession) {
 
   if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
 
+  // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
+  // son sous-agent lui-même : pas de carte (rien n'est suivi ici), pas de
+  // bouton (rien n'a été demandé — il n'y a donc rien à valider après coup),
+  // et pas de place prise dans « un à la fois ». Une phrase, pour que « l'agent
+  // a délégué » ne se lise pas comme « l'interface l'a fait ».
+  for (const delegation of tour.delegations_non_conduites || []) {
+    html += `<div class="delegation-non-conduite" role="note">Délégation que l'interface n'a pas conduite — l'agent a lancé lui-même son outil <code>${echapper(delegation.outil || "?")}</code>${delegation.titre ? ` (${echapper(delegation.titre)})` : ""}. Elle n'est pas décomptée et son déroulement n'est pas suivi ici.</div>`;
+  }
+
   if (tour.delegation) {
     if (tour.delegation.statut === "acceptee") {
       html += `<div class="delegation-info">→ a délégué à <strong>${echapper(tour.delegation.agent)}</strong> (${echapper(tour.delegation.fournisseur)}/${echapper(tour.delegation.modele)})</div>`;

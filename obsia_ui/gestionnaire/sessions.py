@@ -587,10 +587,23 @@ class SessionsMixin:
                         self.deps.magasin.ajouter_avis(session, tour, morceau.texte)
                     elif morceau.type == "reponse":
                         self.deps.magasin.ajouter_reponse(session, tour, morceau.texte)
-                    # « outil » et « usage » (phase 22, tranche B2) : le
-                    # suivi en direct ne concerne que les sous-agents —
-                    # ici, un outil appelé par l'agent lui-même n'est ni
-                    # du raisonnement ni de la réponse : il est passé.
+                    elif morceau.type == "outil":
+                        # Phase 22 : un outil appelé par l'agent lui-même n'est
+                        # ni du raisonnement ni de la réponse — il est passé.
+                        #
+                        # T1, sauf une fois : si le profil de version dit que ce
+                        # nom est celui par lequel **le harness délègue de
+                        # lui-même**, alors ce n'est pas un outil ordinaire mais
+                        # une délégation que l'interface n'a pas conduite. Elle
+                        # est consignée pour être dite, et rien d'autre : hors du
+                        # compte (aucune carte, aucune permission, aucune place
+                        # réservée), aucune validation rétroactive. Le nom n'est
+                        # pas écrit ici — il vient du marquage du pont.
+                        if morceau.donnees.get("delegation_native"):
+                            self.deps.magasin.ajouter_delegation_non_conduite(
+                                session, tour, morceau.donnees)
+                    # « usage » (phase 22, tranche B2) : le suivi en direct ne
+                    # concerne que les sous-agents.
 
                 # Le bloc ```delegation ne peut être reconnu qu'une fois la
                 # réponse entière assemblée — un modèle en streaming peut le

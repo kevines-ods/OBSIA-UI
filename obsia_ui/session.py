@@ -66,6 +66,16 @@ class Tour:
     # statut de la délégation : "acceptee" (l'agent existe, un tour a été
     # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
     # aucun rôle n'est inventé, VAULT-CONTRACT.md §1)
+    #
+    # T1 : les délégations que l'interface n'a **pas** conduites — le harness a
+    # lancé son propre sous-agent, et l'interface ne l'a appris qu'en lisant son
+    # flux. Chacune est un dict `{id, outil, titre}` : `id` est le `toolCallId`
+    # (la même délégation revient en `tool_call` puis en `tool_call_update`),
+    # `outil` le nom que le harness a donné — d'où vient la reconnaissance.
+    # Hors du compte : ni `sous_agent`, ni `permission`, ni place réservée ; une
+    # phrase à l'écran, rien de plus. Jamais confondu avec `delegation`, qui est
+    # celle que l'interface a conduite.
+    delegations_non_conduites: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -512,6 +522,38 @@ class MagasinDeSessions:
         with self._verrou:
             tour.avis.append(avis)
         self._publier(session.id, {"type": "avis", "avis": avis})
+
+    def ajouter_delegation_non_conduite(self, session: Session, tour: Tour, delegation: dict) -> bool:
+        """Consigne une délégation que l'interface n'a **pas** conduite (T1).
+
+        Le harness a lancé son sous-agent lui-même : l'interface ne l'apprend
+        qu'en lisant son flux, après coup. Elle n'a donc rien conduit — pas de
+        carte, pas de porte, pas de place dans « un à la fois » — et elle le
+        consigne pour pouvoir le dire, hors du compte.
+
+        Le même appel revient deux fois (`tool_call`, puis `tool_call_update`) :
+        c'est `toolCallId` qui fait la note, une seule par appel. Rend `True`
+        quand la note est nouvelle, `False` quand l'appel était déjà consigné —
+        sans quoi le fil afficherait deux fois la même phrase.
+        """
+        note = {
+            "id": delegation.get("id"),
+            "outil": delegation.get("name"),
+            "titre": delegation.get("title"),
+        }
+        with self._verrou:
+            if note["id"] is not None:
+                if any(n.get("id") == note["id"] for n in tour.delegations_non_conduites):
+                    return False
+            elif any(n.get("id") is None and n.get("outil") == note["outil"]
+                     and n.get("titre") == note["titre"]
+                     for n in tour.delegations_non_conduites):
+                # Aucun identifiant dans le flux : deux notes identiques sont la
+                # même délégation répétée, pas deux délégations.
+                return False
+            tour.delegations_non_conduites.append(note)
+        self._publier(session.id, {"type": "delegation_non_conduite", "delegation": dict(note)})
+        return True
 
     def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:
         with self._verrou:
