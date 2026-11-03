@@ -120,12 +120,32 @@ function elementVide(id) {
   };
 }
 
+// Les sources ouvertes par la page courante, dans l'ordre : un scénario peut casser
+// la dernière (la coupure), la rouvrir (ce que le navigateur fait seul) et lui faire
+// porter un événement. Remis à zéro à chaque `ouvrirPage`.
+const sourcesOuvertes = [];
+
 class FauxEventSource {
   constructor(url) {
     this.url = url;
     this.onmessage = null;
+    // Une source qui se coupe : le navigateur la rouvre seul et rejoue l'ouverture.
+    // La page doit s'en servir pour rattraper ce qu'elle a manqué, donc le harnais
+    // doit pouvoir casser la source puis la rouvrir.
+    this.onopen = null;
+    this.onerror = null;
+    this.fermee = false;
+    sourcesOuvertes.push(this);
+    // Un vrai `EventSource` rend `open` peu après sa construction. Sans ce premier
+    // `open`, une page qui ne relit qu'à la réouverture croirait toujours être à sa
+    // première ouverture — et la réouverture après coupure serait indistinguable.
+    setTimeout(() => {
+      if (!this.fermee && this.onopen) this.onopen({ type: "open" });
+    }, 0);
   }
-  close() {}
+  close() {
+    this.fermee = true;
+  }
 }
 
 // Les réponses plausibles : une route qu'un geste ne vise pas doit répondre
@@ -277,6 +297,14 @@ function ouvrirPage(plan, depart = {}) {
     elements[trouve[1]] = el;
   }
   const appels = [];
+  // Les minuteries que la page arme : le harnais les enregistre au lieu de les faire
+  // tourner, et un scénario avance l'horloge à la main (`avancerMinuteurs`). Sans
+  // cela, la relecture périodique d'un tour en cours resterait invérifiable ici.
+  const minuteries = [];
+  // Les écouteurs du document (`visibilitychange`) : la page en pose un, un scénario
+  // doit pouvoir le déclencher en rendant l'onglet visible.
+  const ecouteursDocument = {};
+  sourcesOuvertes.length = 0;
   const bac = vm.createContext({
     console,
     URLSearchParams,
@@ -291,11 +319,17 @@ function ouvrirPage(plan, depart = {}) {
     atob,
     setTimeout,
     clearTimeout,
-    // Le panneau des chantiers se relit toutes les 60 s : une vraie minuterie
-    // garderait node en vie sans fin. Celle-ci ne se déclenche jamais — la
-    // relecture périodique est éprouvée sous Chromium (test_chantiers_a_jour).
-    setInterval: () => 0,
-    clearInterval() {},
+    // Le panneau des chantiers se relit toutes les 60 s, et un tour en cours toutes
+    // les 15 s. Une vraie minuterie garderait node en vie sans fin : le harnais les
+    // enregistre et ne les déclenche que sur `avancerMinuteurs`.
+    setInterval(fn, ms) {
+      minuteries.push({ id: minuteries.length + 1, fn, ms, actif: true });
+      return minuteries.length;
+    },
+    clearInterval(id) {
+      const minuterie = minuteries.find((m) => m.id === id);
+      if (minuterie) minuterie.actif = false;
+    },
     location: { search: "?token=jeton-de-test" },
     // Phase 18 (US-47) : la page retire le jeton de l'adresse dès qu'elle l'a lu.
     // Le harnais retient l'adresse réécrite au lieu de la jeter.
@@ -344,7 +378,12 @@ function ouvrirPage(plan, depart = {}) {
         Object.defineProperty(el, "id", { get: () => ident, set: (v) => { ident = String(v); elements[ident] = el; } });
         return el;
       },
-      addEventListener() {},
+      // L'onglet est visible par défaut ; `changerVisibilite` le cache et le rend,
+      // en prévenant les écouteurs comme le fait le navigateur.
+      hidden: false,
+      addEventListener(type, f) {
+        (ecouteursDocument[type] = ecouteursDocument[type] || []).push(f);
+      },
     },
     fetch: async (chemin, options = {}) => {
       const methode = options.method || "GET";
@@ -381,6 +420,46 @@ function ouvrirPage(plan, depart = {}) {
       return { ...balises };
     },
     appels,
+    // --- Le flux de la conversation ouverte ---------------------------------
+    // La source SSE que la page a ouverte en dernier (celle de la conversation).
+    source() {
+      return sourcesOuvertes[sourcesOuvertes.length - 1] || null;
+    },
+    // Ce que fait le réseau quand il lâche : la source passe en erreur. Le navigateur
+    // la rouvrira seul, sans rejouer les événements du trou.
+    casserLeFlux() {
+      const source = sourcesOuvertes[sourcesOuvertes.length - 1];
+      if (source && source.onerror) source.onerror({ type: "error" });
+    },
+    // Ce que fait le navigateur ensuite : il rouvre la même source et rejoue `open`.
+    rouvrirLeFlux() {
+      const source = sourcesOuvertes[sourcesOuvertes.length - 1];
+      if (source && source.onopen) source.onopen({ type: "open" });
+    },
+    // Un événement du flux, tel qu'il arrive dans `onmessage`.
+    evenementDuFlux(donnees) {
+      const source = sourcesOuvertes[sourcesOuvertes.length - 1];
+      if (source && source.onmessage) source.onmessage({ data: JSON.stringify(donnees) });
+    },
+    // --- Les minuteries et la visibilité ------------------------------------
+    // Horloge grossière : un saut de `ms` déclenche une fois chaque minuterie active
+    // dont la période est inférieure ou égale à ce saut (60000 ne part pas sur 15000).
+    avancerMinuteurs(ms) {
+      for (const minuterie of minuteries) {
+        if (minuterie.actif && minuterie.ms <= ms) minuterie.fn();
+      }
+    },
+    // Les périodes des minuteries encore armées : de quoi prouver qu'un filet a été
+    // rangé, et pas seulement qu'il ne se déclenche plus.
+    minuteriesActives() {
+      return minuteries.filter((m) => m.actif).map((m) => m.ms);
+    },
+    // L'onglet est caché (`true`) puis redevient visible : les écouteurs de
+    // `visibilitychange` sont prévenus comme par le navigateur.
+    changerVisibilite(masque) {
+      bac.document.hidden = Boolean(masque);
+      for (const f of ecouteursDocument.visibilitychange || []) f({ type: "visibilitychange" });
+    },
     // Le mode que la page a posé sur le document (`body[data-mode]`), et le stockage
     // tel qu'il est après coup : c'est là qu'on voit si un réglage a été rangé.
     modeDuDocument() {
@@ -1630,6 +1709,135 @@ async function scenarioEquipeNomHorsAttribut() {
   ];
 }
 
+// --- La coupure du flux (chantier 2026-11-03) -------------------------------
+//
+// Un flux SSE ne rejoue pas ce qu'il a manqué. Trois scénarios éprouvent les trois
+// rattrapages : la réouverture du flux par le navigateur, le retour de visibilité,
+// et le filet périodique pendant un tour en cours.
+
+const REPONSE_DU_TROU = "la réponse arrivée pendant le trou";
+
+// L'état de `s1` pendant (puis après) un tour : le harnais n'envoie **aucun**
+// événement de flux, c'est la coupure qu'on veut représenter.
+function sessionSansFlux(termine) {
+  return {
+    id: "s1",
+    agent: "assistant",
+    modele: "llama3",
+    tours: termine ? [{ role: "assistant", reponse: REPONSE_DU_TROU, termine: true }] : [{ role: "user", question: "corrige le bug", termine: false }],
+    presence_agents: { assistant: "present" },
+    usage_contexte: { caracteres: 4800, tours: termine ? 1 : 1 },
+  };
+}
+
+function planSansFlux(drapeaux) {
+  return (methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") return { statut: 200, corps: sessionSansFlux(drapeaux.termine) };
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+}
+
+async function scenarioFluxCoupe() {
+  const drapeaux = { termine: false };
+  const page = await ouvrirEtLaisserFaire(planSansFlux(drapeaux), { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  resultats.push(
+    verif(
+      "le tour est en cours et rien n'est encore affiché",
+      !page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 120),
+    ),
+  );
+  // Le réseau lâche pendant le tour, le tour se termine côté serveur, puis le
+  // navigateur rouvre seul le flux : `open` est rejoué sur la même source.
+  page.casserLeFlux();
+  drapeaux.termine = true;
+  page.rouvrirLeFlux();
+  await laisserFaire();
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "à la réouverture du flux, la conversation se relit et la réponse apparaît",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 200),
+    ),
+  );
+  return resultats;
+}
+
+async function scenarioRetourSurLOnglet() {
+  const drapeaux = { termine: false };
+  const page = await ouvrirEtLaisserFaire(planSansFlux(drapeaux), { stockage: { "obsia.session": "s1" } });
+  // L'onglet passe en arrière-plan : plus personne ne regarde, et le flux peut se
+  // couper sans que la réouverture soit rattrapée.
+  page.changerVisibilite(true);
+  drapeaux.termine = true;
+  page.changerVisibilite(false);
+  await laisserFaire();
+  await laisserFaire();
+  await laisserFaire();
+  return [
+    verif(
+      "au retour sur l'onglet, la conversation ouverte se relit",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 200),
+    ),
+  ];
+}
+
+async function scenarioFiletPendantUnTour() {
+  const drapeaux = { termine: false, lectures: 0 };
+  const plan = planSansFlux(drapeaux);
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") drapeaux.lectures += 1;
+    return plan(methode, chemin);
+  }, { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  resultats.push(
+    verif(
+      "un tour en cours arme le filet",
+      page.minuteriesActives().includes(15000),
+      "minuteries actives : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+  const avant = drapeaux.lectures;
+  page.avancerMinuteurs(15000);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "le filet relit la conversation pendant le tour",
+      drapeaux.lectures > avant,
+      `${avant} lectures avant, ${drapeaux.lectures} après`,
+    ),
+  );
+  // Le tour se termine : la relecture suivante le voit et range le filet.
+  drapeaux.termine = true;
+  page.avancerMinuteurs(15000);
+  await laisserFaire();
+  await laisserFaire();
+  const apresLeTour = drapeaux.lectures;
+  page.avancerMinuteurs(15000);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "le tour fini range le filet",
+      !page.minuteriesActives().includes(15000),
+      "minuteries actives : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+  resultats.push(
+    verif(
+      "et plus rien ne se relit ensuite",
+      drapeaux.lectures === apresLeTour,
+      `${apresLeTour} lectures, puis ${drapeaux.lectures}`,
+    ),
+  );
+  return resultats;
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -1653,6 +1861,9 @@ async function main() {
     ["la réouverture", scenarioReouverture],
     ["serveurs MCP", scenarioServeursMcp],
     ["fichiers du coffre", scenarioFichiersCoffre],
+    ["flux coupé", scenarioFluxCoupe],
+    ["retour sur l'onglet", scenarioRetourSurLOnglet],
+    ["filet pendant un tour", scenarioFiletPendantUnTour],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

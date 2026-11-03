@@ -1934,6 +1934,43 @@ document.getElementById("tache").addEventListener("click", (e) => {
   if (ecoute) ecouter(Number(ecoute.dataset.ecouter));
 });
 
+// --- Rattraper une coupure du flux (chantier 2026-11-03) --------------------
+//
+// Un flux SSE ne rejoue **pas** ce qu'il a manqué : quand il se coupe au milieu
+// d'un tour, les événements du trou sont perdus avec lui. Symptôme observé : trois
+// tours terminés côté serveur, l'écran figé sur l'état d'avant la coupure, et
+// l'impression d'un agent muet. Trois rattrapages, du plus précis au plus sûr :
+//
+//   1. `onopen` de la source : le navigateur vient de rouvrir seul après une
+//      coupure — c'est le seul instant où l'on peut relire l'état complet ;
+//   2. retour de visibilité : l'onglet a pu rester caché pendant la coupure, donc
+//      rater aussi la réouverture ;
+//   3. un filet périodique, **seulement pendant qu'un tour est en cours**, pour le
+//      cas où `onopen` ne vient pas (connexion acceptée qui ne rend plus rien).
+//
+// Une page au repos ne relit pas la conversation : le filet est rangé dès que le
+// tour se termine.
+const INTERVALLE_TOUR_MS = 15000;
+let minuterieTour = null;
+
+function tourEnCours() {
+  return Boolean(dernierEtat && (dernierEtat.tours || []).some((tour) => !tour.termine));
+}
+
+function surveillerLeTour() {
+  if (tourEnCours() && minuterieTour === null) {
+    minuterieTour = setInterval(() => rafraichir(), INTERVALLE_TOUR_MS);
+  } else if (!tourEnCours() && minuterieTour !== null) {
+    clearInterval(minuterieTour);
+    minuterieTour = null;
+  }
+}
+
+function rangerLeFilet() {
+  if (minuterieTour !== null) clearInterval(minuterieTour);
+  minuterieTour = null;
+}
+
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
@@ -1957,6 +1994,8 @@ function rafraichir() {
     // courante — sa copie propre si elle existe, le défaut global sinon.
     // `chargerDispositionPourSession` ne recharge que quand la cible change.
     await chargerDispositionPourSession();
+    // Le filet suit l'état qu'on vient de lire : armé pendant un tour, rangé après.
+    surveillerLeTour();
   });
 }
 
@@ -2311,6 +2350,7 @@ function choisirSession(id) {
   document.getElementById("bouton-renommer").disabled = false;
   document.getElementById("choix-niveau").disabled = false;
   if (source) source.close();
+  rangerLeFilet();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
   source.onmessage = (e) => {
     rafraichir();
@@ -2321,6 +2361,14 @@ function choisirSession(id) {
     // autres événements, par `rafraichir()` ci-dessus : un filtre par type
     // ajouté ici doit le garder.
     if (type === "tour_termine") relireListesEnFond();
+  };
+  // Le flux s'est coupé : le navigateur rouvre seul et rejoue `open`, sans rejouer
+  // les événements manqués. C'est donc ici qu'on relit l'état complet — la première
+  // ouverture, elle, est déjà suivie du `rafraichir()` de la fin de fonction.
+  let ouverteUneFois = false;
+  source.onopen = () => {
+    if (ouverteUneFois) rafraichir();
+    ouverteUneFois = true;
   };
   rafraichir();
 }
@@ -2378,7 +2426,14 @@ function relireListesEnFond() {
   relecturesDeFond += 1;
   return relireListes({ deFond: true }).catch(() => {}).finally(() => { relectureEnCours = false; });
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) relireListesEnFond(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  relireListesEnFond();
+  // La conversation ouverte se relit aussi : l'onglet a pu rester caché pendant une
+  // coupure du flux, et rater du même coup sa réouverture — les listes seules ne
+  // ramèneraient jamais le tour terminé pendant ce temps.
+  if (idSessionCourante) rafraichir();
+});
 setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);
 
 function chargerSessions() {
@@ -2461,6 +2516,8 @@ function supprimerSession(id) {
     oublierPlis(id);
     if (id === idSessionCourante) {
       if (source) { source.close(); source = null; }
+      // La conversation disparaît : son filet n'a plus rien à relire.
+      rangerLeFilet();
       idSessionCourante = null;
       document.getElementById("instruction").disabled = true;
       document.getElementById("bouton-lancer").disabled = true;
