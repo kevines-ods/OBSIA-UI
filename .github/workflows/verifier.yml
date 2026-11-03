@@ -196,6 +196,9 @@ jobs:
           python3 tests/test_fichiers_sans_jeton.py
           python3 tests/test_routes_get.py
           python3 tests/test_routes_post.py
+          # Le gestionnaire est une classe du module, ses dépendances nommées
+          # sur le serveur : plus de fermeture, et aucune méthode perdue.
+          python3 tests/test_gestionnaire_module.py
           python3 tests/test_zones_du_coffre.py
           python3 tests/test_niveaux_autorisation.py
           python3 tests/test_niveau_session.py

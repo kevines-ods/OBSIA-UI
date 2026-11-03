@@ -103,7 +103,10 @@ def main():
         verifier("terminal allumé : GET /terminal répond 200", code == 200, f"reçu {code}")
 
         # -- 2. le jeton -----------------------------------------------------
-        source = inspect.getsource(server.construire_serveur)
+        # La comparaison vit dans la méthode qui la fait, lue sur le gestionnaire
+        # en service : depuis l'étape 4 du découpage, elle n'est plus dans le
+        # corps de `construire_serveur`, elle n'y a d'ailleurs jamais été.
+        source = inspect.getsource(srv.RequestHandlerClass._autorise)
         verifier("le jeton se compare par hmac.compare_digest", "compare_digest" in source)
         code = statut(port, "GET", "/chantiers", "jeton-faux")
         verifier("un jeton faux reste refusé (401)", code == 401, f"reçu {code}")
