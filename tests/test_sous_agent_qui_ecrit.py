@@ -261,15 +261,23 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         j_sous = sous[-1] if sous else {}
-        # La barrière sélective : write/edit à allow (le droit d'écrire),
-        # **shell reste à deny** — la barrière mesurée en B0 ne se lève pas.
+        # La barrière sélective : write/edit à ask (le droit d'écrire passe par
+        # le juge, une écriture nommée pose donc une demande — mesuré sur
+        # v2.0.32), **shell reste à deny** — la barrière mesurée en B0 ne se
+        # lève pas. « allow » rendait T3a dormant : opencode n'aurait jamais
+        # demandé pour écrire.
         permission = (json.loads(j_sous.get("_env_opencode") or "{}").get("permission") or {})
-        verifier("avec ecrire=true, write est à allow (le droit d'écrire)",
-                 permission.get("write") == "allow", f"{permission}")
-        verifier("avec ecrire=true, edit est à allow (le droit d'écrire)",
-                 permission.get("edit") == "allow", f"{permission}")
+        verifier("avec ecrire=true, write est à ask (l'écriture passe par le juge)",
+                 permission.get("write") == "ask", f"{permission}")
+        verifier("avec ecrire=true, edit est à ask (l'écriture passe par le juge)",
+                 permission.get("edit") == "ask", f"{permission}")
         verifier("avec ecrire=true, shell RESTE à deny (la barrière mesurée en B0)",
                  permission.get("shell") == "deny", f"{permission}")
+        # Les MCP de la version ne sont pas transmis au sous-agent : le rappel
+        # ne juge pas leurs appels (mesure non concluante) et plusieurs savent
+        # écrire. Ils attendront T3b.
+        verifier("aucun serveur MCP de la version n'est transmis au sous-agent",
+                 j_sous.get("mcpServers") == [], f"{j_sous.get('mcpServers')}")
         # Le contrat doit être copié dans le dossier de travail — le dossier
         # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
         # lui-même) qui le constate. On vérifie la première ligne lue, pas un

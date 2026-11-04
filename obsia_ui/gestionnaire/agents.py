@@ -11,11 +11,30 @@ import os
 import shutil
 
 import segno
-from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
+from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from . import commun
-from .commun import _mcp_de_version
+
+
+def interdite_a_cette_voie(racine: str, chemins) -> bool:
+    """Vrai si un chemin tombe dans une zone qu'un sous-agent n'écrit pas.
+
+    `0-PROJETS/` est une zone d'écriture du contrat, mais pour la boucle
+    principale seulement : là, chaque écriture passe par Kev. Dans la voie
+    déléguée personne ne valide, donc l'accorder reviendrait à écrire sans
+    témoin. Les chemins sont résolus (liens symboliques et `..` compris) avant
+    comparaison — un lien posé dans `0-EN-VRAC/` ne doit pas mener ici.
+    """
+    for interdit in ("0-PROJETS", "OBSIA/brouillon"):
+        cible = os.path.realpath(os.path.join(racine, interdit))
+        for chemin in chemins or ():
+            texte = str(chemin)
+            absolu = os.path.realpath(texte if os.path.isabs(texte)
+                                      else os.path.join(racine, texte))
+            if absolu == cible or absolu.startswith(cible + os.sep):
+                return True
+    return False
 
 
 def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tuple:
@@ -34,6 +53,14 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
 
     Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
     qu'un refus, sans texte) : elle sert au journal et aux cartes.
+
+    Ce que cette fonction **ne** garantit pas, et qu'il faut dire plutôt que
+    laisser croire : elle ne juge que les demandes qu'opencode pose. La barrière
+    `write`/`edit` à `ask` (voir `sous_agents.barriere_ecriture_opencode`) fait
+    qu'une écriture nommée en pose une — mesuré sur v2.0.32 : la demande porte
+    `locations[].path`. Un outil MCP, lui, n'est pas jugé ici (la mesure n'a pas
+    pu établir qu'il passe par ce rappel) : aucun MCP n'est donc transmis au
+    sous-agent tant que T3b n'existe pas.
     """
     outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
     genre = str(outil.get("kind") or "")
@@ -45,6 +72,11 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
         genres = genres + sous_agents.GENRES_D_ECRITURE
     if genre not in genres:
         return False, f"le genre « {genre or 'inconnu'} » n'est pas accordé à un sous-agent."
+    chemins = permissions.chemins_demandes(demande)
+    if interdite_a_cette_voie(config.chemin_coffre, chemins):
+        return False, ("0-PROJETS/ et OBSIA/brouillon/ ne sont pas accordés à un "
+                       "sous-agent : dans la boucle principale, Kev valide chaque "
+                       "écriture ; ici personne ne le fait (ce sera T3b).")
     try:
         noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
     except Exception:
@@ -52,7 +84,7 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
     try:
         categorie, raison = permissions.classer(
             config.chemin_coffre, nom_agent, not ecrire,
-            config.dossier_worktrees, permissions.chemins_demandes(demande), genre,
+            config.dossier_worktrees, chemins, genre,
             ecrit=permissions.porte_une_ecriture(demande),
             noms_agents=noms_agents,
             interdits=[config.dossier_donnees],
@@ -270,8 +302,12 @@ class AgentsMixin:
                 raise ValueError(raison)
             fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
             _, nom_cli, modele_outil = module_versions.vers_session(version)
-            valides, _ = _mcp_de_version(self.deps.config, version)
-            serveurs = mcp.configurer([s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP])
+            # Aucun MCP de la version n'est transmis au sous-agent : le juge ne
+            # voit pas leurs appels (la mesure sur opencode n'a pas pu établir
+            # qu'ils passent par le rappel), et plusieurs savent écrire
+            # (`ecrivain-du-coffre`, `git-hub`, `nextcloud`). Les rouvrir
+            # demande la validation de T3b, pas un défaut implicite.
+            serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
             ecrire = version.get("ecrire") is True
 

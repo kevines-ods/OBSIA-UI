@@ -236,9 +236,17 @@ def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
 
 
 def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Tranche B2 : le droit d'écrire lève `write`/`edit`, **garde `shell`
-    à `deny`** — la barrière mesurée en B0, et la seule qui compte."""
-    return _permission_opencode(environnement, {"write": "allow", "edit": "allow", "shell": "deny"})
+    """Le droit d'écrire passe par une **demande**, jamais par un laissez-passer.
+
+    Mesuré sur opencode v2.0.32 (voir le carnet T3) : `write`/`edit` à `ask`
+    fait poser une demande de permission qui porte le chemin visé
+    (`locations[].path`) et le contenu proposé (`rawInput.content`). C'est ce
+    qui rend le juge (`gestionnaire.agents.juge_la_demande`) effectif : avec
+    `allow`, opencode écrivait sans jamais demander, et le juge ne voyait rien.
+
+    `shell` reste à `deny` — la barrière mesurée en B0, et la seule qui compte.
+    """
+    return _permission_opencode(environnement, {"write": "ask", "edit": "ask", "shell": "deny"})
 
 
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:

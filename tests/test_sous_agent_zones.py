@@ -72,8 +72,13 @@ verifier(
     accorde(True, demande("write", chemin("_MAINTENANCE", "2026-11-04-apercu.md"))),
 )
 verifier(
-    "écrire dans 0-PROJETS est accordé (chaque écriture est de toute façon demandée)",
-    accorde(True, demande("write", chemin("0-PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
+    "écrire dans 0-PROJETS est REFUSÉ dans cette voie : la boucle principale y "
+    "écrit avec Kev qui valide, ici personne ne le fait (viendra avec T3b)",
+    not accorde(True, demande("write", chemin("0-PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
+)
+verifier(
+    "écrire dans le brouillon de OBSIA/ est refusé aussi",
+    not accorde(True, demande("write", chemin("OBSIA", "brouillon", "idee.md"))),
 )
 verifier(
     "écrire dans OBSIA/ est REFUSÉ — c'est le défaut d'avant",
@@ -138,6 +143,28 @@ verifier(
 verifier(
     "un nom d'agent invalide ne donne aucune zone : refus d'écriture",
     not accorde(True, demande("write", chemin("0-EN-VRAC", "x.md")), nom=""),
+)
+
+# ---- les contournements de chemin -------------------------------------------
+os.makedirs(chemin("0-EN-VRAC"), exist_ok=True)
+lien = chemin("0-EN-VRAC", "vers-ailleurs.md")
+if not os.path.islink(lien):
+    os.symlink("/tmp/t3a-ailleurs.md", lien)
+verifier(
+    "un lien symbolique posé dans une zone ne mène pas hors de la zone",
+    not accorde(True, demande("write", lien)),
+)
+verifier(
+    "`..` dans un chemin de zone ne ressort pas de la zone",
+    not accorde(True, demande("write", chemin("0-EN-VRAC", "..", "OBSIA", "AGENTS.md"))),
+)
+verifier(
+    "un déplacement dont la destination sort de la zone est refusé",
+    not accorde(True, demande("move", chemin("0-EN-VRAC", "a.md"), "/tmp/b.md")),
+)
+verifier(
+    "un déplacement de zone à zone est accordé",
+    accorde(True, demande("move", chemin("0-EN-VRAC", "a.md"), chemin("_MAINTENANCE", "a.md"))),
 )
 
 print()
