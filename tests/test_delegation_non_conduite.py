@@ -251,7 +251,11 @@ def verifier_de_bout_en_bout():
     os.environ.update({
         "OBSIA_UI_TOKEN": JETON, "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
-        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+        # Les binaires truqués passent devant ; le reste du PATH est **gardé**.
+        # Le réduire à « /usr/bin:/bin » rendait `node` introuvable en CI, où il
+        # vit sous /opt/hostedtoolcache : la suite échouait pour un PATH, pas pour
+        # la page (relecture #132, point 2).
+        "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
     })
     from obsia_ui import config, server
 

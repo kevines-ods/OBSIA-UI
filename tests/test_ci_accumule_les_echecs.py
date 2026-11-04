@@ -41,6 +41,19 @@ ECHECS: list[str] = []
 #: pas un arbre qui ne compile pas) et ne sont donc pas visées.
 SUITE = re.compile(r"(python3 tests/|node tests/)")
 
+#: **Liste blanche** des lignes du bloc. Compter les suites au motif
+#: `python3 tests/…` serait fail-open : une suite écrite `python3 -B tests/x.py`
+#: ou `bash tests/x.sh` sans `lancer` passerait inaperçue et, sous `-e`,
+#: tronquerait l'accumulation en silence — le défaut qu'on corrige, par une autre
+#: porte (relecture #132, point 1). Ici, ce qui n'est pas prévu est refusé.
+AUTORISEE = [
+    re.compile(r"^lancer \S.*$"),
+    re.compile(r"^source tests/accumuler_les_echecs\.sh$"),
+    re.compile(r"^python3 -m py_compile \S+$"),
+    re.compile(r"^find \S.*py_compile.*$"),
+    re.compile(r"^bilan$"),
+]
+
 
 def lire(chemin: str) -> str:
     """Le fichier sans ses commentaires de ligne (même règle que
@@ -71,7 +84,10 @@ def lire_si_present(chemin: str) -> str:
 
 
 def lancer_mecanisme(
-    repertoire: str, commandes: list[str], resume: str | None
+    repertoire: str,
+    commandes: list[str],
+    resume: str | None,
+    environnement_extra: dict | None = None,
 ) -> subprocess.CompletedProcess:
     """Joue une étape réduite : les commandes données, puis `bilan`, sous le
     même shell que GitHub (`bash -eo pipefail`)."""
@@ -87,17 +103,20 @@ def lancer_mecanisme(
         environnement.pop("GITHUB_STEP_SUMMARY", None)
     else:
         environnement["GITHUB_STEP_SUMMARY"] = resume
+    environnement.update(environnement_extra or {})
     return subprocess.run(
         ["bash", script], cwd=repertoire, text=True, capture_output=True, env=environnement
     )
 
 
-def fausse_suite(repertoire: str, nom: str, sortie: int) -> str:
+def fausse_suite(repertoire: str, nom: str, sortie: int, secondes: int = 0) -> str:
     """Une suite qui laisse une trace de son passage, puis rend son code."""
     marqueur = os.path.join(repertoire, "passages.txt")
     chemin = os.path.join(repertoire, nom)
     with open(chemin, "w", encoding="utf-8") as f:
         f.write("#!/bin/sh\n")
+        if secondes:
+            f.write(f"sleep {secondes}\n")
         f.write(f'echo "{nom}" >> "{marqueur}"\n')
         f.write(f"exit {sortie}\n")
     return nom
@@ -156,6 +175,11 @@ def main() -> int:
         f"{len(bloc)} commande(s) dans le bloc",
     )
     verifier(
+        "aucune ligne du bloc n'échappe à la liste blanche (lancer, source, py_compile, bilan)",
+        bool(bloc) and not [l for l in bloc if not any(a.match(l) for a in AUTORISEE)],
+        [l for l in bloc if not any(a.match(l) for a in AUTORISEE)][:3],
+    )
+    verifier(
         "chaque invocation de suite passe par lancer — aucune n'arrête le bloc",
         bool(lignes_suites) and not hors_mecanisme,
         f"{len(lignes_suites)} suite(s) lancée(s), {len(hors_mecanisme)} hors mécanisme"
@@ -201,13 +225,13 @@ def main() -> int:
         )
         verifier(
             "l'étape échoue quand une suite a échoué — et le dit",
-            essai.returncode != 0 and "1 suite(s) en échec" in essai.stdout,
+            essai.returncode != 0 and "3 suite(s) lancée(s), 1 en échec" in essai.stdout,
             f"code {essai.returncode}",
         )
-        bilan_ecrit = essai.stdout.split("suite(s) en échec")[-1]
+        bilan_ecrit = essai.stdout.split("en échec :")[-1]
         verifier(
-            "le bilan nomme la suite en échec, et elle seule",
-            "1 suite(s) en échec" in essai.stdout
+            "le bilan compte les suites lancées et nomme la fautive, elle seule",
+            "3 suite(s) lancée(s), 1 en échec" in essai.stdout
             and b in bilan_ecrit
             and a not in bilan_ecrit
             and c not in bilan_ecrit,
@@ -242,8 +266,30 @@ def main() -> int:
         essai = lancer_mecanisme(tmp, [f"sh ./{a}", f"sh ./{b}"], None)
         verifier(
             "tout vert : le bilan le dit et l'étape réussit",
-            essai.returncode == 0 and "Toutes les suites ont réussi." in essai.stdout,
+            essai.returncode == 0 and "Toutes les suites ont réussi" in essai.stdout,
             f"code {essai.returncode}",
+        )
+        verifier(
+            "et il compte les suites lancées — « 0 en échec » ne suffit pas s'il n'en a lancé aucune",
+            "2 lancée(s)" in essai.stdout,
+            essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+        )
+
+    # Une suite qui pend ne doit pas manger les six heures du job : elle est
+    # coupée, comptée en échec, et la suivante tourne.
+    with tempfile.TemporaryDirectory() as tmp:
+        lente = fausse_suite(tmp, "lente.sh", 0, secondes=5)
+        apres = fausse_suite(tmp, "apres.sh", 0)
+        essai = lancer_mecanisme(
+            tmp, [f"sh ./{lente}", f"sh ./{apres}"], None, {"DELAI_SUITE": "1"}
+        )
+        passages = lire_si_present(os.path.join(tmp, "passages.txt")).split()
+        verifier(
+            "une suite qui pend est coupée, dite telle quelle, et la suivante tourne",
+            essai.returncode != 0
+            and "a dépassé le délai de 1s" in essai.stdout
+            and passages == [apres],
+            f"passages : {passages}",
         )
 
     print()

@@ -16,6 +16,15 @@
 #: Les étiquettes des suites qui ont échoué, dans l'ordre d'exécution.
 ECHECS=()
 
+#: Combien de suites ont été lancées — le bilan le dit, sinon « 0 en échec »
+#: ne distingue pas « tout va bien » de « rien n'a tourné ».
+LANCEES=0
+
+#: Plafond d'une suite, en secondes. `mesurer_couverture.py` relance les autres
+#: suites et met une douzaine de minutes : 20 min le laissent respirer, et une
+#: suite qui pend ne consomme plus les six heures du job (relecture #132).
+DELAI_SUITE="${DELAI_SUITE:-1200}"
+
 # L'étiquette d'une suite est le dernier mot de sa commande, sans son chemin :
 # `lancer python3 tests/test_voix.py` -> `test_voix.py`. Rien à recopier, donc
 # rien à désynchroniser.
@@ -28,13 +37,18 @@ _libelle() {
 lancer() {
   local etiquette
   etiquette="$(_libelle "$@")"
+  LANCEES=$((LANCEES + 1))
   echo "::group::$etiquette"
-  if "$@"; then
+  if timeout "$DELAI_SUITE" "$@"; then
     echo "OK   $etiquette"
   else
     local code=$?
     ECHECS+=("$etiquette")
-    echo "::error::$etiquette a échoué (code $code)"
+    if [ "$code" -eq 124 ]; then
+      echo "::error::$etiquette a dépassé le délai de ${DELAI_SUITE}s"
+    else
+      echo "::error::$etiquette a échoué (code $code)"
+    fi
   fi
   echo "::endgroup::"
 }
@@ -44,16 +58,16 @@ lancer() {
 # job.
 bilan() {
   if [ "${#ECHECS[@]}" -eq 0 ]; then
-    echo "Toutes les suites ont réussi."
+    echo "Toutes les suites ont réussi ($LANCEES lancée(s))."
     return 0
   fi
   local combien=${#ECHECS[@]}
-  echo "::error::$combien suite(s) en échec : ${ECHECS[*]}"
+  echo "::error::$LANCEES suite(s) lancée(s), $combien en échec : ${ECHECS[*]}"
   # Le résumé d'étape se lit sans dérouler les journaux ; hors GitHub, la
   # variable est absente et il n'y a rien à écrire.
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
-      echo "### Suites en échec ($combien)"
+      echo "### Suites en échec ($combien sur $LANCEES)"
       printf -- '- `%s`\n' "${ECHECS[@]}"
     } >> "$GITHUB_STEP_SUMMARY"
   fi
