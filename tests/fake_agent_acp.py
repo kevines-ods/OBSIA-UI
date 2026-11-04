@@ -459,6 +459,16 @@ def traiter(message: dict) -> None:
                 "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
                 "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
+        if PANNE == "muet_tour":
+            # Relecture #130 : le pont a répondu à la poignée de main, il a
+            # commencé le tour, puis il se tait pour de bon — sans jamais
+            # fermer sa sortie,
+            # comme un processus suspendu. C'est ce silence-là, et lui seul, que
+            # `DELAI_REPONSE` doit trancher : aucune carte de sous-agent ne
+            # l'explique plus.
+            for _ in sys.stdin:
+                pass
+            return
         # Phase 22, tranche B2 : `FAKE_ACP_LENT_APRES` fait traîner l'agent APRÈS
         # avoir envoyé ses événements (outils, consommation) — pour que le
         # suivi en direct de la carte soit observable avant la fin du tour.

@@ -530,8 +530,11 @@ class SessionsMixin:
                         self.deps.magasin.ajouter_avis(session, tour, avis_session)
                 else:
                     fournisseur_obj = fabriquer()
-                if fournisseur == "acp":
-                    fournisseur_obj.attente_externe = lambda: self.deps.pupitre.occupe_pour(session.id)
+                # Relecture #130 : plus de `attente_externe` ici. Cette tolérance
+                # (vrai tant qu'un sous-agent travaillait pour ce tour) datait du
+                # temps où `proposer_sous_agent` bloquait jusqu'à la décision.
+                # Depuis T2 l'appel rend un accusé : un pont muet au-delà de
+                # `DELAI_REPONSE` n'attend plus personne, il est mort.
                 rendre_arretable(fournisseur_obj)
             except mcp.McpIllisible as exc:
                 self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))

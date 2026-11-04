@@ -476,6 +476,51 @@ def main() -> int:
         tour_silence and tour_silence["erreur"],
     )
 
+    # --- 8ter. un sous-agent en vie ne rachète pas le silence du pont -----
+    # Relecture #130. Jusqu'ici, `attente_externe` (branché sur
+    # `Pupitre.occupe_pour`) excusait le silence du pont tant qu'une carte de
+    # sous-agent vivait : on repartait pour un tour de `DELAI_REPONSE` au lieu
+    # de conclure. C'était juste quand l'appel **bloquait** en attendant la
+    # décision (l'agent se taisait parce qu'il attendait la personne). Depuis
+    # T2 l'appel rend un accusé et le travail se poursuit en arrière-plan :
+    # cette attente n'existe plus, donc le silence n'est plus excusé par rien —
+    # et la tolérance ne servait plus qu'à faire tourner la boucle jusqu'à
+    # 4 h sur un pont mort, sans message.
+    #
+    # On pose ici la condition exacte que la tolérance lisait : une carte de
+    # sous-agent **vivante** pour la session du tour. La session est donc créée
+    # ici, pour en connaître l'identifiant, et la carte y est ouverte pour de
+    # vrai (`Pupitre.ouvrir`) avant que le tour ne parte.
+    chemin_muet_tour = fabriquer_binaire_panne("bin-muet-tour-", "muet_tour")
+    delai_reponse_ordinaire = module_acp.DELAI_REPONSE
+    os.environ["PATH"] = chemin_muet_tour
+    _, session_muette = requete(
+        "POST", f"{base}/sessions", jeton,
+        {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"},
+    )
+    carte_vivante = srv.dependances.pupitre.ouvrir(session_muette["id"])
+    requete("POST", f"{base}/sessions/{session_muette['id']}/tours", jeton,
+            {"instruction": "dis bonjour"})
+    # même raison que pour la poignée de main : attendre les vraies 300 s ne
+    # dirait rien de plus
+    module_acp.DELAI_REPONSE = 0.4
+    try:
+        tour_muet_tour = attendre_n_tours_termines(
+            base, session_muette["id"], jeton, 1, delai=6.0)["tours"][0]
+    except TimeoutError:
+        tour_muet_tour = None
+    finally:
+        module_acp.DELAI_REPONSE = delai_reponse_ordinaire
+        srv.dependances.pupitre.fermer(carte_vivante)
+    verifier(
+        "un pont qui se tait pendant le tour échoue même quand une carte de "
+        "sous-agent vit : le silence n'est plus excusé",
+        tour_muet_tour is not None and tour_muet_tour["termine"]
+        and tour_muet_tour["erreur"] is not None
+        and "opencode" in tour_muet_tour["erreur"],
+        tour_muet_tour and tour_muet_tour["erreur"],
+    )
+
     # --- 9. un agent qui répond une erreur JSON-RPC ----------------------
     dossiers_panne = []
     for panne, ou in (("poignee", "à la poignée de main"), ("erreur_tour", "au tour")):
@@ -873,7 +918,7 @@ def main() -> int:
     serveur_ollama.shutdown()
     for d in (dossier, chemin_avec, chemin_sans, chemin_crash, chemin_silence,
               chemin_sans_session, chemin_bruit, chemin_brise,
-              chemin_permission, chemin_octet, *dossiers_panne,
+              chemin_permission, chemin_octet, chemin_muet_tour, *dossiers_panne,
               chemin_a_la_demande, chemin_local, chemin_cul_de_sac, chemin_sec,
               chemin_lent, chemin_sous_commande, chemin_bavard, chemin_liste):
         shutil.rmtree(d, ignore_errors=True)

@@ -1597,8 +1597,12 @@ function rendreSousAgent(c) {
     ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
+    // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
+    // longue se lise comme une attente et non comme une panne.
+    const rang = Number(c.rang || 0);
+    const ou = rang > 1 ? `${rang}e dans la file` : "En file";
     return `<div class="action-card sous-agent">${tete}
-      <div class="aide">En file : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)} : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
       <div>${arreter}</div></div>`;
   }
   if (c.statut === "proposee") {

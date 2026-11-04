@@ -213,7 +213,8 @@ def main():
         verifier("la carte en cours garde le statut en_cours (Arrêter visible)",
                  c.get("statut") == "en_cours", f"{c.get('statut')}")
         # Attendre la fin et vérifier le repli sur le compte rendu
-        t = attendre(s["id"], lambda t: t.get("termine"), essais=400)
+        # T2 : le tour peut finir avant le sous-agent ; c'est la carte qu'on attend.
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         c = carte(t)
         verifier("la carte se replie sur le compte rendu à la fin",
                  c.get("statut") == "termine" and "faux agent" in (c.get("compte_rendu") or ""),
@@ -240,7 +241,8 @@ def main():
         verifier("la carte dit que la version choisie peut écrire",
                  v_choisie.get("ecrire") is True, f"{v_choisie}")
         decider(s2["id"], t, {"decision": "valider"})
-        t = attendre(s2["id"], lambda t: t.get("termine"), essais=400)
+        # T2 : la carte, pas le tour (le tour a rendu la main sur l'accusé).
+        t = attendre(s2["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         j_sous = sous[-1] if sous else {}
@@ -280,7 +282,8 @@ def main():
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
         decider(s3["id"], t, {"decision": "valider"})
-        attendre(s3["id"], lambda t: t.get("termine"), essais=400)
+        # T2 : la carte, pas le tour.
+        attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         verifier("quand l'agent demande l'autorisation pour une cible hors coffre, le rappel refuse (le fichier n'existe pas)",
                  not os.path.exists(hors_coffre), f"{hors_coffre} existe !")

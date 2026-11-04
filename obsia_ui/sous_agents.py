@@ -2,19 +2,23 @@
 
 L'interface **sert** l'outil MCP `proposer_sous_agent` que déclare la fiche
 `OBSIA/IA/MCP/proposer-un-sous-agent.md` : le pont d'un agent l'appelle par
-HTTP (mesuré en B0 sur opencode, par `execute`), l'appel reste en attente,
-l'interface montre une **carte**, et rien ne part sans un clic.
+HTTP (mesuré en B0 sur opencode, par `execute`), l'interface montre une
+**carte**, et rien ne part sans un clic.
 
 Ce que ce module tient, et rien de plus :
 
 - **qui appelle** : l'adresse transmise au pont porte une clé propre à la
   conversation, tirée au hasard et gardée en mémoire — un redémarrage en
   change, ce qui est voulu, puisque les ponts aussi sont relancés ;
-- **un seul sous-agent à la fois**, toutes conversations confondues : une
-  seconde proposition attend (`en_file`) la fin de la première ;
-- **la réponse revient toujours** : compte rendu, « refusé par l'utilisateur »,
-  « arrêté par l'utilisateur », « délai dépassé » — l'appel n'est jamais
-  laissé pendant ;
+- **l'appel ne bloque plus** (T2) : il rend un accusé et la main tout de suite ;
+  la décision, la place et le travail vivent dans un fil de fond. Le compte
+  rendu, lui, s'affiche **sur la carte** — pas dans la réponse de l'outil, qui
+  est partie depuis longtemps. Un sous-agent peut donc finir après son tour ;
+- **une file**, toutes conversations confondues : une proposition validée
+  attend son tour avec son **rang** affiché, et part sans nouveau clic ;
+- **il dure** : le plafond de fond est de 4 h (`OBSIA_UI_PLAFOND_SOUS_AGENT`),
+  pas 600 s — un téléchargement long ne doit plus être coupé. Un sous-agent qui
+  boucle est borné par ce plafond, et par « Arrêter » à chaque étape ;
 - **le contexte minimal** : un dossier de travail vide hors du coffre (aucun
   `CLAUDE.md` ni `AGENTS.md` n'y remonte), la fiche de l'agent de la version,
   une ligne de rôle, la tâche et les chemins ;
@@ -53,8 +57,19 @@ NOM_FONCTION = "proposer_sous_agent"
 
 #: Le temps laissé à l'utilisateur pour trancher la carte.
 DELAI_DECISION = 180.0
-#: Le temps laissé au sous-agent, réglable par `OBSIA_UI_DELAI_SOUS_AGENT`.
-DELAI_TRAVAIL = 600.0
+#: Le plafond du travail de fond, réglable par `OBSIA_UI_PLAFOND_SOUS_AGENT`.
+#: Il **remplace** les 600 s de `DELAI_TRAVAIL` : sa valeur borne un sous-agent
+#: qui boucle, pas le confort d'un appel qui attend. Un téléchargement long doit
+#: pouvoir passer ; l'utilisateur garde « Arrêter » à chaque étape.
+PLAFOND_FOND = 4 * 3600.0
+
+#: Ce que l'outil rend à l'agent : un accusé, jamais le compte rendu. Un appel
+#: qui ne répond qu'à la fin du travail *est* le blocage qu'on a retiré.
+ACCUSE = (
+    "proposition posée à l'utilisateur ; rien ne part sans sa validation. "
+    "Son compte rendu s'affichera dans la conversation, pas dans cet appel : "
+    "ne tiens pas la tâche pour faite."
+)
 
 REFUSE = "refusé par l'utilisateur"
 ARRETE = "arrêté par l'utilisateur"
@@ -69,12 +84,14 @@ GENRES_D_ECRITURE = ("edit", "write", "move")
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
-    "minimal. Il ne part qu'après validation ; la réponse est son compte rendu, "
-    "ou « refusé par l'utilisateur », « arrêté par l'utilisateur », « délai "
-    "dépassé ». La tâche doit tout dire : il ne voit pas la conversation. "
-    "Selon la version choisie, le sous-agent est en lecture seule ou a le droit "
-    "d'écrire des fichiers (jamais de shell) : la carte le dit à l'utilisateur "
-    "avant qu'il valide."
+    "minimal. Il ne part qu'après validation. L'appel rend **tout de suite** un "
+    "accusé : il ne rend pas le compte rendu, qui s'affichera dans la "
+    "conversation quand le sous-agent aura fini — ne tiens pas la tâche pour "
+    "faite avant de le lire. Le sous-agent peut être mis en file derrière un "
+    "autre, et durer longtemps. La tâche doit tout dire : il ne voit pas la "
+    "conversation. Selon la version choisie, le sous-agent est en lecture seule "
+    "ou a le droit d'écrire des fichiers (jamais de shell) : la carte le dit à "
+    "l'utilisateur avant qu'il valide."
 )
 SCHEMA = {
     "type": "object",
@@ -88,11 +105,20 @@ SCHEMA = {
 }
 
 
-def delai_travail() -> float:
+def plafond_fond() -> float:
+    """Le plafond d'un travail de fond : 4 h, réglable par l'environnement.
+
+    `OBSIA_UI_DELAI_SOUS_AGENT` (600 s) **n'est plus lu** : c'était le délai de
+    l'appel bloquant. Un réglage resté à 600 s ne doit pas recouper un travail
+    de fond parti pour durer. Une valeur absurde (zéro, négative, illisible)
+    retombe sur le défaut plutôt que de couper tout net.
+    """
+    brut = (os.environ.get("OBSIA_UI_PLAFOND_SOUS_AGENT") or "").strip()
     try:
-        return float(os.environ.get("OBSIA_UI_DELAI_SOUS_AGENT", "") or DELAI_TRAVAIL)
+        valeur = float(brut)
     except ValueError:
-        return DELAI_TRAVAIL
+        return PLAFOND_FOND
+    return valeur if valeur > 0 else PLAFOND_FOND
 
 
 def lancable(version: dict) -> tuple[bool, str]:
@@ -173,7 +199,8 @@ class Pupitre:
         self._verrou = threading.Lock()
         self._cles: dict[str, str] = {}  # clé → session
         self._par_session: dict[str, str] = {}
-        self._place = threading.Lock()  # un seul sous-agent à la fois
+        self._file: list[dict] = []  # les demandes validées qui attendent leur tour
+        self._courant: Optional[dict] = None  # celle qui a la place, ou None
         self._demandes: dict[str, dict] = {}  # id de carte → état vivant
         self.port = 0
         self.hote = "127.0.0.1"
@@ -205,14 +232,16 @@ class Pupitre:
         }
 
     # ------------------------------------------------------------ attente
-    def occupe_pour(self, id_session: str) -> bool:
-        with self._verrou:
-            return any(d["session"] == id_session for d in self._demandes.values())
+    # `occupe_pour` (vrai tant qu'une carte vivait pour cette session) a été
+    # retiré en T2 (relecture #130) : son seul lecteur était la tolérance de
+    # silence du pont ACP, qui n'a plus lieu d'être maintenant que l'appel rend
+    # un accusé au lieu d'attendre la décision.
 
     def ouvrir(self, id_session: str) -> dict:
         identifiant = uuid.uuid4().hex[:12]
         demande = {
             "id": identifiant, "session": id_session, "decidee": threading.Event(),
+            "place": threading.Event(), "carte": None, "poser": None,
             "decision": None, "version": None, "arret": threading.Event(), "fournisseur": None,
         }
         with self._verrou:
@@ -269,7 +298,13 @@ class Pupitre:
         carte: dict,
         lancer: Callable[[dict, str], "object"],
     ) -> str:
-        """Tient un appel de bout en bout et rend le texte de la réponse.
+        """Pose la carte et rend la main **tout de suite**.
+
+        Ce qui attend — la décision de l'utilisateur, la place dans la file,
+        le travail lui-même — vit dans un fil de fond (T2). Un appel qui ne
+        répond qu'à la fin du travail *est* le blocage qu'on a retiré : la
+        carte est désormais le seul canal du compte rendu, et l'agent reçoit
+        `ACCUSE`.
 
         `poser_carte` publie l'état de la carte ; `lancer(demande, version_id)`
         rend le fournisseur du sous-agent, prêt à `repondre`, et le prompt.
@@ -284,41 +319,107 @@ class Pupitre:
             if not self.ferme:
                 publier(etat)
 
+        # La carte se montre **avant** la place : on n'attend plus la place pour
+        # décider. La demande garde de quoi publier son rang toute seule.
+        demande["carte"], demande["poser"] = carte, poser_carte
+        poser_carte({**carte, "statut": "proposee"})
+        threading.Thread(
+            target=self._derouler, args=(demande, carte, poser_carte, lancer), daemon=True,
+        ).start()
+        return ACCUSE
+
+    def _derouler(self, demande: dict, carte: dict, poser_carte, lancer) -> None:
+        """La suite de la proposition, hors de l'appel : décision, file, travail."""
         try:
-            poser_carte({**carte, "statut": "en_file"})
-            attente = DELAI_DECISION + delai_travail()
-            if not self._prendre_place(demande, attente):
+            if not demande["decidee"].wait(DELAI_DECISION):
+                poser_carte({**carte, "statut": "expiree", "compte_rendu":
+                             f"{DEPASSE} : personne n'a tranché la proposition, rien n'a été lancé."})
+                return
+            if demande["arret"].is_set():
+                poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
+                return
+            if demande["decision"] != "valider":
+                poser_carte({**carte, "statut": "refusee", "compte_rendu": REFUSE})
+                return
+            version_id = demande["version"] or carte.get("version_id") or ""
+            carte["version_id"] = version_id
+            if not self._prendre_place(demande):
+                poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
+                return
+            try:
+                # Arrêté juste après avoir pris la place : on ne lance pas un
+                # sous-agent pour l'arrêter aussitôt, et la place se rend.
                 if demande["arret"].is_set():
                     poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
-                    return ARRETE
-                poser_carte({**carte, "statut": "expiree", "compte_rendu": DEPASSE})
-                return f"{DEPASSE} : un autre sous-agent occupait la place."
-            try:
-                poser_carte({**carte, "statut": "proposee"})
-                if not demande["decidee"].wait(DELAI_DECISION):
-                    poser_carte({**carte, "statut": "expiree", "compte_rendu": DEPASSE})
-                    return f"{DEPASSE} : personne n'a tranché la proposition, rien n'a été lancé."
-                if demande["arret"].is_set() or demande["decision"] != "valider":
-                    poser_carte({**carte, "statut": "refusee", "compte_rendu": REFUSE})
-                    return REFUSE
-                version_id = demande["version"] or carte.get("version_id") or ""
-                carte["version_id"] = version_id
-                return self._executer(demande, carte, version_id, poser_carte, lancer)
+                    return
+                self._executer(demande, carte, version_id, poser_carte, lancer)
             finally:
-                self._place.release()
+                self._rendre_place()
+        except Exception as exc:  # noqa: BLE001 — un fil de fond ne doit pas mourir en silence
+            # Sans ce filet, une exception ici laisserait une carte « en cours »
+            # pour toujours, personne pour la voir. L'appel, lui, est déjà parti.
+            poser_carte({**carte, "statut": "erreur", "compte_rendu": f"erreur : {exc}"})
         finally:
             self.fermer(demande)
 
-    def _prendre_place(self, demande: dict, attente: float) -> bool:
-        pas = 0.2
-        ecoule = 0.0
-        while ecoule < attente:
+    def _prendre_place(self, demande: dict) -> bool:
+        """Son tour dans la file, dans l'ordre où l'on a validé.
+
+        L'attente n'est bornée par rien : l'utilisateur voit son rang et
+        « Arrêter » l'en retire. Ce qui ne bloque plus, c'est l'appel.
+        """
+        with self._verrou:
+            self._file.append(demande)
+        self._avancer()
+        while True:
             if demande["arret"].is_set():
+                # Relecture #130 (bloquant) : `_avancer` a pu donner la place à
+                # cette demande **avant** que l'arrêt ne tombe — l'arrêt arrive
+                # pendant que ce fil dort sur `place`. La retirer de la file ne
+                # suffit alors pas : elle n'y est plus. Sans rendre la place,
+                # `_courant` restait sur une demande terminée, et plus rien
+                # n'était servi — carte figée sur son rang, sans message,
+                # jusqu'au redémarrage. La fenêtre est étroite, l'effet définitif.
+                with self._verrou:
+                    if demande in self._file:
+                        self._file.remove(demande)
+                    if self._courant is demande:
+                        self._courant = None
+                self._avancer()
                 return False
-            if self._place.acquire(timeout=pas):
+            if self._courant is demande:
                 return True
-            ecoule += pas
-        return False
+            demande["place"].wait(0.2)
+
+    def _rendre_place(self) -> None:
+        with self._verrou:
+            self._courant = None
+        self._avancer()
+
+    def _avancer(self) -> None:
+        """Donne la place au premier de la file, et republie les rangs."""
+        with self._verrou:
+            while self._courant is None and self._file:
+                suivant = self._file.pop(0)
+                if suivant["arret"].is_set():
+                    continue
+                self._courant = suivant
+                suivant["place"].set()
+            annonces = [(d, self._rang(d)) for d in self._file]
+        self._annoncer_la_file(annonces)
+
+    def _rang(self, demande: dict) -> int:
+        """La place courante compte pour 1 : la première de la file est 2e."""
+        return (2 if self._courant is not None else 1) + self._file.index(demande)
+
+    def _annoncer_la_file(self, annonces: list) -> None:
+        # Publication hors du verrou : `poser_carte` écrit dans le magasin et
+        # pousse un événement — jamais sous notre verrou.
+        for demande, rang in annonces:
+            poser, carte = demande.get("poser"), demande.get("carte")
+            if poser is None or carte is None or demande["arret"].is_set():
+                continue
+            poser({**carte, "statut": "en_file", "rang": rang})
 
     def _executer(self, demande, carte, version_id, poser_carte, lancer) -> str:
         try:
@@ -372,7 +473,7 @@ class Pupitre:
 
             fil = threading.Thread(target=travailler, daemon=True)
             fil.start()
-            fil.join(delai_travail())
+            fil.join(plafond_fond())
             if demande["arret"].is_set():
                 fournisseur.fermer()
                 fil.join(5)
@@ -382,7 +483,7 @@ class Pupitre:
                 fournisseur.fermer()
                 fil.join(5)
                 poser_carte({**carte, "statut": "expiree", "compte_rendu": DEPASSE})
-                return f"{DEPASSE} : le sous-agent n'a rien rendu à temps, il a été coupé."
+                return f"{DEPASSE} : le sous-agent n'a rien rendu dans le plafond de fond ({plafond_fond():.0f} s), il a été coupé."
             if resultat["erreur"]:
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
