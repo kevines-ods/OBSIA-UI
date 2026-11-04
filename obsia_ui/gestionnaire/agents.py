@@ -12,6 +12,7 @@ import shutil
 
 import segno
 from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
+from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from . import commun
@@ -135,7 +136,7 @@ class AgentsMixin:
         return
 
     def _get_appairage(self, chemin: str, morceaux: list[str]) -> None:
-        url = f"http://{self.deps.config.hote_public}:{self.deps.config.port}/?token={self.deps.config.jeton}"
+        url = adresse_d_appairage(self.deps.config)
         qr = segno.make(url)
         self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
         return

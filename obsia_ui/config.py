@@ -9,6 +9,7 @@ import math
 import os
 import sys
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,41 @@ class Config:
     # que le serveur annonce » — qui peut être le plus lourd de la machine.
     # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
     modele_par_defaut: str = ""
+    # L'adresse publique de l'interface, **origine complète** avec son schéma
+    # et son port (`https://kevinesobsia.duckdns.org:8443`). Elle a priorité
+    # sur `hote_public` pour l'appairage : derrière un nom public en HTTPS,
+    # l'adresse `http://<ip>:<port>` n'ouvre plus rien, et le QR code envoyait
+    # le téléphone sur une porte fermée. `OBSIA_UI_PUBLIC_URL`, vide par défaut.
+    adresse_publique: str = ""
+
+
+def _valider_adresse_publique(brut: str) -> str:
+    """Une origine seule, ou rien : `https://nom:8443`, jamais un chemin.
+
+    Un chemin ou une requête collés dans la variable produiraient une adresse
+    d'appairage fausse — `https://nom:8443/ui/?token=…` — que personne ne
+    remarque avant le premier scan. Refusée au démarrage plutôt qu'à l'usage.
+    """
+    adresse = brut.strip().rstrip("/")
+    if not adresse:
+        return ""
+    morceaux = urlsplit(adresse)
+    if (
+        morceaux.scheme not in ("http", "https")
+        or not morceaux.netloc
+        or morceaux.path
+        or morceaux.query
+        or morceaux.fragment
+    ):
+        print(
+            f"OBSIA_UI_PUBLIC_URL vaut {brut!r} : il faut une origine seule, "
+            "par exemple https://kevinesobsia.duckdns.org:8443 — sans chemin, "
+            "sans requête ni fragment (laisser vide pour composer l'adresse "
+            "depuis OBSIA_UI_PUBLIC_HOST).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return adresse
 
 
 def charger() -> Config:
@@ -120,4 +156,18 @@ def charger() -> Config:
         tts_modele=os.environ.get("OBSIA_UI_TTS_MODELE", "tts-1"),
         tts_voix=os.environ.get("OBSIA_UI_TTS_VOIX", ""),
         voix_delai=float(os.environ.get("OBSIA_UI_VOIX_DELAI", "30")),
+        adresse_publique=_valider_adresse_publique(
+            os.environ.get("OBSIA_UI_PUBLIC_URL", "")
+        ),
     )
+
+
+def adresse_d_appairage(config: Config) -> str:
+    """L'adresse que le téléphone doit ouvrir, jeton compris.
+
+    Derrière un nom public, c'est elle et rien d'autre : le schéma et le port
+    y sont, alors que `hote_public` ne les porte pas.
+    """
+    if config.adresse_publique:
+        return f"{config.adresse_publique}/?token={config.jeton}"
+    return f"http://{config.hote_public}:{config.port}/?token={config.jeton}"
