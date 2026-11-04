@@ -60,17 +60,47 @@ class Config:
     adresse_publique: str = ""
 
 
+def _refuser_adresse_publique(raison: str, valeur: str | None = None) -> None:
+    """Un refus bruyant, qui nomme la variable et donne un exemple juste.
+
+    La valeur n'est recopiée que quand elle ne peut rien contenir de secret :
+    un identifiant ou un mot de passe collés dans l'adresse ne doivent pas
+    atterrir dans un journal de service.
+    """
+    detail = f"{valeur!r} : " if valeur is not None else ""
+    print(
+        f"OBSIA_UI_PUBLIC_URL {detail}{raison} — il faut une origine seule, "
+        "par exemple https://kevinesobsia.duckdns.org:8443 — sans chemin, "
+        "sans requête ni fragment (laisser vide pour composer l'adresse "
+        "depuis OBSIA_UI_PUBLIC_HOST).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
 def _valider_adresse_publique(brut: str) -> str:
     """Une origine seule, ou rien : `https://nom:8443`, jamais un chemin.
 
     Un chemin ou une requête collés dans la variable produiraient une adresse
     d'appairage fausse — `https://nom:8443/ui/?token=…` — que personne ne
     remarque avant le premier scan. Refusée au démarrage plutôt qu'à l'usage.
+    Trois valeurs passaient encore et produisaient un QR faux sans le dire :
+    un port hors bornes (la faute de frappe `84443`), une valeur non vide qui
+    ne contient qu'une barre oblique, et un `user:pass@` — ces deux derniers
+    finissaient dans le QR code, donc dans l'historique du téléphone.
     """
+    if not brut.strip():
+        return ""
     adresse = brut.strip().rstrip("/")
     if not adresse:
-        return ""
+        _refuser_adresse_publique("ne contient aucune adresse", brut)
     morceaux = urlsplit(adresse)
+    if morceaux.username is not None or morceaux.password is not None:
+        # Pas la valeur : elle porte le mot de passe.
+        _refuser_adresse_publique(
+            "porte un identifiant ou un mot de passe, qui finirait recopié "
+            "dans le QR code — la page d'appairage n'en a pas besoin"
+        )
     if (
         morceaux.scheme not in ("http", "https")
         or not morceaux.netloc
@@ -78,14 +108,20 @@ def _valider_adresse_publique(brut: str) -> str:
         or morceaux.query
         or morceaux.fragment
     ):
-        print(
-            f"OBSIA_UI_PUBLIC_URL vaut {brut!r} : il faut une origine seule, "
-            "par exemple https://kevinesobsia.duckdns.org:8443 — sans chemin, "
-            "sans requête ni fragment (laisser vide pour composer l'adresse "
-            "depuis OBSIA_UI_PUBLIC_HOST).",
-            file=sys.stderr,
+        _refuser_adresse_publique(
+            "n'est pas une origine seule (schéma http ou https, un hôte, et rien d'autre)",
+            brut,
         )
-        sys.exit(1)
+    try:
+        port = morceaux.port
+    except ValueError:
+        _refuser_adresse_publique(
+            "porte un port qui n'est pas un nombre entre 1 et 65535", brut
+        )
+    if port is not None and not 1 <= port <= 65535:
+        _refuser_adresse_publique(
+            f"porte le port {port}, hors de 1-65535", brut
+        )
     return adresse
 
 

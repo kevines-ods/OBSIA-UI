@@ -116,6 +116,45 @@ verifier(
 )
 srv_local.shutdown()
 
+# ---- les bornes de la valeur : ce qui produirait un QR faux -----------------
+# `test_adresse_appairage.py` couvre déjà le schéma, le chemin, la requête et le
+# fragment. Restent trois valeurs qui passaient : un port hors 1-65535 (faute de
+# frappe `84443`), une valeur non vide qui se réduit à rien (`/`), et un userinfo
+# (`user:pass@`) qui finirait recopié dans le QR, donc dans l'historique du
+# téléphone.
+import obsia_ui.config as configuration  # noqa: E402
+
+
+def refuse(valeur):
+    try:
+        configuration._valider_adresse_publique(valeur)
+    except SystemExit:
+        return True
+    return False
+
+
+for valeur in (
+    "https://kevinesobsia.duckdns.org:99999",  # au-delà de 65535
+    "https://kevinesobsia.duckdns.org:84443",  # faute de frappe
+    "https://kevinesobsia.duckdns.org:0",      # port 0 : aucune adresse
+    "/",                                        # non vide, mais ne reste rien
+    "https://user:motdepasse@kevinesobsia.duckdns.org:8443",
+):
+    verifier(f"OBSIA_UI_PUBLIC_URL {valeur!r} est refusée au démarrage", refuse(valeur))
+
+for valeur, attendu in (
+    ("https://kevinesobsia.duckdns.org:8443", "https://kevinesobsia.duckdns.org:8443"),
+    ("http://192.168.1.10:8443", "http://192.168.1.10:8443"),
+    ("https://kevinesobsia.duckdns.org", "https://kevinesobsia.duckdns.org"),
+    ("", ""),
+):
+    obtenu = ""
+    try:
+        obtenu = configuration._valider_adresse_publique(valeur)
+    except SystemExit:
+        obtenu = "<refusée>"
+    verifier(f"une origine valable reste acceptée : {valeur!r}", obtenu == attendu, obtenu)
+
 print()
 if echecs:
     print(f"{echecs} vérification(s) en échec.")
