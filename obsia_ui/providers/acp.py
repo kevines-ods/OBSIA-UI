@@ -316,8 +316,17 @@ class AcpProvider(Fournisseur):
         #: Phase 23 : la connexion gardée d'un tour à l'autre, et si on la garde.
         self._cnx: Optional[dict] = None
         self.persistante = False
-        #: Phase 22 : vrai tant qu'un sous-agent travaille pour ce tour.
-        self.attente_externe: Optional[Callable[[], bool]] = None
+        # Phase 22 avait posé ici `attente_externe`, une tolérance de silence :
+        # vrai tant qu'un sous-agent travaillait pour ce tour, elle faisait
+        # repartir la lecture pour un `DELAI_REPONSE` au lieu de conclure.
+        # Retirée en T2 (relecture #130) : elle n'avait qu'une raison d'être —
+        # l'appel `proposer_sous_agent` **bloquait** jusqu'à la décision, donc
+        # le pont se taisait légitimement. Depuis T2 l'appel rend un accusé et
+        # le travail se poursuit en arrière-plan : ce silence n'est plus à
+        # personne d'autre qu'au pont, qui doit être déclaré injoignable.
+        # Gardée, elle faisait tourner la boucle de `DELAI_REPONSE` en
+        # `DELAI_REPONSE` tant qu'une carte vivait — jusqu'à 4 h — sur un pont
+        # mort, sans message.
         #: Phase 22, tranche B1 (relecture #82, R1 ; corrigé sur le constat
         #: C1 de la 3e passe). La poignée de main elle-même (l'attente
         #: d'`initialize`) était déjà couverte — `fermer()` tue dès que `_cnx`
@@ -678,15 +687,10 @@ class AcpProvider(Fournisseur):
                 self.annuler()  # tombé entre le contrôle et l'envoi
 
             while True:
-                try:
-                    ligne = prendre(DELAI_REPONSE)
-                except FournisseurInjoignable:
-                    # Phase 22 : l'agent se tait parce qu'il attend la réponse
-                    # d'un sous-agent que l'interface tient — ce silence-là
-                    # n'est pas le sien.
-                    if self.attente_externe is not None and self.attente_externe():
-                        continue
-                    raise
+                # Relecture #130 : plus de tolérance de silence. Un pont muet
+                # au-delà de `DELAI_REPONSE` est injoignable, carte de
+                # sous-agent vivante ou non.
+                ligne = prendre(DELAI_REPONSE)
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."

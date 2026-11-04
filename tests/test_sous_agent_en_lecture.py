@@ -467,6 +467,42 @@ def main():
                  carte(t_a).get("statut") == "termine", f"{carte(t_a)}")
         os.environ.pop("FAKE_ACP_LENT", None)
 
+        # -- 13. relecture #130 : la place ne se perd pas dans l'entre-deux ------
+        # `_avancer` donne la place (il pose `_courant` et réveille `place`) ;
+        # si l'arrêt tombe **alors que le fil dort encore**, `_prendre_place`
+        # voyait l'arrêt en premier, retirait la demande de la file — où elle
+        # n'était déjà plus — et rendait False **sans rendre la place**.
+        # `_courant` restait sur une demande terminée : plus rien n'était servi,
+        # la carte figée sur son rang, sans message, jusqu'au redémarrage.
+        # Fenêtre étroite, geste ordinaire, effet définitif.
+        from obsia_ui.sous_agents import Pupitre
+
+        pupitre = Pupitre()
+        dans_l_entre_deux = pupitre.ouvrir("session-13")
+        avancer_reel = pupitre._avancer
+
+        def avancer_puis_arret():
+            avancer_reel()
+            if pupitre._courant is dans_l_entre_deux and not dans_l_entre_deux["arret"].is_set():
+                dans_l_entre_deux["arret"].set()  # l'arrêt tombe entre le don et le réveil
+
+        pupitre._avancer = avancer_puis_arret
+        try:
+            place = pupitre._prendre_place(dans_l_entre_deux)
+        finally:
+            pupitre._avancer = avancer_reel
+        verifier("un arrêt tombé entre le don de la place et le réveil ne garde pas la place",
+                 place is False and pupitre._courant is None,
+                 f"place={place} courant={pupitre._courant}")
+        suivante = pupitre.ouvrir("session-13")
+        pupitre._file.append(suivante)
+        pupitre._avancer()
+        verifier("et la file repart : la proposition suivante reçoit la place",
+                 pupitre._courant is suivante, f"courant={pupitre._courant}")
+        pupitre._rendre_place()
+        pupitre.fermer(dans_l_entre_deux)
+        pupitre.fermer(suivante)
+
         # -- R1 (relecture #82) : Arrêter avant le lancement, puis Arrêter
         # pendant la poignée de main — ce second cas est couvert depuis la
         # toute première passe par le mécanisme hérité de la phase 23

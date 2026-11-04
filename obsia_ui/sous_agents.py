@@ -232,9 +232,10 @@ class Pupitre:
         }
 
     # ------------------------------------------------------------ attente
-    def occupe_pour(self, id_session: str) -> bool:
-        with self._verrou:
-            return any(d["session"] == id_session for d in self._demandes.values())
+    # `occupe_pour` (vrai tant qu'une carte vivait pour cette session) a été
+    # retiré en T2 (relecture #130) : son seul lecteur était la tolérance de
+    # silence du pont ACP, qui n'a plus lieu d'être maintenant que l'appel rend
+    # un accusé au lieu d'attendre la décision.
 
     def ouvrir(self, id_session: str) -> dict:
         identifiant = uuid.uuid4().hex[:12]
@@ -372,9 +373,18 @@ class Pupitre:
         self._avancer()
         while True:
             if demande["arret"].is_set():
+                # Relecture #130 (bloquant) : `_avancer` a pu donner la place à
+                # cette demande **avant** que l'arrêt ne tombe — l'arrêt arrive
+                # pendant que ce fil dort sur `place`. La retirer de la file ne
+                # suffit alors pas : elle n'y est plus. Sans rendre la place,
+                # `_courant` restait sur une demande terminée, et plus rien
+                # n'était servi — carte figée sur son rang, sans message,
+                # jusqu'au redémarrage. La fenêtre est étroite, l'effet définitif.
                 with self._verrou:
                     if demande in self._file:
                         self._file.remove(demande)
+                    if self._courant is demande:
+                        self._courant = None
                 self._avancer()
                 return False
             if self._courant is demande:
