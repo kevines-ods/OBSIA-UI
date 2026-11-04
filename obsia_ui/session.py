@@ -189,7 +189,7 @@ class Session:
 class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
     """T2b — l'état des comptes rendus qui doivent revenir à leur agent.
 
-    Trois choses, et une seule serrure :
+    Six choses, et une seule serrure :
 
     - `file` : par conversation, les comptes rendus en attente de réveil, **dans
       l'ordre où les sous-agents ont fini**. Une file par conversation plutôt
@@ -201,6 +201,15 @@ class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
     - `arrets` : l'horloge du dernier « Arrêter » de chaque conversation. Un
       arrêt plus récent que la pose d'une carte l'emporte : un arrêt qui relance
       tout seul un tour n'est plus un arrêt.
+    - `cartes` : par conversation, les cartes déjà réveillées — une même carte
+      republiée ne réveille pas deux fois.
+    - `decidees` : par conversation, les cartes que **la personne** a tranchées
+      (validées, refusées, arrêtées). Leur compte rendu est la suite d'un clic :
+      il ne compte pas dans le plafond (relecture #131, point 2).
+    - `compteur` : par conversation, les réveils consécutifs de cartes que
+      **personne** n'a tranchées — expirées, interrompues, en erreur. C'est la
+      boucle à craindre : elle n'a pas besoin d'un clic pour tourner. Un message
+      de la personne le remet aussi à zéro.
 
     En mémoire seulement : un redémarrage perd les réveils en attente, comme il
     perd les cartes (la carte dit « interrompu », l'agent ne reçoit rien).
@@ -211,6 +220,9 @@ class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
         self.file: dict[str, list] = {}
         self.actifs: set[str] = set()
         self.arrets: dict[str, float] = {}
+        self.cartes: dict[str, set[str]] = {}
+        self.decidees: dict[str, set[str]] = {}
+        self.compteur: dict[str, int] = {}
 
 
 class FilOccupe(Exception):
