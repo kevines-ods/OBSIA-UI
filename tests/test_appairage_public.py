@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""L'adresse du QR d'appairage suit le nom public — tenue par la **route**.
+
+Le QR composait en dur `http://<hote>:<port>/?token=…` : dès que l'interface est
+servie en HTTPS derrière un nom, le téléphone scannait une porte fermée (schéma
+faux, port faux). `OBSIA_UI_PUBLIC_URL` — une origine seule — prend désormais la
+main ; absente, la composition d'avant est conservée à l'identique.
+
+`tests/test_adresse_appairage.py` éprouve la fonction de configuration ; il ne dit
+rien de la route qui doit l'appeler. Or c'est là que la reprise du commit de Kev
+pouvait se perdre : le découpage du serveur avait déplacé `GET /appairage` dans
+`obsia_ui/gestionnaire/agents.py`, et une fonction juste que personne n'appelle
+laisse le QR faux.
+
+Rouge sur `main` avant la reprise : `adresse_d_appairage` n'y existe pas encore.
+"""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import urllib.request
+
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+def port_libre():
+    """Un port que personne n'écoute : 8443 est pris par l'instance réelle."""
+    import socket
+
+    with socket.socket() as sonde:
+        sonde.bind(("127.0.0.1", 0))
+        return sonde.getsockname()[1]
+
+
+def servir(adresse_publique):
+    """Un serveur qui sert une vraie page d'appairage, avec ou sans nom public."""
+    coffre = tempfile.mkdtemp(prefix="obsia-qr-coffre-")
+    donnees = tempfile.mkdtemp(prefix="obsia-qr-donnees-")
+    os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+    port = port_libre()
+    avant = dict(os.environ)
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "le-vrai-jeton",
+        "OBSIA_VAULT_PATH": coffre,
+        "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_PORT": str(port),
+        "OBSIA_UI_DATA": donnees,
+        "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1",
+        "OBSIA_UI_OPENAI_API_KEY": "cle",
+        "OBSIA_UI_PUBLIC_URL": adresse_publique,
+    })
+    try:
+        from obsia_ui import config, server
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            srv = server.construire_serveur(config.charger())
+    finally:
+        os.environ.clear()
+        os.environ.update(avant)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}", port
+
+
+def appairage(base):
+    """Ce que la page d'appairage sert vraiment : l'adresse, et le QR en data URI."""
+    requete = urllib.request.Request(f"{base}/appairage?token=le-vrai-jeton")
+    with urllib.request.urlopen(requete) as reponse:
+        return reponse.status, json.loads(reponse.read()), reponse.headers.get_content_type()
+
+
+# ---- derrière un nom public : c'est lui, et rien d'autre -------------------
+srv_public, base_public, _ = servir("https://kevinesobsia.duckdns.org:8443")
+statut, charge, type_ = appairage(base_public)
+verifier("la route d'appairage répond", statut == 200, statut)
+verifier(
+    "elle sert un QR (image SVG en data URI)",
+    charge.get("qr_data_uri", "").startswith("data:image/svg+xml"),
+    str(charge.get("qr_data_uri"))[:40],
+)
+verifier(
+    "le QR porte le nom public, schéma et port compris",
+    charge.get("url") == "https://kevinesobsia.duckdns.org:8443/?token=le-vrai-jeton",
+    charge.get("url"),
+)
+verifier(
+    "il porte toujours le jeton — sans lui le QR ne sert à rien",
+    "token=le-vrai-jeton" in charge.get("url", ""),
+    charge.get("url"),
+)
+srv_public.shutdown()
+
+# ---- sans nom public : la composition d'avant, à l'identique ----------------
+srv_local, base_local, port_local = servir("")
+statut, charge, type_ = appairage(base_local)
+verifier("sans nom public, la route répond aussi", statut == 200, statut)
+verifier(
+    "sans nom public, le QR garde http://<hote>:<port> (rien ne change pour qui n'en a pas)",
+    charge.get("url") == f"http://127.0.0.1:{port_local}/?token=le-vrai-jeton",
+    charge.get("url"),
+)
+srv_local.shutdown()
+
+print()
+if echecs:
+    print(f"{echecs} vérification(s) en échec.")
+    sys.exit(1)
+print("Toutes les vérifications passent.")

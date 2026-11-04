@@ -213,6 +213,10 @@ jobs:
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
+          # L'adresse du QR suit le nom public : `OBSIA_UI_PUBLIC_URL` quand il
+          # est donné, la composition d'avant sinon.
+          lancer python3 tests/test_adresse_appairage.py
+          lancer python3 tests/test_appairage_public.py
           lancer python3 tests/test_fichiers_sans_jeton.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
