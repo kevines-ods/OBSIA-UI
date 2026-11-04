@@ -769,7 +769,10 @@ class SessionsMixin:
         ni emporter les suivants de la file, ni laisser `actifs` posé : ce serait
         la conversation privée de réveil jusqu'au redémarrage, sans un mot. On le
         dit donc sur sa carte, on passe au suivant, et le `finally` rend le fil
-        quoi qu'il arrive.
+        Se retirer et « plus rien à faire » doivent être **le même geste** : le
+        relâchement de `actifs` se fait dans le bloc qui voit la file vide, pas
+        après. Sinon un compte rendu arrivé entre le `return` et le relâchement est
+        empilé sans dérouleur, et perdu sans un mot (re-vérification #131, point A).
         """
         try:
             while True:
@@ -777,15 +780,23 @@ class SessionsMixin:
                     attente = self.deps.reveils.file.get(id_session) or []
                     if not attente:
                         self.deps.reveils.file.pop(id_session, None)
+                        # Sous la même serrure que le test : un compte rendu qui
+                        # arrive maintenant ne verra plus `actifs` et ouvrira son
+                        # propre fil ; un compte rendu arrivé avant aura rempli la
+                        # file, et on continue.
+                        self.deps.reveils.actifs.discard(id_session)
                         return
                     etat, publier = attente.pop(0)
                 try:
                     self._reveiller_un_compte_rendu(id_session, etat, publier)
                 except Exception as erreur:  # noqa: BLE001 — un fil mort est pire
                     self._reveil_en_echec(etat, publier, erreur)
-        finally:
+        except BaseException:
+            # Une interruption (Ctrl-C, arrêt du serveur) ne doit pas laisser la
+            # conversation sans fil : on relâche, puis on relève.
             with self.deps.reveils.verrou:
                 self.deps.reveils.actifs.discard(id_session)
+            raise
 
     @staticmethod
     def _reveil_en_echec(etat: dict, publier: Callable[[dict], None], erreur: Exception) -> None:
