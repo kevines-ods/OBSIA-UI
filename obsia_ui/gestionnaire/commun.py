@@ -17,7 +17,7 @@ from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
 from ..providers.openai_compat import OpenAICompatProvider
-from ..session import MagasinDeSessions
+from ..session import MagasinDeSessions, Reveils
 
 FRAPPE_MAX = 4096
 
@@ -263,7 +263,7 @@ class Dependances:
     __slots__ = (
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
-        "reserve", "terminaux", "verrou_arretables",
+        "reserve", "reveils", "terminaux", "verrou_arretables",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -272,7 +272,8 @@ class Dependances:
                  registre_disposition: module_disposition.Registre,
                  efforts_exposes: module_efforts.Exposes, reserve: reserve_acp.Reserve,
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
-                 arretables: dict, verrou_arretables: threading.Lock) -> None:
+                 arretables: dict, verrou_arretables: threading.Lock,
+                 reveils: Reveils | None = None) -> None:
         self.config = config
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
@@ -285,6 +286,8 @@ class Dependances:
         self.terminaux = terminaux
         self.arretables = arretables
         self.verrou_arretables = verrou_arretables
+        # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
+        self.reveils = reveils if reveils is not None else Reveils()
 
 def _outils_connus(dependances: Dependances) -> list[dict]:
     """Les outils qu'une version peut prendre (tranche E), relus à chaque

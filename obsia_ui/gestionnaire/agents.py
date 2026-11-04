@@ -293,7 +293,8 @@ class AgentsMixin:
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(
-            session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte, lancer)
+            session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte,
+            lancer, reveiller=self._reveiller_sur_sous_agent)
         return texte, False
 
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:

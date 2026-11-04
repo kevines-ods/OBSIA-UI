@@ -14,6 +14,10 @@ Ce que ce module tient, et rien de plus :
   la décision, la place et le travail vivent dans un fil de fond. Le compte
   rendu, lui, s'affiche **sur la carte** — pas dans la réponse de l'outil, qui
   est partie depuis longtemps. Un sous-agent peut donc finir après son tour ;
+- **le compte rendu revient à l'agent** (T2b) : quand la carte se ferme, un
+  **tour suivant** de la conversation porte le compte rendu, avec un message qui
+  dit qu'il ne vient pas de la personne. L'agent peut donc enchaîner sans que
+  l'appel d'origine ait attendu (voir `message_de_reveil`, `MAX_REVEILS`) ;
 - **une file**, toutes conversations confondues : une proposition validée
   attend son tour avec son **rang** affiché, et part sans nouveau clic ;
 - **il dure** : le plafond de fond est de 4 h (`OBSIA_UI_PLAFOND_SOUS_AGENT`),
@@ -49,6 +53,7 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 from typing import Callable, Optional
 
@@ -67,9 +72,57 @@ PLAFOND_FOND = 4 * 3600.0
 #: qui ne répond qu'à la fin du travail *est* le blocage qu'on a retiré.
 ACCUSE = (
     "proposition posée à l'utilisateur ; rien ne part sans sa validation. "
-    "Son compte rendu s'affichera dans la conversation, pas dans cet appel : "
-    "ne tiens pas la tâche pour faite."
+    "Le compte rendu te reviendra dans un prochain tour de cette conversation — "
+    "pas dans cet appel : ne tiens pas la tâche pour faite, et ne la relance pas."
 )
+
+#: T2b — les états d'une carte qui font revenir le compte rendu à l'agent. Tous
+#: les états finaux : l'agent doit savoir que son sous-agent a fini **et** quand
+#: il n'a rien rendu (refusé, arrêté, expiré, en erreur, interrompu).
+STATUTS_FINAUX = frozenset(
+    {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "interrompu"}
+)
+
+#: T2b — au-delà de ce nombre de réveils **consécutifs** (un message de la
+#: personne remet le compte à zéro, il casse la chaîne), plus de réveil : une
+#: boucle qui se relance elle-même doit demander une personne.
+#: Pourquoi 3 : « relecture → contre-relecture → compte rendu final » en demande
+#: deux, on garde la marge d'un aller-retour de plus.
+MAX_REVEILS = 3
+
+#: T2b — combien de temps un réveil attend que la conversation se libère avant
+#: de renoncer. Le même plafond que le travail de fond, pour la même raison.
+DELAI_REVEIL = 4 * 3600.0
+
+#: T2b — l'en-tête du message de réveil. Il dit à l'agent, **dans son contexte**,
+#: que ce n'est pas la personne qui vient de parler : sans cela il répondrait au
+#: compte rendu comme à une consigne humaine.
+ENTETE_REVEIL = (
+    "Ce message ne vient pas de la personne : c'est le compte rendu d'un "
+    "sous-agent que tu as proposé et qu'elle a lancé. Il revient maintenant, "
+    "dans ce nouveau tour."
+)
+
+
+def message_de_reveil(carte: dict) -> str:
+    """T2b — le texte du tour de réveil : d'où vient le compte rendu, et le
+    compte rendu lui-même. La tâche est nommée pour que l'agent reconnaisse
+    laquelle de ses propositions revient (il peut en avoir plusieurs en cours)."""
+    tache = str(carte.get("tache") or "").strip() or "(tâche non précisée)"
+    statut = str(carte.get("statut") or "")
+    lignes = [ENTETE_REVEIL, "", f"Sous-agent : {tache}", f"État : {statut}"]
+    agent = str(carte.get("agent") or "").strip()
+    if agent:
+        lignes.append(f"Agent : {agent}")
+    lignes.append("")
+    lignes.append(str(carte.get("compte_rendu") or "").strip() or "(aucun compte rendu)")
+    lignes.append("")
+    lignes.append(
+        "Tu peux maintenant enchaîner : répondre à la personne, ou relancer un "
+        "sous-agent si le travail n'est pas fait."
+    )
+    return "\n".join(lignes)
+
 
 REFUSE = "refusé par l'utilisateur"
 ARRETE = "arrêté par l'utilisateur"
@@ -297,6 +350,7 @@ class Pupitre:
         poser_carte: Callable[[dict], None],
         carte: dict,
         lancer: Callable[[dict, str], "object"],
+        reveiller: Optional[Callable[[str, dict], None]] = None,
     ) -> str:
         """Pose la carte et rend la main **tout de suite**.
 
@@ -308,20 +362,31 @@ class Pupitre:
 
         `poser_carte` publie l'état de la carte ; `lancer(demande, version_id)`
         rend le fournisseur du sous-agent, prêt à `repondre`, et le prompt.
+        `reveiller(id_session, etat_final)` (T2b) est appelé **une fois**, quand
+        la carte atteint un état final : c'est lui qui fait revenir le compte
+        rendu à l'agent, dans un tour suivant.
         """
         demande = self.ouvrir(id_session)
         carte = {**carte, "id": demande["id"]}
+        # T2b : l'heure de la pose sert au réveil à reconnaître un « Arrêter »
+        # plus récent que la proposition. `monotonic`, la même horloge que celle
+        # des arrêts, insensible aux sauts d'heure du poste. Elle vit **hors de
+        # la carte** : la carte est publiée et relue telle quelle, et une horloge
+        # monotone n'y veut rien dire hors de ce processus.
+        demande["posee_le"] = time.monotonic()
         publier = poser_carte
 
         def poser_carte(etat: dict) -> None:
             # Interface arrêtée : ce qui reste du fil ne réécrit plus rien —
             # la relecture dira « interrompu ».
+            demande["etat"] = etat
             if not self.ferme:
                 publier(etat)
 
         # La carte se montre **avant** la place : on n'attend plus la place pour
         # décider. La demande garde de quoi publier son rang toute seule.
         demande["carte"], demande["poser"] = carte, poser_carte
+        demande["reveiller"] = reveiller
         poser_carte({**carte, "statut": "proposee"})
         threading.Thread(
             target=self._derouler, args=(demande, carte, poser_carte, lancer), daemon=True,
@@ -361,6 +426,37 @@ class Pupitre:
             poser_carte({**carte, "statut": "erreur", "compte_rendu": f"erreur : {exc}"})
         finally:
             self.fermer(demande)
+            # T2b : un seul point de sortie, donc un seul réveil par proposition.
+            self._reveiller(demande)
+
+    def _reveiller(self, demande: dict) -> None:
+        """T2b — fait revenir le compte rendu à l'agent, une fois.
+
+        L'appel de l'outil est parti depuis longtemps : c'est un **tour
+        suivant** de la conversation qui portera le compte rendu. Le pupitre ne
+        sait pas démarrer un tour ; il rend la main à qui le sait, avec l'état
+        final de la carte (`reveiller`). Si ce dernier ne peut pas faire revenir
+        le compte rendu, il le dit sur la carte lui-même (clé `reveil`) : le
+        silence, ici, serait une perte.
+        """
+        reveiller = demande.get("reveiller")
+        etat = demande.get("etat") or {}
+        if reveiller is None or etat.get("statut") not in STATUTS_FINAUX:
+            return
+
+        def publier(etat_maj: dict) -> None:
+            poser = demande.get("poser")
+            if poser is not None:
+                poser(etat_maj)
+
+        try:
+            # Le réveil peut être différé (tour en cours, file, plafond) : il
+            # rend la main tout de suite et reprend `publier` pour dire, plus
+            # tard, le compte rendu qui n'a pas pu revenir.
+            reveiller(demande["session"],
+                      {**etat, "_posee_le": demande.get("posee_le", 0.0)}, publier)
+        except Exception as exc:  # noqa: BLE001 — la carte ne doit pas emporter le réveil
+            publier({**etat, "reveil": f"compte rendu non remis : {exc}"})
 
     def _prendre_place(self, demande: dict) -> bool:
         """Son tour dans la file, dans l'ordre où l'on a validé.

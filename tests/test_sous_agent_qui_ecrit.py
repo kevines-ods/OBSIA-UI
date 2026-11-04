@@ -123,8 +123,13 @@ def main():
         return r.status, (json.loads(brut) if brut.startswith(("{", "[")) else {})
 
     def dernier_tour(sid):
+        # T2b : un compte rendu rouvre un tour de l'agent — sans carte — une fois
+        # la carte close. Les critères de ce fichier portent sur la carte : ils
+        # lisent le tour qui la porte, et retombent sur le dernier tour quand il
+        # n'y en a aucun.
         tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
-        return tours[-1] if tours else {}
+        avec_carte = [t for t in tours if t.get("sous_agent")]
+        return (avec_carte or tours)[-1] if tours else {}
 
     def attendre(sid, condition, essais=300):
         for _ in range(essais):
@@ -135,7 +140,14 @@ def main():
         return dernier_tour(sid)
 
     def lancer_tour(sid, texte="Fais appel à un sous-agent."):
-        st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
+        # T2b : une carte close rouvre un tour de l'agent (le réveil) ; si la
+        # conversation est encore occupée, le serveur répond 409 par choix — on
+        # réessaie au lieu de perdre le tour.
+        for _ in range(200):
+            st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
+            if st != 409:
+                return st
+            time.sleep(0.05)
         return st
 
     def carte(t):

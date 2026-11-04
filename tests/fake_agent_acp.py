@@ -151,6 +151,15 @@ TOURS = {"n": 0}
 OUTIL = "proposer-un-sous-agent"
 SERVEURS = {"liste": []}
 
+#: T2b — le début de l'en-tête que porte un **message de réveil**
+#: (`sous_agents.ENTETE_REVEIL` : le compte rendu d'un sous-agent, remis à
+#: l'agent dans un tour suivant). Un agent qui lit ce message reçoit un compte
+#: rendu, pas une commande de la personne : il répond, il ne relance pas la même
+#: délégation. Sans cette règle, le faux agent reproposait à chaque réveil, et
+#: les épreuves de la carte lisaient la proposition du réveil au lieu de celle
+#: qu'elles venaient de décider — un bruit de fixture, pas un défaut du produit.
+REVEIL = "Ce message ne vient pas de la personne"
+
 
 def appeler_outil(arguments: dict) -> str:
     import urllib.request
@@ -263,8 +272,9 @@ def traiter(message: dict) -> None:
         envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": options_de_config()}})
     elif methode == "session/prompt":
         TOURS["n"] += 1
-        evenement("session/prompt", "".join(
-            b.get("text", "") for b in ((message.get("params") or {}).get("prompt") or []) if isinstance(b, dict)))
+        texte = "".join(
+            b.get("text", "") for b in ((message.get("params") or {}).get("prompt") or []) if isinstance(b, dict))
+        evenement("session/prompt", texte)
         if PANNE == "erreur_tour":
             erreur(identifiant, -32000, "tour refusé (simulé)")
             return
@@ -383,6 +393,8 @@ def traiter(message: dict) -> None:
                     f.write(contenu)
         resultat_outil = ""
         appel = os.environ.get("FAKE_ACP_APPEL")
+        if appel and REVEIL in texte:
+            appel = ""  # T2b : réveillé par un compte rendu, il répond (voir REVEIL)
         if appel and any(s.get("name") == OUTIL for s in SERVEURS["liste"]):
             resultat_outil = appeler_outil(json.loads(appel))
             evenement("resultat_outil", resultat_outil)

@@ -1418,11 +1418,21 @@ function rendreTour(tour, index, agentSession) {
   // Un tour délégué n'est pas votre message : sa consigne a été rédigée par
   // l'agent de la conversation, et elle est dite comme telle.
   const delegue = tour.agent && agentSession && tour.agent !== agentSession;
-  const vous = delegue
-    ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`
+  // T2b : un tour de réveil n'est pas la parole de la personne non plus — c'est
+  // le compte rendu d'un sous-agent qui revient. La bulle le dit, sinon on
+  // croirait s'être parlé à soi-même.
+  const reveil = tour.reveil && typeof tour.reveil === "object" ? tour.reveil : null;
+  const quiReveil = reveil
+    ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+    : "";
+  const vous = reveil
+    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(`compte rendu d'un sous-agent${reveil.tache ? ` : ${reveil.tache}` : ""}`)}"><div class="qui">${quiReveil}</div>`
       + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
-    : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
-      + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`;
+    : delegue
+      ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
+      : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`;
   // Un tour qui a échoué sans rien recevoir ne laisse pas de bulle d'agent
   // vide à l'écran : seule l'erreur se montre (phase 18, tranche MÉMOIRE).
   // Sauf s'il a une délégation non conduite à dire : cette note est du contenu,
@@ -1628,8 +1638,14 @@ function rendreSousAgent(c) {
       <div>${arreter}</div></div>`;
   }
   const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  // T2b : quand le compte rendu n'a pas pu revenir à l'agent, la carte le dit —
+  // sinon la personne croit l'agent au courant alors qu'il n'a rien reçu.
+  const nonRemis = c.reveil
+    ? `<div class="aide" data-reveil-non-remis="${attribut(c.id)}">${echapper(String(c.reveil))}</div>`
+    : "";
   return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
+    ${nonRemis}
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
 
