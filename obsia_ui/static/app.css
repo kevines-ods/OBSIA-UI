@@ -101,6 +101,12 @@
   /* Un tour délégué : la sous-tâche vient de l'agent délégant, pas de vous —
      elle s'affiche côté agent, en retrait, nommée (relecture PR #102). */
   .demande-deleguee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); padding: 8px 14px; border-left: 3px solid var(--border); color: var(--text-muted); font-size: .85rem; }
+  /* T2b : le compte rendu d'un sous-agent revient dans un tour neuf. Ce n'est
+     pas la parole de la personne : bulle à part, côté agent, et nommée. */
+  .bulle-reveil { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); padding: 8px 14px; border-left: 3px solid var(--accent, var(--border)); color: var(--text-muted); font-size: .85rem; }
+  .bulle-reveil .bulle-texte { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bulle-reveil .qui { margin-bottom: 4px; }
+  @media (max-width: 600px) { .bulle-reveil { margin-right: 4%; max-width: 92%; } }
   .qui, .bulle-agent > .panel-head { font-family: "JetBrains Mono", monospace; font-size: .68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
   .bulle-vous .qui { margin-bottom: 4px; }
   .panel.bulle-agent { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); border-radius: 14px; border-bottom-right-radius: 4px; }

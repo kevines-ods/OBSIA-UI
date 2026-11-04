@@ -293,7 +293,8 @@ class AgentsMixin:
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(
-            session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte, lancer)
+            session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte,
+            lancer, reveiller=self._reveiller_sur_sous_agent)
         return texte, False
 
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:
@@ -310,4 +311,8 @@ class AgentsMixin:
         except ValueError as exc:
             self._json(409, {"erreur": str(exc)})
             return
+        # T2b (relecture #131, point 2) : un clic sur une carte est un acte de la
+        # personne — la carte est tranchée, son compte rendu est la suite d'un
+        # clic et ne comptera pas dans le plafond des réveils.
+        self._personne_a_agi(morceaux[1], morceaux[3])
         self._json(200, {"ok": True})

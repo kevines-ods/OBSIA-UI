@@ -11,6 +11,8 @@ import contextlib
 import json
 import queue
 import threading
+import time
+from typing import Callable
 from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
@@ -354,6 +356,9 @@ class SessionsMixin:
                 "attendez sa réponse avant d'en envoyer un autre.")})
             return
         self._json(202, {"tour": {"instruction": instruction}})
+        # T2b : la personne a écrit — c'est un acte, comme une décision sur une
+        # carte : le plafond des réveils repart à zéro (relecture #131, point 2).
+        self._personne_a_agi(id_session)
         self._executer_tour(
             session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True,
             modele_outil=session.modele_outil,
@@ -694,8 +699,23 @@ class SessionsMixin:
         with self.deps.verrou_arretables:
             entrees = list(self.deps.arretables.get(id_session, []))
         if not entrees:
-            self._json(409, {"erreur": "Aucun tour en cours dans cette conversation : rien à arrêter."})
+            # Rien n'a été arrêté : on n'éteint donc pas le réveil (relecture #131,
+            # point 4 — l'arrêt était posé avant cette garde, et la carte, ensuite,
+            # affirmait une chose fausse). Et on dit ce qui reste : ce bouton
+            # n'arrête que les tours de l'agent, pas le travail de fond.
+            fond = self.deps.pupitre.en_cours(id_session)
+            self._json(409, {"erreur": "Aucun tour en cours dans cette conversation : rien à arrêter."
+                             + (f" {fond} sous-agent(s) de fond travaillent encore ;"
+                                " leur carte dit leur état, et leur compte rendu"
+                                " rouvrira un tour." if fond else "")})
             return
+        # T2b : l'arrêt l'emporte sur un compte rendu encore en attente — un
+        # arrêt qui relance tout seul un tour n'en serait plus un. L'horloge est
+        # la même que celle de la pose des cartes (`monotonic`), et on ne l'écrit
+        # qu'ici : après la garde, quand quelque chose a vraiment été arrêté.
+        with self.deps.reveils.verrou:
+            self.deps.reveils.arrets[id_session] = time.monotonic()
+        self._personne_a_agi(id_session)  # la personne a repris la main
         for entree in entrees:
             entree["arret"].set()
             fournisseur_obj = entree.get("fournisseur")
@@ -718,6 +738,171 @@ class SessionsMixin:
                 minuterie.start()
         self.deps.magasin.refuser_permissions(id_session)
         self._json(200, {"arretes": len(entrees)})
+
+    # ------------------------------------- T2b : le réveil par compte rendu
+    def _reveiller_sur_sous_agent(self, id_session: str, etat: dict,
+                                  publier: Callable[[dict], None]) -> None:
+        """T2b — un sous-agent a fini : son compte rendu revient à l'agent.
+
+        Non bloquant **pour l'appelant** (le fil du pupitre, qui vient de clore
+        la carte) : on met le compte rendu dans la file de sa conversation et on
+        rend la main. Une file par conversation, vidée par un seul fil : deux
+        sous-agents qui finissent rapprochés se réveillent l'un après l'autre,
+        dans l'ordre où ils ont fini.
+
+        `publier` réécrit la carte : c'est par elle que se dit un compte rendu
+        qui n'a **pas** pu revenir (session supprimée, arrêt, plafond, délai).
+        """
+        with self.deps.reveils.verrou:
+            self.deps.reveils.file.setdefault(id_session, []).append((etat, publier))
+            deja_actif = id_session in self.deps.reveils.actifs
+            if not deja_actif:
+                self.deps.reveils.actifs.add(id_session)
+        if not deja_actif:
+            threading.Thread(target=self._derouler_reveils, args=(id_session,),
+                             daemon=True).start()
+
+    def _derouler_reveils(self, id_session: str) -> None:
+        """Vide la file des réveils d'une conversation, un par un, puis se retire.
+
+        Un compte rendu qui lève — une sauvegarde qui lâche, par exemple — ne doit
+        ni emporter les suivants de la file, ni laisser `actifs` posé : ce serait
+        la conversation privée de réveil jusqu'au redémarrage, sans un mot. On le
+        dit donc sur sa carte, on passe au suivant, et le `finally` rend le fil
+        Se retirer et « plus rien à faire » doivent être **le même geste** : le
+        relâchement de `actifs` se fait dans le bloc qui voit la file vide, pas
+        après. Sinon un compte rendu arrivé entre le `return` et le relâchement est
+        empilé sans dérouleur, et perdu sans un mot (re-vérification #131, point A).
+        """
+        try:
+            while True:
+                with self.deps.reveils.verrou:
+                    attente = self.deps.reveils.file.get(id_session) or []
+                    if not attente:
+                        self.deps.reveils.file.pop(id_session, None)
+                        # Sous la même serrure que le test : un compte rendu qui
+                        # arrive maintenant ne verra plus `actifs` et ouvrira son
+                        # propre fil ; un compte rendu arrivé avant aura rempli la
+                        # file, et on continue.
+                        self.deps.reveils.actifs.discard(id_session)
+                        return
+                    etat, publier = attente.pop(0)
+                try:
+                    self._reveiller_un_compte_rendu(id_session, etat, publier)
+                except Exception as erreur:  # noqa: BLE001 — un fil mort est pire
+                    self._reveil_en_echec(etat, publier, erreur)
+        except BaseException:
+            # Une interruption (Ctrl-C, arrêt du serveur) ne doit pas laisser la
+            # conversation sans fil : on relâche, puis on relève.
+            with self.deps.reveils.verrou:
+                self.deps.reveils.actifs.discard(id_session)
+            raise
+
+    @staticmethod
+    def _reveil_en_echec(etat: dict, publier: Callable[[dict], None], erreur: Exception) -> None:
+        """L'échec d'un réveil se dit sur la carte, et rien d'autre ne tombe.
+
+        `publier` peut être justement ce qui a échoué : on ne le rappelle qu'une
+        fois, sous garde, et son échec ne remonte pas — il n'y a plus personne à
+        prévenir, et la file doit continuer.
+        """
+        try:
+            publier({**{k: v for k, v in etat.items() if not k.startswith("_")},
+                     "reveil": f"compte rendu non remis : {type(erreur).__name__}"})
+        except Exception:  # noqa: BLE001 — publier vient peut-être de lâcher
+            pass
+
+    def _reveiller_un_compte_rendu(self, id_session: str, etat: dict,
+                                   publier: Callable[[dict], None]) -> None:
+        """Un compte rendu : attends que la conversation soit libre, puis
+        ouvre un tour neuf qui le porte.
+
+        On n'interrompt jamais un tour en cours — « un seul tour à la fois »
+        vaut aussi quand le message vient d'un sous-agent ; on attend
+        (`tours_en_vol`), avec le plafond de fond pour ne pas attendre sans fin.
+        """
+        carte = str(etat.get("id") or "")
+        with self.deps.reveils.verrou:
+            vues = self.deps.reveils.cartes.setdefault(id_session, set())
+            if carte and carte in vues:
+                return  # une carte ne réveille qu'une fois, même republiée
+            vues.add(carte)
+        limite = time.monotonic() + sous_agents.DELAI_REVEIL
+        raison = "la conversation n'a pas été libre dans le délai"
+        while True:
+            session = self.deps.magasin.obtenir(id_session)
+            if session is None:
+                return  # supprimée : la carte est partie avec elle, personne à réveiller
+            with self.deps.reveils.verrou:
+                arret = self.deps.reveils.arrets.get(id_session)
+                consecutifs = self.deps.reveils.compteur.get(id_session, 0)
+                tranchee = carte in self.deps.reveils.decidees.get(id_session, ())
+            if arret is not None and arret > float(etat.get("_posee_le") or 0.0):
+                raison = "vous avez arrêté cette conversation après la proposition"
+                break
+            # Le plafond ne compte que les cartes que personne n'a tranchées : la
+            # boucle qui tourne toute seule (proposition expirée, compte rendu,
+            # nouvelle proposition) n'a pas de clic, celle qu'un clic fait avancer
+            # est du travail voulu (relecture #131, point 2).
+            if not tranchee and consecutifs >= sous_agents.MAX_REVEILS:
+                raison = (f"plafond de {sous_agents.MAX_REVEILS} réveils consécutifs "
+                          "atteint : la personne doit reprendre la main")
+                break
+            if self.deps.magasin.tours_en_vol(id_session) == 0:
+                # `_executer_tour` veut l'**agent** (son corps, ses zones), pas son
+                # nom : on le relit au coffre au dernier moment, comme le fait un
+                # tour lancé par la personne. Un agent disparu du coffre pendant
+                # que le sous-agent travaillait ne se réveille pas.
+                try:
+                    agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+                except (vault.AgentIntrouvable, vault.CoffreIntrouvable):
+                    raison = f"l'agent « {session.agent} » n'est plus dans le coffre"
+                    break
+                try:
+                    tour = self.deps.magasin.demarrer_tour(
+                        session,
+                        sous_agents.message_de_reveil(etat),
+                        seul=True,
+                        reveil={
+                            "carte": etat.get("id"),
+                            "tache": etat.get("tache"),
+                            "statut": etat.get("statut"),
+                            "agent": etat.get("agent"),
+                        },
+                    )
+                except FilOccupe:
+                    tour = None  # un tour est parti entre-temps : on réessaie
+                if tour is not None:
+                    if not tranchee:
+                        with self.deps.reveils.verrou:
+                            self.deps.reveils.compteur[id_session] = consecutifs + 1
+                    self._executer_tour(session, tour, agent, session.fournisseur,
+                                        session.modele, True, session.modele_outil)
+                    return
+            if time.monotonic() >= limite:
+                break
+            time.sleep(0.25)
+        # Les clés `_` sont internes au réveil (l'heure de la pose) : elles ne
+        # retournent pas sur la carte, qui est publiée et relue telle quelle.
+        publier({**{k: v for k, v in etat.items() if not k.startswith("_")},
+                 "reveil": f"compte rendu non remis : {raison}"})
+
+    def _personne_a_agi(self, id_session: str, carte: str | None = None) -> None:
+        """La personne vient d'agir dans cette conversation.
+
+        Un message remet le plafond des réveils à zéro. Une décision sur une carte
+        (`carte` son identifiant) fait plus : elle marque **cette** carte comme
+        tranchée, et son compte rendu ne comptera plus dans le plafond — c'est la
+        différence entre une boucle qui tourne toute seule et un agent qui travaille
+        sur des délégations qu'on lui a validées (relecture #131, point 2).
+        """
+        with self.deps.reveils.verrou:
+            self.deps.reveils.compteur.pop(id_session, None)
+            if carte:
+                decidees = self.deps.reveils.decidees.setdefault(id_session, set())
+                if len(decidees) > 500:  # une conversation très longue ne s'accumule pas
+                    decidees.clear()
+                decidees.add(carte)
 
     def _post_tours(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._demarrer_tour(morceaux[1], corps.get("instruction", ""))

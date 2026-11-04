@@ -1,6 +1,6 @@
 """Le gestionnaire découpé par domaine : la répartition, et rien qui se masque.
 
-Étape 5 du découpage de `server.py` (P1) : les 85 méthodes du gestionnaire sont
+Étape 5 du découpage de `server.py` (P1) : les 89 méthodes du gestionnaire sont
 réparties en huit modules de mixins, assemblés par une seule classe.
 
 Ce que ce fichier fige :
@@ -51,6 +51,10 @@ DOMAINES = {
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission",
+        # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
+        # n'est pas là : c'est une fonction de classe, sans `self`)
+        "_reveiller_sur_sous_agent", "_derouler_reveils", "_reveiller_un_compte_rendu",
+        "_personne_a_agi",
     },
     "versions": {
         "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
@@ -139,7 +143,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 85 méthodes du gestionnaire sont toutes réparties", len(tout) == 85, len(tout))
+    verifier("les 89 méthodes du gestionnaire sont toutes réparties", len(tout) == 89, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

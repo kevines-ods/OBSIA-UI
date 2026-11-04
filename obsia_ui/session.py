@@ -76,6 +76,13 @@ class Tour:
     # phrase à l'écran, rien de plus. Jamais confondu avec `delegation`, qui est
     # celle que l'interface a conduite.
     delegations_non_conduites: list[dict] = field(default_factory=list)
+    # T2b : ce tour existe parce qu'un sous-agent a fini — il porte son compte
+    # rendu, et `reveil` dit d'où il vient : `{carte, tache, statut, agent}`.
+    # `None` pour un tour venu de la personne. Ce champ est la seule marque
+    # durable de l'origine : l'écran s'en sert pour étiqueter la bulle, et
+    # l'instruction, elle, le dit en clair à l'agent (il ne doit jamais croire
+    # que la personne vient de parler).
+    reveil: dict | None = None
 
 
 @dataclass
@@ -177,6 +184,45 @@ class Session:
             # relisent ; Dangereux attend sa confirmation (tranche D).
             niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
         )
+
+
+class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
+    """T2b — l'état des comptes rendus qui doivent revenir à leur agent.
+
+    Six choses, et une seule serrure :
+
+    - `file` : par conversation, les comptes rendus en attente de réveil, **dans
+      l'ordre où les sous-agents ont fini**. Une file par conversation plutôt
+      qu'un fil par carte : deux sous-agents qui finissent rapprochés doivent se
+      réveiller l'un après l'autre, jamais ensemble (un seul tour à la fois).
+    - `actifs` : les conversations qui ont déjà un fil de réveil en train de
+      vider leur file. Sans cet ensemble, deux cartes simultanées lanceraient
+      deux fils qui se disputeraient la même file.
+    - `arrets` : l'horloge du dernier « Arrêter » de chaque conversation. Un
+      arrêt plus récent que la pose d'une carte l'emporte : un arrêt qui relance
+      tout seul un tour n'est plus un arrêt.
+    - `cartes` : par conversation, les cartes déjà réveillées — une même carte
+      republiée ne réveille pas deux fois.
+    - `decidees` : par conversation, les cartes que **la personne** a tranchées
+      (validées, refusées, arrêtées). Leur compte rendu est la suite d'un clic :
+      il ne compte pas dans le plafond (relecture #131, point 2).
+    - `compteur` : par conversation, les réveils consécutifs de cartes que
+      **personne** n'a tranchées — expirées, interrompues, en erreur. C'est la
+      boucle à craindre : elle n'a pas besoin d'un clic pour tourner. Un message
+      de la personne le remet aussi à zéro.
+
+    En mémoire seulement : un redémarrage perd les réveils en attente, comme il
+    perd les cartes (la carte dit « interrompu », l'agent ne reçoit rien).
+    """
+
+    def __init__(self) -> None:
+        self.verrou = threading.Lock()
+        self.file: dict[str, list] = {}
+        self.actifs: set[str] = set()
+        self.arrets: dict[str, float] = {}
+        self.cartes: dict[str, set[str]] = {}
+        self.decidees: dict[str, set[str]] = {}
+        self.compteur: dict[str, int] = {}
 
 
 class FilOccupe(Exception):
@@ -486,14 +532,28 @@ class MagasinDeSessions:
                 pass
             raise
 
+    def tours_en_vol(self, id_session: str) -> int:
+        """Combien de tours tournent en ce moment sur cette conversation (T2b).
+
+        Le réveil d'un sous-agent s'en sert pour **attendre** la fin du tour en
+        cours plutôt que de l'interrompre — la règle « un seul tour à la fois »
+        ne se contourne pas parce que le message vient d'un sous-agent.
+        """
+        with self._verrou:
+            return self._tours_en_vol.get(id_session, 0)
+
     def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None,
-                      seul: bool = False) -> Tour:
+                      seul: bool = False, reveil: dict | None = None) -> Tour:
         """`agent` par défaut à celui de la session (un tour lancé par
         l'utilisateur) ; explicite pour un tour né d'une délégation (Phase 4)
         — c'est ce champ, jamais celui de la session, qui décide ensuite des
         zones d'écriture et du prompt de base utilisés pour CE tour.
+
+        `reveil` (T2b) marque un tour né du compte rendu d'un sous-agent : il
+        n'est pas la parole de la personne, et l'écran comme le contexte de
+        l'agent doivent pouvoir le dire.
         """
-        tour = Tour(instruction=instruction, agent=agent or session.agent)
+        tour = Tour(instruction=instruction, agent=agent or session.agent, reveil=reveil)
         with self._verrou:
             # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
             # pendant qu'un autre tourne — deux messages presque simultanés ne

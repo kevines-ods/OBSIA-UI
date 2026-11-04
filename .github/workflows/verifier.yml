@@ -231,6 +231,9 @@ jobs:
           # lus, outils appelés, consommation) et le droit d'écrire d'une
           # version — case à la création, contrat chargé, barrière levée.
           python3 tests/test_sous_agent_qui_ecrit.py
+          # T2b : le compte rendu d'un sous-agent revient à l'agent par un tour
+          # suivant — origine dite, aucune interruption, arrêt, plafond.
+          python3 tests/test_reveil_sous_agent.py
           # Le jeton, renouvelé en une commande : `nouveau-jeton` tire 43
           # caractères et n'en réécrit qu'une ligne dans `.env` — autres lignes
           # et droits du fichier gardés, aucun fichier temporaire laissé —,

@@ -130,12 +130,22 @@ def main():
         return r.status, (json.loads(brut) if brut.startswith(("{", "[")) else {})
 
     def dernier_tour(sid):
+        """Le dernier tour **qui porte une carte**.
+        T2b : un compte rendu rouvre un tour de l'agent — sans carte — une fois
+        la carte close. Les critères de ce fichier portent sur la carte : ils
+        lisent le tour qui la porte, et retombent sur le dernier tour quand il
+        n'y en a aucun (un fil sans version, par exemple).
+        """
         tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
-        return tours[-1] if tours else {}
+        avec_carte = [t for t in tours if t.get("sous_agent")]
+        return (avec_carte or tours)[-1] if tours else {}
 
     def tour_de(sid, position=-1):
-        """Un tour précisé par sa position (T2 : le sous-agent survit à son tour)."""
-        tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+        """Un tour précisé par sa position, parmi ceux qui portent une carte.
+        T2 : le sous-agent survit à son tour. T2b : les tours de réveil, sans
+        carte, ne doivent pas décaler la position.
+        """
+        tours = [t for t in appel("GET", f"/sessions/{sid}")[1].get("tours", []) if t.get("sous_agent")]
         return tours[position] if len(tours) >= abs(position) else {}
 
     def attendre(sid, condition, essais=300):
@@ -147,7 +157,15 @@ def main():
         return dernier_tour(sid)
 
     def lancer_tour(sid, texte="Fais appel à un sous-agent."):
-        st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
+        """T2b : une carte close rouvre un tour de l'agent (le réveil). Si la
+        conversation est encore occupée par ce tour, le serveur répond 409 —
+        par choix, pas par panne : on réessaie au lieu de perdre le tour.
+        """
+        for _ in range(200):
+            st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
+            if st != 409:
+                return st
+            time.sleep(0.05)
         return st
 
     def carte(t):
@@ -204,7 +222,14 @@ def main():
                  proposee.get("mcp") == ["alpha"] and proposee.get("ecrire") is False, f"{proposee}")
 
         # -- 3. refuser n'envoie rien ----------------------------------------
-        pids_avant = {e["pid"] for e in lus(evenements)}
+        # T2b : un compte rendu rouvre un tour de l'agent, **dans le coffre**.
+        # Le critère porte donc sur les processus lancés hors du coffre : c'est
+        # un sous-agent qu'on refuse, un tour de l'agent n'en est pas un.
+        def pids_sous_agent():
+            return {j["_pid"] for j in lus(journal)
+                    if "mcpServers" in j and j.get("_cwd") and j["_cwd"] != coffre}
+
+        pids_avant = pids_sous_agent()
         st_ref, _ = decider(s["id"], t, {"decision": "refuser"})
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee")
         # T2 : l'appel a déjà rendu la main (accusé) ; c'est la carte, désormais,
@@ -212,8 +237,8 @@ def main():
         verifier("refuser : la carte dit le refus, l'appel avait rendu un accusé",
                  st_ref == 200 and "refusee" == carte(t).get("statut")
                  and "proposition posée" in (t.get("reponse") or ""), f"{st_ref} {carte(t)} {t.get('reponse')!r}")
-        verifier("refuser ne lance aucun processus", {e["pid"] for e in lus(evenements)} == pids_avant,
-                 f"{pids_avant} {lus(evenements)}")
+        verifier("refuser ne lance aucun sous-agent", pids_sous_agent() == pids_avant,
+                 f"{pids_avant} {pids_sous_agent()}")
         verifier("la carte dit le refus", carte(t).get("statut") == "refusee", f"{carte(t)}")
 
         # -- 4, 5 et 6. valider, contexte minimal, barrière, compte rendu -----
@@ -387,7 +412,12 @@ def main():
         _, s_nue = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"})
         lancer_tour(s_nue["id"], "Bonjour.")
         attendre(s_nue["id"], lambda t: t.get("termine"))
-        j_nue = [j for j in lus(journal) if "mcpServers" in j]
+        # T2b : un réveil peut encore rouvrir un tour du fil précédent et écrire
+        # dans le journal ; on ne garde donc que le processus qui a reçu
+        # « Bonjour. », c'est-à-dire celui de ce fil-ci.
+        pids_nue = {e["pid"] for e in lus(evenements)
+                    if e.get("nature") == "session/prompt" and "Bonjour." in (e.get("texte") or "")}
+        j_nue = [j for j in lus(journal) if "mcpServers" in j and j.get("_pid") in pids_nue]
         verifier("un fil sans version n'a aucun MCP, donc pas l'outil",
                  j_nue and j_nue[0]["mcpServers"] == [], f"{j_nue}")
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})

@@ -1558,6 +1558,47 @@ async function scenarioFileSousAgents() {
   ];
 }
 
+async function scenarioReveilSousAgent() {
+  // T2b : un sous-agent fini revient dans un tour neuf. La bulle doit dire d'où
+  // elle vient — sinon la personne croirait s'être parlé à elle-même — et un
+  // tour ordinaire ne doit pas porter la marque.
+  const reveil = {
+    carte: "c9", tache: "relire le plan", statut: "termine", agent: "contradicteur",
+  };
+  const carteNonRemise = {
+    id: "c10", appelant: "assistant", tache: "compter les lignes", chemins: [],
+    statut: "termine", compte_rendu: "42 lignes comptées",
+    reveil: "compte rendu non remis : vous avez arrêté cette conversation après la proposition",
+  };
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [
+            { ...TOUR_DU_FIL, num: 1, instruction: "fais ceci", reveil: null },
+            { ...TOUR_DU_FIL, num: 2, instruction: "Sous-agent : relire le plan\nÉtat : termine\n42 lignes", reveil },
+            { ...TOUR_DU_FIL, num: 3, reponse: "", sous_agent: carteNonRemise },
+          ],
+        },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const fil = page.htmlPanneau();
+  return [
+    verif("un tour de réveil est étiqueté comme compte rendu d'un sous-agent",
+      fil.includes("Compte rendu d'un sous-agent"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("et il nomme la tâche qui revient",
+      fil.includes("relire le plan"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("un tour ordinaire reste la parole de la personne",
+      fil.includes(">Vous"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("une carte dont le compte rendu n'est pas revenu le dit",
+      fil.includes("compte rendu non remis"), "fil : « " + fil.slice(0, 200) + " »"),
+  ];
+}
+
 async function scenarioTousLesGestes() {  const resultats = [];
   for (const { geste, cible, declencher, depart } of GESTES) {
     if (cible === null) {
@@ -2090,6 +2131,7 @@ async function main() {
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
+    ["réveil d'un sous-agent", scenarioReveilSousAgent],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut
