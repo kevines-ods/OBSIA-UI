@@ -63,10 +63,13 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    temoin_ecrit = os.path.join(coffre, "notes", "ecrit-par-sous-agent.md")
+    # T3a : le témoin vit dans une zone d'écriture du contrat (§7.3) —
+    # `0-EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
+    temoin_ecrit = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
-    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes")):
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
+              os.path.join(coffre, "0-EN-VRAC")):
         os.makedirs(d, exist_ok=True)
     # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
     # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
@@ -244,7 +247,7 @@ def main():
         vider()
         _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
-        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["notes/"], "version": "écrivain"})
+        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["0-EN-VRAC/"], "version": "écrivain"})
         lancer_tour(s2["id"])
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee")
         c = carte(t)
@@ -299,6 +302,22 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         verifier("quand l'agent demande l'autorisation pour une cible hors coffre, le rappel refuse (le fichier n'existe pas)",
                  not os.path.exists(hors_coffre), f"{hors_coffre} existe !")
+
+        # T3a — dans le coffre, mais hors des zones d'écriture du contrat
+        # (§7.3) : la permission refuse aussi. C'est la différence avec avant,
+        # où « dans le coffre » suffisait.
+        hors_zone = os.path.join(coffre, "notes", "ecrit-hors-zone.md")
+        vider()
+        _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = hors_zone
+        poser_appel({"tache": "Écris dans les notes.", "chemins": [], "version": "écrivain"})
+        lancer_tour(s3["id"])
+        t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s3["id"], t, {"decision": "valider"})
+        attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        verifier("même avec le droit d'écrire, une cible dans le coffre mais hors zone §7.3 est refusée",
+                 not os.path.exists(hors_zone), f"{hors_zone} existe !")
 
         # ================================================================
         # Critère 2 (suite) — pas de droit d'écrire sans le contrat
