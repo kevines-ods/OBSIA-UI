@@ -72,9 +72,9 @@ import os
 import queue
 import subprocess
 import threading
-from typing import Callable, Iterator, Optional
+from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli
+from .. import agents_cli, profil_de_version
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -225,6 +225,7 @@ class AcpProvider(Fournisseur):
         environnement: Optional[dict[str, str]] = None,
         effort: str = "normal",
         noter_effort: Optional[Callable[[list[str]], None]] = None,
+        outil: str = "",
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -248,6 +249,10 @@ class AcpProvider(Fournisseur):
             )
 
         self.nom = nom_agent
+        #: Les noms par lesquels **ce** harness délègue de lui-même — lus dans
+        #: `profil_de_version`, jamais écrits ici (T1). Vide : on ne sait pas,
+        #: donc rien ne se marque.
+        self.delegations_natives = profil_de_version.delegations_natives(outil)
         #: Ajouté à l'environnement du pont (phase 21) : la coupure des MCP
         #: propres d'opencode passe par là, pas par le protocole.
         self.environnement = dict(environnement or {})
@@ -705,7 +710,7 @@ class AcpProvider(Fournisseur):
                     fini = True
                     return  # `stopReason: end_turn` — le tour est fini
 
-                morceau = self._morceau(message)
+                morceau = self._morceau(message, self.delegations_natives)
                 if morceau is not None:
                     yield morceau
         finally:
@@ -821,8 +826,18 @@ class AcpProvider(Fournisseur):
         return {"expose": True, "modeles": option["modeles"], "defaut": option["defaut"]}
 
     @staticmethod
-    def _morceau(message: dict) -> Optional[Morceau]:
+    def _morceau(message: dict, delegations_natives: FrozenSet[str] = frozenset()) -> Optional[Morceau]:
         """Traduit une notification `session/update` en morceau, ou rien.
+
+        `delegations_natives` vient du **profil de version** : ce module ne
+        connaît aucun nom d'outil de harness, il reçoit ceux que la version
+        installée expose (T1). Un `tool_call` dont le nom y figure est une
+        délégation que l'interface n'a pas conduite — le harness a lancé son
+        sous-agent lui-même. Le morceau garde son genre `outil` (les canaux qui
+        filtrent dessus ne bougent pas) mais il porte
+        `donnees["delegation_native"] = True`, pour que le fil la consigne à
+        part, hors du compte, plutôt que de laisser croire qu'elle a passé la
+        porte de l'interface.
 
         Rien n'est deviné — mais **rien ne casse non plus**. Le protocole laisse
         `content` tantôt **un** bloc, tantôt une **liste** de blocs, et c'est la
@@ -858,14 +873,21 @@ class AcpProvider(Fournisseur):
             # même promesse que la docstring, un niveau plus bas.
             locations = mise_a_jour.get("locations")
             premier = locations[0] if isinstance(locations, list) and locations else None
-            return Morceau(type="outil", texte="", donnees={
+            donnees = {
                 "id": mise_a_jour.get("toolCallId"),
                 "kind": mise_a_jour.get("kind"),
                 "status": mise_a_jour.get("status"),
                 "title": mise_a_jour.get("title"),
                 "name": mise_a_jour.get("name"),
                 "chemin": premier.get("path") if isinstance(premier, dict) else None,
-            })
+            }
+            nom = donnees["name"]
+            if isinstance(nom, str) and nom.strip().lower() in delegations_natives:
+                # Délégation non conduite (T1) : le marquage ne change **pas**
+                # le genre du morceau, il ajoute de quoi la distinguer à qui
+                # veut la dire. Le filtrage se fait chez le lecteur, pas ici.
+                donnees["delegation_native"] = True
+            return Morceau(type="outil", texte="", donnees=donnees)
         if genre == "usage_update":
             return Morceau(type="usage", texte="", donnees={
                 "used": mise_a_jour.get("used"),

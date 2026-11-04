@@ -283,6 +283,10 @@ class AgentsMixin:
                 modele_outil=modele_outil,
                 environnement=environnement,
                 effort=version.get("effort", "normal"),
+                # T1 : le profil de version, sans quoi ce pont ne saurait pas
+                # reconnaître une délégation native — un sous-agent opencode qui
+                # délègue lui-même resterait muet (relecture adverse, #129).
+                outil=version.get("outil", ""),
             )
             prompt, instruction = sous_agents.consigne(
                 fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, ecrire)

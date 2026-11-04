@@ -936,6 +936,86 @@ const TOUR_DU_FIL = {
 // prendre ce chiffre pour un défaut.
 const CORPS_SEUL = 191;
 
+// T1 — une délégation que l'interface n'a pas conduite. Le harness a lancé son
+// sous-agent de lui-même : la page doit le dire, et **ne rien** laisser croire
+// d'autre — ni carte de sous-agent (elle n'en suit aucun), ni bouton (elle n'a
+// rien demandé, il n'y a donc rien à valider après coup). La délégation est un
+// fait rapporté, pas une action de l'interface.
+const DELEGATION_NON_CONDUITE = { id: "del-1", outil: "subagent", titre: "Lancer un sous-agent" };
+
+async function scenarioDelegationNonConduite() {
+  const resultats = [];
+  const plan = (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      corps.tours = [{ ...TOUR_DU_FIL, delegations_non_conduites: [DELEGATION_NON_CONDUITE] }];
+    }
+    return { statut: 200, corps };
+  };
+
+  const page = await ouvrirEtLaisserFaire(plan);
+  const fil = page.htmlPanneau();
+  // La note elle-même, découpée : c'est ce que la personne lit, pas ce que le
+  // code contient. Une phrase perdue dans le fil ne compterait pas.
+  const note = fil.match(/<div class="delegation-non-conduite"[^>]*>([\s\S]*?)<\/div>/);
+  const phrase = note ? note[1] : "";
+
+  resultats.push(
+    verif(
+      "la phrase dit que l'interface ne l'a pas conduite",
+      /n'a pas conduite/.test(phrase),
+      "note : « " + (phrase || "absente") + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "elle nomme l'outil que le harness a lancé de lui-même",
+      phrase.includes("subagent") && phrase.includes("Lancer un sous-agent"),
+      "note : « " + (phrase || "absente") + " »",
+    ),
+  );
+  // La carte a deux formes dans la page (proposée, et terminée repliée) et un
+  // bouton : aucune des trois ne doit apparaître pour une délégation non conduite.
+  const cartes = fil.includes('class="action-card sous-agent"') || fil.includes("sous-agent-fini");
+  resultats.push(
+    verif("aucune carte de sous-agent n'est affichée", !cartes,
+      cartes ? "le fil porte une carte de sous-agent" : "le fil : « " + fil.slice(0, 160) + " »"),
+  );
+  const boutons = fil.includes("data-sous-agent=") || fil.includes("data-decision=");
+  resultats.push(
+    verif("aucun bouton de décision n'est offert — pas de validation rétroactive", !boutons,
+      boutons ? "un bouton de décision est présent" : "aucun bouton"),
+  );
+
+  // Relecture adverse, PR #129, point 2 — un tour qui **échoue** après une
+  // délégation native. Le garde « tour vide » ne regardait que réponse,
+  // raisonnement, permission, délégation et sous-agent : l'erreur seule faisait
+  // sortir avant la note, et la phrase disparaissait. La note est du contenu.
+  const planEnErreur = (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      corps.tours = [{
+        ...TOUR_DU_FIL,
+        reponse: "",
+        raisonnement: "",
+        erreur: "l'agent a quitté avant la fin",
+        delegations_non_conduites: [DELEGATION_NON_CONDUITE],
+      }];
+    }
+    return { statut: 200, corps };
+  };
+  const pageEnErreur = await ouvrirEtLaisserFaire(planEnErreur);
+  const filEnErreur = pageEnErreur.htmlPanneau();
+  resultats.push(
+    verif(
+      "un tour en erreur garde la phrase de la délégation",
+      filEnErreur.includes("delegation-non-conduite") && /n'a pas conduite/.test(filEnErreur),
+      "panneau : " + filEnErreur.slice(0, 220),
+    ),
+  );
+  return resultats;
+}
+
 async function scenarioRepartirAZero() {
   const resultats = [];
   let vide = false;
@@ -1970,6 +2050,7 @@ async function main() {
     ["retour sur l'onglet", scenarioRetourSurLOnglet],
     ["filet pendant un tour", scenarioFiletPendantUnTour],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
+    ["délégation non conduite", scenarioDelegationNonConduite],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

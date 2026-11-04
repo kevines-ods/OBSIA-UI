@@ -431,6 +431,26 @@ def traiter(message: dict) -> None:
                 b'{"jsonrpc":"2.0","method":"inconnu","params":{"t":"\xff"}}\n'
             )
             sys.stdout.flush()
+        # T1 : un harness qui délègue de lui-même. Deux notifications pour le
+        # même appel — le `tool_call` qui porte le nom, puis le
+        # `tool_call_update` qui n'en porte pas (le protocole n'en met pas dans
+        # une mise à jour) — comme le vrai pont. L'écran ne doit en tirer
+        # qu'une phrase.
+        if os.environ.get("FAKE_ACP_DELEGATION_NATIVE"):
+            envoyer({
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {"sessionId": session, "update": {
+                    "sessionUpdate": "tool_call", "toolCallId": "del-1",
+                    "kind": "task", "status": "in_progress",
+                    "title": "Lancer un sous-agent",
+                    "name": os.environ.get("FAKE_ACP_DELEGATION_NOM", "subagent")}},
+            })
+            envoyer({
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {"sessionId": session, "update": {
+                    "sessionUpdate": "tool_call_update", "toolCallId": "del-1",
+                    "status": "completed"}},
+            })
         # l'usage du contexte est bien émis, comme le fait le vrai agent : ce qui
         # est vérifié, c'est que l'interface ne le prend PAS pour une réponse
         envoyer({

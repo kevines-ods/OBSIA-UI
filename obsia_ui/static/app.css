@@ -285,6 +285,10 @@
 
   .delegation-info { margin: 0 var(--space-3) var(--space-3); font-size: .82rem; color: var(--accent); }
   .delegation-refusee { margin: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); padding: var(--space-3); font-size: .88rem; }
+  /* T1 — délégation que l'interface n'a pas conduite : une note, pas une carte.
+     Elle se lit comme un fait rapporté, jamais comme une action de l'interface. */
+  .delegation-non-conduite { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .82rem; border-left: 3px solid var(--warn); color: var(--text-muted); }
+  .delegation-non-conduite code { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text); }
   .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
 
   .agents-cli { padding: 0 var(--space-3) var(--space-3); display: flex; gap: var(--space-3); flex-wrap: wrap; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
