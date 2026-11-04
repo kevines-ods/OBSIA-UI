@@ -71,6 +71,12 @@ jobs:
           # (409) tant qu'un tour tourne — un tour inachevé relu après un redémarrage
           # ne bloquant pas, lui, la remise à zéro.
           python3 tests/test_repartir_a_zero.py
+          # Chantier du 2026-11-03 : un flux SSE ne rejoue pas ce qu'il a manqué.
+          # Le flux se coupe pendant un tour, le tour se termine côté serveur, le
+          # navigateur rouvre seul : la réponse du trou doit apparaître. Idem au
+          # retour sur l'onglet, et un filet de 15 s relit la conversation pendant
+          # un tour puis se range dès qu'il finit.
+          python3 tests/test_resynchronisation_du_flux.py
           # La phase 13 : la liste vient des fiches du coffre à l'identique, une
           # fiche retirée disparaît, activer et désactiver n'écrit que dans le
           # dossier de données de l'interface (fiches relues identiques octet pour
