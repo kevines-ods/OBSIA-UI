@@ -188,8 +188,8 @@ try:
         ids = [o[0] for o in av.get("options", [])]
         verifier("la page propose toutes les versions de l'agent, tous outils, pas celles d'un autre agent (US-82)",
                  av.get("vu") and ids == [va["id"], vb["id"], vautre_outil["id"]] and av.get("nom") == "Version de l'agent", str(av))
-        verifier("choisir une version la fait suivre : modèle affiché et version cochée",
-                 "modele-b" in ap.get("modele", "") and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
+        verifier("choisir une version la fait suivre : version cochée, et le nom du modèle n'est plus affiché",
+                 ap.get("modeleAffiche") is False and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
         verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
         verifier("US-81 : une conversation sans version dit comment en créer une",
                  "créez-en une au panneau Agents" in m.get("sans-version", {}).get("texte", ""), m.get("sans-version", {}).get("texte", "")[:200])

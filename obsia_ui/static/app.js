@@ -2032,9 +2032,8 @@ function rafraichir() {
       ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
       : "";
     rendreTache(etat);
-    // US-65 : le modèle peut avoir été fixé par ce tour (premier tour d'une
-    // session sans modèle explicite) — la zone sous « Envoyer » suit.
-    afficherModeleCourant();
+    // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
+    afficherChoixVersionCourante();
     // Tranche D (US-53) : la disposition affichée est celle de la session
     // courante — sa copie propre si elle existe, le défaut global sinon.
     // `chargerDispositionPourSession` ne recharge que quand la cible change.
@@ -2917,7 +2916,7 @@ function chargerVersions() {
     const { versions, agents, outils, defaut } = await appel("GET", "/versions");
     // US-78 : le choix de version de la conversation suit le panneau Agents.
     versionsConnues = Array.isArray(versions) ? versions : [];
-    afficherModeleCourant();
+    afficherChoixVersionCourante();
     dernieresVersions = versions;
     document.getElementById("menu-version-defaut").innerHTML =
       `<button type="button" data-version-defaut="" aria-pressed="${!defaut}">— aucune —</button>`
@@ -3200,36 +3199,14 @@ function afficherVersionCourante() {
     : `Lancer une tâche — ${s.agent}, sans version, aucun MCP…`;
 }
 
-// US-65 (phase 24, tranche E1) : le modèle en cours (nom + fournisseur) se
-// lit sous « Envoyer », en texte fixe. Sans session ouverte, la zone dit
-// « aucune session ». Le fournisseur est rendu par son nom humain quand on
-// le connaît, par son identifiant brut sinon.
-const NOMS_FOURNISSEURS = {
-  "openai_compat": "API compatible OpenAI",
-  "acp": "ACP",
-};
-function afficherModeleCourant() {
-  const zone = document.getElementById("modele-courant");
-  if (!zone) return;
-  // Le modèle est fixé au premier tour (magasin.fixer_modele) : `dernierEtat`
-  // — relu à chaque événement SSE par `rafraichir` — le porte à jour, alors
-  // que `derniereListeSessions` ne l'est que par `chargerSessions`. On lit
-  // d'abord `dernierEtat` (modèle à jour), et l'on retombe sur la liste pour
-  // le fournisseur (relecture PR #88, MOYEN 3).
+// Le choix de version de la conversation courante (sous « Envoyer », à côté
+// du niveau d'autorisation) suit l'état de la session : `dernierEtat` — relu
+// à chaque événement SSE par `rafraichir` — est prioritaire, la liste des
+// sessions est le repli (relecture PR #88, MOYEN 3).
+function afficherChoixVersionCourante() {
   const s = (dernierEtat && dernierEtat.id === idSessionCourante)
     ? dernierEtat
     : derniereListeSessions.find((x) => x.id === idSessionCourante);
-  if (!s) {
-    zone.textContent = "aucune session";
-    return;
-  }
-  const nomFournisseur = NOMS_FOURNISSEURS[s.fournisseur] || s.fournisseur;
-  // Pour un pont ACP, `modele` est le nom de l'agent lancé : le modèle choisi
-  // par la version est `modele_outil` (retour du 2026-10-28).
-  const modele = s.fournisseur === "acp" && s.modele_outil
-    ? `${s.modele_outil} (${s.modele})`
-    : (s.modele || "(modèle non encore choisi)");
-  zone.textContent = `${modele} · ${nomFournisseur}`;
   afficherChoixVersion(s);
 }
 
@@ -3304,7 +3281,7 @@ document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge
 function annulerReprise() {
   fermerReprise(true);
   versionsConnues = null;
-  afficherModeleCourant();
+  afficherChoixVersionCourante();
 }
 document.getElementById("reprise-annuler").onclick = annulerReprise;
 // Échap referme la question comme « Annuler » (relecture PR #101, FAIBLE 7).
@@ -3360,7 +3337,7 @@ function dossierDeCarnet(carnet) {
 // « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
 function rendreConversations() {
   afficherVersionCourante();
-  afficherModeleCourant();
+  afficherChoixVersionCourante();
   const liste = document.getElementById("liste-sessions");
   const dossiersEnCours = new Set(derniereListeChantiers.map((c) => c.dossier));
   const sansChantier = derniereListeSessions.filter((s) => {

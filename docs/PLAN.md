@@ -913,6 +913,8 @@ Aucune.
 
 Le raisonnement déplié d'un tour s'affiche dans une **couleur de texte distincte** de la réponse (teinte dédiée, contraste mesurable). Le **modèle en cours** (nom du modèle et fournisseur) s'affiche en **texte fixe sous le bouton « Envoyer »**, à l'opposé de la barre d'état.
 
+> **Amendement du 2026-11-04** : le second point est **retiré** (US-65 retirée). Sous « Envoyer », la place sert aux sélecteurs de **version de l'agent** et de **niveau d'autorisation**. Le raisonnement coloré (US-64) reste tenu.
+
 #### Critères d'acceptation
 
 - [ ] Le raisonnement déplié a une couleur de texte différente de la réponse, avec un contraste mesurable — observé dans Chromium.
