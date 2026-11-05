@@ -375,6 +375,9 @@ class AgentsMixin:
                 # reconnaître une délégation native — un sous-agent opencode qui
                 # délègue lui-même resterait muet (relecture adverse, #129).
                 outil=version.get("outil", ""),
+                # Le silence toléré (`OBSIA_UI_DELAI_REPONSE`), le même que
+                # celui de la session qui délègue.
+                delai_reponse=self.deps.config.delai_reponse,
             )
             prompt, instruction = sous_agents.consigne(
                 fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, ecrire)

@@ -137,6 +137,7 @@ python3 tests/test_nommer_supprimer_conversation.py         # renommer et suppri
 python3 tests/test_fournisseurs_directs.py  # historique et contexte OBSIA envoyés aux fournisseurs directs, modèle annoncé, erreurs lisibles
 python3 tests/test_sous_menu_configuration.py         # le sous-menu Configuration : mêmes panneaux, Échap, clic ailleurs, clavier
 python3 tests/test_reglages_modele.py     # délai d'attente du modèle et modèle par défaut, réglables dans .env
+python3 tests/test_delai_reponse.py     # le silence toléré d'un harness avant erreur, 300 s par défaut, réglable dans .env
 python3 tests/test_fournisseurs_enregistres.py         # fournisseurs : clé enregistrée une fois, fichier 600, jamais rendue ni journalisée
 python3 tests/test_directs_sans_outils.py # fournisseurs directs : consigne « pas d'outils, en français », appels d'outils inventés rendus lisibles
 python3 tests/test_delegation_non_conduite.py # T1 : le harness a délégué lui-même — reconnu par le profil de version, consigné hors du compte, dit à l'écran sans carte ni bouton
@@ -226,6 +227,8 @@ La dernière ligne mesure la couverture — **≈ 91 % des instructions** de `ob
 La première version est fonctionnelle et couverte par les tests ci-dessus : plusieurs sessions actives en parallèle ; l'agent choisi parmi ceux du coffre ; deux fournisseurs au choix — toute API compatible OpenAI (llama-swap en local, OpenAI, OpenRouter, un serveur llama.cpp/vLLM…), ou un **agent en ligne de commande** piloté par le protocole ACP (`docs/ACP.md`) — avec le raisonnement replié à part quand le fournisseur le donne ; une demande d'agir d'un agent, transmise à l'écran et vérifiée **côté serveur** contre les zones autorisées du contrat du coffre, l'écriture restant à l'agent lui-même — l'interface ne transmet qu'un accord ou un refus, et n'écrit rien (phase 6, US-14). Le jugement (`obsia_ui/permissions.py`) : une **lecture** se demande partout, sauf les secrets, refusés d'office (éléments cachés, `/proc`, clés, fichiers de jetons…) ; une **écriture** se demande dans les zones du contrat (§7.3) et les worktrees de l'agent (`OBSIA_UI_WORKTREES`), et se refuse ailleurs ; un agent en lecture seule ne fait que lire et demander des commandes ; un accord ne vaut qu'une fois. **Limite** : seuls les chemins que l'agent nomme sont jugés — une commande (`cat ~/.ssh/…`) n'a pas de chemin, elle est montrée à l'écran et c'est l'humain qui la juge ; l'appairage du téléphone par QR code ; le fil complet des tours d'une session longue ; la délégation entre agents du coffre, sur des modèles différents.
 
 L'interface visible est `obsia_ui/static/app.html` (sobre, sombre, polices auto-hébergées), conforme à `docs/DESIGN.md`.
+
+**Le silence toléré d'un agent en ligne de commande** est de **300 s** : passé ce temps sans un mot du pont ACP, l'interface le dit injoignable (`docs/ACP.md`). `OBSIA_UI_DELAI_REPONSE` le règle, en secondes — 900 pour un gros modèle qui réfléchit longtemps, par exemple ; vide, c'est 300, et une valeur illisible, nulle ou infinie est refusée au démarrage en nommant la variable, comme `OBSIA_UI_DELAI_MODELE`.
 
 **La suite** — `docs/PLAN.md` compte dix-huit phases : les dix-sept premières sont livrées, la phase 18 (retours du test mobile du 2026-10-19) est ouverte.
 
