@@ -85,7 +85,7 @@ def appairage(base):
 
 
 # ---- derrière un nom public : c'est lui, et rien d'autre -------------------
-srv_public, base_public, _ = servir("https://kevinesobsia.duckdns.org:8443")
+srv_public, base_public, _ = servir("https://mon-nom.example.org:8443")
 statut, charge, type_ = appairage(base_public)
 verifier("la route d'appairage répond", statut == 200, statut)
 verifier(
@@ -95,7 +95,7 @@ verifier(
 )
 verifier(
     "le QR porte le nom public, schéma et port compris",
-    charge.get("url") == "https://kevinesobsia.duckdns.org:8443/?token=le-vrai-jeton",
+    charge.get("url") == "https://mon-nom.example.org:8443/?token=le-vrai-jeton",
     charge.get("url"),
 )
 verifier(
@@ -134,18 +134,18 @@ def refuse(valeur):
 
 
 for valeur in (
-    "https://kevinesobsia.duckdns.org:99999",  # au-delà de 65535
-    "https://kevinesobsia.duckdns.org:84443",  # faute de frappe
-    "https://kevinesobsia.duckdns.org:0",      # port 0 : aucune adresse
+    "https://mon-nom.example.org:99999",  # au-delà de 65535
+    "https://mon-nom.example.org:84443",  # faute de frappe
+    "https://mon-nom.example.org:0",      # port 0 : aucune adresse
     "/",                                        # non vide, mais ne reste rien
-    "https://user:motdepasse@kevinesobsia.duckdns.org:8443",
+    "https://user:motdepasse@mon-nom.example.org:8443",
 ):
     verifier(f"OBSIA_UI_PUBLIC_URL {valeur!r} est refusée au démarrage", refuse(valeur))
 
 for valeur, attendu in (
-    ("https://kevinesobsia.duckdns.org:8443", "https://kevinesobsia.duckdns.org:8443"),
+    ("https://mon-nom.example.org:8443", "https://mon-nom.example.org:8443"),
     ("http://192.168.1.10:8443", "http://192.168.1.10:8443"),
-    ("https://kevinesobsia.duckdns.org", "https://kevinesobsia.duckdns.org"),
+    ("https://mon-nom.example.org", "https://mon-nom.example.org"),
     ("", ""),
 ):
     obtenu = ""
@@ -175,9 +175,9 @@ def message_de_refus(valeur):
 
 
 for valeur in (
-    f"https://kevinesobsia.duckdns.org:8443/?token={SECRET}",
-    f"https://kevinesobsia.duckdns.org:8443#token={SECRET}",
-    f"https://kevinesobsia.duckdns.org:8443/?token={SECRET}#frag",
+    f"https://mon-nom.example.org:8443/?token={SECRET}",
+    f"https://mon-nom.example.org:8443#token={SECRET}",
+    f"https://mon-nom.example.org:8443/?token={SECRET}#frag",
 ):
     message = message_de_refus(valeur)
     verifier(
@@ -186,16 +186,37 @@ for valeur in (
         message.strip()[:160],
     )
 
-mot_de_passe = message_de_refus("https://user:motdepasse@kevinesobsia.duckdns.org:8443")
+# Hôte volontairement **différent** de l'exemple figé du message de refus : si
+# la branche citait l'exemple au lieu de la valeur reçue, le critère passerait à
+# vide — c'était le cas avant cette retouche.
+HOTE_USERINFO = "relais-perso.example.net:9443"
+mot_de_passe = message_de_refus(f"https://user:motdepasse@{HOTE_USERINFO}")
 verifier(
     "le refus d'un userinfo ne recopie ni identifiant ni mot de passe",
     "motdepasse" not in mot_de_passe and "user:" not in mot_de_passe,
     mot_de_passe.strip()[:160],
 )
 verifier(
-    "le refus nomme quand même la variable et l'hôte, pour qu'on puisse corriger",
-    "OBSIA_UI_PUBLIC_URL" in mot_de_passe and "kevinesobsia.duckdns.org" in mot_de_passe,
+    "le refus nomme quand même la variable et l'hôte reçu, pour qu'on puisse corriger",
+    "OBSIA_UI_PUBLIC_URL" in mot_de_passe and HOTE_USERINFO in mot_de_passe,
     mot_de_passe.strip()[:160],
+)
+
+# `84443` est un nombre : c'est un port hors bornes. Le message doit le dire
+# ainsi, sans confondre la faute de frappe avec une valeur qui n'est pas un
+# nombre.
+message_port = message_de_refus("https://mon-nom.example.org:84443")
+verifier(
+    "un port hors 1-65535 est dit hors bornes, avec sa valeur",
+    "84443" in message_port and "hors de 1-65535" in message_port
+    and "pas un nombre" not in message_port,
+    message_port.strip()[:160],
+)
+message_texte = message_de_refus("https://mon-nom.example.org:http")
+verifier(
+    "un port qui n'est pas un nombre est dit tel quel",
+    "pas un nombre" in message_texte,
+    message_texte.strip()[:160],
 )
 
 print()

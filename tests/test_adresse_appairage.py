@@ -60,9 +60,9 @@ class AdresseDAppairage(unittest.TestCase):
         """Le nom public porte son schéma et son port — d'où l'origine entière."""
         self.assertEqual(
             adresse_d_appairage(
-                config_simple("https://kevinesobsia.duckdns.org:8443")
+                config_simple("https://mon-nom.example.org:8443")
             ),
-            f"https://kevinesobsia.duckdns.org:8443/?token={JETON}",
+            f"https://mon-nom.example.org:8443/?token={JETON}",
         )
 
 
@@ -90,17 +90,17 @@ class ValidationDeLAdressePublique(unittest.TestCase):
     def test_une_barre_oblique_finale_est_retiree(self):
         """Sinon l'adresse afficherait `…:8443//?token=`."""
         self.assertEqual(
-            self.charger_avec("https://kevinesobsia.duckdns.org:8443/").adresse_publique,
-            "https://kevinesobsia.duckdns.org:8443",
+            self.charger_avec("https://mon-nom.example.org:8443/").adresse_publique,
+            "https://mon-nom.example.org:8443",
         )
 
     def test_les_valeurs_qui_ne_sont_pas_une_origine_sont_refusees(self):
         """Un chemin, une requête, un fragment, ou pas de schéma : refus."""
         for valeur in (
-            "https://kevinesobsia.duckdns.org:8443/ui",
-            "https://kevinesobsia.duckdns.org:8443?token=abc",
-            "https://kevinesobsia.duckdns.org:8443#haut",
-            "kevinesobsia.duckdns.org:8443",
+            "https://mon-nom.example.org:8443/ui",
+            "https://mon-nom.example.org:8443?token=abc",
+            "https://mon-nom.example.org:8443#haut",
+            "mon-nom.example.org:8443",
             "https://",
         ):
             with self.subTest(valeur=valeur):
@@ -127,7 +127,7 @@ class ValidationDeLAdressePublique(unittest.TestCase):
         )
         self.assertEqual(resultat.returncode, 1)
         self.assertIn("OBSIA_UI_PUBLIC_URL", resultat.stderr)
-        self.assertIn("https://kevinesobsia.duckdns.org:8443", resultat.stderr)
+        self.assertIn("https://mon-nom.example.org:8443", resultat.stderr)
         # Le jeton n'a rien à faire dans un message d'erreur.
         self.assertNotIn(JETON, resultat.stderr)
 
