@@ -543,6 +543,135 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}"), 200)
 
 
+class EmplacementDuVenv(unittest.TestCase):
+    """Où le lanceur cherche son venv : `/tmp` par défaut, ailleurs sur demande.
+
+    Les deux premiers critères lisent le **bloc Réglages du vrai script**, sourcé
+    par bash : c'est le script qui fait foi, pas une idée qu'on se fait de lui.
+    Le troisième éprouve la recréation à un chemin imbriqué, avec un `uv` factice
+    qui refuse quand le dossier parent manque — c'est au lanceur de préparer
+    l'emplacement, et le test mesure **qui** le crée.
+    """
+
+    def bloc_de_reglages(self, **env: str) -> str:
+        """Le bloc `--- Réglages` du script, exécuté par bash. Rend `VENV`."""
+        lignes = SCRIPT.read_text(encoding="utf-8").splitlines()
+        debut = next(
+            i for i, ligne in enumerate(lignes) if ligne.startswith("# --- Réglages")
+        )
+        fin = next(
+            i for i in range(debut + 1, len(lignes)) if lignes[i].startswith("# ---")
+        )
+        dossier = Path(tempfile.mkdtemp(prefix="obsia-ui-venv-"))
+        self.addCleanup(shutil.rmtree, dossier, True)
+        fichier = dossier / "reglages.sh"
+        fichier.write_text(
+            "\n".join(lignes[debut : fin + 1]) + '\nprintf "%s\\n" "$VENV"\n',
+            encoding="utf-8",
+        )
+        # La variable de la machine ne doit pas décider du résultat : on part
+        # d'un environnement où elle est absente, puis on la pose si demandé.
+        depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
+        resultat = subprocess.run(
+            ["bash", str(fichier)],
+            capture_output=True,
+            text=True,
+            env={**depart, **env},
+            timeout=30,
+        )
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        return resultat.stdout.strip()
+
+    def test_sans_variable_le_venv_reste_dans_tmp(self):
+        """Le défaut ne change pas : une machine qui ne règle rien ne bouge pas."""
+        self.assertEqual(self.bloc_de_reglages(), "/tmp/venv-obsia-ui")
+
+    def test_la_variable_deplace_le_venv(self):
+        self.assertEqual(
+            self.bloc_de_reglages(OBSIA_UI_VENV="/srv/venvs/obsia-ui"),
+            "/srv/venvs/obsia-ui",
+        )
+
+
+class VenvRecreeHorsDeTmp(OutilsDuLanceur):
+    """Un venv absent à un chemin imbriqué : le dossier parent est créé avant uv."""
+
+    def _script_de_test(self) -> str:
+        texte = super()._script_de_test()
+        # Plus profond que le défaut, et absent : c'est le cas d'un emplacement
+        # durable choisi (`/srv/venvs/obsia-ui`) sur une machine neuve.
+        self.venv_voulu = self.dossier / "venvs" / "obsia" / "venv"
+        self.trace_uv = self.dossier / "uv-trace.txt"
+        texte, combien = re.subn(
+            r'^(VENV=")[^"\n]*(")',
+            lambda trouve: trouve.group(1) + str(self.venv_voulu) + trouve.group(2),
+            texte,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        self.assertEqual(combien, 1, "réglage VENV introuvable — le test a dérivé")
+        return texte
+
+    def uv_factice(self) -> None:
+        """Un `uv` qui refuse quand le dossier parent du venv manque.
+
+        Le vrai `uv` crée des dossiers ; ce n'est pas la question. La question
+        est de savoir si le **lanceur** prépare l'emplacement — alors le faux
+        refuse ce que le lanceur doit avoir préparé.
+        """
+        uv = self.dossier / "uv"
+        uv.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "venv" ]; then\n'
+            '    if [ ! -d "$(dirname "$2")" ]; then\n'
+            '        echo "uv factice : le dossier parent de $2 manque" >&2\n'
+            "        exit 2\n"
+            "    fi\n"
+            f'    echo "parent-present" >> "{self.trace_uv}"\n'
+            '    mkdir -p "$2/bin"\n'
+            "    printf '#!/bin/sh\\nexec \"%s\" \"$@\"\\n' "
+            f'"{sys.executable}" > "$2/bin/python"\n'
+            '    chmod +x "$2/bin/python"\n'
+            "fi\n"
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        uv.chmod(0o755)
+
+    def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
+        # Le dossier du test d'abord dans PATH : c'est notre `uv` qui répond.
+        return subprocess.run(
+            [str(self.script), *commandes],
+            cwd=self.dossier,
+            env={
+                **os.environ,
+                "OBSIA_UI_ENV": str(self.env),
+                "PATH": f"{self.dossier}:{os.environ.get('PATH', '')}",
+            },
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+
+    def test_un_venv_absent_est_recree_avec_son_dossier_parent(self):
+        self.uv_factice()
+        self.assertFalse(self.venv_voulu.exists(), "le cas testé part d'un venv absent")
+
+        resultat = self.lancer("lancer")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertTrue((self.venv_voulu / "bin" / "python").exists(), sortie)
+        self.assertEqual(
+            self.trace_uv.read_text(encoding="utf-8").strip(),
+            "parent-present",
+            f"le lanceur n'a pas créé le dossier parent du venv — {sortie}",
+        )
+        # La suite de la commande est le refus connu : aucune unité n'est
+        # installée dans ce dossier de test, et c'est bien ainsi.
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("installer-unite", sortie)
+
+
 if __name__ == "__main__":
     # Le traceur de couverture relance ce fichier avec ses propres arguments :
     # on ne laisse pas unittest les prendre pour des noms de tests. Le code de
