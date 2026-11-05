@@ -43,6 +43,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 TEST = os.path.dirname(os.path.abspath(__file__))
@@ -282,6 +283,35 @@ verifier(
     essai.returncode != 0,
     f"code {essai.returncode}",
 )
+# Cette tranche : le message ne dit plus seulement « pas de port DevTools », il
+# nomme le binaire et son état. Un chemin inexistant doit se lire comme tel, et
+# non comme un plantage de Node.
+verifier(
+    "un binaire introuvable est dit introuvable, avec son chemin",
+    "impossible à lancer" in essai.stdout and "/inexistant/chromium" in essai.stdout,
+    (essai.stdout + essai.stderr)[-300:],
+)
+
+# ---- 3 bis. la sortie du navigateur n'est plus jetée ------------------------
+# Un faux Chromium qui explique son refus sur stderr : c'est le seul moyen de
+# prouver le diagnostic sans dépendre du vrai navigateur du runner.
+faux_dossier = tempfile.mkdtemp(prefix="obsia-faux-chromium-")
+faux = os.path.join(faux_dossier, "chromium")
+with open(faux, "w", encoding="utf-8") as fichier:
+    fichier.write("#!/bin/sh\necho 'snap : confinement refuse le profil jetable' >&2\nexit 2\n")
+os.chmod(faux, 0o755)
+essai_faux = subprocess.run(
+    [sys.executable, os.path.join(TEST, "test_coque_grand_ecran.py")],
+    capture_output=True, text=True, timeout=300,
+    env={**os.environ, "CHROMIUM": faux},
+)
+verifier(
+    "quand le navigateur refuse de démarrer, sa sortie et son code sont cités",
+    "snap : confinement refuse le profil jetable" in essai_faux.stdout
+    and "code 2" in essai_faux.stdout,
+    (essai_faux.stdout + essai_faux.stderr)[-300:],
+)
+shutil.rmtree(faux_dossier, ignore_errors=True)
 
 
 # ---- 4. et la correction ne rend pas tout rouge ------------------------------

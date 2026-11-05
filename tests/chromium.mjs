@@ -28,6 +28,18 @@ export async function ouvrirNavigateur() {
   }
 
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-chromium-"));
+  // La sortie du navigateur n'est plus jetée : quand il refuse de démarrer, sa
+  // dernière ligne **est** le diagnostic (« No usable sandbox! », « snap
+  // confinement »…). On la garde résumée, pour ne pas noyer le message.
+  const sortie = [];
+  const garder = (flux, etiquette) => flux.on("data", (morceau) => {
+    for (const ligne of morceau.toString().split("\n")) {
+      const texte = ligne.trim();
+      if (texte) sortie.push(`${etiquette} : ${texte}`);
+    }
+    // Un navigateur bavard ne doit pas faire grossir la mémoire sans fin.
+    while (sortie.join("\n").length > 1500) sortie.shift();
+  });
   const navigateur = spawn(binaire, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu",
@@ -35,7 +47,26 @@ export async function ouvrirNavigateur() {
     // au troisième rechargement, les six connexions par hôte sont prises et
     // les requêtes suivantes attendent sans fin (constaté en tranche F).
     "--disable-features=BackForwardCache", "about:blank",
-  ], { stdio: "ignore" });
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+  garder(navigateur.stdout, "stdout");
+  garder(navigateur.stderr, "stderr");
+  let sorti = "";
+  let lancement = "";
+  navigateur.on("exit", (code, signal) => {
+    sorti = signal ? `tué par le signal ${signal}` : `sorti avec le code ${code}`;
+  });
+  navigateur.on("error", (erreur) => { lancement = erreur.message; });
+
+  // Ce qu'on peut dire du navigateur, pour que le message d'échec serve à
+  // quelque chose : le binaire essayé, son état, et ses dernières lignes.
+  const etat = () => {
+    const morceaux = [`binaire ${binaire}`];
+    if (lancement) morceaux.push(`impossible à lancer (${lancement})`);
+    else if (sorti) morceaux.push(sorti);
+    else morceaux.push("toujours en cours");
+    if (sortie.length) morceaux.push(`sortie : ${sortie.slice(-6).join(" | ")}`);
+    return morceaux.join(" — ");
+  };
   const fermer = () => {
     ws?.close();
     // Après la sortie du processus principal, ses auxiliaires écrivent encore
@@ -52,16 +83,24 @@ export async function ouvrirNavigateur() {
     const fichier = path.join(profil, "DevToolsActivePort");
     let adresse = "";
     for (let i = 0; i < 100 && !adresse; i++) {
+      if (lancement) break;
       if (fs.existsSync(fichier)) {
         const [port, chemin] = fs.readFileSync(fichier, "utf8").split("\n");
         if (chemin) adresse = `ws://127.0.0.1:${port}${chemin}`;
       }
       if (!adresse) await attendre(100);
     }
-    if (!adresse) throw new Error("Chromium n'a pas ouvert son port DevTools");
+    if (!adresse) {
+      throw new Error(`Chromium n'a pas ouvert son port DevTools — ${etat()}`);
+    }
 
     ws = new WebSocket(adresse);
-    await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+    await new Promise((resoudre, rejeter) => {
+      ws.addEventListener("open", resoudre, { once: true });
+      // Le port a pu s'ouvrir puis le navigateur mourir : sans ce rejet, la
+      // promesse ne se résoudrait jamais et la suite expirerait en silence.
+      ws.addEventListener("error", () => rejeter(new Error(`la connexion DevTools a échoué — ${etat()}`)), { once: true });
+    });
     let suivant = 0;
     const enAttente = new Map();
     const ecouteurs = [];
