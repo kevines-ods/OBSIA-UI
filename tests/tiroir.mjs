@@ -38,6 +38,20 @@ const MESURE = `(() => {
     return c.id || c.tagName;
   };
   const titre = document.getElementById("tiroir-titre");
+  // Ce que le tiroir recouvre en plein écran. inert doit les retirer du
+  // parcours clavier : un contrôle invisible qu'Entrée peut activer est un
+  // piège, pas une commodité.
+  const recouvertes = {
+    topbar: document.querySelector(".topbar"),
+    conversations: document.getElementById("panneau-gauche"),
+    fil: document.getElementById("zone-fil"),
+    barreEtat: document.getElementById("barre-etat"),
+  };
+  const inertes = {};
+  for (const [nom, e] of Object.entries(recouvertes)) {
+    inertes[nom] = !!e && e.hasAttribute("inert");
+  }
+  const actif = document.activeElement;
   return {
     ouvert: tiroirs.classList.contains("ouvert"),
     tiroir: rect(tiroirs), zone: rect(zone), saisie: rect(saisie), bas: rect(bas),
@@ -45,7 +59,13 @@ const MESURE = `(() => {
     dessusSaisie: dessus(saisie), dessusFil: dessus(zone),
     titre: titre ? titre.textContent.trim() : null,
     croix: !!document.getElementById("fermer-tiroir"),
-    focus: document.activeElement ? document.activeElement.id : "",
+    focus: actif ? actif.id : "",
+    // Le focus est-il encore dans le tiroir, et où est-il sinon ?
+    focusDansTiroir: !!(actif && actif !== document.body && actif.closest && actif.closest("#tiroirs")),
+    focusDansRecouvert: !!(actif && actif !== document.body && actif.closest
+      && [...Object.values(recouvertes)].some((e) => e && e.contains(actif))),
+    corps: !actif || actif === document.body,
+    inertes,
     verrou: getComputedStyle(document.body).overflow,
     // Le crayon de la barre du haut, doublon de ceux des conversations.
     renommer: document.getElementById("bouton-renommer") !== null,
@@ -77,14 +97,33 @@ async function repartirFerme() {
   await attendre(400);
 }
 
+// Le dernier contrôle atteignable du tiroir, puis une tabulation : sans
+// `inert`, elle entre dans la barre d'état ou la barre du haut, invisibles.
+async function tabulerDepuisLeTiroir() {
+  await evaluer(`(() => {
+    const tiroirs = document.getElementById("tiroirs");
+    const focusables = [...tiroirs.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
+      .filter((e) => !e.disabled && e.offsetParent !== null);
+    const dernier = focusables[focusables.length - 1];
+    if (dernier) dernier.focus();
+  })()`);
+  await attendre(200);
+  await touche("Tab", "Tab", 9);
+}
+
 try {
   // --- téléphone : le tiroir prend la fenêtre entière ---------------------
   await s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await s("Page.navigate", { url });
   await attendre(1800);
+  // Page d'arrivée : aucune conversation, Chantiers s'affiche tout seul. Ce
+  // n'est pas un geste : le focus doit rester là où il était (le corps).
+  emettre({ scenario: "telephone:arrivee", ...(await evaluer(MESURE)) });
   await repartirFerme();
   await ouvrirModule("bouton-mcp");
   emettre({ scenario: "telephone:ouvert", ...(await evaluer(MESURE)) });
+  await tabulerDepuisLeTiroir();
+  emettre({ scenario: "telephone:tab", ...(await evaluer(MESURE)) });
   await touche("Escape", "Escape", 27);
   emettre({ scenario: "telephone:echap", ...(await evaluer(MESURE)) });
 
