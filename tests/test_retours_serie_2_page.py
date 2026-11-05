@@ -99,8 +99,8 @@ def main():
         for cle in ("telephone", "bureau"):
             page = vu.get(f"{cle}:page", {})
             verifier(f"{cle} : n°12, le titre est « OBSIA »", page.get("titre") == "OBSIA", str(page.get("titre")))
-            verifier(f"{cle} : n°13, la corbeille du haut a disparu, le crayon reste",
-                     page.get("corbeilleHaut") is False and page.get("crayonHaut") is True, str(page))
+            verifier(f"{cle} : n°13, la corbeille du haut a disparu, et le crayon aussi (tranche UX 2026-11-05)",
+                     page.get("corbeilleHaut") is False and page.get("crayonHaut") is False, str(page))
             verifier(f"{cle} : n°10, plus de phrase sous « Envoyer »", page.get("phraseEnvoi") is False)
             verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻",
                      page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))

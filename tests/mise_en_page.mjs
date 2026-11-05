@@ -93,7 +93,7 @@ async function main() {
 
     // Sans session, la page ouvre d'elle-même les chantiers : on part d'un
     // tiroir vide pour que « refermé » veuille dire quelque chose.
-    await evaluer(`[...document.getElementById("tiroirs").children].forEach((p) => { p.style.display = "none"; })`);
+    await evaluer(`[...document.getElementById("tiroirs").children].filter((p) => !p.classList.contains("tiroir-tete")).forEach((p) => { p.style.display = "none"; })`);
     await attendre(200);
 
     // Chaque panneau ouvert ne fait jamais sortir la saisie de l'écran.

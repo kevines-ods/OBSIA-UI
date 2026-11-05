@@ -2394,7 +2394,6 @@ function choisirSession(id) {
   document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
-  document.getElementById("bouton-renommer").disabled = false;
   document.getElementById("choix-niveau").disabled = false;
   if (source) source.close();
   rangerLeFilet();
@@ -2527,7 +2526,9 @@ function renommerSession(id) {
   });
 }
 
-document.getElementById("bouton-renommer").onclick = () => renommerSession(idSessionCourante);
+// Le renommage ne se fait plus que par le crayon d'une ligne du panneau des
+// conversations (`data-renommer-session`) : le bouton de la barre du haut
+// doublait ce crayon et est parti le 2026-11-05 (tranche UX).
 // Le niveau ne vaut que pour la session ouverte ; un refus du serveur remet
 // le choix affiché sur le niveau réel, au lieu de laisser croire qu'il a pris.
 document.getElementById("choix-niveau").onchange = (e) => {
@@ -2568,7 +2569,6 @@ function supprimerSession(id) {
       idSessionCourante = null;
       document.getElementById("instruction").disabled = true;
       document.getElementById("bouton-lancer").disabled = true;
-      document.getElementById("bouton-renommer").disabled = true;
       document.getElementById("choix-niveau").disabled = true;
     }
     await chargerSessions();
@@ -2714,12 +2714,53 @@ function chargerAppairage() {
 })();
 
 // Le tiroir s'affiche si l'un de ses panneaux est affiché — quelle que soit la
-// façon dont il l'a été (relecture de la PR #54, constat n°3).
+// façon dont il l'a été (relecture de la PR #54, constat n°3). Son en-tête dit
+// le module ouvert, le fond se fige sur téléphone, et le focus entre avec le
+// tiroir puis revient d'où il venait (tranche UX du 2026-11-05).
 (() => {
   const tiroirs = document.getElementById("tiroirs");
+  const fil = document.getElementById("module-fil");
+  const titre = document.getElementById("tiroir-titre");
+  // Les panneaux du tiroir, sans son en-tête ni son ✕.
+  const panneaux = () =>
+    [...tiroirs.children].filter(
+      (p) => !(p.classList && (p.classList.contains("poignee") || p.classList.contains("tiroir-tete"))),
+    );
+  let ouvertAvant = false;
+  let visiblesAvant = [];
+  let origine = null;
   const accorder = () => {
-    const ouvert = [...tiroirs.children].some((p) => !(p.classList && p.classList.contains("poignee")) && getComputedStyle(p).display !== "none");
+    const ouverts = panneaux().filter((p) => getComputedStyle(p).display !== "none");
+    const ouvert = ouverts.length > 0;
+    // Le titre dit le module que l'on vient d'ouvrir ; à défaut, le dernier
+    // ouvert. `#chantiers` peut être affiché d'emblée (page d'arrivée sans
+    // session) : il ne doit pas voler le titre au module qu'on vient d'ouvrir.
+    const nouveaux = ouverts.filter((p) => !visiblesAvant.includes(p));
+    const choisi = nouveaux[0] || (ouverts.length ? ouverts[ouverts.length - 1] : null);
+    visiblesAvant = ouverts;
     tiroirs.classList.toggle("ouvert", ouvert);
+    fil.classList.toggle("tiroir-ouvert", ouvert);
+    document.body.classList.toggle("tiroir-ouvert", ouvert);
+    const module = choisi ? MODULES.find((m) => m.element === choisi.id) : null;
+    // N'écrire que si le titre change : l'observateur regarde aussi le contenu
+    // du tiroir, et réécrire à l'identique en boucle figerait la page.
+    const voulu = module ? module.titre : "";
+    if (titre.textContent !== voulu) titre.textContent = voulu;
+    if (ouvert === ouvertAvant) return;
+    ouvertAvant = ouvert;
+    if (ouvert) {
+      // Le premier élément du tiroir prend le focus ; on retient d'où l'on vient.
+      origine = document.activeElement;
+      document.getElementById("fermer-tiroir").focus();
+      return;
+    }
+    // Retour au bouton d'origine s'il est encore là et visible, sinon à
+    // « Configuration », par lequel on rouvre.
+    const revenir = origine && origine.isConnected && origine.offsetParent !== null
+      ? origine
+      : document.getElementById("bouton-configuration");
+    if (revenir) revenir.focus();
+    origine = null;
   };
   new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
   accorder();
@@ -3452,7 +3493,7 @@ function fermerTiroir() {
   const tiroirs = document.getElementById("tiroirs");
   let ferme = false;
   for (const p of [...tiroirs.children]) {
-    if (p.classList.contains("poignee") || p.style.display === "none") continue;
+    if (p.classList.contains("poignee") || p.classList.contains("tiroir-tete") || p.style.display === "none") continue;
     const module = MODULES.find((m) => m.element === p.id);
     if (module) rangerModule(module);
     else p.style.display = "none";

@@ -136,6 +136,7 @@ python3 tests/test_securite_et_mise_en_page.py         # terminal éteint par d�
 python3 tests/test_nommer_supprimer_conversation.py         # renommer et supprimer une conversation, coffre intact, gestes rejoués dans Chromium
 python3 tests/test_fournisseurs_directs.py  # historique et contexte OBSIA envoyés aux fournisseurs directs, modèle annoncé, erreurs lisibles
 python3 tests/test_sous_menu_configuration.py         # le sous-menu Configuration : mêmes panneaux, Échap, clic ailleurs, clavier
+python3 tests/test_tiroir.py                           # le tiroir : plein écran sur téléphone, 3e colonne sur grand écran, focus, Échap
 python3 tests/test_reglages_modele.py     # délai d'attente du modèle et modèle par défaut, réglables dans .env
 python3 tests/test_delai_reponse.py     # le silence toléré d'un harness avant erreur, 300 s par défaut, réglable dans .env
 python3 tests/test_fournisseurs_enregistres.py         # fournisseurs : clé enregistrée une fois, fichier 600, jamais rendue ni journalisée

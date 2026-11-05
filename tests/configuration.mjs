@@ -57,7 +57,8 @@ async function main() {
     await s("Page.navigate", { url });
     await attendre(1500);
     // On part d'un tiroir vide : sans session, la page ouvre les chantiers.
-    await evaluer(`[...document.getElementById("tiroirs").children].forEach((p) => { p.style.display = "none"; })`);
+    // L'en-tête (titre + ✕) reste : ce n'est pas un module.
+    await evaluer(`[...document.getElementById("tiroirs").children].filter((p) => !p.classList.contains("tiroir-tete")).forEach((p) => { p.style.display = "none"; })`);
     await attendre(200);
     const releve = async (scenario) => emettre({ scenario: `${nom}:${scenario}`, ...(await evaluer(ETAT)) });
 

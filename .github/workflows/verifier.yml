@@ -293,6 +293,9 @@ jobs:
           # « Configuration », mesuré dans Chromium — mêmes panneaux qu'avant,
           # Échap, clic ailleurs, parcours au clavier.
           lancer python3 tests/test_sous_menu_configuration.py
+          # Le tiroir des modules : plein écran sur téléphone (390×844), 3e
+          # colonne pleine hauteur sur grand écran (1440×900), focus et Échap.
+          lancer python3 tests/test_tiroir.py
           # Le délai d'attente du modèle (45 s par défaut) et le modèle par
           # défaut, réglables dans l'environnement ; un délai illisible refusé.
           lancer python3 tests/test_reglages_modele.py

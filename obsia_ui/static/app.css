@@ -87,7 +87,17 @@
      — tous le sont, pour leurs coins arrondis — se laissait écraser par la
      grille à la hauteur restante, et son bas était coupé sans défilement. */
   #tiroirs { grid-auto-rows: max-content; }
-  #tiroirs > .poignee { justify-self: end; }
+  /* L'en-tête du tiroir (tranche UX 2026-11-05) : il dit le module ouvert et
+     porte le ✕ ; il reste collé en haut pendant que le module défile. */
+  .tiroir-tete {
+    display: flex; align-items: center; gap: var(--space-2); position: sticky; top: 0; z-index: 1;
+    background: var(--bg); padding-bottom: var(--space-2);
+  }
+  .tiroir-titre {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: .06em;
+  }
   #panneau-gauche { display: none; }
   #bouton-conversations { display: none; }
   #tache, #refus, .lancer-bloc { width: 100%; max-width: 920px; margin-inline: auto; }
@@ -118,10 +128,25 @@
   @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent { margin-right: 4%; max-width: 92%; } }
   @media (min-width: 900px) {
     main { max-width: none; }
+    /* Tranche UX 2026-11-05 : le tiroir n'est plus un calque posé sur le fil,
+       c'est une 3e colonne pleine hauteur qui pousse la conversation. Le fil,
+       la saisie et la barre d'état gardent la première colonne. */
+    #module-fil.tiroir-ouvert { grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 520px); }
+    #module-fil.tiroir-ouvert > :not(#tiroirs) { grid-column: 1; }
     #tiroirs {
-      justify-self: end; width: clamp(320px, 40%, 560px); padding: var(--space-2);
-      border: 1px solid var(--border); border-radius: var(--radius); box-shadow: -12px 0 32px rgba(0,0,0,.45);
+      grid-row: 1 / -1; grid-column: 2; justify-self: stretch; width: auto;
+      padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius);
     }
+  }
+  @media (max-width: 899px) {
+    /* Tranche UX 2026-11-05 : sur téléphone, le tiroir prend la fenêtre
+       entière — au-dessus de la barre et de la saisie — et le fond ne défile
+       plus tant qu'il est ouvert. */
+    #tiroirs.ouvert {
+      position: fixed; inset: 0; z-index: 40; width: auto; padding: var(--space-2);
+      border: 0; border-radius: 0; box-shadow: none;
+    }
+    body.tiroir-ouvert { overflow: hidden; }
   }
   #panneau-gauche {
     flex-direction: column; gap: var(--space-2); width: 260px; min-height: 0; overflow-y: auto;

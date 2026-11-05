@@ -126,8 +126,12 @@ def main():
 
         o = vu.get("ouverture-apres-simple", {})
         verifier("2. un appareil qui avait retenu « simple » s'ouvre normalement : rien n'est caché",
-                 o.get("panneauGauche") is True and o.get("selecteur") is True and o.get("jauge") is True and o.get("raz") is True,
+                 o.get("panneauGauche") is True and o.get("jauge") is True and o.get("raz") is True,
                  str(o))
+        # Le crayon de la barre est parti le 2026-11-05 : il doublait celui des
+        # conversations. Ce qui compte ici, c'est que « simple » ne le rende pas.
+        verifier("… et le crayon retiré de la barre ne réapparaît pas",
+                 o.get("selecteur") is False, str(o.get("selecteur")))
         verifier("… sans bascule, sans attribut de mode, sans erreur",
                  o.get("bascule") is False and o.get("modeSurLeDocument") is False and o.get("erreurs") == [], str(o))
         c = vu.get("contexte", {})

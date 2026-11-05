@@ -196,6 +196,14 @@ compris : **aucune information ne se lit uniquement dans une animation**.
 > depuis Configuration, refermé d'un geste sans toucher la disposition. Les panneaux
 > ne se replient plus : le tiroir se referme. Gardé comme trace des décisions.
 
+> **Changé le 2026-11-05 (tranche UX).** Le tiroir ne se **pose plus sur** le fil. Au-dessus
+> de 900 px, c'est une **3e colonne pleine hauteur** à droite : la conversation est **poussée**,
+> jamais recouverte, et reste utilisable. En dessous, il prend **la fenêtre entière** — au-dessus
+> de la barre et de la saisie, le fond figé —, avec un **en-tête** qui nomme le module ouvert et
+> porte son ✕ ; le focus entre avec lui (le ✕) et revient, à la fermeture, au bouton d'origine ou,
+> à défaut, à « Configuration ». Le **crayon de la barre du haut** est parti : il doublait celui
+> de chaque ligne du panneau des conversations, qui reste le seul chemin pour renommer.
+
 Trois zones : à gauche le **coffre** (chantiers, sessions, équipes), au centre le **fil**,
 à droite les **serveurs**, et sous ceux-ci les **fichiers du coffre** (§11). En bas, une
 **barre d'état** qui ne bouge jamais de place — c'est elle qui porte la jauge de contexte et

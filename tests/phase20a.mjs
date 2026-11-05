@@ -36,8 +36,9 @@ async function main() {
     bascule: await evaluer(`!!document.getElementById("mode-simple") || !!document.getElementById("mode-complet")`),
     modeSurLeDocument: await evaluer(`document.body.hasAttribute("data-mode")`),
     panneauGauche: await evaluer(visible("panneau-gauche")),
-    // US-85 : le menu des conversations est parti ; renommer la conversation
-    // ouverte reste dans la barre.
+    // US-85 : le menu des conversations est parti ; le renommage, lui, ne se
+    // fait plus que par le crayon d'une ligne (tranche UX du 2026-11-05) — la
+    // barre du haut n'en porte plus.
     selecteur: await evaluer(visible("bouton-renommer")),
     jauge: await evaluer(visible("jauge")),
     raz: await evaluer(visible("bouton-reinitialiser")),
