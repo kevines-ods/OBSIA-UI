@@ -133,4 +133,7 @@ class ValidationDeLAdressePublique(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    # `argv` figé au seul nom du script : `unittest.main()` est le seul à
+    # décider ici, et il refuse en erreur tout argument qu'il ne connaît pas —
+    # la mesure de couverture le relance avec `--traceur`, qui n'est pas pour lui.
+    unittest.main(verbosity=2, argv=[sys.argv[0]])
