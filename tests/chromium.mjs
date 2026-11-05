@@ -52,6 +52,17 @@ export async function ouvrirNavigateur() {
   const navigateur = spawn(binaire, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu",
+    // Sur le runner de la CI (Ubuntu 23.10+), les espaces de noms non
+    // privilégiés sont bridés par AppArmor : Chromium meurt alors en SIGABRT
+    // sur « FATAL:zygote_host_impl_linux.cc:130] No usable sandbox! » — mesuré
+    // le 2026-11-05, la cause exacte est citée dans ce carnet. Le bac à sable
+    // protège des pages hostiles, et ce navigateur ne charge que nos propres
+    // pages 127.0.0.1 dans un profil jetable : on le désactive donc, sinon
+    // aucune suite de page ne peut tourner en CI.
+    "--no-sandbox",
+    // /dev/shm est petit dans un conteneur : sans ce drapeau, Chromium meurt
+    // sur les pages un peu lourdes.
+    "--disable-dev-shm-usage",
     // Sans cela, chaque page quittée reste en cache avec son flux SSE ouvert :
     // au troisième rechargement, les six connexions par hôte sont prises et
     // les requêtes suivantes attendent sans fin (constaté en tranche F).
