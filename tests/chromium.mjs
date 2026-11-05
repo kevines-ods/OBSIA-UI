@@ -36,6 +36,12 @@ export function emettre(objet) { console.log(JSON.stringify(objet)); }
 
 // Ouvre un navigateur et un onglet ; rend `s` (une commande DevTools sur
 // l'onglet), `evaluer` (une expression dans la page) et `fermer`.
+//
+// Un lancement raté est relancé **une fois**, et c'est dit : trois chutes de la
+// CI sont tombées sur un navigateur « toujours en cours », vivant mais muet au
+// bout des 30 s (runs 42006967125, 42035618300, 42048874752). Relancer le
+// lancement ne donne aucune seconde chance à une page : passé la connexion
+// DevTools, plus rien n'est repris — un scénario qui échoue reste un échec.
 export async function ouvrirNavigateur() {
   const binaire = process.env.CHROMIUM || ["chromium-browser", "chromium", "google-chrome"]
     .find((nom) => (process.env.PATH || "").split(":").some((d) => fs.existsSync(path.join(d, nom))));
@@ -45,7 +51,23 @@ export async function ouvrirNavigateur() {
   if (typeof WebSocket === "undefined") {
     throw new Error(`Node ${process.version} n'a pas de WebSocket natif : il faut Node 22 ou plus`);
   }
+  try {
+    return await lancer(binaire);
+  } catch (erreur) {
+    // Un binaire absent ou inexécutable ne réapparaîtra pas à la seconde : le
+    // relancer ne coûterait que du temps et brouillerait la cause.
+    if (erreur.sansRelance) throw erreur;
+    console.error(`le lancement du navigateur a échoué (${erreur.message}) — relance unique`);
+    try {
+      return await lancer(binaire);
+    } catch (seconde) {
+      // Le premier échec reste dit dans le message : la relance n'efface rien.
+      throw new Error(`après une relance, ${seconde.message}`);
+    }
+  }
+}
 
+async function lancer(binaire) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), "obsia-chromium-"));
   // La sortie du navigateur n'est plus jetée : quand il refuse de démarrer, sa
   // dernière ligne **est** le diagnostic (« No usable sandbox! », « snap
@@ -70,6 +92,13 @@ export async function ouvrirNavigateur() {
     // Un navigateur bavard ne doit pas faire grossir la mémoire sans fin.
     while (sortie.join("\n").length > 1500) sortie.shift();
   });
+  // Sur le runner de la CI, `DBUS_SESSION_BUS_ADDRESS` porte une valeur que
+  // libdbus rejette (« Could not parse server address: Unknown address type »)
+  // et Chromium réessaie de s'y connecter pendant son démarrage. Aucune suite
+  // ne se sert d'un bus de session : on le retire de l'environnement de
+  // l'enfant, plutôt que de laisser cette erreur saturer le seul diagnostic.
+  const environnement = { ...process.env };
+  delete environnement.DBUS_SESSION_BUS_ADDRESS;
   const navigateur = spawn(binaire, [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu",
@@ -88,7 +117,7 @@ export async function ouvrirNavigateur() {
     // au troisième rechargement, les six connexions par hôte sont prises et
     // les requêtes suivantes attendent sans fin (constaté en tranche F).
     "--disable-features=BackForwardCache", "about:blank",
-  ], { stdio: ["ignore", "pipe", "pipe"] });
+  ], { stdio: ["ignore", "pipe", "pipe"], env: environnement });
   garder(navigateur.stdout, "stdout");
   garder(navigateur.stderr, "stderr");
   let sorti = "";
@@ -189,6 +218,9 @@ export async function ouvrirNavigateur() {
     return { s, evaluer, surEvenement, fermer };
   } catch (e) {
     fermer();
+    // Un binaire introuvable ou inexécutable (`spawn` a échoué) ne réapparaîtra
+    // pas au second essai : la marque évite une relance qui ne changerait rien.
+    if (lancement) e.sansRelance = true;
     throw e;
   }
 }
