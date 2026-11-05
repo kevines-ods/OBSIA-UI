@@ -1380,6 +1380,17 @@ const GESTES = [
         target: { closest: () => ({ dataset: { sousAgentVersion: "c1" }, value: "v2" }) },
       }),
   },
+  // T3c : choisir « lecture seule » / « écriture validée » est local, comme le
+  // choix de version — rien ne part avant « Valider », et le choix part alors
+  // avec la décision.
+  {
+    geste: "tache:change-ecriture",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("tache", "change", {
+        target: { closest: () => ({ dataset: { sousAgentEcriture: "c1" }, value: "ecriture" }) },
+      }),
+  },
   // Geste **local** : fixer le seuil ne demande rien au serveur, et c'est bien ce
   // qu'il prouve. C'est aussi la seule façon de vérifier que le seuil ne part pas.
   {
@@ -1558,8 +1569,102 @@ async function scenarioFileSousAgents() {
   ];
 }
 
-async function scenarioReveilSousAgent() {
-  // T2b : un sous-agent fini revient dans un tour neuf. La bulle doit dire d'où
+// T3c — le droit d'écrire se choisit sur la carte, et la version reste un
+// plafond : une version sans droit d'écrire ne se promeut pas d'un clic.
+async function scenarioEcritureParCarte() {
+  const versions = [
+    { id: "v-lecteur", nom: "lecteur", ecrire: false },
+    { id: "v-ecrivain", nom: "écrivain", ecrire: true },
+  ];
+  const plan = (versionId) => (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [
+            {
+              ...TOUR_DU_FIL,
+              num: 1,
+              reponse: "",
+              sous_agent: {
+                id: "c1", appelant: "assistant", tache: "écrire un compte rendu",
+                chemins: [], statut: "proposee", version_id: versionId, versions,
+              },
+            },
+          ],
+        },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const resultats = [];
+
+  // 1) Version sans droit d'écrire : le choix existe, mais reste fermé et dit
+  //    pourquoi. Un bouton grisé sans raison se lirait comme une panne.
+  const p1 = await ouvrirEtLaisserFaire(plan("v-lecteur"));
+  const fil = p1.htmlPanneau();
+  resultats.push(
+    verif(
+      "la carte propose « Lecture seule » et « Écriture validée »",
+      fil.includes("Lecture seule") && fil.includes("Écriture validée"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "« Lecture seule » est cochée par défaut",
+      /value="lecture"[^>]*checked/.test(fil),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "sur une version sans droit d'écrire, « Écriture validée » est impossible",
+      /value="ecriture"[^>]*disabled/.test(fil),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "et la carte dit pourquoi",
+      fil.includes("Cette version n'a pas le droit d'écrire"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  );
+
+  // 2) Version qui écrit : le choix se voit, et il part avec la décision —
+  //    c'est la demande qui le porte, pas la version.
+  const p2 = await ouvrirEtLaisserFaire(plan("v-ecrivain"));
+  await p2.evenement("tache", "change", {
+    target: { closest: () => ({ dataset: { sousAgentEcriture: "c1" }, value: "ecriture" }) },
+  });
+  const apres = p2.htmlPanneau();
+  resultats.push(
+    verif(
+      "le choix d'écriture se voit sur la carte",
+      /value="ecriture"[^>]*checked/.test(apres),
+      "fil : « " + apres.slice(0, 240) + " »",
+    ),
+  );
+  await p2.evenement("tache", "click", {
+    target: { closest: () => ({ dataset: { sousAgent: "c1", geste: "valider" } }) },
+  });
+  const envois = p2.appels.filter(
+    (a) => a.methode === "POST" && String(a.chemin).includes("/sous-agent/"),
+  );
+  const corps = envois.length ? JSON.parse(envois[envois.length - 1].corps) : {};
+  resultats.push(
+    verif(
+      "le clic Valider envoie le choix d'écriture",
+      corps.ecrire === true,
+      "corps : " + JSON.stringify(corps),
+    ),
+  );
+  return resultats;
+}
+
+async function scenarioReveilSousAgent() {  // T2b : un sous-agent fini revient dans un tour neuf. La bulle doit dire d'où
   // elle vient — sinon la personne croirait s'être parlé à elle-même — et un
   // tour ordinaire ne doit pas porter la marque.
   const reveil = {
@@ -2131,6 +2236,7 @@ async function main() {
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
+    ["écriture par carte", scenarioEcritureParCarte],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
   ];
   for (const [nom, scenario] of scenarios) {

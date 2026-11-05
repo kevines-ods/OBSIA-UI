@@ -253,6 +253,10 @@ jobs:
           # lus, outils appelés, consommation) et le droit d'écrire d'une
           # version — case à la création, contrat chargé, barrière levée.
           lancer python3 tests/test_sous_agent_qui_ecrit.py
+          # T3c : le droit d'écrire se choisit sur la carte (lecture seule par
+          # défaut), la version le plafonne, les barrières suivent le choix
+          # effectif, et le choix traverse la file comme le réveil.
+          lancer python3 tests/test_t3c_ecriture_par_carte.py
           # T3a : les zones d'écriture d'un sous-agent sont celles du contrat
           # (§7.3) — dans le coffre mais hors zone est refusé, comme à la main.
           lancer python3 tests/test_sous_agent_zones.py

@@ -1554,6 +1554,12 @@ function oublierPlis(idSession) {
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
 const choixSousAgent = {};
+// T3c : le droit d'écrire se choisit **sur la carte**, pas sur la version.
+// `choixSousAgent` dit quelle version, `choixEcriture` dit si la personne a
+// demandé l'écriture — absent veut dire lecture seule. `cartesSousAgent` garde
+// la dernière carte rendue pour que le clic sache à quelle version il parle.
+const choixEcriture = {};
+const cartesSousAgent = {};
 const ISSUES_SOUS_AGENT = {
   termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
   erreur: "en échec", interrompu: "interrompu",
@@ -1562,6 +1568,28 @@ const ISSUES_SOUS_AGENT = {
 function versionChoisie(c) {
   const id = choixSousAgent[c.id] ?? c.version_id;
   return (c.versions || []).find((v) => v.id === id) || null;
+}
+
+// T3c : le choix effectif d'une carte. L'écriture n'est demandée que si la
+// personne l'a cochée **et** si la version choisie a le droit d'écrire : c'est
+// le plafond. Le serveur reborne de toute façon — ici, c'est ce que l'écran
+// montre, et ce que le clic envoie.
+function ecritureChoisie(c) {
+  const v = versionChoisie(c);
+  return Boolean(v && v.ecrire) && choixEcriture[c.id] === true;
+}
+
+// T3c : ce que la carte, une fois décidée, dit de son droit d'écrire. Le refus
+// du plafond se dit : une écriture demandée qui ne passe pas doit se voir, pas
+// se deviner.
+function traceEcriture(c) {
+  if (c.ecrire_refuse) {
+    return "Écriture demandée, refusée : cette version n'a pas le droit d'écrire — le sous-agent tourne en lecture seule.";
+  }
+  if (c.ecrire) {
+    return "Écriture validée : le sous-agent écrit dans les règles du coffre, shell toujours refusé.";
+  }
+  return "Lecture seule : write, edit et patch sont refusés au sous-agent.";
 }
 
 function mcpDeVersion(v) {
@@ -1601,6 +1629,7 @@ function rendreEvenements(evenements) {
 }
 
 function rendreSousAgent(c) {
+  cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     <div>Tâche : ${echapper(c.tache || "")}</div>
@@ -1613,6 +1642,7 @@ function rendreSousAgent(c) {
     const ou = rang > 1 ? `${rang}e dans la file` : "En file";
     return `<div class="action-card sous-agent">${tete}
       <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)} : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       <div>${arreter}</div></div>`;
   }
   if (c.statut === "proposee") {
@@ -1625,6 +1655,11 @@ function rendreSousAgent(c) {
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+      <div class="choix-ecriture" role="radiogroup" aria-label="Droit d'écrire du sous-agent">
+        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="lecture"${ecritureChoisie(c) ? "" : " checked"}> Lecture seule</label>
+        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="ecriture"${ecritureChoisie(c) ? " checked" : ""}${v && v.ecrire ? "" : " disabled"}> Écriture validée</label>
+        ${v && v.ecrire ? "" : `<div class="aide" data-sous-agent-plafond="${attribut(c.id)}">Cette version n'a pas le droit d'écrire : créez-en une avec le droit d'écrire pour pouvoir demander l'écriture.</div>`}
+      </div>
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>
@@ -1634,6 +1669,7 @@ function rendreSousAgent(c) {
     const v = versionChoisie(c);
     return `<div class="action-card sous-agent">${tete}
       <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
+      <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       ${rendreEvenements(c.evenements)}
       <div>${arreter}</div></div>`;
   }
@@ -1643,8 +1679,14 @@ function rendreSousAgent(c) {
   const nonRemis = c.reveil
     ? `<div class="aide" data-reveil-non-remis="${attribut(c.id)}">${echapper(String(c.reveil))}</div>`
     : "";
+  // T3c : le droit d'écrire ne se lit que sur une carte qui a couru. Une carte
+  // refusée n'en a pas — la lui prêter serait raconter un tour qui n'a pas eu lieu.
+  const traceFin = c.statut === "refusee"
+    ? ""
+    : `<div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>`;
   return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
+    ${traceFin}
     ${nonRemis}
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
@@ -1920,6 +1962,14 @@ function rendreTache(etat, aucuneSession = false) {
 // La décision part avec l'IDENTIFIANT de la demande, pas un index de tour :
 // avec plusieurs tours en parallèle, un index désignerait le mauvais.
 document.getElementById("tache").addEventListener("change", (e) => {
+  // T3c : le choix « lecture seule » / « écriture validée ». Il ne décide rien
+  // à lui seul : la version reste un plafond, et `ecritureChoisie` le dit.
+  const droit = e.target.closest("[data-sous-agent-ecriture]");
+  if (droit && droit.dataset.sousAgentEcriture) {
+    choixEcriture[droit.dataset.sousAgentEcriture] = droit.value === "ecriture";
+    if (dernierEtat) rendreTache(dernierEtat);
+    return;
+  }
   const choix = e.target.closest("[data-sous-agent-version]");
   if (!choix || !choix.dataset.sousAgentVersion) return;
   const id = choix.dataset.sousAgentVersion;
@@ -1943,6 +1993,11 @@ document.getElementById("tache").addEventListener("click", (e) => {
       } else {
         const corps = { decision: geste };
         if (choixSousAgent[id]) corps.version = choixSousAgent[id];
+        // T3c : le choix d'écriture part **avec** la décision, toujours
+        // explicitement — le serveur ne devine rien, et la carte sait ensuite
+        // ce qui a été accordé. La carte garde le plafond de la version.
+        const carte = cartesSousAgent[id];
+        corps.ecrire = carte ? ecritureChoisie(carte) : false;
         await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}`, corps);
       }
       await rafraichir();
