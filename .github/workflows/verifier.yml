@@ -190,6 +190,9 @@ jobs:
           # Phase 27, US-84 : le fil en bulles (Chromium) et la consigne de
           # langue du raisonnement (direct et ACP).
           lancer python3 tests/test_fil_en_bulles_et_langue.py
+          # T5 : la délégation ne passe que par le MCP de l'interface — la
+          # consigne part avec le premier message, l'outil est annoncé.
+          lancer python3 tests/test_consigne_delegation.py
           # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
           # · nom ; conversations d'un projet dépliées au panneau (Chromium).
           lancer python3 tests/test_pas_de_menu_des_conversations.py

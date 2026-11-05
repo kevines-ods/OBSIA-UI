@@ -183,6 +183,7 @@ python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par ce
 python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives
 python3 tests/test_conversation_de_chantier.py    # une conversation ouverte depuis un chantier porte son projet (US-77)
 python3 tests/test_fil_en_bulles_et_langue.py    # le fil en bulles, et la langue du raisonnement (US-84)
+python3 tests/test_consigne_delegation.py    # la délégation passe par proposer_sous_agent, et la consigne le dit (T5)
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)
 python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégories et tableau des quatre niveaux
 python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, accord d'office de bout en bout

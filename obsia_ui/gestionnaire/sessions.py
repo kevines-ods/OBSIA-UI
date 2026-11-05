@@ -582,6 +582,16 @@ class SessionsMixin:
                         # chaque session du pont.
                         instruction = memoire.CONSIGNE_LANGUE + "\n\n" + instruction
                         fournisseur_obj.consigne_langue_donnee = True
+                    if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_delegation_donnee", False):
+                        # T5 (2026-11-05) : la délégation ne passe que par le MCP
+                        # de l'interface. La mesure a montré que les harnais
+                        # démarrent bien ce serveur (opencode et vibe, stdio et
+                        # http) ; ce qui manquait est la règle : sans elle, l'agent
+                        # prend l'outil de sous-agent de son harnais et la
+                        # délégation sort de la voie que la personne voit.
+                        # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
+                        instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
+                        fournisseur_obj.consigne_delegation_donnee = True
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
