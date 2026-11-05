@@ -118,6 +118,10 @@ COMPTE_RENDU_FIN = "---- fin du compte rendu"
 CHAMPS_ECRITURE = ("id", "chemin", "zone", "plus", "moins", "diff", "etat", "raison",
                    "copie", "apercu", "quand")
 
+#: Plafond d'écritures proposées sur une même carte : au-delà, la demande est
+#: refusée sans être publiée (elle ne serait plus lisible) et le journal la nomme.
+PLAFOND_ECRITURES = 10
+
 
 def _publiques(entrees) -> list:
     """La part d'une entrée d'écriture qui part vers le navigateur."""
@@ -474,14 +478,18 @@ class Pupitre:
         """
         chemin, contenu, extrait, _ = ecritures_temoin.extraire(ecriture)
         relatif, zone = ecritures_temoin.chemin_lisible(racine, chemin) if chemin else ("", "inconnue")
+        # Un chemin relatif doit être résolu ici, contre le coffre : le constat
+        # et la copie lisent ensuite un fichier vrai, pas un nom qui dépend du
+        # dossier courant du processus.
+        absolu = os.path.join(racine, relatif) if relatif else (chemin or "")
         entree = {
             "id": f"ecr-{len(demande.get('ecritures') or []) + 1}",
             "chemin": relatif, "zone": zone, "plus": 0, "moins": 0, "diff": "",
             "etat": "attente", "raison": "", "copie": "", "apercu": "",
             "quand": ecritures_temoin.maintenant(),
             # Interne, jamais publié : où écrire, quoi, et l'état d'avant.
-            "chemin_absolu": chemin or "", "contenu": contenu, "extrait": extrait,
-            "avant": ecritures_temoin.empreinte(chemin) if chemin else "",
+            "chemin_absolu": absolu, "contenu": contenu, "extrait": extrait,
+            "avant": ecritures_temoin.empreinte(absolu) if absolu else "",
             "accorde": None, "reponse": threading.Event(),
             "posee_le": time.monotonic(), "delai": delai,
             "juger": juger, "racine": racine, "agent": agent,
@@ -497,19 +505,37 @@ class Pupitre:
 
         def refuser(raison: str, etat: str = "refusee") -> bool:
             entree["etat"], entree["raison"] = etat, raison
+            # Tranchée, l'entrée n'a plus besoin du contenu proposé : le diff
+            # suffit à la carte, et le constat n'utilisera que l'empreinte.
+            entree.pop("contenu", None)
+            entree.pop("extrait", None)
             publier()
             return False
 
         with self._verrou:
-            if any(e.get("etat") == "attente" for e in demande.get("ecritures") or []):
-                entree["ecritures_en_attente"] = True
-            else:
-                entree["diff"] = ecritures_temoin.diff_de(chemin, contenu, extrait) if chemin \
-                    and (contenu is not None or extrait is not None) else ""
-                lignes = entree["diff"].splitlines()
-                entree["plus"] = sum(1 for l in lignes if l.startswith("+") and not l.startswith("+++"))
-                entree["moins"] = sum(1 for l in lignes if l.startswith("-") and not l.startswith("---"))
-                demande["ecritures"].append(entree)
+            # Le plafond borne la carte **et** la mémoire du tour : sans lui,
+            # une boucle du sous-agent ferait grossir la liste sans fin, chaque
+            # entrée gardant le contenu complet qu'elle proposait.
+            plafond_atteint = len(demande.get("ecritures") or []) >= PLAFOND_ECRITURES
+            if not plafond_atteint:
+                if any(e.get("etat") == "attente" for e in demande.get("ecritures") or []):
+                    entree["ecritures_en_attente"] = True
+                else:
+                    entree["diff"] = ecritures_temoin.diff_de(chemin, contenu, extrait) if chemin \
+                        and (contenu is not None or extrait is not None) else ""
+                    lignes = entree["diff"].splitlines()
+                    entree["plus"] = sum(1 for l in lignes if l.startswith("+") and not l.startswith("+++"))
+                    entree["moins"] = sum(1 for l in lignes if l.startswith("-") and not l.startswith("---"))
+                    demande["ecritures"].append(entree)
+        if plafond_atteint:
+            # Rien n'est publié (la carte est déjà pleine), mais un refus muet
+            # serait indiscernable d'une panne : il reste une ligne au journal.
+            ecritures_temoin.journaliser(
+                racine,
+                f"écriture refusée — sous-agent `{agent}` — `{relatif}` : plafond de "
+                f"{PLAFOND_ECRITURES} écritures atteint pour ce tour",
+                entree["quand"])
+            return False
         if entree.pop("ecritures_en_attente", False):
             # Le protocole fait attendre le sous-agent sur sa première question :
             # une seconde demande ne peut pas arriver avant la réponse. Si elle
@@ -532,7 +558,7 @@ class Pupitre:
 
         if entree.get("accorde") is not True:
             return refuser("refusée par la personne")
-        if ecritures_temoin.empreinte(chemin) != entree["avant"]:
+        if ecritures_temoin.empreinte(absolu) != entree["avant"]:
             return refuser("le fichier a changé depuis l'aperçu : redemande")
         try:
             encore_autorisee = juger(ecriture) is True
@@ -543,11 +569,11 @@ class Pupitre:
 
         try:
             entree["copie"] = (
-                ecritures_temoin.copie_datee(racine, chemin, entree["quand"])
-                if os.path.exists(chemin)
-                else ecritures_temoin.note_de_creation(racine, chemin, entree["quand"]))
+                ecritures_temoin.copie_datee(racine, absolu, entree["quand"])
+                if os.path.exists(absolu)
+                else ecritures_temoin.note_de_creation(racine, absolu, entree["quand"]))
             entree["apercu"] = ecritures_temoin.ecrire_preview(
-                racine, chemin, agent, entree["diff"], entree["quand"])
+                racine, absolu, agent, entree["diff"], entree["quand"])
             ecritures_temoin.journaliser(
                 racine,
                 f"écriture accordée — sous-agent `{agent}` — `{relatif}` "
@@ -555,6 +581,13 @@ class Pupitre:
                 entree["quand"])
         except OSError as exc:
             return refuser(f"témoin impossible ({exc}) : rien n'est accordé")
+        # Le constat comparera le disque à **ce qui a été montré**, pas à un
+        # simple « quelque chose a changé ». Un `edit` partiel ne laisse pas
+        # deviner le fichier final : là, l'empreinte d'avant reste le repère.
+        entree["attendu"] = (ecritures_temoin.empreinte_texte(contenu)
+                             if contenu is not None else None)
+        entree.pop("contenu", None)
+        entree.pop("extrait", None)
         entree["etat"] = "accordee"
         publier()
         return True
@@ -572,6 +605,10 @@ class Pupitre:
             if entree.get("etat") != "attente":
                 raise ValueError("cette écriture est déjà tranchée")
             entree["accorde"] = accorde is True
+            # Tranchée tout de suite : sans cela, deux clics assez rapprochés
+            # passeraient tous les deux avant que le fil en attente ne se
+            # réveille, et le second écraserait la décision du premier.
+            entree["etat"] = "accordee" if entree["accorde"] else "refusee"
         entree["reponse"].set()
 
     def constater_ecritures(self, demande: dict) -> bool:
@@ -586,16 +623,23 @@ class Pupitre:
                 continue
             racine = entree.get("racine") or ""
             chemin = entree.get("chemin_absolu") or ""
-            if ecritures_temoin.constate(chemin, entree.get("avant")):
+            if chemin and not os.path.isabs(chemin):
+                chemin = os.path.join(racine, chemin)
+            attendu = entree.get("attendu")
+            if ecritures_temoin.constate(chemin, entree.get("avant"), attendu):
                 entree["etat"] = "constatee"
                 ecritures_temoin.journaliser(
                     racine, f"écriture constatée — `{entree.get('chemin')}`", entree.get("quand"))
             else:
                 entree["etat"] = "non_constatee"
+                # Dire **pourquoi** : « changé » et « pas comme montré » ne
+                # demandent pas la même chose à la personne qui relit.
+                entree["raison"] = ("le fichier ne porte pas le contenu montré"
+                                    if attendu is not None else "rien de changé sur le disque")
                 ecritures_temoin.journaliser(
                     racine,
                     f"écriture **non constatée** — `{entree.get('chemin')}` : accordée, "
-                    "rien de changé sur le disque", entree.get("quand"))
+                    f"{entree['raison']}", entree.get("quand"))
             change = True
         return change
 

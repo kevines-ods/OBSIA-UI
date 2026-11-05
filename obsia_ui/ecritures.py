@@ -28,6 +28,10 @@ import sys
 #: lisible dans un listing.
 LONGUEUR_SLUG = 80
 
+#: Longueur maximale de l'aperçu montré sur la carte : au-delà, un diff ne se
+#: lit plus, et la personne croit avoir tout vu.
+LIGNES_DIFF = 60
+
 
 def maintenant():
     return datetime.date.today().isoformat()
@@ -55,6 +59,11 @@ def chemin_lisible(racine, chemin):
     if not chemin:
         return "", "inconnue"
     racine = os.path.realpath(racine)
+    # Un chemin relatif se lit **contre le coffre**, jamais contre le dossier
+    # courant du processus : c'est le coffre qu'on juge, et le constat relit
+    # ensuite le même fichier.
+    if not os.path.isabs(chemin):
+        chemin = os.path.join(racine, chemin)
     absolu = os.path.realpath(chemin)
     rel = os.path.relpath(absolu, racine)
     if rel.startswith(".." + os.sep) or rel == "..":
@@ -106,7 +115,12 @@ def diff_de(chemin, contenu, extrait=None):
     if not texte:
         return "… (identique : l'écriture ne change rien)"
     lignes = texte.splitlines()
-    return "\n".join(lignes[:200]) + ("\n… (tronqué)" if len(lignes) > 200 else "")
+    gardees = lignes[:LIGNES_DIFF]
+    if len(lignes) > LIGNES_DIFF:
+        # Ce qui n'est pas montré doit s'annoncer : une coupe muette ferait
+        # croire que la personne a tout lu.
+        gardees.append(f"… {len(lignes) - LIGNES_DIFF} lignes de plus")
+    return "\n".join(gardees)
 
 
 def _slug(relatif):
@@ -207,9 +221,23 @@ def journaliser(racine, ligne, quand=None):
     return chemin
 
 
-def constate(chemin, avant):
-    """L'écriture a-t-elle vraiment eu lieu ? (empreinte changée)"""
-    return empreinte(chemin) != avant
+def empreinte_texte(texte):
+    """Empreinte d'un texte proposé, comparable à celle d'un fichier écrit."""
+    return hashlib.sha256(texte.encode("utf-8")).hexdigest()
+
+
+def constate(chemin, avant, attendu=None):
+    """L'écriture a-t-elle eu lieu **telle qu'elle a été montrée** ?
+
+    `attendu` est l'empreinte du contenu proposé : on l'exige quand la demande
+    portait le texte complet (un fichier qui a bougé d'une autre façon n'est pas
+    l'écriture qu'on a accordée). Pour un `edit`, le résultat complet n'est pas
+    connu d'avance : on retombe sur « la cible a changé ».
+    """
+    actuel = empreinte(chemin)
+    if attendu is not None:
+        return actuel == attendu
+    return actuel != avant
 
 
 def avertir(message):

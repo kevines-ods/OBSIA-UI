@@ -508,6 +508,129 @@ def main():
                  repr(lire(temoin)))
 
         # ================================================================
+        # Critère 15 — une réponse ne vaut que pour **sa** carte, **sa**
+        # session, et **une** fois. Une clé voisine ne doit accorder aucune
+        # autre écriture, et un rejeu ne doit pas défaire une décision.
+        # ================================================================
+        sid = session(FAKE_ACP_SOUS_ECRIT=temoin)
+        vider()
+        with open(temoin, "w", encoding="utf-8") as f:
+            f.write("avant\n")
+        proposer(sid)
+        t, e = attendre_ecriture(sid)
+        verifier("la demande est posée, prête à recevoir les mauvaises clés",
+                 e is not None, f"{ecritures(t)!r}")
+        if e is not None:
+            cle = e["id"]
+            carte_id = carte(t).get("id")
+            avant = empreinte(coffre)
+            mauvais = appel("POST", f"/sessions/{sid}/sous-agent/{carte_id}/ecritures/ecr-99",
+                            {"accorde": True})
+            verifier("une clé absente de la carte n'accorde rien et le dit",
+                     mauvais[0] == 409, f"{mauvais!r}")
+            autre = appel("POST", f"/sessions/une-autre-session/sous-agent/{carte_id}/ecritures/{cle}",
+                          {"accorde": True})
+            verifier("une réponse sous une autre session n'accorde rien",
+                     autre[0] == 409, f"{autre!r}")
+            verifier("après ces refus, la demande attend toujours",
+                     en_attente(dernier_tour(sid)) is not None, f"{ecritures(dernier_tour(sid))!r}")
+            verifier("et le coffre n'a pas bougé", empreinte(coffre) == avant,
+                     f"{sorted(set(empreinte(coffre)) - set(avant))!r}")
+            bon = repondre(sid, t, cle, True)
+            verifier("la bonne clé, elle, accorde", bon[0] == 200, f"{bon!r}")
+            rejoue = repondre(sid, t, cle, False)
+            verifier("une réponse rejouée après la décision est refusée (409)",
+                     rejoue[0] == 409, f"{rejoue!r}")
+            fini = attendre(sid, lambda t: (entree(t, cle) or {}).get("etat")
+                            in ("constatee", "non_constatee"))
+            verifier("le rejeu n'a pas changé la décision",
+                     (entree(fini, cle) or {}).get("etat") == "constatee"
+                     and lire(temoin) == CONTENU,
+                     f"{entree(fini, cle)!r} · {lire(temoin)!r}")
+
+        # ================================================================
+        # Critère 16 — ce que la tranche ne garde pas, et ce qu'elle exige :
+        # plafond de 10 écritures par tour, contenu proposé jeté dès la
+        # décision, et constat contre l'empreinte du contenu **montré**.
+        # ================================================================
+        from obsia_ui import ecritures as module_ecritures
+        from obsia_ui.sous_agents import PLAFOND_ECRITURES, Pupitre
+
+        essai = os.path.join(racine, "essai-memoire")
+        os.makedirs(os.path.join(essai, "0-EN-VRAC"), exist_ok=True)
+        cible = os.path.join(essai, "0-EN-VRAC", "memoire.md")
+        with open(cible, "w", encoding="utf-8") as f:
+            f.write("avant\n")
+        p = Pupitre()
+        demande = p.ouvrir("s-essai")
+
+        def demande_de(contenu):
+            return {"toolCall": {"rawInput": {"file_path": "0-EN-VRAC/memoire.md",
+                                              "content": contenu}}}
+
+        def repondre_cle(cle, accorde=True):
+            """Répond depuis un fil : `demander_ecriture` bloque le sien."""
+            def fil():
+                for _ in range(500):
+                    e = next((e for e in demande["ecritures"]
+                              if e.get("id") == cle and e.get("etat") == "attente"), None)
+                    if e is not None:
+                        p.repondre_ecriture("s-essai", demande["id"], cle, accorde)
+                        return
+                    time.sleep(0.01)
+            threading.Thread(target=fil, daemon=True).start()
+
+        repondre_cle("ecr-1")
+        accorde = p.demander_ecriture(demande, demande_de(CONTENU), lambda d: True, essai,
+                                      agent="écrivain", delai=5.0)
+        e1 = demande["ecritures"][0]
+        verifier("une écriture complète est accordée", accorde is True, repr(accorde))
+        verifier("une fois tranchée, elle ne garde plus le contenu proposé",
+                 "contenu" not in e1 and "extrait" not in e1, str(sorted(e1)))
+        verifier("mais l'empreinte de ce contenu et le diff restent",
+                 bool(e1.get("attendu")) and "après" in (e1.get("diff") or ""),
+                 f"{e1.get('attendu')!r} · {e1.get('diff')!r}")
+
+        with open(cible, "w", encoding="utf-8") as f:
+            f.write(CONTENU)
+        p.constater_ecritures(demande)
+        verifier("le constat accepte l'écriture telle qu'elle a été montrée",
+                 e1["etat"] == "constatee",
+                 f"{e1['etat']} · {e1.get('raison')!r} · lu {lire(cible)!r} "
+                 f"· chemin {e1.get('chemin_absolu')!r} · attendu {e1.get('attendu')!r} "
+                 f"· disque {module_ecritures.empreinte(cible)!r}")
+
+        repondre_cle("ecr-2")
+        p.demander_ecriture(demande, demande_de("autre\n"), lambda d: True, essai,
+                            agent="écrivain", delai=5.0)
+        e2 = demande["ecritures"][1]
+        with open(cible, "w", encoding="utf-8") as f:
+            f.write("pas ce qui était montré\n")
+        p.constater_ecritures(demande)
+        verifier("un fichier qui ne porte pas le contenu montré n'est pas « constatée »",
+                 e2["etat"] == "non_constatee"
+                 and "ne porte pas le contenu montré" in (e2.get("raison") or ""),
+                 f"{e2['etat']!r} · {e2.get('raison')!r}")
+
+        p2 = Pupitre()
+        d2 = p2.ouvrir("s-plafond")
+        for _ in range(PLAFOND_ECRITURES + 1):
+            p2.demander_ecriture(d2, demande_de(CONTENU), lambda d: True, essai,
+                                 agent="écrivain", delai=0.05)
+        verifier(f"au-delà de {PLAFOND_ECRITURES} écritures, le tour n'en accepte plus",
+                 len(d2["ecritures"]) == PLAFOND_ECRITURES, str(len(d2["ecritures"])))
+        verifier("et ce refus reste une ligne au journal, pas un silence",
+                 "plafond de" in (lire(os.path.join(essai, "_MAINTENANCE", "journal.md")) or ""),
+                 (lire(os.path.join(essai, "_MAINTENANCE", "journal.md")) or "")[-300:])
+
+        # L'aperçu ne montre que 60 lignes : au-delà, il annonce ce qu'il coupe.
+        long_diff = module_ecritures.diff_de(
+            "0-EN-VRAC/long.md", "".join(f"ligne {i}\n" for i in range(90)), None)
+        verifier("l'aperçu s'arrête à 60 lignes et dit combien il en coupe",
+                 "lignes de plus" in long_diff and len(long_diff.splitlines()) <= 70,
+                 f"{len(long_diff.splitlines())} ligne(s)")
+
+        # ================================================================
         # Critère 13 — la carte, dans le harnais de page : ce que la personne
         # voit avant de cliquer, et ce que son clic envoie. Sans cet essai, la
         # tranche pourrait être juste côté serveur et muette côté écran.
@@ -554,6 +677,12 @@ def main():
             verifier(f"un silence réglé à {valeur!r} est refusé, avec la règle écrite",
                      code == 1 and "plus grand que zéro" in err,
                      f"code {code} · {sortie!r} · {err[-200:]}")
+        code, sortie, err = delai("3600")
+        verifier("une heure reste une valeur acceptée", code == 0 and sortie == "3600.0",
+                 f"code {code} · {sortie!r} · {err[-200:]}")
+        code, sortie, err = delai("3601")
+        verifier("au-delà d'une heure, le silence est refusé au démarrage",
+                 code == 1 and "dépasser" in err, f"code {code} · {sortie!r} · {err[-200:]}")
     finally:
         arreter()
 
