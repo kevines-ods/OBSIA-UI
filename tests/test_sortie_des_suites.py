@@ -63,8 +63,9 @@ ECRITURES = ("append", "extend", "insert", "add")
 #: sortie, qui ne doit pas rendre ce fichier rouge sur le runner.
 PORT_DEVTOOLS = "port DevTools"
 
-#: Une suite `unittest` rend son propre code : elle ne tient pas de `ECHECS`.
-EXEMPTEES = {"test_nouveau_jeton.py"}
+#: Les suites `unittest` : elles rendent leur propre code (1 dès qu'un test
+#: échoue), la règle syntaxique ci-dessous ne peut pas le prouver.
+EXEMPTEES = {"test_nouveau_jeton.py", "test_adresse_appairage.py"}
 
 
 def verifier(nom, condition, detail=""):
@@ -179,13 +180,18 @@ def faute(nom, source):
 
 
 def exemption_valable(chemin):
-    """Une exemption ne tient que si `unittest` décide vraiment du code de sortie."""
+    """Une exemption ne tient que si `unittest` décide vraiment du code de sortie.
+
+    Deux formes, toutes deux contrôlées par `unittest` lui-même : la suite rend
+    `sys.exit(0 if …wasSuccessful() else 1)`, ou elle délègue tout à
+    `unittest.main(…)` (qui sort de lui-même, en 1 dès qu'un test échoue).
+    """
     with open(chemin, encoding="utf-8") as fichier:
         source = fichier.read()
     if "import unittest" not in source and "from unittest" not in source:
         return "n'importe pas unittest"
-    if "wasSuccessful" not in source:
-        return "ne fonde pas sa sortie sur wasSuccessful"
+    if "wasSuccessful" not in source and "unittest.main(" not in source:
+        return "ne fonde pas sa sortie sur unittest (wasSuccessful, unittest.main)"
     return ""
 
 

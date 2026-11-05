@@ -260,5 +260,6 @@ verifier(
 print()
 if echecs:
     print(f"{echecs} vérification(s) en échec.")
-    sys.exit(1)
-print("Toutes les vérifications passent.")
+else:
+    print("Toutes les vérifications passent.")
+sys.exit(1 if echecs else 0)
