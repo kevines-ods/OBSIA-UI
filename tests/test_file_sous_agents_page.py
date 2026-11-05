@@ -30,14 +30,16 @@ ATTENDUS = [
 ]
 
 
+ECHECS = []
+
+
+def verifier(libelle, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(libelle)
+
+
 def main() -> int:
-    echecs = 0
-
-    def verifier(libelle, condition, detail=""):
-        nonlocal echecs
-        print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
-        echecs += 0 if condition else 1
-
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if not node:
@@ -61,12 +63,13 @@ def main() -> int:
     for nom in ATTENDUS:
         verifier(nom, nom in reussies, " ; ".join(tombees))
 
-    if echecs:
-        print(f"\nÉCHECS ({echecs}).")
+    if ECHECS:
+        print(f"\nÉCHECS ({len(ECHECS)}).")
         return 1
     print("\nT2 — la file des sous-agents : tout passe.")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    issue = main()
+    sys.exit(1 if ECHECS else (issue or 0))

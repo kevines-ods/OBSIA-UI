@@ -621,4 +621,5 @@ def requete(port, methode, chemin, corps=None, entetes=None, avec_jeton=True, br
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    issue = main()
+    sys.exit(1 if ECHECS else (issue or 0))
