@@ -35,22 +35,24 @@ def lire(chemin: str) -> str:
     return "".join(lignes)
 
 
+ECHECS = []
+
+
 def main() -> int:
     workflow = lire(os.path.join(RACINE, ".github", "workflows", "verifier.yml"))
     with open(os.path.join(RACINE, "README.md"), encoding="utf-8") as f:
         readme = f.read()
-    fautes = []
 
     # Une suite rangée dans un sous-dossier échapperait à la liste : elle se dit.
     for chemin in sorted(glob.glob(os.path.join(ICI, "**", "test_*.py"), recursive=True)):
         if os.path.dirname(chemin) != ICI:
-            fautes.append(f"{os.path.relpath(chemin, RACINE)} est hors de tests/ : ni appelée ni contrôlée")
+            ECHECS.append(f"{os.path.relpath(chemin, RACINE)} est hors de tests/ : ni appelée ni contrôlée")
     for chemin in sorted(glob.glob(os.path.join(ICI, "test_*.py"))):
         nom = os.path.basename(chemin)
         if f"python3 tests/{nom}" not in workflow:
-            fautes.append(f"{nom} n'est pas appelée par verifier.yml")
+            ECHECS.append(f"{nom} n'est pas appelée par verifier.yml")
         if f"python3 tests/{nom}" not in readme:
-            fautes.append(f"{nom} n'est pas dans la liste du README.md (CONSTRAINTS.md la donne comme porte)")
+            ECHECS.append(f"{nom} n'est pas dans la liste du README.md (CONSTRAINTS.md la donne comme porte)")
 
     soi = os.path.abspath(__file__)
     sources = {
@@ -66,14 +68,15 @@ def main() -> int:
         # usage de `phase24e2.mjs`.
         utilise = nom in workflow or any(nom in texte for c, texte in sources.items() if c != chemin)
         if not utilise:
-            fautes.append(f"{nom} n'est utilisé par aucune suite ni par verifier.yml")
+            ECHECS.append(f"{nom} n'est utilisé par aucune suite ni par verifier.yml")
 
-    for faute in fautes:
+    for faute in ECHECS:
         print(f"ÉCHEC : {faute}")
-    if not fautes:
+    if not ECHECS:
         print("OK : toutes les suites sont appelées par la CI.")
-    return 1 if fautes else 0
+    return 1 if ECHECS else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    issue = main()
+    sys.exit(1 if ECHECS else (issue or 0))

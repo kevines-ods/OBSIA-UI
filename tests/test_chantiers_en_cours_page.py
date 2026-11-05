@@ -395,4 +395,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    issue = main()
+    # Un `return` tôt dans main() — un critère en échec avant le bilan — sortait
+    # en code 0 alors qu'un [ÉCHEC] était affiché : la CI croyait la suite
+    # verte. Le code de sortie suit donc la liste des échecs.
+    sys.exit(1 if ECHECS else (issue or 0))

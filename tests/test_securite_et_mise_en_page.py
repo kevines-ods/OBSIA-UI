@@ -112,7 +112,12 @@ def main():
         verifier("un jeton faux reste refusé (401)", code == 401, f"reçu {code}")
 
         # -- 3 et 4. la page, dans un vrai navigateur --------------------------
-        captures = sys.argv[1] if len(sys.argv) > 1 else ""
+        # Le dossier des captures, s'il est demandé à la main. Sous
+        # `mesurer_couverture.py`, le premier argument est `--traceur` : le
+        # prendre pour un dossier faisait échouer le navigateur (ENOENT) — et
+        # cet échec était masqué par un code de sortie 0.
+        premier = sys.argv[1] if len(sys.argv) > 1 else ""
+        captures = "" if premier.startswith("-") else premier
         sortie = subprocess.run(
             ["node", os.path.join(RACINE, "tests", "mise_en_page.mjs"), f"http://127.0.0.1:{port}/?token={jeton}", captures],
             capture_output=True, text=True, timeout=240,
@@ -169,4 +174,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    issue = main()
+    # Un `return` tôt dans main() — un critère en échec avant le bilan — sortait
+    # en code 0 alors qu'un [ÉCHEC] était affiché : la CI croyait la suite
+    # verte. Le code de sortie suit donc la liste des échecs.
+    sys.exit(1 if ECHECS else (issue or 0))
