@@ -341,6 +341,48 @@ verifier(
 )
 shutil.rmtree(dossier_lent, ignore_errors=True)
 
+# ---- 3 quater. un démarrage raté est relancé une fois, et c'est dit ---------
+# Trois chutes de la CI tombées sur la même suite (runs 42006967125, 42035618300,
+# 42048874752), toutes avec le même état : « toujours en cours » — le navigateur
+# vit mais n'annonce pas son port dans les 30 s. Une relance **du lancement**,
+# une seule, est le remède ; les scénarios, eux, ne sont jamais rejoués.
+dossier_relance = tempfile.mkdtemp(prefix="obsia-chromium-relance-")
+compteur = os.path.join(dossier_relance, "lancements")
+relance = os.path.join(dossier_relance, "chromium")
+with open(relance, "w", encoding="utf-8") as fichier:
+    fichier.write(
+        "#!/bin/sh\n"
+        f'echo lancement >> "{compteur}"\n'
+        "echo 'snap : le profil jetable n a pas ete cree a temps' >&2\n"
+        "exit 2\n"
+    )
+os.chmod(relance, 0o755)
+essai_relance = subprocess.run(
+    [sys.executable, os.path.join(TEST, "test_coque_grand_ecran.py")],
+    capture_output=True, text=True, timeout=300,
+    env={**os.environ, "CHROMIUM": relance},
+)
+with open(compteur, encoding="utf-8") as fichier:
+    lancements = len(fichier.read().split())
+verifier(
+    "un démarrage raté est relancé une seule fois (deux lancements, pas trois)",
+    lancements == 2,
+    f"{lancements} lancement(s)",
+)
+verifier(
+    "… et la relance est dite, avec la cause et le code de sortie",
+    "après une relance" in essai_relance.stdout and "code 2" in essai_relance.stdout,
+    (essai_relance.stdout + essai_relance.stderr)[-300:],
+)
+# Garde-fou : relancer un binaire qui n'existe pas ne changerait rien, et
+# l'attente d'un second essai ne doit pas s'ajouter au temps d'une vraie panne.
+verifier(
+    "un binaire introuvable n'est pas relancé (rien ne changerait)",
+    "relance" not in essai.stdout,
+    essai.stdout[-300:],
+)
+shutil.rmtree(dossier_relance, ignore_errors=True)
+
 
 # ---- 4. et la correction ne rend pas tout rouge ------------------------------
 # Le binaire est cherché comme `tests/chromium.mjs` le fait : `CHROMIUM`, puis
