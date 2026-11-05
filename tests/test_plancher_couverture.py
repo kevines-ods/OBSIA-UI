@@ -474,6 +474,26 @@ def main() -> int:
         lisible,
     )
 
+    # --- 9. les suites que la mesure relance s'y prêtent
+    #
+    # `mesurer_couverture.py` relance chaque suite avec `--traceur <chemin>`.
+    # Deux d'entre elles ne s'y prêtaient pas, et la couverture ne rendait donc
+    # rien du tout en CI (mesuré le 2026-11-05) : `test_adresse_appairage.py`
+    # passait l'argument à `unittest.main()`, qui le refusait comme inconnu, et
+    # `test_nom_des_regles.py` sortait en 1 parce qu'en CI la règle du plancher
+    # est supposée posée — or, sous le traceur, aucune règle n'est posée.
+    for suite in ("test_adresse_appairage.py", "test_nom_des_regles.py"):
+        trace = subprocess.run(
+            [sys.executable, os.path.join(RACINE, "tests", suite), "--traceur", os.devnull],
+            capture_output=True, text=True, timeout=300, cwd=RACINE,
+            env={**os.environ, "CI": "1"},
+        )
+        verifier(
+            f"{suite} se laisse relancer sous le traceur de la couverture",
+            trace.returncode == 0,
+            f"code {trace.returncode} — {(trace.stdout + trace.stderr).strip()[-200:]}",
+        )
+
     shutil.rmtree(depot, ignore_errors=True)
     shutil.rmtree(vide, ignore_errors=True)
 

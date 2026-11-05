@@ -182,7 +182,12 @@ def main() -> int:
         )
         # En CI, la règle est toujours posée par le travail « plancher » : son
         # absence veut dire que ce contrôle a été déplacé ailleurs, et un saut
-        # y serait un vert à chaque PR.
+        # y serait un vert à chaque PR. Sauf quand la mesure de couverture
+        # relance cette suite avec `--traceur` : elle mesure, elle ne pose aucune
+        # règle, et c'est au travail « plancher » de dire si elle est posée.
+        if "--traceur" in sys.argv:
+            print("       Relancée par la mesure de couverture : ce n'est pas elle qui la pose.")
+            return 0
         return 1 if os.environ.get("CI") else 0
 
     with open(SOURCE, encoding="utf-8") as f:
