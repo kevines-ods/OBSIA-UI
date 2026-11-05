@@ -105,7 +105,7 @@ def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str
     return env
 
 
-def _option_de(genre: str, options: list) -> Optional[str]:
+def _option_de(genre: str, options: list, une_seule_fois: bool = False) -> Optional[str]:
     """L'`optionId` que l'agent a lui-même offert pour ce genre de décision.
 
     On ne **fabrique** pas d'identifiant : on prend celui de la liste reçue.
@@ -121,6 +121,12 @@ def _option_de(genre: str, options: list) -> Optional[str]:
     genre. Sans cela, un agent qui liste `allow_always` en premier ferait
     accorder, d'un seul clic, une permission valable pour toute la session. Le
     tiret et le souligné sont traités pareil (`allow-once` comme `allow_once`).
+
+    `une_seule_fois` ferme la porte restante : dans la **voie déléguée**, nul ne
+    clique, et un `allow_always` vaudrait laissez-passer pour toute la session
+    au nom d'un sous-agent. Seul un accord valable pour *cette* demande est
+    donc accepté ; si l'agent n'en offre pas, on rend `None` et le pont répondra
+    `cancelled` — un refus, jamais un accord par défaut.
     """
     offertes = [option for option in options if isinstance(option, dict)]
 
@@ -134,6 +140,8 @@ def _option_de(genre: str, options: list) -> Optional[str]:
             identifiant = _identifiant(option)
             if identifiant is not None:
                 return identifiant
+    if une_seule_fois:
+        return None
     for option in offertes:
         if str(option.get("kind", "")).replace("-", "_").startswith(genre):
             identifiant = _identifiant(option)
@@ -143,7 +151,8 @@ def _option_de(genre: str, options: list) -> Optional[str]:
 
 
 def _resultat_de_permission(
-    demande: dict, decider: Optional[Callable[[dict], Optional[bool]]]
+    demande: dict, decider: Optional[Callable[[dict], Optional[bool]]],
+    une_seule_fois: bool = False,
 ) -> dict:
     """Traduit la décision de l'interface en résultat ACP.
 
@@ -162,7 +171,7 @@ def _resultat_de_permission(
         options = []
     accepte = decider(demande) if decider is not None else None
     if accepte is True:
-        identifiant = _option_de("allow", options)
+        identifiant = _option_de("allow", options, une_seule_fois=une_seule_fois)
     elif accepte is False:
         identifiant = _option_de("reject", options)
     else:
@@ -226,6 +235,7 @@ class AcpProvider(Fournisseur):
         effort: str = "normal",
         noter_effort: Optional[Callable[[list[str]], None]] = None,
         outil: str = "",
+        une_seule_fois: bool = False,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -260,6 +270,10 @@ class AcpProvider(Fournisseur):
         #: pont expose — pour que le panneau sache, sans deviner.
         self.effort = effort
         self.noter_effort = noter_effort
+        #: Voie déléguée : personne ne clique derrière `demander_permission`.
+        #: N'accepter qu'un accord valable pour cette demande (`*_once`) y évite
+        #: qu'un `allow_always` devienne un laissez-passer de session.
+        self.une_seule_fois = une_seule_fois
         self._options = None
         #: Le pont n'est pas toujours installé : quand l'interpréteur va le
         #: chercher, la poignée de main inclut un téléchargement (docs/ACP.md).
@@ -517,6 +531,7 @@ class AcpProvider(Fournisseur):
                             "result": _resultat_de_permission(
                                 demande if isinstance(demande, dict) else {},
                                 self.demander_permission,
+                                une_seule_fois=self.une_seule_fois,
                             ),
                         })
                         return

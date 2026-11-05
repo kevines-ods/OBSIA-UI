@@ -311,6 +311,24 @@ def main():
         verifier("quand l'agent demande l'autorisation pour une cible hors coffre, le rappel refuse (le fichier n'existe pas)",
                  not os.path.exists(hors_coffre), f"{hors_coffre} existe !")
 
+        # Voie déléguée : personne ne clique derrière le rappel. Un agent qui
+        # n'offre qu'un accord de session (`allow_always`) doit être refusé —
+        # sinon un seul accord vaudrait laissez-passer pour tout le tour.
+        sans_once = os.path.join(coffre, "0-EN-VRAC", "toujours-pas-sans-once.md")
+        vider()
+        _, s4 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = sans_once
+        os.environ["FAKE_ACP_SANS_ONCE"] = "1"
+        poser_appel({"tache": "Écris dans la boîte d'arrivée.", "chemins": [], "version": "écrivain"})
+        lancer_tour(s4["id"])
+        t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s4["id"], t, {"decision": "valider"})
+        attendre(s4["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        os.environ.pop("FAKE_ACP_SANS_ONCE", None)
+        verifier("un agent qui n'offre qu'un accord de session est refusé, même en zone autorisée",
+                 not os.path.exists(sans_once), f"{sans_once} existe !")
+
         # T3a — dans le coffre, mais hors des zones d'écriture du contrat
         # (§7.3) : la permission refuse aussi. C'est la différence avec avant,
         # où « dans le coffre » suffisait.

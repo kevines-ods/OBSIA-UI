@@ -367,6 +367,13 @@ def traiter(message: dict) -> None:
                 if cible
                 else []
             )
+            if cible and os.environ.get("FAKE_ACP_SANS_ONCE"):
+                # Un agent qui n'offre que des accords de session : la voie
+                # déléguée doit refuser plutôt que prendre un laissez-passer.
+                options = [
+                    {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
+                    {"optionId": "reject-always", "name": "No", "kind": "reject_always"},
+                ]
             envoyer({
                 "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
                 "params": {
@@ -422,11 +429,21 @@ def traiter(message: dict) -> None:
                 })
             cible = os.environ.get("FAKE_ACP_SOUS_ECRIT")
             if cible:
+                options_ecriture = [
+                    {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
+                    {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
+                    {"optionId": "reject", "name": "No", "kind": "reject_once"},
+                ]
+                if os.environ.get("FAKE_ACP_SANS_ONCE"):
+                    # Un agent qui n'offre que des accords de session : la voie
+                    # déléguée doit refuser plutôt que prendre un laissez-passer.
+                    options_ecriture = [
+                        {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
+                        {"optionId": "reject-always", "name": "No", "kind": "reject_always"},
+                    ]
                 envoyer({
                     "jsonrpc": "2.0", "id": 98, "method": "session/request_permission",
-                    "params": {"sessionId": session, "options": [
-                        {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
-                        {"optionId": "reject", "name": "No", "kind": "reject_once"}],
+                    "params": {"sessionId": session, "options": options_ecriture,
                         "toolCall": {"toolCallId": "o2", "kind": "edit", "title": "écrire",
                                      "locations": [{"path": cible}], "rawInput": {"file_path": cible}}},
                 })

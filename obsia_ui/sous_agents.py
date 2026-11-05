@@ -230,9 +230,10 @@ def _permission_opencode(environnement: dict[str, str], permission: dict) -> dic
 
 
 def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Ajoute `write`, `edit`, `shell` à `deny` à la configuration en ligne
-    d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
-    return _permission_opencode(environnement, {"write": "deny", "edit": "deny", "shell": "deny"})
+    """Ajoute `write`, `edit`, `patch`, `shell` à `deny` à la configuration en
+    ligne d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
+    return _permission_opencode(environnement, {"write": "deny", "edit": "deny",
+                                                "patch": "deny", "shell": "deny"})
 
 
 def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
@@ -244,9 +245,18 @@ def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
     qui rend le juge (`gestionnaire.agents.juge_la_demande`) effectif : avec
     `allow`, opencode écrivait sans jamais demander, et le juge ne voyait rien.
 
+    `patch` est réglé lui aussi : `apply_patch` a **sa propre catégorie** dans
+    opencode (distincte de `write`/`edit`) et écrit comme lui, en déplaçant
+    (`movePath`) ; une catégorie non réglée ne se voit pas dans la configuration
+    et laisse l'outil décider. Côté ACP son `kind` vaut « edit » : si une
+    demande arrive, le juge la traite comme une écriture, destination comprise.
+    Défense en profondeur : la mesure n'a pas pu faire émettre un `apply_patch`
+    au vrai binaire (les modèles locaux n'ont proposé que `write`/`edit`).
+
     `shell` reste à `deny` — la barrière mesurée en B0, et la seule qui compte.
     """
-    return _permission_opencode(environnement, {"write": "ask", "edit": "ask", "shell": "deny"})
+    return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
+                                                "patch": "ask", "shell": "deny"})
 
 
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:

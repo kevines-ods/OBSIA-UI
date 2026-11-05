@@ -96,6 +96,22 @@ verifier(
     "écrire dans les mémoires de l'agent du tour est accordé",
     accorde(True, demande("write", chemin("0-MEMOIRES", "assistant", "expériences", "x.md"))),
 )
+# Les deux surfaces propres à la personne, communes à tous les agents : un
+# délégué ne les écrit pas sans témoin jusqu'à T3b.
+verifier(
+    "écrire 0-MEMOIRES/préférences/ est REFUSÉ à cette voie (surface de la personne)",
+    not accorde(True, demande("write", chemin("0-MEMOIRES", "préférences", "2026-11-04-x.md"))),
+)
+verifier(
+    "écrire 0-PERSONNELS/profil-utilisateur.md est REFUSÉ à cette voie (surface de la personne)",
+    not accorde(True, demande("write", chemin("0-PERSONNELS", "profil-utilisateur.md"))),
+)
+# Lire n'est pas écrire : la restriction de `0-PROJETS/` ne doit pas fermer la
+# lecture des carnets et des plans, dont le sous-agent a besoin pour travailler.
+verifier(
+    "LIRE dans 0-PROJETS reste accordé (la restriction ne parle que d'écriture)",
+    accorde(True, demande("read", chemin("0-PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
+)
 verifier(
     "écrire hors du coffre est refusé",
     not accorde(True, demande("write", "/tmp/ailleurs.md")),
@@ -165,6 +181,68 @@ verifier(
 verifier(
     "un déplacement de zone à zone est accordé",
     accorde(True, demande("move", chemin("0-EN-VRAC", "a.md"), chemin("_MAINTENANCE", "a.md"))),
+)
+# Un `apply_patch` arrive avec `kind = "edit"` et **deux** lieux : le fichier et,
+# pour une mise à jour qui déplace, `movePath`. La destination doit être jugée.
+verifier(
+    "un patch de zone vers 0-PROJETS est refusé (la destination movePath est jugée)",
+    not accorde(True, demande("edit", chemin("0-EN-VRAC", "a.md"),
+                              chemin("0-PROJETS", "p", "carnets", "a.md"))),
+)
+verifier(
+    "un patch de zone vers zone est accordé",
+    accorde(True, demande("edit", chemin("0-EN-VRAC", "a.md"), chemin("0-SAVOIRS", "a.md"))),
+)
+
+# ---- la barrière doit régler TOUTES les catégories d'écriture ----------------
+# opencode v2.0.32 range apply_patch dans une catégorie `patch`, distincte de
+# write/edit : laissée non réglée, elle écrivait et déplaçait sans demande.
+# `kind` vaut « edit » côté ACP, donc le juge l'accepterait — mais il ne serait
+# jamais appelé.
+import json  # noqa: E402
+import obsia_ui.sous_agents as sous_agents  # noqa: E402
+
+
+def permission_posee(environnement):
+    return json.loads(environnement["OPENCODE_CONFIG_CONTENT"]).get("permission") or {}
+
+
+ecriture = permission_posee(sous_agents.barriere_ecriture_opencode({}))
+verifier(
+    "la barrière d'écriture règle aussi `patch` à ask (apply_patch a sa propre catégorie)",
+    ecriture.get("patch") == "ask",
+    f"{ecriture}",
+)
+lecture = permission_posee(sous_agents.barriere_opencode({}))
+verifier(
+    "la barrière de lecture seule règle `patch` à deny",
+    lecture.get("patch") == "deny",
+    f"{lecture}",
+)
+
+# ---- la voie déléguée n'accepte qu'un accord valable pour CETTE demande -----
+from obsia_ui.providers.acp import _option_de, _resultat_de_permission  # noqa: E402
+
+toujours = [{"optionId": "always-1", "kind": "allow_always"},
+            {"optionId": "reject-always", "kind": "reject_always"}]
+une_fois = [{"optionId": "once-1", "kind": "allow_once"},
+            {"optionId": "reject-once", "kind": "reject_once"}]
+verifier(
+    "en voie déléguée, un agent qui n'offre que allow_always obtient un refus, pas un laissez-passer",
+    _option_de("allow", toujours, une_seule_fois=True) is None,
+)
+verifier(
+    "en voie déléguée, l'accord « une fois » reste pris quand il est offert",
+    _option_de("allow", une_fois, une_seule_fois=True) == "once-1",
+)
+verifier(
+    "en voie déléguée, la réponse à un agent qui n'offre que always est `cancelled`",
+    _resultat_de_permission({"options": toujours}, lambda d: True, une_seule_fois=True)
+    == {"outcome": {"outcome": "cancelled"}},
+)
+verifier(
+    "dans la boucle principale, allow_always reste accepté (Kev l'a choisi sur la carte)",
+    _option_de("allow", toujours) == "always-1",
 )
 
 print()
