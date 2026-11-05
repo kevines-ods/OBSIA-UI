@@ -24,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -147,7 +148,16 @@ def version(nom, outil="acp:opencode"):
 
 try:
     v = version("lecteur opencode")
-    v_refusee = version("lecteur vibe", outil="acp:vibe")
+    # Une version d'un outil que `lancable` refuse : inconnue sur un runner sans le
+    # binaire, le serveur la refuse déjà à la création (400) — c'est la même barre ;
+    # là où elle existe, elle ne doit **pas** entrer dans l'énumération.
+    try:
+        non_lancable = version("lecteur vibe", outil="acp:vibe")
+        non_lancable_absente = None  # jugé plus bas, contre l'énumération servie
+    except urllib.error.HTTPError as refus:
+        non_lancable, non_lancable_absente = {}, (
+            refus.code == 400 and not sous_agents.lancable({"outil": "acp:vibe"})[0]
+        )
 
     # Session 1 : la liste se fige ici.
     s1 = appel("POST", "/sessions", {"version": v["id"]})
@@ -162,7 +172,9 @@ try:
     )
     verifier(
         "elle ne porte jamais une version que le serveur refuserait de lancer",
-        v_refusee["nom"] not in valeurs1 and set(valeurs1) <= {v["nom"]},
+        (non_lancable_absente if non_lancable_absente is not None
+         else non_lancable["nom"] not in valeurs1)
+        and set(valeurs1) <= {v["nom"]},
         json.dumps(valeurs1, ensure_ascii=False)[:300],
     )
     description = str(annonce1.get("description", ""))
