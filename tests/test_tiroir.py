@@ -13,6 +13,12 @@ Critères d'acceptation de la tranche UX du 2026-11-05, écrits **avant** le cod
   5. Grand écran (1440×900) : le tiroir est une 3e colonne pleine hauteur à
      droite ; le fil n'est pas recouvert et répond encore au clic ; le fond
      n'est pas figé.
+  6. Téléphone, tiroir ouvert : les zones qu'il recouvre (barre du haut, panneau
+     des conversations, fil et saisie, barre d'état) portent `inert` ; une
+     tabulation depuis son dernier contrôle ne réveille aucun contrôle d'une
+     zone recouverte. Grand écran : aucune zone `inert`.
+  7. Page d'arrivée sans conversation : « Chantiers » s'affiche tout seul, mais
+     le focus n'est pas volé (il reste sur `body`, le ✕ ne le prend pas).
 
 Usage : python3 tests/test_tiroir.py
 """
@@ -69,6 +75,13 @@ def main() -> int:
             m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
             verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-400:])
             tel, echap, bureau = (m.get(k, {}) for k in ("telephone:ouvert", "telephone:echap", "bureau:ouvert"))
+            arrivee, tab = m.get("telephone:arrivee", {}), m.get("telephone:tab", {})
+            zones = ("topbar", "conversations", "fil", "saisie", "barreEtat")
+
+            # -- page d'arrivée : personne n'a demandé le tiroir ---------------
+            verifier("arrivée sans conversation : Chantiers s'affiche sans que le focus soit pris",
+                     arrivee.get("corps") is True and arrivee.get("focus") == "",
+                     f"focus {arrivee.get('focus')!r} — corps {arrivee.get('corps')!r}")
 
             verifier("le crayon de la barre du haut a disparu", tel.get("renommer") is False, str(tel.get("renommer")))
 
@@ -86,6 +99,16 @@ def main() -> int:
             verifier("téléphone : le tiroir porte son ✕", tel.get("croix") is True, str(tel.get("croix")))
             verifier("téléphone : le premier élément du tiroir prend le focus", tel.get("focus") == "fermer-tiroir", str(tel.get("focus")))
             verifier("téléphone : le fond ne défile plus", tel.get("verrou") == "hidden", str(tel.get("verrou")))
+            inertes = tel.get("inertes") or {}
+            verifier("téléphone : ce que le tiroir recouvre est retiré du clavier (inert)",
+                     all(inertes.get(z) is True for z in zones), str(inertes))
+            passages = tab.get("passages") or []
+            verifier("téléphone : la tabulation ne réveille aucun contrôle recouvert",
+                     tab.get("focusDansRecouvert") is False and not any(p in zones for p in passages),
+                     f"passages {passages!r} — focus {tab.get('focus')!r}")
+            verifier("téléphone : la tabulation reste dans le tiroir (ou nulle part)",
+                     bool(passages) and all(p in ("tiroirs", "corps") for p in passages),
+                     f"passages {passages!r}")
 
             verifier("téléphone : Échap referme le tiroir", echap.get("ouvert") is False, str(echap.get("ouvert")))
             verifier(
@@ -108,6 +131,9 @@ def main() -> int:
             )
             verifier("grand écran : la colonne est assez large", t.get("largeur", 0) >= 300, str(t.get("largeur")))
             verifier("grand écran : le fond n'est pas figé", bureau.get("verrou") != "hidden", str(bureau.get("verrou")))
+            inertes = bureau.get("inertes") or {}
+            verifier("grand écran : rien n'est retiré du clavier — le tiroir est une colonne",
+                     all(inertes.get(z) is False for z in zones), str(inertes))
             verifier("grand écran : la fenêtre est bien celle de 1440×900", f.get("largeur") == 1440, str(f))
     finally:
         srv.shutdown()

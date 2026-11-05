@@ -2784,6 +2784,35 @@ function chargerAppairage() {
   let ouvertAvant = false;
   let visiblesAvant = [];
   let origine = null;
+  // Ce que le tiroir recouvre en plein écran — sauf lui-même : il vit dans
+  // `#module-fil`.
+  const recouvertes = () => [
+    document.getElementById("barre-haut"),
+    document.getElementById("panneau-gauche"),
+    document.getElementById("zone-fil"),
+    document.getElementById("zone-saisie"),
+    document.getElementById("barre-etat"),
+  ].filter(Boolean);
+  // `matchMedia` n'existe pas dans tous les rendus (le harnais de page s'en
+  // passe, et n'a même pas de `window`) : son absence veut dire « pas de plein
+  // écran », pas une exception.
+  const enTelephone = () => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    const mq = window.matchMedia("(max-width: 899px)");
+    return !!(mq && mq.matches);
+  };
+  // Sur téléphone le tiroir est un calque : ce qu'il recouvre sort du parcours
+  // clavier (`inert`). Sans ça, Tab entre dans la barre d'état, la barre du
+  // haut et la zone de saisie — invisibles — et Entrée agit dessus (envoi d'un
+  // message, bascule d'un panneau). Au-delà de 900 px c'est une colonne : rien
+  // n'est recouvert, rien n'est inerte.
+  const accorderLeClavier = (ouvert) => {
+    const calque = ouvert && enTelephone();
+    for (const zone of recouvertes()) {
+      if (calque) zone.setAttribute("inert", "");
+      else zone.removeAttribute("inert");
+    }
+  };
   const accorder = () => {
     const ouverts = panneaux().filter((p) => getComputedStyle(p).display !== "none");
     const ouvert = ouverts.length > 0;
@@ -2796,6 +2825,10 @@ function chargerAppairage() {
     tiroirs.classList.toggle("ouvert", ouvert);
     fil.classList.toggle("tiroir-ouvert", ouvert);
     document.body.classList.toggle("tiroir-ouvert", ouvert);
+    // Le focus se lit **avant** `inert` : poser `inert` sur la zone qui le
+    // porte le renvoie sur `body`, et l'on ne saurait plus d'où l'on vient.
+    const actif = ouvert && ouvert !== ouvertAvant ? document.activeElement : null;
+    accorderLeClavier(ouvert);
     const module = choisi ? MODULES.find((m) => m.element === choisi.id) : null;
     // N'écrire que si le titre change : l'observateur regarde aussi le contenu
     // du tiroir, et réécrire à l'identique en boucle figerait la page.
@@ -2805,7 +2838,14 @@ function chargerAppairage() {
     ouvertAvant = ouvert;
     if (ouvert) {
       // Le premier élément du tiroir prend le focus ; on retient d'où l'on vient.
-      origine = document.activeElement;
+      // Sauf si personne ne l'a demandé : au chargement sans conversation,
+      // « Chantiers » s'affiche de lui-même et le focus est resté sur `body` —
+      // le prendre alors serait voler l'attention sans geste.
+      if (!actif || actif === document.body) {
+        origine = null;
+        return;
+      }
+      origine = actif;
       document.getElementById("fermer-tiroir").focus();
       return;
     }
@@ -2818,6 +2858,12 @@ function chargerAppairage() {
     origine = null;
   };
   new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
+  // Passer de 900 px à 899 px change la nature du tiroir (colonne ↔ calque)
+  // sans qu'aucune mutation ne le signale : il faut rejouer l'accord.
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const telephone = window.matchMedia("(max-width: 899px)");
+    if (telephone.addEventListener) telephone.addEventListener("change", accorder);
+  }
   accorder();
 })();
 

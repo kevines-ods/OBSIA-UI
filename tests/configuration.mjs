@@ -61,6 +61,17 @@ async function main() {
     await evaluer(`[...document.getElementById("tiroirs").children].filter((p) => !p.classList.contains("tiroir-tete")).forEach((p) => { p.style.display = "none"; })`);
     await attendre(200);
     const releve = async (scenario) => emettre({ scenario: `${nom}:${scenario}`, ...(await evaluer(ETAT)) });
+    // Sur téléphone le tiroir est un calque plein écran : tant qu'un module y est
+    // affiché, la barre du haut est recouverte et sort du parcours clavier
+    // (`inert`, tranche « tiroir inert »). Une personne referme le tiroir avant
+    // de revenir à la barre ; les scénarios qui reprennent la barre au clavier
+    // après avoir ouvert un module rejouent ce geste. Au-delà de 900 px le
+    // tiroir est une colonne : rien n'est recouvert, rien à refermer.
+    const refermerLeTiroir = async () => {
+      if (nom !== "telephone") return;
+      await evaluer(`[...document.getElementById("tiroirs").children].filter((p) => !p.classList.contains("tiroir-tete")).forEach((p) => { p.style.display = "none"; })`);
+      await attendre(250);
+    };
 
     await releve("ouverture");
     await evaluer(`document.getElementById("bouton-configuration").click()`);
@@ -72,6 +83,7 @@ async function main() {
     await evaluer(`document.getElementById("bouton-configuration").click()`);
     await attendre(200);
     await releve("menu-rouvert");
+    await refermerLeTiroir();
     await touche("Escape", "Escape", 27);
     await releve("echap");
     await evaluer(`document.getElementById("bouton-configuration").click()`);
@@ -91,6 +103,7 @@ async function main() {
     await touche("Enter", "Enter", 13);
     await attendre(500);
     await releve("clavier-choisi");
+    await refermerLeTiroir();
     // Tab quitte la liste : elle se referme.
     await evaluer(`document.getElementById("bouton-configuration").focus()`);
     await touche("Enter", "Enter", 13);
