@@ -86,7 +86,9 @@ HOTE_PUBLIC=""             # l'adresse qu'un autre appareil compose (tailnet)
 CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
-VENV="/tmp/venv-obsia-ui"
+# Où vit le venv : /tmp par défaut (recréé au besoin, mais vidé au reboot) ;
+# `OBSIA_UI_VENV` le pose ailleurs, durablement, sans toucher à ce script.
+VENV="${OBSIA_UI_VENV:-/tmp/venv-obsia-ui}"
 HOTE_TEST=""               # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
@@ -377,6 +379,9 @@ if [ ! -x "$VENV/bin/python" ]; then
         echo "  uv venv $VENV && uv pip install --python $VENV/bin/python -r requirements.txt" >&2
         exit 1
     }
+    # Le venv peut être demandé plus profond que /tmp (`/srv/venvs/obsia-ui`) :
+    # l'emplacement se prépare ici, sinon `uv venv` bute sur un dossier absent.
+    mkdir -p "$(dirname "$VENV")"
     uv venv "$VENV"
     uv pip install --python "$VENV/bin/python" -r requirements.txt
 fi
