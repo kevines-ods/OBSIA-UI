@@ -313,6 +313,34 @@ verifier(
 )
 shutil.rmtree(faux_dossier, ignore_errors=True)
 
+# ---- 3 ter. le navigateur qui annonce son adresse au lieu de l'écrire -------
+# Sur le runner de la CI, Chromium démarre lentement et le fichier
+# `DevToolsActivePort` n'est pas lisible d'où on l'attend : la seule adresse
+# disponible est celle qu'il annonce lui-même sur stderr, après plus de 10 s.
+# Le faux navigateur joue exactement ce cas ; s'il n'était pas retenu, on
+# lirait « n'a pas ouvert son port DevTools ».
+dossier_lent = tempfile.mkdtemp(prefix="obsia-chromium-lent-")
+lent = os.path.join(dossier_lent, "chromium")
+with open(lent, "w", encoding="utf-8") as fichier:
+    fichier.write(
+        "#!/bin/sh\n"
+        "sleep 11\n"
+        "echo 'DevTools listening on ws://127.0.0.1:1/devtools/browser/annonce-factice' >&2\n"
+        "sleep 60\n"
+    )
+os.chmod(lent, 0o755)
+essai_lent = subprocess.run(
+    [sys.executable, os.path.join(TEST, "test_coque_grand_ecran.py")],
+    capture_output=True, text=True, timeout=300,
+    env={**os.environ, "CHROMIUM": lent},
+)
+verifier(
+    "une adresse annoncée après 10 s est retenue, faute de fichier DevToolsActivePort",
+    "la connexion DevTools a échoué" in essai_lent.stdout + essai_lent.stderr,
+    (essai_lent.stdout + essai_lent.stderr)[-300:],
+)
+shutil.rmtree(dossier_lent, ignore_errors=True)
+
 
 # ---- 4. et la correction ne rend pas tout rouge ------------------------------
 # Le binaire est cherché comme `tests/chromium.mjs` le fait : `CHROMIUM`, puis

@@ -17,6 +17,21 @@ export function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
 //: démarrer. Le reste d'un vidage de registres ne sert à personne.
 const UTILE = /fatal|error|erreur|not found|no such|denied|cannot|can't|refus|sandbox|snap|missing|abort|glib|libc|libgbm|libnss|cannot open|permission/i;
 
+//: L'adresse que Chromium annonce sur sa sortie d'erreur dès que son port
+//: DevTools écoute (« DevTools listening on ws://127.0.0.1:PORT/devtools/… »).
+//: C'est une seconde source, qui ne dépend pas de où atterrit le profil.
+const ANNONCE = /DevTools listening on (ws:\/\/\S+)/;
+
+// Rend la première adresse annoncée dans ces lignes, ou "" si aucune. Pure, pour
+// qu'un critère puisse la vérifier sans navigateur.
+export function adresseAnnoncee(lignes) {
+  for (const ligne of lignes) {
+    const trouve = ANNONCE.exec(ligne);
+    if (trouve) return trouve[1];
+  }
+  return "";
+}
+
 export function emettre(objet) { console.log(JSON.stringify(objet)); }
 
 // Ouvre un navigateur et un onglet ; rend `s` (une commande DevTools sur
@@ -37,10 +52,16 @@ export async function ouvrirNavigateur() {
   // confinement »…). On la garde résumée, pour ne pas noyer le message.
   const sortie = [];
   const utiles = [];
+  // L'adresse que le navigateur annonce lui-même, retenue au passage : le
+  // fichier `DevToolsActivePort` n'est pas toujours visible (profil confiné), et
+  // sur le runner de la CI il arrive après l'ancienne attente de 10 s.
+  let annoncee = "";
   const garder = (flux, etiquette) => flux.on("data", (morceau) => {
     for (const ligne of morceau.toString().split("\n")) {
       const texte = ligne.trim();
-      if (texte) sortie.push(`${etiquette} : ${texte}`);
+      if (!texte) continue;
+      sortie.push(`${etiquette} : ${texte}`);
+      if (!annoncee) annoncee = adresseAnnoncee([texte]);
       // Un navigateur qui meurt en SIGABRT noie sa cause sous un vidage de
       // registres : on garde à part les lignes qui, elles, disent quelque
       // chose (FATAL, sandbox, snap, bibliothèque manquante).
@@ -103,12 +124,20 @@ export async function ouvrirNavigateur() {
   try {
     const fichier = path.join(profil, "DevToolsActivePort");
     let adresse = "";
-    for (let i = 0; i < 100 && !adresse; i++) {
+    // Deux sources, et 30 s plutôt que 10 : un démarrage à froid sur le runner
+    // de la CI dépasse l'ancienne attente, et le fichier y reste invisible
+    // alors que le navigateur annonce déjà son adresse (« DevTools listening
+    // on ws://… », mesuré le 2026-11-05, voir le carnet de la tranche).
+    const ATTENTE = 300;
+    for (let i = 0; i < ATTENTE && !adresse; i++) {
       if (lancement) break;
       if (fs.existsSync(fichier)) {
         const [port, chemin] = fs.readFileSync(fichier, "utf8").split("\n");
         if (chemin) adresse = `ws://127.0.0.1:${port}${chemin}`;
       }
+      if (!adresse) adresse = annoncee;
+      // Sorti sans rien annoncer : attendre davantage ne donnerait rien.
+      if (!adresse && sorti) break;
       if (!adresse) await attendre(100);
     }
     if (!adresse) {
