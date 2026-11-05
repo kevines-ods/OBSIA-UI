@@ -34,6 +34,8 @@ async function main() {
     emettre({ scenario: `${cle}:page`,
       titre: await evaluer(`document.querySelector(".topbar h1").textContent.trim()`),
       corbeilleHaut: await evaluer(`!!document.querySelector(".topbar-actions #bouton-supprimer")`),
+      // Le crayon du haut est parti avec la tranche UX du 2026-11-05 : il
+      // doublait celui de chaque ligne du panneau des conversations.
       crayonHaut: await evaluer(`!!document.querySelector(".topbar-actions #bouton-renommer")`),
       phraseEnvoi: await evaluer(`document.body.innerText.includes("Entrée ajoute une ligne")`),
       barre: await evaluer(`[...document.querySelectorAll("#barre-etat > *")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.id || e.className)`),

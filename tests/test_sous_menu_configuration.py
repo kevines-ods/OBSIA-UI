@@ -77,9 +77,10 @@ def main():
             verifier(f"{app} : les autres commandes restent en direct",
                      # Chantiers et « + session » vivent désormais dans le panneau des
                      # conversations, au bureau comme au téléphone (tranche F).
-                     # US-85 (phase 27) : le menu des conversations est parti ;
-                     # renommer la conversation ouverte reste en direct.
-                     "bouton-renommer" in o.get("directs", []) and "selecteur-sessions" not in o.get("directs", []),
+                     # US-85 (phase 27) : le menu des conversations est parti.
+                     # Tranche UX du 2026-11-05 : le crayon de la barre aussi —
+                     # il doublait celui de chaque conversation.
+                     "bouton-renommer" not in o.get("directs", []) and "selecteur-sessions" not in o.get("directs", []),
                      str(o.get("directs")))
             verifier(f"{app} : Fichiers n'est plus dans la barre, ni en double (US-79)",
                      "bouton-fichiers" not in o.get("directs", []) and o.get("idsFichiers") == 1, str(o))

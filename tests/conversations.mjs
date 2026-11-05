@@ -47,7 +47,9 @@ async function main() {
 
   await releve("ouverture");
 
-  await evaluer(`window.prompt = () => "Nom choisi à l'écran"; document.getElementById("bouton-renommer").click()`);
+  // Le renommage passe par le crayon de la ligne, seul chemin depuis la
+  // tranche UX du 2026-11-05 (le bouton de la barre du haut a disparu).
+  await evaluer(`window.prompt = () => "Nom choisi à l'écran"; document.querySelector('[data-renommer-session="' + idSessionCourante + '"]').click()`);
   await attendre(600);
   await releve("renommee");
 

@@ -149,10 +149,10 @@ GESTES_ATTENDUS = [
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
     "bouton-reinitialiser:click",
-    # Phase 18 : renommer la conversation ouverte, une écriture dans l'état de
-    # l'interface : refusée, elle nomme sa route. Sa suppression passe, depuis la
-    # phase 19, par la ligne du panneau de gauche (`panneau-gauche:click`).
-    "bouton-renommer:click",
+    # Phase 18 : renommer la conversation ouverte. Le crayon de la barre est
+    # parti le 2026-11-05 (il doublait celui de chaque ligne du panneau) : le
+    # seul chemin passe par la ligne, un écouteur délégué sur
+    # `data-renommer-session`, qui ne porte pas d'identifiant de geste ici.
     # Phase 24, tranche E4 (US-69) : le bouton de rétraction du module
     # Conversations — un geste **local** (pas d'appel au serveur), éprouvé
     # dans Chromium par `tests/test_conversations_retractable_page.py`.
