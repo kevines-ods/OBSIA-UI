@@ -172,6 +172,7 @@ python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-a
 python3 tests/test_reveil_sous_agent.py           # le compte rendu d'un sous-agent revient à l'agent par un tour suivant : origine dite, pas d'interruption, arrêt, plafond de réveils (T2b)
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
 python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par cette liste
+python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives
 python3 tests/test_conversation_de_chantier.py    # une conversation ouverte depuis un chantier porte son projet (US-77)
 python3 tests/test_fil_en_bulles_et_langue.py    # le fil en bulles, et la langue du raisonnement (US-84)
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)

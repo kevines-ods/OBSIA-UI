@@ -46,7 +46,10 @@ os.chmod(os.path.join(binaires, "opencode"), 0o755)
 serveur_modeles, port_modeles = fake_openai.demarrer()
 os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
-                   "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+                   # Le reste du PATH est gardé : `node` vit sous
+                   # /opt/hostedtoolcache en CI, et le réduire à /usr/bin:/bin le
+                   # rendait introuvable (relecture #132, point 2).
+                   "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
                    "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port_modeles}",
                    "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
 from obsia_ui import config, memoire, server  # noqa: E402
