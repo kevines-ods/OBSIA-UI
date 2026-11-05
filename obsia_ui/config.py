@@ -9,6 +9,7 @@ import math
 import os
 import sys
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,104 @@ class Config:
     # que le serveur annonce » — qui peut être le plus lourd de la machine.
     # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
     modele_par_defaut: str = ""
+    # L'adresse publique de l'interface, **origine complète** avec son schéma
+    # et son port (`https://mon-nom.example.org:8443`). Elle a priorité
+    # sur `hote_public` pour l'appairage : derrière un nom public en HTTPS,
+    # l'adresse `http://<ip>:<port>` n'ouvre plus rien, et le QR code envoyait
+    # le téléphone sur une porte fermée. `OBSIA_UI_PUBLIC_URL`, vide par défaut.
+    adresse_publique: str = ""
+
+
+def _refuser_adresse_publique(raison: str, valeur: str | None = None) -> None:
+    """Un refus bruyant, qui nomme la variable et donne un exemple juste.
+
+    `valeur` n'est recopiée qu'autant qu'elle ne peut rien trahir : l'appelant
+    ne passe que `scheme://netloc` privé de son userinfo, jamais la valeur
+    brute. L'adresse d'appairage ressemble à `https://nom:8443/?token=…` :
+    recopier la valeur écrirait le jeton dans le journal du service, et un
+    `user:pass@` y écrirait le mot de passe. Un refus n'a besoin que de l'hôte
+    pour qu'on sache quoi corriger.
+    """
+    detail = f"{valeur!r} : " if valeur is not None else ""
+    print(
+        f"OBSIA_UI_PUBLIC_URL {detail}{raison} — il faut une origine seule, "
+        "par exemple https://mon-nom.example.org:8443 — sans chemin, "
+        "sans requête ni fragment (laisser vide pour composer l'adresse "
+        "depuis OBSIA_UI_PUBLIC_HOST).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
+def _montrable(morceaux) -> str | None:
+    """Ce qu'un message de refus a le droit de recopier : `scheme://netloc`.
+
+    Le chemin, la requête et le fragment ne passent jamais : c'est là que se
+    cache le jeton. Le `identifiant:motdepasse@` non plus : c'est le mot de
+    passe. On garde donc le netloc **privé de son userinfo**
+    (`netloc.rpartition("@")[2]`), pour que le refus nomme quand même l'hôte —
+    sans quoi il ne dit pas quoi corriger. Rien si le schéma ou l'hôte manquent.
+    """
+    hote = morceaux.netloc.rpartition("@")[2]
+    if not morceaux.scheme or not hote:
+        return None
+    return f"{morceaux.scheme}://{hote}"
+
+
+def _valider_adresse_publique(brut: str) -> str:
+    """Une origine seule, ou rien : `https://nom:8443`, jamais un chemin.
+
+    Un chemin ou une requête collés dans la variable produiraient une adresse
+    d'appairage fausse — `https://nom:8443/ui/?token=…` — que personne ne
+    remarque avant le premier scan. Refusée au démarrage plutôt qu'à l'usage.
+    Trois valeurs passaient encore et produisaient un QR faux sans le dire :
+    un port hors bornes (la faute de frappe `84443`), une valeur non vide qui
+    ne contient qu'une barre oblique, et un `user:pass@` — ces deux derniers
+    finissaient dans le QR code, donc dans l'historique du téléphone.
+    """
+    if not brut.strip():
+        return ""
+    adresse = brut.strip().rstrip("/")
+    if not adresse:
+        _refuser_adresse_publique("ne contient aucune adresse")
+    morceaux = urlsplit(adresse)
+    if morceaux.username is not None or morceaux.password is not None:
+        # `_montrable` a déjà retiré le userinfo : l'hôte reste nommé.
+        _refuser_adresse_publique(
+            "porte un identifiant ou un mot de passe, qui finirait recopié "
+            "dans le QR code — la page d'appairage n'en a pas besoin",
+            _montrable(morceaux),
+        )
+    if (
+        morceaux.scheme not in ("http", "https")
+        or not morceaux.netloc
+        or morceaux.path
+        or morceaux.query
+        or morceaux.fragment
+    ):
+        _refuser_adresse_publique(
+            "n'est pas une origine seule (schéma http ou https, un hôte, et rien d'autre)",
+            _montrable(morceaux),
+        )
+    try:
+        port = morceaux.port
+    except ValueError:
+        # Python lève aussi pour un port hors 0-65535 : c'est un nombre, mais
+        # pas un port. Le dire ainsi évite d'envoyer Kev chercher un caractère
+        # bizarre dans « 84443 ». Les chiffres viennent du netloc, rien d'autre.
+        chiffres = morceaux.netloc.rpartition(":")[2]
+        if chiffres.isdigit():
+            _refuser_adresse_publique(
+                f"porte le port {chiffres}, hors de 1-65535", _montrable(morceaux)
+            )
+        _refuser_adresse_publique(
+            "porte un port qui n'est pas un nombre entre 1 et 65535", _montrable(morceaux)
+        )
+    if port is not None and not 1 <= port <= 65535:
+        _refuser_adresse_publique(
+            f"porte le port {port}, hors de 1-65535", _montrable(morceaux)
+        )
+    return adresse
 
 
 def charger() -> Config:
@@ -120,4 +219,18 @@ def charger() -> Config:
         tts_modele=os.environ.get("OBSIA_UI_TTS_MODELE", "tts-1"),
         tts_voix=os.environ.get("OBSIA_UI_TTS_VOIX", ""),
         voix_delai=float(os.environ.get("OBSIA_UI_VOIX_DELAI", "30")),
+        adresse_publique=_valider_adresse_publique(
+            os.environ.get("OBSIA_UI_PUBLIC_URL", "")
+        ),
     )
+
+
+def adresse_d_appairage(config: Config) -> str:
+    """L'adresse que le téléphone doit ouvrir, jeton compris.
+
+    Derrière un nom public, c'est elle et rien d'autre : le schéma et le port
+    y sont, alors que `hote_public` ne les porte pas.
+    """
+    if config.adresse_publique:
+        return f"{config.adresse_publique}/?token={config.jeton}"
+    return f"http://{config.hote_public}:{config.port}/?token={config.jeton}"
