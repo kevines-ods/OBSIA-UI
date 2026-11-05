@@ -1,6 +1,8 @@
-// Phase 24, tranche E1 — le raisonnement se distingue, le modèle se lit sous
-// Envoyer (US-64, US-65), dans un vrai Chromium. Ne juge rien : une ligne JSON
-// par mesure, `test_raisonnement_et_modele_page.py` compare.
+// Phase 24, tranche E1 — le raisonnement se distingue (US-64), et sous
+// « Envoyer » la version de l'agent et le niveau d'autorisation se trouvent
+// côte à côte, le nom du modèle ayant disparu (US-65 retiré), dans un vrai
+// Chromium. Ne juge rien : une ligne JSON par mesure,
+// `test_raisonnement_et_modele_page.py` compare.
 //
 // Usage : node tests/phase24e1.mjs <url avec jeton>
 
@@ -89,18 +91,35 @@ async function main() {
   })()`);
   emettre({ scenario: "couleurs", ...couleurs });
 
-  // 2. Mesurer le texte sous le bouton « Envoyer ».
+  // 2. Mesurer la rangée sous le bouton « Envoyer » : la version de l'agent
+  //    et le niveau d'autorisation y sont, côte à côte ; le nom du modèle
+  //    (US-65) n'est plus affiché.
   const sousEnvoyer = await evaluer(`(() => {
-    const zone = document.getElementById("modele-courant");
     const bouton = document.getElementById("bouton-lancer");
-    if (!zone) return { zoneExiste: false };
-    const rz = zone.getBoundingClientRect();
     const rb = bouton.getBoundingClientRect();
+    const version = document.getElementById("choix-version");
+    const niveau = document.getElementById("choix-niveau");
+    const rangee = version && version.parentElement;
+    const rr = rangee ? rangee.getBoundingClientRect() : null;
+    // Le choix de version est caché quand il n'y a qu'une version possible :
+    // on le rend visible le temps de la mesure pour voir la rangée. On relève
+    // donc son état réel AVANT de forcer — sinon la mesure prouverait la
+    // géométrie d'un sélecteur que la page n'affiche peut-être pas
+    // (relecture #134).
+    const versionVisible = version ? !version.hidden : false;
+    const sauvHidden = version ? version.hidden : null;
+    if (version) version.hidden = false;
+    const rv = version ? version.getBoundingClientRect() : null;
+    if (version) version.hidden = sauvHidden;
+    const rn = niveau ? niveau.getBoundingClientRect() : null;
     return {
-      zoneExiste: true,
-      texte: zone.textContent.trim(),
-      sousLeBouton: rz.top >= rb.bottom - 1,
-      visible: rz.height > 0 && getComputedStyle(zone).display !== "none",
+      versionVisible,
+      modeleCourantAbsent: !document.getElementById("modele-courant"),
+      memeRangee: !!rangee && rangee === (niveau && niveau.parentElement),
+      dansLancerBloc: !!rangee && !!rangee.closest(".lancer-bloc"),
+      sousLeBouton: !!rr && rr.top >= rb.bottom - 1,
+      coteACote: !!rv && !!rn && rv.width > 0 && rn.width > 0 && Math.abs(rv.top - rn.top) < 2,
+      niveauActif: !!niveau && !niveau.disabled,
     };
   })()`);
   emettre({ scenario: "sous-envoyer", ...sousEnvoyer });
@@ -112,19 +131,19 @@ async function main() {
   })()`);
   emettre({ scenario: "placeholder", ...placeholder });
 
-  // 4. Sans session ouverte : la zone sous Envoyer dit « aucune session » ou
-  //    reste vide. On ferme la session courante côté page.
+  // 4. Sans session ouverte : le choix de version est caché.
   const sansSession = await evaluer(`(() => {
     // Simuler l'absence de session : vider la liste et rendre.
     const sauv = derniereListeSessions;
+    const sauvId = idSessionCourante;
     derniereListeSessions = [];
     idSessionCourante = null;
-    if (typeof afficherModeleCourant === "function") afficherModeleCourant();
-    const zone = document.getElementById("modele-courant");
-    const texte = zone ? zone.textContent.trim() : null;
+    if (typeof afficherChoixVersionCourante === "function") afficherChoixVersionCourante();
+    const versionCachee = document.getElementById("choix-version").hidden;
     // Restaurer.
     derniereListeSessions = sauv;
-    return { texteSansSession: texte };
+    idSessionCourante = sauvId;
+    return { versionCachee };
   })()`);
   emettre({ scenario: "sans-session", ...sansSession });
 

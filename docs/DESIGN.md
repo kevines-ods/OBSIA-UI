@@ -810,11 +810,18 @@ nommant.
   du nom de la conversation quand il en dit plus (ni le projet, ni le nom automatique
   « agent — date ») ; « Projet : » en infobulle et en nom accessible. Il n'y a plus de
   menu des conversations (US-85) : on les choisit au panneau Conversations, où un projet
-  qui en a plusieurs les déplie sous lui. **Puis vient le choix
-  « version : … »** — toutes les versions de l'agent de la conversation, tous outils ;
-  caché quand il n'y a rien à choisir ou sur une équipe rappelée.
+  qui en a plusieurs les déplie sous lui. La barre ne porte **rien d'autre** : le choix de
+  version en est sorti (US-82 amendée le 2026-11-04).
+- **Le choix « version : … » vit sous « Envoyer »**, dans la rangée `.lancer-choix`, à
+  côté du **niveau d'autorisation** — la place que US-65 a laissée en retirant le nom du
+  modèle. Deux champs côte à côte (`flex-wrap` de la rangée, `flex-basis: 100%` pour la
+  question de reprise qui, elle, prend toute la largeur). Il liste **toutes les versions
+  de l'agent de la conversation, tous outils confondus** ; il est **caché** quand il n'y a
+  rien à choisir (une seule version, déjà la version courante) et sur une équipe rappelée.
+  Sa visibilité réelle est vérifiée par une suite de page : la géométrie se mesurait en
+  forçant le sélecteur visible, ce qui ne prouvait pas que la page l'affiche.
 - **Sur un fil non vide, choisir une version ouvre une question en pleine largeur sous la
-  barre** : « Continuer la conversation » (accent, focus posé dessus), « Repartir avec un
+  rangée** : « Continuer la conversation » (accent, focus posé dessus), « Repartir avec un
   contexte vierge », « Annuler ». Échap vaut « Annuler » ; à la fermeture, le focus revient
   au choix de version ; changer de conversation la referme. Un texte, pas une modale : rien
   ne bloque l'écran, et la question dit ce qui part (la transcription, sans le raisonnement).

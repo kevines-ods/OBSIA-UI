@@ -1,13 +1,15 @@
-"""Phase 24, tranche E1 — le raisonnement se distingue, le modèle se lit sous
-Envoyer (US-64, US-65), mesuré dans un vrai Chromium.
+"""Phase 24, tranche E1 — le raisonnement se distingue (US-64) ; sous
+« Envoyer » se trouvent la version de l'agent et le niveau d'autorisation
+(US-65 retiré : le nom du modèle n'est plus affiché), mesuré dans un vrai
+Chromium.
 
   1. Le raisonnement déplié a une couleur de texte différente de la réponse.
   2. Le contraste entre le raisonnement et son fond est mesurable (≥ 4,5:1,
      seuil WCAG AA pour le texte normal).
-  3. Le modèle en cours (nom + fournisseur) s'affiche sous le bouton
-     « Envoyer », en texte fixe.
-  4. Sans session ouverte, la zone sous « Envoyer » dit « aucune session »
-     ou reste vide.
+  3. Sous le bouton « Envoyer », la version de l'agent et le niveau
+     d'autorisation se trouvent côte à côte, et le nom du modèle n'est
+     plus affiché.
+  4. Sans session ouverte, le choix de version est caché.
   5. Le placeholder du textarea ne porte pas le modèle.
 
 Usage : python3 tests/test_raisonnement_et_modele_page.py
@@ -84,6 +86,14 @@ def derouler(node, coffre):
     """Un serveur sur le coffre + un faux serveur OpenAI, la page jouée dans
     Chromium ; rend ce qu'elle a émis."""
     donnees = tempfile.mkdtemp(prefix="obsia-24e1-page-donnees-")
+    # Deux versions de l'agent de la conversation, sans quoi `afficherChoixVersion`
+    # cache le sélecteur par construction (rien à choisir) et la visibilité ne
+    # prouverait rien. `openai_compat` est toujours un outil connu, donc les deux
+    # ne sont pas marquées « outil disparu ».
+    from obsia_ui import versions as module_versions
+    registre = module_versions.Registre(donnees)
+    registre.creer("assistant (essai 1)", "assistant", "openai_compat", "modele-essai-1")
+    registre.creer("assistant (essai 2)", "assistant", "openai_compat", "modele-essai-2")
     import fake_openai
     serveur_openai, port_openai = fake_openai.demarrer()
     avant = dict(os.environ)
@@ -191,34 +201,42 @@ def main():
                 f"fond non mesurable: {c.get('fondRaisonnement')!r}",
             )
 
-        # 3. Le modèle en cours s'affiche sous le bouton « Envoyer ».
-        #    Conjonction stricte : visible ET modèle ET fournisseur. Un `or`
-        #    laisserait passer « (modèle non encore choisi) · API compatible
-        #    OpenAI » si GET /sessions cessait de rendre `modele` (relecture
-        #    PR #88, MOYEN 2).
+        # 3. Sous le bouton « Envoyer », la version de l'agent et le niveau
+        #    d'autorisation partagent la même rangée, côte à côte, dans le bloc
+        #    de lancement ; le nom du modèle (US-65) n'est plus affiché.
         se = vu.get("sous-envoyer", {})
-        verifier("3. la zone sous « Envoyer » existe", se.get("zoneExiste") is True)
         verifier(
-            "3. le modèle et le fournisseur s'affichent sous « Envoyer » (US-65)",
-            se.get("visible") is True
-            and "test-model" in (se.get("texte") or "")
-            and "API compatible OpenAI" in (se.get("texte") or ""),
-            f"texte={se.get('texte')!r}, visible={se.get('visible')}, "
-            f"sousLeBouton={se.get('sousLeBouton')}",
+            "3. le nom du modèle n'est plus affiché (US-65 retiré)",
+            se.get("modeleCourantAbsent") is True,
+            str(se),
         )
         verifier(
-            "3. la zone est bien sous le bouton « Envoyer »",
-            se.get("sousLeBouton") is True,
-            f"sousLeBouton={se.get('sousLeBouton')}",
+            "3. version et niveau d'autorisation sont dans la même rangée, sous « Envoyer »",
+            se.get("memeRangee") is True
+            and se.get("dansLancerBloc") is True
+            and se.get("sousLeBouton") is True,
+            str(se),
+        )
+        verifier(
+            "3. les deux champs sont côte à côte, et le niveau est actif (session ouverte)",
+            se.get("coteACote") is True and se.get("niveauActif") is True,
+            str(se),
+        )
+        # La géométrie se mesure en forçant le sélecteur visible ; sans ce
+        # critère, une page qui ne l'affiche jamais passerait (relecture #134).
+        verifier(
+            "3. le choix de version est réellement visible sur la page, "
+            "sans que la mesure l'ait rendu visible",
+            se.get("versionVisible") is True,
+            str(se),
         )
 
-        # 4. Sans session ouverte, la zone dit « aucune session » ou reste vide.
+        # 4. Sans session ouverte, le choix de version est caché.
         ss = vu.get("sans-session", {})
-        texte_sans = (ss.get("texteSansSession") or "").lower()
         verifier(
-            "4. sans session, la zone sous « Envoyer » dit « aucune session » ou est vide",
-            texte_sans == "" or "aucune session" in texte_sans,
-            f"texte={ss.get('texteSansSession')!r}",
+            "4. sans session, le choix de version est caché",
+            ss.get("versionCachee") is True,
+            str(ss),
         )
 
         # 5. Le placeholder du textarea ne porte pas le modèle.

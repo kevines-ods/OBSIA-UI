@@ -9,7 +9,7 @@ const ETAT = `(() => {
   return {
     vu: !c.hidden && r.width > 0,
     options: [...c.options].map((o) => [o.value, o.textContent, o.selected, o.disabled]),
-    modele: document.getElementById("modele-courant").textContent,
+    modeleAffiche: !!document.getElementById("modele-courant"),
     nom: c.getAttribute("aria-label"),
   };
 })()`;

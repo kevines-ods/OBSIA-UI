@@ -310,13 +310,15 @@
   .bouton-arreter { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
   .bouton-arreter:not(:disabled) { color: var(--error); border-color: currentColor; }
 
-  /* US-65 (phase 24, tranche E1) : le modèle en cours se lit sous « Envoyer »,
-     en texte fixe, discret — monospace, petit, en --text-muted. */
+  /* Sous « Envoyer », la rangée des deux choix de la conversation : version de
+     l'agent et niveau d'autorisation, côte à côte ; la question de reprise
+     (US-83) prend toute la largeur en dessous. L'ancien nom du modèle
+     (US-65) a disparu de la page. */
+  .lancer-choix { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .choix-version { font-size: .78rem; max-width: 14rem; }
   .reprise-version { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
   .reprise-version[hidden] { display: none; }
   .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
-  .modele-courant { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); min-height: 1em; }
 
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de

@@ -155,8 +155,8 @@ python3 tests/test_mcp_par_version.py         # les MCP par version : cochés pa
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée
-python3 tests/test_raisonnement_et_modele.py         # le modèle se lit sous Envoyer (US-65), serveur : GET /sessions renvoie le fournisseur de chaque session
-python3 tests/test_raisonnement_et_modele_page.py    # le raisonnement se distingue et le modèle se lit sous Envoyer (US-64/65), page : couleur mesurée dans Chromium, contraste WCAG AA, texte sous Envoyer
+python3 tests/test_raisonnement_et_modele.py         # serveur : GET /sessions renvoie le fournisseur de chaque session (US-65 est retirée le 2026-11-04)
+python3 tests/test_raisonnement_et_modele_page.py    # le raisonnement se distingue (US-64) ; sous Envoyer, plus de nom de modèle : les sélecteurs version/niveau — couleur mesurée dans Chromium, contraste WCAG AA
 python3 tests/test_module_conversations.py         # Conversations liste le réel (US-68), serveur : GET /sessions renvoie le chantier de chaque session
 python3 tests/test_module_conversations_page.py    # Conversations liste le réel (US-68, amendée par US-73), page : « Sessions » sans chantier, « Chantiers en cours » = les chantiers, nom en titre, clic rouvre la dernière session — Chromium
 python3 tests/test_chantiers_en_cours_page.py    # « Chantiers en cours » liste le chantier (US-73), page : nom du chantier en premier, date de la dernière session, ligne même sans session, clic ouvre une neuve — Chromium

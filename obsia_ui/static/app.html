@@ -17,32 +17,11 @@
            soit le défilement du fil. US-85 : suivi du nom de la conversation quand il en
            dit plus ; caché quand il n'y a ni projet ni nom choisi. -->
       <span id="projet-courant" class="projet-courant" hidden></span>
-      <!-- US-78, US-82 (phase 27) : la version de l'agent, dans la barre du
-           haut — toutes les versions de l'agent de la conversation, tous
-           outils. Caché quand il n'y a rien à choisir. -->
-      <select id="choix-version" class="choix-version" aria-label="Version de l'agent" hidden></select>
-      <!-- US-83 : sur un fil non vide, le changement de version demande ce que
-           la nouvelle version reçoit. -->
-      <div id="reprise-version" class="reprise-version" role="group" aria-labelledby="reprise-version-question" hidden>
-        <p id="reprise-version-question"></p>
-        <button id="reprise-continuer" type="button" class="accent">Continuer la conversation</button>
-        <button id="reprise-vierge" type="button">Repartir avec un contexte vierge</button>
-        <button id="reprise-annuler" type="button">Annuler</button>
-      </div>
       <!-- Renommer la conversation choisie (phase 18, US-40). Le choix reste une
            liste native — sur téléphone, le sélecteur du système. La corbeille
            voisine est partie en phase 19 (retour n°13) : elle doublait celle de
            chaque ligne du panneau des conversations. -->
       <button id="bouton-renommer" type="button" class="icone" aria-label="Renommer la conversation" title="Renommer la conversation" disabled><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      <!-- Le niveau d'autorisation de cette conversation (niveaux, tranche B) :
-           ce qui s'accorde d'office, se demande ou se refuse. Pour cette
-           session seulement ; le défaut de la version se règle dans Agents. -->
-      <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
-        <option value="prudent">Prudent</option>
-        <option value="confiance">Confiance</option>
-        <option value="autonome">Autonome</option>
-        <option value="dangereux">⚠ Dangereux</option>
-      </select>
       <button id="bouton-chantiers">Chantiers</button>
       <button id="bouton-nouvelle">+ session</button>
       <!-- Le sous-menu « Configuration » (phase 18, US-45, retour n°8) : les
@@ -258,10 +237,32 @@
         <button type="button" id="bouton-arreter" class="bouton-arreter" disabled aria-label="Arrêter le tour en cours" title="Arrêter le tour en cours"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg></button>
       </div>
     </div>
-    <!-- US-65 (phase 24, tranche E1) : le modèle en cours (nom + fournisseur)
-         se lit sous « Envoyer », en texte fixe — à l'opposé de la barre d'état.
-         Sans session ouverte, la zone dit « aucune session ». -->
-    <div class="modele-courant" id="modele-courant" aria-live="polite">aucune session</div>
+    <!-- Sous « Envoyer », côte à côte : la version de l'agent de la
+         conversation et son niveau d'autorisation — à la place de l'ancien
+         nom du modèle, qui disparaît de la page. Le niveau ne vaut que pour
+         la session ouverte (niveaux, tranche B) ; le défaut de la version se
+         règle dans Agents. -->
+    <div class="lancer-choix">
+      <!-- US-78, US-82 amendée le 2026-11-04 (phase 27) : toutes les versions
+           de l'agent de la conversation, tous outils — ici, sous « Envoyer »,
+           et non dans la barre du haut comme le disait l'US d'origine. Caché
+           quand il n'y a rien à choisir. -->
+      <select id="choix-version" class="choix-version" aria-label="Version de l'agent" hidden></select>
+      <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
+        <option value="prudent">Prudent</option>
+        <option value="confiance">Confiance</option>
+        <option value="autonome">Autonome</option>
+        <option value="dangereux">⚠ Dangereux</option>
+      </select>
+      <!-- US-83 : sur un fil non vide, le changement de version demande ce que
+           la nouvelle version reçoit. -->
+      <div id="reprise-version" class="reprise-version" role="group" aria-labelledby="reprise-version-question" hidden>
+        <p id="reprise-version-question"></p>
+        <button id="reprise-continuer" type="button" class="accent">Continuer la conversation</button>
+        <button id="reprise-vierge" type="button">Repartir avec un contexte vierge</button>
+        <button id="reprise-annuler" type="button">Annuler</button>
+      </div>
+    </div>
 
     <!-- La voix (phase 16). Les deux commandes naissent **cachées** et ne
          s'affichent que si leur service est configuré : tant que le homelab n'a
