@@ -868,6 +868,13 @@ class Pupitre:
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
             texte = resultat["texte"].strip() or "(le sous-agent n'a rien rendu)"
+            # T3b : constater **avant** d'annoncer la fin. Sinon la carte dit
+            # « terminé » sur une écriture encore « accordée », et une personne
+            # qui lit à ce moment-là voit un succès que personne n'a vérifié —
+            # la CI l'a surpris (reproduction : la lecture tombait dans l'entre-
+            # deux). Le `finally` garde le constat pour les chemins d'arrêt et
+            # d'erreur, où il n'y a pas de « terminé » à annoncer.
+            self.constater_ecritures(demande)
             poser_carte({**carte, "statut": "termine", "compte_rendu": texte})
             return texte
         finally:
