@@ -18,7 +18,7 @@ if (!url) {
 const MESURE = `(() => {
   const tiroirs = document.getElementById("tiroirs");
   const zone = document.getElementById("zone-fil");
-  const saisie = document.querySelector(".lancer-bloc");
+  const saisie = document.getElementById("zone-saisie");
   const bas = document.getElementById("barre-etat");
   const rect = (e) => {
     const r = e.getBoundingClientRect();
@@ -34,7 +34,7 @@ const MESURE = `(() => {
     if (!c) return "absent";
     if (c.closest("#tiroirs")) return "tiroirs";
     if (c.closest("#zone-fil")) return "fil";
-    if (c.closest(".lancer-bloc")) return "saisie";
+    if (c.closest("#zone-saisie")) return "saisie";
     return c.id || c.tagName;
   };
   const titre = document.getElementById("tiroir-titre");
@@ -42,9 +42,10 @@ const MESURE = `(() => {
   // parcours clavier : un contrôle invisible qu'Entrée peut activer est un
   // piège, pas une commodité.
   const recouvertes = {
-    topbar: document.querySelector(".topbar"),
+    topbar: document.getElementById("barre-haut"),
     conversations: document.getElementById("panneau-gauche"),
     fil: document.getElementById("zone-fil"),
+    saisie: document.getElementById("zone-saisie"),
     barreEtat: document.getElementById("barre-etat"),
   };
   const inertes = {};
@@ -64,6 +65,9 @@ const MESURE = `(() => {
     focusDansTiroir: !!(actif && actif !== document.body && actif.closest && actif.closest("#tiroirs")),
     focusDansRecouvert: !!(actif && actif !== document.body && actif.closest
       && [...Object.values(recouvertes)].some((e) => e && e.contains(actif))),
+    // Où la tabulation est passée, geste par geste : un focus qui traverse la
+    // saisie puis revient dans le tiroir ne se voit pas sur l'état final.
+    passages: window.__passages || [],
     corps: !actif || actif === document.body,
     inertes,
     verrou: getComputedStyle(document.body).overflow,
@@ -97,10 +101,18 @@ async function repartirFerme() {
   await attendre(400);
 }
 
-// Le dernier contrôle atteignable du tiroir, puis une tabulation : sans
-// `inert`, elle entre dans la barre d'état ou la barre du haut, invisibles.
+// Le dernier contrôle atteignable du tiroir, puis quatre tabulations : sans
+// `inert`, elles entrent dans la zone de saisie, la barre d'état et la barre du
+// haut — invisibles. La saisie est rendue utilisable d'abord (`instruction`,
+// « Envoyer ») : c'est dans cet état que Kev a vu Tab y passer et Entrée
+// envoyer le message. On ne presse jamais Entrée ici : seule la tabulation
+// nous intéresse, et un contrôle atteint est déjà la preuve du défaut.
 async function tabulerDepuisLeTiroir() {
   await evaluer(`(() => {
+    const instruction = document.getElementById("instruction");
+    const lancer = document.getElementById("bouton-lancer");
+    if (instruction) instruction.disabled = false;
+    if (lancer) lancer.disabled = false;
     const tiroirs = document.getElementById("tiroirs");
     const focusables = [...tiroirs.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
       .filter((e) => !e.disabled && e.offsetParent !== null);
@@ -108,7 +120,21 @@ async function tabulerDepuisLeTiroir() {
     if (dernier) dernier.focus();
   })()`);
   await attendre(200);
-  await touche("Tab", "Tab", 9);
+  await evaluer(`window.__passages = []`);
+  for (let i = 0; i < 4; i += 1) {
+    await touche("Tab", "Tab", 9);
+    await evaluer(`(() => {
+      const a = document.activeElement;
+      const zones = [["topbar", "barre-haut"], ["conversations", "panneau-gauche"], ["fil", "zone-fil"],
+                     ["saisie", "zone-saisie"], ["barreEtat", "barre-etat"]];
+      let ou = "corps";
+      if (a && a !== document.body) {
+        const zone = zones.find(([, id]) => { const z = document.getElementById(id); return z && z.contains(a); });
+        ou = zone ? zone[0] : (a.closest("#tiroirs") ? "tiroirs" : (a.id || a.tagName));
+      }
+      window.__passages.push(ou);
+    })()`);
+  }
 }
 
 try {

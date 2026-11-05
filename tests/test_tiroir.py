@@ -76,7 +76,7 @@ def main() -> int:
             verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-400:])
             tel, echap, bureau = (m.get(k, {}) for k in ("telephone:ouvert", "telephone:echap", "bureau:ouvert"))
             arrivee, tab = m.get("telephone:arrivee", {}), m.get("telephone:tab", {})
-            zones = ("topbar", "conversations", "fil", "barreEtat")
+            zones = ("topbar", "conversations", "fil", "saisie", "barreEtat")
 
             # -- page d'arrivée : personne n'a demandé le tiroir ---------------
             verifier("arrivée sans conversation : Chantiers s'affiche sans que le focus soit pris",
@@ -102,11 +102,13 @@ def main() -> int:
             inertes = tel.get("inertes") or {}
             verifier("téléphone : ce que le tiroir recouvre est retiré du clavier (inert)",
                      all(inertes.get(z) is True for z in zones), str(inertes))
+            passages = tab.get("passages") or []
             verifier("téléphone : la tabulation ne réveille aucun contrôle recouvert",
-                     tab.get("focusDansRecouvert") is False, f"focus {tab.get('focus')!r}")
+                     tab.get("focusDansRecouvert") is False and not any(p in zones for p in passages),
+                     f"passages {passages!r} — focus {tab.get('focus')!r}")
             verifier("téléphone : la tabulation reste dans le tiroir (ou nulle part)",
-                     tab.get("focusDansTiroir") is True or tab.get("corps") is True,
-                     f"focus {tab.get('focus')!r} — dans le tiroir {tab.get('focusDansTiroir')!r}")
+                     bool(passages) and all(p in ("tiroirs", "corps") for p in passages),
+                     f"passages {passages!r}")
 
             verifier("téléphone : Échap referme le tiroir", echap.get("ouvert") is False, str(echap.get("ouvert")))
             verifier(
