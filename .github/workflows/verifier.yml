@@ -245,6 +245,10 @@ jobs:
           # dit son rang, et un sous-agent qui finit **après** son tour affiche
           # quand même son compte rendu (depuis que l'appel ne bloque plus).
           lancer python3 tests/test_file_sous_agents_page.py
+          # Une suite qui affiche [ÉCHEC] doit sortir non nulle : un `return`
+          # tôt dans main() laissait la CI compter une suite de page pour
+          # verte alors qu'elle avait échoué.
+          lancer python3 tests/test_sortie_des_suites.py
           # Phase 22, tranche B2 : le suivi en direct du sous-agent (fichiers
           # lus, outils appelés, consommation) et le droit d'écrire d'une
           # version — case à la création, contrat chargé, barrière levée.

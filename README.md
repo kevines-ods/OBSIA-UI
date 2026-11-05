@@ -171,6 +171,7 @@ python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_sous_agent_zones.py            # les écritures d'un sous-agent suivent les zones du contrat (§7.3) : dans le coffre mais hors zone est refusé (T3a)
 python3 tests/test_reveil_sous_agent.py           # le compte rendu d'un sous-agent revient à l'agent par un tour suivant : origine dite, pas d'interruption, arrêt, plafond de réveils (T2b)
+python3 tests/test_sortie_des_suites.py           # aucune suite ne peut afficher [ÉCHEC] et sortir en 0 : la forme du bloc principal refuse un `return` tôt, et une suite de page sans navigateur sort non nulle pour de vrai
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
 python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par cette liste
 python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives
