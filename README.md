@@ -171,6 +171,7 @@ python3 tests/test_fichier_pleine_largeur_page.py    # un fichier ouvert prend t
 python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, plafond de fond, file, redémarrage
 python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue par la page : rang affiché, compte rendu arrivé après la fin du tour (T2)
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
+python3 tests/test_t3c_ecriture_par_carte.py      # le droit d'écrire se choisit sur la carte (lecture seule par défaut) ; la version le plafonne ; les barrières suivent le choix ; la file et le réveil le portent (T3c)
 python3 tests/test_sous_agent_zones.py            # les écritures d'un sous-agent suivent les zones du contrat (§7.3) : dans le coffre mais hors zone est refusé (T3a)
 python3 tests/test_reveil_sous_agent.py           # le compte rendu d'un sous-agent revient à l'agent par un tour suivant : origine dite, pas d'interruption, arrêt, plafond de réveils (T2b)
 python3 tests/test_sortie_des_suites.py           # aucune suite ne peut afficher [ÉCHEC] et sortir en 0 : la forme du bloc principal refuse un `return` tôt, et une suite de page sans navigateur sort non nulle pour de vrai

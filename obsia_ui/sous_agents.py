@@ -385,6 +385,10 @@ class Pupitre:
             "id": identifiant, "session": id_session, "decidee": threading.Event(),
             "place": threading.Event(), "carte": None, "poser": None,
             "decision": None, "version": None, "arret": threading.Event(), "fournisseur": None,
+            # T3c : la demande porte le **choix de la personne**, pas la version.
+            # Lecture seule par défaut ; seule une écriture explicitement cochée
+            # sur la carte l'ouvre, et la version la borne encore (`ecrire`).
+            "ecrire": False,
         }
         with self._verrou:
             self._demandes[identifiant] = demande
@@ -394,7 +398,8 @@ class Pupitre:
         with self._verrou:
             self._demandes.pop(demande["id"], None)
 
-    def decider(self, id_session: str, identifiant: str, decision: str, version: Optional[str]) -> None:
+    def decider(self, id_session: str, identifiant: str, decision: str, version: Optional[str],
+                ecrire: bool = False) -> None:
         with self._verrou:
             demande = self._demandes.get(identifiant)
             if demande is None or demande["session"] != id_session:
@@ -402,6 +407,11 @@ class Pupitre:
             if demande["decidee"].is_set():
                 raise ValueError("cette proposition est déjà tranchée")
             demande["decision"], demande["version"] = decision, version
+            # T3c : « lecture seule » (défaut) ou « écriture validée ». Seul un
+            # vrai `True` l'ouvre — une chaîne, un 1 ou l'absence restent en
+            # lecture seule. La version, elle, n'est qu'un plafond (voir le
+            # déroulé et `gestionnaire/agents.py`).
+            demande["ecrire"] = ecrire is True
         demande["decidee"].set()
 
     def arreter(self, id_session: str, identifiant: str) -> None:
@@ -438,7 +448,7 @@ class Pupitre:
         id_session: str,
         poser_carte: Callable[[dict], None],
         carte: dict,
-        lancer: Callable[[dict, str], "object"],
+        lancer: Callable[[dict, str, bool], "object"],
         reveiller: Optional[Callable[[str, dict], None]] = None,
     ) -> str:
         """Pose la carte et rend la main **tout de suite**.
@@ -449,8 +459,11 @@ class Pupitre:
         carte est désormais le seul canal du compte rendu, et l'agent reçoit
         `ACCUSE`.
 
-        `poser_carte` publie l'état de la carte ; `lancer(demande, version_id)`
-        rend le fournisseur du sous-agent, prêt à `repondre`, et le prompt.
+        `poser_carte` publie l'état de la carte ; `lancer(demande, version_id,
+        ecrire)` rend le fournisseur du sous-agent, prêt à `repondre`, et le
+        prompt. `ecrire` est le choix **effectif** (T3c) : ce que la personne a
+        demandé, borné par le droit de la version. Un lanceur qui l'ignore
+        rouvrirait ce que la carte vient de fermer.
         `reveiller(id_session, etat_final)` (T2b) est appelé **une fois**, quand
         la carte atteint un état final : c'est lui qui fait revenir le compte
         rendu à l'agent, dans un tour suivant.
@@ -497,6 +510,17 @@ class Pupitre:
                 return
             version_id = demande["version"] or carte.get("version_id") or ""
             carte["version_id"] = version_id
+            # T3c : le droit d'écrire de la version est un **plafond**, le choix
+            # de la personne ne peut que rester dessous. Les deux sont écrits
+            # dans la carte **avant la file**, donc la file, le tour en cours et
+            # le réveil les portent sans rien ajouter. `ecrire_refuse` dit à
+            # l'écran qu'une écriture a été demandée et n'a pas passé : un clic
+            # qui ne promeut rien doit se voir, pas se deviner.
+            choisie = next((v for v in carte.get("versions") or []
+                            if v.get("id") == version_id), None)
+            demandee = demande.get("ecrire") is True
+            carte["ecrire"] = demandee and bool(choisie and choisie.get("ecrire") is True)
+            carte["ecrire_refuse"] = demandee and not carte["ecrire"]
             if not self._prendre_place(demande):
                 poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
                 return
@@ -619,7 +643,8 @@ class Pupitre:
         resultat: dict = {"texte": "", "erreur": None}
         try:
             try:
-                fournisseur, prompt_systeme, instruction = lancer(dossier, version_id)
+                fournisseur, prompt_systeme, instruction = lancer(
+                    dossier, version_id, carte.get("ecrire") is True)
             except Exception as exc:  # noqa: BLE001 — la réponse doit revenir
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
                 return f"le sous-agent n'a pas pu partir : {exc}"

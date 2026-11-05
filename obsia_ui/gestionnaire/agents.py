@@ -304,7 +304,7 @@ class AgentsMixin:
             "versions": versions,
         }
 
-        def lancer(dossier: str, version_id: str):
+        def lancer(dossier: str, version_id: str, ecrire: bool = False):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
                 raise ValueError("aucune version choisie sur la carte")
@@ -320,7 +320,12 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
-            ecrire = version.get("ecrire") is True
+            # T3c : la version est un **plafond**, le choix de la personne un
+            # plafond plus bas. Une version qui a le droit d'écrire ne suffit
+            # donc plus : il faut que la carte ait été validée en écriture. On
+            # reborne ici une seconde fois — le pupitre l'a déjà fait — pour
+            # qu'un appel direct ne promeuve rien non plus.
+            ecrire = ecrire is True and version.get("ecrire") is True
 
             def lecture_seule(demande: dict) -> bool:
                 # Une barrière de plus, jamais comptée seule (B0) : c'est le
@@ -394,8 +399,17 @@ class AgentsMixin:
                 self.deps.pupitre.arreter(morceaux[1], morceaux[3])
             elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
                 version = corps.get("version")
+                # T3c : le choix « lecture seule » (défaut) ou « écriture
+                # validée » vient de la carte. Un booléen, et rien d'autre : une
+                # chaîne « true » ou un 1 est refusé plutôt que deviné — c'est
+                # un droit d'écrire, pas un réglage.
+                ecrire = corps.get("ecrire", False)
+                if not isinstance(ecrire, bool):
+                    self._json(400, {"erreur": "« ecrire » attendu : true ou false"})
+                    return
                 self.deps.pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
-                                version if isinstance(version, str) and version else None)
+                                version if isinstance(version, str) and version else None,
+                                ecrire=ecrire)
             else:
                 self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
                 return

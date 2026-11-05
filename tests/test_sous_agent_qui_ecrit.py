@@ -255,7 +255,10 @@ def main():
         v_choisie = next((v for v in c.get("versions", []) if v.get("id") == v_ecrivain["id"]), {})
         verifier("la carte dit que la version choisie peut écrire",
                  v_choisie.get("ecrire") is True, f"{v_choisie}")
-        decider(s2["id"], t, {"decision": "valider"})
+        # T3c : le choix « écriture validée » se porte désormais sur la carte ;
+        # la version n'est plus qu'un plafond. Ce scénario mesure ce plafond, il
+        # demande donc l'écriture explicitement.
+        decider(s2["id"], t, {"decision": "valider", "ecrire": True})
         # T2 : la carte, pas le tour (le tour a rendu la main sur l'accusé).
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
@@ -304,7 +307,7 @@ def main():
         poser_appel({"tache": "Écris hors du coffre.", "chemins": [], "version": "écrivain"})
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s3["id"], t, {"decision": "valider"})
+        decider(s3["id"], t, {"decision": "valider", "ecrire": True})
         # T2 : la carte, pas le tour.
         attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
@@ -322,7 +325,7 @@ def main():
         poser_appel({"tache": "Écris dans la boîte d'arrivée.", "chemins": [], "version": "écrivain"})
         lancer_tour(s4["id"])
         t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s4["id"], t, {"decision": "valider"})
+        decider(s4["id"], t, {"decision": "valider", "ecrire": True})
         attendre(s4["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         os.environ.pop("FAKE_ACP_SANS_ONCE", None)
@@ -339,7 +342,7 @@ def main():
         poser_appel({"tache": "Écris dans les notes.", "chemins": [], "version": "écrivain"})
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s3["id"], t, {"decision": "valider"})
+        decider(s3["id"], t, {"decision": "valider", "ecrire": True})
         attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         verifier("même avec le droit d'écrire, une cible dans le coffre mais hors zone §7.3 est refusée",
@@ -362,7 +365,7 @@ def main():
             poser_appel({"tache": "Écris un compte rendu.", "chemins": ["notes/"], "version": "écrivain"})
             lancer_tour(s4["id"])
             t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
-            decider(s4["id"], t, {"decision": "valider"})
+            decider(s4["id"], t, {"decision": "valider", "ecrire": True})
             t = attendre(s4["id"], lambda t: carte(t).get("statut") == "erreur", essais=200)
             c = carte(t)
             verifier("sans AGENTS.md dans le coffre, un sous-agent ecrire=true ne part pas (carte en erreur)",
