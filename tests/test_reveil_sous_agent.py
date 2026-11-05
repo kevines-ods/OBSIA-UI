@@ -486,7 +486,7 @@ def main():
         session_chaine.id, cartes.append,
         {"tache": "relire le plan", "agent": "contradicteur", "version_id": "v1"},
         # T3c : le lanceur reçoit aussi le choix d'écriture (ici lecture seule).
-        lambda demande, version_id, ecrire=False: None,
+        lambda dossier, version_id, ecrire=False, demande=None: None,
         reveiller=faux_chaine._reveiller_sur_sous_agent,
     )
     verifier("l'outil rend un accusé et pose la carte",

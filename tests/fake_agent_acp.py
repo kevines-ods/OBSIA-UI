@@ -427,8 +427,22 @@ def traiter(message: dict) -> None:
                         "toolCallId": "read-1", "status": "completed",
                     }},
                 })
-            cible = os.environ.get("FAKE_ACP_SOUS_ECRIT")
-            if cible:
+            cibles = []
+            if os.environ.get("FAKE_ACP_SOUS_ECRITS"):
+                # T3b : deux demandes dans le même tour. Elles partent l'une
+                # **après** l'autre : le protocole fait attendre l'agent sur sa
+                # question, la seconde ne peut donc arriver qu'après la réponse
+                # à la première — c'est ce que la suite mesure.
+                cibles = list(json.loads(os.environ["FAKE_ACP_SOUS_ECRITS"]))
+            elif os.environ.get("FAKE_ACP_SOUS_ECRIT"):
+                cibles = [os.environ["FAKE_ACP_SOUS_ECRIT"]]
+            for cible in cibles:
+                contenu = os.environ.get("FAKE_ACP_SOUS_CONTENU", "écrit par le sous-agent")
+                raw = {"file_path": cible}
+                if not os.environ.get("FAKE_ACP_SOUS_SANS_CONTENU"):
+                    # T3b : la demande porte ce qu'elle propose d'écrire —
+                    # c'est ce que l'aperçu montre à la personne.
+                    raw["content"] = contenu
                 options_ecriture = [
                     {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
                     {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
@@ -441,16 +455,22 @@ def traiter(message: dict) -> None:
                         {"optionId": "allow-with-updates", "name": "Always", "kind": "allow_always"},
                         {"optionId": "reject-always", "name": "No", "kind": "reject_always"},
                     ]
+                journaliser({"ecriture_demande": cible})
                 envoyer({
                     "jsonrpc": "2.0", "id": 98, "method": "session/request_permission",
                     "params": {"sessionId": session, "options": options_ecriture,
                         "toolCall": {"toolCallId": "o2", "kind": "edit", "title": "écrire",
-                                     "locations": [{"path": cible}], "rawInput": {"file_path": cible}}},
+                                     "locations": [{"path": cible}], "rawInput": raw}},
                 })
                 reponse = attendre_reponse_a(98)
+                # T3b : ce que l'interface a répondu, option comprise — un accord
+                # n'est pas un laissez-passer de session.
+                issue = ((reponse or {}).get("result") or {}).get("outcome") or {}
+                journaliser({"ecriture": cible, "ecriture_option": issue.get("optionId", "")})
                 if reponse is not None and accordee(reponse):
-                    with open(cible, "w", encoding="utf-8") as f:
-                        f.write("écrit par le sous-agent")
+                    if not os.environ.get("FAKE_ACP_SOUS_N_ECRIT_PAS"):
+                        with open(cible, "w", encoding="utf-8") as f:
+                            f.write(contenu)
             import time
             time.sleep(float(os.environ.get("FAKE_ACP_LENT", "0") or 0))
         if PANNE == "octet":

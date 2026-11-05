@@ -57,6 +57,8 @@ import time
 import uuid
 from typing import Callable, Optional
 
+from . import ecritures as ecritures_temoin
+
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
 
@@ -109,6 +111,21 @@ ENTETE_REVEIL = (
 #: recopiables par un sous-agent, et une ligne hostile ferait sortir du bloc.
 COMPTE_RENDU_DEBUT = "---- début du compte rendu"
 COMPTE_RENDU_FIN = "---- fin du compte rendu"
+
+#: T3b — ce qu'une écriture montre sur la carte. Le reste de l'entrée
+#: (`reponse`, `avant`, `chemin_absolu`, `contenu`) reste dans le processus : un
+#: `Event` ne se sérialise pas, et le navigateur n'a que faire de l'empreinte.
+CHAMPS_ECRITURE = ("id", "chemin", "zone", "plus", "moins", "diff", "etat", "raison",
+                   "copie", "apercu", "quand")
+
+#: Plafond d'écritures proposées sur une même carte : au-delà, la demande est
+#: refusée sans être publiée (elle ne serait plus lisible) et le journal la nomme.
+PLAFOND_ECRITURES = 10
+
+
+def _publiques(entrees) -> list:
+    """La part d'une entrée d'écriture qui part vers le navigateur."""
+    return [{cle: entree.get(cle) for cle in CHAMPS_ECRITURE} for entree in entrees or []]
 
 
 def bornes_de_reveil(nonce: str) -> tuple:
@@ -393,6 +410,12 @@ class Pupitre:
             # Lecture seule par défaut ; seule une écriture explicitement cochée
             # sur la carte l'ouvre, et la version la borne encore (`ecrire`).
             "ecrire": False,
+            # T3b : les écritures demandées par le sous-agent pendant ce tour —
+            # proposées, tranchées, puis constatées. Elles vivent hors de la
+            # carte et y sont publiées à chaque fois (voir `_publiques`), parce
+            # qu'une entrée porte un `Event` et un chemin absolu, qui n'ont rien
+            # à faire dans un document lu par le navigateur.
+            "ecritures": [],
         }
         with self._verrou:
             self._demandes[identifiant] = demande
@@ -437,6 +460,188 @@ class Pupitre:
             demandes = list(self._demandes.values())
         for demande in demandes:
             self._couper(demande)
+
+    # ------------------------------------------------------- écritures (T3b)
+    def demander_ecriture(self, demande: dict, ecriture: dict, juger: Callable[[dict], bool],
+                          racine: str, agent: str = "", delai: float = 600.0) -> bool:
+        """Montre une écriture du sous-agent et attend la réponse de la personne.
+
+        Rend `True` seulement si elle a accordé **et** que le témoin du §7.4 a
+        été posé : copie datée, preview daté, ligne de journal. Un « non », une
+        expiration, un aperçu périmé ou un témoin impossible rendent `False` —
+        et la carte dit pourquoi, sans quoi un refus silencieux serait
+        indiscernable d'une panne.
+
+        L'attente n'est pas un silence de la machine : elle vit dans le fil du
+        pont, entre deux lectures de sa sortie, donc l'horloge de silence ne
+        court pas pendant qu'elle attend (critère 7 de la suite T3b).
+        """
+        chemin, contenu, extrait, _ = ecritures_temoin.extraire(ecriture)
+        relatif, zone = ecritures_temoin.chemin_lisible(racine, chemin) if chemin else ("", "inconnue")
+        # Un chemin relatif doit être résolu ici, contre le coffre : le constat
+        # et la copie lisent ensuite un fichier vrai, pas un nom qui dépend du
+        # dossier courant du processus.
+        absolu = os.path.join(racine, relatif) if relatif else (chemin or "")
+        entree = {
+            "id": f"ecr-{len(demande.get('ecritures') or []) + 1}",
+            "chemin": relatif, "zone": zone, "plus": 0, "moins": 0, "diff": "",
+            "etat": "attente", "raison": "", "copie": "", "apercu": "",
+            "quand": ecritures_temoin.maintenant(),
+            # Interne, jamais publié : où écrire, quoi, et l'état d'avant.
+            "chemin_absolu": absolu, "contenu": contenu, "extrait": extrait,
+            "avant": ecritures_temoin.empreinte(absolu) if absolu else "",
+            "accorde": None, "reponse": threading.Event(),
+            "posee_le": time.monotonic(), "delai": delai,
+            "juger": juger, "racine": racine, "agent": agent,
+        }
+
+        def publier() -> None:
+            poser = demande.get("poser")
+            if poser is None:
+                return
+            base = dict(demande.get("etat") or demande.get("carte") or {})
+            base.pop("ecritures", None)
+            poser(base)
+
+        def refuser(raison: str, etat: str = "refusee") -> bool:
+            entree["etat"], entree["raison"] = etat, raison
+            # Tranchée, l'entrée n'a plus besoin du contenu proposé : le diff
+            # suffit à la carte, et le constat n'utilisera que l'empreinte.
+            entree.pop("contenu", None)
+            entree.pop("extrait", None)
+            publier()
+            return False
+
+        with self._verrou:
+            # Le plafond borne la carte **et** la mémoire du tour : sans lui,
+            # une boucle du sous-agent ferait grossir la liste sans fin, chaque
+            # entrée gardant le contenu complet qu'elle proposait.
+            plafond_atteint = len(demande.get("ecritures") or []) >= PLAFOND_ECRITURES
+            if not plafond_atteint:
+                if any(e.get("etat") == "attente" for e in demande.get("ecritures") or []):
+                    entree["ecritures_en_attente"] = True
+                else:
+                    entree["diff"] = ecritures_temoin.diff_de(chemin, contenu, extrait) if chemin \
+                        and (contenu is not None or extrait is not None) else ""
+                    lignes = entree["diff"].splitlines()
+                    entree["plus"] = sum(1 for l in lignes if l.startswith("+") and not l.startswith("+++"))
+                    entree["moins"] = sum(1 for l in lignes if l.startswith("-") and not l.startswith("---"))
+                    demande["ecritures"].append(entree)
+        if plafond_atteint:
+            # Rien n'est publié (la carte est déjà pleine), mais un refus muet
+            # serait indiscernable d'une panne : il reste une ligne au journal.
+            ecritures_temoin.journaliser(
+                racine,
+                f"écriture refusée — sous-agent `{agent}` — `{relatif}` : plafond de "
+                f"{PLAFOND_ECRITURES} écritures atteint pour ce tour",
+                entree["quand"])
+            return False
+        if entree.pop("ecritures_en_attente", False):
+            # Le protocole fait attendre le sous-agent sur sa première question :
+            # une seconde demande ne peut pas arriver avant la réponse. Si elle
+            # arrive quand même, on ne l'empile pas sous les yeux de la personne.
+            return refuser("une autre écriture attend déjà votre réponse")
+
+        if not chemin:
+            return refuser("la demande ne dit pas quel fichier écrire")
+        if contenu is None and extrait is None:
+            # On ne valide pas à l'aveugle : pas d'aperçu, pas d'accord.
+            return refuser("contenu non fourni : aucun aperçu possible, rien n'est accordé")
+
+        publier()
+        limite = time.monotonic() + max(0.1, float(delai))
+        while not entree["reponse"].wait(0.2):
+            if demande["arret"].is_set():
+                return refuser("le sous-agent a été arrêté pendant l'attente", "expiree")
+            if time.monotonic() >= limite:
+                return refuser(f"personne n'a répondu en {float(delai):.0f} s", "expiree")
+
+        if entree.get("accorde") is not True:
+            return refuser("refusée par la personne")
+        if ecritures_temoin.empreinte(absolu) != entree["avant"]:
+            return refuser("le fichier a changé depuis l'aperçu : redemande")
+        try:
+            encore_autorisee = juger(ecriture) is True
+        except Exception:  # noqa: BLE001 — un juge qui tombe ne vaut pas un accord
+            encore_autorisee = False
+        if not encore_autorisee:
+            return refuser("refusée hors zone au moment de l'acte")
+
+        try:
+            entree["copie"] = (
+                ecritures_temoin.copie_datee(racine, absolu, entree["quand"])
+                if os.path.exists(absolu)
+                else ecritures_temoin.note_de_creation(racine, absolu, entree["quand"]))
+            entree["apercu"] = ecritures_temoin.ecrire_preview(
+                racine, absolu, agent, entree["diff"], entree["quand"])
+            ecritures_temoin.journaliser(
+                racine,
+                f"écriture accordée — sous-agent `{agent}` — `{relatif}` "
+                f"(copie : {entree['copie'] or 'aucune'}, preview : {entree['apercu'] or 'aucun'})",
+                entree["quand"])
+        except OSError as exc:
+            return refuser(f"témoin impossible ({exc}) : rien n'est accordé")
+        # Le constat comparera le disque à **ce qui a été montré**, pas à un
+        # simple « quelque chose a changé ». Un `edit` partiel ne laisse pas
+        # deviner le fichier final : là, l'empreinte d'avant reste le repère.
+        entree["attendu"] = (ecritures_temoin.empreinte_texte(contenu)
+                             if contenu is not None else None)
+        entree.pop("contenu", None)
+        entree.pop("extrait", None)
+        entree["etat"] = "accordee"
+        publier()
+        return True
+
+    def repondre_ecriture(self, id_session: str, identifiant: str, cle: str,
+                          accorde: bool) -> None:
+        """La personne tranche une écriture proposée : « Écrire » ou « Refuser »."""
+        with self._verrou:
+            demande = self._demandes.get(identifiant)
+            if demande is None or demande["session"] != id_session:
+                raise ValueError("aucun sous-agent en cours ici")
+            entree = next((e for e in demande.get("ecritures") or [] if e.get("id") == cle), None)
+            if entree is None:
+                raise ValueError("aucune écriture de ce nom sur la carte")
+            if entree.get("etat") != "attente":
+                raise ValueError("cette écriture est déjà tranchée")
+            entree["accorde"] = accorde is True
+            # Tranchée tout de suite : sans cela, deux clics assez rapprochés
+            # passeraient tous les deux avant que le fil en attente ne se
+            # réveille, et le second écraserait la décision du premier.
+            entree["etat"] = "accordee" if entree["accorde"] else "refusee"
+        entree["reponse"].set()
+
+    def constater_ecritures(self, demande: dict) -> bool:
+        """Après le tour : l'écriture accordée a-t-elle vraiment eu lieu ?
+
+        Une écriture annoncée mais absente se dit — sur la carte et au journal —
+        elle ne se suppose pas. Rend `True` si un état a changé.
+        """
+        change = False
+        for entree in demande.get("ecritures") or []:
+            if entree.get("etat") != "accordee":
+                continue
+            racine = entree.get("racine") or ""
+            chemin = entree.get("chemin_absolu") or ""
+            if chemin and not os.path.isabs(chemin):
+                chemin = os.path.join(racine, chemin)
+            attendu = entree.get("attendu")
+            if ecritures_temoin.constate(chemin, entree.get("avant"), attendu):
+                entree["etat"] = "constatee"
+                ecritures_temoin.journaliser(
+                    racine, f"écriture constatée — `{entree.get('chemin')}`", entree.get("quand"))
+            else:
+                entree["etat"] = "non_constatee"
+                # Dire **pourquoi** : « changé » et « pas comme montré » ne
+                # demandent pas la même chose à la personne qui relit.
+                entree["raison"] = ("le fichier ne porte pas le contenu montré"
+                                    if attendu is not None else "rien de changé sur le disque")
+                ecritures_temoin.journaliser(
+                    racine,
+                    f"écriture **non constatée** — `{entree.get('chemin')}` : accordée, "
+                    f"{entree['raison']}", entree.get("quand"))
+            change = True
+        return change
 
     @staticmethod
     def _couper(demande: dict) -> None:
@@ -483,6 +688,11 @@ class Pupitre:
         publier = poser_carte
 
         def poser_carte(etat: dict) -> None:
+            # T3b : les écritures voyagent avec **chaque** publication de la
+            # carte (attente, accord, constatation), projetées pour le
+            # navigateur. Les remettre ici évite d'avoir à y penser à chacun des
+            # états de la tranche.
+            etat = {**etat, "ecritures": _publiques(demande.get("ecritures"))}
             # Interface arrêtée : ce qui reste du fil ne réécrit plus rien —
             # la relecture dira « interrompu ».
             demande["etat"] = etat
@@ -648,7 +858,7 @@ class Pupitre:
         try:
             try:
                 fournisseur, prompt_systeme, instruction = lancer(
-                    dossier, version_id, carte.get("ecrire") is True)
+                    dossier, version_id, carte.get("ecrire") is True, demande=demande)
             except Exception as exc:  # noqa: BLE001 — la réponse doit revenir
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
                 return f"le sous-agent n'a pas pu partir : {exc}"
@@ -702,9 +912,21 @@ class Pupitre:
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
             texte = resultat["texte"].strip() or "(le sous-agent n'a rien rendu)"
+            # T3b : constater **avant** d'annoncer la fin. Sinon la carte dit
+            # « terminé » sur une écriture encore « accordée », et une personne
+            # qui lit à ce moment-là voit un succès que personne n'a vérifié —
+            # la CI l'a surpris (reproduction : la lecture tombait dans l'entre-
+            # deux). Le `finally` garde le constat pour les chemins d'arrêt et
+            # d'erreur, où il n'y a pas de « terminé » à annoncer.
+            self.constater_ecritures(demande)
             poser_carte({**carte, "statut": "termine", "compte_rendu": texte})
             return texte
         finally:
+            # T3b : l'écriture accordée a-t-elle vraiment eu lieu ? On le dit
+            # avant de ranger le dossier — une écriture annoncée mais absente ne
+            # doit pas finir en succès silencieux.
+            if self.constater_ecritures(demande) and demande.get("etat") is not None:
+                poser_carte({**demande["etat"]})
             shutil.rmtree(dossier, ignore_errors=True)
 
 

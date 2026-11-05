@@ -12,6 +12,11 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 
+#: Borne haute du silence d'une demande d'écriture : une heure. Un sous-agent
+#: attend, arrêté, pendant tout ce temps — au-delà, c'est une faute de frappe.
+PLAFOND_DELAI_ECRITURE = 3600.0
+
+
 @dataclass(frozen=True)
 class Config:
     jeton: str
@@ -54,6 +59,13 @@ class Config:
     # (Kev veut pouvoir poser 900 chez lui). Une valeur illisible, nulle ou
     # infinie est refusée au démarrage, comme `OBSIA_UI_DELAI_MODELE`.
     delai_reponse: float | None = None
+    # T3b — combien de temps une demande d'écriture d'un sous-agent attend une
+    # personne avant d'être refusée, en secondes. 600 par défaut : de quoi lire
+    # un diff et trancher entre deux tâches, assez court pour qu'une absence ne
+    # gèle pas la file. `OBSIA_UI_DELAI_ECRITURE` ; une valeur illisible, nulle,
+    # infinie ou au-delà d'une heure est refusée au démarrage, comme
+    # `OBSIA_UI_DELAI_REPONSE`.
+    delai_ecriture: float = 600.0
     # Le modèle d'une session ouverte sans en préciser un, avant « le premier
     # que le serveur annonce » — qui peut être le plus lourd de la machine.
     # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
@@ -209,6 +221,31 @@ def charger() -> Config:
         )
         sys.exit(1)
 
+    # T3b — combien de temps une demande d'écriture attend la personne.
+    brut = os.environ.get("OBSIA_UI_DELAI_ECRITURE", "").strip()
+    try:
+        delai_ecriture = float(brut) if brut else 600.0
+    except ValueError:
+        delai_ecriture = -1.0
+    if not math.isfinite(delai_ecriture) or delai_ecriture <= 0:
+        print(
+            f"OBSIA_UI_DELAI_ECRITURE vaut {brut!r} : il faut un nombre de secondes "
+            "plus grand que zéro (600 par défaut si la variable est vide).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if delai_ecriture > PLAFOND_DELAI_ECRITURE:
+        # Un sous-agent est arrêté pendant toute l'attente : au-delà d'une
+        # heure, une valeur tapée trop large (6000 au lieu de 600) tiendrait
+        # une place sans que personne ne s'en aperçoive.
+        print(
+            f"OBSIA_UI_DELAI_ECRITURE vaut {brut!r} : le silence d'une demande "
+            f"d'écriture ne peut pas dépasser {PLAFOND_DELAI_ECRITURE:.0f} s "
+            "(une heure ; 600 s par défaut).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     return Config(
         jeton=jeton,
         hote=os.environ.get("OBSIA_UI_HOST", "127.0.0.1"),
@@ -234,6 +271,7 @@ def charger() -> Config:
         dossier_worktrees=os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip()),
         delai_modele=delai_modele,
         delai_reponse=delai_reponse,
+        delai_ecriture=delai_ecriture,
         modele_par_defaut=os.environ.get("OBSIA_UI_MODELE_PAR_DEFAUT", "").strip(),
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
         tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),
