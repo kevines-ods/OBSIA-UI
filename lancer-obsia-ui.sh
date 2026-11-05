@@ -35,7 +35,8 @@
 #                                   écrit l'unité utilisateur (dans
 #                                   ~/.config/systemd/user), l'active au
 #                                   démarrage de la session, et la lance —
-#                                   une fois par installation
+#                                   une fois par installation ; elle y
+#                                   reporte OBSIA_UI_VENV s'il est réglé
 #   ./lancer-obsia-ui.sh service    (interne) sert au premier plan : c'est
 #                                   ce que l'unité lance
 #   ./lancer-obsia-ui.sh nouveau-jeton
@@ -424,6 +425,17 @@ fi
 # chemins d'installation.
 if [ "$commande" = installer-unite ]; then
     mkdir -p "$CHEMIN_UNITES"
+    # Ce que l'unité porte comme environnement. `OBSIA_UI_VENV` n'y entre que
+    # s'il est réglé : un venv durable (`/srv/venvs/obsia-ui`) doit voyager avec
+    # l'unité, sinon une réinstallation renverrait le service sur
+    # /tmp/venv-obsia-ui, vidé au reboot — le venv serait recréé à chaque
+    # démarrage, en silence. Non réglé, rien n'est écrit : le défaut du script
+    # reste le seul, et une unité existante ne change pas.
+    lignes_env="Environment=OBSIA_UI_ENV=${FICHIER_ENV}"
+    if [ -n "${OBSIA_UI_VENV:-}" ]; then
+        lignes_env="${lignes_env}
+Environment=OBSIA_UI_VENV=${OBSIA_UI_VENV}"
+    fi
     neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
     cat >"$neuve" <<FIN
 # OBSIA-UI — unité utilisateur, générée par lancer-obsia-ui.sh installer-unite.
@@ -437,9 +449,10 @@ Description=OBSIA-UI — interface du coffre
 Type=simple
 WorkingDirectory=${REPERTOIRE}
 ExecStart=${REPERTOIRE}/lancer-obsia-ui.sh service
-# Le fichier de réglages choisi à l'installation (un chemin, pas un secret) :
-# le gestionnaire systemd n'a pas l'environnement du shell.
-Environment=OBSIA_UI_ENV=${FICHIER_ENV}
+# Le fichier de réglages choisi à l'installation (un chemin, pas un secret) —
+# et, s'il est réglé, l'emplacement du venv : le gestionnaire systemd n'a pas
+# l'environnement du shell.
+${lignes_env}
 # Une mort inattendue se relance ; un arrêt demandé (systemctl stop) ne boucle pas.
 Restart=on-failure
 RestartSec=2
