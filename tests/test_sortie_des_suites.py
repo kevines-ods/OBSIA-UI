@@ -21,14 +21,18 @@ Ce que cette suite exige, pour **toutes** les suites `tests/test_*.py` :
   3. Par AST, **l'argument** de chaque sortie référence le nom de la liste
      d'échecs (`ECHECS` ou `echecs`). La sous-chaîne « ECHECS » imprimée ne vaut
      pas preuve : `print("ECHECS", …)` puis `sys.exit(issue or 0)` sort en 0.
-  4. Une exemption n'est accordée qu'à une suite qui ne tient pas de liste
+  4. Toujours par AST, la liste est **réellement écrite** (`append`, `extend`,
+     `insert`, `add`, ou `+=`) : `ECHECS = []` puis `sys.exit(1 if ECHECS else 0)`
+     sort en 0 à chaque fois, la liste serait décorative.
+  5. Une exemption n'est accordée qu'à une suite qui ne tient pas de liste
      d'échecs à elle : `unittest` rend son propre code. L'exemption est
      **vérifiée** (le fichier importe `unittest` et fonde sa sortie sur
      `wasSuccessful`), pour qu'une exemption périmée devienne rouge.
-  5. Pour de vrai, `test_coque_grand_ecran.py` lancé sans navigateur affiche
+  6. Pour de vrai, `test_coque_grand_ecran.py` lancé sans navigateur affiche
      `[ÉCHEC]` **et** sort non nul ; avec son navigateur, il sort en 0 (la
-     correction ne rend pas tout rouge). Sans navigateur sur la machine, ce
-     dernier critère se dit `[SAUTÉ]` avec son motif, il ne se tait pas.
+     correction ne rend pas tout rouge). Sans navigateur sur la machine — ou si
+     c'est lui qui n'ouvre pas son port DevTools — ce dernier critère se dit
+     `[SAUTÉ]` avec son motif, il ne se tait pas.
 
 Usage : python3 tests/test_sortie_des_suites.py
 """
@@ -51,6 +55,13 @@ LISTES = ("ECHECS", "echecs")
 
 #: Les binaires essayés par `tests/chromium.mjs`, dans le même ordre.
 NAVIGATEURS = ("chromium-browser", "chromium", "google-chrome")
+
+#: Ce qui compte comme une écriture dans la liste d'échecs.
+ECRITURES = ("append", "extend", "insert", "add")
+
+#: La marque de l'échec du navigateur lui-même — cause étrangère au code de
+#: sortie, qui ne doit pas rendre ce fichier rouge sur le runner.
+PORT_DEVTOOLS = "port DevTools"
 
 #: Une suite `unittest` rend son propre code : elle ne tient pas de `ECHECS`.
 EXEMPTEES = {"test_nouveau_jeton.py"}
@@ -114,12 +125,34 @@ def region_de_sortie(arbre):
     return "instructions du module (aucun bloc __main__)", arbre.body
 
 
+def ecrit_dans_la_liste(arbre):
+    """Vrai si le fichier écrit vraiment dans sa liste d'échecs.
+
+    Sans cette preuve, `ECHECS = []` puis `sys.exit(1 if ECHECS else 0)`
+    satisfait les règles ci-dessus et sort **toujours** en 0 : la liste serait
+    décorative. C'est le dernier trou de la règle (relecture de `ea45f34`).
+    """
+    for noeud in ast.walk(arbre):
+        if (isinstance(noeud, ast.Call) and isinstance(noeud.func, ast.Attribute)
+                and noeud.func.attr in ECRITURES
+                and isinstance(noeud.func.value, ast.Name)
+                and noeud.func.value.id in LISTES):
+            return True
+        if (isinstance(noeud, ast.AugAssign) and isinstance(noeud.target, ast.Name)
+                and noeud.target.id in LISTES):
+            return True
+    return False
+
+
 def faute(nom, source):
     """Ce qui cloche dans cette source, en une phrase ; "" si elle est propre."""
     try:
         arbre = ast.parse(source)
     except SyntaxError as erreur:
         return f"{nom} ne se lit pas ({erreur.msg})"
+    if not ecrit_dans_la_liste(arbre):
+        return (f"n'écrit jamais dans {' ou '.join(LISTES)} : la liste reste vide, "
+                "donc le code de sortie est toujours 0")
     ou, instructions = region_de_sortie(arbre)
     sorties = sorties_de(instructions)
     if not sorties:
@@ -167,30 +200,36 @@ verifier(
 
 # ---- 2. la règle attrape-t-elle vraiment ? (cas du Contradicteur) ------------
 CAS_FAUTIFS = {
+    "une liste décorative, jamais écrite":
+        'ECHECS = []\nif __name__ == "__main__":\n    sys.exit(1 if ECHECS else 0)\n',
     "un « ECHECS » imprimé ne vaut pas preuve":
-        'ECHECS = []\nif __name__ == "__main__":\n'
+        'ECHECS = []\nECHECS.append("x")\nif __name__ == "__main__":\n'
         '    print("ECHECS", len(ECHECS))\n    issue = 0\n    sys.exit(issue or 0)\n',
     "`sys.exit(main())` ne dit rien des échecs":
-        'if __name__ == "__main__":\n    sys.exit(main())\n',
+        'ECHECS = []\nECHECS.append("x")\nif __name__ == "__main__":\n    sys.exit(main())\n',
     "`raise SystemExit(main())` non plus":
-        'if __name__ == "__main__":\n    raise SystemExit(main())\n',
+        'ECHECS = []\nECHECS.append("x")\nif __name__ == "__main__":\n    raise SystemExit(main())\n',
     "une sortie gardée ne cite pas la liste":
-        'ECHECS = []\nif __name__ == "__main__":\n    if ECHECS:\n        sys.exit(1)\n',
+        'ECHECS = []\nECHECS.append("x")\nif __name__ == "__main__":\n'
+        '    if ECHECS:\n        sys.exit(1)\n',
     "une suite script sans sortie sort en 0":
-        'ECHECS = []\nprint(len(ECHECS))\n',
+        'ECHECS = []\nECHECS.append("x")\nprint(len(ECHECS))\n',
     "une sortie nue sort en 0":
-        'ECHECS = []\nif __name__ == "__main__":\n    sys.exit()\n',
+        'ECHECS = []\nECHECS.append("x")\nif __name__ == "__main__":\n    sys.exit()\n',
     "un `sys.exit` rangé dans une fonction jamais appelée ne fait pas sortir":
-        'ECHECS = []\ndef bilan():\n    sys.exit(1 if ECHECS else 0)\nprint("fini")\n',
+        'ECHECS = []\nECHECS.append("x")\ndef bilan():\n    sys.exit(1 if ECHECS else 0)\nprint("fini")\n',
 }
 CAS_PROPRES = {
     "la forme commune (bloc __main__)":
-        'ECHECS = []\nif __name__ == "__main__":\n'
+        'ECHECS = []\ndef verifier(libelle):\n    ECHECS.append(libelle)\n'
+        'if __name__ == "__main__":\n'
         '    issue = main()\n    sys.exit(1 if ECHECS else (issue or 0))\n',
     "la forme script (dernière instruction du module)":
-        'echecs = []\nprint(len(echecs))\nsys.exit(1 if echecs else 0)\n',
+        'echecs = []\nechecs.append("x")\nprint(len(echecs))\nsys.exit(1 if echecs else 0)\n',
     "une sortie qui rend le nombre d'échecs":
-        'echecs = []\nif __name__ == "__main__":\n    sys.exit(len(echecs))\n',
+        'echecs = []\nechecs.append("x")\nif __name__ == "__main__":\n    sys.exit(len(echecs))\n',
+    "un compteur incrémenté":
+        'echecs = 0\nechecs += 1\nif __name__ == "__main__":\n    sys.exit(1 if echecs else 0)\n',
 }
 attrapes = {cas: faute("essai.py", source) for cas, source in CAS_FAUTIFS.items()}
 rates = [cas for cas, defaut in attrapes.items() if not defaut]
@@ -231,11 +270,18 @@ if binaire:
         [sys.executable, os.path.join(TEST, "test_coque_grand_ecran.py")],
         capture_output=True, text=True, timeout=300,
     )
-    verifier(
-        "avec son navigateur, la même suite sort en 0",
-        reussite.returncode == 0,
-        f"{binaire} · code {reussite.returncode}",
-    )
+    if reussite.returncode == 0:
+        verifier("avec son navigateur, la même suite sort en 0", True, binaire)
+    elif PORT_DEVTOOLS in reussite.stdout + reussite.stderr:
+        # Le navigateur de la machine n'ouvre pas son port : c'est l'outil qui
+        # manque, pas le code de sortie. Le dire, plutôt que de rendre rouge
+        # pour une cause étrangère au fichier corrigé.
+        saut("avec son navigateur, la même suite sort en 0",
+             "ce navigateur n'ouvre pas son port DevTools (cause étrangère au "
+             "code de sortie) : rien n'est prouvé ici")
+    else:
+        verifier("avec son navigateur, la même suite sort en 0", False,
+                 f"{binaire} · code {reussite.returncode}")
 else:
     saut("avec son navigateur, la même suite sort en 0",
          "aucun Chromium trouvé (CHROMIUM=<chemin> pour le désigner) : rien n'est prouvé ici")
