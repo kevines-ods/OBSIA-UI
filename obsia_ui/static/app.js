@@ -1628,6 +1628,41 @@ function rendreEvenements(evenements) {
   return `<ul class="suivi-sous-agent">${lignes.join("")}</ul>`;
 }
 
+// T3b : les écritures demandées par le sous-agent. Chacune montre son chemin,
+// sa zone, son diff et sa réponse. Une demande **en attente** arrête le
+// sous-agent : la carte le dit, pour qu'une attente se lise comme une attente et
+// non comme une panne. Rien n'est appliqué avant le clic — le sous-agent est
+// bloqué sur sa question.
+const ISSUES_ECRITURE = {
+  attente: "En attente de votre accord",
+  accordee: "Écrite",
+  constatee: "Écrite, et constatée sur le disque",
+  non_constatee: "Accordée, mais rien n'a changé sur le disque",
+  refusee: "Refusée",
+  expiree: "Expirée — personne n'a répondu",
+};
+
+function rendreEcritures(c) {
+  const entrees = c.ecritures || [];
+  if (!entrees.length) return "";
+  const blocs = entrees.map((e) => {
+    const tete = `<div><code>${echapper(e.chemin || "")}</code>
+      <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
+    const diff = e.diff
+      ? `<details><summary>Voir l'aperçu</summary><pre class="diff" data-ecriture-diff="${attribut(e.id)}">${echapper(e.diff)}</pre></details>`
+      : "";
+    const attente = e.etat === "attente"
+      ? `<div class="aide" data-ecriture-attente="${attribut(e.id)}">Le sous-agent attend votre accord : il ne peut pas continuer tant que vous n'avez pas répondu.</div>
+        <div class="ecriture-actions">
+          <button class="accent" data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="1">Écrire</button>
+          <button data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="0">Refuser</button>
+        </div>`
+      : `<div class="aide" data-ecriture-issue="${attribut(e.id)}">${echapper(ISSUES_ECRITURE[e.etat] || e.etat || "")}${e.raison ? ` — ${echapper(e.raison)}` : ""}</div>`;
+    return `<div class="ecriture" data-ecriture-etat="${attribut(e.etat)}">${tete}${diff}${attente}</div>`;
+  }).join("");
+  return `<div class="ecritures">${blocs}</div>`;
+}
+
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
@@ -1670,6 +1705,7 @@ function rendreSousAgent(c) {
     return `<div class="action-card sous-agent">${tete}
       <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
+      ${rendreEcritures(c)}
       ${rendreEvenements(c.evenements)}
       <div>${arreter}</div></div>`;
   }
@@ -1688,6 +1724,7 @@ function rendreSousAgent(c) {
     <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
     ${traceFin}
     ${nonRemis}
+    ${rendreEcritures(c)}
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
 }
 
@@ -1983,6 +2020,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
   const pli = e.target.closest("details[data-pli]");
   const resume = e.target.closest("summary");
   if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
+  // T3b : la personne tranche une écriture proposée. Ce bouton-là ne porte pas
+  // `data-sous-agent` : il ne décide pas de la délégation, il répond à une
+  // question du sous-agent — deux gestes, deux routes.
+  const ecriture = e.target.closest("[data-ecriture-cle]");
+  if (ecriture && ecriture.dataset.ecritureCle) {
+    const carte = ecriture.dataset.ecritureCarte;
+    const cle = ecriture.dataset.ecritureCle;
+    const accorde = ecriture.dataset.ecritureAccord === "1";
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${carte}/ecritures/${cle}`, { accorde });
+      await rafraichir();
+    });
+    return;
+  }
   const sous = e.target.closest("[data-sous-agent]");
   if (sous && sous.dataset.sousAgent) {
     const id = sous.dataset.sousAgent;

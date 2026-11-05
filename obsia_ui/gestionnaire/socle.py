@@ -241,7 +241,8 @@ class SocleMixin:
             self._post_mcp_interface(chemin, morceaux, corps)
             return
 
-        if len(morceaux) in (4, 5) and morceaux[0] == "sessions" and morceaux[2] == "sous-agent":
+        # 4 : la décision, 5 : l'arrêt, 6 : la réponse à une écriture (T3b).
+        if len(morceaux) in (4, 5, 6) and morceaux[0] == "sessions" and morceaux[2] == "sous-agent":
             self._post_sous_agent(chemin, morceaux, corps)
             return
 

@@ -257,6 +257,12 @@ jobs:
           # défaut), la version le plafonne, les barrières suivent le choix
           # effectif, et le choix traverse la file comme le réveil.
           lancer python3 tests/test_t3c_ecriture_par_carte.py
+          # T3b : le sous-agent qui demande à écrire attend la personne. La
+          # carte montre le chemin, la zone et l'aperçu ; rien ne s'écrit sans
+          # réponse ; l'accord est un `allow-once`, l'acte rejugé, la copie
+          # datée et la preview datées, et l'écriture constatée sur le disque —
+          # ou dite non constatée. Le silence expire (OBSIA_UI_DELAI_ECRITURE).
+          lancer python3 tests/test_t3b_ecriture_validee.py
           # T3a : les zones d'écriture d'un sous-agent sont celles du contrat
           # (§7.3) — dans le coffre mais hors zone est refusé, comme à la main.
           lancer python3 tests/test_sous_agent_zones.py

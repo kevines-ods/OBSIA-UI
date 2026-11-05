@@ -169,6 +169,12 @@ def _resultat_de_permission(
     options = demande.get("options") if isinstance(demande, dict) else None
     if not isinstance(options, list):
         options = []
+    if une_seule_fois and _option_de("allow", options, une_seule_fois=True) is None:
+        # L'agent n'offre aucun accord **ponctuel** : le seul accord possible
+        # serait un laissez-passer de session. On refuse avant de déranger la
+        # personne — T3b ne montre pas une carte qu'elle ne pourrait pas
+        # honorer sans donner plus que ce qu'elle croit donner.
+        return {"outcome": {"outcome": "cancelled"}}
     accepte = decider(demande) if decider is not None else None
     if accepte is True:
         identifiant = _option_de("allow", options, une_seule_fois=une_seule_fois)

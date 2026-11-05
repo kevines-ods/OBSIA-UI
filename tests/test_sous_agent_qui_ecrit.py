@@ -171,6 +171,21 @@ def main():
     def decider(sid, t, corps):
         return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}", corps)
 
+    def accorder(sid, accorde=True, essais=900):
+        """T3b : une écriture en zone attend désormais la réponse de la personne."""
+        vues = set()
+        for _ in range(essais):
+            t = dernier_tour(sid)
+            for e in carte(t).get("ecritures") or []:
+                if e.get("etat") == "attente" and e.get("id") not in vues:
+                    vues.add(e.get("id"))
+                    appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}"
+                                  f"/ecritures/{e.get('id')}", {"accorde": accorde})
+            if carte(t).get("statut") == "termine":
+                return t
+            time.sleep(0.05)
+        return dernier_tour(sid)
+
     def poser_appel(arguments):
         os.environ["FAKE_ACP_APPEL"] = json.dumps(arguments, ensure_ascii=False)
 
@@ -259,8 +274,9 @@ def main():
         # la version n'est plus qu'un plafond. Ce scénario mesure ce plafond, il
         # demande donc l'écriture explicitement.
         decider(s2["id"], t, {"decision": "valider", "ecrire": True})
-        # T2 : la carte, pas le tour (le tour a rendu la main sur l'accusé).
-        t = attendre(s2["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        # T3b : l'écriture est proposée, la personne l'accorde — c'est alors
+        # seulement que le faux sous-agent l'applique.
+        t = accorder(s2["id"])
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         j_sous = sous[-1] if sous else {}
@@ -378,14 +394,17 @@ def main():
         # ================================================================
         # Critère 3 — rien n'est écrit dans le coffre par l'interface
         # ================================================================
-        # Le témoin a été écrit par le sous-agent (l'agent écrit, pas l'interface),
-        # mais l'interface ne doit avoir écrit AUCUN fichier dans le coffre.
-        # On vérifie que les fichiers originaux du coffre sont intacts.
+        # Le témoin a été écrit par le sous-agent (l'agent écrit, pas l'interface).
+        # T3b : l'interface écrit désormais son **témoin** dans `_MAINTENANCE/`
+        # (copie datée, preview daté, ligne de journal) — c'est le §7.4, pas une
+        # écriture de contenu. Hors de là, elle n'écrit rien.
         empreinte_apres = empreinte(coffre)
-        # Le témoin est un nouveau fichier (écrit par le sous-agent), pas par l'interface
         nouveaux = set(empreinte_apres) - set(empreinte_avant)
-        verifier("l'interface n'a écrit aucun fichier dans le coffre (seul le sous-agent a créé le témoin)",
-                 nouveaux == {os.path.relpath(temoin_ecrit, coffre)} or len(nouveaux) == 0,
+        attendus = {os.path.relpath(temoin_ecrit, coffre)}
+        hors_maintenance = {f for f in nouveaux if not f.startswith("_MAINTENANCE" + os.sep)}
+        verifier("l'interface n'écrit dans le coffre que son témoin, dans _MAINTENANCE/ "
+                 "(le contenu, lui, est écrit par le sous-agent)",
+                 hors_maintenance == attendus or len(nouveaux) == 0,
                  f"nouveaux fichiers: {nouveaux}")
         # Les fichiers originaux sont intacts
         modifies = [f for f in empreinte_avant if empreinte_apres.get(f) != empreinte_avant[f]]

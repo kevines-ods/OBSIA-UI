@@ -1664,6 +1664,133 @@ async function scenarioEcritureParCarte() {
   return resultats;
 }
 
+// T3b — une écriture demandée par le sous-agent. La carte doit montrer **ce qui
+// serait écrit** (chemin, zone, compte de lignes, aperçu) avant tout clic, et
+// dire que le sous-agent est arrêté sur sa question — sans quoi une attente se
+// lirait comme une panne. La réponse ne part qu'au clic de la personne, sur sa
+// propre route, et elle porte true ou false : la page ne devine rien.
+async function scenarioEcritureDemandee() {
+  const attente = {
+    id: "e1", chemin: "0-EN-VRAC/idee.md", zone: "contribution",
+    plus: 1, moins: 1,
+    diff: "--- a/0-EN-VRAC/idee.md\n+++ b/0-EN-VRAC/idee.md\n@@ -1 +1,2 @@\n idée\n+une ligne écrite",
+    etat: "attente",
+  };
+  const constatee = {
+    id: "e2", chemin: "0-SAVOIRS/note.md", zone: "savoirs",
+    plus: 2, moins: 1, diff: "", etat: "constatee",
+  };
+  const nonConstatee = {
+    id: "e3", chemin: "0-EN-VRAC/autre.md", zone: "contribution",
+    plus: 0, moins: 0, diff: "", etat: "non_constatee",
+    raison: "le fichier a changé depuis l'aperçu : redemande",
+  };
+  const plan = (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      corps.tours = [
+        {
+          ...TOUR_DU_FIL, num: 1, reponse: "",
+          sous_agent: {
+            id: "c1", appelant: "assistant", tache: "écrire une note", chemins: ["0-EN-VRAC/"],
+            statut: "en_cours", ecritures: [attente],
+          },
+        },
+        {
+          ...TOUR_DU_FIL, num: 2, reponse: "",
+          sous_agent: {
+            id: "c2", appelant: "assistant", tache: "relire une note", chemins: [],
+            statut: "termine", compte_rendu: "fait", ecritures: [constatee, nonConstatee],
+          },
+        },
+      ];
+    }
+    return { statut: 200, corps };
+  };
+  const page = await ouvrirEtLaisserFaire(plan);
+  const fil = page.htmlPanneau();
+  const resultats = [
+    verif(
+      "la carte montre le chemin qui serait écrit",
+      fil.includes("0-EN-VRAC/idee.md"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "et sa zone, avec le compte de lignes",
+      fil.includes("zone contribution") && fil.includes("+1 −1"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "l'aperçu du diff est offert sans être appliqué",
+      fil.includes("Voir l'aperçu") && fil.includes("+une ligne écrite"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "elle dit que le sous-agent attend votre accord",
+      fil.includes("attend votre accord"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "elle offre « Écrire » et « Refuser »",
+      fil.includes(">Écrire<") && fil.includes(">Refuser<"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  ];
+
+  const cliquer = (cle, accord) =>
+    page.evenement("tache", "click", {
+      target: {
+        closest: (sel) => (sel === "[data-ecriture-cle]"
+          ? { dataset: { ecritureCle: cle, ecritureCarte: "c1", ecritureAccord: accord } }
+          : null),
+      },
+    });
+  const reponses = () => page.appels
+    .filter((a) => a.methode === "POST" && String(a.chemin).includes("/ecritures/"))
+    .map((a) => ({ chemin: a.chemin, corps: JSON.parse(a.corps || "{}") }));
+
+  await cliquer("e1", "1");
+  const apresEcrit = reponses();
+  resultats.push(
+    verif(
+      "« Écrire » répond sur la route de l'écriture, avec accorde = true",
+      apresEcrit.length === 1
+        && apresEcrit[0].chemin.endsWith("/sessions/s1/sous-agent/c1/ecritures/e1")
+        && apresEcrit[0].corps.accorde === true,
+      "réponses : " + JSON.stringify(apresEcrit),
+    ),
+  );
+
+  await cliquer("e1", "0");
+  const apresRefus = reponses();
+  resultats.push(
+    verif(
+      "« Refuser » envoie accorde = false, et pas un refus de la délégation",
+      apresRefus.length === 2 && apresRefus[1].corps.accorde === false,
+      "réponses : " + JSON.stringify(apresRefus),
+    ),
+  );
+
+  resultats.push(
+    verif(
+      "une écriture constatée le dit",
+      fil.includes("Écrite, et constatée sur le disque"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "une écriture accordée mais absente du disque le dit, et pourquoi",
+      fil.includes("rien n'a changé sur le disque") && fil.includes("redemande"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "seule l'écriture en attente offre des boutons",
+      (fil.match(/data-ecriture-accord=/g) || []).length === 2,
+      "boutons : " + JSON.stringify((fil.match(/data-ecriture-accord=/g) || []).length),
+    ),
+  );
+  return resultats;
+}
+
 async function scenarioReveilSousAgent() {  // T2b : un sous-agent fini revient dans un tour neuf. La bulle doit dire d'où
   // elle vient — sinon la personne croirait s'être parlé à elle-même — et un
   // tour ordinaire ne doit pas porter la marque.
@@ -2237,6 +2364,7 @@ async function main() {
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
     ["écriture par carte", scenarioEcritureParCarte],
+    ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
   ];
   for (const [nom, scenario] of scenarios) {

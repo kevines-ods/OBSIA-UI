@@ -304,7 +304,8 @@ class AgentsMixin:
             "versions": versions,
         }
 
-        def lancer(dossier: str, version_id: str, ecrire: bool = False):
+        def lancer(dossier: str, version_id: str, ecrire: bool = False,
+                   demande: Optional[dict] = None):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
                 raise ValueError("aucune version choisie sur la carte")
@@ -332,15 +333,26 @@ class AgentsMixin:
                 # même juge que la boucle principale, avec les zones du §7.3.
                 return juge_la_demande(self.deps.config, version["agent"], False, demande)[0]
 
-            def lecture_ecriture(demande: dict) -> bool:
-                # Tranche B2 : la version porte `ecrire`. Le rappel accorde
-                # lire **et** écrire, mais **dans les zones du §7.3** (T3a),
-                # pas « dans le coffre » : `OBSIA/` n'est pas une zone
-                # d'écriture pour un agent. Mesuré en B0 : avec `write`/`edit`
-                # à `allow`, opencode ne demande jamais pour écrire ; ce rappel
-                # ne filtre donc que les demandes posées quand même, et la
-                # vraie règle reste le contrat chargé (`AGENTS.md`).
-                return juge_la_demande(self.deps.config, version["agent"], True, demande)[0]
+            def lecture_ecriture(ecriture: dict) -> bool:
+                # T3a : le rappel accorde lire **et** écrire, mais seulement
+                # **dans les zones du §7.3**, pas « dans le coffre » : `OBSIA/`
+                # n'est pas une zone d'écriture pour un agent. Hors zone, le
+                # refus est immédiat et ne dérange personne (T3b, critère 5).
+                accorde, _ = juge_la_demande(self.deps.config, version["agent"], True, ecriture)
+                if not accorde:
+                    return False
+                # T3b : être dans une zone ne suffit plus — la personne voit
+                # l'écriture et tranche. Sans carte vivante (appel direct, test),
+                # il n'y a personne au bout du fil : pas d'écriture.
+                if demande is None:
+                    return False
+                return self.deps.pupitre.demander_ecriture(
+                    demande, ecriture,
+                    juger=lambda d: juge_la_demande(
+                        self.deps.config, version["agent"], True, d)[0],
+                    racine=coffre_reel,
+                    agent=version["agent"],
+                    delai=self.deps.config.delai_ecriture)
 
             environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
             if not ecrire:
@@ -397,6 +409,17 @@ class AgentsMixin:
         try:
             if len(morceaux) == 5 and morceaux[4] == "arret":
                 self.deps.pupitre.arreter(morceaux[1], morceaux[3])
+            elif len(morceaux) == 6 and morceaux[4] == "ecritures":
+                # T3b : la personne tranche une écriture proposée. Un booléen et
+                # rien d'autre — un « oui » en chaîne n'est pas un accord.
+                accorde = corps.get("accorde")
+                if not isinstance(accorde, bool):
+                    self._json(400, {"erreur": "« accorde » attendu : true ou false"})
+                    return
+                self.deps.pupitre.repondre_ecriture(
+                    morceaux[1], morceaux[3], morceaux[5], accorde)
+                self._json(200, {"ok": True})
+                return
             elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
                 version = corps.get("version")
                 # T3c : le choix « lecture seule » (défaut) ou « écriture

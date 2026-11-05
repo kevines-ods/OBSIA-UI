@@ -159,6 +159,21 @@ def main():
     def decider(sid, t, corps):
         return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}", corps)
 
+    def accorder(sid, accorde=True, essais=900):
+        """T3b : une écriture demandée par le sous-agent attend la personne."""
+        vues = set()
+        for _ in range(essais):
+            t = dernier_tour(sid)
+            for e in carte(t).get("ecritures") or []:
+                if e.get("etat") == "attente" and e.get("id") not in vues:
+                    vues.add(e.get("id"))
+                    appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}"
+                                  f"/ecritures/{e.get('id')}", {"accorde": accorde})
+            if carte(t).get("statut") == "termine":
+                return t
+            time.sleep(0.05)
+        return dernier_tour(sid)
+
     def poser_appel(arguments):
         os.environ["FAKE_ACP_APPEL"] = json.dumps(arguments, ensure_ascii=False)
 
@@ -249,7 +264,9 @@ def main():
         s3 = nouvelle_session()
         t0 = carte_proposee(s3["id"], "écrivain")
         decider(s3["id"], t0, {"decision": "valider", "ecrire": True})
-        t = attendre(s3["id"], lambda t: carte(t).get("statut") == "termine")
+        # T3b : le choix d'écrire ouvre la demande ; l'écriture n'est appliquée
+        # qu'une fois que la personne l'a vue et accordée sur la carte.
+        t = accorder(s3["id"])
         c = carte(t)
         verifier("écriture validée sur une version qui écrit : la carte porte ecrire=true",
                  c.get("ecrire") is True, f"{c.get('ecrire')!r}")
@@ -325,6 +342,9 @@ def main():
         verifier("la version se laisse dépouiller de son droit d'écrire pendant l'attente",
                  st_edit == 200, f"{st_edit}")
 
+        # T3b : on accorde l'écriture de la première carte ; la seconde, elle,
+        # n'a plus le droit d'écrire, donc aucune demande n'est posée.
+        accorder(s5["id"])
         t6 = attendre(s6["id"], lambda t: carte(t).get("statut") == "termine", essais=2000)
         verifier("la carte a bien couru", carte(t6).get("statut") == "termine",
                  f"{carte(t6).get('statut')!r}")
@@ -359,7 +379,7 @@ def main():
         publiees, reveils, lances = [], [], []
         place = threading.Event()
 
-        def lancer(dossier, version_id, ecrire=False):
+        def lancer(dossier, version_id, ecrire=False, demande=None):
             lances.append(ecrire)
             if not place.is_set():
                 place.wait(10)  # la première tient la place, la seconde attend
