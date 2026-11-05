@@ -102,13 +102,18 @@ async function main() {
     const rangee = version && version.parentElement;
     const rr = rangee ? rangee.getBoundingClientRect() : null;
     // Le choix de version est caché quand il n'y a qu'une version possible :
-    // on le rend visible le temps de la mesure pour voir la rangée.
+    // on le rend visible le temps de la mesure pour voir la rangée. On relève
+    // donc son état réel AVANT de forcer — sinon la mesure prouverait la
+    // géométrie d'un sélecteur que la page n'affiche peut-être pas
+    // (relecture #134).
+    const versionVisible = version ? !version.hidden : false;
     const sauvHidden = version ? version.hidden : null;
     if (version) version.hidden = false;
     const rv = version ? version.getBoundingClientRect() : null;
     if (version) version.hidden = sauvHidden;
     const rn = niveau ? niveau.getBoundingClientRect() : null;
     return {
+      versionVisible,
       modeleCourantAbsent: !document.getElementById("modele-courant"),
       memeRangee: !!rangee && rangee === (niveau && niveau.parentElement),
       dansLancerBloc: !!rangee && !!rangee.closest(".lancer-bloc"),

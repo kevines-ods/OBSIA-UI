@@ -86,6 +86,14 @@ def derouler(node, coffre):
     """Un serveur sur le coffre + un faux serveur OpenAI, la page jouée dans
     Chromium ; rend ce qu'elle a émis."""
     donnees = tempfile.mkdtemp(prefix="obsia-24e1-page-donnees-")
+    # Deux versions de l'agent de la conversation, sans quoi `afficherChoixVersion`
+    # cache le sélecteur par construction (rien à choisir) et la visibilité ne
+    # prouverait rien. `openai_compat` est toujours un outil connu, donc les deux
+    # ne sont pas marquées « outil disparu ».
+    from obsia_ui import versions as module_versions
+    registre = module_versions.Registre(donnees)
+    registre.creer("assistant (essai 1)", "assistant", "openai_compat", "modele-essai-1")
+    registre.creer("assistant (essai 2)", "assistant", "openai_compat", "modele-essai-2")
     import fake_openai
     serveur_openai, port_openai = fake_openai.demarrer()
     avant = dict(os.environ)
@@ -212,6 +220,14 @@ def main():
         verifier(
             "3. les deux champs sont côte à côte, et le niveau est actif (session ouverte)",
             se.get("coteACote") is True and se.get("niveauActif") is True,
+            str(se),
+        )
+        # La géométrie se mesure en forçant le sélecteur visible ; sans ce
+        # critère, une page qui ne l'affiche jamais passerait (relecture #134).
+        verifier(
+            "3. le choix de version est réellement visible sur la page, "
+            "sans que la mesure l'ait rendu visible",
+            se.get("versionVisible") is True,
             str(se),
         )
 
