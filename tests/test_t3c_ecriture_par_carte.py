@@ -283,7 +283,64 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
 
         # ================================================================
-        # Critère 5 — la file (#130) et le réveil (#131) portent le choix
+        # Critère 5 — la borne du lanceur : une carte en file dont la version
+        # perd son droit d'écrire avant de recevoir sa place repart en lecture
+        # seule. C'est la troisième borne (carte, pupitre, lanceur) et la plus
+        # importante : sans le rebornage de `lancer`, la carte dirait
+        # « écriture validée » et la barrière s'ouvrirait.
+        # ================================================================
+        temoin_a = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-la-premiere.md")
+        temoin_b = os.path.join(coffre, "0-EN-VRAC", "ecrit-malgre-la-borne.md")
+        for reste in (temoin_a, temoin_b):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(reste)
+
+        s5 = nouvelle_session()
+        # La première carte a le droit d'écrire et son sous-agent traîne : il
+        # tient la place pendant que la seconde se met en file.
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_a
+        os.environ["FAKE_ACP_LENT"] = "8"
+        t5 = carte_proposee(s5["id"], "écrivain")
+        decider(s5["id"], t5, {"decision": "valider", "ecrire": True})
+        verifier("la première carte prend la place",
+                 bool(carte(attendre(s5["id"], lambda t: carte(t).get("statut") == "en_cours"))))
+
+        s6 = nouvelle_session()
+        os.environ.pop("FAKE_ACP_LENT", None)  # seule la première traîne
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_b
+        t6 = carte_proposee(s6["id"], "écrivain")
+        # La carte est posée avec une version qui a le droit : elle le dit.
+        verifier("la carte posée pendant que la place est prise voit le droit de sa version",
+                 any(v.get("ecrire") is True for v in carte(t6).get("versions") or []),
+                 f"{carte(t6).get('versions')}")
+        decider(s6["id"], t6, {"decision": "valider", "ecrire": True})
+        en_file = carte(attendre(s6["id"], lambda t: carte(t).get("statut") == "en_file"))
+        verifier("elle attend son tour en portant le choix d'écriture",
+                 en_file.get("ecrire") is True, f"{en_file.get('statut')!r} {en_file.get('ecrire')!r}")
+
+        # Pendant qu'elle attend, la version perd son droit d'écrire.
+        st_edit, _ = appel("POST", f"/versions/{v_ecrivain['id']}/edition",
+                           {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode",
+                            "modele": "", "ecrire": False})
+        verifier("la version se laisse dépouiller de son droit d'écrire pendant l'attente",
+                 st_edit == 200, f"{st_edit}")
+
+        t6 = attendre(s6["id"], lambda t: carte(t).get("statut") == "termine", essais=2000)
+        verifier("la carte a bien couru", carte(t6).get("statut") == "termine",
+                 f"{carte(t6).get('statut')!r}")
+        verifier("le choix de la personne est resté sur la carte",
+                 carte(t6).get("ecrire") is True, f"{carte(t6).get('ecrire')!r}")
+        derivee = permission_du_sous_agent()
+        verifier("mais le lanceur reborne : la version dépouillée impose write à deny",
+                 derivee.get("write") == "deny", f"{derivee}")
+        verifier("et edit reste à deny", derivee.get("edit") == "deny", f"{derivee}")
+        verifier("le sous-agent n'a pas écrit malgré le choix de la carte",
+                 not os.path.exists(temoin_b))
+        verifier("la première, elle, avait bien écrit (témoin de la comparaison)",
+                 os.path.exists(temoin_a))
+
+        # ================================================================
+        # Critère 6 — la file (#130) et le réveil (#131) portent le choix
         # ================================================================
         from obsia_ui import sous_agents
 
@@ -354,7 +411,7 @@ def main():
                  bool(reveils) and reveils[-1].get("ecrire") is True, f"{reveils}")
 
         # ================================================================
-        # Critère 6 — la carte, dans le harnais de page
+        # Critère 7 — la carte, dans le harnais de page
         # ================================================================
         node = shutil.which("node")
         verifier("node est là (requis pour l'épreuve de page)", bool(node))

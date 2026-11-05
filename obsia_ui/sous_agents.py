@@ -291,8 +291,12 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
              ecrire: bool = False) -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
-    `ecrire` (tranche B2) : la version porte le droit d'écrire — le sous-agent
-    charge alors le contrat du coffre et écrit **dans ses règles**."""
+    `ecrire` (tranche B2, revu par T3c) : ce que la personne a **demandé sur la
+    carte** — lecture seule ou écriture validée — borné par le droit de la
+    version. La version seule n'ouvre plus rien : ce drapeau est le choix
+    effectif, calculé par le pupitre puis reborne par le lanceur. Quand il est
+    vrai, le sous-agent charge le contrat du coffre et écrit **dans ses
+    règles**."""
     if ecrire:
         role = (
             f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
