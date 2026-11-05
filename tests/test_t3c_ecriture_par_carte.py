@@ -92,7 +92,9 @@ def main():
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-t3c", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
-        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+        # Le faux `opencode` d'abord, mais **le PATH d'origine conservé** : la
+        # suite de page a besoin du vrai `node`, qui vit ailleurs sur un runner.
+        "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
     })
     from obsia_ui import config, server
 
