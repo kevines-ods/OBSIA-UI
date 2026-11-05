@@ -48,6 +48,12 @@ class Config:
     # première activation : l'ancien délai figé à 10 s faisait échouer chaque
     # premier envoi. `OBSIA_UI_DELAI_MODELE`.
     delai_modele: float = 45.0
+    # Le silence toléré d'un harness avant de le dire injoignable, en secondes.
+    # `None` = la constante du pont (`providers/acp.py`, 300 s), lue **à chaque
+    # attente** ; `OBSIA_UI_DELAI_REPONSE` peut la régler sans toucher au code
+    # (Kev veut pouvoir poser 900 chez lui). Une valeur illisible, nulle ou
+    # infinie est refusée au démarrage, comme `OBSIA_UI_DELAI_MODELE`.
+    delai_reponse: float | None = None
     # Le modèle d'une session ouverte sans en préciser un, avant « le premier
     # que le serveur annonce » — qui peut être le plus lourd de la machine.
     # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
@@ -188,6 +194,21 @@ def charger() -> Config:
         )
         sys.exit(1)
 
+    # Le silence toléré d'un harness : vide = la constante du pont (300 s),
+    # donc `None` ici, et non 300 en dur — c'est le pont qui la porte.
+    brut = os.environ.get("OBSIA_UI_DELAI_REPONSE", "").strip()
+    try:
+        delai_reponse = float(brut) if brut else None
+    except ValueError:
+        delai_reponse = -1.0
+    if delai_reponse is not None and (not math.isfinite(delai_reponse) or delai_reponse <= 0):
+        print(
+            f"OBSIA_UI_DELAI_REPONSE vaut {brut!r} : il faut un nombre de secondes "
+            "plus grand que zéro (300 par défaut si la variable est vide).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     return Config(
         jeton=jeton,
         hote=os.environ.get("OBSIA_UI_HOST", "127.0.0.1"),
@@ -212,6 +233,7 @@ def charger() -> Config:
         terminal_actif=os.environ.get("OBSIA_UI_TERMINAL", "") == "1",
         dossier_worktrees=os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip()),
         delai_modele=delai_modele,
+        delai_reponse=delai_reponse,
         modele_par_defaut=os.environ.get("OBSIA_UI_MODELE_PAR_DEFAUT", "").strip(),
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
         tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),

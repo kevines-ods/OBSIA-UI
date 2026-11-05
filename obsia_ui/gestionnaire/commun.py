@@ -233,6 +233,9 @@ def _construire_fournisseur(
             # convention que `versions.outils_connus`, qui fabrique l'id ACP
             # de la même façon.
             outil=module_versions.PREFIXE_ACP + modele,
+            # Le silence toléré (`OBSIA_UI_DELAI_REPONSE`) : `None` laisse la
+            # constante du pont gouverner.
+            delai_reponse=config.delai_reponse,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 

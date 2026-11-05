@@ -236,6 +236,7 @@ class AcpProvider(Fournisseur):
         noter_effort: Optional[Callable[[list[str]], None]] = None,
         outil: str = "",
         une_seule_fois: bool = False,
+        delai_reponse: Optional[float] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -281,6 +282,12 @@ class AcpProvider(Fournisseur):
         self.delai_poignee = (
             DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE if self.a_la_demande else DELAI_POIGNEE_DE_MAIN
         )
+        #: Le silence toléré pendant un tour, réglé par
+        #: `OBSIA_UI_DELAI_REPONSE` (lu dans `config.py`) ; `None` = la constante
+        #: du pont. Gardé distinct pour que la propriété ci-dessous retombe sur
+        #: la constante **à chaque attente** — c'est ce qui permet au pont muet
+        #: des tests de raccourcir `DELAI_REPONSE` en cours de tour.
+        self._delai_reponse = delai_reponse
         #: Ce qu'on lance : **le pont**, qui n'est pas toujours l'agent. Pour
         #: `vibe`, c'est `vibe-acp`, un autre binaire ; pour `claude` sans son
         #: pont, c'est l'interpréteur qui va le prendre (docs/ACP.md).
@@ -356,6 +363,19 @@ class AcpProvider(Fournisseur):
     def _argv(self) -> str:
         """Ce qui sera lancé, lisible — pour les messages d'erreur."""
         return " ".join([self.commande, *self.arguments])
+
+    @property
+    def delai_reponse(self) -> float:
+        """Le silence toléré pendant un tour, en secondes.
+
+        Réglé par `OBSIA_UI_DELAI_REPONSE` quand il est posé, sinon la
+        constante du pont. **Lue à chaque attente**, et non figée à la
+        construction : le pont muet des tests raccourcit `DELAI_REPONSE` une
+        fois le tour commencé, et ce raccourci doit continuer de l'attraper.
+        """
+        if self._delai_reponse is None:
+            return DELAI_REPONSE
+        return self._delai_reponse
 
     def _ou_regarder(self) -> str:
         """Un mot de plus quand le pont est une **sous-commande du même
@@ -704,8 +724,9 @@ class AcpProvider(Fournisseur):
             while True:
                 # Relecture #130 : plus de tolérance de silence. Un pont muet
                 # au-delà de `DELAI_REPONSE` est injoignable, carte de
-                # sous-agent vivante ou non.
-                ligne = prendre(DELAI_REPONSE)
+                # sous-agent vivante ou non. Le délai peut être réglé par
+                # `OBSIA_UI_DELAI_REPONSE` (propriété `delai_reponse`).
+                ligne = prendre(self.delai_reponse)
                 if ligne is None:
                     raise FournisseurInjoignable(
                         f"L'agent « {self.nom} » s'est arrêté avant la fin du tour."

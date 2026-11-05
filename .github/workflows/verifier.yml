@@ -296,6 +296,9 @@ jobs:
           # Le délai d'attente du modèle (45 s par défaut) et le modèle par
           # défaut, réglables dans l'environnement ; un délai illisible refusé.
           lancer python3 tests/test_reglages_modele.py
+          # Le silence toléré d'un harness avant erreur (300 s par défaut),
+          # réglable par OBSIA_UI_DELAI_REPONSE ; une valeur illisible refusée.
+          lancer python3 tests/test_delai_reponse.py
           # Phase 18, tranche D : les fournisseurs, la clé enregistrée une fois
           # — fichier 600, jamais rendue, cherchée partout où elle ne doit pas
           # être (réponses, journal, coffre, dépôt), panneau dans Chromium.
