@@ -155,6 +155,49 @@ for valeur, attendu in (
         obtenu = "<refusée>"
     verifier(f"une origine valable reste acceptée : {valeur!r}", obtenu == attendu, obtenu)
 
+# Un jeton collé dans la variable — le format même de l'adresse d'appairage —
+# ne doit jamais ressortir dans stderr : c'est le journal du service, et il se
+# garde. Le refus ne recopie donc que `scheme://netloc`, jamais le brut.
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+SECRET = "SECRET123"
+
+
+def message_de_refus(valeur):
+    tampon = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(tampon):
+            configuration._valider_adresse_publique(valeur)
+    except SystemExit:
+        pass
+    return tampon.getvalue()
+
+
+for valeur in (
+    f"https://kevinesobsia.duckdns.org:8443/?token={SECRET}",
+    f"https://kevinesobsia.duckdns.org:8443#token={SECRET}",
+    f"https://kevinesobsia.duckdns.org:8443/?token={SECRET}#frag",
+):
+    message = message_de_refus(valeur)
+    verifier(
+        f"le refus de {valeur!r} ne recopie pas le jeton dans stderr",
+        SECRET not in message and "token" not in message,
+        message.strip()[:160],
+    )
+
+mot_de_passe = message_de_refus("https://user:motdepasse@kevinesobsia.duckdns.org:8443")
+verifier(
+    "le refus d'un userinfo ne recopie ni identifiant ni mot de passe",
+    "motdepasse" not in mot_de_passe and "user:" not in mot_de_passe,
+    mot_de_passe.strip()[:160],
+)
+verifier(
+    "le refus nomme quand même la variable et l'hôte, pour qu'on puisse corriger",
+    "OBSIA_UI_PUBLIC_URL" in mot_de_passe and "kevinesobsia.duckdns.org" in mot_de_passe,
+    mot_de_passe.strip()[:160],
+)
+
 print()
 if echecs:
     print(f"{echecs} vérification(s) en échec.")

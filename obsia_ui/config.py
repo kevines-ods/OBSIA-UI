@@ -63,9 +63,12 @@ class Config:
 def _refuser_adresse_publique(raison: str, valeur: str | None = None) -> None:
     """Un refus bruyant, qui nomme la variable et donne un exemple juste.
 
-    La valeur n'est recopiée que quand elle ne peut rien contenir de secret :
-    un identifiant ou un mot de passe collés dans l'adresse ne doivent pas
-    atterrir dans un journal de service.
+    `valeur` n'est recopiée qu'autant qu'elle ne peut rien trahir : l'appelant
+    ne passe que `scheme://netloc`, jamais la valeur brute. L'adresse
+    d'appairage ressemble à `https://nom:8443/?token=…` : recopier la valeur
+    écrirait le jeton dans le journal du service, et un `user:pass@` y écrirait
+    le mot de passe. Un refus n'a besoin que de l'hôte pour qu'on sache quoi
+    corriger.
     """
     detail = f"{valeur!r} : " if valeur is not None else ""
     print(
@@ -76,6 +79,20 @@ def _refuser_adresse_publique(raison: str, valeur: str | None = None) -> None:
         file=sys.stderr,
     )
     sys.exit(1)
+
+
+def _montrable(morceaux) -> str | None:
+    """Ce qu'un message de refus a le droit de recopier : `scheme://netloc`.
+
+    Rien si l'adresse porte un identifiant ou un mot de passe, rien si le
+    schéma ou l'hôte manquent. Le chemin, la requête et le fragment ne passent
+    jamais : c'est là que se cache le jeton.
+    """
+    if morceaux.username is not None or morceaux.password is not None:
+        return None
+    if not morceaux.scheme or not morceaux.netloc:
+        return None
+    return f"{morceaux.scheme}://{morceaux.netloc}"
 
 
 def _valider_adresse_publique(brut: str) -> str:
@@ -93,7 +110,7 @@ def _valider_adresse_publique(brut: str) -> str:
         return ""
     adresse = brut.strip().rstrip("/")
     if not adresse:
-        _refuser_adresse_publique("ne contient aucune adresse", brut)
+        _refuser_adresse_publique("ne contient aucune adresse")
     morceaux = urlsplit(adresse)
     if morceaux.username is not None or morceaux.password is not None:
         # Pas la valeur : elle porte le mot de passe.
@@ -110,17 +127,17 @@ def _valider_adresse_publique(brut: str) -> str:
     ):
         _refuser_adresse_publique(
             "n'est pas une origine seule (schéma http ou https, un hôte, et rien d'autre)",
-            brut,
+            _montrable(morceaux),
         )
     try:
         port = morceaux.port
     except ValueError:
         _refuser_adresse_publique(
-            "porte un port qui n'est pas un nombre entre 1 et 65535", brut
+            "porte un port qui n'est pas un nombre entre 1 et 65535", _montrable(morceaux)
         )
     if port is not None and not 1 <= port <= 65535:
         _refuser_adresse_publique(
-            f"porte le port {port}, hors de 1-65535", brut
+            f"porte le port {port}, hors de 1-65535", _montrable(morceaux)
         )
     return adresse
 
