@@ -125,6 +125,16 @@ def region_de_sortie(arbre):
     return "instructions du module (aucun bloc __main__)", arbre.body
 
 
+def _vise_la_liste(noeud):
+    """Vrai si cette cible d'écriture désigne la liste d'échecs (`ECHECS`,
+    `ECHECS[i]`)."""
+    if isinstance(noeud, ast.Name):
+        return noeud.id in LISTES
+    if isinstance(noeud, ast.Subscript):
+        return _vise_la_liste(noeud.value)
+    return False
+
+
 def ecrit_dans_la_liste(arbre):
     """Vrai si le fichier écrit vraiment dans sa liste d'échecs.
 
@@ -138,8 +148,13 @@ def ecrit_dans_la_liste(arbre):
                 and isinstance(noeud.func.value, ast.Name)
                 and noeud.func.value.id in LISTES):
             return True
-        if (isinstance(noeud, ast.AugAssign) and isinstance(noeud.target, ast.Name)
-                and noeud.target.id in LISTES):
+        if isinstance(noeud, ast.AugAssign) and _vise_la_liste(noeud.target):
+            return True
+        # `ECHECS[i] = …` : l'initialisation `ECHECS = []` ne compte pas, une
+        # écriture par indice si.
+        if isinstance(noeud, ast.Assign) and any(
+                isinstance(cible, ast.Subscript) and _vise_la_liste(cible)
+                for cible in noeud.targets):
             return True
     return False
 
@@ -230,6 +245,9 @@ CAS_PROPRES = {
         'echecs = []\nechecs.append("x")\nif __name__ == "__main__":\n    sys.exit(len(echecs))\n',
     "un compteur incrémenté":
         'echecs = 0\nechecs += 1\nif __name__ == "__main__":\n    sys.exit(1 if echecs else 0)\n',
+    "une écriture par indice":
+        'ECHECS = []\nECHECS[0] = "x"\nif __name__ == "__main__":\n'
+        '    sys.exit(1 if ECHECS else 0)\n',
 }
 attrapes = {cas: faute("essai.py", source) for cas, source in CAS_FAUTIFS.items()}
 rates = [cas for cas, defaut in attrapes.items() if not defaut]
