@@ -220,6 +220,18 @@ verifier(
     f"{lecture}",
 )
 
+# opencode v2.0.32 expose `execute` (Code Mode, qui appelle d'autres outils par
+# `tools[...]`) et le barème par défaut est `allow` pour toute action non nommée.
+# Aucune voie mesurée aujourd'hui (le catalogue Code Mode est vide quand les MCP
+# sont coupés, et la voie déléguée n'en transmet aucun), donc c'est de la
+# défense en profondeur : la clé doit être là, et le juge refuse déjà le genre.
+for nom, permission in (("écriture", ecriture), ("lecture seule", lecture)):
+    verifier(
+        f"la barrière de {nom} ferme aussi `execute` (Code Mode) : deny",
+        permission.get("execute") == "deny",
+        f"{permission}",
+    )
+
 # ---- la voie déléguée n'accepte qu'un accord valable pour CETTE demande -----
 from obsia_ui.providers.acp import _option_de, _resultat_de_permission  # noqa: E402
 

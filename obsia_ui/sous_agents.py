@@ -230,10 +230,12 @@ def _permission_opencode(environnement: dict[str, str], permission: dict) -> dic
 
 
 def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Ajoute `write`, `edit`, `patch`, `shell` à `deny` à la configuration en
-    ligne d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
+    """Ajoute `write`, `edit`, `patch`, `shell`, `execute` à `deny` à la
+    configuration en ligne d'opencode, en gardant la coupure de ses MCP propres
+    (phase 21)."""
     return _permission_opencode(environnement, {"write": "deny", "edit": "deny",
-                                                "patch": "deny", "shell": "deny"})
+                                                "patch": "deny", "shell": "deny",
+                                                "execute": "deny"})
 
 
 def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
@@ -254,9 +256,19 @@ def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
     au vrai binaire (les modèles locaux n'ont proposé que `write`/`edit`).
 
     `shell` reste à `deny` — la barrière mesurée en B0, et la seule qui compte.
+
+    `execute` (Code Mode, qui appelle d'autres outils par `tools[...]`) est mis à
+    `deny` **sans mesure de son effet** : il n'est ni `write` ni `edit`, donc le
+    barème par défaut (`allow` pour toute action non nommée) le laisserait
+    ouvert. Défense en profondeur : le catalogue Code Mode est vide quand les
+    MCP sont coupés — et cette voie n'en transmet aucun — donc aucune voie
+    mesurée aujourd'hui ; si opencode ignore la clé, rien ne change, s'il la lit,
+    une porte de plus est fermée. Côté juge, le genre `execute` est de toute
+    façon refusé (ni lecture ni écriture).
     """
     return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
-                                                "patch": "ask", "shell": "deny"})
+                                                "patch": "ask", "shell": "deny",
+                                                "execute": "deny"})
 
 
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
