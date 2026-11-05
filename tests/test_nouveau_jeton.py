@@ -16,6 +16,9 @@ il pilote une unité **utilisateur**, une par test, jetable :
 
 - `installer-unite` écrit l'unité **sans aucun secret** (ni jeton, ni ligne
   du jeton, ni clé) : le mode `service` les lit dans .env à chaque démarrage ;
+- `OBSIA_UI_VENV` réglé au moment de l'installation est **reporté dans
+  l'unité** (`Environment=`), pour qu'une réinstallation ne renvoie pas le
+  service sur `/tmp`, vidé au reboot — non réglé, l'unité n'en porte rien ;
 - l'interface vit dans **son propre cgroup** — celui de son unité, pas
   celui d'un autre service — et un crash la relance : un `kill -9` du
   serveur ne laisse pas l'interface morte ;
@@ -34,7 +37,10 @@ saute n'est plus un refus. Les **épreuves de l'unité** (et du serveur qu'elle
 sert) ont besoin d'un gestionnaire utilisateur systemd : sans lui — un
 conteneur de CI, une session sans D-Bus utilisateur, une image sans
 `systemctl` — elles se sautent en le **disant**. Un test qui ne peut pas
-tourner n'est pas un vert, c'est un mensonge.
+tourner n'est pas un vert, c'est un mensonge. Exception tenue à part :
+l'unité **générée** (ses lignes `Environment=`) se prouve sans système, sur
+un `systemctl` factice et un `XDG_CONFIG_HOME` jetable — c'est un fichier
+qu'on éprouve, pas un service.
 
 Les réglages du script sont réécrits dans la copie de test : le script fait foi
 sur ses réglages, c'est voulu — un réglage renommé fait donc échouer ce test
@@ -670,6 +676,95 @@ class VenvRecreeHorsDeTmp(OutilsDuLanceur):
         # installée dans ce dossier de test, et c'est bien ainsi.
         self.assertNotEqual(resultat.returncode, 0, sortie)
         self.assertIn("installer-unite", sortie)
+
+
+class UniteReporteLeVenv(OutilsDuLanceur):
+    """`installer-unite` reporte OBSIA_UI_VENV dans l'unité — ou n'en dit rien.
+
+    L'unité fait vivre le serveur hors d'un terminal : elle n'a pas
+    l'environnement du shell, donc un venv posé ailleurs que `/tmp` doit
+    voyager **dans** l'unité. Sans cette ligne, réinstaller renverrait le
+    service sur `/tmp/venv-obsia-ui`, vidé au reboot — le venv durable serait
+    recréé à chaque démarrage, en silence.
+
+    Aucun système réel n'est requis, et c'est voulu : un `systemctl` factice
+    trace les appels et rend 0, et `XDG_CONFIG_HOME` désigne un dossier
+    jetable. L'unité de la machine n'est ni lue, ni écrite, ni activée ; ces
+    deux critères tournent donc partout, y compris dans un conteneur sans
+    systemd — c'est de la génération de fichier qu'ils parlent.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.config = self.dossier / "xdg"
+        self.config.mkdir()
+        self.appels = self.dossier / "systemctl-appels.txt"
+        binaires = self.dossier / "bin"
+        binaires.mkdir()
+        faux = binaires / "systemctl"
+        faux.write_text(
+            "#!/bin/sh\n" f'echo "$*" >> "{self.appels}"\n' "exit 0\n",
+            encoding="utf-8",
+        )
+        faux.chmod(0o755)
+        self.bin = binaires
+        # Un venv « durable » : OBSIA_UI_VENV le désigne, rien n'est à créer.
+        self.venv_durable = self.dossier / "durable" / "venv"
+        (self.venv_durable / "bin").mkdir(parents=True)
+        python = self.venv_durable / "bin" / "python"
+        python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+        python.chmod(0o755)
+
+    def chemin_unite(self) -> Path:
+        return self.config / "systemd" / "user" / f"{self.nom_unite}.service"
+
+    def installer(self, **variables: str) -> subprocess.CompletedProcess:
+        """`installer-unite` avec un système factice et un XDG jetable.
+
+        `OBSIA_UI_VENV` de la machine est retirée de l'environnement : chaque
+        critère décide seul de la poser ou non.
+        """
+        depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
+        return subprocess.run(
+            [str(self.script), "installer-unite"],
+            cwd=self.dossier,
+            env={
+                **depart,
+                "OBSIA_UI_ENV": str(self.env),
+                "XDG_CONFIG_HOME": str(self.config),
+                "PATH": f"{self.bin}:{depart.get('PATH', '')}",
+                **variables,
+            },
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+
+    def test_sans_variable_lunite_ne_porte_aucune_ligne_de_venv(self):
+        """Rien ne change pour qui ne règle rien : le défaut reste /tmp."""
+        resultat = self.installer()
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+        self.assertTrue(self.chemin_unite().exists(), sortie)
+
+        unite = self.chemin_unite().read_text(encoding="utf-8")
+        self.assertNotIn("OBSIA_UI_VENV", unite)
+        # La ligne qui existait reste : c'est elle que le mode service lit.
+        self.assertIn(f"Environment=OBSIA_UI_ENV={self.env}", unite)
+
+    def test_avec_variable_lunite_porte_le_venv(self):
+        """Le venv réglé voyage avec l'unité — sinon la réinstallation l'oublie."""
+        resultat = self.installer(OBSIA_UI_VENV=str(self.venv_durable))
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+
+        unite = self.chemin_unite().read_text(encoding="utf-8")
+        self.assertIn(f"Environment=OBSIA_UI_VENV={self.venv_durable}", unite)
+        self.assertIn(f"Environment=OBSIA_UI_ENV={self.env}", unite)
+        # L'unité a bien été installée par le faux système, pas seulement écrite.
+        appels = self.appels.read_text(encoding="utf-8")
+        self.assertIn("--user daemon-reload", appels)
+        self.assertIn(f"--user enable {self.nom_unite}.service", appels)
 
 
 if __name__ == "__main__":
