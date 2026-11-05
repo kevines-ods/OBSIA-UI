@@ -230,15 +230,45 @@ def _permission_opencode(environnement: dict[str, str], permission: dict) -> dic
 
 
 def barriere_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Ajoute `write`, `edit`, `shell` à `deny` à la configuration en ligne
-    d'opencode, en gardant la coupure de ses MCP propres (phase 21)."""
-    return _permission_opencode(environnement, {"write": "deny", "edit": "deny", "shell": "deny"})
+    """Ajoute `write`, `edit`, `patch`, `shell`, `execute` à `deny` à la
+    configuration en ligne d'opencode, en gardant la coupure de ses MCP propres
+    (phase 21)."""
+    return _permission_opencode(environnement, {"write": "deny", "edit": "deny",
+                                                "patch": "deny", "shell": "deny",
+                                                "execute": "deny"})
 
 
 def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
-    """Tranche B2 : le droit d'écrire lève `write`/`edit`, **garde `shell`
-    à `deny`** — la barrière mesurée en B0, et la seule qui compte."""
-    return _permission_opencode(environnement, {"write": "allow", "edit": "allow", "shell": "deny"})
+    """Le droit d'écrire passe par une **demande**, jamais par un laissez-passer.
+
+    Mesuré sur opencode v2.0.32 (voir le carnet T3) : `write`/`edit` à `ask`
+    fait poser une demande de permission qui porte le chemin visé
+    (`locations[].path`) et le contenu proposé (`rawInput.content`). C'est ce
+    qui rend le juge (`gestionnaire.agents.juge_la_demande`) effectif : avec
+    `allow`, opencode écrivait sans jamais demander, et le juge ne voyait rien.
+
+    `patch` est réglé lui aussi : `apply_patch` a **sa propre catégorie** dans
+    opencode (distincte de `write`/`edit`) et écrit comme lui, en déplaçant
+    (`movePath`) ; une catégorie non réglée ne se voit pas dans la configuration
+    et laisse l'outil décider. Côté ACP son `kind` vaut « edit » : si une
+    demande arrive, le juge la traite comme une écriture, destination comprise.
+    Défense en profondeur : la mesure n'a pas pu faire émettre un `apply_patch`
+    au vrai binaire (les modèles locaux n'ont proposé que `write`/`edit`).
+
+    `shell` reste à `deny` — la barrière mesurée en B0, et la seule qui compte.
+
+    `execute` (Code Mode, qui appelle d'autres outils par `tools[...]`) est mis à
+    `deny` **sans mesure de son effet** : il n'est ni `write` ni `edit`, donc le
+    barème par défaut (`allow` pour toute action non nommée) le laisserait
+    ouvert. Défense en profondeur : le catalogue Code Mode est vide quand les
+    MCP sont coupés — et cette voie n'en transmet aucun — donc aucune voie
+    mesurée aujourd'hui ; si opencode ignore la clé, rien ne change, s'il la lit,
+    une porte de plus est fermée. Côté juge, le genre `execute` est de toute
+    façon refusé (ni lecture ni écriture).
+    """
+    return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
+                                                "patch": "ask", "shell": "deny",
+                                                "execute": "deny"})
 
 
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:

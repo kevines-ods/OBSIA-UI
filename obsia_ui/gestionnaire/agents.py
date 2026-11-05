@@ -11,11 +11,100 @@ import os
 import shutil
 
 import segno
-from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
+from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from . import commun
-from .commun import _mcp_de_version
+
+
+def interdite_a_cette_voie(racine: str, chemins) -> bool:
+    """Vrai si un chemin d'**écriture** tombe dans une zone qu'un délégué n'écrit pas.
+
+    `0-PROJETS/` est une zone d'écriture du contrat, mais pour la boucle
+    principale seulement : là, chaque écriture passe par Kev. Dans la voie
+    déléguée personne ne valide, donc l'accorder reviendrait à écrire sans
+    témoin. Même raison pour `OBSIA/brouillon/`, et pour les deux surfaces
+    propres à la personne — `0-MEMOIRES/préférences/` et
+    `0-PERSONNELS/profil-utilisateur.md` — que tous les agents partagent.
+
+    **La lecture reste libre** : c'est l'écriture qui est refusée, et fermer la
+    lecture des carnets et des plans priverait le délégué de ce dont il a besoin
+    pour travailler. L'appelant ne consulte donc cette fonction que pour les
+    genres d'écriture.
+    """
+    for interdit in ("0-PROJETS", "OBSIA/brouillon",
+                     "0-MEMOIRES/préférences", "0-PERSONNELS/profil-utilisateur.md"):
+        cible = os.path.realpath(os.path.join(racine, interdit))
+        for chemin in chemins or ():
+            texte = str(chemin)
+            absolu = os.path.realpath(texte if os.path.isabs(texte)
+                                      else os.path.join(racine, texte))
+            if absolu == cible or absolu.startswith(cible + os.sep):
+                return True
+    return False
+
+
+def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tuple:
+    """Le sous-agent écrit-il ? — avec **le même juge que la boucle principale**.
+
+    T3a. Le rappel du sous-agent n'accordait que « dans le coffre » : `OBSIA/`,
+    le contrat et l'index des agents compris. Un agent n'y écrit pas (§7.3), et
+    la règle ne peut pas rester la bonne volonté du modèle : `AGENTS.md` est
+    chargé, mais un contrat qu'on peut ignorer n'est pas une barrière.
+
+    Ici on réutilise `permissions.classer` — celle qui décide pour la boucle
+    principale — pour que les deux voies ne puissent pas diverger : mêmes zones,
+    mêmes secrets, mêmes refus. Ce qui change d'une voie à l'autre est seulement
+    **quelles catégories celle-ci accepte** : lire dans le coffre, et écrire dans
+    une zone si la version porte `ecrire`.
+
+    Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
+    qu'un refus, sans texte) : elle sert au journal et aux cartes.
+
+    Ce que cette fonction **ne** garantit pas, et qu'il faut dire plutôt que
+    laisser croire : elle ne juge que les demandes qu'opencode pose. La barrière
+    `write`/`edit` à `ask` (voir `sous_agents.barriere_ecriture_opencode`) fait
+    qu'une écriture nommée en pose une — mesuré sur v2.0.32 : la demande porte
+    `locations[].path`. Un outil MCP, lui, n'est pas jugé ici (la mesure n'a pas
+    pu établir qu'il passe par ce rappel) : aucun MCP n'est donc transmis au
+    sous-agent tant que T3b n'existe pas.
+    """
+    outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
+    genre = str(outil.get("kind") or "")
+    # Le genre d'abord : une commande (`execute`) qui nomme un fichier se
+    # classerait « écriture en zone » alors que la barrière garde `shell` à
+    # `deny` — l'accorder ici élargirait ce que l'ancienne garde refusait.
+    genres = sous_agents.GENRES_DE_LECTURE
+    if ecrire:
+        genres = genres + sous_agents.GENRES_D_ECRITURE
+    if genre not in genres:
+        return False, f"le genre « {genre or 'inconnu'} » n'est pas accordé à un sous-agent."
+    chemins = permissions.chemins_demandes(demande)
+    if genre in sous_agents.GENRES_D_ECRITURE and interdite_a_cette_voie(
+        config.chemin_coffre, chemins
+    ):
+        return False, ("0-PROJETS/, OBSIA/brouillon/, 0-MEMOIRES/préférences/ et "
+                       "0-PERSONNELS/profil-utilisateur.md ne sont pas accordés en "
+                       "écriture à un sous-agent : dans la boucle principale, Kev "
+                       "valide chaque écriture ; ici personne ne le fait (ce sera T3b).")
+    try:
+        noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+    except Exception:
+        noms_agents = None
+    try:
+        categorie, raison = permissions.classer(
+            config.chemin_coffre, nom_agent, not ecrire,
+            config.dossier_worktrees, chemins, genre,
+            ecrit=permissions.porte_une_ecriture(demande),
+            noms_agents=noms_agents,
+            interdits=[config.dossier_donnees],
+        )
+    except Exception:
+        # Un juge qui lève n'accorde rien : le doute ne s'écrit pas.
+        return False, "la demande n'a pas pu être jugée : refusée par précaution."
+    accordees = ("lecture_coffre",) if not ecrire else ("lecture_coffre", "ecriture_zone")
+    return categorie in accordees, raison
+
 
 class AgentsMixin:
     """Les agents de la machine, les fournisseurs, leurs efforts, les niveaux"""
@@ -223,34 +312,29 @@ class AgentsMixin:
                 raise ValueError(raison)
             fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
             _, nom_cli, modele_outil = module_versions.vers_session(version)
-            valides, _ = _mcp_de_version(self.deps.config, version)
-            serveurs = mcp.configurer([s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP])
+            # Aucun MCP de la version n'est transmis au sous-agent : le juge ne
+            # voit pas leurs appels (la mesure sur opencode n'a pas pu établir
+            # qu'ils passent par le rappel), et plusieurs savent écrire
+            # (`ecrivain-du-coffre`, `git-hub`, `nextcloud`). Les rouvrir
+            # demande la validation de T3b, pas un défaut implicite.
+            serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
             ecrire = version.get("ecrire") is True
 
-            def dans_le_coffre(demande: dict) -> bool:
-                lus = permissions.chemins_demandes(demande)
-                return bool(lus) and all(
-                    os.path.realpath(c) == coffre_reel or os.path.realpath(c).startswith(coffre_reel + os.sep)
-                    for c in lus)
-
             def lecture_seule(demande: dict) -> bool:
-                # Une barrière de plus, jamais comptée seule (B0) : on
-                # n'accorde que lire, et seulement dans le coffre.
-                outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
-                return outil.get("kind") in sous_agents.GENRES_DE_LECTURE and dans_le_coffre(demande)
+                # Une barrière de plus, jamais comptée seule (B0) : c'est le
+                # même juge que la boucle principale, avec les zones du §7.3.
+                return juge_la_demande(self.deps.config, version["agent"], False, demande)[0]
 
             def lecture_ecriture(demande: dict) -> bool:
                 # Tranche B2 : la version porte `ecrire`. Le rappel accorde
-                # lire **et** écrire, dans le coffre — mais mesuré en B0,
-                # opencode ne demande jamais pour écrire : avec `write`/
-                # `edit` à `allow`, ce rappel ne borne pas l'écriture, il
-                # ne filtre que les demandes que l'agent pose quand même.
-                # La vraie règle est le contrat chargé (`AGENTS.md`) ;
-                # `shell` reste à `deny` par la barrière.
-                outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
-                return outil.get("kind") in sous_agents.GENRES_DE_LECTURE + sous_agents.GENRES_D_ECRITURE \
-                    and dans_le_coffre(demande)
+                # lire **et** écrire, mais **dans les zones du §7.3** (T3a),
+                # pas « dans le coffre » : `OBSIA/` n'est pas une zone
+                # d'écriture pour un agent. Mesuré en B0 : avec `write`/`edit`
+                # à `allow`, opencode ne demande jamais pour écrire ; ce rappel
+                # ne filtre donc que les demandes posées quand même, et la
+                # vraie règle reste le contrat chargé (`AGENTS.md`).
+                return juge_la_demande(self.deps.config, version["agent"], True, demande)[0]
 
             environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
             if not ecrire:
@@ -283,6 +367,9 @@ class AgentsMixin:
                 modele_outil=modele_outil,
                 environnement=environnement,
                 effort=version.get("effort", "normal"),
+                # Personne ne clique derrière ce rappel : seul un accord valable
+                # pour cette demande est accepté, sinon c'est un refus.
+                une_seule_fois=True,
                 # T1 : le profil de version, sans quoi ce pont ne saurait pas
                 # reconnaître une délégation native — un sous-agent opencode qui
                 # délègue lui-même resterait muet (relecture adverse, #129).

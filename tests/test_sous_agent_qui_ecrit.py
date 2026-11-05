@@ -63,10 +63,13 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    temoin_ecrit = os.path.join(coffre, "notes", "ecrit-par-sous-agent.md")
+    # T3a : le témoin vit dans une zone d'écriture du contrat (§7.3) —
+    # `0-EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
+    temoin_ecrit = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
-    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes")):
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
+              os.path.join(coffre, "0-EN-VRAC")):
         os.makedirs(d, exist_ok=True)
     # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
     # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
@@ -244,7 +247,7 @@ def main():
         vider()
         _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
-        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["notes/"], "version": "écrivain"})
+        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["0-EN-VRAC/"], "version": "écrivain"})
         lancer_tour(s2["id"])
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee")
         c = carte(t)
@@ -258,15 +261,23 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         sous = [j for j in lus(journal) if "mcpServers" in j and j.get("_cwd") != coffre]
         j_sous = sous[-1] if sous else {}
-        # La barrière sélective : write/edit à allow (le droit d'écrire),
-        # **shell reste à deny** — la barrière mesurée en B0 ne se lève pas.
+        # La barrière sélective : write/edit à ask (le droit d'écrire passe par
+        # le juge, une écriture nommée pose donc une demande — mesuré sur
+        # v2.0.32), **shell reste à deny** — la barrière mesurée en B0 ne se
+        # lève pas. « allow » rendait T3a dormant : opencode n'aurait jamais
+        # demandé pour écrire.
         permission = (json.loads(j_sous.get("_env_opencode") or "{}").get("permission") or {})
-        verifier("avec ecrire=true, write est à allow (le droit d'écrire)",
-                 permission.get("write") == "allow", f"{permission}")
-        verifier("avec ecrire=true, edit est à allow (le droit d'écrire)",
-                 permission.get("edit") == "allow", f"{permission}")
+        verifier("avec ecrire=true, write est à ask (l'écriture passe par le juge)",
+                 permission.get("write") == "ask", f"{permission}")
+        verifier("avec ecrire=true, edit est à ask (l'écriture passe par le juge)",
+                 permission.get("edit") == "ask", f"{permission}")
         verifier("avec ecrire=true, shell RESTE à deny (la barrière mesurée en B0)",
                  permission.get("shell") == "deny", f"{permission}")
+        # Les MCP de la version ne sont pas transmis au sous-agent : le rappel
+        # ne juge pas leurs appels (mesure non concluante) et plusieurs savent
+        # écrire. Ils attendront T3b.
+        verifier("aucun serveur MCP de la version n'est transmis au sous-agent",
+                 j_sous.get("mcpServers") == [], f"{j_sous.get('mcpServers')}")
         # Le contrat doit être copié dans le dossier de travail — le dossier
         # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
         # lui-même) qui le constate. On vérifie la première ligne lue, pas un
@@ -299,6 +310,40 @@ def main():
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         verifier("quand l'agent demande l'autorisation pour une cible hors coffre, le rappel refuse (le fichier n'existe pas)",
                  not os.path.exists(hors_coffre), f"{hors_coffre} existe !")
+
+        # Voie déléguée : personne ne clique derrière le rappel. Un agent qui
+        # n'offre qu'un accord de session (`allow_always`) doit être refusé —
+        # sinon un seul accord vaudrait laissez-passer pour tout le tour.
+        sans_once = os.path.join(coffre, "0-EN-VRAC", "toujours-pas-sans-once.md")
+        vider()
+        _, s4 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = sans_once
+        os.environ["FAKE_ACP_SANS_ONCE"] = "1"
+        poser_appel({"tache": "Écris dans la boîte d'arrivée.", "chemins": [], "version": "écrivain"})
+        lancer_tour(s4["id"])
+        t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s4["id"], t, {"decision": "valider"})
+        attendre(s4["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        os.environ.pop("FAKE_ACP_SANS_ONCE", None)
+        verifier("un agent qui n'offre qu'un accord de session est refusé, même en zone autorisée",
+                 not os.path.exists(sans_once), f"{sans_once} existe !")
+
+        # T3a — dans le coffre, mais hors des zones d'écriture du contrat
+        # (§7.3) : la permission refuse aussi. C'est la différence avec avant,
+        # où « dans le coffre » suffisait.
+        hors_zone = os.path.join(coffre, "notes", "ecrit-hors-zone.md")
+        vider()
+        _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_SOUS_ECRIT"] = hors_zone
+        poser_appel({"tache": "Écris dans les notes.", "chemins": [], "version": "écrivain"})
+        lancer_tour(s3["id"])
+        t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s3["id"], t, {"decision": "valider"})
+        attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        verifier("même avec le droit d'écrire, une cible dans le coffre mais hors zone §7.3 est refusée",
+                 not os.path.exists(hors_zone), f"{hors_zone} existe !")
 
         # ================================================================
         # Critère 2 (suite) — pas de droit d'écrire sans le contrat
