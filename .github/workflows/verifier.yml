@@ -25,6 +25,26 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
+      # Temporaire, tranche « diagnostic Chromium » : le navigateur du runner
+      # meurt en SIGABRT sans dire pourquoi. Ce pas nomme le binaire utilisé et
+      # sa cause ; il disparaît quand la cause est corrigée.
+      - name: Diagnostic du navigateur (temporaire)
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "== lequel =="
+          command -v chromium-browser chromium google-chrome google-chrome-stable || true
+          ls -l /usr/bin/chromium* 2>/dev/null || true
+          file /usr/bin/chromium-browser 2>/dev/null || true
+          echo "== paquets =="
+          dpkg -l | grep -i -E "chrom|snapd" | head -10 || true
+          snap list 2>&1 | head -5 || true
+          echo "== lancement direct =="
+          timeout 30 chromium-browser --headless=new --no-sandbox --disable-gpu \
+            --disable-dev-shm-usage --dump-dom about:blank 2>&1 | head -30 || true
+          echo "== lancement seul =="
+          timeout 30 chromium-browser --headless=new --no-sandbox --disable-gpu \
+            --disable-dev-shm-usage --no-zygote --single-process --dump-dom about:blank 2>&1 | head -30 || true
       - name: Les suites, l'émulateur d'écran, la compilation, et la mesure du plancher
         run: |
           # Les échecs s'accumulent : chaque suite tourne, `bilan` les nomme

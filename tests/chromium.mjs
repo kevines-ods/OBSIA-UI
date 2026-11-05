@@ -13,6 +13,10 @@ import path from "node:path";
 
 export function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+//: Les lignes du navigateur qui disent quelque chose quand il refuse de
+//: démarrer. Le reste d'un vidage de registres ne sert à personne.
+const UTILE = /fatal|error|erreur|not found|no such|denied|cannot|can't|refus|sandbox|snap|missing|abort|glib|libc|libgbm|libnss|cannot open|permission/i;
+
 export function emettre(objet) { console.log(JSON.stringify(objet)); }
 
 // Ouvre un navigateur et un onglet ; rend `s` (une commande DevTools sur
@@ -32,10 +36,15 @@ export async function ouvrirNavigateur() {
   // dernière ligne **est** le diagnostic (« No usable sandbox! », « snap
   // confinement »…). On la garde résumée, pour ne pas noyer le message.
   const sortie = [];
+  const utiles = [];
   const garder = (flux, etiquette) => flux.on("data", (morceau) => {
     for (const ligne of morceau.toString().split("\n")) {
       const texte = ligne.trim();
       if (texte) sortie.push(`${etiquette} : ${texte}`);
+      // Un navigateur qui meurt en SIGABRT noie sa cause sous un vidage de
+      // registres : on garde à part les lignes qui, elles, disent quelque
+      // chose (FATAL, sandbox, snap, bibliothèque manquante).
+      if (UTILE.test(texte) && utiles.length < 8) utiles.push(`${etiquette} : ${texte}`);
     }
     // Un navigateur bavard ne doit pas faire grossir la mémoire sans fin.
     while (sortie.join("\n").length > 1500) sortie.shift();
@@ -64,7 +73,8 @@ export async function ouvrirNavigateur() {
     if (lancement) morceaux.push(`impossible à lancer (${lancement})`);
     else if (sorti) morceaux.push(sorti);
     else morceaux.push("toujours en cours");
-    if (sortie.length) morceaux.push(`sortie : ${sortie.slice(-6).join(" | ")}`);
+    if (utiles.length) morceaux.push(`ce qu'il dit : ${utiles.join(" | ")}`);
+    if (sortie.length) morceaux.push(`fin de sa sortie : ${sortie.slice(-3).join(" | ")}`);
     return morceaux.join(" — ");
   };
   const fermer = () => {
