@@ -3231,6 +3231,17 @@ function chargerSousAgents() {
   });
 }
 
+// Le formulaire partagé vit dans le panneau d'où part le geste : créer/éditer
+// depuis la page « Sous-agents » ne bascule pas sur l'écran Agents (bug UX
+// remonté par Kev : il recréait des agents en croyant créer des sous-agents).
+function placerFormulaireVersion(dansSousAgents) {
+  const formulaire = document.getElementById("formulaire-version");
+  const destination = document.querySelector(dansSousAgents ? "#sous-agents .panel-body" : "#agents .panel-body");
+  if (destination && formulaire.parentElement !== destination) {
+    destination.appendChild(formulaire);
+  }
+}
+
 function fermerFormulaireVersion() {
   versionEnEdition = null;
   const formulaire = document.getElementById("formulaire-version");
@@ -3255,6 +3266,7 @@ function fermerFormulaireVersion() {
 }
 
 function basculerFormulaireVersion() {
+  placerFormulaireVersion(false);
   const formulaire = document.getElementById("formulaire-version");
   if (formulaire.hidden) {
     fermerFormulaireVersion();
@@ -3265,11 +3277,13 @@ function basculerFormulaireVersion() {
   }
 }
 
-async function ouvrirEditionVersion(id) {
+async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   const v = dernieresVersions.find((x) => x.id === id);
   if (!v) return;
+  placerFormulaireVersion(depuisSousAgents);
   versionEnEdition = id;
-  document.getElementById("formulaire-version-titre").textContent = `Modifier « ${v.nom} »`;
+  document.getElementById("formulaire-version-titre").textContent =
+    depuisSousAgents ? `Modifier le sous-agent « ${v.nom} »` : `Modifier « ${v.nom} »`;
   document.getElementById("bouton-creer-version").textContent = "Enregistrer";
   document.getElementById("bouton-supprimer-version").hidden = false;
   document.getElementById("version-nom").value = v.nom;
@@ -3396,12 +3410,22 @@ document.getElementById("agents").addEventListener("click", (e) => {
 // édition — le formulaire partagé vit dans le panneau Agents, ouvert ici avec
 // le catalogue pré-rempli.
 async function ouvrirFormulaireDepuisSousAgents(id) {
-  const moduleAgents = moduleDe("agents");
-  // Attendre le chargement : sans cela, le premier clic depuis la page
-  // Sous-agents lisait `dernieresVersions` encore vide et ne faisait rien.
-  if (moduleAgents) await ouvrirModule(moduleAgents);
-  if (id) return ouvrirEditionVersion(id);
-  basculerFormulaireVersion();
+  // Rester sur la page « Sous-agents » : le formulaire s'y affiche, l'écran de
+  // navigation ne bascule pas sur Agents. Les versions sont chargées par le
+  // chargeur du module (chargerSousAgents -> GET /versions) ; à défaut, relire.
+  if (!dernieresVersions) await chargerVersions();
+  placerFormulaireVersion(true);
+  if (id) {
+    await ouvrirEditionVersion(id, true);
+    return undefined;
+  }
+  const formulaire = document.getElementById("formulaire-version");
+  if (formulaire.hidden) {
+    fermerFormulaireVersion();
+    formulaire.hidden = false;
+  }
+  document.getElementById("formulaire-version-titre").textContent = "Créer un sous-agent";
+  document.getElementById("bouton-creer-version").textContent = "Créer le sous-agent";
   document.getElementById("version-catalogue").value = "sous-agent";
   return undefined;
 }

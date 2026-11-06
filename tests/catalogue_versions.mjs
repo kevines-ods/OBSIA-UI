@@ -91,6 +91,10 @@ async function main() {
     formulaireVisible: await evaluer(`!document.getElementById("formulaire-version").hidden`),
     catalogue: await evaluer(`document.getElementById("version-catalogue").value`),
     titre: await evaluer(`document.getElementById("formulaire-version-titre").textContent.trim()`),
+    // Bug UX Kev : rester sur la page Sous-agents, ne pas basculer sur Agents.
+    sousAgentsVisible: await evaluer(`document.getElementById("sous-agents").style.display === "block"`),
+    agentsVisible: await evaluer(`document.getElementById("agents").style.display === "block"`),
+    formulaireDansSousAgents: await evaluer(`document.getElementById("formulaire-version").closest("#sous-agents") !== null`),
   });
   await evaluer(`document.getElementById("bouton-annuler-version").click()`);
   await attendre(300);
@@ -102,6 +106,10 @@ async function main() {
     scenario: "creation-sous-agent",
     formulaireVisible: await evaluer(`!document.getElementById("formulaire-version").hidden`),
     catalogue: await evaluer(`document.getElementById("version-catalogue").value`),
+    titre: await evaluer(`document.getElementById("formulaire-version-titre").textContent.trim()`),
+    sousAgentsVisible: await evaluer(`document.getElementById("sous-agents").style.display === "block"`),
+    agentsVisible: await evaluer(`document.getElementById("agents").style.display === "block"`),
+    formulaireDansSousAgents: await evaluer(`document.getElementById("formulaire-version").closest("#sous-agents") !== null`),
   });
 }
 
