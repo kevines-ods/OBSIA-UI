@@ -185,6 +185,7 @@ python3 tests/test_conversation_de_chantier.py    # une conversation ouverte dep
 python3 tests/test_fil_en_bulles_et_langue.py    # le fil en bulles, et la langue du raisonnement (US-84)
 python3 tests/test_consigne_delegation.py    # la délégation passe par proposer_sous_agent, et la consigne le dit (T5)
 python3 tests/test_versions_proposees.py     # l'outil énumère les versions qu'il peut réellement lancer (T5)
+python3 tests/test_suppression_version.py     # le bouton « Supprimer » de l'édition d'une version envoie la suppression après confirmation (Chromium)
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)
 python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégories et tableau des quatre niveaux
 python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, accord d'office de bout en bout

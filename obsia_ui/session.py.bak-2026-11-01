@@ -1,0 +1,791 @@
+"""Le modèle de session — décidé à la porte 6 (docs/PLAN.md) : une session
+est une suite ORDONNÉE de tours, jamais un état unique qui s'écraserait.
+Cette tranche (1a) n'affiche que le dernier tour, mais le stocke déjà en
+liste : la tranche 3 du plan (le fil des tours précédents) n'aura qu'un
+écran à ajouter, pas ce modèle à réécrire.
+
+Persistance : un fichier JSON par session (pas de base de données, cf.
+docs/STACK.md), écrit après chaque tour terminé — suffisant pour survivre à
+un redémarrage du service, pas conçu pour rejouer un historique entre
+sessions différentes (hors périmètre du cadrage).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import tempfile
+import threading
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+
+#: Combien de temps un tour accepte d'attendre une décision humaine avant de
+#: refuser de lui-même. Doit rester **plus court** que `DELAI_REPONSE`
+#: (providers/acp.py, 300 s) : au-delà, ce n'est plus la décision qui manque,
+#: c'est le tour qui est perdu — et l'erreur finirait par accuser l'agent de
+#: s'être tu, alors qu'il attendait sagement qu'on lui réponde.
+DELAI_PERMISSION = 180.0
+
+
+@dataclass
+class Tour:
+    instruction: str
+    agent: str = ""  # agent qui EXÉCUTE ce tour — le sien pour un tour normal,
+    # celui du délégataire pour un tour né d'une délégation (Phase 4, US-10) ;
+    # jamais mis en cache ailleurs que sur le tour lui-même, pour la même
+    # raison qu'au §2 (permissions.py) : la zone d'écriture se recalcule
+    # toujours à partir de CE champ, jamais de celui de la session.
+    reponse: str = ""
+    raisonnement: str | None = None  # None = ce modèle n'en fournit pas (US-8)
+    horodatage: float = field(default_factory=time.time)
+    termine: bool = False
+    erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    # Phase 29 (US-86) : l'utilisateur a arrêté ce tour. Ce n'est pas une
+    # erreur — ce qui a été produit reste, et le fil le dit.
+    arrete: bool = False
+    permission: dict | None = None
+    # Ce que l'interface dit du tour sans que ce soit la parole de l'agent
+    # (phase 18, tranche E) : un modèle refusé par le pont, et celui retenu.
+    avis: list[str] = field(default_factory=list)
+    # Demande d'agir d'un agent (phase 6, US-14) — l'agent demande, l'interface
+    # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
+    # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
+    # `options`, et un `statut` posé par le SERVEUR — "en_attente" (les chemins
+    # se pose) | "acceptee" | "acceptee_auto" (accordée d'office par le niveau
+    # de la session) | "refusee" | "hors_zone"
+    # (refusée d'office, jamais montrée comme acceptable) | "expiree" (personne
+    # n'a tranché). Rien de non sérialisable ici : l'attente vit dans le
+    # magasin, pas sur le tour, sinon `asdict()` emporterait un verrou.
+    # La carte d'un sous-agent proposé pendant ce tour (phase 22, tranche B1) :
+    # tâche, chemins, versions, et un `statut` — en_file | proposee | en_cours |
+    # termine | refusee | arrete | expiree | erreur | interrompu.
+    sous_agent: dict | None = None
+    delegation: dict | None = None
+    # statut de la délégation : "acceptee" (l'agent existe, un tour a été
+    # lancé pour elle) | "agent_inconnu" (refusée d'office, aucun tour créé —
+    # aucun rôle n'est inventé, VAULT-CONTRACT.md §1)
+
+
+@dataclass
+class Session:
+    id: str
+    agent: str
+    fournisseur: str
+    modele: str
+    tours: list[Tour] = field(default_factory=list)
+    # Le chantier que la session sert, quand elle est née d'un chantier ou d'une
+    # équipe rappelée : le carnet du chantier, en chemin relatif au coffre. Il est
+    # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
+    # racine du coffre, toujours (cf. `server._construire_fournisseur`).
+    chantier: str = ""
+    # Le nom du projet de ce chantier (champ `projet:` du carnet), rangé à la
+    # création pour que l'en-tête du fil le montre sans relire le coffre (US-77).
+    projet: str = ""
+    # US-83 (phase 27) : au changement de version, « repartir avec un contexte
+    # vierge » fait commencer ici ce qui repart vers un fournisseur direct ; et
+    # « continuer » vers un pont ACP qui repart à neuf laisse une reprise en
+    # attente — la transcription du fil, jointe à son premier tour.
+    debut_contexte: int = 0
+    reprise_en_attente: bool = False
+    # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
+    # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
+    # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
+    # une session sans équipe n'a pas de composition, elle a un agent.
+    equipe: dict | None = None
+    # Le nom de la conversation (phase 18, US-40) : libre et modifiable. Une
+    # conversation neuve reçoit un nom par défaut **distinct** — agent, date et
+    # heure —, pour que deux conversations du même agent ne se confondent plus.
+    # Un document d'avant la tranche n'en a pas : il le reçoit à la lecture.
+    nom: str = ""
+    # Quand la conversation a été ouverte (secondes depuis l'époque). 0 pour un
+    # document d'avant la tranche, que `lister` date alors par son premier tour.
+    cree: float = 0.0
+    # La version d'agent sur laquelle la conversation est ouverte (phase 18,
+    # tranche E, US-43) : son **nom**, pour l'écran, et le modèle qu'elle
+    # demande au pont ACP (`modele` y porte l'agent lancé, docs/ACP.md). Vides
+    # pour une session ouverte sans version. Copiés ici, et non relus de la
+    # version : renommer ou supprimer une version ne change pas une
+    # conversation déjà ouverte.
+    version: str = ""
+    #: L'identifiant de la version (phase 21) : ses MCP se relisent à chaque
+    #: tour — décocher agit au tour suivant. Vide : aucune version, aucun MCP.
+    version_id: str = ""
+    modele_outil: str = ""
+    #: Le niveau d'autorisation de la session (`niveaux.NIVEAUX`) : ce qui
+    #: s'accorde d'office, se demande ou se refuse. Prudent par défaut, et pour
+    #: une session d'avant les niveaux.
+    niveau: str = "prudent"
+    # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
+    # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
+    # unique — la racine du coffre — et elle est écrite une seule fois, dans
+    # `server._construire_fournisseur`. Une session née d'un chantier travaille
+    # donc au même endroit qu'une autre : le chantier est un contexte, pas une
+    # clôture.
+
+    def vers_dict(self) -> dict:
+        d = asdict(self)
+        return d
+
+    @staticmethod
+    def depuis_dict(d: dict) -> "Session":
+        tours = [Tour(**t) for t in d.get("tours", [])]
+        # Phase 23 : un tour relu `termine: false` n'a plus personne derrière lui
+        # (l'interface a redémarré). Il est dit **interrompu** — et ce qu'il
+        # attendait, une permission comprise, est abandonné, jamais rejoué.
+        for tour in tours:
+            if not tour.termine:
+                tour.termine = True
+                tour.erreur = tour.erreur or (
+                    "Interrompu par un redémarrage de l'interface : ce qui était en "
+                    "attente (une permission comprise) est abandonné, pas rejoué.")
+                if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
+                    tour.permission = {**tour.permission, "statut": "abandonnee"}
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
+                "en_file", "proposee", "en_cours"
+            ):
+                tour.sous_agent = {**tour.sous_agent, "statut": "interrompu",
+                                   "compte_rendu": "Interrompu par un redémarrage de l'interface."}
+        return Session(
+            id=d["id"],
+            agent=d["agent"],
+            fournisseur=d["fournisseur"],
+            modele=d["modele"],
+            tours=tours,
+            chantier=d.get("chantier", ""),
+            projet=d.get("projet", ""),
+            debut_contexte=d.get("debut_contexte", 0),
+            reprise_en_attente=d.get("reprise_en_attente", False),
+            equipe=d.get("equipe"),
+            nom=d.get("nom", ""),
+            cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
+            version=d.get("version", ""),
+            version_id=d.get("version_id", ""),
+            modele_outil=d.get("modele_outil", ""),
+            # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
+            # relisent ; Dangereux attend sa confirmation (tranche D).
+            niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
+        )
+
+
+class FilOccupe(Exception):
+    """« Repartir à zéro » est refusé : un tour tourne encore sur cette session.
+
+    Pourquoi refuser plutôt que vider quand même : vider le fil pendant qu'un agent
+    écrit perdrait sa réponse sans un mot. Le fil d'exécution garde l'objet du tour,
+    le terminerait sur un document où il n'est plus, et son texte ne se relirait
+    nulle part — l'écran se serait vidé, puis la réponse serait arrivée dans le vide.
+    Le refus est donc bruyant, et il dit combien de tours attendre.
+    """
+
+    def __init__(self, en_cours: int, geste: str = "vider"):
+        self.en_cours = en_cours
+        tours = f"{en_cours} tour{'s' if en_cours > 1 else ''} encore en cours sur cette session"
+        if geste == "supprimer":
+            # Même règle pour la suppression (phase 18, US-41) : supprimer sous
+            # une réponse en train de s'écrire la perdrait de la même façon.
+            message = (f"{tours} : la conversation ne se supprime pas pendant qu'un agent "
+                       "écrit sa réponse. Attendez qu'il ait terminé, puis supprimez-la.")
+        elif geste == "changer de version":
+            # US-78 (phase 27) : changer de version sous une réponse en cours
+            # mêlerait deux modèles dans un même tour.
+            message = (f"{tours} : la version ne change pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis changez-la.")
+        else:
+            message = (f"{tours} : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis repartez à zéro.")
+        super().__init__(message)
+
+
+#: Au-delà, un nom ne tient plus dans le choix des conversations d'un téléphone.
+NOM_MAX = 120
+
+
+class MagasinDeSessions:
+    """Garde les sessions en mémoire (accès concurrent depuis plusieurs
+    appareils, US-2/US-11) et les persiste sur disque après chaque tour.
+    """
+
+    def __init__(self, dossier_donnees: str):
+        self.dossier_donnees = dossier_donnees
+        os.makedirs(dossier_donnees, exist_ok=True)
+        self._sessions: dict[str, Session] = {}
+        self._abonnes: dict[str, list[queue.Queue]] = {}
+        #: Les tours qui attendent une décision humaine, rangés par identifiant
+        #: de demande. Une demande y vit le temps de l'attente seule : elle est
+        #: retirée dès que la décision arrive, ou dès que le délai expire.
+        self._attentes: dict[str, dict] = {}
+        #: Combien de tours **tournent maintenant**, par session — et non ceux qu'un
+        #: document prétend inachevés. Ce compte vit en mémoire seule : un tour resté
+        #: `termine: false` après un redémarrage n'a plus personne derrière lui, et le
+        #: compter bloquerait « repartir à zéro » exactement quand cette remise à zéro
+        #: est la seule issue (session coincée). Incrémenté dans `demarrer_tour`,
+        #: décrémenté dans `terminer_tour` — que tous les chemins d'exécution
+        #: traversent, erreurs et fournisseur mal configuré compris.
+        self._tours_en_vol: dict[str, int] = {}
+        self._verrou = threading.Lock()
+
+    def tour_en_cours(self, id_session: str) -> bool:
+        """Un tour tourne-t-il **maintenant** dans cette session (phase 23) ? Ce
+        que le processus sait, pas un `termine: false` relu dans un document."""
+        with self._verrou:
+            return self._tours_en_vol.get(id_session, 0) > 0
+
+    def _chemin(self, id_session: str) -> str:
+        return os.path.join(self.dossier_donnees, f"{id_session}.json")
+
+    def creer(
+        self,
+        agent: str,
+        fournisseur: str,
+        modele: str,
+        chantier: str = "",
+        equipe: dict | None = None,
+        version: str = "",
+        modele_outil: str = "",
+        version_id: str = "",
+        projet: str = "",
+        niveau: str = "prudent",
+    ) -> Session:
+        """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
+        le nom par défaut de la conversation, à la place de « agent — date ».
+
+        `chantier` et `equipe` sont facultatifs : une session ouverte à la main
+        n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
+        chantier servi et la composition rangée — jamais l'endroit où l'agent
+        travaille, qui reste la racine du coffre.
+        """
+        # Les conversations du disque d'abord : juste après un redémarrage, la
+        # mémoire est vide, et le nom par défaut doit être distinct de **tous**
+        # les noms pris, pas seulement de ceux déjà relus (constat n°4).
+        self.lister()
+        maintenant = time.time()
+        session = Session(
+            id=uuid.uuid4().hex,
+            agent=agent,
+            fournisseur=fournisseur,
+            modele=modele,
+            chantier=chantier,
+            projet=projet.strip(),
+            equipe=equipe,
+            cree=maintenant,
+            version=version,
+            modele_outil=modele_outil,
+            version_id=version_id,
+            niveau=niveau,
+        )
+        with self._verrou:
+            session.nom = self._nom_par_defaut(agent, maintenant, projet)
+            self._sessions[session.id] = session
+        self._sauvegarder(session)
+        return session
+
+    def obtenir(self, id_session: str) -> Session | None:
+        with self._verrou:
+            if id_session in self._sessions:
+                return self._sessions[id_session]
+        # pas encore en mémoire : tenter de la relire (survit à un redémarrage)
+        chemin = self._chemin(id_session)
+        if not os.path.isfile(chemin):
+            return None
+        with open(chemin, "r", encoding="utf-8") as f:
+            session = Session.depuis_dict(json.load(f))
+        with self._verrou:
+            self._sessions[session.id] = session
+        return session
+
+    def lister(self) -> list[Session]:
+        """Toutes les conversations du dossier de données, de la plus ancienne à
+        la plus récente.
+
+        Lues **sur le disque** autant qu'en mémoire : avant la phase 18, seule la
+        mémoire comptait, et la liste revenait vide après chaque redémarrage du
+        serveur — les conversations existaient encore, mais plus rien ne les
+        montrait. Un document illisible est sauté, pas fatal : une conversation
+        abîmée ne doit pas cacher toutes les autres.
+        """
+        for nom in sorted(os.listdir(self.dossier_donnees)):
+            # Seuls les documents nommés par un identifiant de session (32
+            # chiffres hexadécimaux) en sont : le dossier porte aussi l'état
+            # d'autres réglages (`mcp.json`…), qu'il ne faut jamais adopter
+            # comme conversation (relecture de la PR #55, constat n°3).
+            id_session = nom[: -len(".json")] if nom.endswith(".json") else ""
+            if len(id_session) != 32 or any(c not in "0123456789abcdef" for c in id_session):
+                continue
+            with self._verrou:
+                connue = id_session in self._sessions
+            if not connue:
+                try:
+                    self.obtenir(id_session)
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+        a_nommer = []
+        with self._verrou:
+            for session in self._sessions.values():
+                if not session.nom:
+                    if not session.cree:
+                        try:
+                            session.cree = os.path.getmtime(self._chemin(session.id))
+                        except OSError:
+                            session.cree = time.time()
+                    session.nom = self._nom_par_defaut(session.agent, session.cree)
+                    a_nommer.append(session)
+            sessions = sorted(self._sessions.values(), key=lambda s: s.cree)
+        # Le nom donné à un document d'avant la tranche est écrit tout de suite :
+        # sinon il pourrait changer d'un redémarrage à l'autre.
+        for session in a_nommer:
+            self._sauvegarder(session)
+        return sessions
+
+    def _nom_par_defaut(self, agent: str, instant: float, projet: str = "") -> str:
+        """Le nom du projet s'il y en a un (US-77), sinon « agent — jj/mm hh:mm » ;
+        suivi de « (2) », « (3) »… si ce nom est déjà porté. À appeler sous le
+        verrou : la liste des noms pris doit être celle du moment où l'on choisit."""
+        base = projet.strip() or f"{agent} — {time.strftime('%d/%m %H:%M', time.localtime(instant))}"
+        pris = {s.nom for s in self._sessions.values()}
+        nom, rang = base, 2
+        while nom in pris:
+            nom, rang = f"{base} ({rang})", rang + 1
+        return nom
+
+    def renommer(self, session: Session, nom: str) -> str:
+        """Donne un nom libre à la conversation (US-40) et le rend nettoyé.
+
+        N'agit que sur l'état de l'interface : aucune note du coffre n'est
+        renommée (critère 16). Un nom vide ou trop long est refusé
+        (`ValueError`), avec sa raison.
+        """
+        propre = " ".join(str(nom).split())
+        if not propre:
+            raise ValueError("le nom est vide : écrivez au moins un caractère")
+        if len(propre) > NOM_MAX:
+            raise ValueError(f"le nom dépasse {NOM_MAX} caractères ({len(propre)})")
+        with self._verrou:
+            session.nom = propre
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "session_renommee", "nom": propre})
+        return propre
+
+    def regler_niveau(self, session: Session, niveau: str) -> str:
+        """Règle le niveau d'autorisation de **cette** session seulement — le
+        défaut d'une version ne se change que dans le menu Agents."""
+        from . import niveaux
+
+        if niveau not in niveaux.NIVEAUX:
+            raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
+        with self._verrou:
+            ancien = session.niveau
+            session.niveau = niveau
+        try:
+            self._sauvegarder(session)
+        except Exception:
+            # Un niveau qui ne s'écrit pas ne s'applique pas : l'écran ne doit
+            # pas montrer une erreur et un niveau changé.
+            with self._verrou:
+                session.niveau = ancien
+            raise
+        self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
+        return niveau
+
+    def fixer_modele(self, session: Session, modele: str) -> None:
+        """Retient le modèle choisi au premier tour d'une session ouverte sans
+        modèle (phase 18) : le premier que le serveur annonçait alors."""
+        with self._verrou:
+            session.modele = modele
+        self._sauvegarder(session)
+
+    def changer_version(self, session: Session, version: dict, fournisseur: str, modele: str,
+                        modele_outil: str, reprise: str = "vierge") -> None:
+        """Passe la conversation sur une autre version (US-78) pour les tours
+        suivants ; le fil reste. Refuse tant qu'un tour tourne (`FilOccupe`).
+        Que la version soit du même agent et du même outil, c'est à
+        l'appelant de l'avoir vérifié."""
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if en_vol:
+                raise FilOccupe(en_vol, geste="changer de version")
+            session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
+            session.version, session.version_id = version["nom"], version["id"]
+            if reprise == "continuer":
+                session.reprise_en_attente = fournisseur == "acp"
+            else:
+                session.debut_contexte = len(session.tours)
+                session.reprise_en_attente = False
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
+
+    def supprimer(self, id_session: str) -> bool:
+        """Retire la conversation du dossier de données de l'interface (US-41)
+        et rend `False` si elle n'existe pas.
+
+        **Rien d'autre** n'est touché : ni le coffre (critère 16), ni les autres
+        conversations. Refuse tant qu'un tour tourne (`FilOccupe`), pour la même
+        raison que « repartir à zéro ». Ni archive ni corbeille : la confirmation
+        est demandée par l'écran, avant.
+        """
+        if self.obtenir(id_session) is None:
+            return False
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(id_session, 0)
+            if en_vol:
+                raise FilOccupe(en_vol, geste="supprimer")
+            self._sessions.pop(id_session, None)
+            try:
+                os.remove(self._chemin(id_session))
+            except FileNotFoundError:
+                pass
+        self._publier(id_session, {"type": "session_supprimee"})
+        return True
+
+    def _sauvegarder(self, session: Session) -> None:
+        chemin = self._chemin(session.id)
+        # Un temporaire **à nom unique par écriture**, et non `chemin + ".tmp"`.
+        # Deux fils — ou deux processus — qui enregistrent la même session se
+        # disputaient ce même fichier : le premier `os.replace` l'emportait, le
+        # second le cherchait en vain (`FileNotFoundError`), et rien n'empêchait
+        # leurs deux écritures de s'entrelacer dans le même temporaire avant
+        # cela. `mkstemp` donne à chaque écriture un nom que personne d'autre ne
+        # vise — ce qu'un verrou tenu pendant l'écriture ne ferait pas pour deux
+        # processus.
+        #
+        # Le temporaire naît dans le **dossier de destination** : `os.replace`
+        # n'est atomique qu'à l'intérieur d'un même système de fichiers.
+        descripteur, temporaire = tempfile.mkstemp(
+            dir=self.dossier_donnees, prefix=f"{session.id}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+                json.dump(session.vers_dict(), f, ensure_ascii=False, indent=2)
+            # Sous le verrou, et seulement si la session est encore au magasin :
+            # une conversation supprimée pendant qu'un tour finissait, ou pendant
+            # un renommage, ne doit pas être **recréée** par l'écriture qui
+            # suit (relecture de la PR #55, constat n°1). `supprimer` retire la
+            # session et son fichier sous ce même verrou.
+            with self._verrou:
+                if session.id not in self._sessions:
+                    os.remove(temporaire)
+                    return
+                os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
+        except BaseException:
+            # Un temporaire ne doit pas survivre à une écriture avortée : ce
+            # serait un fichier de plus, invisible, dans le dossier des sessions.
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+            raise
+
+    def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None,
+                      seul: bool = False) -> Tour:
+        """`agent` par défaut à celui de la session (un tour lancé par
+        l'utilisateur) ; explicite pour un tour né d'une délégation (Phase 4)
+        — c'est ce champ, jamais celui de la session, qui décide ensuite des
+        zones d'écriture et du prompt de base utilisés pour CE tour.
+        """
+        tour = Tour(instruction=instruction, agent=agent or session.agent)
+        with self._verrou:
+            # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
+            # pendant qu'un autre tourne — deux messages presque simultanés ne
+            # passent pas tous deux une vérification faite à part.
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if seul and en_vol:
+                raise FilOccupe(en_vol, geste="envoyer")
+            session.tours.append(tour)
+            self._tours_en_vol[session.id] = self._tours_en_vol.get(session.id, 0) + 1
+        self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
+        return tour
+
+    def ajouter_raisonnement(self, session: Session, tour: Tour, morceau: str) -> None:
+        with self._verrou:
+            tour.raisonnement = (tour.raisonnement or "") + morceau
+        self._publier(
+            session.id, {"type": "raisonnement", "morceau": morceau}
+        )
+
+    def solder_reprise(self, session: Session) -> None:
+        with self._verrou:
+            session.reprise_en_attente = False
+        self._sauvegarder(session)
+
+    def ajouter_avis(self, session: Session, tour: Tour, avis: str) -> None:
+        with self._verrou:
+            tour.avis.append(avis)
+        self._publier(session.id, {"type": "avis", "avis": avis})
+
+    def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:
+        with self._verrou:
+            tour.reponse += morceau
+        self._publier(session.id, {"type": "reponse", "morceau": morceau})
+
+    def finaliser_reponse(self, session: Session, tour: Tour, texte_final: str) -> None:
+        """Remplace la réponse accumulée par sa version définitive — appelé une
+        fois le tour terminé, jamais pendant le direct (cf. commentaire dans
+        server.py).
+        """
+        with self._verrou:
+            tour.reponse = texte_final
+
+    def refuser_permissions(self, id_session: str) -> None:
+        """Phase 29 : un arrêt refuse toute demande de permission en attente
+        dans cette conversation — l'agent attend, on lui répond « non »."""
+        with self._verrou:
+            attentes = [a for a in self._attentes.values() if a["session"] == id_session]
+            for attente in attentes:
+                if not attente["choix"]:
+                    attente["choix"].append(False)
+        for attente in attentes:
+            attente["evenement"].set()
+
+    def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None,
+                      arrete: bool = False) -> None:
+        with self._verrou:
+            tour.arrete = arrete
+            tour.termine = True
+            tour.erreur = erreur
+            # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
+            restants = self._tours_en_vol.get(session.id, 0) - 1
+            if restants > 0:
+                self._tours_en_vol[session.id] = restants
+            else:
+                self._tours_en_vol.pop(session.id, None)
+        try:
+            self._sauvegarder(session)
+        except Exception as exc:  # noqa: BLE001 — volontairement large, cf. ci-dessous
+            # L'enregistrement peut échouer sans que ce soit une panne de
+            # l'agent : dossier de données plein, montage qui hoquette, chemin
+            # remplacé par autre chose. Cet échec ne doit **pas** sauter la
+            # publication qui suit : un abonné SSE qui n'entend jamais
+            # `tour_termine` attend sans fin, et l'exception, levée ici dans un
+            # fil de travail qui est un démon, tuait ce fil **en silence** —
+            # exactement le symptôme que cette tranche vient de fermer. Il ne
+            # rentre pas par la porte de l'écriture.
+            #
+            # La publication a donc lieu quand même, et l'échec **voyage dans
+            # l'événement** : l'utilisateur lit ce qui n'a pas pu être gardé au
+            # lieu d'un silence, et le tour reste terminé côté interface — la
+            # prochaine écriture réussie remet le document d'aplomb.
+            #
+            # Seul `terminer_tour` est protégé de la sorte, et c'est
+            # délibéré : les autres écritures (demander_permission,
+            # decider_permission, proposer_delegation) sont appelées dans le
+            # chemin d'une requête, où lever est la bonne réponse — il y a
+            # quelqu'un pour la lire. Ici, la seule chose qui compte est que la
+            # fin du tour **parvienne** à qui l'attend.
+            erreur = self._echec_d_enregistrement(erreur, exc)
+            with self._verrou:
+                tour.erreur = erreur
+        self._publier(
+            session.id, {"type": "tour_termine", "erreur": erreur, "arrete": arrete}
+        )
+
+    @staticmethod
+    def _echec_d_enregistrement(erreur: str | None, exc: Exception) -> str:
+        """Le message d'un tour terminé quand c'est **l'écriture** qui a échoué.
+        L'erreur de l'agent, quand il y en avait une, n'est pas écrasée : les
+        deux sont dites, dans l'ordre où elles sont arrivées.
+        """
+        detail = (
+            "Le document de la session n'a pas pu être enregistré après la fin "
+            f"du tour ({type(exc).__name__} : {exc}). Le tour est bien terminé "
+            "côté interface ; c'est l'écriture sur le disque qui a échoué."
+        )
+        return f"{erreur}\n{detail}" if erreur else detail
+
+    def reinitialiser(self, session: Session) -> int:
+        """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
+
+        **Ce n'est pas une fermeture** : la session, son agent, son chantier et ses
+        droits ne sont pas touchés — seul le fil s'efface, et avec lui tout ce que le
+        contexte portait. L'identifiant reste le même, donc l'écran, le téléphone et le
+        tour suivant retrouvent exactement la même session, sans rien redéclarer.
+
+        Le document est réécrit **avant** de rendre la main : sans cela, un redémarrage
+        juste après ramènerait les tours qu'on vient de retirer, et la personne
+        verrait revenir le fil qu'elle a vidé.
+
+        Refuse tant qu'un tour tourne (`FilOccupe`). Le refus porte sur ce que le
+        processus sait vraiment — un tour vivant **maintenant** — et non sur un
+        `termine: false` relu dans un document, qui n'a plus personne derrière lui
+        après un redémarrage : le compter condamnerait la remise à zéro précisément
+        dans le cas où plus rien ne peut terminer ce tour.
+
+        Ce qui n'est **pas** fait ici, volontairement : ni archive, ni corbeille. Le
+        cadrage est explicite — « rien n'en est conservé à l'écran » ; c'est le carnet
+        du chantier, pas ce fil, qui garde ce qui compte.
+        """
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, 0)
+            if en_vol:
+                raise FilOccupe(en_vol)
+            retires = len(session.tours)
+            session.tours.clear()
+            # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
+            # début — un `debut_contexte` resté plus loin couperait tout l'historique.
+            session.debut_contexte = 0
+            session.reprise_en_attente = False
+        self._sauvegarder(session)
+        # Publié : un second appareil garderait sinon un fil qui n'existe plus.
+        self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})
+        return retires
+
+    def demander_permission(
+        self,
+        session: Session,
+        tour: Tour,
+        demande: dict,
+        statut: str,
+        delai: float = DELAI_PERMISSION,
+    ) -> bool | None:
+        """Publie une demande de permission et **attend** la décision humaine.
+
+        `statut` est déjà tranché par l'appelant (permissions.py) avant d'arriver
+        ici : "en_attente" (tous les chemins sont dans les zones de CET agent) ou
+        "hors_zone" (refusée d'office — la question n'est même pas posée).
+
+        Rend `True` à l'accord, `False` au refus, `None` si personne n'a tranché
+        dans le délai. `None` **n'est pas** un accord : c'est un refus qui repart
+        vers l'agent, parce qu'une écriture que personne n'a autorisée n'est pas
+        une écriture autorisée.
+
+        Cette méthode **bloque** volontairement — elle est appelée depuis le fil
+        du tour, celui qui parle à l'agent, et l'agent attend vraiment. La
+        décision, elle, arrive par une requête HTTP, donc d'un **autre** fil
+        (`decider_permission`) : c'est pourquoi le verrou n'est jamais tenu
+        pendant l'attente. Le tenir bloquerait la requête qui doit le prendre,
+        et personne ne pourrait plus jamais trancher.
+        """
+        identifiant = demande.get("id") or uuid.uuid4().hex
+        permission = {**demande, "id": identifiant, "statut": statut}
+        if statut == "acceptee_auto":
+            # Accordée d'office par le niveau de la session : personne n'attend,
+            # mais la demande reste écrite au fil.
+            self._poser_permission(session, tour, permission)
+            return True
+        if statut != "en_attente":
+            self._poser_permission(session, tour, permission)
+            return False
+        decidee = threading.Event()
+        choix: list[bool] = []
+        with self._verrou:
+            tour.permission = permission
+            self._attentes[identifiant] = {
+                "session": session.id,
+                "evenement": decidee,
+                "choix": choix,
+            }
+        self._sauvegarder(session)
+        self._publier(
+            session.id, {"type": "permission_demandee", "permission": permission}
+        )
+        tranchee = decidee.wait(delai)
+        with self._verrou:
+            self._attentes.pop(identifiant, None)
+        if not tranchee:
+            # Personne n'a tranché : on refuse, et on le **dit sur la demande**
+            # plutôt que de laisser un "en_attente" que plus rien ne résoudra.
+            self._poser_permission(
+                session, tour, {**permission, "statut": "expiree"}
+            )
+            return None
+        self._poser_permission(
+            session,
+            tour,
+            {**permission, "statut": "acceptee" if choix[0] else "refusee"},
+        )
+        return choix[0]
+
+    def _poser_permission(self, session: Session, tour: Tour, permission: dict) -> None:
+        """Consigne la demande et son sort, et l'annonce aux écrans."""
+        with self._verrou:
+            tour.permission = permission
+        self._sauvegarder(session)
+        self._publier(
+            session.id, {"type": "permission_decidee", "permission": permission}
+        )
+
+    def decider_permission(
+        self, session: Session, identifiant: str, accepte: bool
+    ) -> None:
+        """Transmet la décision de l'utilisateur au tour qui l'attend.
+
+        La demande est retrouvée par son identifiant **et** vérifiée contre la
+        session de l'appelant : une décision ne peut pas s'appliquer au tour
+        d'une autre session (§2, et la leçon d'AIo de la phase 4 — c'est le tour
+        qui porte l'agent, donc la zone, et jamais la session).
+        """
+        with self._verrou:
+            attente = self._attentes.get(identifiant)
+            if attente is None or attente["session"] != session.id:
+                raise ValueError("aucune demande de permission en attente ici")
+            attente["choix"].append(accepte)
+            decidee = attente["evenement"]
+        decidee.set()
+
+    def poser_sous_agent(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Consigne la carte d'un sous-agent et l'annonce aux écrans."""
+        with self._verrou:
+            tour.sous_agent = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
+    STATUTS_SOUS_AGENT_TERMINAUX = (
+        "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
+    )
+
+    def reserver_sous_agent(self, tour: Tour) -> bool:
+        """Réserve ce tour pour une proposition de sous-agent — atomiquement
+        (relecture #82, R2 : deux appels `execute` simultanés, par exemple un
+        `Promise.all`, lisaient tous deux « rien en cours » avant qu'aucun
+        n'ait publié sa carte, et passaient tous les deux). Lire
+        `tour.sous_agent` puis le poser sont désormais **un seul geste**, sous
+        le même verrou que `poser_sous_agent` : le second appelant voit la
+        réservation du premier, jamais un entre-deux vide."""
+        with self._verrou:
+            en_cours = tour.sous_agent
+            if isinstance(en_cours, dict) and en_cours.get("statut") not in self.STATUTS_SOUS_AGENT_TERMINAUX:
+                return False
+            tour.sous_agent = {"statut": "en_file"}
+            return True
+
+    def liberer_sous_agent(self, tour: Tour) -> None:
+        """Défait une réservation qui n'a jamais abouti à une carte publiée
+        (relecture #82, C2) : sans ce chemin, une exception entre
+        `reserver_sous_agent` et la première carte réelle laissait
+        `tour.sous_agent` bloqué sur « en_file » pour toujours — plus aucune
+        proposition n'était possible sur ce tour, et aucune carte à trancher
+        ne permettait de s'en sortir."""
+        with self._verrou:
+            if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "en_file":
+                tour.sous_agent = None
+
+    def proposer_delegation(self, session: Session, tour: Tour, delegation: dict, statut: str) -> None:
+        """`statut` est déjà tranché par l'appelant (server.py) avant
+        d'arriver ici : "acceptee" (l'agent visé existe dans le coffre) ou
+        "agent_inconnu" (refusée d'office — aucun tour n'est créé pour elle).
+        """
+        with self._verrou:
+            tour.delegation = {**delegation, "statut": statut}
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "delegation_proposee", "delegation": tour.delegation})
+
+    # --- diffusion en direct (SSE) ---------------------------------------
+
+    def abonner(self, id_session: str) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self._verrou:
+            self._abonnes.setdefault(id_session, []).append(q)
+        return q
+
+    def desabonner(self, id_session: str, q: queue.Queue) -> None:
+        with self._verrou:
+            abonnes = self._abonnes.get(id_session, [])
+            if q in abonnes:
+                abonnes.remove(q)
+
+    def _publier(self, id_session: str, evenement: dict) -> None:
+        with self._verrou:
+            abonnes = list(self._abonnes.get(id_session, []))
+        for q in abonnes:
+            q.put(evenement)
