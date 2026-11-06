@@ -161,6 +161,7 @@ GESTES_ATTENDUS = [
     # rien au serveur. Il est ici parce qu'il est un geste, et il est éprouvé là-bas
     # sur ce qui le distingue — aucun appel ne part de lui.
     "bouton-seuil:click",
+    "bouton-sous-agents:click",
     # Phase 24, tranche E2 (US-66) : supprimer la version en édition — une
     # écriture (avec confirmation), refusée elle nomme sa route.
     "bouton-supprimer-version:click",
@@ -210,6 +211,7 @@ GESTES_ATTENDUS = [
     "reprise-continuer:click",
     "reprise-version:keydown",
     "reprise-vierge:click",
+    "sous-agents:click",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.
     "tache:change",
     "tache:click",
