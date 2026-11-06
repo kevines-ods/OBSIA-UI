@@ -6,7 +6,7 @@ renvoyé par le fournisseur : champ `tokens` par tour, remonté par ACP
 (`stream_options.include_usage`), agrégé par `contexte.usage` (par session et
 par agent — une session d'équipe porte un tour par agent).
 
-  1. `contexte.usage` : `tokens` = None sans aucun rapport, somme sinon,
+  1. `contexte.usage` : `tokens` = None sans aucun rapport, dernier niveau rapporté sinon,
      `tokens_par_agent` détaillé par agent.
   2. Fournisseur direct (faux serveur) : `stream_options.include_usage` envoyé,
      le `usage` du chunk final alimente `usage_contexte.tokens`.

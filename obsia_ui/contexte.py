@@ -65,8 +65,9 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
     # Étape 1 (plan optimisation) : le compte en tokens réels, renvoyé par le
     # fournisseur. Définition retenue : un **niveau**, pas une consommation —
     # `used` (ACP) et `prompt_tokens` (OpenAI) représentent déjà le contexte
-    # accumulé ENTIER de la requête, pas un volume par tour ; on garde donc le
-    # DERNIER rapporté (taille réelle du contexte maintenant), on ne somme pas.
+    # accumulé ENTIER de la requête, pas un volume par tour ; on garde donc la
+    # valeur au DERNIER TOUR QUI RAPPORTE (taille réelle du contexte à ce tour),
+    # on ne somme pas.
     # None quand aucun tour ne le rapporte : un zéro se lirait « contexte
     # vide ». `tours_sans_tokens` dit combien de tours ne rapportent pas, pour
     # que l'écran affiche un « ≈ » plutôt qu'un faux total certain.
