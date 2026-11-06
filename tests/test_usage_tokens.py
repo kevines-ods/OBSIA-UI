@@ -76,9 +76,14 @@ def verifier_contexte():
     t2 = types.SimpleNamespace(instruction="c", reponse="d", agent="visionnaire", tokens=250)
     t3 = types.SimpleNamespace(instruction="e", reponse="f", agent="assistant", tokens=None)
     u = contexte.usage("corps", [t1, t2, t3])
-    verifier("usage : tokens = somme des tours qui rapportent", u.get("tokens") == 350, f"{u}")
-    verifier("usage : tokens_par_agent détaille par agent",
+    # Définition retenue (relecture PR #153) : used/prompt_tokens représente le
+    # contexte accumulé ENTIER — on garde le dernier rapporté (niveau), on ne
+    # somme pas (sommer ferait croire à une consommation cumulée 10x fausse).
+    verifier("usage : tokens = dernier niveau rapporté (pas une somme)", u.get("tokens") == 250, f"{u}")
+    verifier("usage : tokens_par_agent = dernier niveau par agent",
              u.get("tokens_par_agent") == {"assistant": 100, "visionnaire": 250}, f"{u}")
+    verifier("usage : tours_sans_tokens dit combien de tours ne rapportent pas",
+             u.get("tours_sans_tokens") == 1, f"{u}")
     verifier("usage : tokens = None quand aucun tour ne rapporte",
              contexte.usage("corps", [t3]).get("tokens") is None)
     verifier("usage : un tour sans champ tokens ne casse pas (migration)",

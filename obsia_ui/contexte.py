@@ -63,18 +63,23 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
     """
     tous = list(tours)
     # Étape 1 (plan optimisation) : le compte en tokens réels, renvoyé par le
-    # fournisseur. None quand aucun tour ne le rapporte (le modèle ne le dit
-    # pas) : un zéro se lirait « contexte vide ». Le détail par agent couvre
-    # « par équipe » : une session d'équipe porte un tour par agent.
+    # fournisseur. Définition retenue : un **niveau**, pas une consommation —
+    # `used` (ACP) et `prompt_tokens` (OpenAI) représentent déjà le contexte
+    # accumulé ENTIER de la requête, pas un volume par tour ; on garde donc le
+    # DERNIER rapporté (taille réelle du contexte maintenant), on ne somme pas.
+    # None quand aucun tour ne le rapporte : un zéro se lirait « contexte
+    # vide ». `tours_sans_tokens` dit combien de tours ne rapportent pas, pour
+    # que l'écran affiche un « ≈ » plutôt qu'un faux total certain.
     rapportes = [t.tokens for t in tous if getattr(t, "tokens", None) is not None]
     par_agent: dict[str, int] = {}
     for t in tous:
         tokens = getattr(t, "tokens", None)
-        if tokens is not None:
-            par_agent[t.agent or ""] = par_agent.get(t.agent or "", 0) + tokens
+        if tokens is not None and t.agent:
+            par_agent[t.agent] = tokens  # dernier rapporté par agent
     return {
         "caracteres": caracteres(corps_de_l_agent, tous),
         "tours": len(tous),
-        "tokens": sum(rapportes) if rapportes else None,
+        "tokens": rapportes[-1] if rapportes else None,
         "tokens_par_agent": par_agent or None,
+        "tours_sans_tokens": len(tous) - len(rapportes),
     }
