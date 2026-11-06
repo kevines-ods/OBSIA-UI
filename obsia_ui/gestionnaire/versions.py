@@ -84,6 +84,13 @@ class VersionsMixin:
             return
         if suite == ["defaut"]:
             choisie = corps.get("version")
+            if isinstance(choisie, str) and choisie:
+                v = self.deps.registre_versions.obtenir(choisie)
+                if v is not None and v.get("catalogue") == "sous-agent":
+                    self._json(400, {"erreur": (
+                        f"« {v['nom']} » est une version de sous-agent : elle ne peut pas "
+                        "être la version par défaut, qui ouvre des conversations.")})
+                    return
             if not isinstance(choisie, str) or not self.deps.registre_versions.fixer_defaut(choisie):
                 self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
                 return

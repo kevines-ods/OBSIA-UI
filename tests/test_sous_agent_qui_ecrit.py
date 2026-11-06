@@ -196,10 +196,10 @@ def main():
         _, v_app = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
         st_mcp, _ = appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL, "alpha"]})
         # Version en lecture seule (défaut)
-        _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_lecteur['id']}/mcp", {"mcp": ["alpha"]})
         # Version avec droit d'écrire
-        st_ecrit, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "ecrire": True})
+        st_ecrit, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "ecrire": True, "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrivain['id']}/mcp", {"mcp": ["alpha"]})
         _, s = appel("POST", "/sessions", {"version": v_app["id"]})
 

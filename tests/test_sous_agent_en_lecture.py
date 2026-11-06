@@ -193,9 +193,9 @@ def main():
         demarrer()
         _, v_app = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
         st_mcp, _ = appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL, "alpha"]})
-        _, v_sous = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        _, v_sous = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": ["alpha"]})
-        _, v_sous2 = appel("POST", "/versions", {"nom": "lecteur bis", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        _, v_sous2 = appel("POST", "/versions", {"nom": "lecteur bis", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         _, s = appel("POST", "/sessions", {"version": v_app["id"]})
         poser_appel({"tache": "Résume la note a.", "chemins": ["notes/a.md"], "version": "lecteur"})
 
@@ -378,7 +378,7 @@ def main():
                 "beta-ecrivain": {"type": "stdio", "command": "python3", "args": []}}}, f)
         with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
             f.write(f"---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n  - beta-ecrivain\n---\n\nFICHE-VISIONNAIRE-42.\n")
-        _, v_ecrit = appel("POST", "/versions", {"nom": "rédacteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": ""})
+        _, v_ecrit = appel("POST", "/versions", {"nom": "rédacteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrit['id']}/mcp", {"mcp": ["beta-ecrivain"]})
         lancer_tour(s["id"])
         t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")

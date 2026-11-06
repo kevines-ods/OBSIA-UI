@@ -277,7 +277,7 @@ def main():
                                                "outil": "acp:opencode", "modele": ""})
         appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL]})
         _, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire",
-                                                    "outil": "acp:opencode", "modele": "", "ecrire": True})
+                                                    "outil": "acp:opencode", "modele": "", "ecrire": True, "catalogue": "sous-agent"})
 
         # ================================================================
         # Critères 1, 2, 10 — l'accord applique, garde et constate

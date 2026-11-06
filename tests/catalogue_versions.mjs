@@ -82,6 +82,19 @@ async function main() {
     badgeNonLancable: await evaluer(`document.getElementById("liste-sous-agents").innerText.includes("non lançable")`),
   });
 
+  // Premier clic d'édition depuis la page Sous-agents (relecture PR #149) :
+  // le formulaire doit s'ouvrir même si le panneau Agents n'a jamais été chargé.
+  await evaluer(`document.querySelector('#liste-sous-agents [data-ouvrir-version]').click()`);
+  await attendre(1500);
+  emettre({
+    scenario: "edition-depuis-sous-agents",
+    formulaireVisible: await evaluer(`!document.getElementById("formulaire-version").hidden`),
+    catalogue: await evaluer(`document.getElementById("version-catalogue").value`),
+    titre: await evaluer(`document.getElementById("formulaire-version-titre").textContent.trim()`),
+  });
+  await evaluer(`document.getElementById("bouton-annuler-version").click()`);
+  await attendre(300);
+
   // Création depuis la page Sous-agents : formulaire ouvert, catalogue pré-rempli.
   await evaluer(`document.getElementById("bouton-creer-sous-agent").click()`);
   await attendre(1200);

@@ -182,6 +182,55 @@ def main():
         st, rep = requete("POST", f"{base}/sessions/{sid}/version", "j", {"version": va["id"]})
         verifier("une version agent reste acceptée comme version de conversation",
                  st == 200, f"HTTP {st} {rep}")
+
+        # MOYEN relecture : la carte de proposer_sous_agent filtre le catalogue
+        # comme l'enum — une version agent lancable est refusée et absente.
+        import types
+        from obsia_ui.gestionnaire.agents import AgentsMixin
+        registre2 = types.SimpleNamespace(
+            lister=lambda: json.load(open(os.path.join(donnees, "versions.json")))["versions"],
+            obtenir=lambda i: next((v for v in json.load(open(os.path.join(donnees, "versions.json")))["versions"] if v["id"] == i), None))
+        magasin = types.SimpleNamespace(reserver_sous_agent=lambda tour: True,
+                                       liberer_sous_agent=lambda tour: None)
+        faux2 = types.SimpleNamespace(_reveiller_sur_sous_agent=lambda *a, **k: None, deps=types.SimpleNamespace(
+            registre_versions=registre2, magasin=magasin,
+            config=types.SimpleNamespace(chemin_coffre=coffre)))
+        session_f = types.SimpleNamespace(agent="assistant", tours=[
+            types.SimpleNamespace(termine=False, agent="assistant")])
+        # « conv » est acp:opencode ? non : openai_compat. On rend "conv" lancable
+        # en la passant acp:opencode côté registre, catalogue agent.
+        data = json.load(open(os.path.join(donnees, "versions.json")))
+        for v in data["versions"]:
+            if v["nom"] == "conv":
+                v["outil"] = "acp:opencode"
+        json.dump(data, open(os.path.join(donnees, "versions.json"), "w"))
+        msg, est_erreur = AgentsMixin._appel_sous_agent(
+            faux2, session_f, {"tache": "Relis.", "version": "conv"})
+        verifier("nommer une version catalogue agent (lançable) à proposer_sous_agent est refusé",
+                 est_erreur is True and "conv" in msg, f"{msg!r}")
+        capture = {}
+        faux2.deps.pupitre = types.SimpleNamespace(
+            proposer=lambda sid, poser, carte, lancer, **k: capture.update(carte) or "ok")
+        session_f.id = "s-f"
+        AgentsMixin._appel_sous_agent(faux2, session_f, {"tache": "Relis.", "version": "sous"})
+        noms_carte = [v["nom"] for v in capture.get("versions", [])]
+        verifier("la carte ne liste que les versions sous-agent (la version agent en est absente)",
+                 "sous" in noms_carte and "conv" not in noms_carte, f"{noms_carte}")
+
+        # MOYEN relecture : la version par défaut ne bascule pas en sous-agent.
+        st, rep = requete("POST", f"{base}/versions/defaut", "j", {"version": va["id"]})
+        verifier("poser une version agent comme défaut fonctionne (200)", st == 200, f"HTTP {st} {rep}")
+        st, rep = requete("POST", f"{base}/versions/defaut", "j", {"version": vs["id"]})
+        verifier("une version sous-agent refusée comme version par défaut (400)",
+                 st == 400, f"HTTP {st} {rep}")
+        st, rep = requete("POST", f"{base}/versions/{va['id']}/edition", "j", {
+            "nom": "conv", "agent": "assistant", "outil": "openai_compat",
+            "modele": "", "catalogue": "sous-agent"})
+        verifier("basculer la version par défaut en sous-agent est refusé (400)",
+                 st == 400, f"HTTP {st} {rep}")
+        st, rep = requete("POST", f"{base}/sessions", "j", {"version": va["id"]})
+        verifier("POST /sessions sur la version par défaut reste vert après ces refus",
+                 st == 201, f"HTTP {st} {rep}")
     finally:
         srv.shutdown()
         srv.server_close()

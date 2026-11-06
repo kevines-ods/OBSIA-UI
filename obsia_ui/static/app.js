@@ -3395,9 +3395,11 @@ document.getElementById("agents").addEventListener("click", (e) => {
 // Cadrage 2026-11-06 : la page « Sous-agents » porte sa propre création et son
 // édition — le formulaire partagé vit dans le panneau Agents, ouvert ici avec
 // le catalogue pré-rempli.
-function ouvrirFormulaireDepuisSousAgents(id) {
+async function ouvrirFormulaireDepuisSousAgents(id) {
   const moduleAgents = moduleDe("agents");
-  if (moduleAgents) ouvrirModule(moduleAgents);
+  // Attendre le chargement : sans cela, le premier clic depuis la page
+  // Sous-agents lisait `dernieresVersions` encore vide et ne faisait rien.
+  if (moduleAgents) await ouvrirModule(moduleAgents);
   if (id) return ouvrirEditionVersion(id);
   basculerFormulaireVersion();
   document.getElementById("version-catalogue").value = "sous-agent";
@@ -3484,7 +3486,7 @@ async function afficherChoixVersion(s) {
   if (versionsConnues === null) {
     // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
     // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
-    try { const r = await appel("GET", "/versions"); versionsConnues = Array.isArray(r && r.versions) ? r.versions : []; } catch (e) { choix.hidden = true; return; }
+    try { const r = await appel("GET", "/versions"); versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent"); } catch (e) { choix.hidden = true; return; }
     // Une réponse arrivée après un changement de conversation ne s'affiche pas.
     if (s.id !== idSessionCourante) return;
   }

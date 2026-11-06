@@ -124,6 +124,11 @@ def main():
     verifier("une version non lançable porte le badge avec la raison",
              sa.get("badgeNonLancable") is True, f"{sa}")
 
+    ed = vu.get("edition-depuis-sous-agents", {})
+    verifier("le premier clic sur un nom depuis Sous-agents ouvre l'édition (formulaire pré-rempli)",
+             ed.get("formulaireVisible") is True and ed.get("catalogue") == "sous-agent"
+             and "modifier" in (ed.get("titre") or "").lower(), f"{ed}")
+
     cs = vu.get("creation-sous-agent", {})
     verifier("« Créer une version de sous-agent » ouvre le formulaire, catalogue pré-rempli",
              cs.get("formulaireVisible") is True and cs.get("catalogue") == "sous-agent", f"{cs}")

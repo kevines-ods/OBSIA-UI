@@ -239,7 +239,14 @@ class Registre:
             version["modele"] = modele
             version["ecrire"] = ecrire is True
             version["niveau"] = _niveau(niveau, version.get("niveau", "prudent"))
-            version["catalogue"] = _catalogue(catalogue, version.get("catalogue", "agent"))
+            nouveau_catalogue = _catalogue(catalogue, version.get("catalogue", "agent"))
+            # Cadrage 2026-11-06 : la version par défaut ouvre des conversations ;
+            # la basculer en sous-agent la rendrait inutilisable partout.
+            if nouveau_catalogue == "sous-agent" and version["id"] == self._lire_tout()["defaut"]:
+                raise VersionInvalide(
+                    "Cette version est la version par défaut : elle ne peut pas devenir "
+                    "une version de sous-agent. Retirez-la du défaut d'abord.")
+            version["catalogue"] = nouveau_catalogue
             self._ecrire(versions)
         return version
 
