@@ -7,7 +7,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
-from .. import mcp, mcp_propres, efforts as module_efforts, versions as module_versions, vault
+from .. import mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version, _outils_connus
 
@@ -180,8 +180,14 @@ class VersionsMixin:
             raison = "l'outil de cette version n'est plus disponible"
             niveaux = {n: ({"possible": True, "raison": ""} if n == "normal" else {"possible": False, "raison": raison})
                        for n in ("aucun", "faible", "normal", "eleve")}
+        # Cadrage 2026-11-06 : une version de sous-agent porte son statut
+        # `lancable` (même juge que l'enum de proposer_sous_agent), pour que la
+        # page « Sous-agents » dise pourquoi elle n'est pas proposée.
+        lancable, lancable_raison = sous_agents.lancable(v)
         return {
             **v,
+            "lancable": lancable if v.get("catalogue") == "sous-agent" else None,
+            "lancable_raison": lancable_raison if v.get("catalogue") == "sous-agent" else "",
             "orpheline": orpheline,
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
@@ -197,7 +203,8 @@ class VersionsMixin:
         registre) ; seules comptent celles dont l'outil est disponible sur
         cette machine."""
         candidates = [v for v in self.deps.registre_versions.lister()
-                      if v["agent"] == agent and self._outil_valide(v["outil"])]
+                      if v["agent"] == agent and self._outil_valide(v["outil"])
+                      and v.get("catalogue") != "sous-agent"]
         defaut = self.deps.registre_versions.defaut()
         return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
 

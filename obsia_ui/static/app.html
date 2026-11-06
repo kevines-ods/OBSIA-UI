@@ -159,6 +159,10 @@
           <option value="confiance">Confiance — lecture du coffre libre</option>
           <option value="autonome">Autonome — coffre et commandes libres</option>
         </select></label>
+        <label class="ou">catalogue <select id="version-catalogue" aria-label="Catalogue de la version">
+          <option value="agent">agent — ouvre une conversation</option>
+          <option value="sous-agent">sous-agent — proposée par proposer_sous_agent</option>
+        </select></label>
         <div id="bloc-version-effort" class="ou mcp-version" hidden><label>effort de réflexion <select id="version-effort" aria-label="Effort de réflexion"></select></label></div>
         <div id="bloc-version-mcp" hidden></div>
         <p class="aide" id="version-raison-orpheline" hidden></p>
@@ -169,6 +173,21 @@
           <button id="bouton-annuler-version" type="button">Annuler</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Les versions de sous-agent (cadrage 2026-11-06) : entrée Configuration à
+       part, sa propre page — deux sections d'un même panneau seraient peu
+       lisibles sur téléphone. Seules les versions du catalogue « sous-agent »
+       y figurent, avec la raison quand elles ne passent pas `lancable`. La
+       création/édition passe par le formulaire du panneau Agents, pré-rempli
+       sur le catalogue « sous-agent ». -->
+  <div id="sous-agents" class="panel" style="display:none;">
+    <div class="panel-head">Sous-agents — proposés à proposer_sous_agent</div>
+    <div class="panel-body">
+      <p class="aide">Une version de sous-agent n'ouvre pas de conversation : elle n'est proposée que par l'outil <span class="path">proposer_sous_agent</span>, et seulement si elle passe <span class="path">lancable</span>.</p>
+      <button id="bouton-creer-sous-agent" type="button">Créer une version de sous-agent ▾</button>
+      <ul class="serveurs-mcp" id="liste-sous-agents"></ul>
     </div>
   </div>
 

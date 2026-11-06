@@ -161,6 +161,8 @@ for (const m of [
   { id: "mcp", titre: "MCP", element: "mcp", entree: true, charger: () => chargerMcp() },
   { id: "equipes", titre: "Équipes", element: "equipes", entree: true, charger: () => chargerEquipes() },
   { id: "agents", titre: "Agents", element: "agents", entree: true, charger: () => chargerVersions() },
+  // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
+  { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, charger: () => chargerSousAgents() },
   { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer", charger: () => chargerAppairage() },
   { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
@@ -3107,20 +3109,40 @@ let versionEnEdition = null;
 function chargerVersions() {
   return tenter(async () => {
     const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    // Cadrage 2026-11-06 : deux catalogues. Seules les versions « agent » ouvrent
+    // une conversation (choix de la conversation, version par défaut, liste du
+    // panneau Agents) ; les « sous-agent » vivent dans leur propre page.
+    const toutes = Array.isArray(versions) ? versions : [];
+    const versionsAgent = toutes.filter((v) => (v.catalogue || "agent") !== "sous-agent");
     // US-78 : le choix de version de la conversation suit le panneau Agents.
-    versionsConnues = Array.isArray(versions) ? versions : [];
+    versionsConnues = versionsAgent;
     afficherChoixVersionCourante();
-    dernieresVersions = versions;
+    dernieresVersions = toutes;
     document.getElementById("menu-version-defaut").innerHTML =
       `<button type="button" data-version-defaut="" aria-pressed="${!defaut}">— aucune —</button>`
       // La version par défaut reste listée même devenue orpheline : la coche
-      // doit rester lisible (relecture #91, FAIBLE 4).
-      + versions.filter((v) => !v.orpheline || v.id === defaut).map((v) =>
+      // doit rester lisible (relecture #91, FAIBLE 4). Une version de sous-agent
+      // n'y figure pas : elle n'ouvre pas de conversation.
+      + versionsAgent.filter((v) => !v.orpheline || v.id === defaut).map((v) =>
         `<button type="button" data-version-defaut="${attribut(v.id)}" aria-pressed="${v.id === defaut}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</button>`).join("");
-    document.getElementById("liste-versions").innerHTML = versions.length
-      ? versions.map((v) => `
+    // Sous-menu par agent (cadrage 2026-11-06) : les versions d'agent sont
+    // groupées sous leur agent, dépliable au clic (même motif que les menus).
+    const groupes = [];
+    for (const v of versionsAgent) {
+      let g = groupes.find((x) => x.agent === v.agent);
+      if (!g) { g = { agent: v.agent, versions: [] }; groupes.push(g); }
+      g.versions.push(v);
+    }
+    document.getElementById("liste-versions").innerHTML = versionsAgent.length
+      ? groupes.map((g) => `
+        <li>
+          <button type="button" class="nom-version" data-groupe-agent="${attribut(g.agent)}" aria-expanded="false">${echapper(g.agent)} ▾</button>
+          <ul class="sous-menu-agent" hidden>
+            ${g.versions.map((v) => `
         <li>
           <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}</button>
+        </li>`).join("")}
+          </ul>
         </li>`).join("")
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
@@ -3192,6 +3214,23 @@ function chargerModelesDeLOutil() {
   });
 }
 
+// Cadrage 2026-11-06 : la page « Sous-agents » liste les versions du catalogue
+// « sous-agent », avec la raison quand `lancable` les refuse (même juge que
+// l'enum de proposer_sous_agent, exposé par GET /versions).
+function chargerSousAgents() {
+  return tenter(async () => {
+    const { versions } = await appel("GET", "/versions");
+    const sous = (Array.isArray(versions) ? versions : [])
+      .filter((v) => (v.catalogue || "agent") === "sous-agent");
+    document.getElementById("liste-sous-agents").innerHTML = sous.length
+      ? sous.map((v) => `
+        <li>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}</button>
+        </li>`).join("")
+      : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
+  });
+}
+
 function fermerFormulaireVersion() {
   versionEnEdition = null;
   const formulaire = document.getElementById("formulaire-version");
@@ -3212,6 +3251,7 @@ function fermerFormulaireVersion() {
   document.getElementById("version-modele-libre").value = "";
   document.getElementById("version-ecrire").checked = false;
   document.getElementById("version-niveau").value = "prudent";
+  document.getElementById("version-catalogue").value = "agent";
 }
 
 function basculerFormulaireVersion() {
@@ -3252,6 +3292,7 @@ async function ouvrirEditionVersion(id) {
     document.getElementById("version-modele-libre").value = v.modele;
   }
   document.getElementById("version-ecrire").checked = !!v.ecrire;
+  document.getElementById("version-catalogue").value = v.catalogue === "sous-agent" ? "sous-agent" : "agent";
   // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
   // sur un choix vide que l'enregistrement refuserait.
   const choixNiveauVersion = document.getElementById("version-niveau");
@@ -3303,6 +3344,7 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     modele,
     ecrire: document.getElementById("version-ecrire").checked,
     niveau: document.getElementById("version-niveau").value,
+    catalogue: document.getElementById("version-catalogue").value,
   };
   if (versionEnEdition) await appel("POST", `/versions/${versionEnEdition}/edition`, corps);
   else await appel("POST", "/versions", corps);
@@ -3336,9 +3378,38 @@ document.getElementById("agents").onchange = (e) => {
 
 // Un clic sur un nom de la liste ouvre l'édition de cette version (US-66).
 document.getElementById("agents").addEventListener("click", (e) => {
+  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
+  if (groupe) {
+    const sous = groupe.parentElement.querySelector(".sous-menu-agent");
+    if (sous) {
+      sous.hidden = !sous.hidden;
+      groupe.setAttribute("aria-expanded", sous.hidden ? "false" : "true");
+    }
+    return undefined;
+  }
   const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
   if (!ouvrir) return undefined;
   return ouvrirEditionVersion(ouvrir.dataset.ouvrirVersion);
+});
+
+// Cadrage 2026-11-06 : la page « Sous-agents » porte sa propre création et son
+// édition — le formulaire partagé vit dans le panneau Agents, ouvert ici avec
+// le catalogue pré-rempli.
+function ouvrirFormulaireDepuisSousAgents(id) {
+  const moduleAgents = moduleDe("agents");
+  if (moduleAgents) ouvrirModule(moduleAgents);
+  if (id) return ouvrirEditionVersion(id);
+  basculerFormulaireVersion();
+  document.getElementById("version-catalogue").value = "sous-agent";
+  return undefined;
+}
+document.getElementById("sous-agents").addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("#bouton-creer-sous-agent")) {
+    return ouvrirFormulaireDepuisSousAgents(null);
+  }
+  const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
+  if (!ouvrir) return undefined;
+  return ouvrirFormulaireDepuisSousAgents(ouvrir.dataset.ouvrirVersion);
 });
 
 // Sous-menu « Version par défaut ▾ » (US-67) : le motif du menu Apparence —

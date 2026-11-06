@@ -340,7 +340,7 @@ def main():
                  sortie.stderr[-500:])
         menu = vu.get("menu", {})
         verifier("le sous-menu Configuration réunit ses entrées (US-45, Contexte depuis la phase 19, Apparence depuis C2)",
-                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Appairer", "Fournisseurs", "Fichiers", "Apparence ▾"], str(menu.get("entrees")))
+                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Fournisseurs", "Fichiers", "Apparence ▾"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))
