@@ -140,14 +140,22 @@ def entree_de(session_id, dernier=None):
 
 
 def version(nom, outil="acp:opencode"):
+    # Cadrage 2026-11-06 : seules les versions du catalogue « sous-agent » sont
+    # proposées à `proposer_sous_agent` — la fixture les crée dans ce catalogue.
     creee = appel("POST", "/versions", {"nom": nom, "agent": "assistant", "outil": outil,
-                                        "modele": "oc/a"})
+                                        "modele": "oc/a", "catalogue": "sous-agent"})
     appel("POST", f"/versions/{creee['id']}/mcp", {"mcp": [sous_agents.NOM_OUTIL_MCP]})
     return creee
 
 
 try:
     v = version("lecteur opencode")
+    # La conversation s'ouvre sur une version du catalogue « agent » (cadrage
+    # 2026-11-06 : une version de sous-agent ne peut pas ouvrir de conversation).
+    conv = appel("POST", "/versions", {"nom": "conv", "agent": "assistant",
+                                       "outil": "acp:opencode", "modele": "oc/a",
+                                       "catalogue": "agent"})
+    appel("POST", f"/versions/{conv['id']}/mcp", {"mcp": [sous_agents.NOM_OUTIL_MCP]})
     # Une version d'un outil que `lancable` refuse : inconnue sur un runner sans le
     # binaire, le serveur la refuse déjà à la création (400) — c'est la même barre ;
     # là où elle existe, elle ne doit **pas** entrer dans l'énumération.
@@ -160,7 +168,7 @@ try:
         )
 
     # Session 1 : la liste se fige ici.
-    s1 = appel("POST", "/sessions", {"version": v["id"]})
+    s1 = appel("POST", "/sessions", {"version": conv["id"]})
     tour(s1["id"], "Premier message")
     entree1 = entree_de(s1["id"])
     annonce1 = schema_de(entree1)
@@ -192,7 +200,7 @@ try:
         tardive["nom"] not in (schema_de(entree1).get("enum") or []),
         json.dumps(schema_de(entree1).get("enum") or [], ensure_ascii=False)[:300],
     )
-    s2 = appel("POST", "/sessions", {"version": v["id"]})
+    s2 = appel("POST", "/sessions", {"version": conv["id"]})
     tour(s2["id"], "Premier message")
     valeurs2 = schema_de(entree_de(s2["id"])).get("enum") or []
     verifier(
@@ -204,7 +212,7 @@ try:
     # Une version inconnue est refusée, et l'erreur dit ce qui est lançable.
     with open(fichier_appel, "w", encoding="utf-8") as f:
         json.dump({"tache": "relire ceci", "version": "inconnue"}, f)
-    s3 = appel("POST", "/sessions", {"version": v["id"]})
+    s3 = appel("POST", "/sessions", {"version": conv["id"]})
     dernier = tour(s3["id"], "Propose une relecture")
     texte = str(dernier.get("reponse", ""))
     verifier(

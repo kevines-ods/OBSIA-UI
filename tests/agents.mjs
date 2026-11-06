@@ -28,7 +28,7 @@ async function main() {
   await evaluer(`document.getElementById("bouton-agents").click()`);
   await attendre(1500);
   emettre({ scenario: "panneau",
-    texte: await evaluer(`document.getElementById("liste-versions").innerText`),
+    texte: await evaluer(`document.getElementById("liste-versions").textContent`),
     agents: await evaluer(`[...document.querySelectorAll("#version-agent option")].map((o) => o.value)`),
     outils: await evaluer(`[...document.querySelectorAll("#version-outil option")].map((o) => o.value)`),
     // Les champs de **saisie** — et les cases, journalisées à part : une case
@@ -58,7 +58,7 @@ async function main() {
     document.getElementById("bouton-creer-version").click();
   })()`);
   await attendre(1200);
-  emettre({ scenario: "creee", texte: await evaluer(`document.getElementById("liste-versions").innerText`) });
+  emettre({ scenario: "creee", texte: await evaluer(`document.getElementById("liste-versions").textContent`) });
   // Captures depuis l'application réelle, panneau Agents ouvert : bureau et
   // téléphone. `capture` est un préfixe : <préfixe>-1280.png, <préfixe>-390.png.
   if (capture) {

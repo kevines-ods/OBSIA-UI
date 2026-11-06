@@ -202,11 +202,11 @@ def main():
         appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL, "alpha"]})
         # Version sans droit d'écrire (défaut), et version avec le droit.
         _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire",
-                                                   "outil": "acp:opencode", "modele": ""})
+                                                   "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_lecteur['id']}/mcp", {"mcp": ["alpha"]})
         _, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire",
                                                     "outil": "acp:opencode", "modele": "",
-                                                    "ecrire": True})
+                                                    "ecrire": True, "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrivain['id']}/mcp", {"mcp": ["alpha"]})
 
         # ================================================================
@@ -338,7 +338,7 @@ def main():
         # Pendant qu'elle attend, la version perd son droit d'écrire.
         st_edit, _ = appel("POST", f"/versions/{v_ecrivain['id']}/edition",
                            {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode",
-                            "modele": "", "ecrire": False})
+                            "modele": "", "ecrire": False, "catalogue": "sous-agent"})
         verifier("la version se laisse dépouiller de son droit d'écrire pendant l'attente",
                  st_edit == 200, f"{st_edit}")
 

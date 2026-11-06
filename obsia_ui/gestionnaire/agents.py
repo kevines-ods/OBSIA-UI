@@ -283,6 +283,12 @@ class AgentsMixin:
             # MCP et le dit sans détour.
             versions = []
             for v in self.deps.registre_versions.lister():
+                # Cadrage 2026-11-06 : même filtre que l'enum de l'outil —
+                # seules les versions du catalogue « sous-agent » sont
+                # proposées, lancables ou non (une version « agent » n'apparaît
+                # même pas sur la carte).
+                if v.get("catalogue") != "sous-agent":
+                    continue
                 ok, raison = sous_agents.lancable(v)
                 mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
                 versions.append({
@@ -324,6 +330,8 @@ class AgentsMixin:
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
                 raise ValueError("aucune version choisie sur la carte")
+            if version.get("catalogue") != "sous-agent":
+                raise ValueError("une version d'agent ne se lance pas en sous-agent")
             ok, raison = sous_agents.lancable(version)
             if not ok:
                 raise ValueError(raison)

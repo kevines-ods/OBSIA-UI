@@ -194,6 +194,10 @@ jobs:
           # consigne part avec le premier message, l'outil est annoncé.
           lancer python3 tests/test_consigne_delegation.py
           lancer python3 tests/test_versions_proposees.py
+          # Catalogues agent / sous-agent : champ catalogue, migration, enum filtré.
+          lancer python3 tests/test_catalogue_versions.py
+          # Écrans des deux catalogues (Chromium) : entrées Configuration séparées.
+          lancer python3 tests/test_catalogue_versions_page.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement
           # du pont (VIBE_ENABLE_SUBAGENTS, tools opencode) ; subagent.* reconnu.
           lancer python3 tests/test_t4_voie_native.py

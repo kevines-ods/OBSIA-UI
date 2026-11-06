@@ -74,7 +74,7 @@ async function main() {
     // aucun réglage (effort, MCP) dans la liste.
     listeSelects: await evaluer(`document.querySelectorAll("#liste-versions select").length`),
     listeCases: await evaluer(`document.querySelectorAll("#liste-versions input[type=checkbox]").length`),
-    listeBoutonsGeste: await evaluer(`[...document.querySelectorAll("#liste-versions button")].filter((b) => !b.dataset.ouvrirVersion).map((b) => b.textContent.trim())`),
+    listeBoutonsGeste: await evaluer(`[...document.querySelectorAll("#liste-versions button")].filter((b) => !b.dataset.ouvrirVersion && !b.dataset.groupeAgent).map((b) => b.textContent.trim())`),
     boutonDefaut: await evaluer(`(() => {
       const b = document.getElementById("bouton-version-defaut");
       return {

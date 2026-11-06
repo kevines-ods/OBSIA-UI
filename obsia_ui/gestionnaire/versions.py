@@ -7,7 +7,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
-from .. import mcp, mcp_propres, efforts as module_efforts, versions as module_versions, vault
+from .. import mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version, _outils_connus
 
@@ -76,7 +76,7 @@ class VersionsMixin:
                 return
             try:
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
-                                               corps.get("ecrire"), corps.get("niveau"))
+                                               corps.get("ecrire"), corps.get("niveau"), corps.get("catalogue"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -84,6 +84,13 @@ class VersionsMixin:
             return
         if suite == ["defaut"]:
             choisie = corps.get("version")
+            if isinstance(choisie, str) and choisie:
+                v = self.deps.registre_versions.obtenir(choisie)
+                if v is not None and v.get("catalogue") == "sous-agent":
+                    self._json(400, {"erreur": (
+                        f"« {v['nom']} » est une version de sous-agent : elle ne peut pas "
+                        "être la version par défaut, qui ouvre des conversations.")})
+                    return
             if not isinstance(choisie, str) or not self.deps.registre_versions.fixer_defaut(choisie):
                 self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
                 return
@@ -137,7 +144,8 @@ class VersionsMixin:
                 return
             try:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
-                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"))
+                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"),
+                                                  corps.get("catalogue"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -179,8 +187,14 @@ class VersionsMixin:
             raison = "l'outil de cette version n'est plus disponible"
             niveaux = {n: ({"possible": True, "raison": ""} if n == "normal" else {"possible": False, "raison": raison})
                        for n in ("aucun", "faible", "normal", "eleve")}
+        # Cadrage 2026-11-06 : une version de sous-agent porte son statut
+        # `lancable` (même juge que l'enum de proposer_sous_agent), pour que la
+        # page « Sous-agents » dise pourquoi elle n'est pas proposée.
+        lancable, lancable_raison = sous_agents.lancable(v)
         return {
             **v,
+            "lancable": lancable if v.get("catalogue") == "sous-agent" else None,
+            "lancable_raison": lancable_raison if v.get("catalogue") == "sous-agent" else "",
             "orpheline": orpheline,
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
@@ -196,7 +210,8 @@ class VersionsMixin:
         registre) ; seules comptent celles dont l'outil est disponible sur
         cette machine."""
         candidates = [v for v in self.deps.registre_versions.lister()
-                      if v["agent"] == agent and self._outil_valide(v["outil"])]
+                      if v["agent"] == agent and self._outil_valide(v["outil"])
+                      and v.get("catalogue") != "sous-agent"]
         defaut = self.deps.registre_versions.defaut()
         return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
 
@@ -217,6 +232,11 @@ class VersionsMixin:
         version = self.deps.registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
         if version is None:
             self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+            return
+        if version.get("catalogue") == "sous-agent":
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
+                "ouvrir de conversation. Choisissez une version d'agent.")})
             return
         if version["agent"] != session.agent:
             self._json(400, {"erreur": (

@@ -205,6 +205,11 @@ class SessionsMixin:
             if version is None:
                 self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
                 return
+            if version.get("catalogue") == "sous-agent":
+                self._json(400, {"erreur": (
+                    f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
+                    "ouvrir de conversation. Choisissez une version d'agent.")})
+                return
             try:
                 vault.lire_agent(self.deps.config.chemin_coffre, version["agent"])
             except vault.AgentIntrouvable:
@@ -712,6 +717,10 @@ class SessionsMixin:
         """
         propositions = []
         for version in self.deps.registre_versions.lister():
+            # Cadrage 2026-11-06 : seules les versions du catalogue « sous-agent"
+            # sont proposées, et toujours filtrées par `lancable` (juge unique).
+            if version.get("catalogue") != "sous-agent":
+                continue
             if not sous_agents.lancable(version)[0]:
                 continue
             try:
