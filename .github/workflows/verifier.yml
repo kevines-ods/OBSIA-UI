@@ -194,6 +194,9 @@ jobs:
           # consigne part avec le premier message, l'outil est annoncé.
           lancer python3 tests/test_consigne_delegation.py
           lancer python3 tests/test_versions_proposees.py
+          # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement
+          # du pont (VIBE_ENABLE_SUBAGENTS, tools opencode) ; subagent.* reconnu.
+          lancer python3 tests/test_t4_voie_native.py
           # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
           # · nom ; conversations d'un projet dépliées au panneau (Chromium).
           lancer python3 tests/test_pas_de_menu_des_conversations.py
