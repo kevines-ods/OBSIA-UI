@@ -197,6 +197,27 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
 CONSIGNE_LANGUE = ("Consigne de l'interface : rédige aussi ton raisonnement (ta réflexion interne) "
                    "en français, comme ta réponse.")
 
+#: T5 (2026-11-05) : la seule voie de délégation de l'interface.
+#:
+#: Un harnais porte souvent son propre outil de sous-agent (opencode a
+#: `subagent`) ; l'agent le préfère au MCP de l'interface, et la délégation
+#: sort alors de la voie conduite : aucune carte, aucune validation par la
+#: personne, rien à constater. La règle part donc avec le premier message de
+#: la session, comme la consigne de langue — **jamais** dans une fiche du
+#: coffre : une fiche se lit aussi hors de l'interface, et un agent du coffre
+#: n'a pas à y apprendre OBSIA-UI.
+#:
+#: Formulée pour être vraie dans les deux cas : une version où la personne a
+#: décoché l'outil ne reçoit pas l'ordre d'utiliser un outil absent, mais
+#: garde l'interdiction — qui, elle, ne dépend de rien.
+CONSIGNE_DELEGATION = (
+    "Consigne de l'interface : si l'outil MCP `proposer_sous_agent` est présent dans cette "
+    "session, délègue uniquement par lui — c'est la seule voie où la personne voit la "
+    "proposition et la valide. Dans tous les cas, n'utilise jamais l'outil de sous-agent "
+    "propre au harnais (par exemple `subagent`) : ce qui est délégué hors de "
+    "`proposer_sous_agent` n'est ni montré, ni validé, ni conduit par l'interface."
+)
+
 
 #: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
 #: tomber ses échanges les plus anciens.

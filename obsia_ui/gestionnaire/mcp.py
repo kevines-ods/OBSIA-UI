@@ -86,10 +86,15 @@ class McpMixin:
             }))
             return
         if methode == "tools/list":
+            # Le 2026-11-05, la mesure des trois harnais a montré que l'outil
+            # était bien exposé mais muet sur ce qu'il peut lancer : `version`
+            # était une chaîne libre. On sert donc le schéma rempli des
+            # versions **lançables**, figées à l'ouverture de la conversation.
+            propositions = self.deps.pupitre.propositions(id_session) or []
             self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [{
                 "name": sous_agents.NOM_FONCTION,
                 "description": sous_agents.DESCRIPTION_OUTIL,
-                "inputSchema": sous_agents.SCHEMA,
+                "inputSchema": sous_agents.schema_avec_versions(propositions),
             }]}))
             return
         if methode == "ping":

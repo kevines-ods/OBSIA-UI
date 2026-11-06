@@ -296,6 +296,21 @@ class AgentsMixin:
             raise
         demandee = arguments.get("version")
         proposee = next((v for v in versions if demandee in (v["nom"], v["id"])), None)
+        # T5, lot 2 (2026-11-05) : le schéma de l'outil énumère désormais les
+        # versions lançables. Le serveur tient la même barre de son côté — un
+        # nom inconnu, ou une version que `lancable` refuse, rend une erreur qui
+        # dit quoi proposer, au lieu d'ouvrir une carte sans choix présélectionné.
+        if isinstance(demandee, str) and demandee.strip():
+            lancables = [v for v in versions if v["lancable"]]
+            noms = ", ".join(f"« {v['nom']} »" for v in lancables) or "aucune"
+            if proposee is None:
+                self.deps.magasin.liberer_sous_agent(tour)
+                return (f"« {demandee} » n'est pas une version d'agent connue. "
+                        f"Versions lançables : {noms}."), True
+            if not proposee["lancable"]:
+                self.deps.magasin.liberer_sous_agent(tour)
+                return (f"« {proposee['nom']} » ne peut pas être lancée en sous-agent "
+                        f"({proposee['raison']}). Versions lançables : {noms}."), True
         carte = {
             "appelant": session.agent,
             "tache": tache.strip(),

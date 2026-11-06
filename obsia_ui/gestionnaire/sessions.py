@@ -480,6 +480,13 @@ class SessionsMixin:
                             self.deps.magasin.ajouter_avis(session, tour, avis)
                     # L'outil de l'interface part à sa vraie adresse, avec une
                     # clé propre à la conversation — jamais le gabarit fictif.
+                    if any(e["name"] == sous_agents.NOM_OUTIL_MCP for e in mcp.configurer(valides)) \
+                            and self.deps.pupitre.propositions(session.id) is None:
+                        # Ce que l'outil peut lancer est figé au premier tour de
+                        # la conversation (T5, 2026-11-05) : le schéma ne bouge
+                        # plus ensuite, une version créée après coup apparaît à
+                        # la conversation suivante.
+                        self.deps.pupitre.fixer_propositions(session.id, self._propositions_de_sous_agent())
                     serveurs_mcp = [
                         self.deps.pupitre.entree_mcp(session.id) if e["name"] == sous_agents.NOM_OUTIL_MCP else e
                         for e in mcp.configurer(valides)
@@ -582,6 +589,16 @@ class SessionsMixin:
                         # chaque session du pont.
                         instruction = memoire.CONSIGNE_LANGUE + "\n\n" + instruction
                         fournisseur_obj.consigne_langue_donnee = True
+                    if fournisseur == "acp" and not getattr(fournisseur_obj, "consigne_delegation_donnee", False):
+                        # T5 (2026-11-05) : la délégation ne passe que par le MCP
+                        # de l'interface. La mesure a montré que les harnais
+                        # démarrent bien ce serveur (opencode et vibe, stdio et
+                        # http) ; ce qui manquait est la règle : sans elle, l'agent
+                        # prend l'outil de sous-agent de son harnais et la
+                        # délégation sort de la voie que la personne voit.
+                        # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
+                        instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
+                        fournisseur_obj.consigne_delegation_donnee = True
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
@@ -683,6 +700,26 @@ class SessionsMixin:
                 )
 
         threading.Thread(target=travailler, daemon=True).start()
+
+    def _propositions_de_sous_agent(self) -> list[dict]:
+        """Les versions qu'un sous-agent peut **réellement** lancer, et leur rôle.
+
+        Le juge est `sous_agents.lancable`, le même que pour la carte : une
+        version `acp:vibe` (lecture seule non mesurée, 2026-11-05) n'entre donc
+        jamais dans le schéma de l'outil. Le rôle vient de la description de la
+        fiche de l'agent, ramenée sur une ligne — c'est ce qui permet à l'agent
+        de choisir sans deviner (T5, lot 2).
+        """
+        propositions = []
+        for version in self.deps.registre_versions.lister():
+            if not sous_agents.lancable(version)[0]:
+                continue
+            try:
+                role = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).description
+            except Exception:  # fiche absente ou illisible : la version part sans rôle
+                role = ""
+            propositions.append({"nom": version["nom"], "role": role})
+        return propositions
 
     def _arreter_tour(self, id_session: str) -> None:
         """Phase 29 (US-86) : arrête les tours en cours de la conversation.

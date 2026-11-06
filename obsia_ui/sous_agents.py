@@ -47,6 +47,7 @@ tranche B2.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import secrets
@@ -214,6 +215,42 @@ SCHEMA = {
 }
 
 
+def schema_avec_versions(propositions: list[dict]) -> dict:
+    """Le schéma de l'outil, dont `version` **dit** ce qu'on peut proposer.
+
+    Le 2026-11-05, la mesure des trois harnais a montré que l'outil était bien
+    exposé mais que son paramètre `version` était une chaîne libre : l'agent ne
+    pouvait pas savoir quelles versions existent, et répondait qu'il n'en voyait
+    aucune. On remplit donc la description — une ligne `nom — rôle` par version
+    **lançable** — et l'`enum`, qui borne ce que l'agent peut envoyer.
+
+    `propositions` est figée à l'ouverture de la conversation par l'appelant :
+    une version créée ensuite apparaîtra à la conversation suivante, pas dans
+    celle-ci. Une liste vide le dit explicitement, plutôt que de laisser croire
+    que n'importe quel nom passe.
+    """
+    schema = copy.deepcopy(SCHEMA)
+    noms = [p["nom"] for p in propositions if p.get("nom")]
+    if not noms:
+        schema["properties"]["version"]["description"] = (
+            "la version d'agent proposée (nom) — aucune version lançable pour le moment : "
+            "propose la tâche sans ce paramètre, la personne choisira."
+        )
+        return schema
+    lignes = []
+    for proposition in propositions:
+        role = " ".join(str(proposition.get("role") or "").split())
+        if len(role) > 160:
+            role = role[:157].rstrip() + "…"
+        lignes.append(f"{proposition['nom']} — {role}" if role else proposition["nom"])
+    schema["properties"]["version"]["description"] = (
+        "la version d'agent proposée, par son nom exact. Versions lançables : "
+        + " ; ".join(lignes)
+    )
+    schema["properties"]["version"]["enum"] = noms
+    return schema
+
+
 def plafond_fond() -> float:
     """Le plafond d'un travail de fond : 4 h, réglable par l'environnement.
 
@@ -345,6 +382,7 @@ class Pupitre:
         self._file: list[dict] = []  # les demandes validées qui attendent leur tour
         self._courant: Optional[dict] = None  # celle qui a la place, ou None
         self._demandes: dict[str, dict] = {}  # id de carte → état vivant
+        self._propositions: dict[str, list[dict]] = {}  # session → versions lançables au premier tour
         self.port = 0
         self.hote = "127.0.0.1"
         self.jeton = ""
@@ -373,6 +411,25 @@ class Pupitre:
             "url": f"http://{hote}:{self.port}/mcp-interface/{self.cle_de(id_session)}",
             "headers": [{"name": "Authorization", "value": f"Bearer {self.jeton}"}],
         }
+
+    # ---------------------------------------------------- ce qu'on peut lancer
+    def propositions(self, id_session: str) -> Optional[list[dict]]:
+        """Les versions lançables telles que **cette** conversation les a vues.
+
+        `None` veut dire « pas encore calculées » : le premier tour de la
+        conversation les fixe. Ensuite, une version créée pendant la
+        conversation n'y entre plus — le schéma ne bouge pas sous les pieds du
+        modèle — et apparaîtra à la conversation suivante. C'est le choix du
+        lead (2026-11-05).
+        """
+        with self._verrou:
+            trouvees = self._propositions.get(id_session)
+            return None if trouvees is None else [dict(p) for p in trouvees]
+
+    def fixer_propositions(self, id_session: str, propositions: list[dict]) -> None:
+        """Fige la liste à la première rencontre, ne la remplace plus."""
+        with self._verrou:
+            self._propositions.setdefault(id_session, [dict(p) for p in propositions])
 
     # ------------------------------------------------------------ attente
     # `occupe_pour` (vrai tant qu'une carte vivait pour cette session) a été
