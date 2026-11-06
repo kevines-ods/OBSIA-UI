@@ -97,6 +97,19 @@ def main():
         print(sortie.stderr[-2000:])
     verifier("la page s'est déroulée jusqu'au bout (Chromium)", sortie.returncode == 0, f"rc={sortie.returncode}")
 
+    ed0 = vu.get("edition-directe-sans-agents", {})
+    verifier("premier clic depuis Sous-agents (Agents jamais ouvert) ouvre l'édition",
+             ed0.get("formulaireVisible") is True and "modifier" in (ed0.get("titre") or "").lower(),
+             f"{ed0}")
+
+    ca = vu.get("creation-apres-edition", {})
+    apres = ca.get("apresCreation", {})
+    verifier("« Créer un sous-agent » après une édition d'agent réinitialise le formulaire (pas d'édition déguisée)",
+             (ca.get("editionOuverte") or {}).get("marqueur")
+             and apres.get("marqueur") is None
+             and "sous-agent" in (apres.get("titre") or "").lower()
+             and apres.get("catalogue") == "sous-agent", f"{ca}")
+
     menu = vu.get("menu-configuration", {})
     entrees = [e.lower() for e in (menu.get("entrees") or [])]
     verifier("le menu Configuration porte « Agents » et « Sous-agents »",
@@ -128,10 +141,18 @@ def main():
     verifier("le premier clic sur un nom depuis Sous-agents ouvre l'édition (formulaire pré-rempli)",
              ed.get("formulaireVisible") is True and ed.get("catalogue") == "sous-agent"
              and "modifier" in (ed.get("titre") or "").lower(), f"{ed}")
+    verifier("l'édition depuis Sous-agents reste sur la page Sous-agents (pas de bascule sur Agents)",
+             ed.get("sousAgentsVisible") is True
+             and ed.get("formulaireDansSousAgents") is True
+             and "sous-agent" in (ed.get("titre") or "").lower(), f"{ed}")
 
     cs = vu.get("creation-sous-agent", {})
     verifier("« Créer une version de sous-agent » ouvre le formulaire, catalogue pré-rempli",
              cs.get("formulaireVisible") is True and cs.get("catalogue") == "sous-agent", f"{cs}")
+    verifier("la création depuis Sous-agents reste sur la page Sous-agents, titre explicite",
+             cs.get("sousAgentsVisible") is True
+             and cs.get("formulaireDansSousAgents") is True
+             and "sous-agent" in (cs.get("titre") or "").lower(), f"{cs}")
 
     print()
     if ECHECS:
