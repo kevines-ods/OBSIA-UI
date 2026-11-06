@@ -128,16 +128,27 @@ def _config_en_ligne(env: dict[str, str]) -> dict:
     return contenu if isinstance(contenu, dict) else {}
 
 
+def _fusion_profonde(base: dict, sur: dict) -> dict:
+    """Fusion récursive par clé : quand la valeur et l'existant sont tous deux
+    des dict, on fusionne leurs clés au lieu de remplacer le dict entier."""
+    for cle, valeur in sur.items():
+        if cle in base and isinstance(base[cle], dict) and isinstance(valeur, dict):
+            _fusion_profonde(base[cle], valeur)
+        else:
+            base[cle] = valeur
+    return base
+
+
 def fusionner_environnement(env: dict[str, str], supplement: dict[str, str]) -> dict[str, str]:
     """Fusionne `supplement` dans `env` : les clés ordinaires écrasent, mais
-    `OPENCODE_CONFIG_CONTENT` est **fusionné par clé** — une configuration en
-    ligne déjà présente dans le shell de l'opérateur (sa propre config) ne
-    doit pas être écrasée en bloc par le supplément de l'interface."""
+    `OPENCODE_CONFIG_CONTENT` est **fusionné par clé en profondeur** — une
+    configuration en ligne déjà présente dans le shell de l'opérateur (sa
+    propre config, y compris son propre `permission`) ne doit pas être
+    écrasée en bloc par le supplément de l'interface."""
     resultat = dict(env)
     supplement = dict(supplement or {})
     if "OPENCODE_CONFIG_CONTENT" in supplement and "OPENCODE_CONFIG_CONTENT" in resultat:
-        fusion = _config_en_ligne(resultat)
-        fusion.update(_config_en_ligne(supplement))
+        fusion = _fusion_profonde(_config_en_ligne(resultat), _config_en_ligne(supplement))
         supplement = {**supplement,
                       "OPENCODE_CONFIG_CONTENT": json.dumps(fusion, ensure_ascii=False)}
     resultat.update(supplement)

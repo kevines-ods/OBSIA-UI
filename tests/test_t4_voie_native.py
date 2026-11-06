@@ -12,9 +12,9 @@ Cette suite couvre :
   aussi `_meta.tool_name`, et le morceau porte le nom résolu ;
   T4      — la voie native est coupée **par l'environnement du pont**, posé au
   seul endroit où tous les ponts passent (`AcpProvider.__init__`) : `VIBE_ENABLE_
-  SUBAGENTS=false` pour `acp:vibe`, `tools: {subagent: false, task: false}` dans
-  `OPENCODE_CONFIG_CONTENT` pour `acp:opencode` (mêmes noms que le profil). On ne
-  touche pas à `~/.vibe/config.toml`.
+  SUBAGENTS=false` pour `acp:vibe`, `permission: {subagent: "deny", task: "deny"}`
+  dans `OPENCODE_CONFIG_CONTENT` pour `acp:opencode` (mêmes noms que le profil,
+  vocabulaire mesuré en B0). On ne touche pas à `~/.vibe/config.toml`.
 
 Usage : python3 tests/test_t4_voie_native.py
 """
@@ -147,6 +147,14 @@ def verifier_la_barriere():
              f"{contenu_f}")
     verifier("fusion : les autres clés du supplément écrasent normalement",
              profil_de_version.fusionner_environnement({"A": "1"}, {"A": "2"}) == {"A": "2"})
+    # Cas de collision réel : base et supplément portent tous deux `permission`,
+    # avec des clés différentes des deux côtés — tout doit se retrouver.
+    collision = profil_de_version.fusionner_environnement(
+        {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"write": "deny", "shell": "deny"}})},
+        {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"subagent": "deny"}})})
+    perm = json.loads(collision["OPENCODE_CONFIG_CONTENT"])["permission"]
+    verifier("fusion profonde : un permission des deux côtés est fusionné par clé",
+             perm == {"write": "deny", "shell": "deny", "subagent": "deny"}, f"{perm}")
 
     # Le point d'application : tout pont construit applique la barrière de son outil.
     original = agents_cli.trouver
