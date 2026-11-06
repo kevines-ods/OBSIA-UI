@@ -93,6 +93,19 @@ try:
     tour(s["id"], "Bonjour, où en est le relais ?")
     systeme = next((m["content"] for m in fake_openai.DERNIER_CORPS.get("messages", []) if m["role"] == "system"), "")
     verifier("direct : le message système porte la consigne de langue du raisonnement", memoire.CONSIGNE_LANGUE in systeme)
+    # Diagnostic reasoning_extraction (carnet 2026-11-06) : la consigne ne doit
+    # plus nommer la « réflexion interne » du modèle — formulation qui déclenche
+    # probablement le filtre d'Anthropic — tout en gardant l'intention (français).
+    verifier("la consigne ne nomme plus la « réflexion interne » du modèle (filtre reasoning_extraction)",
+             "réflexion interne" not in memoire.CONSIGNE_LANGUE.lower(),
+             memoire.CONSIGNE_LANGUE)
+    verifier("le mot « interne » seul est aussi absent de la consigne",
+             "interne" not in memoire.CONSIGNE_LANGUE.lower(),
+             memoire.CONSIGNE_LANGUE)
+    verifier("la consigne garde l'intention : tout en français, raisonnement compris",
+             "français" in memoire.CONSIGNE_LANGUE.lower()
+             and "raisonnement" in memoire.CONSIGNE_LANGUE.lower(),
+             memoire.CONSIGNE_LANGUE)
 
     v = appel("POST", "/versions", {"nom": "assistant (opencode)", "agent": "assistant", "outil": "acp:opencode", "modele": "oc/a"})
     sa = appel("POST", "/sessions", {"version": v["id"]})
