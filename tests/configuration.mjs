@@ -32,7 +32,7 @@ const ETAT = `(() => {
     lignes: lignesVues,
     menuOuvert: vu("menu-configuration"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"].filter(vu),
+    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"].filter(vu),
     idsFichiers: document.querySelectorAll("#bouton-fichiers").length,
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
@@ -109,7 +109,8 @@ async function main() {
     await touche("Enter", "Enter", 13);
     // Une tabulation par entrée (huit depuis la phase 27 : Fichiers ajoutée, US-79),
     // plus celle qui sort.
-    for (let i = 0; i < 8; i += 1) await touche("Tab", "Tab", 9);
+    const nbEntrees = await evaluer(`document.querySelectorAll("#menu-configuration button").length`);
+    for (let i = 0; i < nbEntrees + 1; i += 1) await touche("Tab", "Tab", 9);
     await releve("tab-sort");
     // Appairer, depuis la liste.
     await evaluer(`document.getElementById("bouton-configuration").click()`);
