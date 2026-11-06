@@ -43,6 +43,19 @@ NOM_MAX = 60
 #: sa confirmation explicite (niveaux, tranche D).
 NIVEAUX_DE_VERSION = ("prudent", "confiance", "autonome")
 
+#: Les deux catalogues d'une version (cadrage 2026-11-06) : « agent » ouvre
+#: une conversation, « sous-agent » n'est proposée que par `proposer_sous_agent`.
+CATALOGUES = ("agent", "sous-agent")
+
+
+def _catalogue(catalogue: object, actuel: str = "agent") -> str:
+    if catalogue is None or catalogue == "":
+        return actuel if actuel in CATALOGUES else "agent"
+    if catalogue not in CATALOGUES:
+        raise VersionInvalide(
+            f"Catalogue inconnu : choisissez parmi {', '.join(CATALOGUES)}.")
+    return catalogue
+
 
 def _niveau(niveau: object, actuel: str = "prudent") -> str:
     """Le niveau demandé, celui de la version s'il n'est pas donné, ou une
@@ -123,6 +136,10 @@ class Registre:
             # explicite (tranche D), et un fichier se réécrit sans elle.
             if v.get("niveau") not in NIVEAUX_DE_VERSION:
                 v["niveau"] = "prudent"
+            # Une version d'avant la séparation des catalogues est un version
+            # d'agent : la migration ne fait perdre aucune entrée.
+            if v.get("catalogue") not in CATALOGUES:
+                v["catalogue"] = "agent"
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
@@ -168,7 +185,7 @@ class Registre:
         return any(v["nom"].casefold() == nom.casefold() and v["id"] != sauf for v in versions)
 
     def creer(self, nom: object, agent: str, outil: str, modele: object, ecrire: object = False,
-              niveau: object = None) -> dict:
+              niveau: object = None, catalogue: object = None) -> dict:
         """`agent` et `outil` arrivent **déjà vérifiés** par le serveur.
         `ecrire` (phase 22, tranche B2) dit si un sous-agent lancé sur cette
         version a le droit d'écrire dans le coffre ; par défaut, non."""
@@ -181,7 +198,7 @@ class Registre:
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
             version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
                        "mcp": [], "mcp_disparus": [], "effort": "normal", "ecrire": ecrire is True,
-                       "niveau": niveau}
+                       "niveau": niveau, "catalogue": _catalogue(catalogue)}
             versions.append(version)
             self._ecrire(versions)
         return version
@@ -200,7 +217,8 @@ class Registre:
         return version
 
     def editer(self, identifiant: str, nom: object, agent: str, outil: str,
-               modele: object, ecrire: object = False, niveau: object = None) -> dict | None:
+               modele: object, ecrire: object = False, niveau: object = None,
+               catalogue: object = None) -> dict | None:
         """Mise à jour complète d'une version (phase 24, tranche E2, US-66) :
         le formulaire d'édition de la page envoie les cinq champs en une
         écriture. `agent` et `outil` arrivent **déjà vérifiés** par le serveur,
@@ -221,6 +239,7 @@ class Registre:
             version["modele"] = modele
             version["ecrire"] = ecrire is True
             version["niveau"] = _niveau(niveau, version.get("niveau", "prudent"))
+            version["catalogue"] = _catalogue(catalogue, version.get("catalogue", "agent"))
             self._ecrire(versions)
         return version
 

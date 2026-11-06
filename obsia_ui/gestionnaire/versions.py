@@ -76,7 +76,7 @@ class VersionsMixin:
                 return
             try:
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
-                                               corps.get("ecrire"), corps.get("niveau"))
+                                               corps.get("ecrire"), corps.get("niveau"), corps.get("catalogue"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -137,7 +137,8 @@ class VersionsMixin:
                 return
             try:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
-                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"))
+                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"),
+                                                  corps.get("catalogue"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -217,6 +218,11 @@ class VersionsMixin:
         version = self.deps.registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
         if version is None:
             self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+            return
+        if version.get("catalogue") == "sous-agent":
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
+                "ouvrir de conversation. Choisissez une version d'agent.")})
             return
         if version["agent"] != session.agent:
             self._json(400, {"erreur": (
