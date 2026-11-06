@@ -101,8 +101,9 @@ def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str
     lisait son environnement (`printenv`) pouvait appeler l'API à la place de
     l'utilisateur — accepter ses propres demandes, monter son niveau."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
-    env.update(supplement or {})
-    return env
+    # Une configuration en ligne déjà présente dans le shell (OPENCODE_CONFIG_CONTENT
+    # de l'opérateur) est fusionnée par clé, pas écrasée en bloc par le supplément.
+    return profil_de_version.fusionner_environnement(env, supplement or {})
 
 
 def _option_de(genre: str, options: list, une_seule_fois: bool = False) -> Optional[str]:
@@ -271,8 +272,11 @@ class AcpProvider(Fournisseur):
         #: donc rien ne se marque.
         self.delegations_natives = profil_de_version.delegations_natives(outil)
         #: Ajouté à l'environnement du pont (phase 21) : la coupure des MCP
-        #: propres d'opencode passe par là, pas par le protocole.
-        self.environnement = dict(environnement or {})
+        #: propres d'opencode passe par là, pas par le protocole. T4 : la
+        #: barrière de la voie native y est posée aussi, au seul endroit où
+        #: tous les ponts passent — session principale comme sous-agent.
+        self.environnement = profil_de_version.barriere_environnement(
+            outil, dict(environnement or {}))
         #: Phase 21, tranche B : le niveau demandé, et à qui dire ce que le
         #: pont expose — pour que le panneau sache, sans deviner.
         self.effort = effort
@@ -919,16 +923,24 @@ class AcpProvider(Fournisseur):
             # même promesse que la docstring, un niveau plus bas.
             locations = mise_a_jour.get("locations")
             premier = locations[0] if isinstance(locations, list) and locations else None
+            # T1 vibe : le nom de l'outil n'est pas toujours dans `name` — chez
+            # vibe il est dans `_meta.tool_name` (mesuré le 2026-11-05). Le nom
+            # résolu est porté par le morceau, pour que la note consignée nomme
+            # bien l'outil.
+            meta = mise_a_jour.get("_meta")
+            meta = meta if isinstance(meta, dict) else {}
+            nom = mise_a_jour.get("name")
+            if not (isinstance(nom, str) and nom):
+                nom = meta.get("tool_name")
             donnees = {
                 "id": mise_a_jour.get("toolCallId"),
                 "kind": mise_a_jour.get("kind"),
                 "status": mise_a_jour.get("status"),
                 "title": mise_a_jour.get("title"),
-                "name": mise_a_jour.get("name"),
+                "name": nom if isinstance(nom, str) else mise_a_jour.get("name"),
                 "chemin": premier.get("path") if isinstance(premier, dict) else None,
             }
-            nom = donnees["name"]
-            if isinstance(nom, str) and nom.strip().lower() in delegations_natives:
+            if profil_de_version.est_delegation_native(delegations_natives, donnees["name"]):
                 # Délégation non conduite (T1) : le marquage ne change **pas**
                 # le genre du morceau, il ajoute de quoi la distinguer à qui
                 # veut la dire. Le filtrage se fait chez le lecteur, pas ici.
