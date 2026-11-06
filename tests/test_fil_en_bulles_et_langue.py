@@ -99,6 +99,9 @@ try:
     verifier("la consigne ne nomme plus la « réflexion interne » du modèle (filtre reasoning_extraction)",
              "réflexion interne" not in memoire.CONSIGNE_LANGUE.lower(),
              memoire.CONSIGNE_LANGUE)
+    verifier("le mot « interne » seul est aussi absent de la consigne",
+             "interne" not in memoire.CONSIGNE_LANGUE.lower(),
+             memoire.CONSIGNE_LANGUE)
     verifier("la consigne garde l'intention : tout en français, raisonnement compris",
              "français" in memoire.CONSIGNE_LANGUE.lower()
              and "raisonnement" in memoire.CONSIGNE_LANGUE.lower(),
