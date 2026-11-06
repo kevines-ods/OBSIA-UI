@@ -3371,8 +3371,11 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
 // la case revient à ce qui est vraiment enregistré. L'effort ne se règle plus
 // que dans le formulaire d'édition (US-66) : le select porte l'id
 // « version-effort » et n'est servi que quand une version est ouverte.
-document.getElementById("agents").onchange = (e) => {
+// Délégué au document filtré par le formulaire lui-même : le formulaire peut
+// vivre sous #agents comme sous #sous-agents (il se déplace avec le geste).
+document.addEventListener("change", (e) => {
   const cible = e.target;
+  if (!cible.closest || !cible.closest("#formulaire-version")) return undefined;
   if (cible.id === "version-effort" && versionEnEdition) {
     return tenter(async () => {
       try { await appel("POST", `/versions/${versionEnEdition}/effort`, { effort: cible.value }); }
@@ -3388,7 +3391,7 @@ document.getElementById("agents").onchange = (e) => {
     try { await appel("POST", `/versions/${id}/mcp`, { mcp: coches }); }
     finally { await chargerVersions(); }
   });
-};
+});
 
 // Un clic sur un nom de la liste ouvre l'édition de cette version (US-66).
 document.getElementById("agents").addEventListener("click", (e) => {
@@ -3413,17 +3416,18 @@ async function ouvrirFormulaireDepuisSousAgents(id) {
   // Rester sur la page « Sous-agents » : le formulaire s'y affiche, l'écran de
   // navigation ne bascule pas sur Agents. Les versions sont chargées par le
   // chargeur du module (chargerSousAgents -> GET /versions) ; à défaut, relire.
-  if (!dernieresVersions) await chargerVersions();
+  if (!dernieresVersions || !dernieresVersions.length) await chargerVersions();
   placerFormulaireVersion(true);
   if (id) {
     await ouvrirEditionVersion(id, true);
     return undefined;
   }
   const formulaire = document.getElementById("formulaire-version");
-  if (formulaire.hidden) {
-    fermerFormulaireVersion();
-    formulaire.hidden = false;
-  }
+  // Toujours réinitialiser : un formulaire encore ouvert en édition gardait
+  // l'id en édition, et « créer » devenait une édition déguisée (conversion
+  // silencieuse d'un agent en sous-agent).
+  fermerFormulaireVersion();
+  formulaire.hidden = false;
   document.getElementById("formulaire-version-titre").textContent = "Créer un sous-agent";
   document.getElementById("bouton-creer-version").textContent = "Créer le sous-agent";
   document.getElementById("version-catalogue").value = "sous-agent";

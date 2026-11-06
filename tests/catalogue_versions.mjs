@@ -111,6 +111,56 @@ async function main() {
     agentsVisible: await evaluer(`document.getElementById("agents").style.display === "block"`),
     formulaireDansSousAgents: await evaluer(`document.getElementById("formulaire-version").closest("#sous-agents") !== null`),
   });
+
+  // --- Relectures PR #152, sur une page rechargée (état vierge) -------------
+  await s("Page.navigate", { url });
+  await attendre(2000);
+
+  // BLOQUANT 1 : DIRECTEMENT sur Sous-agents (Agents jamais ouvert), clic sur
+  // un nom -> l'édition doit s'ouvrir (dernieresVersions rechargé si vide).
+  await evaluer(`document.getElementById("bouton-configuration").click()`);
+  await attendre(300);
+  await evaluer(`[...document.querySelectorAll("#menu-configuration button")].find((b) => b.dataset.titre === "Sous-agents").click()`);
+  await attendre(1500);
+  await evaluer(`document.querySelector('#liste-sous-agents [data-ouvrir-version]').click()`);
+  await evaluer(`(async () => { for (let i = 0; i < 80 && document.getElementById("formulaire-version").hidden; i++) await new Promise((r) => setTimeout(r, 100)); })()`);
+  emettre({
+    scenario: "edition-directe-sans-agents",
+    formulaireVisible: await evaluer(`!document.getElementById("formulaire-version").hidden`),
+    titre: await evaluer(`document.getElementById("formulaire-version-titre").textContent.trim()`),
+  });
+  await evaluer(`document.getElementById("bouton-annuler-version").click()`);
+  await attendre(400);
+
+  // BLOQUANT 2 : édition d'un agent ouverte depuis Agents, puis « Créer un
+  // sous-agent » depuis Sous-agents -> formulaire réinitialisé.
+  await evaluer(`document.getElementById("bouton-configuration").click()`);
+  await attendre(300);
+  await evaluer(`[...document.querySelectorAll("#menu-configuration button")].find((b) => b.dataset.titre === "Agents").click()`);
+  await attendre(1500);
+  await evaluer(`document.querySelector('#liste-versions [data-groupe-agent="assistant"]').click()`);
+  await attendre(400);
+  await evaluer(`document.querySelector('#liste-versions [data-ouvrir-version]').click()`);
+  await evaluer(`(async () => { for (let i = 0; i < 80 && document.getElementById("formulaire-version").hidden; i++) await new Promise((r) => setTimeout(r, 100)); })()`);
+  const editionOuverte = await evaluer(`({
+    visible: !document.getElementById("formulaire-version").hidden,
+    marqueur: document.getElementById("formulaire-version").dataset.versionEdition || null,
+  })`);
+  await evaluer(`document.getElementById("bouton-configuration").click()`);
+  await attendre(300);
+  await evaluer(`[...document.querySelectorAll("#menu-configuration button")].find((b) => b.dataset.titre === "Sous-agents").click()`);
+  await attendre(1500);
+  await evaluer(`document.getElementById("bouton-creer-sous-agent").click()`);
+  await evaluer(`(async () => { for (let i = 0; i < 80 && document.getElementById("formulaire-version").hidden; i++) await new Promise((r) => setTimeout(r, 100)); })()`);
+  emettre({
+    scenario: "creation-apres-edition",
+    editionOuverte,
+    apresCreation: await evaluer(`({
+      titre: document.getElementById("formulaire-version-titre").textContent.trim(),
+      marqueur: document.getElementById("formulaire-version").dataset.versionEdition || null,
+      catalogue: document.getElementById("version-catalogue").value,
+    })`),
+  });
 }
 
 main().catch((e) => { console.error(e); process.exit(1); })

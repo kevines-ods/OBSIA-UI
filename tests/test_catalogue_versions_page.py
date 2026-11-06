@@ -97,6 +97,19 @@ def main():
         print(sortie.stderr[-2000:])
     verifier("la page s'est déroulée jusqu'au bout (Chromium)", sortie.returncode == 0, f"rc={sortie.returncode}")
 
+    ed0 = vu.get("edition-directe-sans-agents", {})
+    verifier("premier clic depuis Sous-agents (Agents jamais ouvert) ouvre l'édition",
+             ed0.get("formulaireVisible") is True and "modifier" in (ed0.get("titre") or "").lower(),
+             f"{ed0}")
+
+    ca = vu.get("creation-apres-edition", {})
+    apres = ca.get("apresCreation", {})
+    verifier("« Créer un sous-agent » après une édition d'agent réinitialise le formulaire (pas d'édition déguisée)",
+             (ca.get("editionOuverte") or {}).get("marqueur")
+             and apres.get("marqueur") is None
+             and "sous-agent" in (apres.get("titre") or "").lower()
+             and apres.get("catalogue") == "sous-agent", f"{ca}")
+
     menu = vu.get("menu-configuration", {})
     entrees = [e.lower() for e in (menu.get("entrees") or [])]
     verifier("le menu Configuration porte « Agents » et « Sous-agents »",
