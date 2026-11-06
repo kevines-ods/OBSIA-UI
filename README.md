@@ -187,6 +187,7 @@ python3 tests/test_consigne_delegation.py    # la délégation passe par propose
 python3 tests/test_versions_proposees.py     # l'outil énumère les versions qu'il peut réellement lancer (T5)
 python3 tests/test_catalogue_versions.py     # deux catalogues de versions (agent / sous-agent), migration sans perte, enum filtré
 python3 tests/test_catalogue_versions_page.py     # écrans des deux catalogues : entrées Configuration « Agents » / « Sous-agents » (Chromium)
+python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_t4_voie_native.py     # la voie native du harness est coupée (T4), subagent.* de vibe reconnu (T1)
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)
 python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégories et tableau des quatre niveaux

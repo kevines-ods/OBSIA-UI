@@ -198,6 +198,8 @@ jobs:
           lancer python3 tests/test_catalogue_versions.py
           # Écrans des deux catalogues (Chromium) : entrées Configuration séparées.
           lancer python3 tests/test_catalogue_versions_page.py
+          # Étape 1 plan optimisation : usage en tokens réels (ACP + OpenAI).
+          lancer python3 tests/test_usage_tokens.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement
           # du pont (VIBE_ENABLE_SUBAGENTS, tools opencode) ; subagent.* reconnu.
           lancer python3 tests/test_t4_voie_native.py

@@ -39,6 +39,10 @@ class Tour:
     # toujours à partir de CE champ, jamais de celui de la session.
     reponse: str = ""
     raisonnement: str | None = None  # None = ce modèle n'en fournit pas (US-8)
+    # Étape 1 (plan optimisation) : tokens de contexte renvoyés par le
+    # fournisseur pour ce tour — None quand il ne les rapporte pas (ACP sans
+    # usage_update, API sans include_usage, ou session d'avant ce champ).
+    tokens: int | None = None
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
@@ -614,6 +618,16 @@ class MagasinDeSessions:
             tour.delegations_non_conduites.append(note)
         self._publier(session.id, {"type": "delegation_non_conduite", "delegation": dict(note)})
         return True
+
+    def ajouter_usage(self, session: Session, tour: Tour, donnees: dict) -> None:
+        """Pose le compte de tokens renvoyé par le fournisseur sur le tour
+        (étape 1) : `used` côté ACP, `prompt_tokens` côté API compatible."""
+        used = donnees.get("used")
+        if not isinstance(used, int) or used < 0:
+            return
+        with self._verrou:
+            tour.tokens = used
+        self._publier(session.id, {"type": "usage", "tokens": used})
 
     def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:
         with self._verrou:

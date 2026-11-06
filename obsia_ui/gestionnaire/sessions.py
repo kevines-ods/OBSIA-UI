@@ -632,8 +632,10 @@ class SessionsMixin:
                         if morceau.donnees.get("delegation_native"):
                             self.deps.magasin.ajouter_delegation_non_conduite(
                                 session, tour, morceau.donnees)
-                    # « usage » (phase 22, tranche B2) : le suivi en direct ne
-                    # concerne que les sous-agents.
+                    elif morceau.type == "usage":
+                        # Étape 1 (plan optimisation) : le compte de tokens
+                        # réel renvoyé par le fournisseur, posé sur le tour.
+                        self.deps.magasin.ajouter_usage(session, tour, morceau.donnees or {})
 
                 # Le bloc ```delegation ne peut être reconnu qu'une fois la
                 # réponse entière assemblée — un modèle en streaming peut le

@@ -126,6 +126,11 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
         for objet in sequence:
             self.wfile.write((f"data: {json.dumps(objet)}\n\n").encode("utf-8"))
             self.wfile.flush()
+        if (corps.get("stream_options") or {}).get("include_usage"):
+            # Chunk final d'usage, comme une vraie API avec include_usage.
+            usage = {"prompt_tokens": 4321, "completion_tokens": 12, "total_tokens": 4333}
+            self.wfile.write((f"data: {json.dumps({'choices': [], 'usage': usage})}\n\n").encode("utf-8"))
+            self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
 
     def log_message(self, format, *args):

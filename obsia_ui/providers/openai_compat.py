@@ -75,6 +75,8 @@ class OpenAICompatProvider(Fournisseur):
         }
         if self.effort in VALEURS_EFFORT:
             corps["reasoning_effort"] = VALEURS_EFFORT[self.effort]
+        # Étape 1 (plan optimisation) : demander l'usage réel en fin de stream.
+        corps["stream_options"] = {"include_usage": True}
         charge = json.dumps(corps).encode("utf-8")
 
         requete = urllib.request.Request(
@@ -106,6 +108,15 @@ class OpenAICompatProvider(Fournisseur):
                         objet = json.loads(contenu)
                     except json.JSONDecodeError:
                         continue
+                    usage = objet.get("usage")
+                    if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int):
+                        # Chunk final d'usage : prompt_tokens = tokens de contexte
+                        # réellement consommés par ce tour.
+                        yield Morceau(type="usage", texte="", donnees={
+                            "used": usage["prompt_tokens"],
+                            "size": usage.get("total_tokens"),
+                            "cost": None,
+                        })
                     choix = (objet.get("choices") or [{}])[0]
                     delta = choix.get("delta", {})
                     pensee = delta.get("reasoning_content") or delta.get("reasoning")

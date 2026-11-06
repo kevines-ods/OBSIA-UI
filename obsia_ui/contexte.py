@@ -35,6 +35,8 @@ class TourCompte(Protocol):
 
     instruction: str
     reponse: str
+    agent: str
+    tokens: int | None
 
 
 def caracteres(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> int | None:
@@ -60,4 +62,19 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
     héberge la session.
     """
     tous = list(tours)
-    return {"caracteres": caracteres(corps_de_l_agent, tous), "tours": len(tous)}
+    # Étape 1 (plan optimisation) : le compte en tokens réels, renvoyé par le
+    # fournisseur. None quand aucun tour ne le rapporte (le modèle ne le dit
+    # pas) : un zéro se lirait « contexte vide ». Le détail par agent couvre
+    # « par équipe » : une session d'équipe porte un tour par agent.
+    rapportes = [t.tokens for t in tous if getattr(t, "tokens", None) is not None]
+    par_agent: dict[str, int] = {}
+    for t in tous:
+        tokens = getattr(t, "tokens", None)
+        if tokens is not None:
+            par_agent[t.agent or ""] = par_agent.get(t.agent or "", 0) + tokens
+    return {
+        "caracteres": caracteres(corps_de_l_agent, tous),
+        "tours": len(tous),
+        "tokens": sum(rapportes) if rapportes else None,
+        "tokens_par_agent": par_agent or None,
+    }
