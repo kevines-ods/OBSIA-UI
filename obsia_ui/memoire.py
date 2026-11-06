@@ -154,11 +154,14 @@ def prompt_systeme(chemin_coffre: str, agent: vault.Agent) -> str:
 
 
 def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
-    # Étape 2 (plan optimisation, cache de préfixe) : ordre garanti — contrat,
-    # puis fiche, puis contexte OBSIA stable, et en dernier les consignes et
-    # compétences — pour que le début du message système soit un préfixe
-    # identique d'un tour à l'autre (le fournisseur le met en cache).
-    parties = []
+    # Étape 2 (plan optimisation, cache de préfixe) : ordre garanti — les deux
+    # consignes d'abord (identiques pour tous les agents et toutes les sessions,
+    # donc le meilleur préfixe partageable), puis contrat, fiche, contexte OBSIA,
+    # compétences. Le message système ne dépend que du disque : il est déjà
+    # identique d'un tour à l'autre, ce qui est ce que le cache de préfixe
+    # exige ; aucun gain de cache n'est revendiqué sans capture des champs
+    # `cached_tokens` (OpenAI) / `prompt_cache_hit_tokens` (DeepSeek).
+    parties = [CONSIGNE_SANS_OUTILS, CONSIGNE_LANGUE]
     regles = regles_du_contrat(chemin_coffre)
     if regles:
         parties.append("Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md) :\n" + "\n".join(f"- {r}" for r in regles))
@@ -168,8 +171,6 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     if agent.skills:
         lignes = [f"- {nom} — {_description_de_competence(chemin_coffre, nom)}" for nom in agent.skills]
         parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/) :\n" + "\n".join(lignes))
-    parties.append(CONSIGNE_SANS_OUTILS)
-    parties.append(CONSIGNE_LANGUE)
     return "\n\n".join(p for p in parties if p)
 
 

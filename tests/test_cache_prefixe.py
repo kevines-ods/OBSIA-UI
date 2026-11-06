@@ -101,9 +101,16 @@ def main():
              all(i >= 0 for i in (i_contrat, i_fiche, i_contexte, i_skills)),
              f"{i_contrat},{i_fiche},{i_contexte},{i_skills}")
 
-    # Préfixe stable : deux compositions identiques (cache par empreinte).
-    verifier("le message système est stable d'un appel à l'autre",
-             memoire.prompt_systeme(coffre, agent) == memoire.prompt_systeme(coffre, agent))
+    # Préfixe partagé : deux agents différents partagent au moins le bloc des
+    # deux consignes en tête (os.path.commonprefix sur les messages composés).
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "contradicteur.md"), "w", encoding="utf-8") as f:
+        f.write(AGENT.replace("assistant", "contradicteur").replace("Corps de la fiche.", "Autre fiche."))
+    autre = vault.lire_agent(coffre, "contradicteur")
+    m1, m2 = memoire._composer(coffre, agent), memoire._composer(coffre, autre)
+    prefixe = os.path.commonprefix([m1, m2])
+    bloc_consignes = memoire.CONSIGNE_SANS_OUTILS + "\n\n" + memoire.CONSIGNE_LANGUE
+    verifier("le préfixe partagé entre deux agents couvre le bloc des deux consignes en tête",
+             prefixe.startswith(bloc_consignes) and m1 != m2, f"préfixe={len(prefixe)} mots, bloc={len(bloc_consignes)}")
 
     print()
     if ECHECS:
