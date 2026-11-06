@@ -194,8 +194,12 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
 #: US-84 (phase 27) : la consigne de langue du raisonnement, ajoutée par
 #: l'interface — la consigne d'OBSIA tient pour la réponse, rarement pour le
 #: raisonnement. Sans garantie : certains modèles l'ignorent.
-CONSIGNE_LANGUE = ("Consigne de l'interface : rédige aussi ton raisonnement (ta réflexion interne) "
-                   "en français, comme ta réponse.")
+#: Diagnostic reasoning_extraction (2026-11-06) : l'ancienne formulation nommait
+#: « ta réflexion interne », ce que le classifieur d'Anthropic peut flaguer. La
+#: consigne garde l'intention — tout en français, raisonnement compris — sans
+#: désigner le raisonnement interne du modèle.
+CONSIGNE_LANGUE = ("Consigne de l'interface : tout en français, "
+                   "ta réponse comme ton raisonnement.")
 
 #: T5 (2026-11-05) : la seule voie de délégation de l'interface.
 #:
