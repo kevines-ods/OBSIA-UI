@@ -120,19 +120,33 @@ def verifier_la_barriere():
     verifier("barriere acp:vibe : VIBE_ENABLE_SUBAGENTS=false posée",
              profil_de_version.barriere_environnement("acp:vibe", {})
              .get("VIBE_ENABLE_SUBAGENTS") == "false")
-    verifier("barriere acp:opencode : rien dans l'environnement nu",
-             "OPENCODE_CONFIG_CONTENT" not in profil_de_version.barriere_environnement("acp:opencode", {})
-             or True)  # voir critère suivant, plus précis
     env_oc = profil_de_version.barriere_environnement(
         "acp:opencode", {"OPENCODE_CONFIG_CONTENT": json.dumps({"mcp": {"x": {}}, "permission": {"write": "deny"}})})
     contenu = json.loads(env_oc["OPENCODE_CONFIG_CONTENT"])
-    verifier("barriere acp:opencode : tools coupés (subagent, task)",
-             contenu.get("tools") == {"subagent": False, "task": False}, f"{contenu.get('tools')}")
-    verifier("barriere acp:opencode : les clés existantes sont gardées",
-             contenu.get("mcp") == {"x": {}} and contenu.get("permission") == {"write": "deny"},
-             f"{sorted(contenu)}")
+    # Vocabulaire mesuré en B0 : `permission` à `deny`, pas la clé `tools`
+    # dont l'effet n'a jamais été mesuré sur cet hôte (relecture PR #147).
+    verifier("barriere acp:opencode : subagent et task à deny dans permission",
+             contenu.get("permission", {}).get("subagent") == "deny"
+             and contenu.get("permission", {}).get("task") == "deny",
+             f"{contenu.get('permission')}")
+    verifier("barriere acp:opencode : les clés existantes sont gardées, fusionnées par clé",
+             contenu.get("mcp") == {"x": {}} and contenu.get("permission", {}).get("write") == "deny",
+             f"{sorted(contenu)} / {contenu.get('permission')}")
     verifier("un outil non profilé ne change rien",
              profil_de_version.barriere_environnement("acp:claude", {"A": "1"}) == {"A": "1"})
+
+    # Régression signalée en relecture : un OPENCODE_CONFIG_CONTENT déjà dans le
+    # shell de l'opérateur est fusionné par clé, pas écrasé en bloc.
+    base = {"OPENCODE_CONFIG_CONTENT": json.dumps({"mcp": {"perso": {"type": "local"}}})}
+    fusion = profil_de_version.fusionner_environnement(
+        base, {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"subagent": "deny"}})})
+    contenu_f = json.loads(fusion["OPENCODE_CONFIG_CONTENT"])
+    verifier("fusion : la config de l'opérateur (mcp.perso) survit au supplément",
+             contenu_f.get("mcp", {}).get("perso") == {"type": "local"}
+             and contenu_f.get("permission", {}).get("subagent") == "deny",
+             f"{contenu_f}")
+    verifier("fusion : les autres clés du supplément écrasent normalement",
+             profil_de_version.fusionner_environnement({"A": "1"}, {"A": "2"}) == {"A": "2"})
 
     # Le point d'application : tout pont construit applique la barrière de son outil.
     original = agents_cli.trouver
@@ -147,8 +161,24 @@ def verifier_la_barriere():
              environnement_de_l_agent(fv.environnement).get("VIBE_ENABLE_SUBAGENTS") == "false",
              f"{fv.environnement}")
     contenu = json.loads(environnement_de_l_agent(fo.environnement)["OPENCODE_CONFIG_CONTENT"])
-    verifier("le pont acp:opencode reçoit la coupure tools dans OPENCODE_CONFIG_CONTENT",
-             contenu.get("tools") == {"subagent": False, "task": False}, f"{contenu}")
+    verifier("le pont acp:opencode reçoit subagent/task à deny dans permission",
+             contenu.get("permission", {}).get("subagent") == "deny"
+             and contenu.get("permission", {}).get("task") == "deny", f"{contenu}")
+    # La fusion avec un OPENCODE_CONFIG_CONTENT déjà exporté dans le shell.
+    ancien = os.environ.get("OPENCODE_CONFIG_CONTENT")
+    try:
+        os.environ["OPENCODE_CONFIG_CONTENT"] = json.dumps({"mcp": {"perso": {"type": "local"}}})
+        env_fusionne = environnement_de_l_agent(fo.environnement)
+    finally:
+        if ancien is None:
+            del os.environ["OPENCODE_CONFIG_CONTENT"]
+        else:
+            os.environ["OPENCODE_CONFIG_CONTENT"] = ancien
+    contenu_f = json.loads(env_fusionne["OPENCODE_CONFIG_CONTENT"])
+    verifier("l'environnement du pont fusionne la config en ligne de l'opérateur par clé",
+             contenu_f.get("mcp", {}).get("perso") == {"type": "local"}
+             and contenu_f.get("permission", {}).get("subagent") == "deny",
+             f"{contenu_f}")
     verifier("le pont acp:claude ne reçoit aucune barrière",
              "VIBE_ENABLE_SUBAGENTS" not in environnement_de_l_agent(fc.environnement)
              and "OPENCODE_CONFIG_CONTENT" not in environnement_de_l_agent(fc.environnement),

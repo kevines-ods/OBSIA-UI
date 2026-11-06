@@ -101,8 +101,9 @@ def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str
     lisait son environnement (`printenv`) pouvait appeler l'API à la place de
     l'utilisateur — accepter ses propres demandes, monter son niveau."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
-    env.update(supplement or {})
-    return env
+    # Une configuration en ligne déjà présente dans le shell (OPENCODE_CONFIG_CONTENT
+    # de l'opérateur) est fusionnée par clé, pas écrasée en bloc par le supplément.
+    return profil_de_version.fusionner_environnement(env, supplement or {})
 
 
 def _option_de(genre: str, options: list, une_seule_fois: bool = False) -> Optional[str]:

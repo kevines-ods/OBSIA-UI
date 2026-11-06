@@ -97,10 +97,12 @@ def barriere_environnement(outil: str, environnement: dict[str, str]) -> dict[st
 
     - `acp:vibe` : `VIBE_ENABLE_SUBAGENTS=false`, mesuré le 2026-11-05 — aucun
       `tool_call` de la famille `subagent.*` ne part plus ;
-    - `acp:opencode` : les outils natifs du profil sont éteints dans la
-      configuration en ligne (`OPENCODE_CONFIG_CONTENT`, même mécanisme que la
-      barrière de permission), en fusionnant par clé pour garder ce qui s'y
-      trouve déjà (`mcp`, `permission`) ;
+    - `acp:opencode` : les outils natifs du profil passent à `deny` dans
+      `permission` de la configuration en ligne (`OPENCODE_CONFIG_CONTENT`,
+      même porteur que la barrière mesurée en B0 — même clé et même
+      vocabulaire `deny`, pas la clé `tools` dont l'effet n'a jamais été
+      mesuré sur cet hôte), en fusionnant par clé pour garder ce qui s'y
+      trouve déjà ;
     - tout autre outil : l'environnement est rendu tel quel.
     """
     cle = (outil or "").strip().lower()
@@ -108,12 +110,35 @@ def barriere_environnement(outil: str, environnement: dict[str, str]) -> dict[st
     if cle == "acp:vibe":
         env["VIBE_ENABLE_SUBAGENTS"] = "false"
     elif cle == "acp:opencode":
-        try:
-            contenu = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
-        except ValueError:
-            contenu = {}
-        if not isinstance(contenu, dict):
-            contenu = {}
-        contenu["tools"] = {nom: False for nom in DELEGATIONS_NATIVES[cle]}
+        contenu = _config_en_ligne(env)
+        permission = contenu.get("permission")
+        permission = permission if isinstance(permission, dict) else {}
+        permission.update({nom: "deny" for nom in DELEGATIONS_NATIVES[cle]})
+        contenu["permission"] = permission
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(contenu, ensure_ascii=False)
     return env
+
+
+def _config_en_ligne(env: dict[str, str]) -> dict:
+    """Le JSON de `OPENCODE_CONFIG_CONTENT`, ou un objet vide."""
+    try:
+        contenu = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
+    except ValueError:
+        return {}
+    return contenu if isinstance(contenu, dict) else {}
+
+
+def fusionner_environnement(env: dict[str, str], supplement: dict[str, str]) -> dict[str, str]:
+    """Fusionne `supplement` dans `env` : les clés ordinaires écrasent, mais
+    `OPENCODE_CONFIG_CONTENT` est **fusionné par clé** — une configuration en
+    ligne déjà présente dans le shell de l'opérateur (sa propre config) ne
+    doit pas être écrasée en bloc par le supplément de l'interface."""
+    resultat = dict(env)
+    supplement = dict(supplement or {})
+    if "OPENCODE_CONFIG_CONTENT" in supplement and "OPENCODE_CONFIG_CONTENT" in resultat:
+        fusion = _config_en_ligne(resultat)
+        fusion.update(_config_en_ligne(supplement))
+        supplement = {**supplement,
+                      "OPENCODE_CONFIG_CONTENT": json.dumps(fusion, ensure_ascii=False)}
+    resultat.update(supplement)
+    return resultat
