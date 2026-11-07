@@ -176,8 +176,23 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
 
 #: Tranche 2 (équipe par tickets) : borne du résumé d'un compte rendu d'un
 #: autre membre. Le code l'applique, donc le chiffre est autorisé (condition 2
-#: du Visionnaire).
+#: du Visionnaire). Le résumé garde la TÊTE **et la QUEUE** du texte (les
+#: chemins produits et les mentions « non vérifié » sont souvent en fin de
+#: réponse) ; la coupe se fait au dernier espace avant la borne, jamais au
+#: milieu d'un mot.
 RESUME_BORNE = 600
+RESUME_TETE = 400
+
+
+def _tronquer(texte: str, borne: int) -> str:
+    """Coupe `texte` à `borne` caractères, au dernier espace avant la borne."""
+    if len(texte) <= borne:
+        return texte
+    coupe = texte[:borne]
+    espace = coupe.rfind(" ")
+    if espace > borne // 2:
+        coupe = coupe[:espace]
+    return coupe + "\n[…]"
 
 
 def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
@@ -206,7 +221,13 @@ def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
                 continue  # en vol : rien à transmettre
             statut = sous_agents.statut_du_tour(tour)
             reponse = tour.reponse or ""
-            resume = reponse[:RESUME_BORNE] + ("\n[… tronqué …]" if len(reponse) > RESUME_BORNE else "")
+            if len(reponse) > RESUME_BORNE:
+                # tête + queue : la fin porte souvent chemins et non-vérifié
+                resume = (_tronquer(reponse, RESUME_TETE)
+                          + "\n[… …]\n"
+                          + _tronquer(reponse[-(RESUME_BORNE - RESUME_TETE):], RESUME_BORNE - RESUME_TETE))
+            else:
+                resume = reponse
             if tour.erreur:
                 resume = (resume + "\n" if resume else "") + f"[erreur : {tour.erreur}]"
             messages.append({"role": "user", "content": (

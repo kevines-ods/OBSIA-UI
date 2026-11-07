@@ -86,7 +86,7 @@ def verifier_unite():
         t.erreur = erreur
         return t
 
-    long = "R" * 5000
+    long = ("R" * 5000) + "  FIN-MARQUEUR CHEMINS: x.md NON-VÉRIFIÉ: test"
     t1 = tour("assistant", "ma consigne", "ma réponse entière")
     t2 = tour("visionnaire", "sa consigne", long)
     t3 = tour("visionnaire", "échec", "", termine=True, erreur="panne")
@@ -97,8 +97,17 @@ def verifier_unite():
              "ma consigne" in texte and "ma réponse entière" in texte)
     verifier("compte rendu borné de l'autre agent, avec son statut",
              "visionnaire" in texte and "termine" in texte, texte[:200])
-    verifier("le résumé de l'autre agent est tronqué (pas les 5000 caractères)",
-             long not in texte and "R" * 600 in texte, f"taille={len(texte)}")
+    verifier("le résumé de l'autre agent est tronqué (tête + queue, pas le texte entier)",
+             long not in texte and "R" * 400 in texte, f"taille={len(texte)}")
+    verifier("la queue du texte est conservée (chemins / non vérifié en fin de réponse)",
+             "FIN-MARQUEUR CHEMINS: x.md" in texte and "NON-VÉRIFIÉ: test" in texte, texte[-300:])
+    # coupe au dernier espace avant la borne, jamais au milieu d'un mot
+    from obsia_ui import memoire as m
+    t = m._tronquer("aaaa bbbb cccc dddd éeee", 12)
+    verifier("la coupe se fait au dernier espace avant la borne (mot jamais coupé)",
+             t == "aaaa bbbb\n[…]", repr(t))
+    verifier("un texte sous la borne n'est pas coupé",
+             m._tronquer("court", 600) == "court")
     verifier("un tour raté de l'autre agent est transmis avec statut erreur",
              "erreur" in texte, texte[:400])
     verifier("le tour courant n'est pas dans l'historique",
