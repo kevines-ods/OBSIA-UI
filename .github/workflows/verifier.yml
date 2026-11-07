@@ -204,6 +204,8 @@ jobs:
           lancer python3 tests/test_statut_tours_equipe.py
           # Tranche 2 équipe par tickets : historique borné (propres tours entiers + comptes rendus bornés).
           lancer python3 tests/test_equipe_historique_borne.py
+          # Tranche 3 équipe par tickets : délégation incluse et nommée même hors équipe.
+          lancer python3 tests/test_equipe_delegation_membre.py
           # Étape 2 plan optimisation : ordre du message système (cache de préfixe).
           lancer python3 tests/test_cache_prefixe.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement

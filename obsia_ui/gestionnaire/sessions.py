@@ -988,6 +988,10 @@ class SessionsMixin:
         parallèle sur une même session (Phase 3), et le dernier de la
         liste au moment de l'appel n'est pas forcément celui qui délègue.
         """
+        # Tranche 3 (équipe par tickets), décision de Kev : inclusion nommée,
+        # pas de refus — une délégation hors équipe s'exécute normalement et son
+        # tour apparaît, nommé par l'agent réel, dans le contexte des membres
+        # suivants (même mécanisme que pour un membre, tranches 1 et 2).
         try:
             agent_delegue = vault.lire_agent(self.deps.config.chemin_coffre, delegation_brute["agent"])
         except vault.AgentIntrouvable:
