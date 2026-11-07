@@ -200,6 +200,8 @@ jobs:
           lancer python3 tests/test_catalogue_versions_page.py
           # Étape 1 plan optimisation : usage en tokens réels (ACP + OpenAI).
           lancer python3 tests/test_usage_tokens.py
+          # Tranche 1 équipe par tickets : statut de chaque tour transmis aux suivants.
+          lancer python3 tests/test_statut_tours_equipe.py
           # Étape 2 plan optimisation : ordre du message système (cache de préfixe).
           lancer python3 tests/test_cache_prefixe.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement

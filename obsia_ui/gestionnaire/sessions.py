@@ -66,6 +66,13 @@ class SessionsMixin:
         montre », et ici : ce qui disparaît du coffre se voit).
         """
         etat = session.vers_dict()
+        # Tranche 1 (équipe par tickets) : chaque tour porte le statut de son
+        # compte rendu, pour les membres suivants (un tour sans agent est
+        # étiqueté avec l'agent de la session, pas perdu).
+        for t, t_json in zip(session.tours, etat.get("tours", [])):
+            t_json["statut"] = sous_agents.statut_du_tour(t)
+            if not t_json.get("agent"):
+                t_json["agent"] = session.agent
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
