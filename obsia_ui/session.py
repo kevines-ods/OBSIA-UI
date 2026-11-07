@@ -32,6 +32,9 @@ DELAI_PERMISSION = 180.0
 @dataclass
 class Tour:
     instruction: str
+    # Identifiant stable du tour (persistant) : sert à distinguer un tour en
+    # vol d'un tour abandonné, par identité et non par position dans la liste.
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     agent: str = ""  # agent qui EXÉCUTE ce tour — le sien pour un tour normal,
     # celui du délégataire pour un tour né d'une délégation (Phase 4, US-10) ;
     # jamais mis en cache ailleurs que sur le tour lui-même, pour la même
@@ -283,14 +286,14 @@ class MagasinDeSessions:
         #: est la seule issue (session coincée). Incrémenté dans `demarrer_tour`,
         #: décrémenté dans `terminer_tour` — que tous les chemins d'exécution
         #: traversent, erreurs et fournisseur mal configuré compris.
-        self._tours_en_vol: dict[str, int] = {}
+        self._tours_en_vol: dict[str, set[str]] = {}
         self._verrou = threading.Lock()
 
     def tour_en_cours(self, id_session: str) -> bool:
         """Un tour tourne-t-il **maintenant** dans cette session (phase 23) ? Ce
         que le processus sait, pas un `termine: false` relu dans un document."""
         with self._verrou:
-            return self._tours_en_vol.get(id_session, 0) > 0
+            return bool(self._tours_en_vol.get(id_session))
 
     def _chemin(self, id_session: str) -> str:
         return os.path.join(self.dossier_donnees, f"{id_session}.json")
@@ -462,7 +465,7 @@ class MagasinDeSessions:
         Que la version soit du même agent et du même outil, c'est à
         l'appelant de l'avoir vérifié."""
         with self._verrou:
-            en_vol = self._tours_en_vol.get(session.id, 0)
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
             if en_vol:
                 raise FilOccupe(en_vol, geste="changer de version")
             session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
@@ -487,7 +490,7 @@ class MagasinDeSessions:
         if self.obtenir(id_session) is None:
             return False
         with self._verrou:
-            en_vol = self._tours_en_vol.get(id_session, 0)
+            en_vol = len(self._tours_en_vol.get(id_session, ()))
             if en_vol:
                 raise FilOccupe(en_vol, geste="supprimer")
             self._sessions.pop(id_session, None)
@@ -536,6 +539,13 @@ class MagasinDeSessions:
                 pass
             raise
 
+    def tours_en_vol_ids(self, id_session: str) -> set[str]:
+        """Les identifiants des tours qui tournent maintenant dans la session —
+        par identité, pas par position (une délégation ajoute un tour après
+        celui du délégant, qui reste en vol)."""
+        with self._verrou:
+            return set(self._tours_en_vol.get(id_session, ()))
+
     def tours_en_vol(self, id_session: str) -> int:
         """Combien de tours tournent en ce moment sur cette conversation (T2b).
 
@@ -544,7 +554,7 @@ class MagasinDeSessions:
         ne se contourne pas parce que le message vient d'un sous-agent.
         """
         with self._verrou:
-            return self._tours_en_vol.get(id_session, 0)
+            return len(self._tours_en_vol.get(id_session, ()))
 
     def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None,
                       seul: bool = False, reveil: dict | None = None) -> Tour:
@@ -562,11 +572,11 @@ class MagasinDeSessions:
             # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
             # pendant qu'un autre tourne — deux messages presque simultanés ne
             # passent pas tous deux une vérification faite à part.
-            en_vol = self._tours_en_vol.get(session.id, 0)
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
             if seul and en_vol:
                 raise FilOccupe(en_vol, geste="envoyer")
             session.tours.append(tour)
-            self._tours_en_vol[session.id] = self._tours_en_vol.get(session.id, 0) + 1
+            self._tours_en_vol.setdefault(session.id, set()).add(tour.id)
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
         return tour
 
@@ -660,11 +670,11 @@ class MagasinDeSessions:
             tour.termine = True
             tour.erreur = erreur
             # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
-            restants = self._tours_en_vol.get(session.id, 0) - 1
-            if restants > 0:
-                self._tours_en_vol[session.id] = restants
-            else:
-                self._tours_en_vol.pop(session.id, None)
+            en_vol = self._tours_en_vol.get(session.id)
+            if en_vol is not None:
+                en_vol.discard(tour.id)
+                if not en_vol:
+                    self._tours_en_vol.pop(session.id, None)
         try:
             self._sauvegarder(session)
         except Exception as exc:  # noqa: BLE001 — volontairement large, cf. ci-dessous
@@ -731,7 +741,7 @@ class MagasinDeSessions:
         du chantier, pas ce fil, qui garde ce qui compte.
         """
         with self._verrou:
-            en_vol = self._tours_en_vol.get(session.id, 0)
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
             if en_vol:
                 raise FilOccupe(en_vol)
             retires = len(session.tours)

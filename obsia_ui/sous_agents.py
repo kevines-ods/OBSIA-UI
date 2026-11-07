@@ -87,6 +87,15 @@ STATUTS_FINAUX = frozenset(
 )
 
 
+def statut_affiche(tour, ids_en_vol: set[str]) -> str:
+    """Statut publié pour un tour : « en_cours » si le tour tourne maintenant
+    (identifié par son id, pas sa position — une délégation ajoute un tour après
+    celui du délégant), sinon la table `statut_du_tour`."""
+    if tour.id in ids_en_vol:
+        return "en_cours"
+    return statut_du_tour(tour)
+
+
 def statut_du_tour(tour) -> str:
     """Tranche 1 (équipe par tickets) : le statut qu'un tour prend dans le
     compte rendu transmis aux membres suivants. Table unique :

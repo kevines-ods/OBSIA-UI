@@ -167,8 +167,36 @@ def verifier_etat_session():
         os.environ.update(avant)
 
 
+def verifier_delegation_en_vol():
+    """Pendant une délégation, le tour délégant (ajouté avant celui du délégué)
+    reste « en_cours » — identifié par son id, pas par sa position."""
+    import tempfile
+    from obsia_ui import session as mod_session, sous_agents
+
+    magasin = mod_session.MagasinDeSessions(tempfile.mkdtemp(prefix="obsia-vol-"))
+    session = magasin.creer("s-vol", "assistant", "acp", "opencode")
+    t1 = magasin.demarrer_tour(session, "Je délègue.", agent="assistant")   # délégant
+    t2 = magasin.demarrer_tour(session, "Je travaille.", agent="contradicteur")  # délégué, ajouté après
+    ids = magasin.tours_en_vol_ids(session.id)
+    verifier("les deux tours en vol sont suivis par id",
+             ids == {t1.id, t2.id}, f"{ids} vs {t1.id},{t2.id}")
+    verifier("le délégant (pas le dernier de la liste) publie en_cours",
+             sous_agents.statut_affiche(t1, ids) == "en_cours")
+    verifier("le délégué (dernier) publie aussi en_cours",
+             sous_agents.statut_affiche(t2, ids) == "en_cours")
+    magasin.terminer_tour(session, t2)
+    ids = magasin.tours_en_vol_ids(session.id)
+    verifier("après la fin du délégué (terminé), le délégant reste en_cours",
+             sous_agents.statut_affiche(t1, ids) == "en_cours"
+             and sous_agents.statut_affiche(t2, ids) == "termine",
+             f"t1={sous_agents.statut_affiche(t1, ids)} t2={sous_agents.statut_affiche(t2, ids)}")
+    magasin.terminer_tour(session, t1)
+    verifier("terminé sans erreur → termine après sortie du vol",
+             sous_agents.statut_affiche(t1, magasin.tours_en_vol_ids(session.id)) == "termine")
+
+
 def main():
-    for nom, bloc in (("la table", verifier_table), ("l'état de session", verifier_etat_session)):
+    for nom, bloc in (("la table", verifier_table), ("l'état de session", verifier_etat_session), ("délégation en vol", verifier_delegation_en_vol)):
         try:
             bloc()
         except Exception as erreur:
