@@ -1,4 +1,4 @@
-"""Tranche 3 (équipe par tickets) : qui parle et quand — délégation seule.
+"""Tranche 3 (équipe par tickets) : inclusion nommée des délégués hors équipe.
 
 Dans une session d'équipe, seuls les membres de l'équipe parlent : une
 délégation qui vise un agent HORS de l'équipe est refusée (marquée
@@ -6,7 +6,8 @@ délégation qui vise un agent HORS de l'équipe est refusée (marquée
 l'utilisateur est exécutée par le premier membre (déjà le cas, figé ici).
 
   1. Délégation vers un membre de l'équipe : acceptée.
-  2. Délégation vers un agent hors équipe : refusée, aucun tour créé.
+  2. Délégation vers un agent hors équipe : exécutée, tour nommé par l'agent
+     réel, et compte rendu borné transmis au membre suivant.
   3. La consigne utilisateur d'une session d'équipe vise le premier membre.
 
 Usage : python3 tests/test_equipe_delegation_membre.py
@@ -140,9 +141,18 @@ def main():
         _, etat = requete("GET", f"{base}/sessions/{s['id']}", "j")
         agents_tours = [t.get("agent") for t in etat.get("tours", [])]
         deleg = [t.get("delegation") for t in etat.get("tours", []) if t.get("delegation")]
-        verifier("délégation hors équipe refusée (aucun tour pour l'étranger)",
-                 "etranger" not in agents_tours and any(d.get("statut") == "hors_equipe" for d in deleg),
+        verifier("délégation hors équipe incluse nommée (acceptée, tour créé pour l'agent réel)",
+                 "etranger" in agents_tours
+                 and any(d.get("statut") == "acceptee" and d.get("agent") == "etranger" for d in deleg),
                  f"agents={agents_tours} delegations={deleg}")
+        # le tour du délégué hors équipe est transmis au membre suivant comme
+        # compte rendu borné nommé (mécanisme des tranches 1 et 2)
+        from obsia_ui import memoire
+        session2 = magasin.obtenir(s["id"])
+        hist = memoire.historique_equipe(session2.tours, object(), "assistant")  # courant fictif : tout l/historique
+        texte = json.dumps(hist, ensure_ascii=False)
+        verifier("le compte rendu borné de l'agent hors équipe est transmis au membre suivant",
+                 "etranger" in texte and "termine" in texte and "fait" in texte, texte[-300:])
     finally:
         srv.shutdown()
         srv.server_close()
