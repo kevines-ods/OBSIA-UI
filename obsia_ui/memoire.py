@@ -174,6 +174,48 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     return "\n\n".join(p for p in parties if p)
 
 
+#: Tranche 2 (équipe par tickets) : borne du résumé d'un compte rendu d'un
+#: autre membre. Le code l'applique, donc le chiffre est autorisé (condition 2
+#: du Visionnaire).
+RESUME_BORNE = 600
+
+
+def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
+    """Tranche 2 (équipe par tickets) : l'historique d'un membre d'équipe.
+
+    - **ses propres tours, entiers, verbatim** (instruction + réponse) —
+      décision du cadrage : les consignes de l'utilisateur doivent survivre ;
+    - **les comptes rendus bornés des autres agents** ayant parlé avant lui :
+      statut (table `sous_agents.statut_du_tour`, posée en tranche 1) +
+      résumé tronqué à `RESUME_BORNE` — jamais leurs tours complets ;
+    - un tour encore en vol n'est pas transmis.
+    """
+    from . import sous_agents  # import local : sous_agents dépend du magasin, pas de memoire
+
+    messages = []
+    for tour in tours:
+        if tour is courant:
+            break
+        if not tour.agent or tour.agent == agent:
+            if not tour.termine or tour.erreur or not tour.reponse:
+                continue
+            messages.append({"role": "user", "content": tour.instruction})
+            messages.append({"role": "assistant", "content": tour.reponse})
+        else:
+            if not tour.termine:
+                continue  # en vol : rien à transmettre
+            statut = sous_agents.statut_du_tour(tour)
+            reponse = tour.reponse or ""
+            resume = reponse[:RESUME_BORNE] + ("\n[… tronqué …]" if len(reponse) > RESUME_BORNE else "")
+            if tour.erreur:
+                resume = (resume + "\n" if resume else "") + f"[erreur : {tour.erreur}]"
+            messages.append({"role": "user", "content": (
+                f"[Compte rendu de « {tour.agent} » — statut : {statut}]\n"
+                + (resume or "[rien rendu]")
+                + "\n[/compte rendu]")})
+    return messages
+
+
 def historique(tours: Iterable, courant, agent: str) -> list[dict]:
     """Les tours précédents de cet agent, en messages alternés.
 
