@@ -8,6 +8,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import queue
 import threading
@@ -18,6 +19,21 @@ from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
 from .commun import DELAI_ARRET, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
+
+
+def _borner_mcp(valides: list, demandes: list | None) -> list:
+    """Tranche 4b-b : le champ `mcp` d'un ticket ne fait que restreindre les
+    MCP de la version — jamais en ajouter. `None` (champ absent) : tout."""
+    if demandes is None:
+        return valides
+    return [serveur for serveur in valides if serveur.nom in demandes]
+
+
+def _liste_de_noms(valeur) -> list[str] | None:
+    """Une liste de chaînes, ou None si le champ est absent ou mal formé."""
+    if isinstance(valeur, list) and all(isinstance(v, str) for v in valeur):
+        return valeur
+    return None
 
 class SessionsMixin:
     """Les sessions d'agents : création, tours, permissions, délégation, flux"""
@@ -382,7 +398,7 @@ class SessionsMixin:
 
     def _executer_tour(
         self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool,
-        modele_outil: str = "",
+        modele_outil: str = "", mcp_demandes: list[str] | None = None,
     ) -> None:
         """Fait vraiment tourner un tour — sur son propre thread, pour
         l'appel direct (un tour lancé par l'utilisateur) comme pour un
@@ -492,6 +508,7 @@ class SessionsMixin:
                     version = self._version_pour_agent(tour.agent)
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
+                    valides = _borner_mcp(valides, mcp_demandes)
                     self.deps.registre_versions.noter_disparus(version["id"], disparus)
                     # Dit une fois, pas à chaque message : seulement si le tour
                     # précédent ne le disait pas déjà (PR #107, n° 7).
@@ -1021,9 +1038,37 @@ class SessionsMixin:
         attente = delegation_brute.get("compte_rendu_attendu")
         if isinstance(attente, str) and attente.strip():
             instruction = f"{instruction}\n\nCompte rendu attendu : {attente.strip()}"
+        # Tranche 4b-b : `skills` et `mcp`, facultatifs, ne font que
+        # restreindre ce que le membre charge déjà ; `budget` n'est lu nulle
+        # part (indicatif, non appliqué).
+        skills = _liste_de_noms(delegation_brute.get("skills"))
+        direct = memoire.est_direct(delegation_brute["fournisseur"])
+        if skills is not None and direct:
+            agent_delegue = dataclasses.replace(
+                agent_delegue, skills=[s for s in agent_delegue.skills if s in skills]
+            )
         tour_delegue = self.deps.magasin.demarrer_tour(
             session, instruction, agent=delegation_brute["agent"]
         )
+        # Un ticket qui ne restreint pas ce qu'il annonce le dit, sur le tour :
+        # un pont n'envoie pas la liste des skills (seul le fournisseur direct
+        # la compose), et un champ mal formé est ignoré — tout est chargé.
+        if skills and direct and not agent_delegue.skills:
+            self.deps.magasin.ajouter_avis(
+                session, tour_delegue,
+                "skills du ticket absents de la fiche du membre : il tourne sans aucun skill.",
+            )
+        if skills is not None and not direct:
+            self.deps.magasin.ajouter_avis(
+                session, tour_delegue,
+                "skills du ticket non appliqués : ce fournisseur charge la fiche entière.",
+            )
+        for champ in ("skills", "mcp"):
+            if champ in delegation_brute and _liste_de_noms(delegation_brute[champ]) is None:
+                self.deps.magasin.ajouter_avis(
+                    session, tour_delegue,
+                    f"champ « {champ} » du ticket mal formé (liste de noms attendue) : ignoré, tout est chargé.",
+                )
         self._executer_tour(
             session,
             tour_delegue,
@@ -1031,6 +1076,7 @@ class SessionsMixin:
             delegation_brute["fournisseur"],
             delegation_brute["modele"],
             autoriser_delegation=False,
+            mcp_demandes=_liste_de_noms(delegation_brute.get("mcp")),
         )
 
     def _usage_du_contexte(self, session: Session) -> dict:

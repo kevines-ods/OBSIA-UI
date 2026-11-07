@@ -206,6 +206,7 @@ jobs:
           lancer python3 tests/test_equipe_historique_borne.py
           lancer python3 tests/test_equipe_version_tour.py
           lancer python3 tests/test_compte_rendu_attendu.py
+          lancer python3 tests/test_ticket_skills_mcp_budget.py
           # Tranche 3 équipe par tickets : délégation incluse et nommée même hors équipe.
           lancer python3 tests/test_equipe_delegation_membre.py
           # Étape 2 plan optimisation : ordre du message système (cache de préfixe).
