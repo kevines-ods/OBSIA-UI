@@ -1053,6 +1053,11 @@ class SessionsMixin:
         # Un ticket qui ne restreint pas ce qu'il annonce le dit, sur le tour :
         # un pont n'envoie pas la liste des skills (seul le fournisseur direct
         # la compose), et un champ mal formé est ignoré — tout est chargé.
+        if skills and direct and not agent_delegue.skills:
+            self.deps.magasin.ajouter_avis(
+                session, tour_delegue,
+                "skills du ticket absents de la fiche du membre : il tourne sans aucun skill.",
+            )
         if skills is not None and not direct:
             self.deps.magasin.ajouter_avis(
                 session, tour_delegue,

@@ -14,6 +14,7 @@ déclaratif : aucun code ne le lit.
   6. Bloc incomplet (clé requise manquante) : aucun tour, aucun statut.
   7. `skills` sur un fournisseur non direct (pont ACP) : fiche entière ET avis.
   8. Champ `skills`/`mcp` mal formé : avis visible ; bloc propre : aucun avis.
+  9. `skills` sans intersection avec la fiche : avis (le membre n'a plus aucun skill).
 
 Usage : python3 tests/test_ticket_skills_mcp_budget.py
 """
@@ -141,6 +142,10 @@ def main():
     verifier("8a. mcp mal formé : avis", any("mcp" in a for a in g.deps.magasin.avis), repr(g.deps.magasin.avis))
     g = deleguer(dict(BASE, skills=["recherche"], mcp=["alpha"]))
     verifier("8b. ticket propre : aucun avis", g.deps.magasin.avis == [], repr(g.deps.magasin.avis))
+
+    g = deleguer(dict(BASE, skills=["controle-de-cap "]))
+    verifier("9. skills sans intersection : avis", g.appels and g.appels[0][0].skills == []
+             and any("sans aucun skill" in a for a in g.deps.magasin.avis), repr(g.deps.magasin.avis))
 
     if ECHECS:
         print(f"\n{len(ECHECS)} échec(s)")
