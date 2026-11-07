@@ -482,8 +482,14 @@ class SessionsMixin:
                     if session.modele == "" and tour.agent in ("", session.agent):
                         self.deps.magasin.fixer_modele(session, choisi)
                 serveurs_mcp = []
-                version = (self.deps.registre_versions.obtenir(session.version_id)
-                           if session.version_id and tour.agent in ("", session.agent) else None)
+                if tour.agent in ("", session.agent):
+                    version = (self.deps.registre_versions.obtenir(session.version_id)
+                               if session.version_id else None)
+                else:
+                    # 4b-c : un tour délégué (membre d'équipe ou agent hors
+                    # équipe — comportement choisi) charge la version de SON
+                    # agent, pas None : ses MCP et son effort s'appliquent.
+                    version = self._version_pour_agent(tour.agent)
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
                     self.deps.registre_versions.noter_disparus(version["id"], disparus)
@@ -503,9 +509,16 @@ class SessionsMixin:
                         # plus ensuite, une version créée après coup apparaît à
                         # la conversation suivante.
                         self.deps.pupitre.fixer_propositions(session.id, self._propositions_de_sous_agent())
+                    # 4b-c : un tour délégué ne reçoit jamais l'outil de
+                    # délégation (proposer-un-sous-agent) — un tour délégué ne
+                    # délègue pas. Le signal est `autoriser_delegation` (False
+                    # pour tout tour né d'une délégation, même nommée sur
+                    # l'agent de la session), pas la comparaison des agents.
+                    est_delegue = not autoriser_delegation
                     serveurs_mcp = [
                         self.deps.pupitre.entree_mcp(session.id) if e["name"] == sous_agents.NOM_OUTIL_MCP else e
                         for e in mcp.configurer(valides)
+                        if not (est_delegue and e["name"] == sous_agents.NOM_OUTIL_MCP)
                     ]
                 # Ce qu'un pont expose en effort se retient par (agent,
                 # modèle), à chaque session — y compris sans version.
