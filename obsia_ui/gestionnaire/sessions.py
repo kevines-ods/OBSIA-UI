@@ -1042,13 +1042,28 @@ class SessionsMixin:
         # restreindre ce que le membre charge déjà ; `budget` n'est lu nulle
         # part (indicatif, non appliqué).
         skills = _liste_de_noms(delegation_brute.get("skills"))
-        if skills is not None:
+        direct = memoire.est_direct(delegation_brute["fournisseur"])
+        if skills is not None and direct:
             agent_delegue = dataclasses.replace(
                 agent_delegue, skills=[s for s in agent_delegue.skills if s in skills]
             )
         tour_delegue = self.deps.magasin.demarrer_tour(
             session, instruction, agent=delegation_brute["agent"]
         )
+        # Un ticket qui ne restreint pas ce qu'il annonce le dit, sur le tour :
+        # un pont n'envoie pas la liste des skills (seul le fournisseur direct
+        # la compose), et un champ mal formé est ignoré — tout est chargé.
+        if skills is not None and not direct:
+            self.deps.magasin.ajouter_avis(
+                session, tour_delegue,
+                "skills du ticket non appliqués : ce fournisseur charge la fiche entière.",
+            )
+        for champ in ("skills", "mcp"):
+            if champ in delegation_brute and _liste_de_noms(delegation_brute[champ]) is None:
+                self.deps.magasin.ajouter_avis(
+                    session, tour_delegue,
+                    f"champ « {champ} » du ticket mal formé (liste de noms attendue) : ignoré, tout est chargé.",
+                )
         self._executer_tour(
             session,
             tour_delegue,

@@ -12,6 +12,8 @@ déclaratif : aucun code ne le lit.
   4. `_borner_mcp` : intersection stricte ; None → tout ; [] → rien.
   5. `budget` seul : bloc valide, tour créé, rien d'autre ne change.
   6. Bloc incomplet (clé requise manquante) : aucun tour, aucun statut.
+  7. `skills` sur un fournisseur non direct (pont ACP) : fiche entière ET avis.
+  8. Champ `skills`/`mcp` mal formé : avis visible ; bloc propre : aucun avis.
 
 Usage : python3 tests/test_ticket_skills_mcp_budget.py
 """
@@ -37,6 +39,10 @@ class FauxMagasin:
     def __init__(self):
         self.publies = []
         self.instructions = []
+        self.avis = []
+
+    def ajouter_avis(self, session, tour, avis):
+        self.avis.append(avis)
 
     def proposer_delegation(self, session, tour, delegation, statut):
         self.publies.append(statut)
@@ -125,6 +131,16 @@ def main():
     _, incomplet = extraire_delegation(
         '```delegation\n{"agent": "visionnaire", "modele": "m", "instruction": "x"}\n```')
     verifier("6. bloc incomplet : retiré, aucune délégation", incomplet is None)
+
+    g = deleguer(dict(BASE, fournisseur="acp", skills=["controle-de-cap"]))
+    verifier("7. skills sur pont ACP : fiche entière et avis",
+             g.appels and g.appels[0][0].skills == ["recherche", "controle-de-cap", "mermaid"]
+             and any("skills" in a for a in g.deps.magasin.avis), repr(g.deps.magasin.avis))
+
+    g = deleguer(dict(BASE, mcp="alpha"))
+    verifier("8a. mcp mal formé : avis", any("mcp" in a for a in g.deps.magasin.avis), repr(g.deps.magasin.avis))
+    g = deleguer(dict(BASE, skills=["recherche"], mcp=["alpha"]))
+    verifier("8b. ticket propre : aucun avis", g.deps.magasin.avis == [], repr(g.deps.magasin.avis))
 
     if ECHECS:
         print(f"\n{len(ECHECS)} échec(s)")
