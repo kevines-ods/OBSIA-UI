@@ -21,6 +21,8 @@ import re
 _MOTIF_DELEGATION = re.compile(r"```delegation\s*\n(.*?)\n```", re.DOTALL)
 
 _CLES_REQUISES = ("agent", "fournisseur", "modele", "instruction")
+# `compte_rendu_attendu` (tranche 4b-a) est facultatif : hors des clés requises,
+# un bloc à quatre clés reste une délégation valide.
 
 
 def extraire_delegation(texte: str) -> tuple[str, dict | None]:
