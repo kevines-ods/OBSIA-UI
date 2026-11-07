@@ -68,9 +68,16 @@ class SessionsMixin:
         etat = session.vers_dict()
         # Tranche 1 (équipe par tickets) : chaque tour porte le statut de son
         # compte rendu, pour les membres suivants (un tour sans agent est
-        # étiqueté avec l'agent de la session, pas perdu).
+        # étiqueté avec l'agent de la session, pas perdu). Un tour en vol
+        # publie « en_cours » (état transitoire, hors STATUTS_FINAUX), pas
+        # « interrompu » — réservé à un tour abandonné en mémoire (le
+        # redémarrage réécrit de toute façon le tour en erreur).
+        en_vol = self.deps.magasin.tours_en_vol(session.id) > 0
         for t, t_json in zip(session.tours, etat.get("tours", [])):
-            t_json["statut"] = sous_agents.statut_du_tour(t)
+            if not t.termine and en_vol and t is session.tours[-1]:
+                t_json["statut"] = "en_cours"
+            else:
+                t_json["statut"] = sous_agents.statut_du_tour(t)
             if not t_json.get("agent"):
                 t_json["agent"] = session.agent
         etat["presence_agents"] = self._presence_des_agents(session)

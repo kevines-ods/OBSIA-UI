@@ -95,7 +95,9 @@ def statut_du_tour(tour) -> str:
     - terminé avec erreur → `erreur`, arrêté → `arrete`, non terminé →
       `interrompu` : posés par la SESSION, à la place du compte rendu.
 
-    `refusee`/`expiree` sont des états de carte, pas de tour : exclus.
+    `refusee`/`expiree` sont des états de carte, pas de tour : exclus. Un tour
+    en vol publie « en_cours » (transitoire, hors STATUTS_FINAUX), posé par la
+    projection d'état, pas par cette fonction.
     """
     if not tour.termine:
         return "interrompu"

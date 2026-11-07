@@ -143,6 +143,10 @@ def verifier_etat_session():
                          {"agent": "assistant", "fournisseur": "openai_compat", "modele": "boucle"})
         requete("POST", f"{base}/sessions/{s2['id']}/tours", "j", {"instruction": "Deux."})
         time.sleep(0.5)
+        _, etat_vol = requete("GET", f"{base}/sessions/{s2['id']}", "j")
+        verifier("un tour en vol publie en_cours, pas interrompu",
+                 etat_vol["tours"][-1].get("statut") == "en_cours",
+                 f"{etat_vol['tours'][-1].get('statut')}")
         requete("POST", f"{base}/sessions/{s2['id']}/arret", "j", {})
         for _ in range(200):
             _, etat2 = requete("GET", f"{base}/sessions/{s2['id']}", "j")
