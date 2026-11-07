@@ -1,9 +1,9 @@
 """Tranche 3 (équipe par tickets) : inclusion nommée des délégués hors équipe.
 
-Dans une session d'équipe, seuls les membres de l'équipe parlent : une
-délégation qui vise un agent HORS de l'équipe est refusée (marquée
-`agent_inconnu`-style, aucun tour créé). Pas de rotation : la consigne de
-l'utilisateur est exécutée par le premier membre (déjà le cas, figé ici).
+Dans une session d'équipe, une délégation qui vise un agent HORS de
+l'équipe est acceptée et nommée dans le compte rendu transmis aux membres
+suivants. Pas de rotation : la consigne de l'utilisateur est exécutée par le
+premier membre (déjà le cas, figé ici).
 
   1. Délégation vers un membre de l'équipe : acceptée.
   2. Délégation vers un agent hors équipe : exécutée, tour nommé par l'agent
