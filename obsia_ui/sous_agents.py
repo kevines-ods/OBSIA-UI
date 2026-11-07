@@ -86,6 +86,36 @@ STATUTS_FINAUX = frozenset(
     {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "interrompu"}
 )
 
+
+def statut_affiche(tour, ids_en_vol: set[str]) -> str:
+    """Statut publié pour un tour : « en_cours » si le tour tourne maintenant
+    (identifié par son id, pas sa position — une délégation ajoute un tour après
+    celui du délégant), sinon la table `statut_du_tour`."""
+    if tour.id in ids_en_vol:
+        return "en_cours"
+    return statut_du_tour(tour)
+
+
+def statut_du_tour(tour) -> str:
+    """Tranche 1 (équipe par tickets) : le statut qu'un tour prend dans le
+    compte rendu transmis aux membres suivants. Table unique :
+
+    - terminé sans erreur → `termine` (vrai rapport du membre) ;
+    - terminé avec erreur → `erreur`, arrêté → `arrete`, non terminé →
+      `interrompu` : posés par la SESSION, à la place du compte rendu.
+
+    `refusee`/`expiree` sont des états de carte, pas de tour : exclus. Un tour
+    en vol publie « en_cours » (transitoire, hors STATUTS_FINAUX), posé par la
+    projection d'état, pas par cette fonction.
+    """
+    if not tour.termine:
+        return "interrompu"
+    if tour.erreur:
+        return "erreur"
+    if tour.arrete:
+        return "arrete"
+    return "termine"
+
 #: T2b — au-delà de ce nombre de réveils **consécutifs** (un message de la
 #: personne remet le compte à zéro, il casse la chaîne), plus de réveil : une
 #: boucle qui se relance elle-même doit demander une personne.
