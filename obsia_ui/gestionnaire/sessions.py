@@ -1015,8 +1015,14 @@ class SessionsMixin:
             return
 
         self.deps.magasin.proposer_delegation(session, tour_delegant, delegation_brute, "acceptee")
+        # Tranche 4b-a : `compte_rendu_attendu`, champ facultatif, reste à part
+        # dans le bloc publié ; le délégué le reçoit, réinjecté ici seulement.
+        instruction = delegation_brute["instruction"]
+        attente = delegation_brute.get("compte_rendu_attendu")
+        if isinstance(attente, str) and attente.strip():
+            instruction = f"{instruction}\n\nCompte rendu attendu : {attente.strip()}"
         tour_delegue = self.deps.magasin.demarrer_tour(
-            session, delegation_brute["instruction"], agent=delegation_brute["agent"]
+            session, instruction, agent=delegation_brute["agent"]
         )
         self._executer_tour(
             session,
