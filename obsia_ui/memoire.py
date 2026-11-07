@@ -174,6 +174,69 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     return "\n\n".join(p for p in parties if p)
 
 
+#: Tranche 2 (équipe par tickets) : borne du résumé d'un compte rendu d'un
+#: autre membre. Le code l'applique, donc le chiffre est autorisé (condition 2
+#: du Visionnaire). Le résumé garde la TÊTE **et la QUEUE** du texte (les
+#: chemins produits et les mentions « non vérifié » sont souvent en fin de
+#: réponse) ; la coupe se fait au dernier espace avant la borne, jamais au
+#: milieu d'un mot.
+RESUME_BORNE = 600
+RESUME_TETE = 400
+
+
+def _tronquer(texte: str, borne: int) -> str:
+    """Coupe `texte` à `borne` caractères, au dernier espace avant la borne."""
+    if len(texte) <= borne:
+        return texte
+    coupe = texte[:borne]
+    espace = coupe.rfind(" ")
+    if espace > borne // 2:
+        coupe = coupe[:espace]
+    return coupe + "\n[…]"
+
+
+def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
+    """Tranche 2 (équipe par tickets) : l'historique d'un membre d'équipe.
+
+    - **ses propres tours, entiers, verbatim** (instruction + réponse) —
+      décision du cadrage : les consignes de l'utilisateur doivent survivre ;
+    - **les comptes rendus bornés des autres agents** ayant parlé avant lui :
+      statut (table `sous_agents.statut_du_tour`, posée en tranche 1) +
+      résumé tronqué à `RESUME_BORNE` — jamais leurs tours complets ;
+    - un tour encore en vol n'est pas transmis.
+    """
+    from . import sous_agents  # import local : sous_agents dépend du magasin, pas de memoire
+
+    messages = []
+    for tour in tours:
+        if tour is courant:
+            break
+        if not tour.agent or tour.agent == agent:
+            if not tour.termine or tour.erreur or not tour.reponse:
+                continue
+            messages.append({"role": "user", "content": tour.instruction})
+            messages.append({"role": "assistant", "content": tour.reponse})
+        else:
+            if not tour.termine:
+                continue  # en vol : rien à transmettre
+            statut = sous_agents.statut_du_tour(tour)
+            reponse = tour.reponse or ""
+            if len(reponse) > RESUME_BORNE:
+                # tête + queue : la fin porte souvent chemins et non-vérifié
+                resume = (_tronquer(reponse, RESUME_TETE)
+                          + "\n[… …]\n"
+                          + _tronquer(reponse[-(RESUME_BORNE - RESUME_TETE):], RESUME_BORNE - RESUME_TETE))
+            else:
+                resume = reponse
+            if tour.erreur:
+                resume = (resume + "\n" if resume else "") + f"[erreur : {tour.erreur}]"
+            messages.append({"role": "user", "content": (
+                f"[Compte rendu de « {tour.agent} » — statut : {statut}]\n"
+                + (resume or "[rien rendu]")
+                + "\n[/compte rendu]")})
+    return messages
+
+
 def historique(tours: Iterable, courant, agent: str) -> list[dict]:
     """Les tours précédents de cet agent, en messages alternés.
 

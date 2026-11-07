@@ -578,7 +578,14 @@ class SessionsMixin:
                         memoire.prompt_systeme(self.deps.config.chemin_coffre, agent),
                         tour.instruction,
                         # US-83 : un contexte vierge commence au changement de version.
-                        historique=memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom),
+                        historique=(
+                            # Tranche 2 (équipe par tickets) : un membre d'équipe
+                            # reçoit ses propres tours entiers + les comptes
+                            # rendus bornés des autres agents.
+                            memoire.historique_equipe(session.tours[session.debut_contexte:], tour, agent.nom)
+                            if session.equipe else
+                            memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
+                        ),
                     )
                 else:
                     instruction = tour.instruction
