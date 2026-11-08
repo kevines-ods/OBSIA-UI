@@ -114,7 +114,7 @@ class DemandesMixin:
             try:
                 session = self._creer_session(corps_session)
                 self.deps.magasin.fixer_origine(session, origine)
-                self.deps.magasin.regler_niveau(session, niveau)
+                self.deps.magasin.regler_niveau(session, niveau, a_la_creation=True)
                 session, tour, agent = self._preparer_tour(session.id, instruction)
                 demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine)
             except RefusHttp as refus:

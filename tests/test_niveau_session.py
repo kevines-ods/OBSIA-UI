@@ -58,7 +58,7 @@ def main():
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "PATH": binaires + os.pathsep + "/usr/bin:/bin",
     })
-    from obsia_ui import config, server
+    from obsia_ui import config, server, session as module_session
 
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
@@ -164,8 +164,47 @@ def main():
         verifier("… et le niveau est resté prudent",
                  appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == "prudent")
         code, corps = appel("POST", f"/sessions/{autre}/niveau", {"niveau": "confiance"})
-        verifier("une session d'écran s'élève toujours : 200",
+        verifier("une session sans origine s'élève toujours : 200",
                  code == 200 and corps.get("niveau") == "confiance", (code, corps))
+
+        # -- 5. une session d'écran déclarée s'élève ---------------------------
+        # L'origine `ecran` se déclare comme `voix` ; c'est elle qui doit
+        # s'élever sans entrave (relecture T4-4, point 2).
+        magasin = srv.dependances.magasin
+        magasin.fixer_origine(magasin.obtenir(autre), "ecran")
+        verifier("origine `ecran` retenue", magasin.obtenir(autre).origine == "ecran")
+        code, corps = appel("POST", f"/sessions/{autre}/niveau", {"niveau": "autonome"})
+        verifier("une session d'écran s'élève : 200", code == 200 and corps.get("niveau") == "autonome", (code, corps))
+
+        # -- 6. la garde vit dans le domaine, pas seulement dans la route ------
+        # Sans HTTP : `MagasinDeSessions.regler_niveau` refuse lui-même
+        # l'élévation d'une session d'origine `voix` (relecture T4-4, point 1).
+        audit = os.path.join(racine, "donnees-audit")
+        magasin_nu = module_session.MagasinDeSessions(audit)
+        refus = getattr(module_session, "ElevationRefusee", None)
+        voix_nue = magasin_nu.creer(agent="assistant", fournisseur="acp", modele="")
+        magasin_nu.fixer_origine(voix_nue, "voix")
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "confiance")
+        except Exception as exc:  # noqa: BLE001 — on veut voir laquelle
+            leve = exc
+        verifier("au magasin, l'élévation d'une session de la voix est refusée",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("… et le niveau n'a pas bougé", magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "dangereux")
+        except Exception as exc:  # noqa: BLE001
+            leve = exc
+        verifier("au magasin, Dangereux est refusé à la voix sans lire de confirmation",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("au magasin, la voix descend sans refus",
+                 magasin_nu.regler_niveau(voix_nue, "prudent") == "prudent")
+        ecran_nue = magasin_nu.creer(agent="assistant", fournisseur="acp", modele="")
+        magasin_nu.fixer_origine(ecran_nue, "ecran")
+        verifier("au magasin, une session d'écran s'élève",
+                 magasin_nu.regler_niveau(ecran_nue, "dangereux") == "dangereux")
     finally:
         srv.shutdown()
         srv.server_close()

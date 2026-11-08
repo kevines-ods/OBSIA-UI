@@ -14,24 +14,8 @@ from .. import agents_cli, demandes as module_demandes, efforts as module_effort
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
+from ..session import ElevationRefusee
 from . import commun
-
-
-def est_une_elevation(session, niveau: str) -> bool:
-    """Vrai si `niveau` monterait la session au-dessus du sien.
-
-    Dangereux compte toujours comme une élévation : une session d'origine
-    `voix` n'y a pas droit, et la règle ne se lit pas dans l'état courant.
-    Un niveau inconnu n'est pas une élévation — c'est `regler_niveau` qui le
-    refuse, avec sa propre erreur.
-    """
-    if niveau == "dangereux":
-        return True
-    if niveau not in module_niveaux.NIVEAUX:
-        return False
-    actuel = module_niveaux.normaliser(session.niveau)
-    return module_niveaux.NIVEAUX.index(niveau) > module_niveaux.NIVEAUX.index(actuel)
-
 
 
 def interdite_a_cette_voie(racine: str, chemins) -> bool:
@@ -244,7 +228,8 @@ class AgentsMixin:
         confirmation écrite (`"confirmation": "dangereux"`, exacte).
 
         Une session d'origine `voix` ne s'élève pas, Dangereux compris : le
-        canal tranche avant le mot écrit (T4-4)."""
+        refus est levé par le domaine (`ElevationRefusee`), la route le traduit
+        en 409 (T4-4)."""
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
@@ -253,11 +238,6 @@ class AgentsMixin:
         if not isinstance(niveau, str):
             self._json(400, {"erreur": "le niveau manque : envoyez {\"niveau\": \"…\"}"})
             return
-        if session.origine == module_demandes.ORIGINE_VOIX and est_une_elevation(session, niveau):
-            self._json(409, {"erreur": (
-                "À la voix, une session ne s'élève pas : demandez le niveau à l'écran."),
-                "code": "elevation_refusee"})
-            return
         if niveau == "dangereux" and corps.get("confirmation") != module_niveaux.CONFIRMATION_DANGEREUX:
             self._json(400, {"erreur": (
                 "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
@@ -265,6 +245,9 @@ class AgentsMixin:
             return
         try:
             regle = self.deps.magasin.regler_niveau(session, niveau)
+        except ElevationRefusee as refus:
+            self._json(409, {"erreur": str(refus), "code": "elevation_refusee"})
+            return
         except ValueError as exc:
             self._json(400, {"erreur": str(exc)})
             return

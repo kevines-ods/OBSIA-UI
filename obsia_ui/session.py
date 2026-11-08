@@ -236,6 +236,15 @@ class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
         self.compteur: dict[str, int] = {}
 
 
+class ElevationRefusee(Exception):
+    """Une session d'origine `voix` ne s'élève pas (T4-4).
+
+    Le canal tranche avant le mot écrit : Dangereux ne lui est jamais accordé,
+    même confirmé. Le refus vit dans le domaine — `regler_niveau` le lève —
+    pour que la règle tienne sans passer par la route, qui le traduit en 409.
+    """
+
+
 class FilOccupe(Exception):
     """« Repartir à zéro » est refusé : un tour tourne encore sur cette session.
 
@@ -434,13 +443,25 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "session_renommee", "nom": propre})
         return propre
 
-    def regler_niveau(self, session: Session, niveau: str) -> str:
+    def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False) -> str:
         """Règle le niveau d'autorisation de **cette** session seulement — le
-        défaut d'une version ne se change que dans le menu Agents."""
-        from . import niveaux
+        défaut d'une version ne se change que dans le menu Agents.
+
+        Une session d'origine `voix` ne s'élève pas (`ElevationRefusee`) : le
+        domaine le refuse lui-même, la route n'a qu'à traduire en 409. Le canal
+        tranche avant le mot écrit — Dangereux compris.
+
+        `a_la_creation=True` n'est pas une élévation demandée : c'est le niveau
+        de naissance que le canal a déjà plafonné (`niveaux.plafonner`), posé
+        par la route des demandes avant que la session n'existe pour personne."""
+        from . import demandes, niveaux
 
         if niveau not in niveaux.NIVEAUX:
             raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
+        if (not a_la_creation and session.origine == demandes.ORIGINE_VOIX
+                and niveaux.est_une_elevation(session.niveau, niveau)):
+            raise ElevationRefusee(
+                "À la voix, une session ne s'élève pas : demandez le niveau à l'écran.")
         with self._verrou:
             ancien = session.niveau
             session.niveau = niveau
