@@ -106,6 +106,7 @@ jobs:
           # un binaire ou un fichier trop gros est nommé avec sa raison, et la page
           # ne prétend pas avoir copié un chemin quand le navigateur ne le permet pas.
           lancer python3 tests/test_fichiers_du_coffre.py
+          lancer python3 tests/test_recherche_coffre.py
           # La phase 15, le module du terminal : un vrai `/bin/sh` dans un vrai
           # pseudo-terminal, pas une doublure. Le curseur ne rejoue pas les mêmes
           # octets, le tampon est borné et le dit au lecteur en retard, fermer tue

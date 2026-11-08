@@ -40,6 +40,38 @@ class StatiqueMixin:
             return
         self._octets(200, audio, type_audio)
 
+    def _get_recherche_coffre(self, chemin: str, morceaux: list[str]) -> None:
+        # Mêmes règles que `GET /coffre` (T4-1) ; les erreurs portent un
+        # `code` stable, pour que l'assistant vocal dise autre chose que « je
+        # n'ai pas compris ».
+        demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        q = demandes.get("q", [""])[0]
+        try:
+            limite = int(demandes.get("limite", ["20"])[0])
+        except ValueError:
+            self._json(400, {"erreur": f"la limite doit être un nombre entier de 1 à {coffre.LIMITE_MAX}",
+                             "code": "limite_invalide"})
+            return
+        try:
+            self._json(200, coffre.chercher(self.deps.config.chemin_coffre, q, limite=limite,
+                                            chemin=demandes.get("chemin", [""])[0]))
+        except coffre.LimiteInvalide as exc:
+            self._json(400, {"erreur": str(exc), "code": "limite_invalide"})
+        except coffre.RequeteTropCourte as exc:
+            self._json(400, {"erreur": str(exc), "code": "requete_trop_courte"})
+        except coffre.HorsCoffre as exc:
+            self._json(403, {"erreur": str(exc), "code": "hors_coffre"})
+        except coffre.Absent as exc:
+            if exc.chemin == "le coffre":
+                self._json(503, {"erreur": str(exc), "code": "coffre_illisible"})
+            else:
+                self._json(404, {"erreur": str(exc), "code": "absent"})
+        except coffre.PasUnDossier as exc:
+            self._json(400, {"erreur": str(exc), "code": "pas_un_dossier"})
+        except OSError:
+            # Message fixe : une erreur système porterait le chemin absolu.
+            self._json(503, {"erreur": "le coffre ne se lit pas", "code": "coffre_illisible"})
+
     def _get_coffre(self, chemin: str, morceaux: list[str]) -> None:
         # Lire les fichiers du coffre, et rien d'autre (US-37,
         # critère 16). Les deux routes sont des GET ; il n'existe

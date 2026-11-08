@@ -19,7 +19,12 @@ Trois invariants, et ils sont le sujet :
      — jamais tronqué, jamais rendu en octets bruts, jamais remplacé par du
      vide.
 
-Ce que ce module ne fait pas : chercher dans le contenu, deviner un encodage,
+Chercher dans le contenu (`chercher`, T4-1, 2026-11-08) suit les mêmes trois
+invariants : départ résolu par `resoudre`, liens jamais suivis vers un dossier,
+fichiers hors du coffre ou illisibles écartés sans bruit — une recherche ne
+s'arrête pas sur un fichier qu'on ne sait pas lire, elle ne le compte pas.
+
+Ce que ce module ne fait pas : deviner un encodage,
 lire un binaire, écrire, renommer, supprimer, créer, ni mémoriser un dossier
 courant. Ces gestes ne sont pas oubliés : ils sont hors du périmètre de
 l'interface (cadrage, US-37).
@@ -74,6 +79,35 @@ class TropGros(RefusCoffre):
             chemin,
             f"trop gros pour être ouvert ici : plus de {TAILLE_MAX} octets, plafond {TAILLE_MAX}",
         )
+
+
+class RechercheInvalide(ValueError):
+    """Une recherche qu'on ne lance pas : la raison dit quoi corriger."""
+
+
+class RequeteTropCourte(RechercheInvalide):
+    pass
+
+
+class LimiteInvalide(RechercheInvalide):
+    pass
+
+
+#: Au-delà, une réponse se compte en mégaoctets (relecture T4-1 : 8,6 Mo pour
+#: limite=1000000) ; personne ne lit 200 extraits d'une traite.
+LIMITE_MAX = 200
+#: Jamais parcourus par la recherche, quel que soit le choix d'affichage des
+#: dossiers en point : l'historique Git n'est pas le contenu du coffre.
+DOSSIERS_EXCLUS_DE_LA_RECHERCHE = (".git",)
+
+
+#: En dessous, une recherche rend presque tout le coffre : on la refuse.
+RECHERCHE_MIN = 2
+#: Ce qu'on parcourt : les notes. Le reste du coffre (code, médias) n'est pas
+#: ce qu'on cherche, et le parcourir ferait manquer la promesse des 2 s.
+EXTENSIONS_CHERCHEES = (".md", ".txt")
+#: Longueur d'un extrait, centré sur la première occurrence de la ligne.
+LONGUEUR_EXTRAIT = 160
 
 
 class PasDuTexte(RefusCoffre):
@@ -223,3 +257,69 @@ def lire(racine: str, relatif: str) -> dict:
         raise PasDuTexte(affiche, "ce n'est pas du texte UTF-8 (fichier binaire ?)") from exc
 
     return {"chemin": affiche, "texte": texte, "octets": len(brut)}
+
+
+def _extrait(ligne: str, position: int) -> str:
+    ligne = ligne.strip()
+    if len(ligne) <= LONGUEUR_EXTRAIT:
+        return ligne
+    debut = max(0, min(position - LONGUEUR_EXTRAIT // 2, len(ligne) - LONGUEUR_EXTRAIT))
+    return ("…" if debut else "") + ligne[debut:debut + LONGUEUR_EXTRAIT] + ("…" if debut + LONGUEUR_EXTRAIT < len(ligne) else "")
+
+
+def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
+    """Les lignes des notes du coffre qui contiennent `q`, sans tenir compte de
+    la casse : `{"resultats": [{"chemin", "ligne", "extrait"}], "total", "tronque",
+    "portee"}` — `portee` nomme les extensions parcourues.
+
+    `total` compte toutes les lignes trouvées ; `resultats` s'arrête à
+    `limite`, et `tronque` le dit. Zéro résultat n'est pas une erreur.
+    """
+    if not isinstance(q, str) or len(q.strip()) < RECHERCHE_MIN:
+        raise RequeteTropCourte(f"la recherche demande au moins {RECHERCHE_MIN} caractères")
+    if not isinstance(limite, int) or not 1 <= limite <= LIMITE_MAX:
+        raise LimiteInvalide(f"la limite doit être un nombre entier de 1 à {LIMITE_MAX}")
+    aiguille = q.strip().casefold()
+    racine_reelle = _racine_reelle(racine)
+    depart = resoudre(racine, chemin)
+    if not os.path.exists(depart):
+        raise Absent(_affiche(racine_reelle, chemin))
+    if not os.path.isdir(depart):
+        raise PasUnDossier(_affiche(racine_reelle, chemin))
+    resultats, total = [], 0
+    for dossier, sous_dossiers, fichiers in os.walk(depart):
+        # Ordre stable, dossiers masqués écartés ; `os.walk` ne suit pas les
+        # liens vers un dossier (followlinks=False) : un lien qui sort ne se
+        # parcourt pas.
+        sous_dossiers[:] = sorted(
+            d for d in sous_dossiers
+            if d not in DOSSIERS_EXCLUS_DE_LA_RECHERCHE and not d.startswith(PREFIXE_MASQUE)
+        )
+        for nom in sorted(fichiers):
+            if nom.startswith(PREFIXE_MASQUE) or not nom.lower().endswith(EXTENSIONS_CHERCHEES):
+                continue
+            reel = os.path.realpath(os.path.join(dossier, nom))
+            if not _est_dedans(racine_reelle, reel) or not os.path.isfile(reel):
+                continue
+            try:
+                with open(reel, "rb") as f:
+                    brut = f.read(TAILLE_MAX + 1)
+                if len(brut) > TAILLE_MAX:
+                    continue
+                texte = brut.decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "\x00" in texte:
+                continue
+            relatif = os.path.relpath(os.path.join(dossier, nom), racine_reelle).replace(os.sep, "/")
+            for numero, ligne in enumerate(texte.splitlines(), start=1):
+                position = ligne.casefold().find(aiguille)
+                if position < 0:
+                    continue
+                total += 1
+                if len(resultats) < limite:
+                    resultats.append({"chemin": relatif, "ligne": numero, "extrait": _extrait(ligne, position)})
+    # `portee` dit où l'on a cherché : moins large que `GET /coffre`, qui lit
+    # tout texte — l'appelant peut dire « je n'ai cherché que dans les notes ».
+    return {"resultats": resultats, "total": total, "tronque": total > len(resultats),
+            "portee": [e.lstrip(".") for e in EXTENSIONS_CHERCHEES]}
