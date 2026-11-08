@@ -293,8 +293,10 @@ class Dependances:
         self.verrou_arretables = verrou_arretables
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()
-        # T4-2 : la file des demandes déposées sans écran.
-        self.file_demandes = file_demandes if file_demandes is not None else module_demandes.File(config.dossier_donnees)
+        # T4-2 : la file des demandes déposées sans écran. Elle tient le
+        # magasin pour ne purger que des demandes dont le travail est fini.
+        self.file_demandes = (file_demandes if file_demandes is not None
+                              else module_demandes.File(config.dossier_donnees, self.magasin))
         # T4-5 : le journal des demandes déposées, borné comme la file.
         self.journal_demandes = (journal_demandes if journal_demandes is not None
                                  else module_demandes.Journal(config.dossier_donnees))

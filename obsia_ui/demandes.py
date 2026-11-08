@@ -18,8 +18,10 @@ Trois règles, et elles sont le sujet :
      une demande ne dépasse jamais `autonome`, quelle que soit son origine —
      Dangereux exige une confirmation écrite, que cette route n'a pas.
   4. **La file et le journal sont bornés** (T4-5) : passé `RETENTION_JOURS` une
-     demande n'est plus lue, et disparaît du fichier à la première écriture ;
-     le journal se purge de la même façon. Une lecture n'écrit jamais.
+     demande n'est plus lue, et disparaît du fichier à la première écriture —
+     sauf si son travail vit encore (session en attente, en cours, ou
+     introuvable). Le journal se purge de la même façon. Une lecture n'écrit
+     jamais.
 """
 from __future__ import annotations
 
@@ -48,6 +50,8 @@ ORIGINE_VOIX = "voix"
 #: `origine_inconnue` tant qu'elle n'y est pas : pas de chute silencieuse.
 ORIGINES = (ORIGINE_VOIX, "ecran")
 ETATS = ("lancee", "attend_accord", "terminee", "refusee", "echouee")
+#: Les états dont on ne revient pas : une demande peut alors quitter la file.
+ETATS_TERMINAUX = ("terminee", "refusee", "echouee")
 
 #: L'horloge de la fenêtre, remplaçable par les tests.
 horloge = time.time
@@ -101,11 +105,17 @@ def accord_en_attente(session) -> dict | None:
 class File:
     """La file, sur disque. `verrou` se tient autour du couple « chercher une
     demande récente, sinon en créer une » : deux phrases simultanées ne doivent
-    pas passer toutes deux le contrôle d'idempotence."""
+    pas passer toutes deux le contrôle d'idempotence.
 
-    def __init__(self, dossier_donnees: str) -> None:
+    `sessions` est le magasin de sessions, et il ne sert qu'à la purge : lui
+    seul sait si le travail d'une demande hors fenêtre est fini. Sans lui, la
+    purge s'en tient à la fenêtre.
+    """
+
+    def __init__(self, dossier_donnees: str, sessions=None) -> None:
         self._chemin = os.path.join(dossier_donnees, "demandes.json")
         self.verrou = threading.RLock()
+        self._sessions = sessions
 
     def _lire(self) -> list[dict]:
         try:
@@ -122,12 +132,22 @@ class File:
             json.dump(demandes, f, ensure_ascii=False, indent=1)
         os.replace(provisoire, self._chemin)
 
-    def _dans_la_fenetre(self, demandes: list[dict]) -> list[dict]:
+    def _vit_encore(self, demande: dict) -> bool:
+        """Le travail de la demande n'est-il pas fini ? Hors fenêtre, on ne
+        purge que ce qui est terminal : ce qui attend un accord, ce qui tourne
+        encore et ce dont la session a disparu sans qu'on puisse conclure reste
+        — un pointeur vivant ne s'efface pas parce que le calendrier a tourné."""
+        if self._sessions is None:
+            return False
+        session = self._sessions.obtenir(demande["session"])
+        return session is None or etat(session) not in ETATS_TERMINAUX
+
+    def _gardees(self, demandes: list[dict]) -> list[dict]:
         """Les demandes encore dans la rétention. Un horodatage dans le futur —
         écart d'horloge négatif — est gardé : la rétention ne regarde que le
         passé."""
         limite = horloge() - RETENTION_SECONDES
-        return [d for d in demandes if d["cree_le"] > limite]
+        return [d for d in demandes if d["cree_le"] > limite or self._vit_encore(d)]
 
     def recente(self, instruction: str, origine: str, agent: str, niveau: str,
                 base: list[dict] | None = None) -> dict | None:
@@ -159,7 +179,7 @@ class File:
         demande = {"id": uuid.uuid4().hex[:12], "session": session, "instruction": instruction,
                    "agent": agent, "niveau": niveau, "origine": origine, "cree_le": horloge()}
         with self.verrou:
-            demandes = self._dans_la_fenetre(base if base is not None else self._lire())
+            demandes = self._gardees(base if base is not None else self._lire())
             demandes.append(demande)
             self._ecrire(demandes)
         return demande
@@ -167,7 +187,7 @@ class File:
     def lister(self) -> list[dict]:
         """Les demandes encore dans la rétention — une lecture, aucun écrit."""
         with self.verrou:
-            return self._dans_la_fenetre(self._lire())
+            return self._gardees(self._lire())
 
     def obtenir(self, identifiant: str) -> dict | None:
         return next((d for d in self.lister() if d["id"] == identifiant), None)
