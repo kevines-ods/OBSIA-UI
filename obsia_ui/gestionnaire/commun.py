@@ -292,6 +292,16 @@ class Dependances:
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()
 
+
+class RefusDeCreation(Exception):
+    """Une session qui ne se crée pas : le statut HTTP et le corps à rendre."""
+
+    def __init__(self, statut: int, corps: dict) -> None:
+        super().__init__(corps.get("erreur", ""))
+        self.statut = statut
+        self.corps = corps
+
+
 def _outils_connus(dependances: Dependances) -> list[dict]:
     """Les outils qu'une version peut prendre (tranche E), relus à chaque
     appel : les ponts ACP **pilotables** sur cette machine, puis les

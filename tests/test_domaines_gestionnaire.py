@@ -47,7 +47,7 @@ DOMAINES = {
     "statique": {"_lire", "_get_coffre", "_get_recherche_coffre"},
     "sessions": {
         "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
-        "_envoyer_evenement", "_post_sessions", "_demarrer_tour", "_executer_tour",
+        "_envoyer_evenement", "_post_sessions", "_creer_session", "_demarrer_tour", "_executer_tour",
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission",
