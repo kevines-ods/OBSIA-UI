@@ -101,7 +101,10 @@ class DemandesMixin:
         # nomme personne — jamais la version par défaut de l'écran.
         agent = corps.get("agent") or "assistant"
         with file_.verrou:
-            existante = file_.recente(instruction, origine, agent, niveau)
+            # Une seule lecture de la file par POST : le contrôle d'idempotence
+            # et le dépôt partagent la liste lue ici (relecture T4-2, point 4).
+            base = file_.lister()
+            existante = file_.recente(instruction, origine, agent, niveau, base)
             if existante is not None:
                 self._json(200, {"demande": existante["id"], "session": existante["session"],
                                  "etat": self._demande_json(existante)["etat"]})
@@ -117,7 +120,7 @@ class DemandesMixin:
                 self.deps.magasin.fixer_origine(session, origine)
                 self.deps.magasin.regler_niveau(session, niveau, a_la_creation=True)
                 session, tour, agent = self._preparer_tour(session.id, instruction)
-                demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine)
+                demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine, base)
             except RefusHttp as refus:
                 _defaire_creation(self.deps.magasin, session, tour)
                 self._json(refus.statut, {**refus.corps, "code": "session_refusee"})
@@ -136,6 +139,14 @@ class DemandesMixin:
                 self._json(500, {"erreur": f"la demande n'a pas pu être créée : {erreur}",
                                  "code": "creation_impossible"})
                 return
+        # Le journal est une trace, pas l'état : si la ligne ne s'écrit pas, la
+        # demande est déposée et tourne quand même — seule la trace manque, et
+        # la pile le dit sur stderr. Défaire une demande qui tourne déjà pour
+        # un journal en échec serait payer la trace du prix du travail.
+        try:
+            self.deps.journal_demandes.noter(demande)
+        except Exception:  # noqa: BLE001 — voir ci-dessus
+            traceback.print_exc()
         self._json(201, {"demande": demande["id"], "session": session.id, "etat": "lancee"})
         self._lancer_tour(session, tour, agent)
 
