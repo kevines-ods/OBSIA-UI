@@ -123,15 +123,15 @@ def main():
         srv, base = demarrer_serveur()
         try:
             # --- 1. déposer ----------------------------------------------------
-            debut = time.monotonic()
+            # Le temps de réponse se prouve plus bas, sur un modèle qui boucle
+            # (relecture, point 1) : avec ce modèle-ci, qui répond en un éclat,
+            # « la réponse part en moins de 2 s » ne pouvait pas échouer.
             statut, rendu = appeler("POST", base + "/demandes", {
                 "instruction": "clone le dépôt sur la VM", "origine": "voix", "agent": "administrateur",
                 "fournisseur": "openai_compat", "modele": "modele-de-test"})
-            duree = time.monotonic() - debut
             verifier("POST /demandes : 201, la demande, la session, « lancee »",
                      statut == 201 and set(rendu) == {"demande", "session", "etat"} and rendu.get("etat") == "lancee",
                      f"{statut} {rendu!r}")
-            verifier("la réponse part en moins de 2 s", duree < 2, f"{duree:.2f} s")
             id_d, id_s = rendu.get("demande"), rendu.get("session")
             statut, s = appeler("GET", f"{base}/sessions/{id_s}")
             verifier("la session porte l'agent, l'origine et le premier tour",
@@ -201,10 +201,32 @@ def main():
                          and rendu.get("erreur"), f"{statut} {rendu!r}")
             verifier("un refus ne laisse aucune demande",
                      len(appeler("GET", base + "/demandes")[1]["demandes"]) == nb)
+
+            # --- 6. la réponse ne dépend pas du tour ---------------------------
+            # Le faux modèle « boucle » (fake_openai) génère pendant 30 s : si
+            # la route déposait le 201 après `_lancer_tour`, cet appel-ci
+            # attendrait ces 30 s. C'est la preuve que la première version ne
+            # pouvait pas porter (relecture, point 1).
+            debut = time.monotonic()
+            try:
+                statut, boucle = appeler("POST", base + "/demandes", {
+                    "instruction": "une boucle sans fin", "origine": "voix", "modele": "boucle"})
+            except Exception as exc:  # délai d'appel dépassé : la route a attendu le tour
+                statut, boucle = 0, {"erreur": repr(exc)}
+            duree = time.monotonic() - debut
+            verifier("201 « lancee » en moins de 2 s sur un modèle qui boucle",
+                     statut == 201 and boucle.get("etat") == "lancee" and duree < 2,
+                     f"{statut} {duree:.2f} s {boucle!r}"[:300])
+            # On coupe le tour : le faux serveur est mono-thread, il doit
+            # redevenir libre pour la suite. L'entrée d'arrêt peut arriver une
+            # nuance après le 201, d'où l'attente.
+            arret = attendre(lambda: (lambda r: r if r[0] == 200 else None)(
+                appeler("POST", f"{base}/sessions/{boucle.get('session')}/arret", {}))) or (0, None)
+            verifier("le tour qui boucle s'arrête sur demande", arret[0] == 200, arret[0])
         finally:
             srv.shutdown()
 
-        # --- 6. redémarrage, coffre intact -----------------------------------
+        # --- 7. redémarrage, coffre intact -----------------------------------
         srv, base = demarrer_serveur()
         try:
             statut, rendu = appeler("GET", f"{base}/demandes/{id_d}")
