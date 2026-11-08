@@ -132,7 +132,7 @@ python3 tests/test_repartir_a_zero.py # vider le fil sans fermer la session (US-
 python3 tests/test_resynchronisation_du_flux.py # une coupure du flux ne laisse plus l'écran figé : réouverture, retour d'onglet, filet pendant un tour
 python3 tests/test_mcp_declares.py       # les serveurs MCP déclarés : liste, contrôle, serveur muet nommé
 python3 tests/test_fichiers_du_coffre.py    # les fichiers du coffre : lire sans sortir de la racine ni modifier
-python3 tests/test_recherche_coffre.py     # T4-1 : chercher dans les notes du coffre, mêmes règles que la lecture
+python3 tests/test_recherche_coffre.py     # T4-1 : chercher dans les notes du coffre (.md, .txt seulement — champ « portee »), mêmes règles que la lecture
 python3 tests/test_terminal.py  # un vrai shell dans un vrai pseudo-terminal, et sa fermeture certaine
 python3 tests/test_terminal_routes.py # le terminal par la porte de l'interface : un seul, rouvert, borné
 python3 tests/test_securite_et_mise_en_page.py         # terminal éteint par défaut, jeton en temps constant, mise en page mesurée dans Chromium

@@ -11,7 +11,8 @@ Routes :
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
-                                 seule (T4-1) ; erreurs {"erreur", "code"}
+                                 seule (T4-1), notes .md/.txt seulement
+                                 (champ « portee ») ; erreurs {"erreur", "code"}
   GET  /equipes                   les équipes enregistrées du coffre (phase 8)
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou

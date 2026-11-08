@@ -253,7 +253,8 @@ def _extrait(ligne: str, position: int) -> str:
 
 def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
     """Les lignes des notes du coffre qui contiennent `q`, sans tenir compte de
-    la casse : `{"resultats": [{"chemin", "ligne", "extrait"}], "total", "tronque"}`.
+    la casse : `{"resultats": [{"chemin", "ligne", "extrait"}], "total", "tronque",
+    "portee"}` — `portee` nomme les extensions parcourues.
 
     `total` compte toutes les lignes trouvées ; `resultats` s'arrête à
     `limite`, et `tronque` le dit. Zéro résultat n'est pas une erreur.
@@ -297,4 +298,7 @@ def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
                 total += 1
                 if len(resultats) < limite:
                     resultats.append({"chemin": relatif, "ligne": numero, "extrait": _extrait(ligne, position)})
-    return {"resultats": resultats, "total": total, "tronque": total > len(resultats)}
+    # `portee` dit où l'on a cherché : moins large que `GET /coffre`, qui lit
+    # tout texte — l'appelant peut dire « je n'ai cherché que dans les notes ».
+    return {"resultats": resultats, "total": total, "tronque": total > len(resultats),
+            "portee": [e.lstrip(".") for e in EXTENSIONS_CHERCHEES]}

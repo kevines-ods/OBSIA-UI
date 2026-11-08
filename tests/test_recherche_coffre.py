@@ -98,7 +98,7 @@ def main():
         verifier("la limite tronque en le disant, et le total reste exact",
                  len(r["resultats"]) == 20 and r["total"] == 30 and r["tronque"] is True, repr(r)[:200])
         r = coffre.chercher(racine, "introuvable-xyz")
-        verifier("zéro résultat n'est pas une erreur", r == {"resultats": [], "total": 0, "tronque": False}, repr(r))
+        verifier("zéro résultat n'est pas une erreur", r == {"resultats": [], "total": 0, "tronque": False, "portee": ["md", "txt"]}, repr(r))
         r = coffre.chercher(racine, "circulateur", chemin="0-SAVOIRS")
         verifier("un sous-dossier borne la recherche", r["total"] == 1, repr(r))
         for chemin in ("../../etc/passwd", "/etc", "lien-dehors"):
@@ -152,7 +152,7 @@ def main():
                      statut == 400 and corps.get("code") == "limite_invalide", f"{statut} {corps!r}")
             statut, corps = requete(url_recherche(base, q="introuvable-xyz"), jeton)
             verifier("zéro résultat : 200, liste vide",
-                     statut == 200 and corps == {"resultats": [], "total": 0, "tronque": False}, f"{statut} {corps!r}")
+                     statut == 200 and corps == {"resultats": [], "total": 0, "tronque": False, "portee": ["md", "txt"]}, f"{statut} {corps!r}")
 
             ecart = racine + ".ecarte"
             os.rename(racine, ecart)
