@@ -226,6 +226,8 @@ def main():
                 ("agent absent", {"instruction": "x", "origine": "voix", "agent": "personne"}, 400, "session_refusee"),
                 ("fournisseur Ollama", {"instruction": "x", "origine": "voix", "fournisseur": "ollama"}, 400,
                  "session_refusee"),
+                ("fournisseur qui n'est pas une chaîne", {"instruction": "x", "origine": "voix", "fournisseur": 5},
+                 400, "fournisseur_invalide"),
                 ("agent qui n'est pas une chaîne", {"instruction": "x", "origine": "voix", "agent": 5}, 400,
                  "agent_invalide"),
                 ("modèle qui n'est pas une chaîne", {"instruction": "x", "origine": "voix", "modele": 5}, 400,
