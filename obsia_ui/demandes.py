@@ -19,9 +19,8 @@ Trois règles, et elles sont le sujet :
      Dangereux exige une confirmation écrite, que cette route n'a pas.
   4. **La file et le journal sont bornés** (T4-5) : passé `RETENTION_JOURS` une
      demande n'est plus lue, et disparaît du fichier à la première écriture —
-     sauf si son travail vit encore (session en attente, en cours, ou
-     introuvable). Le journal se purge de la même façon. Une lecture n'écrit
-     jamais.
+     sauf si une session vivante la retient (en attente ou en cours). Le
+     journal se purge de la même façon. Une lecture n'écrit jamais.
 """
 from __future__ import annotations
 
@@ -134,13 +133,13 @@ class File:
 
     def _vit_encore(self, demande: dict) -> bool:
         """Le travail de la demande n'est-il pas fini ? Hors fenêtre, on ne
-        purge que ce qui est terminal : ce qui attend un accord, ce qui tourne
-        encore et ce dont la session a disparu sans qu'on puisse conclure reste
-        — un pointeur vivant ne s'efface pas parce que le calendrier a tourné."""
+        purge que ce qui est terminal : une session vivante qui attend un accord
+        ou qui tourne encore retient sa demande. Une session disparue ne retient
+        rien — sinon la file n'aurait plus de borne du tout."""
         if self._sessions is None:
             return False
         session = self._sessions.obtenir(demande["session"])
-        return session is None or etat(session) not in ETATS_TERMINAUX
+        return session is not None and etat(session) not in ETATS_TERMINAUX
 
     def _gardees(self, demandes: list[dict]) -> list[dict]:
         """Les demandes encore dans la rétention. Un horodatage dans le futur —
