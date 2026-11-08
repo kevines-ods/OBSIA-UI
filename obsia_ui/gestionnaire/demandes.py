@@ -12,6 +12,8 @@ vocal qui les reçoit doit pouvoir dire autre chose que « je n'ai pas compris �
 """
 from __future__ import annotations
 
+import traceback
+
 from .. import demandes as module_demandes, niveaux as module_niveaux
 from .commun import RefusHttp
 
@@ -119,6 +121,9 @@ class DemandesMixin:
                 return
             except Exception as erreur:  # noqa: BLE001 — tout échec défait la création
                 _defaire_creation(self.deps.magasin, session, tour)
+                # La pile part sur stderr : sans elle, le 500 ne laisse rien à
+                # lire dans le journal (2e relecture, point B).
+                traceback.print_exc()
                 self._json(500, {"erreur": f"la demande n'a pas pu être créée : {erreur}",
                                  "code": "creation_impossible"})
                 return

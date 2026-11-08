@@ -22,6 +22,8 @@ Usage : python3 tests/test_demandes.py
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -291,6 +293,21 @@ def main():
             verifier("échec d'écriture de la file : ni session ni demande restantes",
                      (len(appeler("GET", base + "/sessions")[1]["sessions"]),
                       len(appeler("GET", base + "/demandes")[1]["demandes"])) == avant)
+            # Un 500 sans trace ne se diagnostique pas dans le journal
+            # (2e relecture, point B) : la pile doit partir sur stderr.
+            journal = io.StringIO()
+            fichier.ajouter = ajouter_casse
+            try:
+                with contextlib.redirect_stderr(journal):
+                    try:
+                        appeler("POST", base + "/demandes", {
+                            "instruction": "encore une file pleine", "origine": "voix"})
+                    except Exception:
+                        pass
+            finally:
+                fichier.ajouter = ajouter_vrai
+            verifier("l'échec laisse une trace sur stderr",
+                     "OSError" in journal.getvalue(), journal.getvalue()[-200:])
 
             # --- 7. la réponse ne dépend pas du tour ---------------------------
             # Le faux modèle « boucle » (fake_openai) génère pendant 30 s : si
