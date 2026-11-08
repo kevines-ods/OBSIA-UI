@@ -153,6 +153,13 @@ def main():
                             {"niveau": "dangereux", "confirmation": "dangereux"})
         verifier("à la voix, Dangereux refusé même confirmé : 409",
                  code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
+        # La voie passe avant l'invitation à confirmer : à la voix, Dangereux
+        # n'est jamais accordable, l'invitation serait un piège
+        # (relecture du complément, point 2).
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "dangereux"})
+        verifier("à la voix, Dangereux sans confirmation : 409, jamais l'invitation",
+                 code == 409 and corps.get("code") == "elevation_refusee"
+                 and "confirme" not in corps.get("erreur", ""), (code, corps))
         verifier("… et le niveau n'a pas bougé",
                  appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == niveau_voix)
         code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "prudent"})
@@ -205,6 +212,18 @@ def main():
         magasin_nu.fixer_origine(ecran_nue, "ecran")
         verifier("au magasin, une session d'écran s'élève",
                  magasin_nu.regler_niveau(ecran_nue, "dangereux") == "dangereux")
+        # `a_la_creation` ne croit pas l'appelant : le niveau de naissance doit
+        # être celui que le canal plafonne, sinon le drapeau serait une porte
+        # dérobée vers Dangereux (relecture du complément, point 1).
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "dangereux", a_la_creation=True)
+        except Exception as exc:  # noqa: BLE001
+            leve = exc
+        verifier("a_la_creation=True ne laisse pas naître une session voix en Dangereux",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("… et le niveau de la session n'a pas bougé",
+                 magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
     finally:
         srv.shutdown()
         srv.server_close()

@@ -452,13 +452,20 @@ class MagasinDeSessions:
         tranche avant le mot écrit — Dangereux compris.
 
         `a_la_creation=True` n'est pas une élévation demandée : c'est le niveau
-        de naissance que le canal a déjà plafonné (`niveaux.plafonner`), posé
-        par la route des demandes avant que la session n'existe pour personne."""
+        de naissance que le canal a déjà plafonné (`demandes.plafonner`), posé
+        par la route des demandes avant que la session n'existe pour personne.
+        Le drapeau ne croit pas l'appelant : un niveau au-dessus du plafond du
+        canal est refusé comme une élévation — c'est ce qui empêcherait
+        Dangereux d'entrer par la porte de derrière."""
         from . import demandes, niveaux
 
         if niveau not in niveaux.NIVEAUX:
             raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
-        if (not a_la_creation and session.origine == demandes.ORIGINE_VOIX
+        if a_la_creation:
+            if niveau != demandes.plafonner(niveau, session.origine):
+                raise ElevationRefusee(
+                    "Ce niveau dépasse le plafond du canal : une demande ne naît pas au-dessus.")
+        elif (session.origine == demandes.ORIGINE_VOIX
                 and niveaux.est_une_elevation(session.niveau, niveau)):
             raise ElevationRefusee(
                 "À la voix, une session ne s'élève pas : demandez le niveau à l'écran.")

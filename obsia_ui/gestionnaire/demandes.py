@@ -15,6 +15,7 @@ from __future__ import annotations
 import traceback
 
 from .. import demandes as module_demandes, niveaux as module_niveaux
+from ..session import ElevationRefusee
 from .commun import RefusHttp
 
 
@@ -120,6 +121,12 @@ class DemandesMixin:
             except RefusHttp as refus:
                 _defaire_creation(self.deps.magasin, session, tour)
                 self._json(refus.statut, {**refus.corps, "code": "session_refusee"})
+                return
+            except ElevationRefusee as refus:
+                # Ne devrait pas arriver : la route a déjà plafonné le niveau.
+                # Le domaine reste seul juge, et le 409 dit pourquoi — jamais 500.
+                _defaire_creation(self.deps.magasin, session, tour)
+                self._json(409, {"erreur": str(refus), "code": "elevation_refusee"})
                 return
             except Exception as erreur:  # noqa: BLE001 — tout échec défait la création
                 _defaire_creation(self.deps.magasin, session, tour)
