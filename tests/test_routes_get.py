@@ -54,13 +54,15 @@ CONNUES = {
     ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("disposition",),
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     ("chantiers",), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+    ("coffre", "recherche"),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
 #: lèverait (nom disparu) rendrait 500 et ferait tomber la suite.
 STATUTS = {r: 200 for r in CONNUES}
 STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("terminal",): 404,
-                ("terminal", "sortie"): 404})
+                ("terminal", "sortie"): 404,
+                ("coffre", "recherche"): 400})
 
 try:
     verifier("les routes GET exactes du serveur sont celles figées ici",
