@@ -293,8 +293,9 @@ class Dependances:
         self.reveils = reveils if reveils is not None else Reveils()
 
 
-class RefusDeCreation(Exception):
-    """Une session qui ne se crée pas : le statut HTTP et le corps à rendre."""
+class RefusHttp(Exception):
+    """Un refus d'une méthode partagée par plusieurs routes : le statut HTTP
+    et le corps à rendre — la route traduit, la méthode ne répond jamais."""
 
     def __init__(self, statut: int, corps: dict) -> None:
         super().__init__(corps.get("erreur", ""))

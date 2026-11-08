@@ -18,7 +18,7 @@ from .. import chantiers, contexte, delegation as delegation_module, equipes, me
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
-from .commun import DELAI_ARRET, RefusDeCreation, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
+from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
 
 
 def _borner_mcp(valides: list, demandes: list | None) -> list:
@@ -139,13 +139,13 @@ class SessionsMixin:
     def _post_sessions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         try:
             session = self._creer_session(corps)
-        except RefusDeCreation as refus:
+        except RefusHttp as refus:
             self._json(refus.statut, refus.corps)
             return
         self._json(201, self._session_json(session))
 
     def _creer_session(self, corps: dict) -> Session:
-        """Crée la session que `corps` désigne, ou lève `RefusDeCreation`.
+        """Crée la session que `corps` désigne, ou lève `RefusHttp`.
 
         Le chemin unique de création : `POST /sessions` et `POST /demandes`
         (T4-2) le partagent — aucune des deux routes n'en a une copie.
@@ -173,9 +173,9 @@ class SessionsMixin:
                     else None
                 )
             except equipes.EquipeAmbigue as exc:
-                raise RefusDeCreation(400, {"erreur": str(exc)})
+                raise RefusHttp(400, {"erreur": str(exc)})
             if equipe is None:
-                raise RefusDeCreation(
+                raise RefusHttp(
                     400,
                     {
                         "erreur": (
@@ -196,19 +196,19 @@ class SessionsMixin:
                 if a.fournisseur == "ollama":
                     # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
                     # chaque tour (relecture PR #98, BLOQUANT).
-                    raise RefusDeCreation(400, {"erreur": (
+                    raise RefusHttp(400, {"erreur": (
                         f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
                         "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
                         "(openai_compat ou acp).")})
                 try:
                     vault.lire_agent(self.deps.config.chemin_coffre, a.agent)
                 except vault.AgentIntrouvable as exc:
-                    raise RefusDeCreation(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                    raise RefusHttp(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
                 except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                     # Le coffre ne se lit pas : ce n'est pas une faute de
                     # la requête (400), c'est une panne côté coffre (500)
                     # — et la réponse nomme le fichier à corriger.
-                    raise RefusDeCreation(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
+                    raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
             premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
             session = self.deps.magasin.creer(
                 premier.agent,
@@ -237,24 +237,24 @@ class SessionsMixin:
         if id_version is not None:
             version = self.deps.registre_versions.obtenir(id_version) if isinstance(id_version, str) else None
             if version is None:
-                raise RefusDeCreation(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+                raise RefusHttp(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
             if version.get("catalogue") == "sous-agent":
-                raise RefusDeCreation(400, {"erreur": (
+                raise RefusHttp(400, {"erreur": (
                     f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
                     "ouvrir de conversation. Choisissez une version d'agent.")})
             try:
                 vault.lire_agent(self.deps.config.chemin_coffre, version["agent"])
             except vault.AgentIntrouvable:
-                raise RefusDeCreation(400, {"erreur": (
+                raise RefusHttp(400, {"erreur": (
                     f"La version « {version['nom']} » est orpheline : l'agent « {version['agent']} » "
                     "n'est plus déclaré par le coffre. Elle reste au panneau Agents, où vous pouvez lui réaffecter un agent déclaré, ou la supprimer.")})
             except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-                raise RefusDeCreation(500, {"erreur": str(exc)})
+                raise RefusHttp(500, {"erreur": str(exc)})
             # L'outil aussi peut avoir disparu — un fournisseur supprimé, un
             # pont désinstallé : refusé ici en le disant, plutôt qu'un 201
             # suivi d'un premier tour en échec (relecture de la PR #67).
             if not self._outil_valide(version["outil"]):
-                raise RefusDeCreation(400, {"erreur": (
+                raise RefusHttp(400, {"erreur": (
                     f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
                     f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
@@ -282,7 +282,7 @@ class SessionsMixin:
             if isinstance(identifiant, str):
                 chantier = chantiers.resoudre(self.deps.config.chemin_coffre, identifiant)
             if chantier is None:
-                raise RefusDeCreation(
+                raise RefusHttp(
                     400,
                     {
                         "erreur": (
@@ -307,17 +307,17 @@ class SessionsMixin:
         modele = (corps.get("modele") or "").strip()
         if fournisseur == "ollama":
             # US-80 (phase 27) : plus de session neuve sur Ollama.
-            raise RefusDeCreation(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
+            raise RefusHttp(400, {"erreur": "Ollama n'est plus pris en charge : choisissez opencode (ACP) ou l'API compatible OpenAI (llama-swap)."})
         if fournisseur == "acp" and not modele:
             # Pour ACP, le « modèle » est le nom de l'agent à lancer : sans
             # lui, il n'y a rien à lancer (relecture de la PR #57, n°2).
-            raise RefusDeCreation(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
+            raise RefusHttp(400, {"erreur": "Un agent en ligne de commande se lance par son nom : choisissez-le dans la liste (claude, vibe, opencode…)."})
         try:
             vault.lire_agent(self.deps.config.chemin_coffre, agent)
         except vault.AgentIntrouvable as exc:
-            raise RefusDeCreation(400, {"erreur": str(exc)})
+            raise RefusHttp(400, {"erreur": str(exc)})
         except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-            raise RefusDeCreation(500, {"erreur": str(exc)})
+            raise RefusHttp(500, {"erreur": str(exc)})
         # US-81 (phase 27) : une conversation de chantier, sans rien de
         # désigné, part sur une version de l'agent du carnet — la version
         # par défaut si elle est de cet agent, sinon la première de cet
@@ -345,13 +345,23 @@ class SessionsMixin:
         return session
 
     def _demarrer_tour(self, id_session: str, instruction: str) -> None:
+        try:
+            session, tour, agent = self._preparer_tour(id_session, instruction)
+        except RefusHttp as refus:
+            self._json(refus.statut, refus.corps)
+            return
+        self._json(202, {"tour": {"instruction": instruction}})
+        self._lancer_tour(session, tour, agent)
+
+    def _preparer_tour(self, id_session: str, instruction: str):
+        """Valide et crée le tour de la personne, ou lève `RefusHttp` —
+        sans répondre : `POST /sessions/<id>/tours` et `POST /demandes`
+        (T4-2) le partagent. Rend `(session, tour, agent)` pour `_lancer_tour`."""
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
-            self._json(404, {"erreur": "session introuvable"})
-            return
+            raise RefusHttp(404, {"erreur": "session introuvable"})
         if not instruction.strip():
-            self._json(400, {"erreur": "instruction vide"})
-            return
+            raise RefusHttp(400, {"erreur": "instruction vide"})
 
         # L'agent qui parle est celui de la session (un tour délégué, lui,
         # passe par `_executer_tour` avec le sien). On le résout **avant**
@@ -364,29 +374,30 @@ class SessionsMixin:
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
         except vault.AgentIntrouvable as exc:
-            self._json(400, {"erreur": str(exc)})
-            return
+            raise RefusHttp(400, {"erreur": str(exc)})
         except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
             # Un fichier mal formé ne dit pas que l'agent n'existe pas, il
             # dit que **le coffre ne se lit pas** : la requête n'y est pour
             # rien, donc 500 — et la réponse nomme le fichier fautif, seul
             # moyen pour son auteur de savoir quoi corriger.
-            self._json(500, {"erreur": str(exc)})
-            return
+            raise RefusHttp(500, {"erreur": str(exc)})
 
         # Phase 23 : un tour à la fois par conversation — un second lancé
         # pendant le premier ouvrirait un second pont pour la même session.
         try:
             tour = self.deps.magasin.demarrer_tour(session, instruction, seul=True)
         except FilOccupe:
-            self._json(409, {"erreur": (
+            raise RefusHttp(409, {"erreur": (
                 "Un message est encore en cours dans cette conversation : "
                 "attendez sa réponse avant d'en envoyer un autre.")})
-            return
-        self._json(202, {"tour": {"instruction": instruction}})
+        return session, tour, agent
+
+    def _lancer_tour(self, session, tour, agent) -> None:
+        """Fait tourner un tour préparé par `_preparer_tour`, une fois la
+        réponse HTTP partie."""
         # T2b : la personne a écrit — c'est un acte, comme une décision sur une
         # carte : le plafond des réveils repart à zéro (relecture #131, point 2).
-        self._personne_a_agi(id_session)
+        self._personne_a_agi(session.id)
         self._executer_tour(
             session, tour, agent, session.fournisseur, session.modele, autoriser_delegation=True,
             modele_outil=session.modele_outil,
