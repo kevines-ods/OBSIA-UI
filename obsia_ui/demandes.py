@@ -127,7 +127,11 @@ class File:
     def _ecrire(self, demandes: list[dict]) -> None:
         os.makedirs(os.path.dirname(self._chemin), exist_ok=True)
         provisoire = self._chemin + ".tmp"
-        with open(provisoire, "w", encoding="utf-8") as f:
+        # La file porte les consignes : elle n'appartient qu'à son propriétaire
+        # (0600), comme le journal.
+        descripteur = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+            os.fchmod(descripteur, 0o600)
             json.dump(demandes, f, ensure_ascii=False, indent=1)
         os.replace(provisoire, self._chemin)
 
