@@ -237,6 +237,10 @@ class Journal:
             gardees = [l for l in self._lignes() if self._garder(l, limite)]
             os.makedirs(os.path.dirname(self._chemin), exist_ok=True)
             provisoire = self._chemin + ".tmp"
-            with open(provisoire, "w", encoding="utf-8") as f:
+            # Le journal porte les consignes : il n'appartient qu'à son
+            # propriétaire (0600), y compris si un provisoire traîne.
+            descripteur = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+                os.fchmod(descripteur, 0o600)
                 f.write("".join(l + "\n" for l in gardees + [ligne]))
             os.replace(provisoire, self._chemin)
