@@ -16,17 +16,26 @@ from .. import demandes as module_demandes, niveaux as module_niveaux
 from .commun import RefusHttp
 
 
-def _defaire_creation(magasin, session) -> None:
-    """Supprime la session d'une création interrompue.
+def _defaire_creation(magasin, session, tour=None) -> None:
+    """Défait une création interrompue : le tour, puis la session.
 
     La file n'a rien à défaire : `ajouter` en est la dernière écriture et
-    n'est atteinte qu'une fois tout le reste prêt. Le nettoyage est
-    best-effort — il ne doit pas remplacer l'erreur qu'on rapporte. Fonction
-    de module et non méthode : `test_domaines_gestionnaire` exige que toute
-    méthode d'un mixin appartienne à un domaine déclaré.
+    n'est atteinte qu'une fois tout le reste prêt. Mais `_preparer_tour` a
+    déjà inscrit le tour dans `_tours_en_vol`, et `supprimer` refuse alors la
+    session (`FilOccupe`) : sans clore le tour d'abord, l'échec laisserait une
+    session bloquée à jamais (2e relecture, point A).
+
+    Le nettoyage est best-effort — il ne doit pas remplacer l'erreur qu'on
+    rapporte. Fonction de module et non méthode : `test_domaines_gestionnaire`
+    exige que toute méthode d'un mixin appartienne à un domaine déclaré.
     """
     if session is None:
         return
+    if tour is not None:
+        try:
+            magasin.terminer_tour(session, tour, erreur="la demande n'a pas pu être créée")
+        except Exception:  # noqa: BLE001 — voir la docstring
+            pass
     try:
         magasin.supprimer(session.id)
     except Exception:  # noqa: BLE001 — voir la docstring
@@ -97,6 +106,7 @@ class DemandesMixin:
                 if corps.get(cle) is not None:
                     corps_session[cle] = corps[cle]
             session = None
+            tour = None
             try:
                 session = self._creer_session(corps_session)
                 self.deps.magasin.fixer_origine(session, origine)
@@ -104,11 +114,11 @@ class DemandesMixin:
                 session, tour, agent = self._preparer_tour(session.id, instruction)
                 demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine)
             except RefusHttp as refus:
-                _defaire_creation(self.deps.magasin, session)
+                _defaire_creation(self.deps.magasin, session, tour)
                 self._json(refus.statut, {**refus.corps, "code": "session_refusee"})
                 return
             except Exception as erreur:  # noqa: BLE001 — tout échec défait la création
-                _defaire_creation(self.deps.magasin, session)
+                _defaire_creation(self.deps.magasin, session, tour)
                 self._json(500, {"erreur": f"la demande n'a pas pu être créée : {erreur}",
                                  "code": "creation_impossible"})
                 return

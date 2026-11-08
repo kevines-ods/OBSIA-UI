@@ -263,6 +263,35 @@ def main():
                      (len(appeler("GET", base + "/sessions")[1]["sessions"]),
                       len(appeler("GET", base + "/demandes")[1]["demandes"])) == avant)
 
+            # --- 6 bis. échec de l'écriture de la file -------------------------
+            # Le tour est déjà en vol quand `ajouter` échoue : `gestionnaire`
+            # doit le clore avant de supprimer la session, sinon `supprimer`
+            # lève FilOccupe, l'exception est avalée et la session reste
+            # bloquée à jamais (2e relecture, point A).
+            fichier = srv.dependances.file_demandes
+            ajouter_vrai = fichier.ajouter
+
+            def ajouter_casse(*args, **kwargs):
+                raise OSError("disque plein")
+
+            avant = (len(appeler("GET", base + "/sessions")[1]["sessions"]),
+                     len(appeler("GET", base + "/demandes")[1]["demandes"]))
+            fichier.ajouter = ajouter_casse
+            try:
+                try:
+                    statut, casse = appeler("POST", base + "/demandes", {
+                        "instruction": "écris dans une file pleine", "origine": "voix"})
+                except Exception as exc:
+                    statut, casse = 0, {"erreur": repr(exc)}
+            finally:
+                fichier.ajouter = ajouter_vrai
+            verifier("échec d'écriture de la file : 500 et un code stable",
+                     statut == 500 and casse.get("code") == "creation_impossible",
+                     f"{statut} {casse!r}"[:300])
+            verifier("échec d'écriture de la file : ni session ni demande restantes",
+                     (len(appeler("GET", base + "/sessions")[1]["sessions"]),
+                      len(appeler("GET", base + "/demandes")[1]["demandes"])) == avant)
+
             # --- 7. la réponse ne dépend pas du tour ---------------------------
             # Le faux modèle « boucle » (fake_openai) génère pendant 30 s : si
             # la route déposait le 201 après `_lancer_tour`, cet appel-ci
