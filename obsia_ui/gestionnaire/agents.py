@@ -8,7 +8,6 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 from __future__ import annotations
 
 import os
-import shutil
 
 import segno
 from .. import agents_cli, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
@@ -388,17 +387,15 @@ class AgentsMixin:
                 environnement = sous_agents.barriere_ecriture_opencode(environnement)
                 # Avec le droit d'écrire, le sous-agent charge le contrat
                 # du coffre : il écrit **dans ses règles**, pas à côté.
-                # C'est `AGENTS.md` qu'opencode charge (mesuré en B0) —
-                # `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`, une
-                # syntaxe Claude Code qu'opencode ne résout pas. Sans contrat,
-                # pas de droit d'écrire : le sous-agent ne part pas plutôt
-                # que d'écrire sans règle.
-                contrat = os.path.join(coffre_reel, "AGENTS.md")
-                if not os.path.isfile(contrat):
-                    raise FileNotFoundError(
-                        "le coffre n'a pas de AGENTS.md : un sous-agent avec le "
-                        "droit d'écrire ne part pas sans le contrat du coffre")
-                shutil.copyfile(contrat, os.path.join(dossier, "AGENTS.md"))
+                # Ligne A2 : pas l'`AGENTS.md` du coffre (≈ 8 Ko, et sa Méthode
+                # fait lire le noyau entier) mais le **contrat de poche**, ce
+                # qui protège l'acte d'écrire, engendré à chaque départ depuis
+                # le noyau (`generer_prompt.py --poche`). Il porte le nom
+                # `AGENTS.md` parce que c'est ce fichier qu'opencode charge
+                # (mesuré en B0). Sans contrat, pas de droit d'écrire : le
+                # sous-agent ne part pas plutôt que d'écrire sans règle.
+                with open(os.path.join(dossier, "AGENTS.md"), "w", encoding="utf-8") as f:
+                    f.write(sous_agents.contrat_de_poche(coffre_reel))
 
             fournisseur_sous = AcpProvider(
                 nom_cli,

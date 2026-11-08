@@ -63,6 +63,30 @@ from . import ecritures as ecritures_temoin
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
 
+
+def contrat_de_poche(coffre: str) -> str:
+    """Ligne A2 : le contrat de poche du coffre, engendré par OBSIA
+    (`generer_prompt.py --poche`) — jamais stocké, donc jamais périmé.
+
+    Lève `FileNotFoundError` si le générateur manque ou échoue : un
+    sous-agent qui écrit ne part pas sans contrat."""
+    import subprocess
+    import sys
+    script = os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py")
+    if not os.path.isfile(script):
+        raise FileNotFoundError(
+            "pas de contrat de poche (OBSIA/scripts/generer_prompt.py absent) : un "
+            "sous-agent avec le droit d'écrire ne part pas sans le contrat du coffre")
+    resultat = subprocess.run(
+        [sys.executable, script, "--poche", "--racine", os.path.join(coffre, "OBSIA")],
+        capture_output=True, text=True, timeout=30)
+    if resultat.returncode != 0 or not resultat.stdout.strip():
+        raise FileNotFoundError(
+            "le contrat de poche n'a pas pu être engendré "
+            f"({resultat.stderr.strip()[:200] or 'sortie vide'}) : un sous-agent avec "
+            "le droit d'écrire ne part pas sans le contrat du coffre")
+    return resultat.stdout
+
 #: Le temps laissé à l'utilisateur pour trancher la carte.
 DELAI_DECISION = 180.0
 #: Le plafond du travail de fond, réglable par `OBSIA_UI_PLAFOND_SOUS_AGENT`.
@@ -384,8 +408,9 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     if ecrire:
         role = (
             f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de la racine "
-            f"du coffre s'applique à toi, il est chargé dans ton dossier de travail. "
+            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de poche du "
+            f"coffre (extrait de son contrat, qui fait foi) s'applique à toi, il est "
+            f"chargé dans ton dossier de travail. "
             f"Tu ne vois pas sa conversation. Fais ce que demande la tâche, puis rends un "
             f"compte rendu bref et sourcé."
         )

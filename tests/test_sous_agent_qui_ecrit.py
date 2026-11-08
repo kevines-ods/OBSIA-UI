@@ -75,6 +75,11 @@ def main():
     # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
         f.write("CONTRAT-AGENTS-77\nseconde ligne du contrat\n")
+    # Ligne A2 : le contrat de poche est engendré par OBSIA ; un faux
+    # générateur le rend ici, reconnaissable à sa première ligne.
+    os.makedirs(os.path.join(coffre, "OBSIA", "scripts"), exist_ok=True)
+    with open(os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py"), "w", encoding="utf-8") as f:
+        f.write("import sys\nif '--poche' in sys.argv:\n    print('CONTRAT-POCHE-77')\n    print('seconde ligne du contrat')\nelse:\n    sys.exit(1)\n")
     with open(os.path.join(coffre, "notes", "a.md"), "w", encoding="utf-8") as f:
         f.write("note a\n")
     with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
@@ -301,8 +306,8 @@ def main():
         # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
         # lui-même) qui le constate. On vérifie la première ligne lue, pas un
         # booléen : un fichier vide ou un pointeur ne doivent pas passer.
-        verifier("avec ecrire=true, le contrat (AGENTS.md) est copié dans le dossier du sous-agent",
-                 j_sous.get("_contrat") == "CONTRAT-AGENTS-77",
+        verifier("avec ecrire=true, le contrat de poche (pas l'AGENTS.md du coffre) est posé dans le dossier du sous-agent",
+                 j_sous.get("_contrat") == "CONTRAT-POCHE-77",
                  f"_contrat={j_sous.get('_contrat')!r} _cwd={j_sous.get('_cwd')}")
         # Le sous-agent a écrit (le faux agent écrit quand la permission est accordée)
         verifier("le sous-agent avec droit d'écrire a écrit le témoin",
@@ -371,7 +376,7 @@ def main():
         # ne doit pas partir (il écrirait sans règle). La carte passe en
         # erreur avec le message. Le fichier est recréé identique après
         # (l'empreinte du critère 3 est un hash de contenu).
-        chemin_contrat = os.path.join(coffre, "AGENTS.md")
+        chemin_contrat = os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py")
         with open(chemin_contrat, encoding="utf-8") as f:
             contenu_contrat = f.read()
         os.unlink(chemin_contrat)
@@ -384,8 +389,8 @@ def main():
             decider(s4["id"], t, {"decision": "valider", "ecrire": True})
             t = attendre(s4["id"], lambda t: carte(t).get("statut") == "erreur", essais=200)
             c = carte(t)
-            verifier("sans AGENTS.md dans le coffre, un sous-agent ecrire=true ne part pas (carte en erreur)",
-                     c.get("statut") == "erreur" and "AGENTS.md" in (c.get("compte_rendu") or ""),
+            verifier("sans contrat de poche, un sous-agent ecrire=true ne part pas (carte en erreur)",
+                     c.get("statut") == "erreur" and "contrat de poche" in (c.get("compte_rendu") or ""),
                      f"{c.get('statut')} {c.get('compte_rendu')!r}")
         finally:
             with open(chemin_contrat, "w", encoding="utf-8") as f:
