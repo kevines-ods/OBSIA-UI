@@ -269,8 +269,8 @@ class SessionFactice:
 
 
 def tester_la_purge_respecte_le_travail_en_cours():
-    """Hors fenêtre, on ne purge que ce qui est fini : ce qui attend un accord,
-    ce qui tourne encore et ce dont la session a disparu reste dans la file."""
+    """Hors fenêtre, on ne purge que ce qui est fini : une session vivante non
+    terminale retient sa demande ; une session disparue ne retient rien."""
     from obsia_ui import demandes
 
     dossier = tempfile.mkdtemp(prefix="obsia-purge-")
@@ -292,13 +292,13 @@ def tester_la_purge_respecte_le_travail_en_cours():
             "s-finie": SessionFactice([TourFactice()]),
         })
         fichier = demandes.File(dossier, magasin)
-        verifier("lire ne montre que la fenêtre, plus ce qui n'est pas fini",
-                 [d["id"] for d in fichier.lister()] == ["attend", "lancee", "orpheline", "recente"],
+        verifier("lire ne montre que la fenêtre, plus ce qui vit encore",
+                 [d["id"] for d in fichier.lister()] == ["attend", "lancee", "recente"],
                  [d["id"] for d in fichier.lister()])
         neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
-        verifier("écrire purge la demande finie, garde celles qui vivent encore",
+        verifier("écrire purge la demande finie et l'orpheline, garde celles qui vivent",
                  [d["id"] for d in contenu(chemin)]
-                 == ["attend", "lancee", "orpheline", "recente", neuve["id"]],
+                 == ["attend", "lancee", "recente", neuve["id"]],
                  [d["id"] for d in contenu(chemin)])
     finally:
         demandes.horloge = horloge
