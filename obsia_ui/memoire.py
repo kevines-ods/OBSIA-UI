@@ -169,8 +169,16 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     parties.append("---")
     parties.append("Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi).")
     if agent.skills:
-        lignes = [f"- {nom} — {_description_de_competence(chemin_coffre, nom)}" for nom in agent.skills]
-        parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/) :\n" + "\n".join(lignes))
+        # Ligne D2 (plan d'économie de contexte) : un skill que la fiche nomme
+        # déjà (`nom`) passe par son nom seul — la fiche dit quand le charger ;
+        # les autres gardent leur description, pour que l'agent choisisse.
+        lignes = [
+            f"- {nom}" if f"`{nom}`" in agent.corps
+            else f"- {nom} — {_description_de_competence(chemin_coffre, nom)}"
+            for nom in agent.skills
+        ]
+        parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/ ; "
+                       "nom seul : ta fiche dit quand le charger) :\n" + "\n".join(lignes))
     return "\n\n".join(p for p in parties if p)
 
 

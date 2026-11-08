@@ -194,6 +194,7 @@ python3 tests/test_equipe_historique_borne.py     # historique borné d un membr
 python3 tests/test_equipe_version_tour.py     # version (MCP, effort) appliquée au tour délégué (étape 4b-c)
 python3 tests/test_compte_rendu_attendu.py     # champ facultatif compte_rendu_attendu du bloc delegation (étape 4b-a)
 python3 tests/test_ticket_skills_mcp_budget.py     # champs facultatifs skills/mcp (restriction seule) et budget (déclaratif) du bloc delegation (étape 4b-b)
+python3 tests/test_competences_sans_doublon.py     # skill nommé par la fiche : nom seul dans le message système (ligne D2)
 python3 tests/test_equipe_delegation_membre.py     # équipe : délégation incluse et nommée même hors équipe, pas de rotation (étape 4, tranche 3)
 python3 tests/test_t4_voie_native.py     # la voie native du harness est coupée (T4), subagent.* de vibe reconnu (T1)
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)
