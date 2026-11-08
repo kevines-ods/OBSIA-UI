@@ -83,15 +83,16 @@ class DemandesMixin:
                                  "code": code})
                 return
         file_ = self.deps.file_demandes
+        # Le rôle est porté par la session : `assistant` quand la voix ne
+        # nomme personne — jamais la version par défaut de l'écran.
+        agent = corps.get("agent") or "assistant"
         with file_.verrou:
-            existante = file_.recente(instruction, origine)
+            existante = file_.recente(instruction, origine, agent, niveau)
             if existante is not None:
                 self._json(200, {"demande": existante["id"], "session": existante["session"],
                                  "etat": self._demande_json(existante)["etat"]})
                 return
-            # Le rôle est porté par la session : `assistant` quand la voix ne
-            # nomme personne — jamais la version par défaut de l'écran.
-            corps_session = {"agent": corps.get("agent") or "assistant"}
+            corps_session = {"agent": agent}
             for cle in ("fournisseur", "modele"):
                 if corps.get(cle) is not None:
                     corps_session[cle] = corps[cle]

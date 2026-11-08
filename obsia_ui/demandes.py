@@ -112,13 +112,22 @@ class File:
             json.dump(demandes, f, ensure_ascii=False, indent=1)
         os.replace(provisoire, self._chemin)
 
-    def recente(self, instruction: str, origine: str) -> dict | None:
-        """La demande identique déposée dans la fenêtre, s'il y en a une."""
+    def recente(self, instruction: str, origine: str, agent: str, niveau: str) -> dict | None:
+        """La demande identique déposée dans la fenêtre, s'il y en a une.
+
+        L'identité d'une demande, c'est la phrase, l'origine, le rôle et le
+        niveau retenu (décision de Kev du 2026-11-08) : la même phrase dictée
+        à deux rôles, ou demandée à deux niveaux, fait deux demandes. Un
+        horodatage dans le futur — écart d'horloge négatif — n'absorbe rien :
+        la fenêtre ne regarde que le passé.
+        """
         maintenant = horloge()
         with self.verrou:
             for d in reversed(self._lire()):
+                ecart = maintenant - d["cree_le"]
                 if (d["instruction"] == instruction and d["origine"] == origine
-                        and maintenant - d["cree_le"] < FENETRE_IDEMPOTENCE):
+                        and d["agent"] == agent and d["niveau"] == niveau
+                        and 0 <= ecart < FENETRE_IDEMPOTENCE):
                     return d
         return None
 

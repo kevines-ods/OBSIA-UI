@@ -175,6 +175,33 @@ def main():
                 demandes.horloge = horloge
             verifier("passé la fenêtre de 10 s : une nouvelle demande", tardive.get("demande") != premiere.get("demande"))
 
+            # Clé élargie à l'agent et au niveau (décision de Kev, 2026-11-08) :
+            # la même phrase dictée à deux rôles n'est pas la même demande.
+            corps_role = {"instruction": "résume mes notes", "origine": "ecran"}
+            _, pour_ecran = appeler("POST", base + "/demandes", corps_role)
+            _, pour_admin = appeler("POST", base + "/demandes", {**corps_role, "agent": "administrateur"})
+            verifier("même phrase, autre agent : une autre demande",
+                     pour_admin.get("demande") != pour_ecran.get("demande"),
+                     f"{pour_ecran.get('demande')} {pour_admin.get('demande')}")
+            _, pour_prudent = appeler("POST", base + "/demandes", corps_role)
+            _, pour_autonome = appeler("POST", base + "/demandes", {**corps_role, "niveau": "autonome"})
+            verifier("même phrase, autre niveau : une autre demande",
+                     pour_autonome.get("demande") != pour_prudent.get("demande")
+                     and pour_prudent.get("demande") == pour_ecran.get("demande"),
+                     f"{pour_prudent.get('demande')} {pour_autonome.get('demande')}")
+            # Un horodatage dans le futur (écart d'horloge négatif) n'absorbe
+            # rien : la fenêtre ne regarde que le passé (même décision).
+            corps_futur = {"instruction": "réveille-toi à l'heure", "origine": "voix"}
+            demandes.horloge = lambda: horloge() + 3600
+            try:
+                _, du_futur = appeler("POST", base + "/demandes", corps_futur)
+            finally:
+                demandes.horloge = horloge
+            _, apres_futur = appeler("POST", base + "/demandes", corps_futur)
+            verifier("horodatage futur : la demande suivante n'est pas absorbée",
+                     apres_futur.get("demande") != du_futur.get("demande"),
+                     f"{du_futur.get('demande')} {apres_futur.get('demande')}")
+
             # --- 3. plafond ----------------------------------------------------
             for origine, niveau, attendu in (("voix", "dangereux", "autonome"), ("ecran", "dangereux", "autonome"),
                                              ("ecran", None, "prudent"), ("voix", "confiance", "confiance")):
