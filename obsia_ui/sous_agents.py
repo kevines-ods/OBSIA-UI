@@ -24,7 +24,8 @@ Ce que ce module tient, et rien de plus :
   pas 600 s — un téléchargement long ne doit plus être coupé. Un sous-agent qui
   boucle est borné par ce plafond, et par « Arrêter » à chaque étape ;
 - **le contexte minimal** : un dossier de travail vide hors du coffre (aucun
-  `CLAUDE.md` ni `AGENTS.md` n'y remonte), la fiche de l'agent de la version,
+  `CLAUDE.md` ni `AGENTS.md` n'y remonte ; avec le droit d'écrire, seul le
+  contrat de poche y est posé, sous le nom `AGENTS.md`), la fiche de l'agent de la version,
   une ligne de rôle, la tâche et les chemins ;
 - **la lecture seule** : sur opencode, `write`, `edit` et `shell` à `deny` par
   `OPENCODE_CONFIG_CONTENT` — c'est **elle** la barrière mesurée en B0, et la
@@ -62,6 +63,34 @@ from . import ecritures as ecritures_temoin
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
+
+
+def contrat_de_poche(coffre: str) -> str:
+    """Ligne A2 : le contrat de poche du coffre, engendré par OBSIA
+    (`generer_prompt.py --poche`) — jamais stocké, donc jamais périmé.
+
+    Lève `FileNotFoundError` si le générateur manque, échoue ou traîne : un
+    sous-agent qui écrit ne part pas sans contrat."""
+    import subprocess
+    import sys
+    script = os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py")
+    if not os.path.isfile(script):
+        raise FileNotFoundError(
+            "pas de contrat de poche (OBSIA/scripts/generer_prompt.py absent) : un "
+            "sous-agent avec le droit d'écrire ne part pas sans le contrat du coffre")
+    refus = ("le contrat de poche n'a pas pu être engendré ({}) : un sous-agent avec "
+             "le droit d'écrire ne part pas sans le contrat du coffre")
+    try:
+        resultat = subprocess.run(
+            [sys.executable, script, "--poche", "--racine", os.path.join(coffre, "OBSIA")],
+            capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        raise FileNotFoundError(refus.format("générateur trop lent")) from None
+    if resultat.returncode != 0 or not resultat.stdout.strip():
+        # Une ligne de diagnostic, pas la sortie entière du script.
+        premiere = (resultat.stderr.strip().splitlines() or ["sortie vide"])[0][:120]
+        raise FileNotFoundError(refus.format(premiere))
+    return resultat.stdout
 
 #: Le temps laissé à l'utilisateur pour trancher la carte.
 DELAI_DECISION = 180.0
@@ -384,8 +413,9 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     if ecrire:
         role = (
             f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de la racine "
-            f"du coffre s'applique à toi, il est chargé dans ton dossier de travail. "
+            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de poche du "
+            f"coffre (extrait de son contrat, qui fait foi) s'applique à toi, il est "
+            f"chargé dans ton dossier de travail. "
             f"Tu ne vois pas sa conversation. Fais ce que demande la tâche, puis rends un "
             f"compte rendu bref et sourcé."
         )
