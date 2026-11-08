@@ -19,10 +19,13 @@ Ce que cette suite doit prouver :
   6. **Rien ne s'écrit dans le coffre**, et la file survit à un redémarrage.
   7. **La file est bornée, et c'est l'écriture qui la purge** (T4-5) : au-delà
      de 30 jours une demande n'est plus lue, et disparaît du fichier au premier
-     `POST` ; une lecture n'efface rien. Chaque demande déposée laisse **une
-     ligne** au journal des demandes (`demandes-journal.jsonl`), lui aussi borné
-     à 30 jours ; ni la file ni le journal ne stockent l'état, qui se déduit de
-     la session. Un `POST` ne lit la file qu'**une** fois.
+     `POST` — sauf si son travail vit encore (session en attente, en cours ou
+     introuvable) ; une lecture n'efface rien. Chaque demande déposée laisse
+     **une ligne** au journal des demandes (`demandes-journal.jsonl`), lui aussi
+     borné à 30 jours et lisible de son seul propriétaire (0600) ; une consigne
+     peut contenir U+2028 sans couper la ligne. Ni la file ni le journal ne
+     stockent l'état, qui se déduit de la session. Un `POST` ne lit la file
+     qu'**une** fois.
 
 Usage : python3 tests/test_demandes.py
 """
