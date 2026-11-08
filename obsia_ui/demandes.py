@@ -33,6 +33,10 @@ FENETRE_IDEMPOTENCE = 10.0
 PLAFOND = "autonome"
 #: L'origine des canaux vocaux : sans niveau demandé, elle part au plafond.
 ORIGINE_VOIX = "voix"
+#: Les origines que le gestionnaire accepte — vocabulaire fermé, il ne se
+#: devine pas. Une origine nouvelle s'ajoute ici, et la route la refuse par
+#: `origine_inconnue` tant qu'elle n'y est pas : pas de chute silencieuse.
+ORIGINES = (ORIGINE_VOIX, "ecran")
 ETATS = ("lancee", "attend_accord", "terminee", "refusee", "echouee")
 
 #: L'horloge de la fenêtre, remplaçable par les tests.

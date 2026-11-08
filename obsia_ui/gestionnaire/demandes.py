@@ -47,6 +47,11 @@ class DemandesMixin:
                              "code": "origine_manquante"})
             return
         origine = origine.strip()
+        if origine not in module_demandes.ORIGINES:
+            self._json(400, {"erreur": "origine inconnue : "
+                                       f"{', '.join(module_demandes.ORIGINES)}",
+                             "code": "origine_inconnue"})
+            return
         niveau = corps.get("niveau")
         if niveau is not None and niveau not in module_niveaux.NIVEAUX:
             self._json(400, {"erreur": f"niveau inconnu : choisissez parmi {', '.join(module_niveaux.NIVEAUX)}",

@@ -191,6 +191,8 @@ def main():
                 ("sans instruction", {"origine": "voix"}, 400, "instruction_manquante"),
                 ("instruction vide", {"instruction": "  ", "origine": "voix"}, 400, "instruction_manquante"),
                 ("sans origine", {"instruction": "x"}, 400, "origine_manquante"),
+                ("origine inconnue", {"instruction": "range mes notes", "origine": "radio"}, 400,
+                 "origine_inconnue"),
                 ("niveau inconnu", {"instruction": "x", "origine": "voix", "niveau": "total"}, 400, "niveau_inconnu"),
                 ("agent absent", {"instruction": "x", "origine": "voix", "agent": "personne"}, 400, "session_refusee"),
                 ("fournisseur Ollama", {"instruction": "x", "origine": "voix", "fournisseur": "ollama"}, 400,
