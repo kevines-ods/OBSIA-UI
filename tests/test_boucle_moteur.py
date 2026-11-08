@@ -111,6 +111,15 @@ def main() -> int:
     d = decider(reponse(), boucle.Etat(compteur=1))
     verifier("9. progrès : compteur 1 → 0", d.etat.compteur == 0, repr(d.etat))
 
+    d = decider(reponse(progres=False, membre="inconnu"), boucle.Etat(compteur=1))
+    verifier("9. faute après registre valide : le compteur monte quand même (1 → 2)",
+             d.action == boucle.REDEMANDER and d.etat.compteur == 2, repr(d))
+
+    # 10. la limite passe avant le choix du membre
+    d = decider(reponse(membre="inconnu"), boucle.Etat(tours=10), limite=10)
+    verifier("10. limite atteinte + membre inconnu : arrêt pour la limite, pas de seconde demande",
+             d.action == boucle.ARRETER and "limite" in d.cause, repr(d))
+
     print()
     if ECHECS:
         print(f"{len(ECHECS)} échec(s)")

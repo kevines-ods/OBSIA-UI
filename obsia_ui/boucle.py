@@ -50,9 +50,15 @@ def decider(reponse: str, schema: dict, equipe: list[str], gestionnaire: str,
     except registre.RegistreInvalide as exc:
         return _faute(etat, str(exc))
 
-    compteur = registre.compteur(etat.compteur, lu)
+    # Le compteur suit tout registre valide, même suivi d'une faute de ticket :
+    # un gestionnaire qui se trompe de membre ne cache pas son blocage.
+    etat = replace(etat, compteur=registre.compteur(etat.compteur, lu))
     if lu["demande_satisfaite"]["answer"]:
-        return Decision(FINIR, replace(etat, compteur=compteur))
+        return Decision(FINIR, etat)
+    # La limite avant le ticket : à la limite, aucune seconde demande n'est
+    # payée, et la cause lue est la limite, pas une faute du modèle (skill, §7).
+    if etat.tours >= limite:
+        return Decision(ARRETER, etat, cause=f"limite de {limite} tours atteinte")
 
     membre = lu["prochain_membre"]["answer"].strip()
     consigne = lu["consigne"]["answer"].strip()
@@ -62,10 +68,7 @@ def decider(reponse: str, schema: dict, equipe: list[str], gestionnaire: str,
         return _faute(etat, f"« {membre} » n'est pas un membre de l'équipe ({', '.join(equipe)})")
     if not consigne:
         return _faute(etat, "consigne vide : le membre ne saurait pas quoi faire")
-    if etat.tours >= limite:
-        return Decision(ARRETER, replace(etat, compteur=compteur),
-                        cause=f"limite de {limite} tours atteinte")
-    return Decision(TICKET, Etat(tours=etat.tours + 1, compteur=compteur, redemande=False),
+    return Decision(TICKET, Etat(tours=etat.tours + 1, compteur=etat.compteur, redemande=False),
                     membre=membre, consigne=consigne)
 
 
