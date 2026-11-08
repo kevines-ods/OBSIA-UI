@@ -443,6 +443,20 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "session_renommee", "nom": propre})
         return propre
 
+    def elevation_refusee(self, session: Session, niveau: str) -> bool:
+        """Cette session refuse-t-elle cette élévation ?
+
+        La règle du canal `voix` tient en une ligne, mais elle se consulte :
+        la route doit la lire **avant** de demander la confirmation de
+        Dangereux, sans quoi elle inviterait à écrire un mot qui n'ouvrira
+        rien (T4-4, relecture du complément). `regler_niveau` s'en sert pour
+        lever `ElevationRefusee` — une seule définition, deux usages.
+        """
+        from . import demandes, niveaux
+
+        return (session.origine == demandes.ORIGINE_VOIX
+                and niveaux.est_une_elevation(session.niveau, niveau))
+
     def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False) -> str:
         """Règle le niveau d'autorisation de **cette** session seulement — le
         défaut d'une version ne se change que dans le menu Agents.
@@ -465,8 +479,7 @@ class MagasinDeSessions:
             if niveau != demandes.plafonner(niveau, session.origine):
                 raise ElevationRefusee(
                     "Ce niveau dépasse le plafond du canal : une demande ne naît pas au-dessus.")
-        elif (session.origine == demandes.ORIGINE_VOIX
-                and niveaux.est_une_elevation(session.niveau, niveau)):
+        elif self.elevation_refusee(session, niveau):
             raise ElevationRefusee(
                 "À la voix, une session ne s'élève pas : demandez le niveau à l'écran.")
         with self._verrou:

@@ -224,12 +224,14 @@ class AgentsMixin:
         self._regler_niveau(morceaux[1], corps)
 
     def _regler_niveau(self, id_session: str, corps: dict) -> None:
-        """Règle le niveau d'autorisation d'une session. Dangereux exige sa
-        confirmation écrite (`"confirmation": "dangereux"`, exacte).
+        """Règle le niveau d'autorisation d'une session.
 
-        Une session d'origine `voix` ne s'élève pas, Dangereux compris : le
-        refus est levé par le domaine (`ElevationRefusee`), la route le traduit
-        en 409 (T4-4)."""
+        L'ordre compte : si le canal refuse l'élévation (session d'origine
+        `voix`, Dangereux compris), la réponse est 409 `elevation_refusee`
+        **avant** l'invitation à écrire « dangereux » — on n'invite pas à
+        confirmer ce qui n'ouvrira rien. Vient ensuite la confirmation écrite
+        de Dangereux (`"confirmation": "dangereux"`, exacte), puis le domaine,
+        qui reste seul juge (`ElevationRefusee`, `ValueError`)."""
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
@@ -237,6 +239,11 @@ class AgentsMixin:
         niveau = corps.get("niveau") if isinstance(corps, dict) else None
         if not isinstance(niveau, str):
             self._json(400, {"erreur": "le niveau manque : envoyez {\"niveau\": \"…\"}"})
+            return
+        if self.deps.magasin.elevation_refusee(session, niveau):
+            self._json(409, {"erreur": (
+                "À la voix, une session ne s'élève pas : demandez le niveau à l'écran."),
+                "code": "elevation_refusee"})
             return
         if niveau == "dangereux" and corps.get("confirmation") != module_niveaux.CONFIRMATION_DANGEREUX:
             self._json(400, {"erreur": (
