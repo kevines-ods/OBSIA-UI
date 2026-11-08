@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -71,6 +72,17 @@ def poster(base, corps):
         return exc.code, json.loads(exc.read().decode())
 
 
+def poster_tour(base, id_session, corps):
+    req = urllib.request.Request(
+        f"{base}/sessions/{id_session}/tours", data=json.dumps(corps).encode(), method="POST",
+        headers={"Authorization": "Bearer j", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
 def projection(corps):
     vue = {k: corps.get(k) for k in CHAMPS}
     equipe = corps.get("equipe")
@@ -107,6 +119,13 @@ def main():
         v_orph = registre.creer("Orpheline", "disparu", "openai_compat", "qwen3")
         v_outil = registre.creer("Sans outil", "batisseur", "acp:outil-inexistant", "m")
 
+        # Un fournisseur qui accepte la connexion et ne répond jamais : le
+        # premier tour reste en vol, le second doit trouver le fil occupé.
+        muet = socket.socket()
+        muet.bind(("127.0.0.1", 0))
+        muet.listen(8)
+        os.environ["OBSIA_UI_OPENAI_BASE_URL"] = f"http://127.0.0.1:{muet.getsockname()[1]}"
+        os.environ["OBSIA_UI_OPENAI_API_KEY"] = "cle-de-test"
         os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                            "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees})
         from obsia_ui import config, server
@@ -192,8 +211,29 @@ def main():
                      statut == 201 and projection(rendu) == {
                          **vide, "agent": "batisseur", "fournisseur": "openai_compat", "modele": "qwen3",
                          "version": "Bâtisseur local", "niveau": "confiance"}, f"{statut} {rendu!r}")
+
+            # --- POST /sessions/<id>/tours (le chemin que T4-2 réutilise) ---
+            statut, rendu = poster_tour(base, "inconnue", {"instruction": "bonjour"})
+            verifier("tour inchangé : session introuvable", (statut, rendu) == (404, {"erreur": "session introuvable"}),
+                     f"{statut} {rendu!r}")
+            _, s_cible = poster(base, {"agent": "contradicteur", "fournisseur": "openai_compat", "modele": "m"})
+            statut, rendu = poster_tour(base, s_cible["id"], {"instruction": "  "})
+            verifier("tour inchangé : instruction vide", (statut, rendu) == (400, {"erreur": "instruction vide"}),
+                     f"{statut} {rendu!r}")
+            statut, rendu = poster_tour(base, s_cible["id"], {"instruction": "relis"})
+            verifier("tour inchangé : 202 et l'instruction",
+                     (statut, rendu) == (202, {"tour": {"instruction": "relis"}}), f"{statut} {rendu!r}")
+            statut, rendu = poster_tour(base, s_cible["id"], {"instruction": "encore"})
+            verifier("tour inchangé : fil occupé", statut == 409 and list(rendu) == ["erreur"]
+                     and "encore en cours" in rendu["erreur"], f"{statut} {rendu!r}")
+            _, s_absent = poster(base, {"agent": "assistant", "fournisseur": "openai_compat", "modele": "m"})
+            os.remove(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"))
+            statut, rendu = poster_tour(base, s_absent["id"], {"instruction": "bonjour"})
+            verifier("tour inchangé : agent disparu", statut == 400 and list(rendu) == ["erreur"]
+                     and "assistant" in rendu["erreur"], f"{statut} {rendu!r}")
         finally:
             srv.shutdown()
+            muet.close()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return 0
