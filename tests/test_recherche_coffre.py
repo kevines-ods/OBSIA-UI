@@ -85,6 +85,11 @@ def main():
         ecrire(os.path.join(racine, ".obsidian", "cache.md"), "circulateur caché\n")
         ecrire(os.path.join(dehors, "secret.md"), "circulateur hors du coffre\n")
         os.symlink(dehors, os.path.join(racine, "lien-dehors"))
+        # Un lien de FICHIER qui sort : `resoudre` ne le voit pas (le départ
+        # est la racine), seul le filtre par fichier l'écarte.
+        os.symlink(os.path.join(dehors, "secret.md"), os.path.join(racine, "0-PROJETS", "lien-note.md"))
+        ecrire(os.path.join(racine, ".git", "COMMIT_EDITMSG.md"), "circulateur dans git\n")
+        ecrire(os.path.join(racine, "0-PROJETS", "depot", ".git", "notes.md"), "circulateur dans git\n")
         for i in range(30):
             ecrire(os.path.join(racine, "0-EN-VRAC", f"vrac {i:02d}.md"), "écureuil\n")
 
@@ -94,6 +99,18 @@ def main():
                  [x["chemin"] for x in r["resultats"]] == ["0-SAVOIRS/pompe à chaleur.md"]
                  and r["resultats"][0]["ligne"] == 3 and "circulateur" in r["resultats"][0]["extrait"]
                  and r["total"] == 1 and r["tronque"] is False, repr(r))
+        verifier("un lien de fichier qui sort du coffre n'est pas lu",
+                 all("lien-note" not in x["chemin"] for x in r["resultats"]), repr(r))
+        verifier("aucun dossier .git n'est parcouru", all(".git" not in x["chemin"] for x in r["resultats"]), repr(r))
+        # Le choix d'afficher les dossiers en point peut changer : `.git` reste
+        # hors de la recherche quand même (constante propre à la recherche).
+        masque = coffre.PREFIXE_MASQUE
+        coffre.PREFIXE_MASQUE = "§"
+        try:
+            r = coffre.chercher(racine, "dans git")
+        finally:
+            coffre.PREFIXE_MASQUE = masque
+        verifier(".git reste exclu même si les dossiers en point s'affichent", r["total"] == 0, repr(r))
         r = coffre.chercher(racine, "écureuil", limite=20)
         verifier("la limite tronque en le disant, et le total reste exact",
                  len(r["resultats"]) == 20 and r["total"] == 30 and r["tronque"] is True, repr(r)[:200])
@@ -110,8 +127,13 @@ def main():
         try:
             coffre.chercher(racine, "c")
             verifier("une requête d'un caractère est refusée", False, "aucun refus")
-        except coffre.RechercheInvalide as exc:
+        except coffre.RequeteTropCourte as exc:
             verifier("une requête d'un caractère est refusée en le disant", "2" in str(exc), str(exc))
+        try:
+            coffre.chercher(racine, "circulateur", limite=coffre.LIMITE_MAX + 1)
+            verifier("une limite au-delà du plafond est refusée", False, "aucun refus")
+        except coffre.LimiteInvalide as exc:
+            verifier("une limite au-delà du plafond est refusée en le disant", str(coffre.LIMITE_MAX) in str(exc), str(exc))
 
         # --- 2. la route -----------------------------------------------------
         os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
@@ -150,6 +172,15 @@ def main():
             statut, corps = requete(url_recherche(base, q="circulateur", limite="beaucoup"), jeton)
             verifier("une limite qui n'est pas un nombre : 400 nommé",
                      statut == 400 and corps.get("code") == "limite_invalide", f"{statut} {corps!r}")
+            statut, corps = requete(url_recherche(base, q="circulateur", limite="1000000"), jeton)
+            verifier("une limite démesurée : 400 nommé, pas 8 Mo de réponse",
+                     statut == 400 and corps.get("code") == "limite_invalide", f"{statut} {corps!r}")
+            statut, corps = requete(url_recherche(base, q="circulateur", chemin="absent"), jeton)
+            verifier("un sous-dossier absent : 404 nommé",
+                     statut == 404 and corps.get("code") == "absent", f"{statut} {corps!r}")
+            statut, corps = requete(url_recherche(base, q="circulateur", chemin="0-SAVOIRS/pompe à chaleur.md"), jeton)
+            verifier("un fichier passé comme sous-dossier : 400 nommé",
+                     statut == 400 and corps.get("code") == "pas_un_dossier", f"{statut} {corps!r}")
             statut, corps = requete(url_recherche(base, q="introuvable-xyz"), jeton)
             verifier("zéro résultat : 200, liste vide",
                      statut == 200 and corps == {"resultats": [], "total": 0, "tronque": False, "portee": ["md", "txt"]}, f"{statut} {corps!r}")

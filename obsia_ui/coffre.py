@@ -85,6 +85,22 @@ class RechercheInvalide(ValueError):
     """Une recherche qu'on ne lance pas : la raison dit quoi corriger."""
 
 
+class RequeteTropCourte(RechercheInvalide):
+    pass
+
+
+class LimiteInvalide(RechercheInvalide):
+    pass
+
+
+#: Au-delà, une réponse se compte en mégaoctets (relecture T4-1 : 8,6 Mo pour
+#: limite=1000000) ; personne ne lit 200 extraits d'une traite.
+LIMITE_MAX = 200
+#: Jamais parcourus par la recherche, quel que soit le choix d'affichage des
+#: dossiers en point : l'historique Git n'est pas le contenu du coffre.
+DOSSIERS_EXCLUS_DE_LA_RECHERCHE = (".git",)
+
+
 #: En dessous, une recherche rend presque tout le coffre : on la refuse.
 RECHERCHE_MIN = 2
 #: Ce qu'on parcourt : les notes. Le reste du coffre (code, médias) n'est pas
@@ -260,12 +276,14 @@ def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
     `limite`, et `tronque` le dit. Zéro résultat n'est pas une erreur.
     """
     if not isinstance(q, str) or len(q.strip()) < RECHERCHE_MIN:
-        raise RechercheInvalide(f"la recherche demande au moins {RECHERCHE_MIN} caractères")
-    if not isinstance(limite, int) or limite < 1:
-        raise RechercheInvalide("la limite doit être un nombre entier positif")
+        raise RequeteTropCourte(f"la recherche demande au moins {RECHERCHE_MIN} caractères")
+    if not isinstance(limite, int) or not 1 <= limite <= LIMITE_MAX:
+        raise LimiteInvalide(f"la limite doit être un nombre entier de 1 à {LIMITE_MAX}")
     aiguille = q.strip().casefold()
     racine_reelle = _racine_reelle(racine)
     depart = resoudre(racine, chemin)
+    if not os.path.exists(depart):
+        raise Absent(_affiche(racine_reelle, chemin))
     if not os.path.isdir(depart):
         raise PasUnDossier(_affiche(racine_reelle, chemin))
     resultats, total = [], 0
@@ -273,7 +291,10 @@ def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
         # Ordre stable, dossiers masqués écartés ; `os.walk` ne suit pas les
         # liens vers un dossier (followlinks=False) : un lien qui sort ne se
         # parcourt pas.
-        sous_dossiers[:] = sorted(d for d in sous_dossiers if not d.startswith(PREFIXE_MASQUE))
+        sous_dossiers[:] = sorted(
+            d for d in sous_dossiers
+            if d not in DOSSIERS_EXCLUS_DE_LA_RECHERCHE and not d.startswith(PREFIXE_MASQUE)
+        )
         for nom in sorted(fichiers):
             if nom.startswith(PREFIXE_MASQUE) or not nom.lower().endswith(EXTENSIONS_CHERCHEES):
                 continue

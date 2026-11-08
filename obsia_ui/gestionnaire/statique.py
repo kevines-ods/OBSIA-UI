@@ -49,14 +49,16 @@ class StatiqueMixin:
         try:
             limite = int(demandes.get("limite", ["20"])[0])
         except ValueError:
-            self._json(400, {"erreur": "la limite doit être un nombre entier positif", "code": "limite_invalide"})
+            self._json(400, {"erreur": f"la limite doit être un nombre entier de 1 à {coffre.LIMITE_MAX}",
+                             "code": "limite_invalide"})
             return
         try:
             self._json(200, coffre.chercher(self.deps.config.chemin_coffre, q, limite=limite,
                                             chemin=demandes.get("chemin", [""])[0]))
-        except coffre.RechercheInvalide as exc:
-            code = "limite_invalide" if "limite" in str(exc) else "requete_trop_courte"
-            self._json(400, {"erreur": str(exc), "code": code})
+        except coffre.LimiteInvalide as exc:
+            self._json(400, {"erreur": str(exc), "code": "limite_invalide"})
+        except coffre.RequeteTropCourte as exc:
+            self._json(400, {"erreur": str(exc), "code": "requete_trop_courte"})
         except coffre.HorsCoffre as exc:
             self._json(403, {"erreur": str(exc), "code": "hors_coffre"})
         except coffre.Absent as exc:
@@ -66,8 +68,9 @@ class StatiqueMixin:
                 self._json(404, {"erreur": str(exc), "code": "absent"})
         except coffre.PasUnDossier as exc:
             self._json(400, {"erreur": str(exc), "code": "pas_un_dossier"})
-        except OSError as exc:
-            self._json(503, {"erreur": f"le coffre ne se lit pas : {exc.strerror or exc}", "code": "coffre_illisible"})
+        except OSError:
+            # Message fixe : une erreur système porterait le chemin absolu.
+            self._json(503, {"erreur": "le coffre ne se lit pas", "code": "coffre_illisible"})
 
     def _get_coffre(self, chemin: str, morceaux: list[str]) -> None:
         # Lire les fichiers du coffre, et rien d'autre (US-37,
