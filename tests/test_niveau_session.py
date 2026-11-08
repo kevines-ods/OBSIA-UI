@@ -140,6 +140,32 @@ def main():
             vu = json.load(f)
         verifier("l'agent ne reçoit pas le jeton de l'interface", "OBSIA_UI_TOKEN" not in vu, sorted(vu)[:5])
         verifier("… ni aucun réglage OBSIA_UI_*", not [k for k in vu if k.startswith("OBSIA_UI_")])
+
+        # -- 4. une session qui vient de la voix ne s'élève pas ----------------
+        # T4-4 : c'est le canal qui tranche, pas le mot écrit. Une session née
+        # d'une demande voix refuse toute élévation, Dangereux compris.
+        code, voix = appel("POST", "/demandes", {"instruction": "mets mes notes à jour", "origine": "voix"})
+        sid_voix = voix.get("session")
+        verifier("une demande de la voix ouvre une session", code == 201 and bool(sid_voix), (code, voix))
+        niveau_voix = appel("GET", f"/sessions/{sid_voix}")[1].get("niveau")
+        verifier("… jamais Dangereux à la naissance", niveau_voix in ("prudent", "confiance", "autonome"), niveau_voix)
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau",
+                            {"niveau": "dangereux", "confirmation": "dangereux"})
+        verifier("à la voix, Dangereux refusé même confirmé : 409",
+                 code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
+        verifier("… et le niveau n'a pas bougé",
+                 appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == niveau_voix)
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "prudent"})
+        verifier("à la voix, descendre reste permis : 200",
+                 code == 200 and corps.get("niveau") == "prudent", (code, corps))
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "confiance"})
+        verifier("à la voix, remonter est refusé : 409",
+                 code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
+        verifier("… et le niveau est resté prudent",
+                 appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == "prudent")
+        code, corps = appel("POST", f"/sessions/{autre}/niveau", {"niveau": "confiance"})
+        verifier("une session d'écran s'élève toujours : 200",
+                 code == 200 and corps.get("niveau") == "confiance", (code, corps))
     finally:
         srv.shutdown()
         srv.server_close()
