@@ -53,6 +53,19 @@ def normaliser(niveau) -> str:
     """Un niveau connu, ou le niveau par défaut."""
     return niveau if niveau in NIVEAUX else PAR_DEFAUT
 
+def est_une_elevation(ancien, nouveau) -> bool:
+    """`nouveau` monte-t-il au-dessus de `ancien` ?
+
+    Dangereux compte toujours comme une élévation : il s'atteint par un mot
+    écrit, jamais depuis un canal qui se déclare (T4-4). Un niveau inconnu
+    n'est pas une élévation — c'est `regler_niveau` qui le refuse.
+    """
+    if nouveau == "dangereux":
+        return True
+    if nouveau not in NIVEAUX:
+        return False
+    return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
+
 
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau."""

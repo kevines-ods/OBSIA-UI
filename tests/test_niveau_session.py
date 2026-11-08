@@ -58,7 +58,7 @@ def main():
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "PATH": binaires + os.pathsep + "/usr/bin:/bin",
     })
-    from obsia_ui import config, server
+    from obsia_ui import config, server, session as module_session
 
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
@@ -140,6 +140,90 @@ def main():
             vu = json.load(f)
         verifier("l'agent ne reçoit pas le jeton de l'interface", "OBSIA_UI_TOKEN" not in vu, sorted(vu)[:5])
         verifier("… ni aucun réglage OBSIA_UI_*", not [k for k in vu if k.startswith("OBSIA_UI_")])
+
+        # -- 4. une session qui vient de la voix ne s'élève pas ----------------
+        # T4-4 : c'est le canal qui tranche, pas le mot écrit. Une session née
+        # d'une demande voix refuse toute élévation, Dangereux compris.
+        code, voix = appel("POST", "/demandes", {"instruction": "mets mes notes à jour", "origine": "voix"})
+        sid_voix = voix.get("session")
+        verifier("une demande de la voix ouvre une session", code == 201 and bool(sid_voix), (code, voix))
+        niveau_voix = appel("GET", f"/sessions/{sid_voix}")[1].get("niveau")
+        verifier("… jamais Dangereux à la naissance", niveau_voix in ("prudent", "confiance", "autonome"), niveau_voix)
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau",
+                            {"niveau": "dangereux", "confirmation": "dangereux"})
+        verifier("à la voix, Dangereux refusé même confirmé : 409",
+                 code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
+        # La voie passe avant l'invitation à confirmer : à la voix, Dangereux
+        # n'est jamais accordable, l'invitation serait un piège
+        # (relecture du complément, point 2).
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "dangereux"})
+        verifier("à la voix, Dangereux sans confirmation : 409, jamais l'invitation",
+                 code == 409 and corps.get("code") == "elevation_refusee"
+                 and "confirme" not in corps.get("erreur", ""), (code, corps))
+        verifier("… et le niveau n'a pas bougé",
+                 appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == niveau_voix)
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "prudent"})
+        verifier("à la voix, descendre reste permis : 200",
+                 code == 200 and corps.get("niveau") == "prudent", (code, corps))
+        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "confiance"})
+        verifier("à la voix, remonter est refusé : 409",
+                 code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
+        verifier("… et le niveau est resté prudent",
+                 appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == "prudent")
+        code, corps = appel("POST", f"/sessions/{autre}/niveau", {"niveau": "confiance"})
+        verifier("une session sans origine s'élève toujours : 200",
+                 code == 200 and corps.get("niveau") == "confiance", (code, corps))
+
+        # -- 5. une session d'écran déclarée s'élève ---------------------------
+        # L'origine `ecran` se déclare comme `voix` ; c'est elle qui doit
+        # s'élever sans entrave (relecture T4-4, point 2).
+        magasin = srv.dependances.magasin
+        magasin.fixer_origine(magasin.obtenir(autre), "ecran")
+        verifier("origine `ecran` retenue", magasin.obtenir(autre).origine == "ecran")
+        code, corps = appel("POST", f"/sessions/{autre}/niveau", {"niveau": "autonome"})
+        verifier("une session d'écran s'élève : 200", code == 200 and corps.get("niveau") == "autonome", (code, corps))
+
+        # -- 6. la garde vit dans le domaine, pas seulement dans la route ------
+        # Sans HTTP : `MagasinDeSessions.regler_niveau` refuse lui-même
+        # l'élévation d'une session d'origine `voix` (relecture T4-4, point 1).
+        audit = os.path.join(racine, "donnees-audit")
+        magasin_nu = module_session.MagasinDeSessions(audit)
+        refus = getattr(module_session, "ElevationRefusee", None)
+        voix_nue = magasin_nu.creer(agent="assistant", fournisseur="acp", modele="")
+        magasin_nu.fixer_origine(voix_nue, "voix")
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "confiance")
+        except Exception as exc:  # noqa: BLE001 — on veut voir laquelle
+            leve = exc
+        verifier("au magasin, l'élévation d'une session de la voix est refusée",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("… et le niveau n'a pas bougé", magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "dangereux")
+        except Exception as exc:  # noqa: BLE001
+            leve = exc
+        verifier("au magasin, Dangereux est refusé à la voix sans lire de confirmation",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("au magasin, la voix descend sans refus",
+                 magasin_nu.regler_niveau(voix_nue, "prudent") == "prudent")
+        ecran_nue = magasin_nu.creer(agent="assistant", fournisseur="acp", modele="")
+        magasin_nu.fixer_origine(ecran_nue, "ecran")
+        verifier("au magasin, une session d'écran s'élève",
+                 magasin_nu.regler_niveau(ecran_nue, "dangereux") == "dangereux")
+        # `a_la_creation` ne croit pas l'appelant : le niveau de naissance doit
+        # être celui que le canal plafonne, sinon le drapeau serait une porte
+        # dérobée vers Dangereux (relecture du complément, point 1).
+        leve = None
+        try:
+            magasin_nu.regler_niveau(voix_nue, "dangereux", a_la_creation=True)
+        except Exception as exc:  # noqa: BLE001
+            leve = exc
+        verifier("a_la_creation=True ne laisse pas naître une session voix en Dangereux",
+                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("… et le niveau de la session n'a pas bougé",
+                 magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
     finally:
         srv.shutdown()
         srv.server_close()
