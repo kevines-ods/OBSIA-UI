@@ -39,6 +39,7 @@ DEPENDANCES = {
     "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
     "pupitre", "registre_disposition", "registre_fournisseurs",
     "registre_versions", "reserve", "reveils", "terminaux", "verrou_arretables",
+    "file_demandes",  # T4-2
 }
 
 #: Les 84 méthodes du gestionnaire sur `main`, avant l'étape 4.
