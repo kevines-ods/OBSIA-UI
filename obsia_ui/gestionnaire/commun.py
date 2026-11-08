@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, chantiers, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import agents_cli, chantiers, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -266,7 +266,7 @@ class Dependances:
     __slots__ = (
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
-        "reserve", "reveils", "terminaux", "verrou_arretables",
+        "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -276,7 +276,7 @@ class Dependances:
                  efforts_exposes: module_efforts.Exposes, reserve: reserve_acp.Reserve,
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
                  arretables: dict, verrou_arretables: threading.Lock,
-                 reveils: Reveils | None = None) -> None:
+                 reveils: Reveils | None = None, file_demandes=None) -> None:
         self.config = config
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
@@ -291,6 +291,19 @@ class Dependances:
         self.verrou_arretables = verrou_arretables
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()
+        # T4-2 : la file des demandes déposées sans écran.
+        self.file_demandes = file_demandes if file_demandes is not None else module_demandes.File(config.dossier_donnees)
+
+
+class RefusHttp(Exception):
+    """Un refus d'une méthode partagée par plusieurs routes : le statut HTTP
+    et le corps à rendre — la route traduit, la méthode ne répond jamais."""
+
+    def __init__(self, statut: int, corps: dict) -> None:
+        super().__init__(corps.get("erreur", ""))
+        self.statut = statut
+        self.corps = corps
+
 
 def _outils_connus(dependances: Dependances) -> list[dict]:
     """Les outils qu'une version peut prendre (tranche E), relus à chaque

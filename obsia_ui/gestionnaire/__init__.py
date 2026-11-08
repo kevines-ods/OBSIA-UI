@@ -16,6 +16,7 @@ from .agents import AgentsMixin
 from .mcp import McpMixin
 from .terminal import TerminalMixin
 from .chantiers import ChantiersMixin
+from .demandes import DemandesMixin
 
 
 class Gestionnaire(
@@ -27,6 +28,7 @@ class Gestionnaire(
     McpMixin,
     TerminalMixin,
     ChantiersMixin,
+    DemandesMixin,
     BaseHTTPRequestHandler,
 ):
     """Le gestionnaire HTTP du serveur : un domaine par mixin."""

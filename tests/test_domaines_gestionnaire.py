@@ -47,7 +47,7 @@ DOMAINES = {
     "statique": {"_lire", "_get_coffre", "_get_recherche_coffre"},
     "sessions": {
         "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
-        "_envoyer_evenement", "_post_sessions", "_demarrer_tour", "_executer_tour",
+        "_envoyer_evenement", "_post_sessions", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission",
@@ -82,11 +82,13 @@ DOMAINES = {
         "_get_chantiers", "_chantier_json", "_get_equipes", "_equipe_json",
         "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
     },
+    # T4-2 : la file des demandes déposées sans écran.
+    "demandes": {"_demande_json", "_get_demandes", "_get_demande", "_post_demandes"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
 ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "VersionsMixin",
-         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin"]
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "DemandesMixin"]
 
 racine = tempfile.mkdtemp(prefix="obsia-domaines-")
 coffre = os.path.join(racine, "coffre")
@@ -145,11 +147,11 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 91 méthodes du gestionnaire sont toutes réparties", len(tout) == 91, len(tout))
+    verifier("les 98 méthodes du gestionnaire sont toutes réparties", len(tout) == 98, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
-    verifier("les huit mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("les neuf mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
     verifier("le gestionnaire reste une seule classe du module",
              inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
 

@@ -141,6 +141,9 @@ class Session:
     #: s'accorde d'office, se demande ou se refuse. Prudent par défaut, et pour
     #: une session d'avant les niveaux.
     niveau: str = "prudent"
+    #: D'où vient la conversation (T4-2) : vide pour l'écran, « voix » pour une
+    #: demande dictée. Le serveur s'en sert pour refuser d'élever le niveau.
+    origine: str = ""
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -190,6 +193,7 @@ class Session:
             # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
             # relisent ; Dangereux attend sa confirmation (tranche D).
             niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
+            origine=d.get("origine", "") if isinstance(d.get("origine", ""), str) else "",
         )
 
 
@@ -450,6 +454,12 @@ class MagasinDeSessions:
             raise
         self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
         return niveau
+
+    def fixer_origine(self, session: Session, origine: str) -> None:
+        """Retient d'où vient la conversation (T4-2), avant son premier tour."""
+        with self._verrou:
+            session.origine = origine
+        self._sauvegarder(session)
 
     def fixer_modele(self, session: Session, modele: str) -> None:
         """Retient le modèle choisi au premier tour d'une session ouverte sans

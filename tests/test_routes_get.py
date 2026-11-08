@@ -55,6 +55,7 @@ CONNUES = {
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     ("chantiers",), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
     ("coffre", "recherche"),
+    ("demandes",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui

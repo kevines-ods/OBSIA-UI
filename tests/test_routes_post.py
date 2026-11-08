@@ -129,6 +129,7 @@ METHODES_POST = {
     ("terminal", "taille"): "_post_pilotage_terminal",
     ("terminal", "fermeture"): "_post_pilotage_terminal",
     ("sessions",): "_post_sessions",
+    ("demandes",): "_post_demandes",
     ("voix", "ecoute"): "_post_ecoute",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
