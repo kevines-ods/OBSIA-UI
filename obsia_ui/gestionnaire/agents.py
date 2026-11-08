@@ -394,8 +394,9 @@ class AgentsMixin:
                 # `AGENTS.md` parce que c'est ce fichier qu'opencode charge
                 # (mesuré en B0). Sans contrat, pas de droit d'écrire : le
                 # sous-agent ne part pas plutôt que d'écrire sans règle.
+                contrat = sous_agents.contrat_de_poche(coffre_reel)
                 with open(os.path.join(dossier, "AGENTS.md"), "w", encoding="utf-8") as f:
-                    f.write(sous_agents.contrat_de_poche(coffre_reel))
+                    f.write(contrat)
 
             fournisseur_sous = AcpProvider(
                 nom_cli,

@@ -71,8 +71,11 @@ def main():
     # Ligne A2 : le contrat de poche est engendré par OBSIA ; un faux
     # générateur le rend ici, reconnaissable à sa première ligne.
     os.makedirs(os.path.join(coffre, "OBSIA", "scripts"), exist_ok=True)
+    os.makedirs(os.path.join(coffre, "OBSIA", "IA", "system"), exist_ok=True)
+    with open(os.path.join(coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md"), "w", encoding="utf-8") as f:
+        f.write("noyau de test\n")
     with open(os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py"), "w", encoding="utf-8") as f:
-        f.write("import sys\nif '--poche' in sys.argv:\n    print('CONTRAT-POCHE-77')\n    print('seconde ligne du contrat')\nelse:\n    sys.exit(1)\n")
+        f.write("import sys, os\nargs = sys.argv\nok = '--poche' in args and '--racine' in args and os.path.isfile(os.path.join(args[args.index('--racine') + 1], 'IA', 'system', 'VAULT-CONTRACT.md'))\nif ok:\n    print('CONTRAT-POCHE-77')\n    print('seconde ligne du contrat')\nelse:\n    sys.exit(1)\n")
     with open(os.path.join(coffre, "notes", "a.md"), "w", encoding="utf-8") as f:
         f.write("note a\n")
     with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
