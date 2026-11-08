@@ -327,6 +327,25 @@ def tester_le_journal_est_prive():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_la_file_est_privee():
+    """La file porte les mêmes consignes que le journal : mêmes droits."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-file-droits-")
+    try:
+        chemin = ecrire(dossier, "demandes.json", "[]")
+        os.chmod(chemin, 0o644)
+        fichier = demandes.File(dossier)
+        fichier.ajouter("s", "clone le dépôt", "assistant", "autonome", "voix")
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("la file est créée et réécrite en 0600", mode == 0o600, oct(mode))
+        fichier.ajouter("s", "relis le dépôt", "assistant", "autonome", "voix")
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("la file reste en 0600 à la réécriture", mode == 0o600, oct(mode))
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
     tester_la_retention()
@@ -334,6 +353,7 @@ def main():
     tester_journal_une_ligne_par_demande()
     tester_la_purge_respecte_le_travail_en_cours()
     tester_le_journal_est_prive()
+    tester_la_file_est_privee()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
