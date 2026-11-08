@@ -57,9 +57,15 @@ def charger_schema(chemin_coffre: str) -> dict:
 
 
 def extraire(texte: str) -> dict:
-    """Le registre d'une réponse de modèle : un bloc ```json, sinon le texte entier."""
-    correspondance = _MOTIF_BLOC.search(texte)
-    brut = correspondance.group(1) if correspondance else texte.strip()
+    """Le registre d'une réponse de modèle : **un** bloc ```json, sinon le texte entier.
+
+    Deux blocs ou plus sont refusés : un exemple de forme suivi du vrai
+    registre, ou une réponse qui se corrige, et l'on ne sait plus lequel croire.
+    """
+    blocs = _MOTIF_BLOC.findall(texte)
+    if len(blocs) > 1:
+        raise RegistreInvalide(f"la réponse porte {len(blocs)} blocs ```json : un seul registre attendu")
+    brut = blocs[0] if blocs else texte.strip()
     try:
         donnee = json.loads(brut)
     except json.JSONDecodeError as exc:
@@ -79,6 +85,10 @@ def _resoudre(noeud: dict, racine: dict) -> dict:
     ref = noeud.get("$ref")
     if ref is None:
         return noeud
+    freres = set(noeud) - _ANNOTATIONS - {"$ref"}
+    if freres:
+        # 2020-12 les applique en plus de la cible : les ignorer validerait moins.
+        raise SchemaIntrouvable(f"mots-clés à côté d'un $ref non pris en charge : {', '.join(sorted(freres))}")
     prefixe = "#/$defs/"
     if not isinstance(ref, str) or not ref.startswith(prefixe):
         raise SchemaIntrouvable(f"référence non prise en charge : {ref!r}")
@@ -108,6 +118,8 @@ def _valider(valeur, noeud, racine, ou):
         if cle not in valeur:
             raise RegistreInvalide(f"{ou} : clé « {cle} » manquante")
     proprietes = noeud.get("properties", {})
+    if "additionalProperties" in noeud and noeud["additionalProperties"] is not False:
+        raise SchemaIntrouvable("additionalProperties pris en charge seulement à false")
     if noeud.get("additionalProperties") is False:
         for cle in valeur:
             if cle not in proprietes:
@@ -118,6 +130,9 @@ def _valider(valeur, noeud, racine, ou):
 
 
 def compteur(precedent: int, registre: dict) -> int:
-    """Compteur de blocage (skill, §6) : +1 sans progrès ou en boucle, −1 sinon, plancher 0."""
+    """Compteur de blocage (skill, §6) : +1 sans progrès ou en boucle, −1 sinon, plancher 0.
+
+    `registre` est un registre déjà passé par `valider`.
+    """
     bloque = not registre["progres"]["answer"] or registre["en_boucle"]["answer"]
     return precedent + 1 if bloque else max(0, precedent - 1)

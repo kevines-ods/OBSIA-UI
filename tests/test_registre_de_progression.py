@@ -130,6 +130,13 @@ def main() -> int:
         except registre.RegistreInvalide:
             verifier(f"3. {nom} : refusé", True)
 
+    deux = "```json\n" + json.dumps(registre_valide()) + "\n```\npuis\n```json\n" + json.dumps(donnee) + "\n```"
+    try:
+        registre.extraire(deux)
+        verifier("3. deux blocs ```json : refusé (lequel croire ?)", False, "accepté")
+    except registre.RegistreInvalide:
+        verifier("3. deux blocs ```json : refusé (lequel croire ?)", True)
+
     # 4. valide
     verifier("4. registre valide accepté", registre.valider(registre_valide(), schema) == registre_valide())
 
@@ -165,6 +172,19 @@ def main() -> int:
         verifier("7. mot-clé non pris en charge : refus", False, "accepté")
     except registre.SchemaIntrouvable as exc:
         verifier("7. mot-clé non pris en charge : refus", "maxLength" in str(exc), f"message : {exc}")
+
+    for nom, modif in (
+        ("additionalProperties: true", lambda sc: sc.__setitem__("additionalProperties", True)),
+        ("additionalProperties sous-schéma", lambda sc: sc.__setitem__("additionalProperties", {"type": "string"})),
+        ("frère d'un $ref", lambda sc: sc["properties"]["consigne"].__setitem__("required", ["reason"])),
+    ):
+        relache = copy.deepcopy(SCHEMA)
+        modif(relache)
+        try:
+            registre.valider(registre_valide(), relache)
+            verifier(f"7. {nom} : refus", False, "accepté")
+        except registre.SchemaIntrouvable:
+            verifier(f"7. {nom} : refus", True)
 
     # 8. compteur
     verifier("8. progrès : 2 → 1", registre.compteur(2, registre_valide()) == 1)
