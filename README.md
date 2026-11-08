@@ -134,6 +134,7 @@ python3 tests/test_mcp_declares.py       # les serveurs MCP déclarés : liste, 
 python3 tests/test_fichiers_du_coffre.py    # les fichiers du coffre : lire sans sortir de la racine ni modifier
 python3 tests/test_recherche_coffre.py     # T4-1 : chercher dans les notes du coffre (.md, .txt seulement — champ « portee »), mêmes règles que la lecture
 python3 tests/test_creation_de_session.py   # caractérisation de POST /sessions, figée avant l'extraction (T4-2)
+python3 tests/test_demandes.py             # T4-2 : déposer une demande, suivre la file, plafond de niveau, idempotence
 python3 tests/test_terminal.py  # un vrai shell dans un vrai pseudo-terminal, et sa fermeture certaine
 python3 tests/test_terminal_routes.py # le terminal par la porte de l'interface : un seul, rouvert, borné
 python3 tests/test_securite_et_mise_en_page.py         # terminal éteint par défaut, jeton en temps constant, mise en page mesurée dans Chromium

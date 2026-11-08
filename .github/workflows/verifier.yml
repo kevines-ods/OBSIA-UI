@@ -57,6 +57,7 @@ jobs:
           lancer python3 tests/test_chantiers.py
           lancer python3 tests/test_equipes.py
           lancer python3 tests/test_creation_de_session.py
+          lancer python3 tests/test_demandes.py
           # Celle-ci interroge le serveur **sans passer par l'écran** : elle
           # épingle qu'une panne du coffre se dit (un code, un corps, le nom du
           # fichier fautif) au lieu de couper la connexion sans un octet.

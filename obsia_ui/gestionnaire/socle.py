@@ -182,6 +182,8 @@ class SocleMixin:
         gestion = ROUTES_GET.get(tuple(morceaux))
         if gestion is None and len(morceaux) == 2 and morceaux[0] == "sessions":
             gestion = "_get_session"
+        if gestion is None and len(morceaux) == 2 and morceaux[0] == "demandes":
+            gestion = "_get_demande"
         if gestion is None and len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events":
             gestion = "_get_flux_session"
         if gestion is not None:

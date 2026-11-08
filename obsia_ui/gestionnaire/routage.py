@@ -14,6 +14,12 @@ Routes :
                                  seule (T4-1), notes .md/.txt seulement
                                  (champ « portee ») ; erreurs {"erreur", "code"}
   GET  /equipes                   les équipes enregistrées du coffre (phase 8)
+  POST /demandes                 dépose une demande (T4-2) : {"instruction",
+                                   "origine", "agent"?, "fournisseur"?, "modele"?,
+                                   "niveau"?} — crée la session, poste le premier
+                                   tour, répond sans attendre ; niveau plafonné
+  GET  /demandes                  la file des demandes, avec leur état
+  GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
                                    {"agent", "fournisseur", "modele"} — cf. plus bas
@@ -68,6 +74,7 @@ ROUTES_GET = {
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["sessions"]): "_get_sessions",
     tuple(["voix"]): "_get_voix",
+    tuple(["demandes"]): "_get_demandes",
 }
 
 ROUTES_POST = {
@@ -76,6 +83,7 @@ ROUTES_POST = {
     tuple(["terminal", "taille"]): "_post_pilotage_terminal",
     tuple(["terminal", "fermeture"]): "_post_pilotage_terminal",
     tuple(["sessions"]): "_post_sessions",
+    tuple(["demandes"]): "_post_demandes",
     tuple(["voix", "ecoute"]): "_post_ecoute",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
