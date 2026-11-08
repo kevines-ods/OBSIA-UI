@@ -189,9 +189,13 @@ class Journal:
         self.verrou = threading.Lock()
 
     def _lignes(self) -> list[str]:
+        # `splitlines()` coupe aussi sur U+2028, U+2029 et U+0085, que
+        # `ensure_ascii=False` laisse passer dans une consigne : une seule
+        # demande se relirait alors en morceaux. On ne coupe que sur le saut
+        # de ligne qu'on a écrit.
         try:
             with open(self._chemin, encoding="utf-8") as f:
-                return [ligne for ligne in f.read().splitlines() if ligne.strip()]
+                return [ligne for ligne in f.read().split("\n") if ligne.strip()]
         except FileNotFoundError:
             return []
 
