@@ -115,8 +115,13 @@ def main():
         magasin = srv.dependances.magasin
         session = magasin.obtenir(s["id"])
         executes = []
-        def faux_executer(sess, tour, agent, fournisseur, modele, **kw):
-            tour.reponse = "fait"
+        # Signature exacte de SessionsMixin._executer_tour (dette #157 : plus
+        # de `**kw`, qui aurait avalé un changement de signature en silence).
+        def faux_executer(sess, tour, agent, fournisseur, modele, autoriser_delegation,
+                          modele_outil="", mcp_demandes=None):
+            # Plus long que memoire.RESUME_BORNE, queue reconnaissable : la
+            # borne tête + queue du compte rendu s'éprouve ici.
+            tour.reponse = "fait " + "x" * 900 + " QUEUE-RECONNAISSABLE"
             tour.termine = True
             executes.append(tour.agent)
         faux_gestionnaire = types.SimpleNamespace(deps=srv.dependances, _executer_tour=faux_executer)
@@ -147,12 +152,26 @@ def main():
                  f"agents={agents_tours} delegations={deleg}")
         # le tour du délégué hors équipe est transmis au membre suivant comme
         # compte rendu borné nommé (mécanisme des tranches 1 et 2)
+        # Dette #157 : vu du membre SUIVANT (pas du délégant), sur un vrai tour
+        # courant — ce que ce membre recevra réellement à son tour.
         from obsia_ui import memoire
+        t3 = magasin.demarrer_tour(session, "à toi", agent="visionnaire")
         session2 = magasin.obtenir(s["id"])
-        hist = memoire.historique_equipe(session2.tours, object(), "assistant")  # courant fictif : tout l/historique
+        hist = memoire.historique_equipe(session2.tours, t3, "visionnaire")
         texte = json.dumps(hist, ensure_ascii=False)
         verifier("le compte rendu borné de l'agent hors équipe est transmis au membre suivant",
                  "etranger" in texte and "termine" in texte and "fait" in texte, texte[-300:])
+        cr_etranger = [m["content"] for m in hist if "etranger" in m.get("content", "")]
+        verifier("le compte rendu d'un autre agent est borné (tête + queue, marque de coupe)",
+                 bool(cr_etranger) and "[… …]" in cr_etranger[0]
+                 and "QUEUE-RECONNAISSABLE" in cr_etranger[0]
+                 and len(cr_etranger[0]) < memoire.RESUME_BORNE + 200, f"{cr_etranger[:1]}")
+        verifier("le tour courant est bien dans la session (l'exclusion n'est pas vide)",
+                 any(t is t3 for t in session2.tours))
+        verifier("le membre suivant ne reçoit pas son propre tour courant",
+                 "à toi" not in texte, texte[-300:])
+        verifier("le membre suivant reçoit son propre tour précédent en entier (consigne comprise)",
+                 any(m.get("role") == "user" and m.get("content") == "relit" for m in hist), texte[:300])
     finally:
         srv.shutdown()
         srv.server_close()
