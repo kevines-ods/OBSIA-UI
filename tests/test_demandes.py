@@ -240,11 +240,73 @@ def tester_journal_une_ligne_par_demande():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+class MagasinFactice:
+    """Ce que la purge demande au magasin : `obtenir(id)`, rien de plus."""
+
+    def __init__(self, sessions):
+        self.sessions = sessions
+
+    def obtenir(self, identifiant):
+        return self.sessions.get(identifiant)
+
+
+class TourFactice:
+    def __init__(self, permission=None, termine=True, erreur=None, arrete=False, reponse=""):
+        self.permission = permission
+        self.termine = termine
+        self.erreur = erreur
+        self.arrete = arrete
+        self.reponse = reponse
+
+
+class SessionFactice:
+    def __init__(self, tours):
+        self.tours = tours
+
+
+def tester_la_purge_respecte_le_travail_en_cours():
+    """Hors fenêtre, on ne purge que ce qui est fini : ce qui attend un accord,
+    ce qui tourne encore et ce dont la session a disparu reste dans la file."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-purge-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        def entree(identifiant, age=(demandes.RETENTION_JOURS + 1) * 86400):
+            return {"id": identifiant, "session": "s-" + identifiant, "instruction": "dictée",
+                    "agent": "assistant", "niveau": "autonome", "origine": "voix",
+                    "cree_le": maintenant - age}
+
+        chemin = ecrire(dossier, "demandes.json", json.dumps([
+            entree("attend"), entree("lancee"), entree("finie"),
+            entree("orpheline"), entree("recente", 60)]))
+        magasin = MagasinFactice({
+            "s-attend": SessionFactice([TourFactice(permission={"statut": "en_attente"}, termine=False)]),
+            "s-lancee": SessionFactice([TourFactice(termine=False)]),
+            "s-finie": SessionFactice([TourFactice()]),
+        })
+        fichier = demandes.File(dossier, magasin)
+        verifier("lire ne montre que la fenêtre, plus ce qui n'est pas fini",
+                 [d["id"] for d in fichier.lister()] == ["attend", "lancee", "orpheline", "recente"],
+                 [d["id"] for d in fichier.lister()])
+        neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
+        verifier("écrire purge la demande finie, garde celles qui vivent encore",
+                 [d["id"] for d in contenu(chemin)]
+                 == ["attend", "lancee", "orpheline", "recente", neuve["id"]],
+                 [d["id"] for d in contenu(chemin)])
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
     tester_la_retention()
     tester_le_journal()
     tester_journal_une_ligne_par_demande()
+    tester_la_purge_respecte_le_travail_en_cours()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
