@@ -40,6 +40,35 @@ class StatiqueMixin:
             return
         self._octets(200, audio, type_audio)
 
+    def _get_recherche_coffre(self, chemin: str, morceaux: list[str]) -> None:
+        # Mêmes règles que `GET /coffre` (T4-1) ; les erreurs portent un
+        # `code` stable, pour que l'assistant vocal dise autre chose que « je
+        # n'ai pas compris ».
+        demandes = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        q = demandes.get("q", [""])[0]
+        try:
+            limite = int(demandes.get("limite", ["20"])[0])
+        except ValueError:
+            self._json(400, {"erreur": "la limite doit être un nombre entier positif", "code": "limite_invalide"})
+            return
+        try:
+            self._json(200, coffre.chercher(self.deps.config.chemin_coffre, q, limite=limite,
+                                            chemin=demandes.get("chemin", [""])[0]))
+        except coffre.RechercheInvalide as exc:
+            code = "limite_invalide" if "limite" in str(exc) else "requete_trop_courte"
+            self._json(400, {"erreur": str(exc), "code": code})
+        except coffre.HorsCoffre as exc:
+            self._json(403, {"erreur": str(exc), "code": "hors_coffre"})
+        except coffre.Absent as exc:
+            if exc.chemin == "le coffre":
+                self._json(503, {"erreur": str(exc), "code": "coffre_illisible"})
+            else:
+                self._json(404, {"erreur": str(exc), "code": "absent"})
+        except coffre.PasUnDossier as exc:
+            self._json(400, {"erreur": str(exc), "code": "pas_un_dossier"})
+        except OSError as exc:
+            self._json(503, {"erreur": f"le coffre ne se lit pas : {exc.strerror or exc}", "code": "coffre_illisible"})
+
     def _get_coffre(self, chemin: str, morceaux: list[str]) -> None:
         # Lire les fichiers du coffre, et rien d'autre (US-37,
         # critère 16). Les deux routes sont des GET ; il n'existe

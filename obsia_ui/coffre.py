@@ -19,7 +19,12 @@ Trois invariants, et ils sont le sujet :
      — jamais tronqué, jamais rendu en octets bruts, jamais remplacé par du
      vide.
 
-Ce que ce module ne fait pas : chercher dans le contenu, deviner un encodage,
+Chercher dans le contenu (`chercher`, T4-1, 2026-11-08) suit les mêmes trois
+invariants : départ résolu par `resoudre`, liens jamais suivis vers un dossier,
+fichiers hors du coffre ou illisibles écartés sans bruit — une recherche ne
+s'arrête pas sur un fichier qu'on ne sait pas lire, elle ne le compte pas.
+
+Ce que ce module ne fait pas : deviner un encodage,
 lire un binaire, écrire, renommer, supprimer, créer, ni mémoriser un dossier
 courant. Ces gestes ne sont pas oubliés : ils sont hors du périmètre de
 l'interface (cadrage, US-37).
@@ -74,6 +79,19 @@ class TropGros(RefusCoffre):
             chemin,
             f"trop gros pour être ouvert ici : plus de {TAILLE_MAX} octets, plafond {TAILLE_MAX}",
         )
+
+
+class RechercheInvalide(ValueError):
+    """Une recherche qu'on ne lance pas : la raison dit quoi corriger."""
+
+
+#: En dessous, une recherche rend presque tout le coffre : on la refuse.
+RECHERCHE_MIN = 2
+#: Ce qu'on parcourt : les notes. Le reste du coffre (code, médias) n'est pas
+#: ce qu'on cherche, et le parcourir ferait manquer la promesse des 2 s.
+EXTENSIONS_CHERCHEES = (".md", ".txt")
+#: Longueur d'un extrait, centré sur la première occurrence de la ligne.
+LONGUEUR_EXTRAIT = 160
 
 
 class PasDuTexte(RefusCoffre):
@@ -223,3 +241,60 @@ def lire(racine: str, relatif: str) -> dict:
         raise PasDuTexte(affiche, "ce n'est pas du texte UTF-8 (fichier binaire ?)") from exc
 
     return {"chemin": affiche, "texte": texte, "octets": len(brut)}
+
+
+def _extrait(ligne: str, position: int) -> str:
+    ligne = ligne.strip()
+    if len(ligne) <= LONGUEUR_EXTRAIT:
+        return ligne
+    debut = max(0, min(position - LONGUEUR_EXTRAIT // 2, len(ligne) - LONGUEUR_EXTRAIT))
+    return ("…" if debut else "") + ligne[debut:debut + LONGUEUR_EXTRAIT] + ("…" if debut + LONGUEUR_EXTRAIT < len(ligne) else "")
+
+
+def chercher(racine: str, q, limite: int = 20, chemin: str = "") -> dict:
+    """Les lignes des notes du coffre qui contiennent `q`, sans tenir compte de
+    la casse : `{"resultats": [{"chemin", "ligne", "extrait"}], "total", "tronque"}`.
+
+    `total` compte toutes les lignes trouvées ; `resultats` s'arrête à
+    `limite`, et `tronque` le dit. Zéro résultat n'est pas une erreur.
+    """
+    if not isinstance(q, str) or len(q.strip()) < RECHERCHE_MIN:
+        raise RechercheInvalide(f"la recherche demande au moins {RECHERCHE_MIN} caractères")
+    if not isinstance(limite, int) or limite < 1:
+        raise RechercheInvalide("la limite doit être un nombre entier positif")
+    aiguille = q.strip().casefold()
+    racine_reelle = _racine_reelle(racine)
+    depart = resoudre(racine, chemin)
+    if not os.path.isdir(depart):
+        raise PasUnDossier(_affiche(racine_reelle, chemin))
+    resultats, total = [], 0
+    for dossier, sous_dossiers, fichiers in os.walk(depart):
+        # Ordre stable, dossiers masqués écartés ; `os.walk` ne suit pas les
+        # liens vers un dossier (followlinks=False) : un lien qui sort ne se
+        # parcourt pas.
+        sous_dossiers[:] = sorted(d for d in sous_dossiers if not d.startswith(PREFIXE_MASQUE))
+        for nom in sorted(fichiers):
+            if nom.startswith(PREFIXE_MASQUE) or not nom.lower().endswith(EXTENSIONS_CHERCHEES):
+                continue
+            reel = os.path.realpath(os.path.join(dossier, nom))
+            if not _est_dedans(racine_reelle, reel) or not os.path.isfile(reel):
+                continue
+            try:
+                with open(reel, "rb") as f:
+                    brut = f.read(TAILLE_MAX + 1)
+                if len(brut) > TAILLE_MAX:
+                    continue
+                texte = brut.decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "\x00" in texte:
+                continue
+            relatif = os.path.relpath(os.path.join(dossier, nom), racine_reelle).replace(os.sep, "/")
+            for numero, ligne in enumerate(texte.splitlines(), start=1):
+                position = ligne.casefold().find(aiguille)
+                if position < 0:
+                    continue
+                total += 1
+                if len(resultats) < limite:
+                    resultats.append({"chemin": relatif, "ligne": numero, "extrait": _extrait(ligne, position)})
+    return {"resultats": resultats, "total": total, "tronque": total > len(resultats)}
