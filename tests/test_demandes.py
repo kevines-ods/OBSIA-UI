@@ -204,10 +204,47 @@ def tester_le_journal():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_journal_une_ligne_par_demande():
+    """Une consigne peut contenir U+2028, U+2029, U+0085 : `ensure_ascii=False`
+    les laisse passer, et `splitlines()` coupe dessus. La lecture du journal ne
+    doit couper que sur le saut de ligne qu'on a écrit."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-journal-lignes-")
+    try:
+        consigne = "copie\u2028ce fichier\u2029puis\u0085relis-le"
+        journal = demandes.Journal(dossier)
+        for identifiant in ("a", "b"):
+            journal.noter({"id": identifiant, "session": "s-" + identifiant,
+                           "instruction": consigne, "agent": "assistant",
+                           "niveau": "autonome", "origine": "voix",
+                           "cree_le": demandes.horloge()})
+        chemin = os.path.join(dossier, "demandes-journal.jsonl")
+        with open(chemin, encoding="utf-8") as f:
+            ecrites = [l for l in f.read().split("\n") if l.strip()]
+        verifier("une consigne pleine de séparateurs reste une ligne de journal chacune",
+                 len(ecrites) == 2, f"{len(ecrites)} lignes")
+        lues = []
+        for ligne in ecrites:
+            try:
+                lues.append(json.loads(ligne))
+            except ValueError:
+                lues.append(None)
+        verifier("chaque ligne du journal est un JSON valide",
+                 [l["demande"] if l else None for l in lues] == ["a", "b"],
+                 [l[:60] for l in ecrites])
+        verifier("la consigne est rendue telle quelle",
+                 bool(lues[-1]) and lues[-1]["instruction"] == consigne,
+                 lues[-1] and lues[-1]["instruction"])
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
     tester_la_retention()
     tester_le_journal()
+    tester_journal_une_ligne_par_demande()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
