@@ -202,7 +202,35 @@ def main():
             verifier("un refus ne laisse aucune demande",
                      len(appeler("GET", base + "/demandes")[1]["demandes"]) == nb)
 
-            # --- 6. la réponse ne dépend pas du tour ---------------------------
+            # --- 6. création tout ou rien --------------------------------------
+            # Un échec au milieu de la préparation (ici le niveau) ne doit
+            # laisser ni session orpheline, ni demande qui dirait « lancee »
+            # sans tour derrière (relecture, point 2).
+            magasin = srv.dependances.magasin
+            regler_vrai = magasin.regler_niveau
+
+            def regler_casse(session, niveau):
+                raise OSError("disque plein")
+
+            avant = (len(appeler("GET", base + "/sessions")[1]["sessions"]),
+                     len(appeler("GET", base + "/demandes")[1]["demandes"]))
+            magasin.regler_niveau = regler_casse
+            try:
+                try:
+                    statut, casse = appeler("POST", base + "/demandes", {
+                        "instruction": "écris un fichier de trop", "origine": "voix"})
+                except Exception as exc:  # le gestionnaire n'a même pas répondu
+                    statut, casse = 0, {"erreur": repr(exc)}
+            finally:
+                magasin.regler_niveau = regler_vrai
+            verifier("échec de préparation : 500 et un code stable",
+                     statut == 500 and casse.get("code") == "creation_impossible",
+                     f"{statut} {casse!r}"[:300])
+            verifier("aucune session ni demande orpheline après l'échec",
+                     (len(appeler("GET", base + "/sessions")[1]["sessions"]),
+                      len(appeler("GET", base + "/demandes")[1]["demandes"])) == avant)
+
+            # --- 7. la réponse ne dépend pas du tour ---------------------------
             # Le faux modèle « boucle » (fake_openai) génère pendant 30 s : si
             # la route déposait le 201 après `_lancer_tour`, cet appel-ci
             # attendrait ces 30 s. C'est la preuve que la première version ne
@@ -226,7 +254,7 @@ def main():
         finally:
             srv.shutdown()
 
-        # --- 7. redémarrage, coffre intact -----------------------------------
+        # --- 8. redémarrage, coffre intact -----------------------------------
         srv, base = demarrer_serveur()
         try:
             statut, rendu = appeler("GET", f"{base}/demandes/{id_d}")

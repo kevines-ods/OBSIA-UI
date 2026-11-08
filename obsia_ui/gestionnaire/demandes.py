@@ -66,14 +66,35 @@ class DemandesMixin:
             for cle in ("fournisseur", "modele"):
                 if corps.get(cle) is not None:
                     corps_session[cle] = corps[cle]
+            session = None
             try:
                 session = self._creer_session(corps_session)
                 self.deps.magasin.fixer_origine(session, origine)
                 self.deps.magasin.regler_niveau(session, niveau)
                 session, tour, agent = self._preparer_tour(session.id, instruction)
+                demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine)
             except RefusHttp as refus:
+                self._defaire_creation(session)
                 self._json(refus.statut, {**refus.corps, "code": "session_refusee"})
                 return
-            demande = file_.ajouter(session.id, instruction, session.agent, niveau, origine)
+            except Exception as erreur:  # noqa: BLE001 — tout échec défait la création
+                self._defaire_creation(session)
+                self._json(500, {"erreur": f"la demande n'a pas pu être créée : {erreur}",
+                                 "code": "creation_impossible"})
+                return
         self._json(201, {"demande": demande["id"], "session": session.id, "etat": "lancee"})
         self._lancer_tour(session, tour, agent)
+
+    def _defaire_creation(self, session) -> None:
+        """Supprime la session d'une création interrompue.
+
+        La file n'a rien à défaire : `ajouter` en est la dernière écriture et
+        n'est atteinte qu'une fois tout le reste prêt. Le nettoyage est
+        best-effort — il ne doit pas remplacer l'erreur qu'on rapporte.
+        """
+        if session is None:
+            return
+        try:
+            self.deps.magasin.supprimer(session.id)
+        except Exception:  # noqa: BLE001 — voir la docstring
+            pass
