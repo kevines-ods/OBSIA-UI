@@ -33,6 +33,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
 import threading
@@ -301,12 +302,35 @@ def tester_la_purge_respecte_le_travail_en_cours():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_le_journal_est_prive():
+    """Le journal porte les consignes : il n'appartient qu'à son propriétaire."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-journal-droits-")
+    try:
+        chemin = ecrire(dossier, "demandes-journal.jsonl", "")
+        os.chmod(chemin, 0o644)
+        demande = {"id": "d1", "session": "s1", "instruction": "clone le dépôt",
+                   "agent": "assistant", "niveau": "autonome", "origine": "voix",
+                   "cree_le": demandes.horloge()}
+        journal = demandes.Journal(dossier)
+        journal.noter(demande)
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("le journal est créé et réécrit en 0600", mode == 0o600, oct(mode))
+        journal.noter({**demande, "id": "d2"})
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("le journal reste en 0600 à la réécriture", mode == 0o600, oct(mode))
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
     tester_la_retention()
     tester_le_journal()
     tester_journal_une_ligne_par_demande()
     tester_la_purge_respecte_le_travail_en_cours()
+    tester_le_journal_est_prive()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
