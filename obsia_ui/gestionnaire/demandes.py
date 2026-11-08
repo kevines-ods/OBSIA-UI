@@ -58,6 +58,13 @@ class DemandesMixin:
                              "code": "niveau_inconnu"})
             return
         niveau = module_demandes.plafonner(niveau, origine)
+        # Le corps de la session ne porte que des chaînes : un nombre n'a pas
+        # de `.strip()` et finissait en 500 (relecture, point 6).
+        for cle, code in (("agent", "agent_invalide"), ("modele", "modele_invalide")):
+            if corps.get(cle) is not None and not isinstance(corps[cle], str):
+                self._json(400, {"erreur": f"{cle} doit être une chaîne de caractères",
+                                 "code": code})
+                return
         file_ = self.deps.file_demandes
         with file_.verrou:
             existante = file_.recente(instruction, origine)

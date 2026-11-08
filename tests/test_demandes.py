@@ -197,6 +197,10 @@ def main():
                 ("agent absent", {"instruction": "x", "origine": "voix", "agent": "personne"}, 400, "session_refusee"),
                 ("fournisseur Ollama", {"instruction": "x", "origine": "voix", "fournisseur": "ollama"}, 400,
                  "session_refusee"),
+                ("agent qui n'est pas une chaîne", {"instruction": "x", "origine": "voix", "agent": 5}, 400,
+                 "agent_invalide"),
+                ("modèle qui n'est pas une chaîne", {"instruction": "x", "origine": "voix", "modele": 5}, 400,
+                 "modele_invalide"),
             ]:
                 statut, rendu = appeler("POST", base + "/demandes", c)
                 verifier(f"refus nommé : {nom}", statut == code_http and rendu.get("code") == code
