@@ -324,6 +324,21 @@ def tester_une_panne_qui_dure_ne_se_repete_pas():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_le_service_ne_garde_pas_le_userinfo():
+    """Une adresse peut porter un utilisateur et un mot de passe : l'état les tait."""
+    dossier, chemin = dossier_avec_jeton()
+    try:
+        etat = ntfy.etat(configuration(
+            ntfy_url="http://utilisateur:motdepasse@127.0.0.1:2586", ntfy_jeton=chemin))
+        verifier("l'état ne montre que l'hôte et le port",
+                 etat["service"] == "127.0.0.1:2586", etat["service"])
+        verifier("le userinfo ne s'affiche nulle part",
+                 "utilisateur" not in json.dumps(etat)
+                 and "motdepasse" not in json.dumps(etat), etat)
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     dossier, chemin = dossier_avec_jeton()
@@ -426,6 +441,7 @@ def main():
     tester_prevenir_n_imprime_jamais_l_exception()
     tester_le_bruit_des_fins_de_tour()
     tester_une_panne_qui_dure_ne_se_repete_pas()
+    tester_le_service_ne_garde_pas_le_userinfo()
     tester_desactive_ne_casse_rien()
     tester_la_panne_ne_bloque_pas()
     tester_le_journal_note_une_alerte()
