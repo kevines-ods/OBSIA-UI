@@ -80,17 +80,20 @@ Un secret se désigne `secret/<cible>/<objet>/<clé>`, et chaque désignation co
 
 **D'où viennent la clé age et les règles** — une fois par machine. Elles sont décrites en entier par `IA/system/secrets-solutions.md` §4 et §5 : c'est cette solution qui fait autorité, le paragraphe ci-dessous n'en est qu'un rappel.
 
+La clé `age` **privée** vit dans `~/.config/sops/age/keys.txt`, en `0600`, hors du dépôt et hors des notes. **Sur une machine qui l'a déjà — le cas de celle qui héberge l'interface — on ne recrée rien** : une clé neuve rendrait illisibles les fichiers déjà chiffrés. On vérifie qu'elle est là, on lit sa clé **publique**, et on la pose dans les règles si elles ne la portent pas encore :
+
 ```bash
+ls -l ~/.config/sops/age/keys.txt                  # 0600, lisible par le compte qui lance l'interface
+age-keygen -y ~/.config/sops/age/keys.txt          # affiche la clé PUBLIQUE age1…, sans rien écrire
 mkdir -p ~/.config/obsia && chmod 700 ~/.config/obsia
-age-keygen -o ~/.config/obsia/age.txt        # la clé PRIVÉE, écrite en 0600 ; la publique s'affiche
 cat > ~/.config/obsia/.sops.yaml <<'YAML'
 creation_rules:
   - path_regex: .*\.enc\.yaml$
-    age: <la clé publique que age-keygen vient d'afficher>
+    age: <la clé publique lue ci-dessus>
 YAML
 ```
 
-`sops` lit la clé privée dans le fichier que désigne `SOPS_AGE_KEY_FILE` — à exporter dans la session qui lance l'interface (`export SOPS_AGE_KEY_FILE=~/.config/obsia/age.txt`) — ou, sans variable, dans `~/.config/sops/age/keys.txt`. La clé privée ne quitte jamais la machine et ne se recopie dans aucune note ; seule la publique est dans `.sops.yaml`.
+La clé privée ne quitte jamais la machine et ne se recopie dans aucune note ; seule la publique est dans `.sops.yaml`. `sops` lit la clé privée à cet emplacement sans rien lui dire ; `SOPS_AGE_KEY_FILE` ne sert que si elle a été déplacée — à exporter alors dans la session du lanceur (`export SOPS_AGE_KEY_FILE=…`), et à porter dans l'unité.
 
 **Installation, une fois** — le fichier de service se crée avec son seul témoin, chiffré par flux (aucun clair ne touche le disque) :
 
@@ -103,7 +106,7 @@ chmod 600 ~/.config/obsia/obsia-ui.secrets.enc.yaml
 
 **Ce fichier est obligatoire, même sans aucun secret** : c'est lui qui prouve que le service a reçu le sien, et le lanceur refuse de démarrer sans lui en affichant la commande ci-dessus. Une commande, une fois.
 
-Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il vaut **le nom du service**, `obsia-ui`. Il est comparé — une unité qui injecterait le fichier d'un autre service est reconnue, et la saisie est refusée plutôt que d'écrire dans le fichier du voisin. Un fichier créé avant cette règle porte le témoin `"1"` et sera refusé : sa reprise est un **re-chiffrement de son contenu** (le clair ne passe que par un tube, jamais par le disque ni par l'écran), pas une recréation — recréer effacerait les clés déjà rangées.
+Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il vaut **le nom du service**, `obsia-ui`. Il est comparé — une unité qui injecterait le fichier d'un autre service est reconnue, et la saisie est refusée plutôt que d'écrire dans le fichier du voisin.
 
 **Le fichier du service ne s'édite jamais à la main — ni à l'arrêt, ni en marche.** Le service le réécrit **entier** à chaque saisie, à partir des valeurs qu'il a reçues au démarrage plus la clé entrée : une modification faite à la main pendant qu'il tourne est perdue à la réécriture suivante, et une modification faite à l'arrêt risque d'effacer des clés qu'on ne peut plus ressaisir. **Poser ou remplacer le témoin soi-même, puis saisir une clé, efface toutes les clés déjà rangées** : ne le faites pas. Les clés s'ajoutent **depuis le panneau Fournisseurs**, et de là seulement.
 
