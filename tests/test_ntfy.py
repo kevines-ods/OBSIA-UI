@@ -331,6 +331,38 @@ def tester_le_service_ne_garde_pas_le_userinfo():
              and "motdepasse" not in json.dumps(etat), etat)
 
 
+def tester_la_fin_d_une_suite_de_reveils():
+    """Un réveil ne parle qu'à la fin de sa chaîne — jamais au milieu."""
+    from obsia_ui import session as module_session
+    from obsia_ui.gestionnaire import sessions as module_sessions
+
+    titre = module_sessions.titre_de_fin
+    attente = module_sessions.reveil_en_attente
+    reveil = module_session.Tour(instruction="compte rendu",
+                                 reveil={"carte": "c1", "statut": "termine"})
+    en_erreur = module_session.Tour(instruction="compte rendu",
+                                    reveil={"carte": "c2", "statut": "erreur"},
+                                    erreur="agent disparu")
+    delegue = module_session.Tour(instruction="ticket", agent="contradicteur")
+    verifier("un réveil seul s'annonce « suite terminée »",
+             titre(reveil, True, False) == "suite terminée", titre(reveil, True, False))
+    verifier("un réveil en échec s'annonce « suite en échec »",
+             titre(en_erreur, True, False) == "suite en échec",
+             titre(en_erreur, True, False))
+    verifier("un réveil qui en attend un autre reste muet",
+             titre(reveil, True, True) == "", titre(reveil, True, True))
+    verifier("un tour délégué reste muet, même en fin de file",
+             titre(delegue, False, False) == "", titre(delegue, False, False))
+
+    reveils = module_session.Reveils()
+    verifier("file vide : plus rien n'attend", attente(reveils, "s1") is False)
+    with reveils.verrou:
+        reveils.file.setdefault("s1", []).append(
+            ({"id": "c2"}, lambda _etat: None))
+    verifier("file pleine : un réveil attend", attente(reveils, "s1") is True)
+    verifier("une autre conversation n'attend pas", attente(reveils, "s2") is False)
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     trace = io.StringIO()
@@ -427,6 +459,7 @@ def main():
     tester_un_jeton_mal_forme_ne_part_jamais()
     tester_prevenir_n_imprime_jamais_l_exception()
     tester_le_bruit_des_fins_de_tour()
+    tester_la_fin_d_une_suite_de_reveils()
     tester_une_panne_qui_dure_ne_se_repete_pas()
     tester_le_service_ne_garde_pas_le_userinfo()
     tester_desactive_ne_casse_rien()
