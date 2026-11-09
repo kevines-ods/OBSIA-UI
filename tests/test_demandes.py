@@ -346,6 +346,43 @@ def tester_la_file_est_privee():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_une_session_illisible_ne_casse_pas_la_file():
+    """Une session qu'on ne sait pas relire — un tour portant une clé d'une
+    autre version du code — ne doit ni faire échouer la lecture de la file ni
+    empêcher sa purge : invérifiable vaut pas vivante."""
+    from obsia_ui import demandes, session as module_session
+
+    dossier = tempfile.mkdtemp(prefix="obsia-session-illisible-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        identifiant = "0123456789abcdef0123456789abcdef"
+        with open(os.path.join(dossier, identifiant + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"id": identifiant, "agent": "assistant", "fournisseur": "openai",
+                       "modele": "m", "tours": [{"horodatage": maintenant - 60,
+                                                 "cle_d_une_autre_version": 1}]}, f)
+
+        def entree(cle, age=(demandes.RETENTION_JOURS + 1) * 86400):
+            return {"id": cle, "session": identifiant if cle == "illisible" else "s-recente",
+                    "instruction": "dictée", "agent": "assistant", "niveau": "autonome",
+                    "origine": "voix", "cree_le": maintenant - age}
+
+        chemin = ecrire(dossier, "demandes.json", json.dumps([entree("illisible"),
+                                                             entree("recente", 60)]))
+        fichier = demandes.File(dossier, module_session.MagasinDeSessions(dossier))
+        verifier("une session illisible ne fait pas échouer la lecture de la file",
+                 [d["id"] for d in fichier.lister()] == ["recente"],
+                 [d["id"] for d in fichier.lister()])
+        neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
+        verifier("une session illisible ne retient pas sa demande à l'écriture",
+                 [d["id"] for d in contenu(chemin)] == ["recente", neuve["id"]],
+                 [d["id"] for d in contenu(chemin)])
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
     tester_la_retention()
@@ -354,6 +391,7 @@ def main():
     tester_la_purge_respecte_le_travail_en_cours()
     tester_le_journal_est_prive()
     tester_la_file_est_privee()
+    tester_une_session_illisible_ne_casse_pas_la_file()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
