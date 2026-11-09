@@ -12,6 +12,10 @@ temporaire et rend les chemins à poser dans l'environnement (`poser`) :
 - `sops decrypt --output-type dotenv fichier` rend les NOMS et les valeurs en
   forme `nom=valeur` sur la sortie standard, comme le vrai : le lanceur n'en
   garde que les noms, pour refuser un doublon ;
+- `sops set --value-stdin fichier '["NOM"]'` remplace une seule clé, la valeur
+  venant de l'entrée standard et **encodée en JSON** — comme le vrai, qui refuse
+  une valeur brute ; les autres clés du fichier restent — c'est ce que fait
+  `nouveau-jeton`, et ce qu'un test vérifie ;
 - chaque appel est consigné (arguments, sans valeur) dans `journal`, ce qui
   permet d'éprouver qu'aucune valeur ne part en argument.
 """
@@ -35,23 +39,28 @@ import base64, json, os, sys
 def lire(chemin):
     valeurs = {}
     with open(chemin, encoding="utf-8") as f:
-        for ligne in f.read().splitlines():
-            if not ligne.strip() or ligne.lstrip().startswith("#"):
-                continue
-            # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
-            # variables. `sops` lui-même n'est qu'une clé de ce bloc.
-            if ligne[:1] in (" ", "\t"):
-                continue
-            nom, _, valeur = ligne.partition(":")
-            nom, valeur = nom.strip(), valeur.strip()
-            if not nom or nom == "sops":
-                continue
-            if valeur.startswith("ENC[") and valeur.endswith("]"):
-                valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
-            elif valeur.startswith('"'):
-                valeurs[nom] = json.loads(valeur)
-            else:
-                valeurs[nom] = valeur
+        contenu = f.read()
+    # Comme le vrai sops : sans le bloc de métadonnées, rien ne se déchiffre —
+    # et « je n'ai rien lu » ne doit pas se confondre avec « il n'y a rien ».
+    if not any(ligne.strip() == "sops:" for ligne in contenu.splitlines()):
+        raise ValueError("sops metadata not found")
+    for ligne in contenu.splitlines():
+        if not ligne.strip() or ligne.lstrip().startswith("#"):
+            continue
+        # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
+        # variables. `sops` lui-même n'est qu'une clé de ce bloc.
+        if ligne[:1] in (" ", "\t"):
+            continue
+        nom, _, valeur = ligne.partition(":")
+        nom, valeur = nom.strip(), valeur.strip()
+        if not nom or nom == "sops":
+            continue
+        if valeur.startswith("ENC[") and valeur.endswith("]"):
+            valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
+        elif valeur.startswith('"'):
+            valeurs[nom] = json.loads(valeur)
+        else:
+            valeurs[nom] = valeur
     return valeurs
 
 def consigner(appel):
@@ -87,13 +96,67 @@ if sys.argv[1] == "--encrypt":
 
 if sys.argv[1] in ("decrypt", "--decrypt"):
     consigner({"appel": "decrypt", "arguments": sys.argv[1:]})
-    for nom, valeur in lire(sys.argv[-1]).items():
+    try:
+        valeurs = lire(sys.argv[-1])
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
+    for nom, valeur in valeurs.items():
         sys.stdout.write(nom + "=" + valeur + "\\n")
+    sys.exit(0)
+
+if sys.argv[1] == "set":
+    # `sops set [--value-stdin] fichier '["NOM"]' [valeur]` — le lanceur n'use
+    # que de la forme par l'entrée standard. La consigne garde les arguments
+    # tels quels : un test peut donc prouver qu'aucune valeur n'y est passée.
+    consigner({"appel": "set", "arguments": sys.argv[1:]})
+    depuis_stdin = "--value-stdin" in sys.argv[2:]
+    args = [a for a in sys.argv[2:] if a != "--value-stdin"]
+    if len(args) < 2:
+        sys.stderr.write("refus : set demande un fichier et un index\\n")
+        sys.exit(2)
+    chemin, index = args[0], args[1]
+    try:
+        nom = json.loads(index)[0]
+    except Exception:
+        sys.stderr.write("refus : index illisible\\n")
+        sys.exit(2)
+    if depuis_stdin:
+        brut = sys.stdin.read()
+        brut = brut[:-1] if brut.endswith("\\n") else brut
+    elif len(args) > 2:
+        brut = args[2]
+    else:
+        sys.stderr.write("refus : set sans valeur ni --value-stdin\\n")
+        sys.exit(2)
+    # Comme le vrai sops (« value must be a JSON encoded string ») : une valeur
+    # brute est refusée, guillemets compris. Un lanceur qui oublierait l'encodage
+    # JSON échouerait donc ici, pas seulement contre le vrai sops.
+    try:
+        valeur = json.loads(brut)
+    except Exception:
+        sys.stderr.write("Value for --set is not valid JSON\\n")
+        sys.exit(7)
+    try:
+        valeurs = lire(chemin)
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
+    valeurs[nom] = valeur
+    lignes = ["sops:"]
+    for cle in valeurs:
+        lignes.append(cle + ": ENC[" + base64.b64encode(valeurs[cle].encode("utf-8")).decode("ascii") + "]")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("\\n".join(lignes) + "\\n")
     sys.exit(0)
 
 if sys.argv[1] == "exec-env":
     consigner({"appel": "exec-env", "arguments": sys.argv[1:]})
-    valeurs = lire(sys.argv[2])
+    try:
+        valeurs = lire(sys.argv[2])
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
     env = dict(os.environ)
     env.update(valeurs)
     # Le vrai sops passe la commande à un shell : une seule chaîne, qui peut

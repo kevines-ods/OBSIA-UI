@@ -40,16 +40,25 @@
 #   ./lancer-obsia-ui.sh service    (interne) sert au premier plan : c'est
 #                                   ce que l'unité lance
 #   ./lancer-obsia-ui.sh nouveau-jeton
-#                                   tire un jeton fort, l'écrit dans .env,
-#                                   l'affiche avec l'adresse prête, et relance
-#                                   — pour ne plus jamais éditer .env à la main
+#                                   tire un jeton fort, l'écrit dans le fichier
+#                                   COMMUN chiffré, le retire de .env, l'affiche
+#                                   avec l'adresse prête, et relance — pour ne
+#                                   jamais éditer un secret à la main
+#   ./lancer-obsia-ui.sh migrer-secrets
+#                                   verse dans le fichier commun chiffré le jeton
+#                                   et la clé des modèles qu'un .env porte encore,
+#                                   puis en retire les lignes — après avoir relu
+#                                   le fichier. Une valeur vide arrête tout, et le
+#                                   fichier commun existant n'est jamais recréé
 #
-# Répartition : le jeton et les adresses des fournisseurs (modèles, voix)
-# restent dans .env — les secrets ne sont JAMAIS écrits dans l'unité, le mode
-# `service` relit .env à chaque démarrage. L'écoute réseau vit dans les
-# réglages ci-dessous — ce sont eux qui s'appliquent. Le .env est SOURCÉ comme
-# du shell : n'y mettre que des affectations — le serveur, lui, ne lit que
-# l'environnement.
+# Répartition : .env ne porte que la configuration NON secrète (adresses des
+# fournisseurs, chemins, réglages propres à la machine). Le jeton de l'interface
+# et la clé des modèles sont des secrets : ils vivent dans le fichier commun
+# chiffré (sops+age, contrat §4), que le lanceur fait déchiffrer dans
+# l'environnement du service — jamais dans .env, jamais dans l'unité, jamais
+# dans le journal. L'écoute réseau vit dans les réglages ci-dessous — ce sont
+# eux qui s'appliquent. Le .env est SOURCÉ comme du shell : n'y mettre que des
+# affectations — le serveur, lui, ne lit que l'environnement.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -115,6 +124,11 @@ SOPS_BIN="sops"
 NOM_SERVICE="obsia-ui"
 TEMOIN_DU_SERVICE="OBSIA_FICHIER_DE_SERVICE"
 PREFIXE_CLE="OBSIA_UI_CLE_"
+# Les deux secrets qui ne sont pas propres au service : le jeton de l'interface et
+# la clé des modèles vivent dans le fichier COMMUN, celui que l'utilisateur
+# range. Ce sont des noms de variables, jamais des valeurs.
+VARIABLE_JETON="OBSIA_UI_TOKEN"
+VARIABLE_CLE_MODELES="OBSIA_UI_OPENAI_API_KEY"
 # -------------------------------------------------------------------------
 
 REPERTOIRE="$(pwd)"
@@ -146,66 +160,120 @@ tirer_jeton() {
     fi
 }
 
-# Écrit le jeton dans .env : remplace la ligne OBSIA_UI_TOKEN, l'ajoute si elle
-# manque, ne touche à rien d'autre. Le jeton ne passe par AUCUNE ligne de
-# commande (ps la lirait) : tout se fait dans le shell, ligne par ligne. Le
-# fichier neuf est renommé sur l'ancien — jamais de .env à moitié écrit, même
-# si la machine s'arrête au mauvais moment.
-ecrire_jeton_env() {
-    local jeton=$1 tmp trouve="" ligne nu
-    [ -w "$FICHIER_ENV" ] || return 1
-    mkdir -p data
-    tmp=$(mktemp "$(dirname "$FICHIER_ENV")/.env.neuf.XXXXXX") || return 1
-    while IFS= read -r ligne || [ -n "$ligne" ]; do
-        # Une affectation peut s'écrire « OBSIA_UI_TOKEN=… », « export
-        # OBSIA_UI_TOKEN=… » ou indentée : on reconnaît les trois formes et on
-        # garde le préfixe de chaque ligne tel quel. Toutes les lignes trouvées
-        # reçoivent le même jeton neuf : ne remplacer que la première laisserait
-        # un ancien jeton dormir dans le fichier, en contradiction avec le neuf
-        # — et l'écraser sans le remplacer laisserait le fichier se contredire.
-        nu=${ligne#"${ligne%%[![:space:]]*}"}
-        nu=${nu#export}
-        nu=${nu#"${nu%%[![:space:]]*}"}
-        if [[ $nu == "OBSIA_UI_TOKEN="* ]]; then
-            printf '%sOBSIA_UI_TOKEN=%s\n' "${ligne%%OBSIA_UI_TOKEN=*}" "$jeton"
-            trouve=1
-        else
-            printf '%s\n' "$ligne"
+# Écrit un secret dans le fichier COMMUN chiffré — le seul endroit où un secret
+# vit. La valeur passe par l'ENTRÉE STANDARD, jamais par une ligne de commande
+# (`ps` la lirait) et aucun clair ne touche le disque : le fichier absent se crée
+# d'un seul chiffrement, sinon `sops set` remplace cette clé et laisse intactes
+# celles que la machine y range déjà — il ne le recrée donc jamais. Les droits
+# sont resserrés ensuite, quels qu'ils soient.
+ecrire_secret_secrets() {
+    local nom=$1 valeur=$2 regles cle tmp
+    regles="$(dirname "$FICHIER_SECRETS_COMMUN")/.sops.yaml"
+    cle=$(grep -oE 'age1[0-9a-z]{20,}' "$regles" 2>/dev/null | head -1 || true)
+    mkdir -p "$(dirname "$FICHIER_SECRETS_COMMUN")" || return 1
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        # La valeur vient de l'entrée standard, mais sops l'attend encodée en
+        # JSON (`--set` parle JSON) : d'où les guillemets. L'alphabet d'un jeton
+        # n'en contient aucun, il n'y a rien à échapper.
+        printf '"%s"' "$valeur" |
+            "$SOPS_BIN" set --value-stdin "$FICHIER_SECRETS_COMMUN" "[\"$nom\"]" >/dev/null 2>&1 ||
+            return 1
+    else
+        # Rien à préserver : un premier chiffrement suffit. La clé publique vient
+        # des règles du dossier — c'est elle qui chiffre, et elle seule : le
+        # lanceur n'a jamais eu besoin de la clé privée pour écrire. Le chiffré
+        # part dans un temporaire, posé par `ln` : un fichier commun apparu entre
+        # le test et l'écriture ferait échouer la pose au lieu d'être tronqué —
+        # une redirection `>` l'aurait vidé, avec tous les secrets de la machine.
+        [ -n "$cle" ] || return 1
+        tmp=$(mktemp "$(dirname "$FICHIER_SECRETS_COMMUN")/.secrets.neuf.XXXXXX") || return 1
+        if ! printf '%s: "%s"\n' "$nom" "$valeur" |
+            "$SOPS_BIN" --encrypt --age "$cle" --filename-override "$(basename "$FICHIER_SECRETS_COMMUN")" \
+                --input-type yaml --output-type yaml /dev/stdin >"$tmp"; then
+            rm -f "$tmp"
+            return 1
         fi
-    done < "$FICHIER_ENV" > "$tmp"
-    [ -n "$trouve" ] || printf 'OBSIA_UI_TOKEN=%s\n' "$jeton" >> "$tmp"
-    # Un secret : lisible par l'utilisateur seul, quels que soient les droits
-    # du fichier d'avant.
-    chmod 600 "$tmp" 2>/dev/null || true
-    mv -f "$tmp" "$FICHIER_ENV" || { rm -f "$tmp"; return 1; }
+        chmod 600 "$tmp" 2>/dev/null || true
+        if ! ln "$tmp" "$FICHIER_SECRETS_COMMUN" 2>/dev/null; then
+            # Apparu entre-temps : s'y ajouter plutôt que le remplacer.
+            rm -f "$tmp"
+            printf '"%s"' "$valeur" |
+                "$SOPS_BIN" set --value-stdin "$FICHIER_SECRETS_COMMUN" "[\"$nom\"]" >/dev/null 2>&1 ||
+                return 1
+        else
+            rm -f "$tmp"
+        fi
+    fi
+    chmod 600 "$FICHIER_SECRETS_COMMUN" 2>/dev/null || true
 }
 
-# `nouveau-jeton` : tirer, écrire, afficher, relancer. C'est le seul endroit où
-# le jeton s'affiche, et il y passe sur la sortie standard seulement — jamais
-# dans data/serveur.log, qui ne reçoit que la sortie du serveur. .env étant
-# relu à chaque lancement, l'afficher ne fait que rendre recopiable ce que
-# .env contient déjà.
+# Retire des noms de .env — la migration, au moment où on la demande, et pas
+# dans le dos de qui lance. Toutes les formes d'écriture y passent (« X=… »,
+# « export X=… », indentée, et la ligne commentée qui porte la même valeur) :
+# n'en reconnaître qu'une laisserait un ancien secret dormir en clair, en
+# contradiction avec celui qu'on vient d'écrire. Le fichier neuf est renommé sur
+# l'ancien — jamais de .env à moitié écrit.
+retirer_noms_du_env() {
+    local tmp ligne nu nom retirer
+    [ -f "$FICHIER_ENV" ] || return 0
+    [ -w "$FICHIER_ENV" ] || return 1
+    tmp=$(mktemp "$(dirname "$FICHIER_ENV")/.env.neuf.XXXXXX") || return 1
+    while IFS= read -r ligne || [ -n "$ligne" ]; do
+        nu=${ligne#"${ligne%%[![:space:]]*}"}
+        # Une ligne commentée compte aussi : « # OBSIA_UI_TOKEN=… » porte
+        # exactement la même valeur en clair, et l'annonce « plus dans .env »
+        # serait fausse si elle restait.
+        nu=${nu#\#}
+        nu=${nu#"${nu%%[![:space:]]*}"}
+        nu=${nu#export}
+        nu=${nu#"${nu%%[![:space:]]*}"}
+        retirer=""
+        for nom in "$@"; do
+            if [[ $nu == "$nom="* ]]; then
+                retirer=1
+                break
+            fi
+        done
+        [ -z "$retirer" ] || continue
+        printf '%s\n' "$ligne"
+    done <"$FICHIER_ENV" >"$tmp"
+    chmod 600 "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$FICHIER_ENV" || {
+        rm -f "$tmp"
+        return 1
+    }
+}
+
+# `nouveau-jeton` : tirer, écrire dans le fichier chiffré, retirer de .env,
+# afficher, relancer. C'est le seul endroit où le jeton s'affiche, et il y passe
+# sur la sortie standard seulement — jamais dans data/serveur.log, qui ne reçoit
+# que la sortie du serveur.
 nouveau_jeton() {
     local jeton
     jeton=$(tirer_jeton) || jeton=""
     case "$jeton" in
     "" | *[!A-Za-z0-9_-]*)
-        echo "Aucun jeton n'a pu être tiré ici (ni python3, ni openssl) — .env est intact." >&2
+        echo "Aucun jeton n'a pu être tiré ici (ni python3, ni openssl) — rien n'a été modifié." >&2
         echo "  Installer l'un des deux, puis relancer cette commande." >&2
         exit 1
         ;;
     esac
     # 43 caractères attendus ; en dessous de 32, le tirage n'est pas celui prévu.
     if [ "${#jeton}" -lt 32 ]; then
-        echo "Le jeton tiré ne fait que ${#jeton} caractères — .env est intact." >&2
+        echo "Le jeton tiré ne fait que ${#jeton} caractères — rien n'a été modifié." >&2
         exit 1
     fi
-    ecrire_jeton_env "$jeton" || {
-        echo "L'écriture dans .env a échoué — .env n'a pas été modifié." >&2
+    ecrire_secret_secrets "$VARIABLE_JETON" "$jeton" || {
+        echo "L'écriture dans $FICHIER_SECRETS_COMMUN a échoué — le fichier n'a pas été modifié." >&2
+        echo "  Vérifier que sops voit la clé age, et que les règles .sops.yaml de $(dirname "$FICHIER_SECRETS_COMMUN") portent sa clé publique." >&2
         exit 1
     }
+    retirer_noms_du_env "$VARIABLE_JETON" || {
+        echo "ATTENTION : la ligne $VARIABLE_JETON n'a pas pu être retirée de $FICHIER_ENV." >&2
+        echo "  Elle est désormais ignorée — le fichier chiffré fait foi — mais elle reste en clair : la supprimer à la main." >&2
+    }
     echo
-    echo "Nouveau jeton — écrit dans .env (jamais versionné, jamais dans le journal) :"
+    echo "Nouveau jeton — écrit dans $FICHIER_SECRETS_COMMUN (chiffré ; ni .env, ni le journal) :"
     echo
     echo "    $jeton"
     echo
@@ -250,16 +318,156 @@ creation_du_fichier_service() {
     [ -n "$cle" ] || cle="<clé age publique de $regles>"
     echo "  mkdir -p '$(dirname "$FICHIER_SECRETS_SERVICE")'"
     echo "  printf '$TEMOIN_DU_SERVICE: \"$NOM_SERVICE\"\n' | \\"
-    echo "    sops --encrypt --age $cle --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_SERVICE'"
+    echo "    sops --encrypt --age $cle --filename-override '$(basename "$FICHIER_SECRETS_SERVICE")' --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_SERVICE'"
     echo "  Le témoin porte le nom du service : une unité qui injecterait le fichier"
     echo "  d'un voisin est ainsi reconnue, et la saisie refusée."
+}
+
+# Le nom est-il dans l'un des deux fichiers ? On ne consulte que les noms déjà
+# déchiffrés par verifier_les_secrets : aucune valeur n'est relue, et sops n'est
+# pas rappelé pour rien.
+nom_dans_les_secrets() {
+    printf '%s\n%s\n' "${NOMS_COMMUNS:-}" "${NOMS_SERVICE:-}" | grep -qx -- "$1"
+}
+
+# La commande de migration d'un secret resté dans .env : une seule, celle du
+# dépôt. `migrer-secrets` verse la valeur par l'entrée standard — jamais en
+# argument, `ps` la lirait —, ne recrée pas le fichier commun (elle s'y ajoute),
+# RELIT le nom écrit, puis retire la ligne du .env, commentée comprise. Des
+# one-liners recopiés ne tenaient pas ces trois gardes : on ne recopie plus rien.
+commande_de_migration() {
+    echo "    ./$(basename "$0") migrer-secrets" >&2
+    echo "    (elle ajoute $1 à $FICHIER_SECRETS_COMMUN — sans le recréer —, vérifie que le nom y est, puis retire la ligne de $FICHIER_ENV)" >&2
+}
+
+# La variable est-elle AFFECTÉE par .env, hors commentaire ? Le fichier est sourcé
+# plus haut, donc sa valeur est déjà là — mais « # X=… » n'affecte rien, et
+# prétendre migrer une valeur qui ne vient pas de .env serait faux.
+variable_affectee_dans_env() {
+    grep -qE "^[[:space:]]*(export[[:space:]]+)?[[:space:]]*$1=" "$FICHIER_ENV"
+}
+
+# Ce nom est-il dans la liste (une par ligne) ? Un nom entier, jamais un préfixe.
+nom_parmi() {
+    printf '%s\n' "$1" | grep -qx -- "$2"
+}
+
+# Les noms du fichier commun, ou rien s'il n'existe pas encore. Un échec de sops
+# n'est PAS un fichier vide : il remonte.
+noms_du_fichier_commun() {
+    [ -f "$FICHIER_SECRETS_COMMUN" ] || return 0
+    noms_de_secrets "$FICHIER_SECRETS_COMMUN"
+}
+
+# `migrer-secrets` : verser dans le fichier commun les secrets qu'un .env porte
+# encore, puis en retirer les lignes — dans cet ordre, et sous trois gardes :
+#   1. une valeur lue VIDE se SAUTE, en le disant, et sa ligne reste en place :
+#      un secret vide rangé dans le fichier, puis effacé du .env, serait la seule
+#      copie perdue — et rien ne le signalerait. Sortir en erreur serait trop :
+#      la configuration livrée (`.env` copié de `.env.example`) porte une clé
+#      vide, et le jeton, lui, valide ;
+#   2. un nom DÉJÀ dans le fichier chiffré n'est pas réécrit (le fichier fait
+#      foi) : seule la ligne périmée du .env s'en va ;
+#   3. le retrait attend que le nom soit RELU après l'écriture : un `sops set`
+#      qui réussit sans écrire laisserait sinon le .env sans sa seule copie.
+migrer_les_secrets() {
+    local variable noms deja a_verser vide
+    noms=$(noms_du_fichier_commun) || {
+        echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — rien n'a été écrit, rien n'a été retiré." >&2
+        exit 1
+    }
+    deja=""
+    a_verser=""
+    vide=""
+    for variable in "$VARIABLE_JETON" "$VARIABLE_CLE_MODELES"; do
+        variable_affectee_dans_env "$variable" || continue
+        if nom_parmi "$noms" "$variable"; then
+            deja="$deja $variable"
+            continue
+        fi
+        if [ -z "${!variable:-}" ]; then
+            vide="$vide $variable"
+            continue
+        fi
+        a_verser="$a_verser $variable"
+    done
+    for variable in $vide; do
+        echo "rien à verser pour $variable : la valeur lue dans $FICHIER_ENV est vide — sa ligne reste en place, et rien n'est écrit dans $FICHIER_SECRETS_COMMUN."
+    done
+    if [ -z "$deja" ] && [ -z "$a_verser" ]; then
+        if [ -n "$vide" ]; then
+            echo "Rien à verser : ce que $FICHIER_ENV affecte l'est à vide — les autres secrets s'écrivent avec ./$(basename "$0") nouveau-jeton."
+        else
+            echo "Rien à migrer dans $FICHIER_ENV : ni $VARIABLE_JETON ni $VARIABLE_CLE_MODELES n'y sont affectés."
+        fi
+        echo "  Les lignes commentées ne sont pas lues — « # $VARIABLE_JETON=… » n'est pas une affectation — et rien n'est recopié d'un commentaire."
+        return 0
+    fi
+    for variable in $deja; do
+        echo "$variable est déjà dans $FICHIER_SECRETS_COMMUN — la valeur de $FICHIER_ENV n'a pas été recopiée (le fichier chiffré fait foi)."
+    done
+    for variable in $a_verser; do
+        if ! ecrire_secret_secrets "$variable" "${!variable}"; then
+            echo "L'écriture de $variable dans $FICHIER_SECRETS_COMMUN a échoué — rien n'a été retiré de $FICHIER_ENV, qui en garde la copie." >&2
+            exit 1
+        fi
+        noms=$(noms_du_fichier_commun 2>/dev/null) || noms=""
+        if ! nom_parmi "$noms" "$variable"; then
+            echo "$variable n'a pas été retrouvé dans $FICHIER_SECRETS_COMMUN après l'écriture — rien n'a été retiré de $FICHIER_ENV, qui en garde la seule copie." >&2
+            exit 1
+        fi
+        echo "$variable : versé dans $FICHIER_SECRETS_COMMUN — sa valeur est passée par l'entrée standard."
+    done
+    if ! retirer_noms_du_env $deja $a_verser; then
+        echo "ATTENTION : les lignes n'ont pas pu être retirées de $FICHIER_ENV — elles restent en clair, à supprimer à la main." >&2
+        exit 1
+    fi
+    echo "Lignes retirées de $FICHIER_ENV :$(printf ' %s' $deja $a_verser) — le fichier chiffré fait foi."
+    echo "Relancer : ./$(basename "$0")"
+}
+
+# Le jeton, contrôlé LÀ OÙ LE SERVICE LE LIRA : dans l'environnement que sops
+# construit, avec le même empilement que le service — fichier commun d'abord,
+# fichier du service dedans. Le lanceur n'en reçoit qu'un NOMBRE, la longueur :
+# de quoi refuser sans jamais lire, afficher ni journaliser la valeur, et de quoi
+# ne plus dépendre de .env pour ce contrôle.
+controler_le_jeton() {
+    local interne longueur
+    interne=$(printf 't=${%s:-}; printf "%%s" "${#t}"' "$VARIABLE_JETON")
+    interne=$(printf 'exec bash -c %q' "$interne")
+    interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_SERVICE" "$interne")
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_COMMUN" "$interne")
+    fi
+    longueur=$(bash -c "$interne" 2>/dev/null) || longueur=""
+    case "$longueur" in
+    "")
+        echo "$SOPS_BIN n'a pas rendu l'environnement du service — le jeton n'a pas pu être contrôlé. Rien n'a été lancé." >&2
+        exit 1
+        ;;
+    *[!0-9]*)
+        echo "Le contrôle du jeton a rendu autre chose qu'une longueur — rien n'a été lancé." >&2
+        exit 1
+        ;;
+    0)
+        echo "$VARIABLE_JETON est absent des secrets : ni $FICHIER_SECRETS_COMMUN ni $FICHIER_SECRETS_SERVICE ne le portent. Rien n'a été lancé." >&2
+        echo "  En tirer un, l'écrire dans le fichier chiffré et afficher l'adresse, en une commande :" >&2
+        echo "    ./$(basename "$0") nouveau-jeton" >&2
+        exit 1
+        ;;
+    esac
+    JETON_LONGUEUR=$longueur
 }
 
 # Refuse — avant le venv, l'instance et nouveau-jeton — si les deux fichiers ne
 # peuvent pas cohabiter. Nomme le fichier, la variable et les deux chemins ;
 # ne dit jamais une valeur.
 verifier_les_secrets() {
-    local noms_communs="" noms_service doublons intrus temoin
+    local intrus temoin
+    # Retenus pour la suite : les noms déjà déchiffrés servent à savoir, sans
+    # rappeler sops ni lire une valeur, si un secret est dans les fichiers.
+    NOMS_COMMUNS=""
+    NOMS_SERVICE=""
     SOPS_BIN=$(command -v sops) || {
         echo "sops est introuvable — c'est lui qui déchiffre $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE pour le service." >&2
         echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer." >&2
@@ -273,12 +481,12 @@ verifier_les_secrets() {
         exit 1
     fi
     if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
-        noms_communs=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN") || {
+        NOMS_COMMUNS=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN") || {
             echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
             exit 1
         }
     fi
-    noms_service=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE") || {
+    NOMS_SERVICE=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE") || {
         echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
         exit 1
     }
@@ -291,7 +499,7 @@ verifier_les_secrets() {
     fi
     # Le fichier commun n'est pas celui du service : une clé d'interface y serait
     # recopiée à la réécriture, et le démarrage suivant échouerait pour doublon.
-    intrus=$(printf '%s\n' "$noms_communs" | grep -E "^${PREFIXE_CLE}[A-Za-z0-9_]*$" || true)
+    intrus=$(printf '%s\n' "$NOMS_COMMUNS" | grep -E "^${PREFIXE_CLE}[A-Za-z0-9_]*$" || true)
     [ -z "$intrus" ] || {
         echo "Une clé de fournisseur est dans le fichier commun, qui n'est pas le sien :" >&2
         while IFS= read -r nom; do
@@ -300,15 +508,42 @@ verifier_les_secrets() {
         echo "  La saisir au panneau Fournisseurs (elle ira dans $FICHIER_SECRETS_SERVICE), puis la retirer du fichier commun — sinon la réécriture la recopie et le démarrage suivant échoue pour doublon." >&2
         exit 1
     }
-    doublons=$(printf '%s\n%s\n' "$noms_communs" "$noms_service" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
-    [ -z "$doublons" ] || {
-        echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
-        while IFS= read -r nom; do
-            echo "  $nom : $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE" >&2
-        done <<<"$doublons"
-        echo "  Garder chaque nom dans un seul des deux fichiers, puis relancer." >&2
-        exit 1
-    }
+    verifier_les_doublons
+}
+
+# Un nom présent dans les deux fichiers serait écrasé en silence par le second :
+# refusé partout où les noms sont lus, y compris par `installer-unite`, qui n'a
+# pas besoin des valeurs mais ne doit pas installer une unité qui refusera de
+# démarrer.
+verifier_les_doublons() {
+    local doublons nom
+    doublons=$(printf '%s\n%s\n' "${NOMS_COMMUNS:-}" "${NOMS_SERVICE:-}" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
+    [ -n "$doublons" ] || return 0
+    echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
+    while IFS= read -r nom; do
+        echo "  $nom : $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE" >&2
+    done <<<"$doublons"
+    echo "  Garder chaque nom dans un seul des deux fichiers, puis relancer." >&2
+    exit 1
+}
+
+# Pour `installer-unite`, qui n'a pas besoin des valeurs : lire les NOMS des deux
+# fichiers, en tolérant l'échec. Un fichier illisible ne doit pas empêcher
+# d'écrire l'unité — mais il interdit d'affirmer ce qu'il porte, et donc
+# d'imprimer une commande de migration qui recopierait une valeur périmée
+# par-dessus la valeur courante du fichier.
+lire_les_noms_sans_echouer() {
+    NOMS_COMMUNS=""
+    NOMS_SERVICE=""
+    NOMS_ILLISIBLES=""
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        NOMS_COMMUNS=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN" 2>/dev/null) || NOMS_ILLISIBLES=1
+    fi
+    if [ -f "$FICHIER_SECRETS_SERVICE" ]; then
+        NOMS_SERVICE=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE" 2>/dev/null) || NOMS_ILLISIBLES=1
+    fi
+    [ -z "$NOMS_ILLISIBLES" ] || NOMS_COMMUNS="" NOMS_SERVICE=""
+    return 0
 }
 
 
@@ -344,10 +579,10 @@ statut)
     fi
     exit 0
     ;;
-lancer | nouveau-jeton | installer-unite | service)
+lancer | nouveau-jeton | migrer-secrets | installer-unite | service)
     ;;
 *)
-    echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton]" >&2
+    echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton|migrer-secrets]" >&2
     exit 1
     ;;
 esac
@@ -356,7 +591,7 @@ esac
 #    instance qui tourne ne doit pas être coupée par un refus qui n'a
 #    pas besoin d'elle.
 [ -f "$FICHIER_ENV" ] || {
-    echo "$FICHIER_ENV est absent — copier .env.example à cet endroit (chmod 600) et remplir OBSIA_UI_TOKEN." >&2
+    echo "$FICHIER_ENV est absent — copier .env.example à cet endroit (chmod 600) et y mettre les réglages non secrets ; le jeton, lui, se range dans le fichier commun chiffré (./$(basename "$0") nouveau-jeton)." >&2
     exit 1
 }
 if grep -q $'\r' "$FICHIER_ENV"; then
@@ -416,38 +651,100 @@ done
 #          doivent pouvoir cohabiter pour que le service démarre. Leurs chemins
 #          se règlent par variables (tests, autre installation) ; celui du
 #          service est exporté pour que l'application écrive dans le fichier que
-#          le lanceur relit. `installer-unite` n'en a pas besoin : elle n'écrit
-#          que des chemins.
+#          le lanceur relit. Ils se résolvent toujours, même pour
+#          `installer-unite` : c'est ce qui lui permet, plus bas, de dire qu'un
+#          secret dort encore dans .env.
+FICHIER_SECRETS_COMMUN="${OBSIA_UI_FICHIER_SECRETS_COMMUN:-$SECRETS_COMMUN}"
+FICHIER_SECRETS_SERVICE="${OBSIA_UI_FICHIER_SECRETS:-$SECRETS_SERVICE}"
 if [ "$commande" != installer-unite ]; then
-    FICHIER_SECRETS_COMMUN="${OBSIA_UI_FICHIER_SECRETS_COMMUN:-$SECRETS_COMMUN}"
-    FICHIER_SECRETS_SERVICE="${OBSIA_UI_FICHIER_SECRETS:-$SECRETS_SERVICE}"
     export OBSIA_UI_FICHIER_SECRETS="$FICHIER_SECRETS_SERVICE"
     verifier_les_secrets
+else
+    # `installer-unite` n'écrit que des chemins : elle n'a pas besoin de
+    # déchiffrer, mais elle lit les noms pour ne rien dire de faux plus bas — et
+    # pour refuser un doublon comme partout ailleurs.
+    lire_les_noms_sans_echouer
+    verifier_les_doublons
 fi
 
-# 1 ter. Le jeton se tire à neuf AVANT la lecture de sa valeur : cette commande
-#         existe précisément pour les cas où il est vide ou trop court, et
-#         refuser pour cette raison serait un cercle. Elle réécrit .env, montre
-#         le résultat, puis relance — un seul geste, celui qu'on peut taper
-#         depuis un téléphone.
+# 1 bis c. `migrer-secrets` : la migration des lignes restées dans .env, en une
+#          commande — verser, relire, retirer. Elle sort ici : ce n'est pas un
+#          lancement, elle n'a pas de jeton à contrôler ni de service à démarrer.
+if [ "$commande" = migrer-secrets ]; then
+    migrer_les_secrets
+    exit 0
+fi
+
+# 1 ter. Le jeton se tire à neuf AVANT le contrôle de sa valeur : cette commande
+#         existe précisément pour les cas où il est absent ou trop court, et
+#         refuser pour cette raison serait un cercle. Elle écrit le jeton dans le
+#         fichier commun chiffré, le retire de .env, montre l'adresse, puis
+#         relance — un seul geste, celui qu'on peut taper depuis un téléphone.
 if [ "$commande" = nouveau-jeton ]; then
     nouveau_jeton
     echo "Redémarrage avec le nouveau jeton…"
     exec "$0" lancer
 fi
 
-[ -n "${OBSIA_UI_TOKEN:-}" ] || {
-    echo "OBSIA_UI_TOKEN est vide dans .env." >&2
-    exit 1
-}
+# 1 quater. Un secret resté dans .env n'est plus servi. .env étant sourcé, sa
+#           valeur serait héritée par le service : on la retire de
+#           l'environnement pour que le fichier chiffré soit la seule source, on
+#           le dit sans l'afficher, et on donne la commande de migration — le
+#           lanceur ne recopie jamais un secret dans le dos de qui lance.
+JETON_RESTE_DANS_ENV=""
+[ -z "${OBSIA_UI_TOKEN:-}" ] || JETON_RESTE_DANS_ENV=1
+CLE_RESTE_DANS_ENV=""
+[ -z "${OBSIA_UI_OPENAI_API_KEY:-}" ] || CLE_RESTE_DANS_ENV=1
+unset OBSIA_UI_TOKEN OBSIA_UI_OPENAI_API_KEY
 
-# Un jeton court se devine sur le réseau privé et laisse entrer dans le coffre :
-# on le dit ici, sans l'afficher ni le remplacer — le choix reste à l'humain, et
-# la commande qui le corrige tient en un mot.
-if [ "${#OBSIA_UI_TOKEN}" -lt 24 ]; then
-    echo "ATTENTION : le jeton de .env ne fait que ${#OBSIA_UI_TOKEN} caractères — trop court."
-    echo "  En tirer un de 43, l'écrire dans .env et relancer, en une commande :"
-    echo "    ./$(basename "$0") nouveau-jeton"
+if [ -n "$JETON_RESTE_DANS_ENV" ]; then
+    if [ -n "${NOMS_ILLISIBLES:-}" ]; then
+        # Rien n'a pu être lu : affirmer « absent » ou imprimer la migration
+        # reviendrait à écraser peut-être une valeur courante par une périmée.
+        echo "$VARIABLE_JETON est encore dans $FICHIER_ENV, mais les fichiers chiffrés n'ont pas pu être lus ici ($FICHIER_SECRETS_COMMUN / $FICHIER_SECRETS_SERVICE) : je n'affirme rien sur ce qu'ils portent, et je ne donne aucune commande de migration." >&2
+        echo "  Le mode service refusera de démarrer tant que ces fichiers ne se déchiffrent pas." >&2
+    elif nom_dans_les_secrets "$VARIABLE_JETON"; then
+        echo "$VARIABLE_JETON est encore dans $FICHIER_ENV : il n'y est plus lu — le fichier chiffré fait foi — mais la ligne y reste en clair." >&2
+        echo "  La retirer, avec le reste de ce qui traîne :" >&2
+        commande_de_migration "$VARIABLE_JETON" >&2
+    else
+        echo "$VARIABLE_JETON est encore dans $FICHIER_ENV, et absent des deux fichiers chiffrés : il n'y est plus lu." >&2
+        echo "  Le verser sans le taper ni l'afficher, puis retirer la ligne :" >&2
+        commande_de_migration "$VARIABLE_JETON" >&2
+        echo "  Ou en tirer un neuf d'un coup : ./$(basename "$0") nouveau-jeton" >&2
+        if [ "$commande" = installer-unite ]; then
+            echo "  L'unité refusera de démarrer tant que le jeton n'est pas dans le fichier chiffré." >&2
+        else
+            exit 1
+        fi
+    fi
+fi
+if [ -n "$CLE_RESTE_DANS_ENV" ]; then
+    echo "$VARIABLE_CLE_MODELES est encore dans $FICHIER_ENV : les secrets ne s'y lisent plus." >&2
+    if [ -n "${NOMS_ILLISIBLES:-}" ]; then
+        echo "  Les fichiers chiffrés n'ont pas pu être lus ici : je n'affirme rien sur ce qu'ils portent, et je ne donne aucune commande de migration." >&2
+    elif nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
+        echo "  Le fichier chiffré le porte déjà et l'emporte — retirer la ligne du .env :" >&2
+        commande_de_migration "$VARIABLE_CLE_MODELES" >&2
+    else
+        echo "  S'il s'agit d'une vraie clé, la verser dans le fichier chiffré :" >&2
+        commande_de_migration "$VARIABLE_CLE_MODELES" >&2
+        echo "  S'il s'agit du repli factice ($CLE_API), ne pas la verser — la retirer à la main de $FICHIER_ENV." >&2
+    fi
+fi
+
+# 1 quinquies. Le jeton, contrôlé là où le service le lira : après l'injection.
+#              .env ne décide plus ni de sa présence, ni de sa longueur.
+if [ "$commande" != installer-unite ]; then
+    controler_le_jeton
+    # Un jeton court se devine sur le réseau privé et laisse entrer dans le
+    # coffre : on le dit ici, sans l'afficher ni le remplacer — le choix reste à
+    # l'humain, et la commande qui le corrige tient en un mot.
+    if [ "$JETON_LONGUEUR" -lt 24 ]; then
+        echo "ATTENTION : le jeton des secrets ne fait que $JETON_LONGUEUR caractères — trop court."
+        echo "  En tirer un de 43, l'écrire dans le fichier chiffré et relancer, en une commande :"
+        echo "    ./$(basename "$0") nouveau-jeton"
+    fi
 fi
 
 # Une divergence entre .env et les réglages du script se dit — les réglages
@@ -464,13 +761,14 @@ for paire in "OBSIA_UI_HOST:$HOTE" "OBSIA_UI_PORT:$PORT" "OBSIA_UI_PUBLIC_HOST:$
     fi
 done
 
-# Deux des variables où .env gagne : sans valeur dans .env, le repli du
-# script s'applique — ça doit s'entendre aussi.
+# Les variables où le repli du script s'applique : sans valeur ailleurs, ça doit
+# s'entendre aussi. La clé des modèles n'est plus cherchée dans .env — elle y a
+# été retirée plus haut : c'est le fichier chiffré qui la porte, ou le repli.
 if [ -z "${OBSIA_UI_OPENAI_BASE_URL:-}" ]; then
     echo "OBSIA_UI_OPENAI_BASE_URL absent de .env — le script met son repli : $URL_MODELES"
 fi
-if [ -z "${OBSIA_UI_OPENAI_API_KEY:-}" ]; then
-    echo "OBSIA_UI_OPENAI_API_KEY absent de .env — le script met une clé factice : $CLE_API"
+if [ -z "${NOMS_ILLISIBLES:-}" ] && ! nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
+    echo "$VARIABLE_CLE_MODELES n'est dans aucun fichier chiffré — le script met une clé factice : $CLE_API"
 fi
 
 [ -d "$CHEMIN_COFFRE" ] || {
