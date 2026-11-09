@@ -77,3 +77,71 @@ def _faute(etat: Etat, cause: str) -> Decision:
     if etat.redemande:
         return Decision(ARRETER, etat, cause=f"seconde réponse inutilisable : {cause}")
     return Decision(REDEMANDER, replace(etat, redemande=True), cause=cause)
+
+
+# --------------------------------------------- M1b-2b/3 : l'état d'une boucle
+# L'état de boucle vit en mémoire et ne survit pas à l'interface (garde-fou 2) :
+# ce qui doit durer s'écrit au carnet, aux moments où la personne est là.
+
+PLAN = "plan"  # le gestionnaire rédige le registre des tâches
+REVUE = "revue"  # le plan attend la personne : aucun ticket avant son accord
+FINIE = "finie"
+ARRETEE = "arretee"
+OUVERTES = (PLAN, REVUE)
+
+
+@dataclass
+class Boucle:
+    demande: str
+    phase: str = PLAN
+    tour: str = ""  # identifiant du tour du gestionnaire attendu
+    plan: str = ""
+    cause: str = ""
+    etat: Etat = Etat()
+
+    def vue(self) -> dict:
+        return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
+                "cause": self.cause, "tours": self.etat.tours, "compteur": self.etat.compteur}
+
+
+class Boucles:
+    """Les boucles en cours, une par conversation, sous un seul verrou."""
+
+    def __init__(self):
+        import threading
+        self.verrou = threading.Lock()
+        self._par_session: dict[str, Boucle] = {}
+
+    def obtenir(self, id_session: str) -> Boucle | None:
+        with self.verrou:
+            return self._par_session.get(id_session)
+
+    def ouvrir(self, id_session: str, demande: str) -> Boucle | None:
+        """Ouvre une boucle, ou rend None s'il y en a déjà une d'ouverte."""
+        with self.verrou:
+            courante = self._par_session.get(id_session)
+            if courante is not None and courante.phase in OUVERTES:
+                return None
+            boucle = Boucle(demande=demande)
+            self._par_session[id_session] = boucle
+            return boucle
+
+    def oublier(self, id_session: str) -> None:
+        with self.verrou:
+            self._par_session.pop(id_session, None)
+
+
+#: Le registre du processus : un état de boucle n'a pas à survivre à l'interface.
+REGISTRE = Boucles()
+
+
+def consigne_du_plan(demande: str) -> str:
+    """Ce que reçoit le gestionnaire au départ (skill `orchestration-equipe`, §2)."""
+    return (
+        f"{demande}\n\n"
+        "Tu conduis l'équipe selon le skill orchestration-equipe. Rends d'abord le "
+        "registre des tâches : les faits (donnés ou vérifiés, à chercher, à déduire, "
+        "suppositions) puis le plan, une ligne par étape "
+        "« <n>. [<membre>] <ce qu'il fait> -> <ce qu'il rend> ». "
+        "Ne délègue rien : le plan attend l'accord de la personne."
+    )

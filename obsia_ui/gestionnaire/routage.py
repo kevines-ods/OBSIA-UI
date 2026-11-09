@@ -32,6 +32,9 @@ Routes :
                                     vide le fil sans fermer la session (US-27,
                                     phase 12) — rien à envoyer ; 409 tant qu'un
                                     tour tourne
+  POST /sessions/<id>/boucle       ouvre la boucle d'équipe (M1b) : {"demande"} ;
+                                    le gestionnaire rédige le plan, qui attend
+                                    l'accord de la personne
 
 **Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
 le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
@@ -98,4 +101,5 @@ SESSIONS_POST = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
+    "boucle": "_post_boucle",
 }

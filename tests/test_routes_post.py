@@ -87,6 +87,7 @@ STATUTS = {
     "/sessions/inconnue/niveau": 404,
     "/sessions/inconnue/nom": 404,
     "/sessions/inconnue/suppression": 404,
+    "/sessions/inconnue/boucle": 404,
     "/mcp-interface/cle": 202,
     "/sessions/inconnue/sous-agent/prop": 400,
     "/sessions/inconnue/sous-agent/prop/arret": 409,
@@ -118,6 +119,7 @@ FRAGMENTS = {
     "/sessions/inconnue/niveau": b"session introuvable",
     "/sessions/inconnue/nom": b"session introuvable",
     "/sessions/inconnue/suppression": b"session introuvable",
+    "/sessions/inconnue/boucle": b"session introuvable",
 }
 
 #: Le routage figé, valeurs comprises — pas seulement les clés : une méthode mal
@@ -143,6 +145,7 @@ METHODES_SESSIONS = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
+    "boucle": "_post_boucle",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.

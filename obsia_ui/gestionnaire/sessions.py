@@ -13,8 +13,9 @@ import json
 import queue
 import threading
 import time
+import traceback
 from typing import Callable
-from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -70,6 +71,20 @@ def titre_de_fin(tour, autoriser_delegation: bool,
             return ""
         return "suite en échec" if tour.erreur else "suite terminée"
     return "tour en échec" if tour.erreur else "tour terminé"
+
+
+def _boucle_apres_tour(session, tour) -> None:
+    """Un tour vient de finir : la boucle de la session avance s'il était le sien."""
+    boucle = module_boucle.REGISTRE.obtenir(session.id)
+    if boucle is None or boucle.tour != tour.id:
+        return
+    if boucle.phase == module_boucle.PLAN:
+        if tour.arrete or tour.erreur or not tour.reponse:
+            boucle.phase = module_boucle.ARRETEE
+            boucle.cause = "arrêtée par la personne" if tour.arrete else (
+                tour.erreur or "le gestionnaire n'a rendu aucun plan")
+        else:
+            boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
 
 
 class SessionsMixin:
@@ -133,6 +148,8 @@ class SessionsMixin:
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        etat["boucle"] = boucle.vue() if boucle else None
         return etat
 
     def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -428,6 +445,47 @@ class SessionsMixin:
                 "Un message est encore en cours dans cette conversation : "
                 "attendez sa réponse avant d'en envoyer un autre.")})
         return session, tour, agent
+
+    def _post_boucle(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M1b : ouvre la boucle d'équipe — le gestionnaire rédige le plan.
+
+        Le tour du gestionnaire tourne sans délégation par bloc : dans la
+        boucle, le registre est le seul ticket (garde-fou 6). Rien ne part
+        vers un membre avant l'accord de la personne sur le plan.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        demande = corps.get("demande")
+        if not isinstance(demande, str) or not demande.strip():
+            self._json(400, {"erreur": "demande vide", "code": "demande_vide"})
+            return
+        membres = [a.get("agent") for a in (session.equipe or {}).get("agents", [])]
+        if not [m for m in membres if m and m != session.agent]:
+            self._json(409, {"erreur": "une boucle demande une équipe d'au moins un membre", "code": "sans_equipe"})
+            return
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        boucle = module_boucle.REGISTRE.ouvrir(session.id, demande.strip())
+        if boucle is None:
+            self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
+            return
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session, module_boucle.consigne_du_plan(boucle.demande), seul=True)
+        except FilOccupe:
+            module_boucle.REGISTRE.oublier(session.id)
+            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
+            return
+        boucle.tour = tour.id
+        self._json(202, {"boucle": boucle.vue()})
+        self._personne_a_agi(session.id)
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
 
     def _lancer_tour(self, session, tour, agent) -> None:
         """Fait tourner un tour préparé par `_preparer_tour`, une fois la
@@ -809,7 +867,16 @@ class SessionsMixin:
                     ),
                 )
 
-        threading.Thread(target=travailler, daemon=True).start()
+        def travailler_puis_boucle():
+            try:
+                travailler()
+            finally:
+                try:
+                    _boucle_apres_tour(session, tour)
+                except Exception:  # noqa: BLE001 — la boucle ne tue pas le fil
+                    traceback.print_exc()
+
+        threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 
     def _propositions_de_sous_agent(self) -> list[dict]:
         """Les versions qu'un sous-agent peut **réellement** lancer, et leur rôle.
