@@ -37,6 +37,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import fake_openai  # noqa: E402
+import secrets_de_test  # noqa: E402
+
+# Depuis la règle §4, une clé de fournisseur s'écrit dans le fichier chiffré du
+# service : ce décor pose un faux sops et le témoin dans un dossier temporaire.
+DECOR = secrets_de_test.pose()
 
 ECHECS = []
 
@@ -232,5 +237,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    issue = main()
+    try:
+        issue = main()
+    finally:
+        DECOR.retirer()
     sys.exit(1 if ECHECS else (issue or 0))

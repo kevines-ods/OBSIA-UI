@@ -20,6 +20,7 @@ import base64
 import json
 import os
 import stat
+import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -109,8 +110,11 @@ def installer(dossier=None, avec_regles=True):
     bacs = os.path.join(dossier, "bin")
     os.makedirs(bacs, exist_ok=True)
     executable = os.path.join(bacs, "sops")
+    # Le shebang porte le python absolu : un test peut réduire le PATH au sien
+    # (épreuves hermétiques) sans que le faux sops se perde en « commande
+    # introuvable » — le vrai sops, lui, est un binaire.
     with open(executable, "w", encoding="utf-8") as f:
-        f.write(_PROGRAMME)
+        f.write("#!%s\n%s" % (sys.executable, _PROGRAMME.split("\n", 1)[1]))
     os.chmod(executable, os.stat(executable).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     config = os.path.join(dossier, "config")
     os.makedirs(config, exist_ok=True)

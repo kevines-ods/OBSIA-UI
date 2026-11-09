@@ -20,6 +20,12 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(ICI))
 sys.path.insert(0, ICI)
 
+import secrets_de_test  # noqa: E402
+
+# Depuis la règle §4, une clé de fournisseur s'écrit dans le fichier chiffré du
+# service : ce décor pose un faux sops et le témoin dans un dossier temporaire.
+DECOR = secrets_de_test.pose()
+
 echecs = 0
 
 
@@ -214,5 +220,6 @@ finally:
     capteur.shutdown()
     shutil.rmtree(coffre, ignore_errors=True)
     shutil.rmtree(donnees, ignore_errors=True)
+    DECOR.retirer()
 
 sys.exit(1 if echecs else 0)
