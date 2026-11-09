@@ -51,6 +51,10 @@ DELAI_PAR_DEFAUT = 5.0
 #: braille à chaque demande fait couper le service, pas régler le jeton.
 _DEJA_DIT: set[str] = set()
 
+#: Le dernier échec d'envoi déjà dit. Une panne qui dure ne se répète pas à
+#: chaque dictée ; le premier échec qui suit un succès se dit de nouveau.
+_DERNIER_ECHEC: dict[str, str | None] = {"detail": None}
+
 #: L'alphabet d'un en-tête HTTP : ASCII imprimable, sans espace. Un jeton qui en
 #: sort ferait lever à `http.client` un `ValueError` **qui recopie le jeton** ;
 #: un jeton se refuse donc avant de bâtir la requête.
@@ -95,7 +99,9 @@ def _dire(motif: str) -> None:
 
 def _echec(journal, detail: str) -> None:
     """Consigne l'échec sans lever, sans jeton et sans adresse."""
-    print(f"ntfy : {detail} — le téléphone n'a pas été prévenu.", file=sys.stderr)
+    if _DERNIER_ECHEC["detail"] != detail:
+        _DERNIER_ECHEC["detail"] = detail
+        print(f"ntfy : {detail} — le téléphone n'a pas été prévenu.", file=sys.stderr)
     if journal is None:
         return
     try:
@@ -244,4 +250,6 @@ def notifier(config, consigne: str, agent: str, niveau: str, *,
     except (TimeoutError, OSError) as exc:
         _echec(journal, "délai dépassé" if isinstance(exc, TimeoutError) else "injoignable")
         return False
+    # Un envoi qui passe referme la panne : l'échec suivant se dira.
+    _DERNIER_ECHEC["detail"] = None
     return True
