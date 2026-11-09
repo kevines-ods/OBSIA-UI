@@ -270,6 +270,28 @@ def tester_prevenir_n_imprime_jamais_l_exception():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def tester_le_bruit_des_fins_de_tour():
+    """Seul un tour venu de la personne prévient le téléphone ; l'échec se dit."""
+    from obsia_ui import session as module_session
+    from obsia_ui.gestionnaire import sessions as module_sessions
+
+    titre = module_sessions.titre_de_fin
+    personne = module_session.Tour(instruction="range mes notes")
+    en_erreur = module_session.Tour(instruction="range mes notes",
+                                    erreur="modèle injoignable")
+    reveil = module_session.Tour(instruction="compte rendu",
+                                 reveil={"carte": "c1", "statut": "termine"})
+    delegue = module_session.Tour(instruction="ticket", agent="contradicteur")
+    verifier("un tour de la personne s'annonce « tour terminé »",
+             titre(personne, True) == "tour terminé", titre(personne, True))
+    verifier("un tour en erreur s'annonce « tour en échec »",
+             titre(en_erreur, True) == "tour en échec", titre(en_erreur, True))
+    verifier("un réveil de sous-agent ne prévient pas le téléphone",
+             titre(reveil, True) == "", titre(reveil, True))
+    verifier("un tour délégué ne prévient pas le téléphone",
+             titre(delegue, False) == "", titre(delegue, False))
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     dossier, chemin = dossier_avec_jeton()
@@ -370,6 +392,7 @@ def main():
     tester_la_redirection_n_emporte_pas_le_jeton()
     tester_un_jeton_mal_forme_ne_part_jamais()
     tester_prevenir_n_imprime_jamais_l_exception()
+    tester_le_bruit_des_fins_de_tour()
     tester_desactive_ne_casse_rien()
     tester_la_panne_ne_bloque_pas()
     tester_le_journal_note_une_alerte()
