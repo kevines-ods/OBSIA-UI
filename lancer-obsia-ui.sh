@@ -459,20 +459,45 @@ controler_le_jeton() {
     JETON_LONGUEUR=$longueur
 }
 
-# Refuse — avant le venv, l'instance et nouveau-jeton — si les deux fichiers ne
-# peuvent pas cohabiter. Nomme le fichier, la variable et les deux chemins ;
-# ne dit jamais une valeur.
+# Quel sops ? Celui que l'unité a retenu à l'installation (`Environment=
+# OBSIA_UI_SOPS=…`), sinon celui du PATH. Ce n'est pas une coquetterie : une
+# unité utilisateur systemd démarre avec un PATH minimal (`/usr/local/bin:/usr/bin`),
+# où `~/.local/bin` — l'emplacement habituel du binaire de github.com/getsops/sops
+# — n'est pas. Le terminal le trouvait, le service non, et l'unité bouclait sur
+# « sops est introuvable » dans data/serveur.log. Le chemin absolu noté par
+# `installer-unite` est la seule réponse que le service puisse relire.
+resoudre_sops() {
+    local note=${OBSIA_UI_SOPS:-}
+    if [ -n "$note" ]; then
+        if [ ! -x "$note" ]; then
+            echo "OBSIA_UI_SOPS vaut « $note », qui n'est pas un exécutable : sops a été déplacé ou désinstallé depuis l'installation." >&2
+            echo "  Réécrire l'unité avec le chemin qui répond : ./$(basename "$0") installer-unite" >&2
+            exit 1
+        fi
+        SOPS_BIN=$note
+        return 0
+    fi
+    SOPS_BIN=$(command -v sops) || {
+        echo "sops est introuvable — c'est lui qui déchiffre les fichiers de secrets du service." >&2
+        echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer." >&2
+        exit 1
+    }
+}
+
+# Les deux fichiers chiffrés ne peuvent pas cohabiter avec les mêmes clés
+# (contrat §4, §7) : un nom de secret doit vivre dans UN fichier, et un fichier
+# préfixé (`OBSIA_UI_CLE_*`) appartient au service. Ce contrôle se fait sur les
+# NOMS, jamais sur les valeurs. La vérification refuse net plutôt que de lancer
+# un service aux secrets ambigus : deux sources pour une même variable, et l'on
+# ne saurait plus laquelle fait foi. Elle nomme le fichier, la variable et les
+# deux chemins ; ne dit jamais une valeur.
 verifier_les_secrets() {
     local intrus temoin
     # Retenus pour la suite : les noms déjà déchiffrés servent à savoir, sans
     # rappeler sops ni lire une valeur, si un secret est dans les fichiers.
     NOMS_COMMUNS=""
     NOMS_SERVICE=""
-    SOPS_BIN=$(command -v sops) || {
-        echo "sops est introuvable — c'est lui qui déchiffre $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE pour le service." >&2
-        echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer." >&2
-        exit 1
-    }
+    resoudre_sops
     if [ ! -f "$FICHIER_SECRETS_SERVICE" ]; then
         echo "Le fichier de service $FICHIER_SECRETS_SERVICE est absent — sans lui le service n'a pas ses secrets (contrat §4)." >&2
         echo "  Le créer, chiffré, avec le seul témoin :" >&2
@@ -855,6 +880,30 @@ fi
 # Régénérer au même endroit après un démarrage du dossier — l'unité garde les
 # chemins d'installation.
 if [ "$commande" = installer-unite ]; then
+    # Le chemin ABSOLU de sops, résolu ici, dans l'environnement où il répond
+    # (`command -v`) : celui de l'unité ne voit pas `~/.local/bin`. Sans sops,
+    # pas d'unité — une unité qui bouclera sur « sops est introuvable » est pire
+    # qu'un refus, et c'est le bug qu'on répare.
+    if [ -n "${OBSIA_UI_SOPS:-}" ] && [ -x "${OBSIA_UI_SOPS:-}" ]; then
+        SOPS_ABSOLU=$OBSIA_UI_SOPS
+    else
+        SOPS_ABSOLU=$(command -v sops) || {
+            echo "sops est introuvable — sans lui, l'unité ne pourrait pas déchiffrer les secrets et bouclerait au démarrage." >&2
+            echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer :" >&2
+            echo "    ./$(basename "$0") installer-unite" >&2
+            exit 1
+        }
+    fi
+    # Un `command -v` peut rendre un nom nu si sops est une fonction du shell :
+    # l'unité, elle, n'en hérite pas — seul un chemin absolu compte.
+    case "$SOPS_ABSOLU" in
+    /*) ;;
+    *)
+        echo "Le chemin de sops résolu (« $SOPS_ABSOLU ») n'est pas absolu — l'unité ne saurait pas le suivre." >&2
+        echo "  Le régler à la main : OBSIA_UI_SOPS=/chemin/absolu/sops ./$(basename "$0") installer-unite" >&2
+        exit 1
+        ;;
+    esac
     mkdir -p "$CHEMIN_UNITES"
     # Ce que l'unité porte comme environnement. `OBSIA_UI_VENV` n'y entre que
     # s'il est réglé : un venv durable (`/srv/venvs/obsia-ui`) doit voyager avec
@@ -862,7 +911,9 @@ if [ "$commande" = installer-unite ]; then
     # /tmp/venv-obsia-ui, vidé au reboot — le venv serait recréé à chaque
     # démarrage, en silence. Non réglé, rien n'est écrit : le défaut du script
     # reste le seul, et une unité existante ne change pas.
-    lignes_env="Environment=OBSIA_UI_ENV=${FICHIER_ENV}"
+    lignes_env="Environment=OBSIA_UI_ENV=${FICHIER_ENV}
+# Le sops du shell, noté en absolu : le PATH de l'unité est minimal.
+Environment=OBSIA_UI_SOPS=${SOPS_ABSOLU}"
     if [ -n "${OBSIA_UI_VENV:-}" ]; then
         lignes_env="${lignes_env}
 Environment=OBSIA_UI_VENV=${OBSIA_UI_VENV}"
@@ -870,9 +921,10 @@ Environment=OBSIA_UI_VENV=${OBSIA_UI_VENV}"
     neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
     cat >"$neuve" <<FIN
 # OBSIA-UI — unité utilisateur, générée par lancer-obsia-ui.sh installer-unite.
-# Les secrets restent dans ${FICHIER_ENV} : le mode « service » les lit à
-# chaque démarrage — aucun secret n'est écrit ici. Après un déménagement du
-# dossier, relancer installer-unite : l'unité garde les chemins d'installation.
+# Les secrets vivent dans les fichiers chiffrés (sops + age) que le mode
+# « service » déchiffre à chaque démarrage — aucun secret n'est écrit ici, et
+# .env ne porte que des réglages. Après un déménagement du dossier, relancer
+# installer-unite : l'unité garde les chemins d'installation.
 [Unit]
 Description=OBSIA-UI — interface du coffre
 
