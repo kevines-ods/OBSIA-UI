@@ -142,7 +142,13 @@ class File:
         rien — sinon la file n'aurait plus de borne du tout."""
         if self._sessions is None:
             return False
-        session = self._sessions.obtenir(demande["session"])
+        try:
+            session = self._sessions.obtenir(demande["session"])
+        except (OSError, ValueError, KeyError, TypeError):
+            # Une session qu'on ne sait pas relire — fichier abîmé, tour écrit
+            # par une autre version du code — ne vaut pas un 500 définitif sur
+            # la file : invérifiable vaut pas vivante, et la file reste bornée.
+            return False
         return session is not None and etat(session) not in ETATS_TERMINAUX
 
     def _gardees(self, demandes: list[dict]) -> list[dict]:
