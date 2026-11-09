@@ -141,6 +141,11 @@ jobs:
           # ou sops manquent, la clé d'un fournisseur hors du registre, l'API
           # n'en montre qu'une empreinte de huit hexadécimaux.
           lancer python3 tests/test_secrets.py
+          # Le lanceur et les secrets : les noms des deux fichiers comparés (un
+          # doublon refuse en nommant la variable et les deux chemins, jamais une
+          # valeur), la commande de création dite quand le fichier de service
+          # manque, les deux déchiffrements empilés autour du serveur.
+          lancer python3 tests/test_lanceur_secrets.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui

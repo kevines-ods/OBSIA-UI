@@ -39,13 +39,13 @@ python3 -m obsia_ui
 
 `set -a` exporte pour la commande suivante ce que le fichier définit ; sans lui, un `.env` posé à côté n'est jamais lu et le serveur s'arrête en nommant la variable qui manque. Sur la VM, `./lancer-obsia-ui.sh` le source déjà — voir plus bas.
 
-Les notifications du téléphone (ntfy) ont, elles, un **secret** : le jeton d'écriture `secret/messagerie/ntfy/token`. Il ne s'écrit pas dans `.env` ni dans aucun fichier en clair : il vit dans le fichier chiffré `secrets.enc.yaml` (sops+age) et s'injecte par l'environnement (contrat §4) :
+Les notifications du téléphone (ntfy) ont, elles, un **secret** : le jeton d'écriture `secret/messagerie/ntfy/token`. Il ne s'écrit pas dans `.env` ni dans aucun fichier en clair : il vit dans le fichier chiffré du service (sops+age) et s'injecte par l'environnement (contrat §4) :
 
 ```bash
-sops exec-env secrets.enc.yaml 'OBSIA_UI_NTFY_URL=http://<adresse-de-la-machine>:2586 python3 -m obsia_ui'
+sops exec-env ~/.config/obsia/obsia-ui.secrets.enc.yaml 'OBSIA_UI_NTFY_URL=http://<adresse-de-la-machine>:2586 python3 -m obsia_ui'
 ```
 
-`OBSIA_UI_NTFY_JETON` reçoit la **valeur** du jeton, jamais un chemin. Adresse ou jeton absents : la notification est simplement éteinte, elle le dit une fois, et rien d'autre ne change.
+`OBSIA_UI_NTFY_JETON` reçoit la **valeur** du jeton, jamais un chemin. Adresse ou jeton absents : la notification est simplement éteinte, elle le dit une fois, et rien d'autre ne change. `./lancer-obsia-ui.sh` fait ce déchiffrement pour toi — voir **Les secrets**, plus bas.
 
 Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone : bouton **Appairer** dans l'interface, ou directement `GET /appairage` (jeton requis) pour l'URL et le QR.
 
@@ -67,11 +67,44 @@ Sur la machine d'hébergement, `./lancer-obsia-ui.sh` fait tout : il lit le jeto
 
 **Le venv vit dans `/tmp` par défaut** — donc il est effacé au redémarrage, et le lanceur le recrée (quelques secondes, avec `uv` et le réseau). Pour le garder ailleurs, une variable d'environnement suffit, sans toucher au script : `OBSIA_UI_VENV=/srv/venvs/obsia-ui ./lancer-obsia-ui.sh` (posée aussi dans l'unité : `installer-unite` la reporte dans la ligne `Environment=` de l'unité qu'il génère, donc une réinstallation ne renvoie pas le service sur `/tmp` ; pour une unité déjà installée sans elle, `systemctl --user edit obsia-ui` avec `Environment=OBSIA_UI_VENV=/srv/venvs/obsia-ui`). À l'emplacement demandé, le lanceur crée le dossier parent au besoin puis recrée le venv comme d'habitude (`uv venv` puis `uv pip install -r requirements.txt`) ; un venv existant à cet emplacement n'est pas déplacé — pour en changer, arrêter le service et supprimer l'ancien dossier.
 
-**Qui sert, qui relance : une unité systemd utilisateur**, pas un processus détaché à la main. Une fois par installation, `./lancer-obsia-ui.sh installer-unite` écrit l'unité (`obsia-ui.service`, dans `~/.config/systemd/user`, **aucun `sudo`**), l'active au démarrage de la session — qui vit même déconnecté par le *linger* — et la lance. L'unité appelle le script en mode `service`, qui sert au premier plan ; systemd la relance si elle meurt (`Restart=on-failure`), et le serveur vit dans **son propre cgroup** : la fin d'une session ne l'emporte plus, et une mort silencieuse se voit dans `systemctl --user status obsia-ui`. Les secrets restent dans `.env` — le mode `service` les relit à chaque démarrage, **aucun secret n'est écrit dans l'unité**. Sans l'unité installée, `lancer` refuse en disant la commande à lancer. Après un déménagement du dossier, relancer `installer-unite` : l'unité garde les chemins d'installation. Le journal reste `data/serveur.log`, et le serveur **horodate ses bannières** — une fenêtre d'arrêt s'y borne, au prochain constat, entre deux bannières datées.
+**Qui sert, qui relance : une unité systemd utilisateur**, pas un processus détaché à la main. Une fois par installation, `./lancer-obsia-ui.sh installer-unite` écrit l'unité (`obsia-ui.service`, dans `~/.config/systemd/user`, **aucun `sudo`**), l'active au démarrage de la session — qui vit même déconnecté par le *linger* — et la lance. L'unité appelle le script en mode `service`, qui sert au premier plan ; systemd la relance si elle meurt (`Restart=on-failure`), et le serveur vit dans **son propre cgroup** : la fin d'une session ne l'emporte plus, et une mort silencieuse se voit dans `systemctl --user status obsia-ui`. Les réglages restent dans `.env` — le mode `service` les relit à chaque démarrage, **aucun secret n'est écrit dans l'unité**, et les secrets de l'interface vivent dans le fichier chiffré (voir **Les secrets**, ci-dessous). Sans l'unité installée, `lancer` refuse en disant la commande à lancer. Après un déménagement du dossier, relancer `installer-unite` : l'unité garde les chemins d'installation. Le journal reste `data/serveur.log`, et le serveur **horodate ses bannières** — une fenêtre d'arrêt s'y borne, au prochain constat, entre deux bannières datées.
 
 **Le jeton se renouvelle sans ouvrir `.env`** : `./lancer-obsia-ui.sh nouveau-jeton` en tire un de 43 caractères au hasard du noyau (`secrets.token_urlsafe(32)`, 256 bits), écrit **cette seule ligne** dans `.env` — fichier neuf renommé sur l'ancien, jamais de `.env` à moitié écrit, et les droits du fichier sont gardés —, puis l'affiche avec **l'adresse complète, prête à coller** dans un téléphone, et relance le serveur pour que le jeton soit relu. C'est le seul endroit où le jeton s'affiche : il va sur la sortie standard, jamais dans `data/serveur.log`. Autrement dit : un geste, et plus jamais d'édition de `.env` à la main sur un écran de téléphone. Si le jeton en place est **trop court** (moins de 24 caractères), le lancement le signale — sans l'afficher ni l'écraser — et donne la commande.
 
 **L'interface répond alors sur `http://<adresse-de-la-machine>:8081/?token=<le jeton de .env>`** — le script prend le port 8081, là où le lancement à la main décrit ci-dessus ouvre le 8080 par défaut. Une valeur de `.env` qui contient un espace se cite : `CLE="valeur avec espace"`.
+
+### Les secrets — deux fichiers chiffrés, aucun clair
+
+Un secret de cette interface vit dans un fichier **chiffré sops+age** et s'injecte par l'environnement : jamais dans `.env`, jamais dans une note, jamais dans un fichier en clair (`OBSIA/IA/system/VAULT-CONTRACT.md` §4, et `IA/system/secrets-solutions.md` §5). Il y a deux fichiers, tous deux **hors du dépôt et du coffre** :
+
+| Fichier | Ce qu'il porte |
+| --- | --- |
+| `~/.config/obsia/secrets.enc.yaml` | les secrets communs à la machine, posés par l'installation OBSIA |
+| `~/.config/obsia/obsia-ui.secrets.enc.yaml` | ceux de l'interface : le témoin, les clés de fournisseurs, `secret/messagerie/ntfy/token` |
+
+Un secret se désigne `secret/<cible>/<objet>/<clé>` — `secret/messagerie/ntfy/token`, `secret/fournisseur/<identifiant>/cle`. Cette désignation dit **où** il vit, jamais ce qu'il vaut : ni une réponse, ni le journal, ni une capture ne portent la valeur.
+
+**Installation, une fois** — le fichier de service se crée avec son seul témoin, chiffré par flux (aucun clair ne touche le disque) :
+
+```bash
+mkdir -p ~/.config/obsia
+printf 'OBSIA_FICHIER_DE_SERVICE: "1"\n' | \
+  sops --encrypt --age "$(grep -oE 'age1[0-9a-z]{20,}' ~/.config/obsia/.sops.yaml | head -1)" \
+       --input-type yaml --output-type yaml /dev/stdin > ~/.config/obsia/obsia-ui.secrets.enc.yaml
+chmod 600 ~/.config/obsia/obsia-ui.secrets.enc.yaml
+```
+
+Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il dit seulement « ce fichier est bien celui de ce service », sans quoi une saisie est refusée plutôt qu'écrite ailleurs. Les clés s'y ajoutent ensuite **depuis le panneau Fournisseurs** — le service réécrit lui-même son fichier, chiffré par flux, sans jamais le déchiffrer ni écrire de clair — ou à la main.
+
+**Lancement** — `./lancer-obsia-ui.sh`, et le mode `service` de l'unité systemd, fait le reste et refuse plutôt que de deviner :
+
+- il compare les **noms** de variables des deux fichiers et s'arrête si un nom est des deux côtés (`sops exec-env` en écraserait un en silence), en nommant la variable et les deux fichiers — jamais une valeur ;
+- fichier de service absent : il s'arrête en affichant la commande de création ci-dessus ;
+- sinon il empile les deux déchiffrements autour du serveur, le commun puis celui du service : `sops exec-env` pose les valeurs dans l'environnement du processus, seul endroit où elles existent. Deux variables déplacent ces chemins : `OBSIA_UI_FICHIER_SECRETS_COMMUN` et `OBSIA_UI_FICHIER_SECRETS`.
+
+Il faut donc `sops` **et la clé age privée sur le compte qui lance l'interface**. Le service, lui, ne déchiffre rien : il reçoit des valeurs.
+
+**La limite d'isolation, dite franchement** : tant que l'interface tourne sous le compte qui détient la clé privée, tout code qu'elle exécute (un agent, une commande du terminal) tourne sous ce compte et peut lire la clé — donc les secrets. Le chiffrement protège le disque, les sauvegardes et le dépôt, pas ce compte-là. Faire tourner le service sous un **utilisateur dédié** qui ne détient pas la clé et ne reçoit que les valeurs injectées lèverait cette limite : c'est un chantier ouvert, pas un réglage.
 
 ### Le panneau se met à jour seul
 
@@ -160,6 +193,7 @@ python3 tests/test_agents_et_modeles.py         # versions d'agents : outil et m
 python3 tests/test_retours_serie_2_page.py              # série 2 : panneaux qui défilent, section Contexte, ↻ confirmé, titre OBSIA, corbeille du haut retirée
 python3 tests/test_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
 python3 tests/test_secrets.py    # le fichier de service sops+age : écriture par flux, refus dit, clé hors du registre
+python3 tests/test_lanceur_secrets.py    # le lanceur : noms des deux fichiers comparés (doublon refusé, jamais une valeur), fichier de service absent dit comment le créer, sops empilé autour du serveur
 python3 tests/test_ntfy.py      # T4-3 : le téléphone prévenu par ntfy, jeton reçu par l'environnement (`sops exec-env`), éteint et dit quand adresse ou jeton manquent, faux serveur local
 python3 tests/test_mode_simple_retire.py          # le mode simple retiré : rien de caché, fil neuf sur assistant, largeur bornée à 390 px
 python3 tests/test_modules_et_disposition.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, absence dite (MCP, agents), un module à la fois au téléphone
