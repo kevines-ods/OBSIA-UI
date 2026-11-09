@@ -361,15 +361,17 @@ noms_du_fichier_commun() {
 
 # `migrer-secrets` : verser dans le fichier commun les secrets qu'un .env porte
 # encore, puis en retirer les lignes — dans cet ordre, et sous trois gardes :
-#   1. une valeur lue VIDE arrête tout avant la moindre écriture : un secret
-#      vide rangé dans le fichier, puis effacé du .env, serait la seule copie
-#      perdue — et rien ne le signalerait ;
+#   1. une valeur lue VIDE se SAUTE, en le disant, et sa ligne reste en place :
+#      un secret vide rangé dans le fichier, puis effacé du .env, serait la seule
+#      copie perdue — et rien ne le signalerait. Sortir en erreur serait trop :
+#      la configuration livrée (`.env` copié de `.env.example`) porte une clé
+#      vide, et le jeton, lui, valide ;
 #   2. un nom DÉJÀ dans le fichier chiffré n'est pas réécrit (le fichier fait
 #      foi) : seule la ligne périmée du .env s'en va ;
 #   3. le retrait attend que le nom soit RELU après l'écriture : un `sops set`
 #      qui réussit sans écrire laisserait sinon le .env sans sa seule copie.
 migrer_les_secrets() {
-    local variable valeur noms deja a_verser vide
+    local variable noms deja a_verser vide
     noms=$(noms_du_fichier_commun) || {
         echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — rien n'a été écrit, rien n'a été retiré." >&2
         exit 1
@@ -383,25 +385,21 @@ migrer_les_secrets() {
             deja="$deja $variable"
             continue
         fi
-        valeur="${!variable:-}"
-        if [ -z "$valeur" ]; then
+        if [ -z "${!variable:-}" ]; then
             vide="$vide $variable"
             continue
         fi
         a_verser="$a_verser $variable"
     done
-    # Rien n'est écrit tant qu'une valeur vide menace : l'ordre compte plus que
-    # la vitesse, et un refus ne laisse aucune trace.
-    if [ -n "$vide" ]; then
-        for variable in $vide; do
-            echo "$variable est affecté dans $FICHIER_ENV mais la valeur lue est vide — rien n'a été écrit, rien n'a été retiré." >&2
-        done
-        echo "  Un secret vide serait rangé dans $FICHIER_SECRETS_COMMUN, puis la seule copie effacée de $FICHIER_ENV." >&2
-        echo "  Le renseigner, ou en tirer un neuf : ./$(basename "$0") nouveau-jeton" >&2
-        exit 1
-    fi
+    for variable in $vide; do
+        echo "rien à verser pour $variable : la valeur lue dans $FICHIER_ENV est vide — sa ligne reste en place, et rien n'est écrit dans $FICHIER_SECRETS_COMMUN."
+    done
     if [ -z "$deja" ] && [ -z "$a_verser" ]; then
-        echo "Rien à migrer dans $FICHIER_ENV : ni $VARIABLE_JETON ni $VARIABLE_CLE_MODELES n'y sont affectés."
+        if [ -n "$vide" ]; then
+            echo "Rien à verser : ce que $FICHIER_ENV affecte l'est à vide — les autres secrets s'écrivent avec ./$(basename "$0") nouveau-jeton."
+        else
+            echo "Rien à migrer dans $FICHIER_ENV : ni $VARIABLE_JETON ni $VARIABLE_CLE_MODELES n'y sont affectés."
+        fi
         echo "  Les lignes commentées ne sont pas lues — « # $VARIABLE_JETON=… » n'est pas une affectation — et rien n'est recopié d'un commentaire."
         return 0
     fi

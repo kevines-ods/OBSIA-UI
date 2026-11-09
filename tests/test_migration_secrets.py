@@ -10,13 +10,19 @@ porte, c'est effacer la seule copie.
 `./lancer-obsia-ui.sh migrer-secrets` applique ces gardes dans le code :
 
 - le fichier commun n'est **jamais recréé** : créé seulement s'il manque
-  (redirection sous `set -C`), sinon complété par `sops set --value-stdin` ;
+  (chiffrement posé par `ln`), sinon complété par `sops set --value-stdin` ;
 - les lignes **commentées** de `.env` ne sont pas lues, et une valeur lue mais
-  **vide arrête tout** sans rien écrire ;
+  **vide se saute** — en le disant, sa ligne reste en place : la configuration
+  livrée (`.env` copié de `.env.example`) en porte une, et le jeton, lui, est
+  valide ; sortir en erreur obligerait à toucher un secret vide ;
 - un nom **déjà** dans le fichier chiffré n'est pas réécrit depuis `.env` ;
 - les noms sont **relus** du fichier avant tout retrait : un nom qu'on n'y
   retrouve pas interdit le retrait ;
 - le retrait emporte aussi les lignes commentées (`# OBSIA_UI_TOKEN=…`).
+
+`.env.example`, lui, ne doit livrer **aucun** secret affecté, même vide : une
+affectation vide est déjà une valeur dans `.env`, et c'est ce qui a fait refuser
+la migration sur une configuration fraîche.
 
 Aucune valeur ne sort : ni sur la sortie, ni dans les arguments consignés par le
 faux sops.
@@ -97,21 +103,71 @@ class Migration(socle.OutilsDuLanceur):
         self.assertNotIn(JETON, sortie)
         self.assertNotIn(COMMUN, sortie)
 
-    def test_une_valeur_vide_arrete_tout_et_n_ecrit_rien(self):
-        """Écrire un secret vide, puis effacer du .env la seule copie : perdu."""
-        self.preparer(commun={"OBSIA_TEST_COMMUN": COMMUN}, jeton_env="")
+    def test_une_valeur_vide_se_saute_et_le_jeton_valide_est_verse(self):
+        """Une clé des modèles vide ne bloque plus la migration du jeton.
+
+        La configuration livrée arrive ainsi : `.env` copié de `.env.example`,
+        clé des modèles affectée à vide. Refuser la migration obligerait à
+        toucher un secret vide pour ranger un jeton, lui, valide.
+        """
+        self.preparer(commun={"OBSIA_TEST_COMMUN": COMMUN}, jeton_env=JETON, cle_env="")
 
         resultat = self.lancer("migrer-secrets")
         sortie = self.sortie(resultat)
 
-        self.assertNotEqual(resultat.returncode, 0, sortie)
-        self.assertIn("OBSIA_UI_TOKEN", sortie)
-        self.assertIn("vide", sortie)
-        # Rien n'a été écrit, rien n'a été retiré.
+        self.assertEqual(resultat.returncode, 0, sortie)
+        self.assertIn("rien à verser", sortie)
+        self.assertIn("OBSIA_UI_OPENAI_API_KEY", sortie)
+        # Le jeton valide est versé, et sa ligne quitte le .env…
         valeurs = fake_sops.lire(self.commun)
-        self.assertNotIn("OBSIA_UI_TOKEN", valeurs)
+        self.assertEqual(valeurs.get("OBSIA_UI_TOKEN"), JETON)
         self.assertEqual(valeurs.get("OBSIA_TEST_COMMUN"), COMMUN)
-        self.assertIn("OBSIA_UI_TOKEN=", self.env.read_text(encoding="utf-8"))
+        self.assertEqual(self.lignes_du_jeton_env(), [])
+        # … la clé vide, non : rien n'est écrit et sa ligne reste en place.
+        self.assertNotIn("OBSIA_UI_OPENAI_API_KEY", valeurs)
+        self.assertIn("OBSIA_UI_OPENAI_API_KEY=", self.env.read_text(encoding="utf-8"))
+        self.assertNotIn(JETON, sortie)
+
+    def test_un_env_copie_de_l_exemple_ne_bloque_pas(self):
+        """Le cas livré : `.env` copié de `.env.example`, aucun secret dedans."""
+        self.preparer(commun={"OBSIA_TEST_COMMUN": COMMUN}, cle_env="")
+        self.env.write_text(
+            self.env.read_text(encoding="utf-8")
+            + f"# OBSIA_UI_TOKEN={JETON}\n",  # ce que l'exemple montre, commenté
+            encoding="utf-8",
+        )
+
+        resultat = self.lancer("migrer-secrets")
+        sortie = self.sortie(resultat)
+
+        self.assertEqual(resultat.returncode, 0, sortie)
+        self.assertIn("rien à verser", sortie)
+        # Rien n'est écrit, et rien n'est retiré du .env.
+        self.assertNotIn("OBSIA_UI_TOKEN", fake_sops.lire(self.commun))
+        contenu = self.env.read_text(encoding="utf-8")
+        self.assertIn("OBSIA_UI_OPENAI_API_KEY=", contenu)
+        self.assertIn(f"# OBSIA_UI_TOKEN={JETON}\n", contenu)
+        self.assertNotIn(JETON, sortie)
+
+    def test_l_exemple_ne_porte_aucun_secret_affecte(self):
+        """`.env.example` ne doit pas livrer de secret affecté, même vide.
+
+        Une ligne vide affectée est déjà une valeur de secret dans `.env`, et
+        c'est le cas qui a fait refuser la migration sur une configuration
+        fraîche : on la commente, comme le reste du fichier l'annonce.
+        """
+        texte = (socle.RACINE / ".env.example").read_text(encoding="utf-8")
+        affectees = [
+            ligne for ligne in texte.splitlines() if not ligne.lstrip().startswith("#")
+        ]
+        for variable in ("OBSIA_UI_TOKEN", "OBSIA_UI_OPENAI_API_KEY", "OBSIA_UI_NTFY_JETON"):
+            self.assertFalse(
+                [ligne for ligne in affectees if ligne.startswith(variable + "=")],
+                f"{variable} est affecté dans .env.example",
+            )
+            self.assertIn(
+                f"# {variable}=", texte, f"{variable} n'est même pas montré, commenté"
+            )
 
     def test_les_lignes_commentees_ne_sont_pas_lues(self):
         """`# OBSIA_UI_TOKEN=…` n'est pas une affectation : rien à migrer."""
