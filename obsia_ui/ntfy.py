@@ -62,10 +62,24 @@ _JETON_VALIDE = re.compile(r"[!-~]+")
 
 
 def _service(adresse: str) -> str:
-    """« hôte:port » — jamais le chemin, qui peut porter un identifiant."""
+    """« hôte:port » — jamais le chemin, jamais le userinfo.
+
+    Une adresse peut porter `utilisateur:motdepasse@` ; `netloc` le recopie,
+    et ce mot de passe finirait dans l'état montré à l'écran.
+    """
     if not adresse:
         return ""
-    return urllib.parse.urlsplit(adresse).netloc or adresse
+    morceaux = urllib.parse.urlsplit(adresse)
+    hote = morceaux.hostname or ""
+    if not hote:
+        return ""
+    if ":" in hote:  # IPv6 : des crochets, comme dans une URL
+        hote = f"[{hote}]"
+    try:
+        port = morceaux.port
+    except ValueError:  # port illisible : l'hôte seul vaut mieux que rien
+        port = None
+    return f"{hote}:{port}" if port else hote
 
 
 def _motif(config) -> str:
