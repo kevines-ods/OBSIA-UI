@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import traceback
 import urllib.error
 import urllib.parse
@@ -118,6 +119,36 @@ def _message(consigne: str, agent: str, niveau: str) -> str:
     if len(texte) > MESSAGE_MAX:
         texte = texte[:MESSAGE_MAX].rstrip() + "…"
     return f"{texte}\n— {agent or 'agent inconnu'} · {niveau or 'niveau inconnu'}"
+
+
+def lien(config) -> str:
+    """L'adresse de l'écran, **sans** le jeton d'appairage.
+
+    Une notification est enregistrée sur un serveur : le jeton qui ouvre
+    l'interface n'a rien à y faire. Le téléphone le garde de son côté, comme le
+    navigateur.
+    """
+    base = getattr(config, "adresse_publique", "") or (
+        f"http://{getattr(config, 'hote_public', '') or '127.0.0.1'}"
+        f":{getattr(config, 'port', 8081)}")
+    return base.rstrip("/") + "/"
+
+
+def prevenir(config, consigne: str, agent: str, niveau: str, *, titre: str,
+             journal=None) -> None:
+    """Prévient le téléphone **hors du chemin du tour** : un fil à part, que
+    rien n'attend, qui ne lève pas et dont l'échec ne remonte pas."""
+    def envoyer():
+        try:
+            notifier(config, consigne, agent, niveau, titre=titre,
+                     lien=lien(config), journal=journal)
+        except Exception:  # noqa: BLE001 — un fil ne doit pas mourir en silence
+            traceback.print_exc()
+
+    try:
+        threading.Thread(target=envoyer, name="ntfy", daemon=True).start()
+    except Exception:  # noqa: BLE001 — pas de fil : pas de notification, pas d'échec
+        traceback.print_exc()
 
 
 def notifier(config, consigne: str, agent: str, niveau: str, *,

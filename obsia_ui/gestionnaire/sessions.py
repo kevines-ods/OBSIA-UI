@@ -14,7 +14,7 @@ import queue
 import threading
 import time
 from typing import Callable
-from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -463,6 +463,11 @@ class SessionsMixin:
                         self.deps.arretables.pop(session.id, None)
                 if etat_reserve["garde"] is not None:
                     self.deps.reserve.rendre(session.id, etat_reserve["garde"])
+                # T4-3 : le tour est fini — le téléphone le sait. `prevenir`
+                # lance un fil et ne lève pas : le tour ne l'attend jamais.
+                ntfy.prevenir(self.deps.config, tour.instruction, session.agent,
+                              session.niveau, titre="tour terminé",
+                              journal=self.deps.journal_demandes)
 
         def _travailler():
             choisi = modele
@@ -1295,4 +1300,12 @@ class SessionsMixin:
         permission["categorie"] = categorie
         permission["motif"] = motif if statut == "en_attente" else ""
         permission["niveau"] = niveau
+        if statut == "en_attente":
+            # T4-3 : le tour va attendre un accord — le téléphone sonne
+            # maintenant, car `demander_permission` ne rend la main qu'une fois
+            # l'accord tranché. `prevenir` lance un fil et ne lève pas.
+            ntfy.prevenir(self.deps.config,
+                          tour.instruction or permission["commande"] or permission["titre"],
+                          session.agent, niveau, titre="accord attendu",
+                          journal=self.deps.journal_demandes)
         return self.deps.magasin.demander_permission(session, tour, permission, statut)
