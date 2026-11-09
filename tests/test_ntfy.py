@@ -44,15 +44,24 @@ class Poignee(http.server.BaseHTTPRequestHandler):
     """Enregistre ce que le serveur reçoit, et répond le code demandé."""
 
     def do_POST(self):  # noqa: N802
+        self._enregistrer("POST")
+
+    def do_GET(self):  # noqa: N802 — une redirection transforme le POST en GET
+        self._enregistrer("GET")
+
+    def _enregistrer(self, methode):
         taille = int(self.headers.get("Content-Length") or 0)
         corps = self.rfile.read(taille)
         self.server.recues.append({
+            "methode": methode,
             "chemin": self.path,
             "entetes": dict(self.headers),
             "corps": json.loads(corps or b"{}"),
         })
         code = self.server.code
         self.send_response(code)
+        if self.server.vers:
+            self.send_header("Location", self.server.vers)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(b'{"id":"test"}')
@@ -64,11 +73,13 @@ class Poignee(http.server.BaseHTTPRequestHandler):
 class FauxNtfy:
     """Un serveur ntfy jetable, sur 127.0.0.1 — rien ne sort de la machine."""
 
-    def __init__(self, code=200):
+    def __init__(self, code=200, vers=""):
         self.recues = []
         self.serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Poignee)
         self.serveur.recues = self.recues
         self.serveur.code = code
+        #: Une redirection à annoncer — le témoin du point 1 de la relecture.
+        self.serveur.vers = vers
         self.thread = threading.Thread(target=self.serveur.serve_forever, daemon=True)
         self.thread.start()
         self.url = f"http://127.0.0.1:{self.serveur.server_address[1]}"
@@ -164,6 +175,37 @@ def tester_notifier():
     finally:
         faux.arreter()
         shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_la_redirection_n_emporte_pas_le_jeton():
+    """Un 30x ne se suit pas : le jeton reste sur l'autorité qu'on a nommée."""
+    cible = FauxNtfy()
+    relais = FauxNtfy(code=302, vers=f"{cible.url}/obsia-accords")
+    dossier, chemin = dossier_avec_jeton()
+    donnees = tempfile.mkdtemp(prefix="obsia-ntfy-redirection-")
+    try:
+        journal = demandes.Journal(donnees)
+        trace = io.StringIO()
+        with contextlib.redirect_stderr(trace):
+            parti = ntfy.notifier(configuration(ntfy_url=relais.url, ntfy_jeton=chemin),
+                                  "une consigne", "assistant", "prudent",
+                                  journal=journal)
+        verifier("une redirection ne vaut pas un envoi", parti is False)
+        verifier("la requête s'arrête au serveur nommé", len(relais.recues) == 1, relais.recues)
+        verifier("la redirection n'est pas suivie : le jeton ne change pas d'hôte",
+                 cible.recues == [], cible.recues)
+        with open(os.path.join(donnees, "demandes-journal.jsonl"), encoding="utf-8") as f:
+            alertes = [json.loads(l) for l in f.read().split("\n") if l.strip()]
+        verifier("la redirection est consignée avec son code",
+                 len(alertes) == 1 and alertes[0].get("detail") == "HTTP 302", alertes)
+        verifier("la redirection ne recopie pas le jeton",
+                 JETON not in trace.getvalue() and JETON not in json.dumps(alertes),
+                 trace.getvalue())
+    finally:
+        relais.arreter()
+        cible.arreter()
+        shutil.rmtree(dossier, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
 
 
 def tester_desactive_ne_casse_rien():
@@ -263,6 +305,7 @@ def main():
     ntfy._DEJA_DIT.clear()
     tester_l_etat()
     tester_notifier()
+    tester_la_redirection_n_emporte_pas_le_jeton()
     tester_desactive_ne_casse_rien()
     tester_la_panne_ne_bloque_pas()
     tester_le_journal_note_une_alerte()
