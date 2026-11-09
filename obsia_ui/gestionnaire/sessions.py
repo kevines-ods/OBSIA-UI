@@ -35,6 +35,19 @@ def _liste_de_noms(valeur) -> list[str] | None:
         return valeur
     return None
 
+def titre_de_fin(tour, autoriser_delegation: bool) -> str:
+    """Le titre de l'annonce de fin de tour, ou "" s'il n'y a rien à annoncer.
+
+    Seul un tour **venu de la personne** prévient le téléphone : un tour
+    délégué ou un réveil de sous-agent appartient à une chaîne qui en enchaîne
+    jusqu'à vingt (boucle d'équipe, M1b) et aura sa propre annonce de fin — un
+    téléphone qui sonne vingt fois par tâche ne sert plus à rien.
+    """
+    if tour.reveil is not None or not autoriser_delegation:
+        return ""
+    return "tour en échec" if tour.erreur else "tour terminé"
+
+
 class SessionsMixin:
     """Les sessions d'agents : création, tours, permissions, délégation, flux"""
 
@@ -463,11 +476,14 @@ class SessionsMixin:
                         self.deps.arretables.pop(session.id, None)
                 if etat_reserve["garde"] is not None:
                     self.deps.reserve.rendre(session.id, etat_reserve["garde"])
-                # T4-3 : le tour est fini — le téléphone le sait. `prevenir`
-                # lance un fil et ne lève pas : le tour ne l'attend jamais.
-                ntfy.prevenir(self.deps.config, tour.instruction, session.agent,
-                              session.niveau, titre="tour terminé",
-                              journal=self.deps.journal_demandes)
+                # T4-3 : le tour est fini — le téléphone le sait, s'il vient de
+                # la personne et seulement alors (cf. `titre_de_fin`).
+                # `prevenir` lance un fil et ne lève pas : rien à attendre.
+                titre = titre_de_fin(tour, autoriser_delegation)
+                if titre:
+                    ntfy.prevenir(self.deps.config, tour.instruction, session.agent,
+                                  session.niveau, titre=titre,
+                                  journal=self.deps.journal_demandes)
 
         def _travailler():
             choisi = modele
