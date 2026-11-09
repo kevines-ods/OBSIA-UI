@@ -30,9 +30,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
-import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,6 +50,11 @@ DELAI_PAR_DEFAUT = 5.0
 #: Une raison déjà dite ne se répète pas à chaque dictée : une interface qui
 #: braille à chaque demande fait couper le service, pas régler le jeton.
 _DEJA_DIT: set[str] = set()
+
+#: L'alphabet d'un en-tête HTTP : ASCII imprimable, sans espace. Un jeton qui en
+#: sort ferait lever à `http.client` un `ValueError` **qui recopie le jeton** ;
+#: un jeton se refuse donc avant de bâtir la requête.
+_JETON_VALIDE = re.compile(r"[!-~]+")
 
 
 def _service(adresse: str) -> str:
@@ -96,7 +101,7 @@ def _echec(journal, detail: str) -> None:
     try:
         journal.noter_alerte("ntfy", detail)
     except Exception:  # noqa: BLE001 — une trace perdue ne défait rien
-        traceback.print_exc()
+        print("ntfy : le journal n'a pas pu consigner l'échec.", file=sys.stderr)
 
 
 def etat(config) -> dict:
@@ -143,12 +148,15 @@ def prevenir(config, consigne: str, agent: str, niveau: str, *, titre: str,
             notifier(config, consigne, agent, niveau, titre=titre,
                      lien=lien(config), journal=journal)
         except Exception:  # noqa: BLE001 — un fil ne doit pas mourir en silence
-            traceback.print_exc()
+            # Jamais l'exception : son texte peut recopier l'en-tête, donc le
+            # jeton. On dit ce qui compte, et rien qu'on puisse relire.
+            print("ntfy : notification abandonnée — le téléphone n'a pas été "
+                  "prévenu.", file=sys.stderr)
 
     try:
         threading.Thread(target=envoyer, name="ntfy", daemon=True).start()
     except Exception:  # noqa: BLE001 — pas de fil : pas de notification, pas d'échec
-        traceback.print_exc()
+        print("ntfy : aucun fil pour prévenir le téléphone.", file=sys.stderr)
 
 
 class _SansRedirection(urllib.request.HTTPRedirectHandler):
@@ -191,31 +199,39 @@ def notifier(config, consigne: str, agent: str, niveau: str, *,
     if not jeton:
         _echec(journal, "jeton vide")
         return False
+    if not _JETON_VALIDE.fullmatch(jeton):
+        _echec(journal, "jeton mal formé")
+        return False
 
     sujet = getattr(config, "ntfy_sujet", "") or SUJET_PAR_DEFAUT
-    corps = {
-        # Un accord qui attend est plus pressant qu'une fin de tour : le
-        # téléphone n'a pas de machine à états, il a une priorité.
-        "priority": 4 if "accord" in titre else 3,
-        "title": f"OBSIA · {titre}",
-        "message": _message(consigne, agent, niveau),
-        "tags": ["bell"],
-    }
-    if lien:
-        corps["click"] = lien
-    requete = urllib.request.Request(
-        config.ntfy_url.rstrip("/") + "/" + urllib.parse.quote(sujet, safe=""),
-        data=json.dumps(corps, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {jeton}",
-        },
-        method="POST",
-    )
     try:
+        corps = {
+            # Un accord qui attend est plus pressant qu'une fin de tour : le
+            # téléphone n'a pas de machine à états, il a une priorité.
+            "priority": 4 if "accord" in titre else 3,
+            "title": f"OBSIA · {titre}",
+            "message": _message(consigne, agent, niveau),
+            "tags": ["bell"],
+        }
+        if lien:
+            corps["click"] = lien
+        requete = urllib.request.Request(
+            config.ntfy_url.rstrip("/") + "/" + urllib.parse.quote(sujet, safe=""),
+            data=json.dumps(corps, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {jeton}",
+            },
+            method="POST",
+        )
         with _ouvreur().open(
                 requete, timeout=float(getattr(config, "ntfy_delai", DELAI_PAR_DEFAUT))) as reponse:
             reponse.read()
+    # `http.client` refuse un en-tête en levant un `ValueError` qui recopie sa
+    # valeur : le message d'erreur ne sort jamais d'ici, on garde le genre.
+    except (ValueError, UnicodeError):
+        _echec(journal, "requête refusée")
+        return False
     except urllib.error.HTTPError as exc:
         _echec(journal, f"HTTP {exc.code}")
         return False
