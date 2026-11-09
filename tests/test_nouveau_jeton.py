@@ -63,15 +63,15 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 SCRIPT = RACINE / "lancer-obsia-ui.sh"
 
+# Le lanceur exige les deux fichiers de secrets chiffrés pour démarrer le
+# service (contrat §4) : ces tests lui donnent un faux sops et deux fichiers
+# factices dans leur dossier jetable — jamais la vraie clé, jamais ~/.config.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fake_sops  # noqa: E402
+
 # 4 caractères, comme le jeton qu'on trouvait en place : valeur de test, jamais
 # le vrai jeton de la machine.
 FAIBLE = "ab12"
-
-ENV_TEST = """\
-# .env du test — jamais celui du vrai projet
-OBSIA_UI_TOKEN=ab12
-OBSIA_UI_MODELES_CLE=cle-factice
-"""
 
 
 def port_libre() -> int:
@@ -139,12 +139,37 @@ class OutilsDuLanceur(unittest.TestCase):
         self.script.write_text(self._script_de_test(), encoding="utf-8")
         self.script.chmod(0o755)
         self.env = self.dossier / ".env"
-        self.env.write_text(ENV_TEST, encoding="utf-8")
+        self.sops = fake_sops.installer(str(self.dossier / "sops"))
+        self.commun = os.path.join(self.sops.config, "secrets.enc.yaml")
+        self.service = self.sops.fichier
+        fake_sops.ecrire_fichier(self.commun, {"OBSIA_TEST_COMMUN": "valeur-commune-de-test"})
+        fake_sops.ecrire_fichier(self.service, {"OBSIA_FICHIER_DE_SERVICE": "1"})
+        self.env.write_text(self._env_de_test(), encoding="utf-8")
         self.env.chmod(0o600)
         # LIFO : l'arrêt du serveur passe avant l'effacement du dossier.
         self.addCleanup(self._arreter)
 
     # ------------------------------------------------------------ outillage
+
+    def _lignes_de_secrets(self) -> str:
+        """Ce que le lanceur exige pour les secrets : faux sops, deux fichiers.
+
+        Un `.env` réécrit par un test doit les reprendre, sinon le lancement
+        s'arrêterait sur le fichier de service absent — à juste titre.
+        """
+        return (
+            f'PATH="{self.sops.bacs}:$PATH"\n'
+            f"OBSIA_UI_FICHIER_SECRETS_COMMUN={self.commun}\n"
+            f"OBSIA_UI_FICHIER_SECRETS={self.service}\n"
+            f"OBSIA_FAUX_SOPS_JOURNAL={self.sops.journal}\n"
+        )
+
+    def _env_de_test(self) -> str:
+        return (
+            "# .env du test — jamais celui du vrai projet\n"
+            f"OBSIA_UI_TOKEN={FAIBLE}\n"
+            "OBSIA_UI_MODELES_CLE=cle-factice\n" + self._lignes_de_secrets()
+        )
 
     def _script_de_test(self) -> str:
         """La vraie copie du script, réglée sur un dossier et un port de test.
@@ -514,7 +539,7 @@ class UniteSystemd(OutilsDuLanceur):
             "# .env du test\n"
             "OBSIA_UI_MODELES_CLE=cle-factice\n"
             f"export  OBSIA_UI_TOKEN={FAIBLE}\n"
-            f"    OBSIA_UI_TOKEN={FAIBLE}\n",
+            f"    OBSIA_UI_TOKEN={FAIBLE}\n" + self._lignes_de_secrets(),
             encoding="utf-8",
         )
 
@@ -534,7 +559,11 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 401)
 
     def test_ligne_ajoutee_quand_elle_manque(self):
-        self.env.write_text("# aucun jeton ici\nOBSIA_UI_MODELES_CLE=cle-factice\n")
+        self.env.write_text(
+            "# aucun jeton ici\nOBSIA_UI_MODELES_CLE=cle-factice\n"
+            + self._lignes_de_secrets(),
+            encoding="utf-8",
+        )
 
         resultat = self.lancer("nouveau-jeton")
         self.assertEqual(resultat.returncode, 0, resultat.stderr)

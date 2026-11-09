@@ -6,12 +6,17 @@ temporaire et rend les chemins à poser dans l'environnement (`poser`) :
 - `sops --encrypt --age … --input-type yaml --output-type yaml /dev/stdin` lit
   le clair sur l'entrée standard et rend sur la sortie standard un YAML où
   chaque valeur est `ENC[base64]` — la forme de sops, sans en être une ;
-- `sops exec-env fichier commande…` relit ce YAML et lance la commande avec les
-  valeurs dans l'environnement ;
+- `sops exec-env fichier commande…` relit ce YAML et lance la commande par
+  `sh -c`, comme le vrai, avec les valeurs dans l'environnement — ce qui permet
+  d'éprouver les deux étages imbriqués du lanceur ;
+- `sops decrypt --output-type dotenv fichier` rend les NOMS et les valeurs en
+  forme `nom=valeur` sur la sortie standard, comme le vrai : le lanceur n'en
+  garde que les noms, pour refuser un doublon ;
 - chaque appel est consigné (arguments, sans valeur) dans `journal`, ce qui
   permet d'éprouver qu'aucune valeur ne part en argument.
 """
 
+import base64
 import json
 import os
 import stat
@@ -29,9 +34,13 @@ def lire(chemin):
         for ligne in f.read().splitlines():
             if not ligne.strip() or ligne.lstrip().startswith("#"):
                 continue
+            # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
+            # variables. `sops` lui-même n'est qu'une clé de ce bloc.
+            if ligne[:1] in (" ", "\t"):
+                continue
             nom, _, valeur = ligne.partition(":")
             nom, valeur = nom.strip(), valeur.strip()
-            if not nom:
+            if not nom or nom == "sops":
                 continue
             if valeur.startswith("ENC[") and valeur.endswith("]"):
                 valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
@@ -72,11 +81,21 @@ if sys.argv[1] == "--encrypt":
         sys.exit(int(os.environ["OBSIA_FAUX_SOPS_ECHEC"]))
     sys.exit(chiffrer())
 
+if sys.argv[1] in ("decrypt", "--decrypt"):
+    consigner({"appel": "decrypt", "arguments": sys.argv[1:]})
+    for nom, valeur in lire(sys.argv[-1]).items():
+        sys.stdout.write(nom + "=" + valeur + "\\n")
+    sys.exit(0)
+
 if sys.argv[1] == "exec-env":
     consigner({"appel": "exec-env", "arguments": sys.argv[1:]})
     valeurs = lire(sys.argv[2])
     env = dict(os.environ)
     env.update(valeurs)
+    # Le vrai sops passe la commande à un shell : une seule chaîne, qui peut
+    # elle-même en contenir une autre (les deux étages du lanceur).
+    if len(sys.argv) == 4:
+        os.execvpe("/bin/sh", ["sh", "-c", sys.argv[3]], env)
     os.execvpe(sys.argv[3], sys.argv[3:], env)
 
 sys.stderr.write("appel non pris en charge\\n")
@@ -118,6 +137,25 @@ def retirer():
         os.environ.pop(nom, None)
     from obsia_ui import secrets as module_secrets
     module_secrets.oublier()
+
+
+def ecrire_fichier(chemin, valeurs):
+    """Écrit un fichier chiffré factice : la forme de sops, sans en être une.
+
+    Sert aux tests du lanceur, qui a besoin de deux fichiers existants pour
+    comparer leurs noms — sans jamais approcher la vraie clé ni `~/.config`.
+    """
+    lignes = ["sops:"]
+    for nom, valeur in valeurs.items():
+        chiffre = base64.b64encode(str(valeur).encode("utf-8")).decode("ascii")
+        lignes.append(f"{nom}: ENC[{chiffre}]")
+    dossier = os.path.dirname(chemin)
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+    os.chmod(chemin, 0o600)
+    return chemin
 
 
 def appels(installe):
