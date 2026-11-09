@@ -17,6 +17,15 @@ Ce que cette suite doit prouver :
   5. **Les refus sont nommés** `{"erreur", "code"}` ; un refus de création
      de session garde son message et ne laisse **aucune** demande.
   6. **Rien ne s'écrit dans le coffre**, et la file survit à un redémarrage.
+  7. **La file est bornée, et c'est l'écriture qui la purge** (T4-5) : au-delà
+     de 30 jours une demande n'est plus lue, et disparaît du fichier au premier
+     `POST` — sauf si son travail vit encore (session en attente, en cours ou
+     introuvable) ; une lecture n'efface rien. Chaque demande déposée laisse
+     **une ligne** au journal des demandes (`demandes-journal.jsonl`), lui aussi
+     borné à 30 jours et lisible de son seul propriétaire (0600) ; une consigne
+     peut contenir U+2028 sans couper la ligne. Ni la file ni le journal ne
+     stockent l'état, qui se déduit de la session. Un `POST` ne lit la file
+     qu'**une** fois.
 
 Usage : python3 tests/test_demandes.py
 """
@@ -27,6 +36,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
 import threading
@@ -97,8 +107,291 @@ def tester_l_etat():
         verifier(f"état : {nom} → {attendu}", rendu == attendu, rendu)
 
 
+def ecrire(dossier, nom, contenu):
+    os.makedirs(dossier, exist_ok=True)
+    chemin = os.path.join(dossier, nom)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(contenu)
+    return chemin
+
+
+def contenu(chemin):
+    with open(chemin, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def lignes(chemin):
+    with open(chemin, encoding="utf-8") as f:
+        return [l for l in f.read().splitlines() if l.strip()]
+
+
+def tester_la_retention():
+    """La file ne montre que la fenêtre de 30 jours, et c'est l'écriture qui purge."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-retention-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        def entree(identifiant, age):
+            return {"id": identifiant, "session": "s-" + identifiant, "instruction": "dictée",
+                    "agent": "assistant", "niveau": "autonome", "origine": "voix",
+                    "cree_le": maintenant - age}
+
+        chemin = ecrire(dossier, "demandes.json", json.dumps([
+            entree("perimee", (demandes.RETENTION_JOURS + 1) * 86400),
+            entree("recente", 60),
+            entree("du-futur", -3600),
+        ]))
+        fichier = demandes.File(dossier)
+        verifier("rétention : 30 jours", demandes.RETENTION_JOURS == 30, demandes.RETENTION_JOURS)
+        verifier("lire ne montre que la fenêtre",
+                 [d["id"] for d in fichier.lister()] == ["recente", "du-futur"],
+                 [d.get("id") for d in fichier.lister()])
+        verifier("lire n'efface rien — c'est l'écriture qui purge",
+                 [d["id"] for d in contenu(chemin)] == ["perimee", "recente", "du-futur"],
+                 [d.get("id") for d in contenu(chemin)])
+        neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
+        verifier("écrire purge les demandes hors fenêtre",
+                 [d["id"] for d in contenu(chemin)] == ["recente", "du-futur", neuve["id"]],
+                 [d.get("id") for d in contenu(chemin)])
+        verifier("la file ne stocke pas l'état (il se déduit de la session)",
+                 all("etat" not in d for d in contenu(chemin)),
+                 sorted({cle for d in contenu(chemin) for cle in d}))
+        verifier("l'idempotence lit la liste déjà lue (une lecture par POST)",
+                 (fichier.recente("neuve", "voix", "assistant", "autonome", fichier.lister()) or {}).get("id")
+                 == neuve["id"])
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_le_journal():
+    """Une ligne par demande déposée, bornée à 30 jours, sans état."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-journal-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        chemin = ecrire(dossier, "demandes-journal.jsonl", "\n".join([
+            json.dumps({"demande": "perimee", "session": "s0", "instant":
+                        maintenant - (demandes.RETENTION_JOURS + 1) * 86400,
+                        "instruction": "vieille dictée", "agent": "assistant",
+                        "niveau": "autonome", "origine": "voix"}),
+            json.dumps({"demande": "du-futur", "session": "s1", "instant": maintenant + 3600,
+                        "instruction": "dictée en avance", "agent": "assistant",
+                        "niveau": "autonome", "origine": "voix"}),
+            "pas du json",
+        ]) + "\n")
+        demandes.Journal(dossier).noter({
+            "id": "d1", "session": "s2", "instruction": "clone le dépôt", "agent": "assistant",
+            "niveau": "autonome", "origine": "voix", "cree_le": maintenant})
+        brutes = lignes(chemin)
+        verifier("une ligne illisible du journal n'est pas détruite",
+                 "pas du json" in brutes, brutes)
+        ecrites = [json.loads(l) for l in brutes if l != "pas du json"]
+        verifier("le journal reçoit une ligne par demande déposée", len(ecrites) == 2, ecrites)
+        verifier("la ligne périmée est purgée",
+                 [l.get("demande") for l in ecrites] == ["du-futur", "d1"],
+                 [l.get("demande") for l in ecrites])
+        verifier("la ligne dit l'instant, la consigne, l'origine, le rôle, le niveau et les identifiants",
+                 ecrites[-1] == {"demande": "d1", "session": "s2", "instant": maintenant,
+                                 "instruction": "clone le dépôt", "agent": "assistant",
+                                 "niveau": "autonome", "origine": "voix"}, ecrites[-1])
+        verifier("l'état n'entre pas dans le journal",
+                 all("etat" not in l for l in ecrites), ecrites)
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_journal_une_ligne_par_demande():
+    """Une consigne peut contenir U+2028, U+2029, U+0085 : `ensure_ascii=False`
+    les laisse passer, et `splitlines()` coupe dessus. La lecture du journal ne
+    doit couper que sur le saut de ligne qu'on a écrit."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-journal-lignes-")
+    try:
+        consigne = "copie\u2028ce fichier\u2029puis\u0085relis-le"
+        journal = demandes.Journal(dossier)
+        for identifiant in ("a", "b"):
+            journal.noter({"id": identifiant, "session": "s-" + identifiant,
+                           "instruction": consigne, "agent": "assistant",
+                           "niveau": "autonome", "origine": "voix",
+                           "cree_le": demandes.horloge()})
+        chemin = os.path.join(dossier, "demandes-journal.jsonl")
+        with open(chemin, encoding="utf-8") as f:
+            ecrites = [l for l in f.read().split("\n") if l.strip()]
+        verifier("une consigne pleine de séparateurs reste une ligne de journal chacune",
+                 len(ecrites) == 2, f"{len(ecrites)} lignes")
+        lues = []
+        for ligne in ecrites:
+            try:
+                lues.append(json.loads(ligne))
+            except ValueError:
+                lues.append(None)
+        verifier("chaque ligne du journal est un JSON valide",
+                 [l["demande"] if l else None for l in lues] == ["a", "b"],
+                 [l[:60] for l in ecrites])
+        verifier("la consigne est rendue telle quelle",
+                 bool(lues[-1]) and lues[-1]["instruction"] == consigne,
+                 lues[-1] and lues[-1]["instruction"])
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+class MagasinFactice:
+    """Ce que la purge demande au magasin : `obtenir(id)`, rien de plus."""
+
+    def __init__(self, sessions):
+        self.sessions = sessions
+
+    def obtenir(self, identifiant):
+        return self.sessions.get(identifiant)
+
+
+class TourFactice:
+    def __init__(self, permission=None, termine=True, erreur=None, arrete=False, reponse=""):
+        self.permission = permission
+        self.termine = termine
+        self.erreur = erreur
+        self.arrete = arrete
+        self.reponse = reponse
+
+
+class SessionFactice:
+    def __init__(self, tours):
+        self.tours = tours
+
+
+def tester_la_purge_respecte_le_travail_en_cours():
+    """Hors fenêtre, on ne purge que ce qui est fini : une session vivante non
+    terminale retient sa demande ; une session disparue ne retient rien."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-purge-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        def entree(identifiant, age=(demandes.RETENTION_JOURS + 1) * 86400):
+            return {"id": identifiant, "session": "s-" + identifiant, "instruction": "dictée",
+                    "agent": "assistant", "niveau": "autonome", "origine": "voix",
+                    "cree_le": maintenant - age}
+
+        chemin = ecrire(dossier, "demandes.json", json.dumps([
+            entree("attend"), entree("lancee"), entree("finie"),
+            entree("orpheline"), entree("recente", 60)]))
+        magasin = MagasinFactice({
+            "s-attend": SessionFactice([TourFactice(permission={"statut": "en_attente"}, termine=False)]),
+            "s-lancee": SessionFactice([TourFactice(termine=False)]),
+            "s-finie": SessionFactice([TourFactice()]),
+        })
+        fichier = demandes.File(dossier, magasin)
+        verifier("lire ne montre que la fenêtre, plus ce qui vit encore",
+                 [d["id"] for d in fichier.lister()] == ["attend", "lancee", "recente"],
+                 [d["id"] for d in fichier.lister()])
+        neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
+        verifier("écrire purge la demande finie et l'orpheline, garde celles qui vivent",
+                 [d["id"] for d in contenu(chemin)]
+                 == ["attend", "lancee", "recente", neuve["id"]],
+                 [d["id"] for d in contenu(chemin)])
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_le_journal_est_prive():
+    """Le journal porte les consignes : il n'appartient qu'à son propriétaire."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-journal-droits-")
+    try:
+        chemin = ecrire(dossier, "demandes-journal.jsonl", "")
+        os.chmod(chemin, 0o644)
+        demande = {"id": "d1", "session": "s1", "instruction": "clone le dépôt",
+                   "agent": "assistant", "niveau": "autonome", "origine": "voix",
+                   "cree_le": demandes.horloge()}
+        journal = demandes.Journal(dossier)
+        journal.noter(demande)
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("le journal est créé et réécrit en 0600", mode == 0o600, oct(mode))
+        journal.noter({**demande, "id": "d2"})
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("le journal reste en 0600 à la réécriture", mode == 0o600, oct(mode))
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_la_file_est_privee():
+    """La file porte les mêmes consignes que le journal : mêmes droits."""
+    from obsia_ui import demandes
+
+    dossier = tempfile.mkdtemp(prefix="obsia-file-droits-")
+    try:
+        chemin = ecrire(dossier, "demandes.json", "[]")
+        os.chmod(chemin, 0o644)
+        fichier = demandes.File(dossier)
+        fichier.ajouter("s", "clone le dépôt", "assistant", "autonome", "voix")
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("la file est créée et réécrite en 0600", mode == 0o600, oct(mode))
+        fichier.ajouter("s", "relis le dépôt", "assistant", "autonome", "voix")
+        mode = stat.S_IMODE(os.stat(chemin).st_mode)
+        verifier("la file reste en 0600 à la réécriture", mode == 0o600, oct(mode))
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def tester_une_session_illisible_ne_casse_pas_la_file():
+    """Une session qu'on ne sait pas relire — un tour portant une clé d'une
+    autre version du code — ne doit ni faire échouer la lecture de la file ni
+    empêcher sa purge : invérifiable vaut pas vivante."""
+    from obsia_ui import demandes, session as module_session
+
+    dossier = tempfile.mkdtemp(prefix="obsia-session-illisible-")
+    horloge = demandes.horloge
+    maintenant = 1_800_000_000.0
+    demandes.horloge = lambda: maintenant
+    try:
+        identifiant = "0123456789abcdef0123456789abcdef"
+        with open(os.path.join(dossier, identifiant + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"id": identifiant, "agent": "assistant", "fournisseur": "openai",
+                       "modele": "m", "tours": [{"horodatage": maintenant - 60,
+                                                 "cle_d_une_autre_version": 1}]}, f)
+
+        def entree(cle, age=(demandes.RETENTION_JOURS + 1) * 86400):
+            return {"id": cle, "session": identifiant if cle == "illisible" else "s-recente",
+                    "instruction": "dictée", "agent": "assistant", "niveau": "autonome",
+                    "origine": "voix", "cree_le": maintenant - age}
+
+        chemin = ecrire(dossier, "demandes.json", json.dumps([entree("illisible"),
+                                                             entree("recente", 60)]))
+        fichier = demandes.File(dossier, module_session.MagasinDeSessions(dossier))
+        verifier("une session illisible ne fait pas échouer la lecture de la file",
+                 [d["id"] for d in fichier.lister()] == ["recente"],
+                 [d["id"] for d in fichier.lister()])
+        neuve = fichier.ajouter("s-neuve", "neuve", "assistant", "autonome", "voix")
+        verifier("une session illisible ne retient pas sa demande à l'écriture",
+                 [d["id"] for d in contenu(chemin)] == ["recente", neuve["id"]],
+                 [d["id"] for d in contenu(chemin)])
+    finally:
+        demandes.horloge = horloge
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     tester_l_etat()
+    tester_la_retention()
+    tester_le_journal()
+    tester_journal_une_ligne_par_demande()
+    tester_la_purge_respecte_le_travail_en_cours()
+    tester_le_journal_est_prive()
+    tester_la_file_est_privee()
+    tester_une_session_illisible_ne_casse_pas_la_file()
     tmp = tempfile.mkdtemp(prefix="obsia-demandes-")
     faux, port = fake_openai.demarrer()
     try:
@@ -332,10 +625,62 @@ def main():
             arret = attendre(lambda: (lambda r: r if r[0] == 200 else None)(
                 appeler("POST", f"{base}/sessions/{boucle.get('session')}/arret", {}))) or (0, None)
             verifier("le tour qui boucle s'arrête sur demande", arret[0] == 200, arret[0])
+
+            # --- 8. journal et une seule lecture de la file (T4-5) --------------
+            journal_chemin = os.path.join(donnees, "demandes-journal.jsonl")
+            ecrites = [json.loads(l) for l in lignes(journal_chemin)]
+            verifier("chaque demande déposée laisse une ligne au journal",
+                     any(l.get("demande") == id_d and l.get("session") == id_s for l in ecrites),
+                     ecrites[:1])
+            verifier("le journal ne stocke pas l'état", all("etat" not in l for l in ecrites))
+            avant = len(ecrites)
+            corps_journal = {"instruction": "note au journal", "origine": "voix"}
+            _, dictee = appeler("POST", base + "/demandes", corps_journal)
+            _, repetee = appeler("POST", base + "/demandes", corps_journal)
+            apres = [json.loads(l) for l in lignes(journal_chemin)]
+            verifier("une dictée répétée n'ajoute pas de ligne : c'est la même demande",
+                     repetee.get("demande") == dictee.get("demande") and len(apres) == avant + 1,
+                     f"{avant} → {len(apres)}")
+
+            fichier = srv.dependances.file_demandes
+            lire_vrai, lectures = fichier._lire, []
+
+            def lire_compte():
+                lectures.append(1)
+                return lire_vrai()
+
+            fichier._lire = lire_compte
+            try:
+                appeler("POST", base + "/demandes", {"instruction": "une seule lecture", "origine": "voix"})
+            finally:
+                fichier._lire = lire_vrai
+            verifier("un POST ne lit la file qu'une fois", len(lectures) == 1, len(lectures))
+
+            # Le journal est une trace, pas l'état : s'il échoue, la demande
+            # déposée reste — mais la pile part sur stderr, jamais en silence.
+            journal_ = srv.dependances.journal_demandes
+            noter_vrai = journal_.noter
+
+            def noter_casse(demande):
+                raise OSError("disque plein")
+
+            trace = io.StringIO()
+            journal_.noter = noter_casse
+            try:
+                with contextlib.redirect_stderr(trace):
+                    statut, sans_journal = appeler("POST", base + "/demandes", {
+                        "instruction": "une demande que le journal perd", "origine": "voix"})
+            finally:
+                journal_.noter = noter_vrai
+            verifier("journal en échec : la demande est déposée quand même",
+                     statut == 201 and appeler("GET", f"{base}/demandes/{sans_journal.get('demande')}")[0] == 200,
+                     f"{statut} {sans_journal!r}"[:300])
+            verifier("journal en échec : la pile part sur stderr",
+                     "OSError" in trace.getvalue(), trace.getvalue()[-200:])
         finally:
             srv.shutdown()
 
-        # --- 8. redémarrage, coffre intact -----------------------------------
+        # --- 9. redémarrage, coffre intact -----------------------------------
         srv, base = demarrer_serveur()
         try:
             statut, rendu = appeler("GET", f"{base}/demandes/{id_d}")

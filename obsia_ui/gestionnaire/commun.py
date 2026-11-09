@@ -267,6 +267,7 @@ class Dependances:
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
+        "journal_demandes",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -276,7 +277,8 @@ class Dependances:
                  efforts_exposes: module_efforts.Exposes, reserve: reserve_acp.Reserve,
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
                  arretables: dict, verrou_arretables: threading.Lock,
-                 reveils: Reveils | None = None, file_demandes=None) -> None:
+                 reveils: Reveils | None = None, file_demandes=None,
+                 journal_demandes=None) -> None:
         self.config = config
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
@@ -291,8 +293,13 @@ class Dependances:
         self.verrou_arretables = verrou_arretables
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()
-        # T4-2 : la file des demandes déposées sans écran.
-        self.file_demandes = file_demandes if file_demandes is not None else module_demandes.File(config.dossier_donnees)
+        # T4-2 : la file des demandes déposées sans écran. Elle tient le
+        # magasin pour ne purger que des demandes dont le travail est fini.
+        self.file_demandes = (file_demandes if file_demandes is not None
+                              else module_demandes.File(config.dossier_donnees, self.magasin))
+        # T4-5 : le journal des demandes déposées, borné comme la file.
+        self.journal_demandes = (journal_demandes if journal_demandes is not None
+                                 else module_demandes.Journal(config.dossier_donnees))
 
 
 class RefusHttp(Exception):
