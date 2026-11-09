@@ -16,6 +16,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import stat
 import sys
 import tempfile
@@ -292,6 +293,37 @@ def tester_le_bruit_des_fins_de_tour():
              titre(delegue, False) == "", titre(delegue, False))
 
 
+def tester_une_panne_qui_dure_ne_se_repete_pas():
+    """Une panne qui dure se dit une fois ; un succès la fait dire de nouveau."""
+    faux = FauxNtfy()
+    place = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    place.bind(("127.0.0.1", 0))
+    port = place.getsockname()[1]
+    place.close()
+    dossier, chemin = dossier_avec_jeton()
+    panne = configuration(ntfy_url=f"http://127.0.0.1:{port}", ntfy_jeton=chemin)
+    sain = configuration(ntfy_url=faux.url, ntfy_jeton=chemin)
+    ntfy._DERNIER_ECHEC["detail"] = None
+    try:
+        trace = io.StringIO()
+        with contextlib.redirect_stderr(trace):
+            partis = [ntfy.notifier(panne, "une consigne", "assistant", "prudent")
+                      for _ in range(3)]
+        verifier("une panne qui dure ne se dit qu'une fois",
+                 bool(partis) and not any(partis)
+                 and trace.getvalue().count("\n") == 1, trace.getvalue())
+        trace = io.StringIO()
+        with contextlib.redirect_stderr(trace):
+            reussi = ntfy.notifier(sain, "une consigne", "assistant", "prudent")
+            encore = ntfy.notifier(panne, "une consigne", "assistant", "prudent")
+        verifier("un échec après un succès se dit de nouveau",
+                 reussi and encore is False and bool(trace.getvalue()), trace.getvalue())
+    finally:
+        ntfy._DERNIER_ECHEC["detail"] = None
+        faux.arreter()
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     dossier, chemin = dossier_avec_jeton()
@@ -393,6 +425,7 @@ def main():
     tester_un_jeton_mal_forme_ne_part_jamais()
     tester_prevenir_n_imprime_jamais_l_exception()
     tester_le_bruit_des_fins_de_tour()
+    tester_une_panne_qui_dure_ne_se_repete_pas()
     tester_desactive_ne_casse_rien()
     tester_la_panne_ne_bloque_pas()
     tester_le_journal_note_une_alerte()
