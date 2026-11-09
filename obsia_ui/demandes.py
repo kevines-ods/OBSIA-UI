@@ -237,10 +237,19 @@ class Journal:
 
     def noter(self, demande: dict) -> None:
         """Note une demande déposée, et purge les lignes hors rétention."""
-        ligne = json.dumps({"demande": demande["id"], "session": demande["session"],
-                            "instant": demande["cree_le"], "instruction": demande["instruction"],
-                            "agent": demande["agent"], "niveau": demande["niveau"],
-                            "origine": demande["origine"]}, ensure_ascii=False)
+        self._deposer({"demande": demande["id"], "session": demande["session"],
+                       "instant": demande["cree_le"], "instruction": demande["instruction"],
+                       "agent": demande["agent"], "niveau": demande["niveau"],
+                       "origine": demande["origine"]})
+
+    def noter_alerte(self, genre: str, detail: str) -> None:
+        """Note une alerte (T4-3) — une notification qui n'est pas partie, par
+        exemple. Même fichier, même rétention, mêmes droits. `genre` dit qui a
+        échoué, `detail` ce qui a échoué : ni jeton, ni adresse, jamais."""
+        self._deposer({"instant": horloge(), "alerte": genre, "detail": detail})
+
+    def _deposer(self, ligne: dict) -> None:
+        texte = json.dumps(ligne, ensure_ascii=False)
         with self.verrou:
             limite = horloge() - RETENTION_SECONDES
             gardees = [l for l in self._lignes() if self._garder(l, limite)]
@@ -251,5 +260,5 @@ class Journal:
             descripteur = os.open(provisoire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
                 os.fchmod(descripteur, 0o600)
-                f.write("".join(l + "\n" for l in gardees + [ligne]))
+                f.write("".join(l + "\n" for l in gardees + [texte]))
             os.replace(provisoire, self._chemin)
