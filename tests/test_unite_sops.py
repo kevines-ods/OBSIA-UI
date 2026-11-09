@@ -91,10 +91,35 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
         texte = unite.read_text(encoding="utf-8")
         binaire = self.binaire_sops()
         self.assertTrue(binaire.is_absolute())
-        self.assertIn(f"Environment=OBSIA_UI_SOPS={binaire}", texte)
+        self.assertIn(f'Environment="OBSIA_UI_SOPS={binaire}"', texte)
         # Il n'est pas seulement là : c'est bien le sops qui répondrait ici.
         self.assertTrue(os.access(binaire, os.X_OK))
         self.assertNotIn("OBSIA_UI_SOPS=sops\n", texte)
+
+    def _refus_du_chemin(self, caractere: str) -> None:
+        """Un chemin que systemd ne peut pas recopier tel quel : refus d'unité."""
+        perilleux = self.dossier / f"sops{caractere}i" / "sops"
+        perilleux.parent.mkdir(parents=True)
+        perilleux.write_text(
+            Path(self.binaire_sops()).read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        perilleux.chmod(0o755)
+
+        resultat, unite = self.installer_unite(env={"OBSIA_UI_SOPS": str(perilleux)})
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("systemd", sortie)
+        self.assertIn(str(perilleux), sortie)
+        self.assertFalse(unite.exists(), f"unité écrite malgré le refus : {unite}")
+
+    def test_un_chemin_avec_un_pour_cent_est_refuse(self):
+        """`%` est un spécificateur systemd : `%i` deviendrait autre chose."""
+        self._refus_du_chemin("%")
+
+    def test_un_chemin_avec_un_guillemet_est_refuse(self):
+        """Un guillemet dans `Environment="…"` casserait la ligne de l'unité."""
+        self._refus_du_chemin('"')
 
     def test_installer_unite_refuse_si_sops_est_introuvable(self):
         """Pas de sops : refus clair, pas une unité qui boucle au démarrage."""
