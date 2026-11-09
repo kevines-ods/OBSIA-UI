@@ -103,7 +103,7 @@ chmod 600 ~/.config/obsia/obsia-ui.secrets.enc.yaml
 
 **Ce fichier est obligatoire, même sans aucun secret** : c'est lui qui prouve que le service a reçu le sien, et le lanceur refuse de démarrer sans lui en affichant la commande ci-dessus. Une commande, une fois.
 
-Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il vaut **le nom du service**, `obsia-ui`. Il est comparé — une unité qui injecterait le fichier d'un autre service est reconnue, et la saisie est refusée plutôt que d'écrire dans le fichier du voisin.
+Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il vaut **le nom du service**, `obsia-ui`. Il est comparé — une unité qui injecterait le fichier d'un autre service est reconnue, et la saisie est refusée plutôt que d'écrire dans le fichier du voisin. Un fichier créé avant cette règle porte le témoin `"1"` et sera refusé : sa reprise est un **re-chiffrement de son contenu** (le clair ne passe que par un tube, jamais par le disque ni par l'écran), pas une recréation — recréer effacerait les clés déjà rangées.
 
 **Le fichier du service ne s'édite jamais à la main — ni à l'arrêt, ni en marche.** Le service le réécrit **entier** à chaque saisie, à partir des valeurs qu'il a reçues au démarrage plus la clé entrée : une modification faite à la main pendant qu'il tourne est perdue à la réécriture suivante, et une modification faite à l'arrêt risque d'effacer des clés qu'on ne peut plus ressaisir. **Poser ou remplacer le témoin soi-même, puis saisir une clé, efface toutes les clés déjà rangées** : ne le faites pas. Les clés s'ajoutent **depuis le panneau Fournisseurs**, et de là seulement.
 
