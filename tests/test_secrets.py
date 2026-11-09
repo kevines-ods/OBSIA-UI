@@ -344,12 +344,56 @@ def tester_la_migration_au_demarrage():
         shutil.rmtree(donnees, ignore_errors=True)
 
 
+def tester_une_ecriture_ratee_ne_bloque_pas_le_demarrage():
+    """La clé est chiffrée, puis l'effacement du JSON échoue (disque plein,
+    dossier en lecture seule) : le service doit démarrer quand même.
+
+    Rien n'est perdu : la clé est dans le fichier de service, le JSON la porte
+    encore, et le démarrage suivant reprend la migration. Une exception ici
+    ferait d'un disque plein une panne de démarrage.
+    """
+    installe = fake_sops.installer()
+    donnees = tempfile.mkdtemp(prefix="obsia-secrets-oserror-")
+    chemin = os.path.join(donnees, module_fournisseurs.FICHIER)
+    try:
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump({"fournisseurs": [
+                {"id": "eeee3333ffff", "nom": "Ancien", "adresse": "https://api.example.test/v1",
+                 "cle": "cle-en-clair-avant-0012"}]}, f)
+        os.chmod(chemin, 0o600)
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        registre = module_fournisseurs.Registre(donnees)
+
+        def ecriture_ratee(_fournisseurs):
+            raise OSError(28, "No space left on device")
+
+        registre._ecrire = ecriture_ratee
+        try:
+            ligne = registre.migrer()
+            remontee = ""
+        except OSError as exc:
+            ligne, remontee = "", type(exc).__name__
+        verifier("une écriture ratée ne remonte pas du démarrage", remontee == "", remontee)
+        verifier("elle ne dit rien au journal, faute d'avoir abouti", ligne == "", ligne)
+        verifier("la clé est tout de même chiffrée",
+                 module_secrets.cles().get("eeee3333ffff") == "cle-en-clair-avant-0012",
+                 module_secrets.cles())
+        verifier("le JSON la porte encore, pour la reprise au prochain démarrage",
+                 "cle-en-clair-avant-0012" in contenu(chemin))
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
     tester_le_temoin_nominatif()
     tester_la_migration_des_cles_en_clair()
     tester_la_migration_au_demarrage()
+    tester_une_ecriture_ratee_ne_bloque_pas_le_demarrage()
     tester_un_chiffrement_rate_ne_touche_a_rien()
     tester_le_registre_ne_garde_pas_la_cle()
     if ECHECS:

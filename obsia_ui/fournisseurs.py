@@ -223,9 +223,14 @@ class Registre:
             except module_secrets.SecretsIndisponibles:
                 return ""
             # `_ecrire` ne garde que nom, adresse et identifiant : la clé quitte
-            # le JSON maintenant qu'elle est chiffrée. Un échec d'écriture laisse
-            # la migration à refaire au démarrage suivant, sans rien perdre.
-            self._ecrire(tous)
+            # le JSON maintenant qu'elle est chiffrée. Un échec d'écriture — disque
+            # plein, dossier en lecture seule — ne doit pas empêcher le service de
+            # démarrer : la clé est déjà au fichier de service, le JSON la porte
+            # encore, et le démarrage suivant reprend la migration.
+            try:
+                self._ecrire(tous)
+            except OSError:
+                return ""
             return (f"{len(en_clair)} clé(s) de fournisseur restée(s) en clair dans "
                     f"{self.chemin} : versée(s) dans le fichier de service, puis "
                     f"effacée(s) de ce fichier")
