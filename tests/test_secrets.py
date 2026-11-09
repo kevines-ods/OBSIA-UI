@@ -1,0 +1,226 @@
+"""Le fichier de secrets du service (sops+age) — contrat §4, solution §5.
+
+Ce que ces tests prouvent, et rien de plus : le clair ne touche jamais le disque,
+le chiffrement passe par `sops --encrypt --age` avec la clé publique des règles,
+le fichier est réécrit entier (témoin + valeurs reçues + saisie) par temporaire
+puis renommage, et une saisie est refusée — dite, sans valeur — quand le témoin
+manque ou quand sops est absent. Le vrai chiffrement est celui de sops ; ici il
+est simulé par `tests/fake_sops.py`, avec une clé factice dans un dossier
+temporaire : jamais la vraie clé, jamais `~/.config`.
+"""
+
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ICI)
+sys.path.insert(0, os.path.dirname(ICI))
+
+import fake_sops  # noqa: E402
+
+from obsia_ui import fournisseurs as module_fournisseurs  # noqa: E402
+from obsia_ui import secrets as module_secrets  # noqa: E402
+
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    if condition:
+        print(f"[OK] {nom}")
+    else:
+        print(f"ÉCHEC {nom} — {detail}")
+        ECHECS.append(nom)
+
+
+def contenu(chemin):
+    with open(chemin, encoding="utf-8") as f:
+        return f.read()
+
+
+def tester_le_fichier_de_service():
+    installe = fake_sops.installer()
+    donnees = tempfile.mkdtemp(prefix="obsia-secrets-donnees-")
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        # Une valeur reçue au démarrage, comme `sops exec-env` la donnerait.
+        os.environ["OBSIA_UI_CLE_aaaa1111bbbb"] = "cle-recue-au-demarrage-0001"
+
+        module_secrets.enregistrer({"aaaa1111bbbb": "cle-recue-au-demarrage-0001",
+                                    "cccc2222dddd": "cle-saisie-a-l-ecran-0002"})
+
+        texte = contenu(installe.fichier)
+        verifier("le fichier de service est créé", os.path.exists(installe.fichier))
+        verifier("il est en 600", stat.S_IMODE(os.stat(installe.fichier).st_mode) == 0o600,
+                 oct(stat.S_IMODE(os.stat(installe.fichier).st_mode)))
+        verifier("il porte le témoin", "OBSIA_FICHIER_DE_SERVICE:" in texte, texte[:80])
+        verifier("il porte les deux noms", "OBSIA_UI_CLE_aaaa1111bbbb:" in texte
+                 and "OBSIA_UI_CLE_cccc2222dddd:" in texte, texte[:200])
+        verifier("aucune valeur en clair dans le fichier",
+                 "cle-recue-au-demarrage-0001" not in texte
+                 and "cle-saisie-a-l-ecran-0002" not in texte)
+        verifier("le dossier ne garde aucun temporaire",
+                 sorted(os.listdir(installe.config)) == [".sops.yaml",
+                                                         "obsia-ui.secrets.enc.yaml"],
+                 os.listdir(installe.config))
+
+        appels = fake_sops.appels(installe)
+        verifier("sops a été appelé pour chiffrer", len(appels) == 1 and appels[0]["appel"] == "encrypt",
+                 appels)
+        verifier("sops a reçu la clé publique des règles",
+                 any(a.startswith("age1test") for a in appels[0]["arguments"]),
+                 appels[0]["arguments"])
+        verifier("aucune valeur ne part en argument",
+                 not any("cle-" in a for a in appels[0]["arguments"]),
+                 appels[0]["arguments"])
+
+        verifier("le service relit ce qu'il vient d'écrire",
+                 module_secrets.cles().get("cccc2222dddd") == "cle-saisie-a-l-ecran-0002",
+                 module_secrets.cles())
+        verifier("l'empreinte fait huit hexadécimaux",
+                 len(module_secrets.empreinte("cle-saisie-a-l-ecran-0002")) == 8
+                 and all(c in "0123456789abcdef"
+                         for c in module_secrets.empreinte("cle-saisie-a-l-ecran-0002")))
+        verifier("l'empreinte d'une clé absente est vide", module_secrets.empreinte("") == "")
+    finally:
+        os.environ.pop("OBSIA_UI_CLE_aaaa1111bbbb", None)
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+
+def tester_les_refus():
+    installe = fake_sops.installer()
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+
+        os.environ.pop("OBSIA_FICHIER_DE_SERVICE")
+        try:
+            module_secrets.enregistrer({"aaaa": "une-cle-quelconque-0003"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("sans témoin, l'écriture est refusée", bool(refuse), refuse)
+        verifier("le refus nomme le témoin", "OBSIA_FICHIER_DE_SERVICE" in refuse, refuse)
+        verifier("le refus ne recopie pas la valeur",
+                 "une-cle-quelconque-0003" not in refuse, refuse)
+        verifier("rien n'a été écrit", not os.path.exists(installe.fichier))
+
+        fake_sops.poser(installe)
+        ancien = os.environ.get("PATH", "")
+        os.environ["PATH"] = "/nonexistent"
+        try:
+            module_secrets.enregistrer({"aaaa": "une-cle-quelconque-0003"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        finally:
+            os.environ["PATH"] = ancien
+        verifier("sans sops, l'écriture est refusée", "sops" in refuse, refuse)
+        verifier("sans sops, rien n'a été écrit", not os.path.exists(installe.fichier))
+
+        os.remove(installe.regles)
+        try:
+            module_secrets.enregistrer({"aaaa": "une-cle-quelconque-0003"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("sans règles sops, l'écriture est refusée", "règles sops" in refuse, refuse)
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
+def tester_un_chiffrement_rate_ne_touche_a_rien():
+    installe = fake_sops.installer()
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        module_secrets.enregistrer({"aaaa": "premiere-cle-0000004"})
+        avant = contenu(installe.fichier)
+
+        os.environ["OBSIA_FAUX_SOPS_ECHEC"] = "1"
+        try:
+            module_secrets.enregistrer({"aaaa": "deuxieme-cle-0000005"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        finally:
+            os.environ.pop("OBSIA_FAUX_SOPS_ECHEC", None)
+        verifier("un échec de sops est dit", "n'a pas voulu chiffrer" in refuse, refuse)
+        verifier("l'ancien fichier reste intact", contenu(installe.fichier) == avant)
+        verifier("aucun temporaire ne reste",
+                 sorted(os.listdir(installe.config)) == [".sops.yaml",
+                                                         "obsia-ui.secrets.enc.yaml"],
+                 os.listdir(installe.config))
+        verifier("le service ne connaît pas la clé refusée",
+                 "deuxieme-cle-0000005" not in module_secrets.cles().values(),
+                 module_secrets.cles())
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
+def tester_le_registre_ne_garde_pas_la_cle():
+    """`fournisseurs.json` ne porte plus la clé ; le refus remonte tel quel."""
+    installe = fake_sops.installer()
+    donnees = tempfile.mkdtemp(prefix="obsia-secrets-registre-")
+    registre = module_fournisseurs.Registre(donnees)
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        cree = registre.enregistrer("Mistral", "https://api.mistral.ai/v1",
+                                    "sk-mistral-000000000006")
+        json_ecrit = contenu(os.path.join(donnees, module_fournisseurs.FICHIER))
+        verifier("le registre ne range pas la clé",
+                 "sk-mistral-000000000006" not in json_ecrit, json_ecrit)
+        verifier("le fichier de service la range",
+                 "sk-mistral-000000000006" not in contenu(installe.fichier)
+                 and cree["id"] in module_secrets.cles(), module_secrets.cles())
+        verifier("la clé est retrouvée pour la connexion",
+                 registre.cles_connues().get(cree["id"]) == "sk-mistral-000000000006")
+        verifier("la réponse ne dit qu'une empreinte",
+                 registre.public(cree).get("cle", {}).get("empreinte")
+                 == module_secrets.empreinte("sk-mistral-000000000006"),
+                 registre.public(cree).get("cle"))
+
+        os.environ.pop("OBSIA_FICHIER_DE_SERVICE")
+        try:
+            registre.enregistrer("Autre", "https://api.example.test/v1",
+                                 "sk-autre-000000000007")
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("sans témoin, le registre refuse d'enregistrer", bool(refuse), refuse)
+        verifier("aucun fournisseur n'a été ajouté malgré le refus",
+                 len(registre.lister()) == 1, registre.lister())
+
+        fake_sops.poser(installe)
+        registre.effacer_cle(cree["id"])
+        verifier("effacer la clé la retire du fichier de service",
+                 cree["id"] not in module_secrets.cles(), module_secrets.cles())
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+
+def main():
+    tester_le_fichier_de_service()
+    tester_les_refus()
+    tester_un_chiffrement_rate_ne_touche_a_rien()
+    tester_le_registre_ne_garde_pas_la_cle()
+    if ECHECS:
+        print(f"{len(ECHECS)} échec(s)")
+        return 1
+    print("Tout est vert.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

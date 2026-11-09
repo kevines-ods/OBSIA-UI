@@ -159,6 +159,7 @@ python3 tests/test_coque_grand_ecran.py         # la coque grand écran adaptée
 python3 tests/test_agents_et_modeles.py         # versions d'agents : outil et modèle choisis, demandés au pont ACP, orpheline gardée, panneau dans Chromium
 python3 tests/test_retours_serie_2_page.py              # série 2 : panneaux qui défilent, section Contexte, ↻ confirmé, titre OBSIA, corbeille du haut retirée
 python3 tests/test_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
+python3 tests/test_secrets.py    # le fichier de service sops+age : écriture par flux, refus dit, clé hors du registre
 python3 tests/test_ntfy.py      # T4-3 : le téléphone prévenu par ntfy, jeton reçu par l'environnement (`sops exec-env`), éteint et dit quand adresse ou jeton manquent, faux serveur local
 python3 tests/test_mode_simple_retire.py          # le mode simple retiré : rien de caché, fil neuf sur assistant, largeur bornée à 390 px
 python3 tests/test_modules_et_disposition.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, absence dite (MCP, agents), un module à la fois au téléphone

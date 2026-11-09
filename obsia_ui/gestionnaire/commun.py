@@ -132,10 +132,9 @@ def modele_local(config: Config, fournisseur: str) -> bool:
     if fournisseur == "openai_compat":
         return module_niveaux.adresse_locale(config.openai_base_url)
     if fournisseur.startswith(module_fournisseurs.PREFIXE):
+        registre = module_fournisseurs.Registre(config.dossier_donnees)
         try:
-            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
-                fournisseur[len(module_fournisseurs.PREFIXE):]
-            )
+            enregistre = registre.obtenir(fournisseur[len(module_fournisseurs.PREFIXE):])
         except Exception:
             return False
         return bool(enregistre) and module_niveaux.adresse_locale(enregistre.get("adresse", ""))
@@ -182,17 +181,16 @@ def _construire_fournisseur(
         # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
         # vient du fichier 600 du dossier de données, sinon de l'environnement.
         # Les erreurs nomment le fournisseur, jamais la clé.
+        registre = module_fournisseurs.Registre(config.dossier_donnees)
         try:
-            enregistre = module_fournisseurs.Registre(config.dossier_donnees).obtenir(
-                fournisseur[len(module_fournisseurs.PREFIXE):]
-            )
+            enregistre = registre.obtenir(fournisseur[len(module_fournisseurs.PREFIXE):])
         except module_fournisseurs.FournisseursIllisibles as exc:
             raise FournisseurMalConfigure(str(exc)) from exc
         if enregistre is None:
             raise FournisseurMalConfigure(
                 "Ce fournisseur n'est plus enregistré : il a été supprimé du panneau Fournisseurs."
             )
-        cle, _ = module_fournisseurs.Registre.cle_effective(
+        cle, _ = registre.cle_effective(
             enregistre, config.openai_cle_api, config.openai_base_url
         )
         if not cle:

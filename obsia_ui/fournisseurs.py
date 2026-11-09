@@ -4,20 +4,23 @@ Un fournisseur porte un nom, une adresse (une API compatible OpenAI : DeepSeek,
 Mistral, OpenRouter, un serveur local…) et une clé. Une clé d'API est un secret
 (contrat du coffre, §4) ; ce module en tient le contrat, non négociable :
 
-- elle vit **uniquement** dans `fournisseurs.json`, au dossier de données de
-  l'interface, en droits **600** — jamais dans le dépôt, jamais dans le coffre ;
+- elle ne vit **pas** dans `fournisseurs.json` : ce fichier ne garde que le
+  nom, l'adresse et l'identifiant. La clé va dans le fichier de service chiffré
+  (`sops`+`age`, `secrets.py`), réécrit entier à chaque saisie ; aucun clair
+  n'y touche le disque, pas même temporaire (contrat §4, solution §5) ;
 - elle n'est **jamais rendue** : `public()` dit seulement si une clé est
-  présente, d'où elle vient, et ses quatre derniers caractères ;
+  présente, d'où elle vient, et une empreinte — huit hexadécimaux d'un sha256 ;
 - elle n'entre dans **aucun message** : les erreurs nomment le fournisseur.
 
-La variable d'environnement `OBSIA_UI_OPENAI_API_KEY` reste le **repli** quand
-un fournisseur n'a pas de clé enregistrée : jamais deux sources actives à la
-fois, et `public()` dit laquelle est effective.
+Les clés arrivent au service par l'environnement (`sops exec-env`) : il les
+relit dans `OBSIA_UI_CLE_<identifiant>`, et `saisir` les lui rend en réécrivant
+son fichier de service. La variable `OBSIA_UI_OPENAI_API_KEY` reste le **repli**
+quand un fournisseur n'a pas de clé enregistrée : jamais deux sources actives à
+la fois, et `public()` dit laquelle est effective.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -25,6 +28,8 @@ import stat
 import tempfile
 import threading
 import uuid
+
+from . import secrets as module_secrets
 
 FICHIER = "fournisseurs.json"
 #: Préfixe du champ `fournisseur` d'une session qui utilise un fournisseur
@@ -47,9 +52,12 @@ class FournisseursIllisibles(Exception):
 
 
 class Registre:
-    def __init__(self, dossier_donnees: str):
+    def __init__(self, dossier_donnees: str, secrets=None):
         self.chemin = os.path.join(dossier_donnees, FICHIER)
         self._verrou = threading.Lock()
+        #: Le fichier de service chiffré ; remplaçable pour éprouver le registre
+        #: sans sops (les tests passent un faux).
+        self.secrets = secrets if secrets is not None else module_secrets
 
     # --- lecture et écriture du fichier -----------------------------------
 
@@ -71,6 +79,11 @@ class Registre:
             )
         return [d for d in donnees.get("fournisseurs", []) if isinstance(d, dict) and d.get("id")]
 
+    @staticmethod
+    def _sans_cle(fournisseur: dict) -> dict:
+        """Ce qui va dans `fournisseurs.json` : jamais la clé."""
+        return {cle: valeur for cle, valeur in fournisseur.items() if cle != "cle"}
+
     def _ecrire(self, fournisseurs: list[dict]) -> None:
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
@@ -79,7 +92,8 @@ class Registre:
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".fournisseurs.", suffix=".tmp")
         try:
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"fournisseurs": fournisseurs}, f, ensure_ascii=False, indent=2)
+                json.dump({"fournisseurs": [self._sans_cle(f) for f in fournisseurs]}, f,
+                          ensure_ascii=False, indent=2)
             os.chmod(temporaire, 0o600)
             os.replace(temporaire, self.chemin)
         except BaseException:
@@ -103,19 +117,27 @@ class Registre:
 
     # --- ce qu'on montre --------------------------------------------------
 
-    @staticmethod
-    def cle_effective(fournisseur: dict, cle_environnement: str, adresse_environnement: str) -> tuple[str, str]:
+    def cle_effective(self, fournisseur: dict, cle_environnement: str = "", adresse_environnement: str = "") -> tuple[str, str]:
         """(clé, source) — la clé du fichier, sinon celle de l'environnement
         **seulement si le fournisseur pointe la même adresse** que
         `OBSIA_UI_OPENAI_BASE_URL` : la clé d'un service ne part jamais chez un
         autre (relecture de la PR #60)."""
-        cle = fournisseur.get("cle") or ""
+        cle = self.cles_connues().get(fournisseur["id"]) or fournisseur.get("cle") or ""
         if cle:
             return cle, "fichier"
         meme_service = fournisseur.get("adresse", "").rstrip("/") == (adresse_environnement or "").rstrip("/")
         if cle_environnement and meme_service:
             return cle_environnement, "environnement"
         return "", "aucune"
+
+    def cles_connues(self) -> dict[str, str]:
+        """Les clés du fichier de service, plus celles qu'un ancien
+        `fournisseurs.json` portait encore en clair (migration)."""
+        connues = dict(self.secrets.cles())
+        for fournisseur in self._lire():
+            if fournisseur.get("cle"):
+                connues.setdefault(fournisseur["id"], fournisseur["cle"])
+        return connues
 
     def public(self, fournisseur: dict, cle_environnement: str = "", adresse_environnement: str = "") -> dict:
         cle, source = self.cle_effective(fournisseur, cle_environnement, adresse_environnement)
@@ -124,7 +146,7 @@ class Registre:
             "nom": fournisseur.get("nom", ""),
             "adresse": fournisseur.get("adresse", ""),
             "cle": {"presente": bool(cle),
-                    "empreinte": (hashlib.sha256(cle.encode("utf-8")).hexdigest()[:8]
+                    "empreinte": (self.secrets.empreinte(cle)
                                   if len(cle) >= CLE_MIN else ""),
                     "source": source},
         }
@@ -161,13 +183,26 @@ class Registre:
             raise FournisseurInvalide("l'adresse ne doit pas contenir d'identifiant ni de clé (pas de « @ ») : mettez la clé dans son champ")
         return nom, adresse
 
+    def _ranger(self, cles: dict[str, str]) -> None:
+        """Réécrit le fichier de service. Lève `SecretsIndisponibles` — et dans
+        ce cas rien n'a été écrit, ni là, ni dans le registre."""
+        self.secrets.enregistrer(cles)
+
     def enregistrer(self, nom: object, adresse: object, cle: object) -> dict:
+        """Ajoute un fournisseur. La clé part dans le fichier de service chiffré,
+        **avant** que le registre ne soit écrit : un échec de sops ne laisse donc
+        ni fournisseur sans clé ni clé sans fournisseur."""
         nom, adresse = self._valider(nom, adresse)
         cle = str(cle or "").strip()
         if cle and len(cle) < CLE_MIN:
             raise FournisseurInvalide(f"la clé est trop courte ({len(cle)} caractères, {CLE_MIN} au moins) : vérifiez qu'elle est entière")
-        fournisseur = {"id": uuid.uuid4().hex[:12], "nom": nom, "adresse": adresse, "cle": cle}
         with self._verrou:
+            identifiant = uuid.uuid4().hex[:12]
+            if cle:
+                connues = self.cles_connues()
+                connues[identifiant] = cle
+                self._ranger(connues)
+            fournisseur = {"id": identifiant, "nom": nom, "adresse": adresse, "cle": cle}
             tous = self._lire()
             tous.append(fournisseur)
             self._ecrire(tous)
@@ -179,6 +214,10 @@ class Registre:
             trouve = next((f for f in tous if f["id"] == identifiant), None)
             if trouve is None:
                 return None
+            connues = self.cles_connues()
+            if identifiant in connues:
+                connues.pop(identifiant)
+                self._ranger(connues)
             trouve["cle"] = ""
             self._ecrire(tous)
             return trouve
@@ -189,5 +228,9 @@ class Registre:
             restants = [f for f in tous if f["id"] != identifiant]
             if len(restants) == len(tous):
                 return False
+            connues = self.cles_connues()
+            if identifiant in connues:
+                connues.pop(identifiant)
+                self._ranger(connues)
             self._ecrire(restants)
             return True

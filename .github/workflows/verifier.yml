@@ -136,6 +136,11 @@ jobs:
           # fois, et la demande continue. Témoins : un faux serveur local et un
           # port fermé, aucun accès réseau réel.
           lancer python3 tests/test_ntfy.py
+          # Secrets : le fichier de service sops+age — réécrit entier par flux
+          # (aucun clair sur disque, même temporaire), refus dit quand le témoin
+          # ou sops manquent, la clé d'un fournisseur hors du registre, l'API
+          # n'en montre qu'une empreinte de huit hexadécimaux.
+          lancer python3 tests/test_secrets.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui

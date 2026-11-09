@@ -41,6 +41,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import fake_sops  # noqa: E402
 
 SECRET = "sk-SECRET-tranche-d-1234abcd"
 #: La sortie d'erreur du processus entier, capturée du début à la fin de la
@@ -130,6 +133,10 @@ def main():
     })
     for v in ("OBSIA_UI_OPENAI_API_KEY", "OBSIA_UI_MODELE_PAR_DEFAUT", "OBSIA_UI_DELAI_MODELE"):
         os.environ.pop(v, None)
+    # Le fichier de service (sops+age) : faux sops, clé factice, dossier
+    # temporaire — jamais la vraie clé, jamais `~/.config`.
+    faux_sops = fake_sops.installer()
+    fake_sops.poser(faux_sops)
     from obsia_ui import config, server
 
     journal = JOURNAL
@@ -186,7 +193,13 @@ def main():
                 verifier(f"refusé en 400 : {raison}", statut == 400 and rep.get("erreur"), f"{statut} {rep}")
 
             chemin = os.path.join(donnees, "fournisseurs.json")
-            verifier("la clé vit dans le dossier de données de l'interface", os.path.isfile(chemin))
+            verifier("le registre vit dans le dossier de données de l'interface", os.path.isfile(chemin))
+            verifier("le registre ne range pas la clé",
+                     SECRET not in open(chemin, encoding="utf-8").read(), "fournisseurs.json")
+            verifier("la clé vit dans le fichier de service, chiffré",
+                     os.path.isfile(faux_sops.fichier)
+                     and SECRET not in open(faux_sops.fichier, encoding="utf-8").read(),
+                     faux_sops.fichier)
             verifier("le fichier de clés est en 600", stat.S_IMODE(os.stat(chemin).st_mode) == 0o600,
                      oct(stat.S_IMODE(os.stat(chemin).st_mode)))
             statut, liste = appel("GET", "/fournisseurs")
