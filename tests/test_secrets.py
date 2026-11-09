@@ -9,6 +9,8 @@ est simulé par `tests/fake_sops.py`, avec une clé factice dans un dossier
 temporaire : jamais la vraie clé, jamais `~/.config`.
 """
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -290,11 +292,64 @@ def tester_la_migration_des_cles_en_clair():
         shutil.rmtree(donnees, ignore_errors=True)
 
 
+def tester_la_migration_au_demarrage():
+    """Le service reprend les clés en clair **en démarrant**, et son journal le
+    dit — sans nom ni valeur. C'est le câblage, pas seulement la méthode."""
+    installe = fake_sops.installer()
+    coffre = tempfile.mkdtemp(prefix="obsia-secrets-coffre-")
+    donnees = tempfile.mkdtemp(prefix="obsia-secrets-demarrage-")
+    os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"), exist_ok=True)
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+    chemin = os.path.join(donnees, module_fournisseurs.FICHIER)
+    with open(chemin, "w", encoding="utf-8") as f:
+        json.dump({"fournisseurs": [
+            {"id": "cccc2222dddd", "nom": "Ancien", "adresse": "https://api.example.test/v1",
+             "cle": "cle-en-clair-avant-0011"}]}, f)
+    os.chmod(chemin, 0o600)
+    avant = {nom: os.environ.get(nom) for nom in (
+        "OBSIA_UI_TOKEN", "OBSIA_VAULT_PATH", "OBSIA_UI_HOST", "OBSIA_UI_PORT", "OBSIA_UI_DATA")}
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre,
+                           "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
+                           "OBSIA_UI_DATA": donnees})
+        from obsia_ui import config as module_config, server as module_serveur
+
+        journal = io.StringIO()
+        with contextlib.redirect_stderr(journal):
+            srv = module_serveur.construire_serveur(module_config.charger())
+        srv.server_close()
+
+        dit = journal.getvalue()
+        verifier("le démarrage reprend la clé restée en clair",
+                 "1 clé(s) de fournisseur" in dit, dit.strip()[-300:])
+        verifier("le journal ne dit ni la valeur ni le nom du fournisseur",
+                 "cle-en-clair-avant-0011" not in dit and "Ancien" not in dit,
+                 dit.strip()[-300:])
+        verifier("la clé quitte le JSON", "cle-en-clair-avant-0011" not in contenu(chemin))
+        verifier("elle est dans le fichier de service",
+                 module_secrets.cles().get("cccc2222dddd") == "cle-en-clair-avant-0011",
+                 module_secrets.cles())
+    finally:
+        for nom, valeur in avant.items():
+            if valeur is None:
+                os.environ.pop(nom, None)
+            else:
+                os.environ[nom] = valeur
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+        shutil.rmtree(coffre, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
     tester_le_temoin_nominatif()
     tester_la_migration_des_cles_en_clair()
+    tester_la_migration_au_demarrage()
     tester_un_chiffrement_rate_ne_touche_a_rien()
     tester_le_registre_ne_garde_pas_la_cle()
     if ECHECS:
