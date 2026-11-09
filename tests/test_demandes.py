@@ -48,6 +48,7 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import fake_ntfy  # noqa: E402
 import fake_openai  # noqa: E402
 
 ECHECS = []
@@ -408,6 +409,7 @@ def main():
             "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port}", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle",
         })
         avant_coffre = sorted(os.walk(coffre))
+        ntfy_faux = fake_ntfy.demarrer()
         from obsia_ui import config, demandes, server
 
         def demarrer_serveur():
@@ -450,6 +452,13 @@ def main():
             statut, rendu = appeler("GET", base + "/demandes/inconnue")
             verifier("demande inconnue : 404 nommé", statut == 404 and rendu.get("code") == "demande_inconnue",
                      f"{statut} {rendu!r}")
+
+            # T4-3 : un tour qui se termine prévient le téléphone, hors du
+            # chemin du tour.
+            avis = ntfy_faux.attendre("tour terminé")
+            verifier("T4-3 : la fin d'un tour prévient le téléphone",
+                     bool(avis) and "clone le dépôt" in avis["corps"].get("message", ""),
+                     avis and avis["corps"])
 
             # --- 2. idempotence ------------------------------------------------
             corps = {"instruction": "télécharge le modèle", "origine": "voix"}
@@ -691,6 +700,7 @@ def main():
         verifier("rien ne s'écrit dans le coffre", sorted(os.walk(coffre)) == avant_coffre)
     finally:
         faux.shutdown()
+        ntfy_faux.arreter()
         shutil.rmtree(tmp, ignore_errors=True)
     return 0
 

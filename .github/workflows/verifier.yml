@@ -129,6 +129,13 @@ jobs:
           # serveurs témoins ; éteints, le refus nomme le service. Aucune
           # dépendance n'est entrée dans le dépôt pour autant (critère 12).
           lancer python3 tests/test_voix.py
+          # T4-3 : le téléphone prévenu par ntfy — un POST JSON par urllib, le
+          # jeton d'écriture lu dans un fichier 0600 hors coffre et hors dépôt,
+          # jamais recopié. Adresse ou jeton absents, droits trop larges,
+          # serveur éteint ou qui refuse : la notification s'éteint, le dit une
+          # fois, et la demande continue. Témoins : un faux serveur local et un
+          # port fermé, aucun accès réseau réel.
+          lancer python3 tests/test_ntfy.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui

@@ -43,6 +43,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 
+import fake_ntfy  # noqa: E402
+
 ECHECS = []
 
 
@@ -167,6 +169,8 @@ def main() -> int:
     os.environ["OBSIA_UI_PORT"] = "0"
     os.environ["OBSIA_UI_DATA"] = os.path.join(dossier_temp, "data")
 
+    ntfy_faux = fake_ntfy.demarrer()
+
     from obsia_ui import config, server
 
     jeton = "jeton-de-test"
@@ -206,6 +210,14 @@ def main() -> int:
     verifier(
         "RIEN n'est écrit sur disque tant que personne n'a tranché",
         not os.path.exists(cible_dans_zone),
+    )
+
+    # T4-3 : un accord qui attend prévient le téléphone, hors du chemin du tour.
+    avis = ntfy_faux.attendre("accord attendu")
+    verifier(
+        "T4-3 : un accord attendu prévient le téléphone",
+        bool(avis) and "note une leçon" in avis["corps"].get("message", ""),
+        (avis and avis["corps"], [r["corps"].get("title") for r in ntfy_faux.recues]),
     )
 
     # --- 2. l'utilisateur accepte : C'EST L'AGENT QUI ÉCRIT -----------------
@@ -429,6 +441,7 @@ def main() -> int:
     os.environ["PATH"] = chemin_path_initial
     srv.shutdown()
     srv.server_close()
+    ntfy_faux.arreter()
 
     print()
     if ECHECS:

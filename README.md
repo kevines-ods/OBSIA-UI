@@ -39,6 +39,14 @@ python3 -m obsia_ui
 
 `set -a` exporte pour la commande suivante ce que le fichier définit ; sans lui, un `.env` posé à côté n'est jamais lu et le serveur s'arrête en nommant la variable qui manque. Sur la VM, `./lancer-obsia-ui.sh` le source déjà — voir plus bas.
 
+Les notifications du téléphone (ntfy) ont, elles, un **secret** : le jeton d'écriture `secret/messagerie/ntfy/token`. Il ne s'écrit pas dans `.env` ni dans aucun fichier en clair : il vit dans le fichier chiffré `secrets.enc.yaml` (sops+age) et s'injecte par l'environnement (contrat §4) :
+
+```bash
+sops exec-env secrets.enc.yaml 'OBSIA_UI_NTFY_URL=http://<adresse-de-la-machine>:2586 python3 -m obsia_ui'
+```
+
+`OBSIA_UI_NTFY_JETON` reçoit la **valeur** du jeton, jamais un chemin. Adresse ou jeton absents : la notification est simplement éteinte, elle le dit une fois, et rien d'autre ne change.
+
 Ouvrir `http://127.0.0.1:8080/?token=<le jeton de .env>`. Depuis le téléphone : bouton **Appairer** dans l'interface, ou directement `GET /appairage` (jeton requis) pour l'URL et le QR.
 
 ### La rejoindre là où elle tourne
@@ -151,6 +159,7 @@ python3 tests/test_coque_grand_ecran.py         # la coque grand écran adaptée
 python3 tests/test_agents_et_modeles.py         # versions d'agents : outil et modèle choisis, demandés au pont ACP, orpheline gardée, panneau dans Chromium
 python3 tests/test_retours_serie_2_page.py              # série 2 : panneaux qui défilent, section Contexte, ↻ confirmé, titre OBSIA, corbeille du haut retirée
 python3 tests/test_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
+python3 tests/test_ntfy.py      # T4-3 : le téléphone prévenu par ntfy, jeton reçu par l'environnement (`sops exec-env`), éteint et dit quand adresse ou jeton manquent, faux serveur local
 python3 tests/test_mode_simple_retire.py          # le mode simple retiré : rien de caché, fil neuf sur assistant, largeur bornée à 390 px
 python3 tests/test_modules_et_disposition.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, absence dite (MCP, agents), un module à la fois au téléphone
 python3 tests/test_registre_des_modules_page.py         # le registre complété : chargeur exigé, terminal déclaré comme module, entrée d'un module placé, « Créer la version » sur un coffre sans agents

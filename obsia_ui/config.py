@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 
@@ -39,6 +39,22 @@ class Config:
     # Un service vocal local est rapide ; un service qui ne répond pas en 30 s
     # ne répondra pas, et l'écran ne doit pas rester bloqué dessus.
     voix_delai: float = 30.0
+    # Les notifications du téléphone (T4-3) : le serveur ntfy du réseau privé.
+    # Sans adresse — ou sans jeton — la notification est **éteinte**, et c'est
+    # un état normal : rien ne lève, rien ne bloque.
+    # `OBSIA_UI_NTFY_URL` porte le serveur (le sujet s'y ajoute).
+    ntfy_url: str = ""
+    ntfy_sujet: str = "obsia-accords"
+    # Le jeton d'écriture arrive par l'environnement, injecté par
+    # `sops exec-env` depuis le fichier chiffré (`secret/messagerie/ntfy/token`) :
+    # c'est la **valeur**, jamais un chemin, et l'application ne lit aucun
+    # fichier de secret en clair (contrat §4). `repr=False` parce que le `repr`
+    # d'une configuration finit dans un journal, et qu'un secret ne s'y recopie
+    # jamais.
+    ntfy_jeton: str = field(default="", repr=False)
+    # Un téléphone qu'on n'a pas joint en cinq secondes ne sera pas joint : la
+    # notification ne doit jamais retarder la demande qu'elle annonce.
+    ntfy_delai: float = 5.0
     # Le terminal (US-16) ouvre un shell sur la machine à quiconque tient le
     # jeton : il est **éteint par défaut** et ne s'allume que par
     # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
@@ -279,6 +295,10 @@ def charger() -> Config:
         tts_modele=os.environ.get("OBSIA_UI_TTS_MODELE", "tts-1"),
         tts_voix=os.environ.get("OBSIA_UI_TTS_VOIX", ""),
         voix_delai=float(os.environ.get("OBSIA_UI_VOIX_DELAI", "30")),
+        ntfy_url=os.environ.get("OBSIA_UI_NTFY_URL", "").strip().rstrip("/"),
+        ntfy_sujet=os.environ.get("OBSIA_UI_NTFY_SUJET", "").strip() or "obsia-accords",
+        ntfy_jeton=os.environ.get("OBSIA_UI_NTFY_JETON", "").strip(),
+        ntfy_delai=float(os.environ.get("OBSIA_UI_NTFY_DELAI", "5")),
         adresse_publique=_valider_adresse_publique(
             os.environ.get("OBSIA_UI_PUBLIC_URL", "")
         ),
