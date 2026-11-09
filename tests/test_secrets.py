@@ -138,6 +138,63 @@ def tester_les_refus():
         shutil.rmtree(installe.dossier, ignore_errors=True)
 
 
+def tester_le_sops_de_l_unite():
+    """`OBSIA_UI_SOPS` : le service suit le chemin que l'unité a noté.
+
+    Sous systemd, le PATH est minimal : `~/.local/bin` n'y est pas, et un
+    `shutil.which("sops")` échouerait alors que sops est installé — la saisie
+    d'une clé au panneau répondait « sops introuvable ». L'unité note le chemin
+    absolu, et le service doit s'en servir. Le chemin se lit À L'APPEL : figé à
+    l'import, il ignorerait l'environnement que les tests posent.
+    """
+    installe = fake_sops.installer()
+    ancien_path = os.environ.get("PATH", "")
+    os.environ.pop("OBSIA_UI_SOPS", None)
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+
+        # Le faux sops, nommé par son chemin, et un PATH qui ne le voit pas.
+        os.environ["OBSIA_UI_SOPS"] = os.path.join(installe.bacs, "sops")
+        os.environ["PATH"] = "/nonexistent"
+        verifier("le service voit sops par OBSIA_UI_SOPS",
+                 module_secrets.sops_present(), module_secrets.sops())
+        try:
+            module_secrets.enregistrer({"aaaa": "cle-sous-systemd-0013"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("la saisie aboutit sous un PATH minimal", not refuse, refuse)
+        verifier("la clé est chiffrée dans le fichier",
+                 module_secrets.cles().get("aaaa") == "cle-sous-systemd-0013",
+                 refuse)
+        verifier("le journal ne porte pas la valeur",
+                 "cle-sous-systemd-0013" not in contenu(installe.journal),
+                 contenu(installe.journal))
+
+        # Un chemin noté qui ne répond plus ne vaut pas mieux que rien : refus dit.
+        os.environ["OBSIA_UI_SOPS"] = os.path.join(installe.dossier, "parti", "sops")
+        verifier("un OBSIA_UI_SOPS périmé n'est pas tenu pour présent",
+                 not module_secrets.sops_present(), module_secrets.sops())
+        try:
+            module_secrets.enregistrer({"aaaa": "cle-sous-systemd-0013"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("un OBSIA_UI_SOPS périmé fait refuser la saisie",
+                 "sops" in refuse and "cle-sous-systemd-0013" not in refuse, refuse)
+
+        # Et s'il redevient joignable, la saisie repart : le chemin est lu à l'appel.
+        os.environ["OBSIA_UI_SOPS"] = os.path.join(installe.bacs, "sops")
+        verifier("le chemin est relu à chaque appel", module_secrets.sops_present(),
+                 module_secrets.sops())
+    finally:
+        os.environ["PATH"] = ancien_path
+        os.environ.pop("OBSIA_UI_SOPS", None)
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
 def tester_un_chiffrement_rate_ne_touche_a_rien():
     installe = fake_sops.installer()
     try:
@@ -390,6 +447,7 @@ def tester_une_ecriture_ratee_ne_bloque_pas_le_demarrage():
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
+    tester_le_sops_de_l_unite()
     tester_le_temoin_nominatif()
     tester_la_migration_des_cles_en_clair()
     tester_la_migration_au_demarrage()

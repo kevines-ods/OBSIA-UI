@@ -47,8 +47,13 @@ SERVICE = "valeur-de-service-a-ne-jamais-sortir-0902"
 JETON = "jeton-commun-assez-long-pour-servir-0123456789ab"
 
 
-class LanceurEtSecrets(socle.OutilsDuLanceur):
-    """Le mode `service` du lanceur, avec un faux sops et deux fichiers factices."""
+class PreparationSecrets:
+    """Deux fichiers chiffrés factices, un `.env` de réglages, un faux serveur.
+
+    Pas un `TestCase` : c'est de la mise en place, prêtée aux suites qui parlent
+    des secrets — les épreuves vivent dans les classes qui l'emploient, pour
+    qu'aucune ne se rejoue chez les autres.
+    """
 
     def _script_de_test(self) -> str:
         texte = super()._script_de_test()
@@ -112,6 +117,11 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         """Les injections qui finissent par lancer l'application — le contrôle du
         jeton passe par le même outil, sans lancer l'application."""
         return [appel for appel in self.execs() if "obsia_ui" in " ".join(appel["arguments"])]
+
+
+class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
+    """Le mode `service` du lanceur, avec un faux sops et deux fichiers factices."""
+
 
     # ------------------------------------------------------------- les refus
 

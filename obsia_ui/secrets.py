@@ -55,6 +55,11 @@ CHEMIN_PAR_DEFAUT = os.path.join("~", ".config", "obsia", "obsia-ui.secrets.enc.
 #: Préfixe des variables d'environnement d'une clé de fournisseur : le nom
 #: d'environnement est `OBSIA_UI_CLE_<identifiant du fournisseur>`.
 PREFIXE_CLE = "OBSIA_UI_CLE_"
+#: Le sops à employer : celui que l'unité a noté (`OBSIA_UI_SOPS`, chemin
+#: absolu), sinon celui du PATH. Une unité systemd démarre avec un PATH minimal,
+#: où `~/.local/bin` n'est pas : `shutil.which("sops")` y échouait alors que sops
+#: est installé, et la saisie d'une clé au panneau répondait « sops introuvable ».
+VARIABLE_SOPS = "OBSIA_UI_SOPS"
 SOPS = "sops"
 DELAI = 20.0
 _AGE_PUBLIQUE = re.compile(r"age1[0-9a-z]{20,}")
@@ -90,8 +95,24 @@ def temoin() -> bool:
     return os.environ.get(TEMOIN, "") == SERVICE
 
 
+def sops() -> str:
+    """Le sops à appeler — lu À CHAQUE FOIS, jamais figé à l'import.
+
+    L'unité note un chemin absolu ; figé, le module ignorerait la note selon
+    l'ordre des imports et des tests. Un nom nu (`sops`) reste permis : c'est le
+    cas du terminal, où le PATH suffit.
+    """
+    return os.environ.get(VARIABLE_SOPS) or SOPS
+
+
 def sops_present() -> bool:
-    return shutil.which(SOPS) is not None
+    candidat = sops()
+    if os.sep in candidat:
+        # Un chemin ne se cherche pas dans un PATH : il doit exister et être
+        # exécutable. Un `OBSIA_UI_SOPS` périmé (sops déplacé) ne vaut pas mieux
+        # qu'un sops absent — le dire vaut mieux que le croire là.
+        return os.access(candidat, os.X_OK)
+    return shutil.which(candidat) is not None
 
 
 def motif() -> str:
@@ -105,6 +126,9 @@ def motif() -> str:
                 "l'unité injecte le fichier d'un autre service, la clé ne serait pas écrite "
                 "au bon endroit")
     if not sops_present():
+        if os.environ.get(VARIABLE_SOPS):
+            return (f"le sops noté par l'unité ({VARIABLE_SOPS}) ne répond plus — "
+                    "il a été déplacé ou désinstallé : la clé ne peut pas être chiffrée")
         return "sops est introuvable sur cette machine : la clé ne peut pas être chiffrée"
     if not os.path.isdir(os.path.dirname(chemin())):
         return f"le dossier des secrets {os.path.dirname(chemin())} n'existe pas"
@@ -170,7 +194,7 @@ def enregistrer(cles_a_ecrire: dict[str, str]) -> None:
     publique = cle_publique()
     try:
         chiffre = subprocess.run(
-            [SOPS, "--encrypt", "--age", publique,
+            [sops(), "--encrypt", "--age", publique,
              "--input-type", "yaml", "--output-type", "yaml", "/dev/stdin"],
             input=_clair(cles_a_ecrire), capture_output=True, timeout=DELAI,
         )
