@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 
 import segno
-from .. import agents_cli, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, versions as module_versions, sous_agents, vault
+from .. import agents_cli, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -158,6 +158,10 @@ class AgentsMixin:
         Aucune réponse ne porte la clé : seulement son état (`public`)."""
         try:
             self._fournisseurs_geste(suite, corps)
+        except module_secrets.SecretsIndisponibles as exc:
+            # La raison est faite pour l'écran et ne porte jamais une valeur :
+            # le service n'a pas reçu son fichier, ou sops manque.
+            self._json(409, {"code": "secrets_indisponibles", "erreur": str(exc)})
         except module_fournisseurs.FournisseursIllisibles as exc:
             self._json(500, {"erreur": str(exc)})
 

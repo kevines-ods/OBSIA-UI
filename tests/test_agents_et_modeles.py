@@ -44,6 +44,13 @@ import time
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
+sys.path.insert(0, ICI)
+
+import secrets_de_test  # noqa: E402
+
+# Depuis la règle §4, une clé de fournisseur s'écrit dans le fichier chiffré du
+# service : ce décor pose un faux sops et le témoin dans un dossier temporaire.
+DECOR = secrets_de_test.pose()
 
 ECHECS = []
 JOURNAL = io.StringIO()
@@ -114,7 +121,11 @@ def main():
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
-        "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "PATH": binaires,
+        "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+        # Une clé de fournisseur s'écrit dans le fichier chiffré du service
+        # (règle §4) : le PATH de l'épreuve garde donc le faux sops du décor
+        # devant les ponts factices.
+        "PATH": os.pathsep.join([DECOR.sops.bacs, binaires]),
     })
     from obsia_ui import config, server
 
@@ -391,7 +402,10 @@ def main():
 
 
 if __name__ == "__main__":
-    issue = main()
+    try:
+        issue = main()
+    finally:
+        DECOR.retirer()
     # Un `return` tôt dans main() — un critère en échec avant le bilan — sortait
     # en code 0 alors qu'un [ÉCHEC] était affiché : la CI croyait la suite
     # verte. Le code de sortie suit donc la liste des échecs.

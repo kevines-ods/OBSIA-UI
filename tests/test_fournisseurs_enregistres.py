@@ -7,8 +7,8 @@ dépôt — plutôt qu'en croyant le code :
 
   1. Un fournisseur s'enregistre une fois (nom, adresse, clé) et **sert après
      un vrai redémarrage** sans ressaisie : le faux serveur reçoit la clé.
-  2. La clé n'est **jamais rendue** : au plus « présente » et ses quatre
-     derniers caractères.
+  2. La clé n'est **jamais rendue** : au plus « présente » et une empreinte
+     sha256 tronquée à huit caractères hexadécimaux.
   3. Le fichier est en **600**, dans le dossier de données ; élargi, le
      démarrage le **signale nommément** sans bloquer.
   4. **Éprouver** dit si la clé répond, sans l'afficher ; un échec nomme le
@@ -25,6 +25,7 @@ Usage : python3 tests/test_fournisseurs_enregistres.py
 
 import contextlib
 import dataclasses
+import hashlib
 import http.client
 import io
 import json
@@ -40,6 +41,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import fake_sops  # noqa: E402
 
 SECRET = "sk-SECRET-tranche-d-1234abcd"
 #: La sortie d'erreur du processus entier, capturée du début à la fin de la
@@ -47,6 +51,11 @@ SECRET = "sk-SECRET-tranche-d-1234abcd"
 #: production, devient `data/serveur.log`.
 JOURNAL = io.StringIO()
 SECRET_ENV = "sk-ENVIRONNEMENT-9999wxyz"
+
+
+def empreinte(valeur):
+    """Ce que l'API montre d'une clé : un sha256 tronqué à huit caractères hex."""
+    return hashlib.sha256(valeur.encode("utf-8")).hexdigest()[:8]
 ECHECS = []
 
 
@@ -124,6 +133,10 @@ def main():
     })
     for v in ("OBSIA_UI_OPENAI_API_KEY", "OBSIA_UI_MODELE_PAR_DEFAUT", "OBSIA_UI_DELAI_MODELE"):
         os.environ.pop(v, None)
+    # Le fichier de service (sops+age) : faux sops, clé factice, dossier
+    # temporaire — jamais la vraie clé, jamais `~/.config`.
+    faux_sops = fake_sops.installer()
+    fake_sops.poser(faux_sops)
     from obsia_ui import config, server
 
     journal = JOURNAL
@@ -167,8 +180,9 @@ def main():
             statut, f = appel("POST", "/fournisseurs", {"nom": "DeepSeek", "adresse": adresse, "cle": SECRET})
             verifier("enregistrer un fournisseur répond 201", statut == 201, f"{statut} {f}")
             fid = f.get("id", "")
-            verifier("la réponse ne dit que « présente » et les quatre derniers caractères",
-                     f.get("cle") == {"presente": True, "fin": "abcd", "source": "fichier"}, str(f.get("cle")))
+            verifier("la réponse ne dit que « présente » et une empreinte",
+                     f.get("cle") == {"presente": True, "empreinte": empreinte(SECRET),
+                                      "source": "fichier"}, str(f.get("cle")))
             for corps, raison in [({"nom": "", "adresse": adresse, "cle": "x"}, "nom vide"),
                                   ({"nom": "X", "adresse": "ftp://ailleurs", "cle": "x"}, "adresse qui n'est pas http(s)")]:
                 statut, rep = appel("POST", "/fournisseurs", corps)
@@ -179,7 +193,13 @@ def main():
                 verifier(f"refusé en 400 : {raison}", statut == 400 and rep.get("erreur"), f"{statut} {rep}")
 
             chemin = os.path.join(donnees, "fournisseurs.json")
-            verifier("la clé vit dans le dossier de données de l'interface", os.path.isfile(chemin))
+            verifier("le registre vit dans le dossier de données de l'interface", os.path.isfile(chemin))
+            verifier("le registre ne range pas la clé",
+                     SECRET not in open(chemin, encoding="utf-8").read(), "fournisseurs.json")
+            verifier("la clé vit dans le fichier de service, chiffré",
+                     os.path.isfile(faux_sops.fichier)
+                     and SECRET not in open(faux_sops.fichier, encoding="utf-8").read(),
+                     faux_sops.fichier)
             verifier("le fichier de clés est en 600", stat.S_IMODE(os.stat(chemin).st_mode) == 0o600,
                      oct(stat.S_IMODE(os.stat(chemin).st_mode)))
             statut, liste = appel("GET", "/fournisseurs")
@@ -228,7 +248,7 @@ def main():
             with open(chemin, encoding="utf-8") as fichier:
                 verifier("la clé a vraiment quitté le fichier", SECRET not in fichier.read())
             verifier("sans environnement, le fournisseur dit qu'il n'a plus de clé",
-                     f.get("cle") == {"presente": False, "fin": "", "source": "aucune"}, str(f.get("cle")))
+                     f.get("cle") == {"presente": False, "empreinte": "", "source": "aucune"}, str(f.get("cle")))
             sans_cle = tour(s["id"], "Sans clé")
             verifier("une session sur ce fournisseur échoue en le nommant", "DeepSeek" in (sans_cle.get("erreur") or ""), str(sans_cle))
             arreter()
@@ -248,7 +268,8 @@ def main():
             _, liste = appel("GET", "/fournisseurs")
             ligne = next(x for x in liste["fournisseurs"] if x["id"] == fid)
             verifier("avec la variable d'environnement du même service, le fournisseur retombe sur elle, et le dit",
-                     ligne["cle"] == {"presente": True, "fin": "wxyz", "source": "environnement"}, str(ligne["cle"]))
+                     ligne["cle"] == {"presente": True, "empreinte": empreinte(SECRET_ENV),
+                                      "source": "environnement"}, str(ligne["cle"]))
             reponse = tour(s["id"], "Par l'environnement")
             verifier("… et sert avec elle", reponse.get("reponse") == "distant" and f"Bearer {SECRET_ENV}" in cles_recues, str(reponse))
 
@@ -261,8 +282,10 @@ def main():
             m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
             if verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
                 verifier("le sous-menu Configuration porte l'entrée « Fournisseurs »", "bouton-fournisseurs" in m["menu"].get("entrees", []), str(m["menu"]))
-                verifier("le panneau liste les fournisseurs avec la fin de leur clé",
-                         "Mistral" in m["panneau"].get("texte", "") and "…abcd" in m["panneau"].get("texte", ""), m["panneau"].get("texte", "")[:300])
+                verifier("le panneau liste les fournisseurs avec l'empreinte de leur clé",
+                         "Mistral" in m["panneau"].get("texte", "")
+                         and hashlib.sha256(SECRET.encode("utf-8")).hexdigest()[:8]
+                         in m["panneau"].get("texte", ""), m["panneau"].get("texte", "")[:300])
                 verifier("le champ de clé est masqué (type password)", m["panneau"].get("typeCle") == "password", str(m["panneau"]))
                 verifier("un fournisseur ajouté à l'écran apparaît dans la liste", "Ajouté à l'écran" in m["ajoute"].get("texte", ""), m["ajoute"].get("texte", "")[:300])
                 verifier("le champ de clé est vidé après l'enregistrement", m["ajoute"].get("valeurCle") == "", str(m["ajoute"].get("valeurCle")))

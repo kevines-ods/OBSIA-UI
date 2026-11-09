@@ -98,6 +98,23 @@ JOURNAL="data/serveur.log"
 # L'unité systemd qui sert l'interface (utilisateur, pas système) : le
 # déploiement la pilote par lancer/stop/statut, systemd la relance.
 NOM_UNITE="obsia-ui"
+# Les secrets (contrat §4) : deux fichiers chiffrés sops+age, hors du dépôt.
+# Le lanceur ne détient la clé que pour comparer leurs NOMS et pour les faire
+# déchiffrer par sops dans l'environnement du service — jamais pour lire une
+# valeur. `OBSIA_UI_FICHIER_SECRETS_COMMUN` et `OBSIA_UI_FICHIER_SECRETS`
+# déplacent ces chemins (autre installation, tests) ; .env peut aussi les poser.
+DOSSIER_SECRETS="${XDG_CONFIG_HOME:-$HOME/.config}/obsia"
+SECRETS_COMMUN="$DOSSIER_SECRETS/secrets.enc.yaml"          # commun à la machine
+SECRETS_SERVICE="$DOSSIER_SECRETS/obsia-ui.secrets.enc.yaml" # propre au service
+# Le sops employé : celui que la vérification trouve dans le PATH, retenu pour
+# que le PATH du service ne puisse pas en faire passer un autre devant.
+SOPS_BIN="sops"
+# Le nom du service et le témoin qui le porte : le fichier de service dit à qui
+# il appartient, et le lanceur refuse celui d'un voisin. Les clés de fournisseurs
+# ne vivent que dans le fichier du service, jamais dans le commun.
+NOM_SERVICE="obsia-ui"
+TEMOIN_DU_SERVICE="OBSIA_FICHIER_DE_SERVICE"
+PREFIXE_CLE="OBSIA_UI_CLE_"
 # -------------------------------------------------------------------------
 
 REPERTOIRE="$(pwd)"
@@ -201,6 +218,99 @@ nouveau_jeton() {
     echo
 }
 
+# ── les secrets : deux fichiers chiffrés, jamais une valeur lue ─────────────
+# Un secret vit dans un fichier sops+age et s'injecte par l'environnement
+# (contrat §4, solution §5). Il y en a deux — un commun à la machine, un propre
+# à l'interface — et c'est le lanceur qui les fait cohabiter, parce que lui seul
+# détient la clé. Il n'en lit que les NOMS : de quoi refuser un doublon avant
+# que sops n'en écrase un en silence, et jamais de quoi afficher une valeur.
+
+# Les noms de variables d'un fichier chiffré, jamais les valeurs : sops rend le
+# fichier déchiffré sur la sortie standard, on n'en garde que ce qui précède
+# « = ». Le `pipefail` du script fait échouer la fonction quand sops refuse
+# (clé absente, fichier illisible) : un refus ne doit pas passer pour un vide.
+noms_de_secrets() {
+    "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null | cut -d= -f1 | LC_ALL=C sort -u
+}
+
+# La valeur du témoin d'installation — seul contenu du fichier de service qui ne
+# soit pas un secret : elle dit à quel service il appartient.
+temoin_du_fichier() {
+    "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null |
+        sed -n 's/^'"$TEMOIN_DU_SERVICE"'=//p' | head -1
+}
+
+# La commande qui crée le fichier de service — le témoin seul, chiffré par flux,
+# aucun clair sur le disque. La clé age publique se lit dans les règles sops
+# voisines (`.sops.yaml`), celles qui chiffrent déjà le fichier commun.
+creation_du_fichier_service() {
+    local regles cle
+    regles="$(dirname "$FICHIER_SECRETS_SERVICE")/.sops.yaml"
+    cle=$(grep -oE 'age1[0-9a-z]{20,}' "$regles" 2>/dev/null | head -1 || true)
+    [ -n "$cle" ] || cle="<clé age publique de $regles>"
+    echo "  mkdir -p '$(dirname "$FICHIER_SECRETS_SERVICE")'"
+    echo "  printf '$TEMOIN_DU_SERVICE: \"$NOM_SERVICE\"\n' | \\"
+    echo "    sops --encrypt --age $cle --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_SERVICE'"
+    echo "  Le témoin porte le nom du service : une unité qui injecterait le fichier"
+    echo "  d'un voisin est ainsi reconnue, et la saisie refusée."
+}
+
+# Refuse — avant le venv, l'instance et nouveau-jeton — si les deux fichiers ne
+# peuvent pas cohabiter. Nomme le fichier, la variable et les deux chemins ;
+# ne dit jamais une valeur.
+verifier_les_secrets() {
+    local noms_communs="" noms_service doublons intrus temoin
+    SOPS_BIN=$(command -v sops) || {
+        echo "sops est introuvable — c'est lui qui déchiffre $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE pour le service." >&2
+        echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer." >&2
+        exit 1
+    }
+    if [ ! -f "$FICHIER_SECRETS_SERVICE" ]; then
+        echo "Le fichier de service $FICHIER_SECRETS_SERVICE est absent — sans lui le service n'a pas ses secrets (contrat §4)." >&2
+        echo "  Le créer, chiffré, avec le seul témoin :" >&2
+        creation_du_fichier_service >&2
+        echo "  Les secrets de l'interface (fournisseurs, messagerie) s'y ajoutent ensuite." >&2
+        exit 1
+    fi
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        noms_communs=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN") || {
+            echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+            exit 1
+        }
+    fi
+    noms_service=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE") || {
+        echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+        exit 1
+    }
+    # Le témoin est nominatif : le fichier d'un autre service ne sert pas.
+    temoin=$(temoin_du_fichier "$FICHIER_SECRETS_SERVICE")
+    if [ "$temoin" != "$NOM_SERVICE" ]; then
+        echo "Le fichier $FICHIER_SECRETS_SERVICE est celui de « ${temoin:-<aucun témoin>} », pas celui de $NOM_SERVICE — l'unité injecte le fichier d'un autre service, rien n'a été lancé." >&2
+        echo "  Son témoin $TEMOIN_DU_SERVICE doit valoir « $NOM_SERVICE »." >&2
+        exit 1
+    fi
+    # Le fichier commun n'est pas celui du service : une clé d'interface y serait
+    # recopiée à la réécriture, et le démarrage suivant échouerait pour doublon.
+    intrus=$(printf '%s\n' "$noms_communs" | grep -E "^${PREFIXE_CLE}[A-Za-z0-9_]*$" || true)
+    [ -z "$intrus" ] || {
+        echo "Une clé de fournisseur est dans le fichier commun, qui n'est pas le sien :" >&2
+        while IFS= read -r nom; do
+            echo "  $nom : $FICHIER_SECRETS_COMMUN" >&2
+        done <<<"$intrus"
+        echo "  La saisir au panneau Fournisseurs (elle ira dans $FICHIER_SECRETS_SERVICE), puis la retirer du fichier commun — sinon la réécriture la recopie et le démarrage suivant échoue pour doublon." >&2
+        exit 1
+    }
+    doublons=$(printf '%s\n%s\n' "$noms_communs" "$noms_service" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
+    [ -z "$doublons" ] || {
+        echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
+        while IFS= read -r nom; do
+            echo "  $nom : $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE" >&2
+        done <<<"$doublons"
+        echo "  Garder chaque nom dans un seul des deux fichiers, puis relancer." >&2
+        exit 1
+    }
+}
+
 
 case "$commande" in
 stop)
@@ -300,6 +410,20 @@ for paire in "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_UI_HOTE_TEST:$HOTE_TEST"
         ;;
     esac
 done
+
+# 1 bis b. Les secrets : refusés ici, avant nouveau-jeton et avant toute
+#          écriture, pour la même raison que l'adresse — les deux fichiers
+#          doivent pouvoir cohabiter pour que le service démarre. Leurs chemins
+#          se règlent par variables (tests, autre installation) ; celui du
+#          service est exporté pour que l'application écrive dans le fichier que
+#          le lanceur relit. `installer-unite` n'en a pas besoin : elle n'écrit
+#          que des chemins.
+if [ "$commande" != installer-unite ]; then
+    FICHIER_SECRETS_COMMUN="${OBSIA_UI_FICHIER_SECRETS_COMMUN:-$SECRETS_COMMUN}"
+    FICHIER_SECRETS_SERVICE="${OBSIA_UI_FICHIER_SECRETS:-$SECRETS_SERVICE}"
+    export OBSIA_UI_FICHIER_SECRETS="$FICHIER_SECRETS_SERVICE"
+    verifier_les_secrets
+fi
 
 # 1 ter. Le jeton se tire à neuf AVANT la lecture de sa valeur : cette commande
 #         existe précisément pour les cas où il est vide ou trop court, et
@@ -416,7 +540,16 @@ if [ "$commande" = service ]; then
         case ":$PATH:" in *":$dossier:"*) ;; *) PATH="$dossier:$PATH" ;; esac
     done
     export PATH
-    exec "$VENV/bin/python" -m obsia_ui
+    # Les secrets, empilés : le fichier commun d'abord, celui du service
+    # dedans — sops les déchiffre dans l'environnement du serveur, et aucun
+    # clair ne touche le disque. `printf %q` protège les chemins ; le sops
+    # employé est celui que la vérification a trouvé, pas un autre que le PATH
+    # du service aurait fait passer devant.
+    interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_SERVICE" "$VENV/bin/python -m obsia_ui")
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_COMMUN" "$interne")
+    fi
+    exec bash -c "$interne"
 fi
 
 # ── installer-unite : écrire l'unité, l'activer, la lancer ────────────────
