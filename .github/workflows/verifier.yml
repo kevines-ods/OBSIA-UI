@@ -332,6 +332,14 @@ jobs:
           # lanceur (.env absent, fins de ligne Windows, usage), eux, tournent
           # partout : un refus qui se saute n'est plus un refus.
           lancer python3 tests/test_nouveau_jeton.py
+          # La migration des secrets restés dans `.env`, en une commande :
+          # `migrer-secrets` verse dans le fichier chiffré commun, **relit** le
+          # nom, puis retire les lignes — commentées comprises. Jamais de fichier
+          # commun tronqué (il est complété, pas recréé), une valeur vide arrête
+          # tout avant la moindre écriture, un nom déjà rangé n'est pas réécrit,
+          # et un `sops set` qui réussit sans écrire laisse la ligne du `.env` en
+          # place. Aucune valeur sur la sortie ni dans les arguments.
+          lancer python3 tests/test_migration_secrets.py
           # Phase 18, tranche A : le terminal éteint par défaut (404 sur toutes
           # ses routes), le jeton comparé en temps constant, et la mise en page
           # **mesurée dans un vrai Chromium** à 390 et 1280 px — fil au-dessus,

@@ -263,8 +263,9 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         self.assertNotEqual(resultat.returncode, 0, sortie)
         self.assertIn("OBSIA_UI_TOKEN", sortie)
         self.assertIn(str(self.env), sortie)
-        # La commande de migration, par l'entrée standard — pas la valeur.
-        self.assertIn("sops set --value-stdin", sortie)
+        # La commande de migration du dépôt — pas la valeur, et plus de
+        # one-liner à recopier : les gardes (vide, relecture) vivent dans `migrer-secrets`.
+        self.assertIn("migrer-secrets", sortie)
         self.assertIn(str(self.commun), sortie)
         self.assertIn("nouveau-jeton", sortie)
         self.assertNotIn(JETON, sortie)
@@ -311,7 +312,7 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
 
         self.assertIn("OBSIA_UI_OPENAI_API_KEY", sortie)
         self.assertIn("l'emporte", sortie)
-        self.assertIn("sed -i", sortie)
+        self.assertIn("migrer-secrets", sortie)
         self.assertNotIn("sk-dans-le-env", sortie)
         self.assertNotIn("cle-du-fichier-chiffre-longue-123", sortie)
         # Le serveur a reçu la clé du fichier : sa longueur le dit.
@@ -329,7 +330,7 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         self.assertEqual(resultat.returncode, 0, sortie)
 
         self.assertIn("OBSIA_UI_OPENAI_API_KEY", sortie)
-        self.assertIn("sops set --value-stdin", sortie)
+        self.assertIn("migrer-secrets", sortie)
         self.assertIn(str(self.commun), sortie)
         self.assertNotIn("sk-dans-le-env", sortie)
         # Le repli factice prend sa place, sans dépendre de .env.
@@ -380,7 +381,7 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         # simplement plus lu dans .env — et la ligne reste à retirer.
         self.assertIn("OBSIA_UI_TOKEN", sortie)
         self.assertIn("le fichier chiffré fait foi", sortie)
-        self.assertIn("sed -i", sortie)
+        self.assertIn("migrer-secrets", sortie)
         # Jamais une valeur.
         self.assertNotIn(JETON, sortie)
         self.assertNotIn("jeton-perime-du-env", sortie)

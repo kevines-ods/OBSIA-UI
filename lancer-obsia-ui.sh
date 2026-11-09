@@ -44,6 +44,12 @@
 #                                   COMMUN chiffré, le retire de .env, l'affiche
 #                                   avec l'adresse prête, et relance — pour ne
 #                                   jamais éditer un secret à la main
+#   ./lancer-obsia-ui.sh migrer-secrets
+#                                   verse dans le fichier commun chiffré le jeton
+#                                   et la clé des modèles qu'un .env porte encore,
+#                                   puis en retire les lignes — après avoir relu
+#                                   le fichier. Une valeur vide arrête tout, et le
+#                                   fichier commun existant n'est jamais recréé
 #
 # Répartition : .env ne porte que la configuration NON secrète (adresses des
 # fournisseurs, chemins, réglages propres à la machine). Le jeton de l'interface
@@ -154,14 +160,14 @@ tirer_jeton() {
     fi
 }
 
-# Écrit le jeton dans le fichier COMMUN chiffré — le seul endroit où un secret
+# Écrit un secret dans le fichier COMMUN chiffré — le seul endroit où un secret
 # vit. La valeur passe par l'ENTRÉE STANDARD, jamais par une ligne de commande
 # (`ps` la lirait) et aucun clair ne touche le disque : le fichier absent se crée
 # d'un seul chiffrement, sinon `sops set` remplace cette clé et laisse intactes
-# celles que la machine y range déjà. Les droits sont resserrés ensuite, quels
-# qu'ils soient.
-ecrire_jeton_secrets() {
-    local jeton=$1 regles cle
+# celles que la machine y range déjà — il ne le recrée donc jamais. Les droits
+# sont resserrés ensuite, quels qu'ils soient.
+ecrire_secret_secrets() {
+    local nom=$1 valeur=$2 regles cle tmp
     regles="$(dirname "$FICHIER_SECRETS_COMMUN")/.sops.yaml"
     cle=$(grep -oE 'age1[0-9a-z]{20,}' "$regles" 2>/dev/null | head -1 || true)
     mkdir -p "$(dirname "$FICHIER_SECRETS_COMMUN")" || return 1
@@ -169,31 +175,46 @@ ecrire_jeton_secrets() {
         # La valeur vient de l'entrée standard, mais sops l'attend encodée en
         # JSON (`--set` parle JSON) : d'où les guillemets. L'alphabet d'un jeton
         # n'en contient aucun, il n'y a rien à échapper.
-        printf '"%s"' "$jeton" |
-            "$SOPS_BIN" set --value-stdin "$FICHIER_SECRETS_COMMUN" "[\"$VARIABLE_JETON\"]" >/dev/null 2>&1 ||
+        printf '"%s"' "$valeur" |
+            "$SOPS_BIN" set --value-stdin "$FICHIER_SECRETS_COMMUN" "[\"$nom\"]" >/dev/null 2>&1 ||
             return 1
     else
         # Rien à préserver : un premier chiffrement suffit. La clé publique vient
         # des règles du dossier — c'est elle qui chiffre, et elle seule : le
-        # lanceur n'a jamais eu besoin de la clé privée pour écrire.
+        # lanceur n'a jamais eu besoin de la clé privée pour écrire. Le chiffré
+        # part dans un temporaire, posé par `ln` : un fichier commun apparu entre
+        # le test et l'écriture ferait échouer la pose au lieu d'être tronqué —
+        # une redirection `>` l'aurait vidé, avec tous les secrets de la machine.
         [ -n "$cle" ] || return 1
-        printf '%s: "%s"\n' "$VARIABLE_JETON" "$jeton" |
+        tmp=$(mktemp "$(dirname "$FICHIER_SECRETS_COMMUN")/.secrets.neuf.XXXXXX") || return 1
+        if ! printf '%s: "%s"\n' "$nom" "$valeur" |
             "$SOPS_BIN" --encrypt --age "$cle" --filename-override "$(basename "$FICHIER_SECRETS_COMMUN")" \
-                --input-type yaml --output-type yaml /dev/stdin >"$FICHIER_SECRETS_COMMUN" || {
-            rm -f "$FICHIER_SECRETS_COMMUN"
+                --input-type yaml --output-type yaml /dev/stdin >"$tmp"; then
+            rm -f "$tmp"
             return 1
-        }
+        fi
+        chmod 600 "$tmp" 2>/dev/null || true
+        if ! ln "$tmp" "$FICHIER_SECRETS_COMMUN" 2>/dev/null; then
+            # Apparu entre-temps : s'y ajouter plutôt que le remplacer.
+            rm -f "$tmp"
+            printf '"%s"' "$valeur" |
+                "$SOPS_BIN" set --value-stdin "$FICHIER_SECRETS_COMMUN" "[\"$nom\"]" >/dev/null 2>&1 ||
+                return 1
+        else
+            rm -f "$tmp"
+        fi
     fi
     chmod 600 "$FICHIER_SECRETS_COMMUN" 2>/dev/null || true
 }
 
-# Retire le jeton de .env — la migration, au moment où on la demande, et pas
+# Retire des noms de .env — la migration, au moment où on la demande, et pas
 # dans le dos de qui lance. Toutes les formes d'écriture y passent (« X=… »,
-# « export X=… », indentée) : n'en reconnaître qu'une laisserait un ancien jeton
-# dormir en clair, en contradiction avec celui qu'on vient d'écrire. Le fichier
-# neuf est renommé sur l'ancien — jamais de .env à moitié écrit.
-retirer_jeton_env() {
-    local tmp ligne nu
+# « export X=… », indentée, et la ligne commentée qui porte la même valeur) :
+# n'en reconnaître qu'une laisserait un ancien secret dormir en clair, en
+# contradiction avec celui qu'on vient d'écrire. Le fichier neuf est renommé sur
+# l'ancien — jamais de .env à moitié écrit.
+retirer_noms_du_env() {
+    local tmp ligne nu nom retirer
     [ -f "$FICHIER_ENV" ] || return 0
     [ -w "$FICHIER_ENV" ] || return 1
     tmp=$(mktemp "$(dirname "$FICHIER_ENV")/.env.neuf.XXXXXX") || return 1
@@ -206,9 +227,14 @@ retirer_jeton_env() {
         nu=${nu#"${nu%%[![:space:]]*}"}
         nu=${nu#export}
         nu=${nu#"${nu%%[![:space:]]*}"}
-        if [[ $nu == "$VARIABLE_JETON="* ]]; then
-            continue
-        fi
+        retirer=""
+        for nom in "$@"; do
+            if [[ $nu == "$nom="* ]]; then
+                retirer=1
+                break
+            fi
+        done
+        [ -z "$retirer" ] || continue
         printf '%s\n' "$ligne"
     done <"$FICHIER_ENV" >"$tmp"
     chmod 600 "$tmp" 2>/dev/null || true
@@ -237,12 +263,12 @@ nouveau_jeton() {
         echo "Le jeton tiré ne fait que ${#jeton} caractères — rien n'a été modifié." >&2
         exit 1
     fi
-    ecrire_jeton_secrets "$jeton" || {
+    ecrire_secret_secrets "$VARIABLE_JETON" "$jeton" || {
         echo "L'écriture dans $FICHIER_SECRETS_COMMUN a échoué — le fichier n'a pas été modifié." >&2
         echo "  Vérifier que sops voit la clé age, et que les règles .sops.yaml de $(dirname "$FICHIER_SECRETS_COMMUN") portent sa clé publique." >&2
         exit 1
     }
-    retirer_jeton_env || {
+    retirer_noms_du_env "$VARIABLE_JETON" || {
         echo "ATTENTION : la ligne $VARIABLE_JETON n'a pas pu être retirée de $FICHIER_ENV." >&2
         echo "  Elle est désormais ignorée — le fichier chiffré fait foi — mais elle reste en clair : la supprimer à la main." >&2
     }
@@ -304,28 +330,102 @@ nom_dans_les_secrets() {
     printf '%s\n%s\n' "${NOMS_COMMUNS:-}" "${NOMS_SERVICE:-}" | grep -qx -- "$1"
 }
 
-# La commande de migration d'un secret resté dans .env : la valeur passe par
-# l'entrée standard — jamais en argument, `ps` la lirait —, et aucun clair ne
-# touche le disque. Le fichier commun est réutilisé s'il existe (les secrets
-# déjà rangés y restent), créé chiffré sinon.
+# La commande de migration d'un secret resté dans .env : une seule, celle du
+# dépôt. `migrer-secrets` verse la valeur par l'entrée standard — jamais en
+# argument, `ps` la lirait —, ne recrée pas le fichier commun (elle s'y ajoute),
+# RELIT le nom écrit, puis retire la ligne du .env, commentée comprise. Des
+# one-liners recopiés ne tenaient pas ces trois gardes : on ne recopie plus rien.
 commande_de_migration() {
-    local variable=$1 regles cle
-    echo "    mkdir -p '$(dirname "$FICHIER_SECRETS_COMMUN")' && chmod 700 '$(dirname "$FICHIER_SECRETS_COMMUN")'"
-    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
-        echo "    sed -nE 's/^(export[[:space:]]+)?[[:space:]]*${variable}=//p' '$FICHIER_ENV' | \\"
-        echo "      python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().rstrip(\"\\n\")))' | \\"
-        echo "      sops set --value-stdin '$FICHIER_SECRETS_COMMUN' '[\"${variable}\"]'"
-    else
-        regles="$(dirname "$FICHIER_SECRETS_COMMUN")/.sops.yaml"
-        cle=$(grep -oE 'age1[0-9a-z]{20,}' "$regles" 2>/dev/null | head -1 || true)
-        [ -n "$cle" ] || cle="<clé age publique de $regles>"
-        echo "    sed -nE 's/^(export[[:space:]]+)?[[:space:]]*${variable}=//p' '$FICHIER_ENV' | \\"
-        echo "      python3 -c 'import json,sys; print(\"${variable}: \"+json.dumps(sys.stdin.read().rstrip(\"\\n\")))' | \\"
-        echo "      sops --encrypt --age $cle --filename-override '$(basename "$FICHIER_SECRETS_COMMUN")' --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_COMMUN'"
-        echo "    chmod 600 '$FICHIER_SECRETS_COMMUN'"
+    echo "    ./$(basename "$0") migrer-secrets" >&2
+    echo "    (elle ajoute $1 à $FICHIER_SECRETS_COMMUN — sans le recréer —, vérifie que le nom y est, puis retire la ligne de $FICHIER_ENV)" >&2
+}
+
+# La variable est-elle AFFECTÉE par .env, hors commentaire ? Le fichier est sourcé
+# plus haut, donc sa valeur est déjà là — mais « # X=… » n'affecte rien, et
+# prétendre migrer une valeur qui ne vient pas de .env serait faux.
+variable_affectee_dans_env() {
+    grep -qE "^[[:space:]]*(export[[:space:]]+)?[[:space:]]*$1=" "$FICHIER_ENV"
+}
+
+# Ce nom est-il dans la liste (une par ligne) ? Un nom entier, jamais un préfixe.
+nom_parmi() {
+    printf '%s\n' "$1" | grep -qx -- "$2"
+}
+
+# Les noms du fichier commun, ou rien s'il n'existe pas encore. Un échec de sops
+# n'est PAS un fichier vide : il remonte.
+noms_du_fichier_commun() {
+    [ -f "$FICHIER_SECRETS_COMMUN" ] || return 0
+    noms_de_secrets "$FICHIER_SECRETS_COMMUN"
+}
+
+# `migrer-secrets` : verser dans le fichier commun les secrets qu'un .env porte
+# encore, puis en retirer les lignes — dans cet ordre, et sous trois gardes :
+#   1. une valeur lue VIDE arrête tout avant la moindre écriture : un secret
+#      vide rangé dans le fichier, puis effacé du .env, serait la seule copie
+#      perdue — et rien ne le signalerait ;
+#   2. un nom DÉJÀ dans le fichier chiffré n'est pas réécrit (le fichier fait
+#      foi) : seule la ligne périmée du .env s'en va ;
+#   3. le retrait attend que le nom soit RELU après l'écriture : un `sops set`
+#      qui réussit sans écrire laisserait sinon le .env sans sa seule copie.
+migrer_les_secrets() {
+    local variable valeur noms deja a_verser vide
+    noms=$(noms_du_fichier_commun) || {
+        echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — rien n'a été écrit, rien n'a été retiré." >&2
+        exit 1
+    }
+    deja=""
+    a_verser=""
+    vide=""
+    for variable in "$VARIABLE_JETON" "$VARIABLE_CLE_MODELES"; do
+        variable_affectee_dans_env "$variable" || continue
+        if nom_parmi "$noms" "$variable"; then
+            deja="$deja $variable"
+            continue
+        fi
+        valeur="${!variable:-}"
+        if [ -z "$valeur" ]; then
+            vide="$vide $variable"
+            continue
+        fi
+        a_verser="$a_verser $variable"
+    done
+    # Rien n'est écrit tant qu'une valeur vide menace : l'ordre compte plus que
+    # la vitesse, et un refus ne laisse aucune trace.
+    if [ -n "$vide" ]; then
+        for variable in $vide; do
+            echo "$variable est affecté dans $FICHIER_ENV mais la valeur lue est vide — rien n'a été écrit, rien n'a été retiré." >&2
+        done
+        echo "  Un secret vide serait rangé dans $FICHIER_SECRETS_COMMUN, puis la seule copie effacée de $FICHIER_ENV." >&2
+        echo "  Le renseigner, ou en tirer un neuf : ./$(basename "$0") nouveau-jeton" >&2
+        exit 1
     fi
-    echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*${variable}=/d' '$FICHIER_ENV'"
-    echo "    ./$(basename "$0")"
+    if [ -z "$deja" ] && [ -z "$a_verser" ]; then
+        echo "Rien à migrer dans $FICHIER_ENV : ni $VARIABLE_JETON ni $VARIABLE_CLE_MODELES n'y sont affectés."
+        echo "  Les lignes commentées ne sont pas lues — « # $VARIABLE_JETON=… » n'est pas une affectation — et rien n'est recopié d'un commentaire."
+        return 0
+    fi
+    for variable in $deja; do
+        echo "$variable est déjà dans $FICHIER_SECRETS_COMMUN — la valeur de $FICHIER_ENV n'a pas été recopiée (le fichier chiffré fait foi)."
+    done
+    for variable in $a_verser; do
+        if ! ecrire_secret_secrets "$variable" "${!variable}"; then
+            echo "L'écriture de $variable dans $FICHIER_SECRETS_COMMUN a échoué — rien n'a été retiré de $FICHIER_ENV, qui en garde la copie." >&2
+            exit 1
+        fi
+        noms=$(noms_du_fichier_commun 2>/dev/null) || noms=""
+        if ! nom_parmi "$noms" "$variable"; then
+            echo "$variable n'a pas été retrouvé dans $FICHIER_SECRETS_COMMUN après l'écriture — rien n'a été retiré de $FICHIER_ENV, qui en garde la seule copie." >&2
+            exit 1
+        fi
+        echo "$variable : versé dans $FICHIER_SECRETS_COMMUN — sa valeur est passée par l'entrée standard."
+    done
+    if ! retirer_noms_du_env $deja $a_verser; then
+        echo "ATTENTION : les lignes n'ont pas pu être retirées de $FICHIER_ENV — elles restent en clair, à supprimer à la main." >&2
+        exit 1
+    fi
+    echo "Lignes retirées de $FICHIER_ENV :$(printf ' %s' $deja $a_verser) — le fichier chiffré fait foi."
+    echo "Relancer : ./$(basename "$0")"
 }
 
 # Le jeton, contrôlé LÀ OÙ LE SERVICE LE LIRA : dans l'environnement que sops
@@ -481,10 +581,10 @@ statut)
     fi
     exit 0
     ;;
-lancer | nouveau-jeton | installer-unite | service)
+lancer | nouveau-jeton | migrer-secrets | installer-unite | service)
     ;;
 *)
-    echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton]" >&2
+    echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton|migrer-secrets]" >&2
     exit 1
     ;;
 esac
@@ -569,6 +669,14 @@ else
     verifier_les_doublons
 fi
 
+# 1 bis c. `migrer-secrets` : la migration des lignes restées dans .env, en une
+#          commande — verser, relire, retirer. Elle sort ici : ce n'est pas un
+#          lancement, elle n'a pas de jeton à contrôler ni de service à démarrer.
+if [ "$commande" = migrer-secrets ]; then
+    migrer_les_secrets
+    exit 0
+fi
+
 # 1 ter. Le jeton se tire à neuf AVANT le contrôle de sa valeur : cette commande
 #         existe précisément pour les cas où il est absent ou trop court, et
 #         refuser pour cette raison serait un cercle. Elle écrit le jeton dans le
@@ -599,8 +707,8 @@ if [ -n "$JETON_RESTE_DANS_ENV" ]; then
         echo "  Le mode service refusera de démarrer tant que ces fichiers ne se déchiffrent pas." >&2
     elif nom_dans_les_secrets "$VARIABLE_JETON"; then
         echo "$VARIABLE_JETON est encore dans $FICHIER_ENV : il n'y est plus lu — le fichier chiffré fait foi — mais la ligne y reste en clair." >&2
-        echo "  La retirer :" >&2
-        echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*$VARIABLE_JETON=/d' '$FICHIER_ENV'" >&2
+        echo "  La retirer, avec le reste de ce qui traîne :" >&2
+        commande_de_migration "$VARIABLE_JETON" >&2
     else
         echo "$VARIABLE_JETON est encore dans $FICHIER_ENV, et absent des deux fichiers chiffrés : il n'y est plus lu." >&2
         echo "  Le verser sans le taper ni l'afficher, puis retirer la ligne :" >&2
@@ -619,11 +727,11 @@ if [ -n "$CLE_RESTE_DANS_ENV" ]; then
         echo "  Les fichiers chiffrés n'ont pas pu être lus ici : je n'affirme rien sur ce qu'ils portent, et je ne donne aucune commande de migration." >&2
     elif nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
         echo "  Le fichier chiffré le porte déjà et l'emporte — retirer la ligne du .env :" >&2
-        echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*$VARIABLE_CLE_MODELES=/d' '$FICHIER_ENV'" >&2
+        commande_de_migration "$VARIABLE_CLE_MODELES" >&2
     else
         echo "  S'il s'agit d'une vraie clé, la verser dans le fichier chiffré :" >&2
         commande_de_migration "$VARIABLE_CLE_MODELES" >&2
-        echo "  S'il s'agit du repli factice ($CLE_API), retirer simplement la ligne." >&2
+        echo "  S'il s'agit du repli factice ($CLE_API), ne pas la verser — la retirer à la main de $FICHIER_ENV." >&2
     fi
 fi
 
