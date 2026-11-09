@@ -199,6 +199,11 @@ retirer_jeton_env() {
     tmp=$(mktemp "$(dirname "$FICHIER_ENV")/.env.neuf.XXXXXX") || return 1
     while IFS= read -r ligne || [ -n "$ligne" ]; do
         nu=${ligne#"${ligne%%[![:space:]]*}"}
+        # Une ligne commentée compte aussi : « # OBSIA_UI_TOKEN=… » porte
+        # exactement la même valeur en clair, et l'annonce « plus dans .env »
+        # serait fausse si elle restait.
+        nu=${nu#\#}
+        nu=${nu#"${nu%%[![:space:]]*}"}
         nu=${nu#export}
         nu=${nu#"${nu%%[![:space:]]*}"}
         if [[ $nu == "$VARIABLE_JETON="* ]]; then
@@ -319,7 +324,7 @@ commande_de_migration() {
         echo "      sops --encrypt --age $cle --filename-override '$(basename "$FICHIER_SECRETS_COMMUN")' --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_COMMUN'"
         echo "    chmod 600 '$FICHIER_SECRETS_COMMUN'"
     fi
-    echo "    sed -i -E '/^(export[[:space:]]+)?[[:space:]]*${variable}=/d' '$FICHIER_ENV'"
+    echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*${variable}=/d' '$FICHIER_ENV'"
     echo "    ./$(basename "$0")"
 }
 
@@ -360,7 +365,7 @@ controler_le_jeton() {
 # peuvent pas cohabiter. Nomme le fichier, la variable et les deux chemins ;
 # ne dit jamais une valeur.
 verifier_les_secrets() {
-    local doublons intrus temoin
+    local intrus temoin
     # Retenus pour la suite : les noms déjà déchiffrés servent à savoir, sans
     # rappeler sops ni lire une valeur, si un secret est dans les fichiers.
     NOMS_COMMUNS=""
@@ -405,15 +410,42 @@ verifier_les_secrets() {
         echo "  La saisir au panneau Fournisseurs (elle ira dans $FICHIER_SECRETS_SERVICE), puis la retirer du fichier commun — sinon la réécriture la recopie et le démarrage suivant échoue pour doublon." >&2
         exit 1
     }
-    doublons=$(printf '%s\n%s\n' "$NOMS_COMMUNS" "$NOMS_SERVICE" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
-    [ -z "$doublons" ] || {
-        echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
-        while IFS= read -r nom; do
-            echo "  $nom : $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE" >&2
-        done <<<"$doublons"
-        echo "  Garder chaque nom dans un seul des deux fichiers, puis relancer." >&2
-        exit 1
-    }
+    verifier_les_doublons
+}
+
+# Un nom présent dans les deux fichiers serait écrasé en silence par le second :
+# refusé partout où les noms sont lus, y compris par `installer-unite`, qui n'a
+# pas besoin des valeurs mais ne doit pas installer une unité qui refusera de
+# démarrer.
+verifier_les_doublons() {
+    local doublons nom
+    doublons=$(printf '%s\n%s\n' "${NOMS_COMMUNS:-}" "${NOMS_SERVICE:-}" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
+    [ -n "$doublons" ] || return 0
+    echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
+    while IFS= read -r nom; do
+        echo "  $nom : $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE" >&2
+    done <<<"$doublons"
+    echo "  Garder chaque nom dans un seul des deux fichiers, puis relancer." >&2
+    exit 1
+}
+
+# Pour `installer-unite`, qui n'a pas besoin des valeurs : lire les NOMS des deux
+# fichiers, en tolérant l'échec. Un fichier illisible ne doit pas empêcher
+# d'écrire l'unité — mais il interdit d'affirmer ce qu'il porte, et donc
+# d'imprimer une commande de migration qui recopierait une valeur périmée
+# par-dessus la valeur courante du fichier.
+lire_les_noms_sans_echouer() {
+    NOMS_COMMUNS=""
+    NOMS_SERVICE=""
+    NOMS_ILLISIBLES=""
+    if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
+        NOMS_COMMUNS=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN" 2>/dev/null) || NOMS_ILLISIBLES=1
+    fi
+    if [ -f "$FICHIER_SECRETS_SERVICE" ]; then
+        NOMS_SERVICE=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE" 2>/dev/null) || NOMS_ILLISIBLES=1
+    fi
+    [ -z "$NOMS_ILLISIBLES" ] || NOMS_COMMUNS="" NOMS_SERVICE=""
+    return 0
 }
 
 
@@ -529,6 +561,12 @@ FICHIER_SECRETS_SERVICE="${OBSIA_UI_FICHIER_SECRETS:-$SECRETS_SERVICE}"
 if [ "$commande" != installer-unite ]; then
     export OBSIA_UI_FICHIER_SECRETS="$FICHIER_SECRETS_SERVICE"
     verifier_les_secrets
+else
+    # `installer-unite` n'écrit que des chemins : elle n'a pas besoin de
+    # déchiffrer, mais elle lit les noms pour ne rien dire de faux plus bas — et
+    # pour refuser un doublon comme partout ailleurs.
+    lire_les_noms_sans_echouer
+    verifier_les_doublons
 fi
 
 # 1 ter. Le jeton se tire à neuf AVANT le contrôle de sa valeur : cette commande
@@ -554,10 +592,15 @@ CLE_RESTE_DANS_ENV=""
 unset OBSIA_UI_TOKEN OBSIA_UI_OPENAI_API_KEY
 
 if [ -n "$JETON_RESTE_DANS_ENV" ]; then
-    if nom_dans_les_secrets "$VARIABLE_JETON"; then
+    if [ -n "${NOMS_ILLISIBLES:-}" ]; then
+        # Rien n'a pu être lu : affirmer « absent » ou imprimer la migration
+        # reviendrait à écraser peut-être une valeur courante par une périmée.
+        echo "$VARIABLE_JETON est encore dans $FICHIER_ENV, mais les fichiers chiffrés n'ont pas pu être lus ici ($FICHIER_SECRETS_COMMUN / $FICHIER_SECRETS_SERVICE) : je n'affirme rien sur ce qu'ils portent, et je ne donne aucune commande de migration." >&2
+        echo "  Le mode service refusera de démarrer tant que ces fichiers ne se déchiffrent pas." >&2
+    elif nom_dans_les_secrets "$VARIABLE_JETON"; then
         echo "$VARIABLE_JETON est encore dans $FICHIER_ENV : il n'y est plus lu — le fichier chiffré fait foi — mais la ligne y reste en clair." >&2
         echo "  La retirer :" >&2
-        echo "    sed -i -E '/^(export[[:space:]]+)?[[:space:]]*$VARIABLE_JETON=/d' '$FICHIER_ENV'" >&2
+        echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*$VARIABLE_JETON=/d' '$FICHIER_ENV'" >&2
     else
         echo "$VARIABLE_JETON est encore dans $FICHIER_ENV, et absent des deux fichiers chiffrés : il n'y est plus lu." >&2
         echo "  Le verser sans le taper ni l'afficher, puis retirer la ligne :" >&2
@@ -572,9 +615,11 @@ if [ -n "$JETON_RESTE_DANS_ENV" ]; then
 fi
 if [ -n "$CLE_RESTE_DANS_ENV" ]; then
     echo "$VARIABLE_CLE_MODELES est encore dans $FICHIER_ENV : les secrets ne s'y lisent plus." >&2
-    if nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
+    if [ -n "${NOMS_ILLISIBLES:-}" ]; then
+        echo "  Les fichiers chiffrés n'ont pas pu être lus ici : je n'affirme rien sur ce qu'ils portent, et je ne donne aucune commande de migration." >&2
+    elif nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
         echo "  Le fichier chiffré le porte déjà et l'emporte — retirer la ligne du .env :" >&2
-        echo "    sed -i -E '/^(export[[:space:]]+)?[[:space:]]*$VARIABLE_CLE_MODELES=/d' '$FICHIER_ENV'" >&2
+        echo "    sed -i -E '/^[[:space:]]*(#[[:space:]]*)?(export[[:space:]]+)?[[:space:]]*$VARIABLE_CLE_MODELES=/d' '$FICHIER_ENV'" >&2
     else
         echo "  S'il s'agit d'une vraie clé, la verser dans le fichier chiffré :" >&2
         commande_de_migration "$VARIABLE_CLE_MODELES" >&2
@@ -616,7 +661,7 @@ done
 if [ -z "${OBSIA_UI_OPENAI_BASE_URL:-}" ]; then
     echo "OBSIA_UI_OPENAI_BASE_URL absent de .env — le script met son repli : $URL_MODELES"
 fi
-if ! nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
+if [ -z "${NOMS_ILLISIBLES:-}" ] && ! nom_dans_les_secrets "$VARIABLE_CLE_MODELES"; then
     echo "$VARIABLE_CLE_MODELES n'est dans aucun fichier chiffré — le script met une clé factice : $CLE_API"
 fi
 

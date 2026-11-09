@@ -39,23 +39,28 @@ import base64, json, os, sys
 def lire(chemin):
     valeurs = {}
     with open(chemin, encoding="utf-8") as f:
-        for ligne in f.read().splitlines():
-            if not ligne.strip() or ligne.lstrip().startswith("#"):
-                continue
-            # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
-            # variables. `sops` lui-même n'est qu'une clé de ce bloc.
-            if ligne[:1] in (" ", "\t"):
-                continue
-            nom, _, valeur = ligne.partition(":")
-            nom, valeur = nom.strip(), valeur.strip()
-            if not nom or nom == "sops":
-                continue
-            if valeur.startswith("ENC[") and valeur.endswith("]"):
-                valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
-            elif valeur.startswith('"'):
-                valeurs[nom] = json.loads(valeur)
-            else:
-                valeurs[nom] = valeur
+        contenu = f.read()
+    # Comme le vrai sops : sans le bloc de métadonnées, rien ne se déchiffre —
+    # et « je n'ai rien lu » ne doit pas se confondre avec « il n'y a rien ».
+    if not any(ligne.strip() == "sops:" for ligne in contenu.splitlines()):
+        raise ValueError("sops metadata not found")
+    for ligne in contenu.splitlines():
+        if not ligne.strip() or ligne.lstrip().startswith("#"):
+            continue
+        # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
+        # variables. `sops` lui-même n'est qu'une clé de ce bloc.
+        if ligne[:1] in (" ", "\t"):
+            continue
+        nom, _, valeur = ligne.partition(":")
+        nom, valeur = nom.strip(), valeur.strip()
+        if not nom or nom == "sops":
+            continue
+        if valeur.startswith("ENC[") and valeur.endswith("]"):
+            valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
+        elif valeur.startswith('"'):
+            valeurs[nom] = json.loads(valeur)
+        else:
+            valeurs[nom] = valeur
     return valeurs
 
 def consigner(appel):
@@ -91,7 +96,12 @@ if sys.argv[1] == "--encrypt":
 
 if sys.argv[1] in ("decrypt", "--decrypt"):
     consigner({"appel": "decrypt", "arguments": sys.argv[1:]})
-    for nom, valeur in lire(sys.argv[-1]).items():
+    try:
+        valeurs = lire(sys.argv[-1])
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
+    for nom, valeur in valeurs.items():
         sys.stdout.write(nom + "=" + valeur + "\\n")
     sys.exit(0)
 
@@ -127,7 +137,11 @@ if sys.argv[1] == "set":
     except Exception:
         sys.stderr.write("Value for --set is not valid JSON\\n")
         sys.exit(7)
-    valeurs = lire(chemin)
+    try:
+        valeurs = lire(chemin)
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
     valeurs[nom] = valeur
     lignes = ["sops:"]
     for cle in valeurs:
@@ -138,7 +152,11 @@ if sys.argv[1] == "set":
 
 if sys.argv[1] == "exec-env":
     consigner({"appel": "exec-env", "arguments": sys.argv[1:]})
-    valeurs = lire(sys.argv[2])
+    try:
+        valeurs = lire(sys.argv[2])
+    except Exception:
+        sys.stderr.write("sops metadata not found\\n")
+        sys.exit(1)
     env = dict(os.environ)
     env.update(valeurs)
     # Le vrai sops passe la commande à un shell : une seule chaîne, qui peut

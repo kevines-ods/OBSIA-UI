@@ -571,7 +571,8 @@ class UniteSystemd(OutilsDuLanceur):
             "# .env du test\n"
             "OBSIA_UI_MODELES_CLE=cle-factice\n"
             f"export  OBSIA_UI_TOKEN={FAIBLE}\n"
-            f"    OBSIA_UI_TOKEN={FAIBLE}\n" + self._lignes_de_secrets(),
+            f"    OBSIA_UI_TOKEN={FAIBLE}\n"
+            f"# OBSIA_UI_TOKEN={FAIBLE}\n" + self._lignes_de_secrets(),
             encoding="utf-8",
         )
 

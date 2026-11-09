@@ -335,6 +335,79 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         # Le repli factice prend sa place, sans dépendre de .env.
         self.assertIn("CLE-LONGUEUR-15", sortie)
 
+    # ------------------------------------------------------ installer-unite
+
+    def installer_unite(self) -> tuple[subprocess.CompletedProcess, Path]:
+        """`installer-unite` sans toucher au gestionnaire de la machine : un faux
+        `systemctl`, et l'unité écrite dans un XDG jetable."""
+        faux = Path(self.sops.bacs) / "systemctl"
+        faux.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        faux.chmod(0o755)
+        xdg = self.dossier / "config"
+        avant = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = str(xdg)
+        try:
+            return self.lancer("installer-unite"), xdg
+        finally:
+            if avant is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = avant
+
+    def test_installer_unite_ne_recopie_pas_un_jeton_perime_du_env(self):
+        """installer-unite ne déchiffre pas les valeurs — mais elle doit lire les
+        NOMS.
+
+        Sinon elle affirme que le jeton est absent des deux fichiers alors qu'il
+        est dans le fichier commun, et imprime la commande de migration, qui
+        recopierait la valeur périmée du .env par-dessus le jeton courant.
+        """
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN, "OBSIA_UI_TOKEN": JETON},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            jeton_env="jeton-perime-du-env",
+        )
+
+        resultat, xdg = self.installer_unite()
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+
+        # Rien qui recopie une valeur périmée par-dessus le jeton courant.
+        self.assertNotIn("sops set --value-stdin", sortie)
+        self.assertNotIn("sops --encrypt", sortie)
+        self.assertNotIn("absent des deux fichiers", sortie)
+        # Le message est juste : le jeton est dans le fichier chiffré, il n'est
+        # simplement plus lu dans .env — et la ligne reste à retirer.
+        self.assertIn("OBSIA_UI_TOKEN", sortie)
+        self.assertIn("le fichier chiffré fait foi", sortie)
+        self.assertIn("sed -i", sortie)
+        # Jamais une valeur.
+        self.assertNotIn(JETON, sortie)
+        self.assertNotIn("jeton-perime-du-env", sortie)
+        # L'unité s'écrit quand même : installer-unite n'a pas été empêchée.
+        self.assertEqual(len(list(xdg.rglob(f"{self.nom_unite}.service"))), 1)
+
+    def test_installer_unite_ne_dit_rien_d_un_fichier_qu_elle_n_a_pas_lu(self):
+        """Un fichier qui ne se déchiffre pas : elle n'affirme rien et n'imprime
+        aucune commande — elle ne sait pas ce que le fichier porte."""
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            avec_jeton=False,
+            jeton_env="jeton-seulement-dans-le-env",
+        )
+        Path(self.commun).write_text("pas un fichier chiffré\n", encoding="utf-8")
+
+        resultat, _ = self.installer_unite()
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotIn("absent des deux fichiers", sortie)
+        self.assertNotIn("sops set --value-stdin", sortie)
+        self.assertNotIn("sops --encrypt", sortie)
+        self.assertIn("OBSIA_UI_TOKEN", sortie)
+        self.assertIn("n'ont pas pu être lus", sortie)
+        self.assertNotIn("jeton-seulement-dans-le-env", sortie)
+
     # ------------------------------------------------------- les emplacements
 
     def test_par_defaut_les_deux_fichiers_vivent_sous_la_configuration(self):
