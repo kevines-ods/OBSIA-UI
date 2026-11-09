@@ -143,7 +143,7 @@ class OutilsDuLanceur(unittest.TestCase):
         self.commun = os.path.join(self.sops.config, "secrets.enc.yaml")
         self.service = self.sops.fichier
         fake_sops.ecrire_fichier(self.commun, {"OBSIA_TEST_COMMUN": "valeur-commune-de-test"})
-        fake_sops.ecrire_fichier(self.service, {"OBSIA_FICHIER_DE_SERVICE": "1"})
+        fake_sops.ecrire_fichier(self.service, {"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM})
         self.env.write_text(self._env_de_test(), encoding="utf-8")
         self.env.chmod(0o600)
         # LIFO : l'arrêt du serveur passe avant l'effacement du dossier.

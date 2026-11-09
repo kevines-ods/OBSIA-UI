@@ -114,7 +114,7 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
     def test_un_nom_present_dans_les_deux_fichiers_arrete_net(self):
         self.preparer(
             commun={"OBSIA_TEST_PARTAGE": COMMUN},
-            service={"OBSIA_TEST_PARTAGE": SERVICE, "OBSIA_FICHIER_DE_SERVICE": "1"},
+            service={"OBSIA_TEST_PARTAGE": SERVICE, "OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
         )
 
         resultat = self.lancer("service")
@@ -130,12 +130,31 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    def test_un_fichier_de_service_d_un_autre_service_arrete(self):
+        """L'unité injecte le fichier d'un voisin : les clés du voisin seraient
+        recopiées dans ce fichier-là. Le nom du service est comparé."""
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": "autre-service-voisin"},
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn(self.service, sortie)
+        self.assertIn("autre-service-voisin", sortie)
+        self.assertIn("obsia-ui", sortie)
+        self.assertNotIn(COMMUN, sortie)
+        self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
+        self.assertEqual(self.execs(), [])
+
     # ------------------------------------------------------- l'injection
 
     def test_les_deux_fichiers_sont_injectes_lun_dans_lautre(self):
         self.preparer(
             commun={"OBSIA_TEST_COMMUN": COMMUN},
-            service={"OBSIA_TEST_SERVICE": SERVICE, "OBSIA_FICHIER_DE_SERVICE": "1"},
+            service={"OBSIA_TEST_SERVICE": SERVICE, "OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
         )
 
         resultat = self.lancer("service")

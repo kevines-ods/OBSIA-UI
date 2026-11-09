@@ -26,6 +26,9 @@ from types import SimpleNamespace
 
 CLE_PUBLIQUE_FACTICE = "age1testuniquement0000000000000000000000000000000000000000000"
 
+#: Le témoin d'installation, comme en production : le nom du service.
+TEMOIN_NOM = "obsia-ui"
+
 _PROGRAMME = '''#!/usr/bin/env python3
 import base64, json, os, sys
 
@@ -104,6 +107,34 @@ sys.exit(2)
 '''
 
 
+def lire(chemin) -> dict:
+    """Relit un fichier chiffré factice — la même lecture que le faux sops.
+
+    Le programme embarqué ci-dessus en porte sa copie (il tourne seul, sans ce
+    module) ; celle-ci sert aux tests qui constatent ce qui a été rangé.
+    """
+    valeurs = {}
+    with open(chemin, encoding="utf-8") as f:
+        for ligne in f.read().splitlines():
+            if not ligne.strip() or ligne.lstrip().startswith("#"):
+                continue
+            # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
+            # variables. `sops` lui-même n'est qu'une clé de ce bloc.
+            if ligne[:1] in (" ", "\t"):
+                continue
+            nom, _, valeur = ligne.partition(":")
+            nom, valeur = nom.strip(), valeur.strip()
+            if not nom or nom == "sops":
+                continue
+            if valeur.startswith("ENC[") and valeur.endswith("]"):
+                valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
+            elif valeur.startswith('"'):
+                valeurs[nom] = json.loads(valeur)
+            else:
+                valeurs[nom] = valeur
+    return valeurs
+
+
 def installer(dossier=None, avec_regles=True):
     """Installe le faux sops ; rend les chemins (aucune valeur dedans)."""
     dossier = dossier or tempfile.mkdtemp(prefix="obsia-faux-sops-")
@@ -130,7 +161,8 @@ def installer(dossier=None, avec_regles=True):
 def poser(installe):
     """Ce que le lanceur par sops ferait : PATH, témoin, chemin du fichier."""
     os.environ["PATH"] = installe.bacs + os.pathsep + os.environ.get("PATH", "")
-    os.environ["OBSIA_FICHIER_DE_SERVICE"] = "1"
+    # Le témoin est nominatif : il vaut le nom du service, comme en production.
+    os.environ["OBSIA_FICHIER_DE_SERVICE"] = TEMOIN_NOM
     os.environ["OBSIA_UI_FICHIER_SECRETS"] = installe.fichier
     os.environ["OBSIA_FAUX_SOPS_JOURNAL"] = installe.journal
 

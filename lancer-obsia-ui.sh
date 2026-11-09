@@ -109,6 +109,12 @@ SECRETS_SERVICE="$DOSSIER_SECRETS/obsia-ui.secrets.enc.yaml" # propre au service
 # Le sops employé : celui que la vérification trouve dans le PATH, retenu pour
 # que le PATH du service ne puisse pas en faire passer un autre devant.
 SOPS_BIN="sops"
+# Le nom du service et le témoin qui le porte : le fichier de service dit à qui
+# il appartient, et le lanceur refuse celui d'un voisin. Les clés de fournisseurs
+# ne vivent que dans le fichier du service, jamais dans le commun.
+NOM_SERVICE="obsia-ui"
+TEMOIN_DU_SERVICE="OBSIA_FICHIER_DE_SERVICE"
+PREFIXE_CLE="OBSIA_UI_CLE_"
 # -------------------------------------------------------------------------
 
 REPERTOIRE="$(pwd)"
@@ -227,6 +233,13 @@ noms_de_secrets() {
     "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null | cut -d= -f1 | LC_ALL=C sort -u
 }
 
+# La valeur du témoin d'installation — seul contenu du fichier de service qui ne
+# soit pas un secret : elle dit à quel service il appartient.
+temoin_du_fichier() {
+    "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null |
+        sed -n 's/^'"$TEMOIN_DU_SERVICE"'=//p' | head -1
+}
+
 # La commande qui crée le fichier de service — le témoin seul, chiffré par flux,
 # aucun clair sur le disque. La clé age publique se lit dans les règles sops
 # voisines (`.sops.yaml`), celles qui chiffrent déjà le fichier commun.
@@ -236,15 +249,17 @@ creation_du_fichier_service() {
     cle=$(grep -oE 'age1[0-9a-z]{20,}' "$regles" 2>/dev/null | head -1 || true)
     [ -n "$cle" ] || cle="<clé age publique de $regles>"
     echo "  mkdir -p '$(dirname "$FICHIER_SECRETS_SERVICE")'"
-    echo "  printf 'OBSIA_FICHIER_DE_SERVICE: \"1\"\n' | \\"
+    echo "  printf '$TEMOIN_DU_SERVICE: \"$NOM_SERVICE\"\n' | \\"
     echo "    sops --encrypt --age $cle --input-type yaml --output-type yaml /dev/stdin > '$FICHIER_SECRETS_SERVICE'"
+    echo "  Le témoin porte le nom du service : une unité qui injecterait le fichier"
+    echo "  d'un voisin est ainsi reconnue, et la saisie refusée."
 }
 
 # Refuse — avant le venv, l'instance et nouveau-jeton — si les deux fichiers ne
 # peuvent pas cohabiter. Nomme le fichier, la variable et les deux chemins ;
 # ne dit jamais une valeur.
 verifier_les_secrets() {
-    local noms_communs="" noms_service doublons
+    local noms_communs="" noms_service doublons intrus temoin
     SOPS_BIN=$(command -v sops) || {
         echo "sops est introuvable — c'est lui qui déchiffre $FICHIER_SECRETS_COMMUN et $FICHIER_SECRETS_SERVICE pour le service." >&2
         echo "  L'installer (paquet « sops », ou binaire de github.com/getsops/sops), puis relancer." >&2
@@ -267,6 +282,13 @@ verifier_les_secrets() {
         echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
         exit 1
     }
+    # Le témoin est nominatif : le fichier d'un autre service ne sert pas.
+    temoin=$(temoin_du_fichier "$FICHIER_SECRETS_SERVICE")
+    if [ "$temoin" != "$NOM_SERVICE" ]; then
+        echo "Le fichier $FICHIER_SECRETS_SERVICE est celui de « ${temoin:-<aucun témoin>} », pas celui de $NOM_SERVICE — l'unité injecte le fichier d'un autre service, rien n'a été lancé." >&2
+        echo "  Son témoin $TEMOIN_DU_SERVICE doit valoir « $NOM_SERVICE »." >&2
+        exit 1
+    fi
     doublons=$(printf '%s\n%s\n' "$noms_communs" "$noms_service" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
     [ -z "$doublons" ] || {
         echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2

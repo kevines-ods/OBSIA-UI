@@ -23,10 +23,12 @@ documentation ; il vit dans le fichier de service de l'application
 (`~/.config/obsia/obsia-ui.secrets.enc.yaml`), chiffré pour la clé age publique
 que lisent les règles sops (`.sops.yaml`) posées à côté.
 
-Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il dit seulement
-« vous êtes lancé par `sops exec-env` depuis votre fichier de service ». Sans
-lui, une saisie est refusée et dite à l'écran : le programme ne devine jamais
-où écrire, et n'écrit jamais dans le fichier d'une autre installation.
+Le témoin `OBSIA_FICHIER_DE_SERVICE` n'est pas un secret : il vaut le nom du
+service (`obsia-ui`) et dit seulement « vous êtes lancé par `sops exec-env`
+depuis **votre** fichier de service ». Sans lui, ou avec le nom d'un autre
+service — une unité qui injecte le fichier d'un voisin —, une saisie est
+refusée et dite à l'écran : le programme ne devine jamais où écrire, et
+n'écrit jamais dans le fichier d'une autre installation.
 
 Aucune valeur ne quitte ce module : ni par un message d'erreur, ni par un
 journal, ni par un `repr`.
@@ -44,6 +46,9 @@ import tempfile
 
 #: Le témoin d'installation — non secret, et toujours réécrit dans le fichier.
 TEMOIN = "OBSIA_FICHIER_DE_SERVICE"
+#: Le nom du service, valeur du témoin : le fichier appartient à *ce* service.
+#: Une unité qui injecte le fichier d'un voisin est reconnue, et rien n'est écrit.
+SERVICE = "obsia-ui"
 #: Où le service écrit, quand il n'est pas lancé sous `sops exec-env`.
 VARIABLE_FICHIER = "OBSIA_UI_FICHIER_SECRETS"
 CHEMIN_PAR_DEFAUT = os.path.join("~", ".config", "obsia", "obsia-ui.secrets.enc.yaml")
@@ -76,8 +81,13 @@ def regles() -> str:
 
 
 def temoin() -> bool:
-    """Le service a-t-il été lancé par `sops exec-env` depuis son fichier ?"""
-    return os.environ.get(TEMOIN, "") not in ("", "0")
+    """Le service a-t-il été lancé par `sops exec-env` depuis **son** fichier ?
+
+    Le témoin est nominatif : il vaut le nom du service. Une unité qui injecte
+    le fichier d'un autre service le fait apparaître avec l'autre nom, et la
+    saisie est refusée plutôt que d'écrire les clés du voisin dans son fichier.
+    """
+    return os.environ.get(TEMOIN, "") == SERVICE
 
 
 def sops_present() -> bool:
@@ -86,9 +96,14 @@ def sops_present() -> bool:
 
 def motif() -> str:
     """Pourquoi on ne peut pas écrire — la chaîne vide si on peut."""
-    if not temoin():
+    recu = os.environ.get(TEMOIN, "")
+    if recu in ("", "0"):
         return (f"le service n'a pas reçu son fichier (témoin {TEMOIN} absent) : "
                 "il faut le lancer par sops exec-env")
+    if recu != SERVICE:
+        return (f"ce fichier de service est celui de « {recu} », pas de « {SERVICE} » : "
+                "l'unité injecte le fichier d'un autre service, la clé ne serait pas écrite "
+                "au bon endroit")
     if not sops_present():
         return "sops est introuvable sur cette machine : la clé ne peut pas être chiffrée"
     if not os.path.isdir(os.path.dirname(chemin())):
@@ -137,7 +152,7 @@ def _clair(cles_a_ecrire: dict[str, str]) -> bytes:
     YAML valide — y compris pour un saut de ligne, un guillemet ou un `#`. Ce
     contenu ne sort d'ici que par l'entrée standard de sops.
     """
-    lignes = [f"{TEMOIN}: \"1\""]
+    lignes = [f"{TEMOIN}: \"{SERVICE}\""]
     for identifiant, valeur in sorted(cles_a_ecrire.items()):
         lignes.append(f"{PREFIXE_CLE}{identifiant}: {json.dumps(valeur)}")
     return ("\n".join(lignes) + "\n").encode("utf-8")

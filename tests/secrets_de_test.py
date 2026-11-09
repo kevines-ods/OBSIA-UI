@@ -36,10 +36,10 @@ class Decor:
         self.dossier = tempfile.mkdtemp(prefix="obsia-secrets-test-")
         self.sops = fake_sops.installer(os.path.join(self.dossier, "sops"))
         # Le fichier de service : le témoin seul, comme en production.
-        fake_sops.ecrire_fichier(self.sops.fichier, {"OBSIA_FICHIER_DE_SERVICE": "1"})
+        fake_sops.ecrire_fichier(self.sops.fichier, {"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM})
         self.avant = {nom: os.environ.get(nom) for nom in VARIABLES}
         os.environ["PATH"] = self.sops.bacs + os.pathsep + os.environ.get("PATH", "")
-        os.environ["OBSIA_FICHIER_DE_SERVICE"] = "1"
+        os.environ["OBSIA_FICHIER_DE_SERVICE"] = fake_sops.TEMOIN_NOM
         os.environ["OBSIA_UI_FICHIER_SECRETS"] = self.sops.fichier
         os.environ["OBSIA_FAUX_SOPS_JOURNAL"] = self.sops.journal
 

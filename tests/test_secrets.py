@@ -210,9 +210,46 @@ def tester_le_registre_ne_garde_pas_la_cle():
         shutil.rmtree(donnees, ignore_errors=True)
 
 
+def tester_le_temoin_nominatif():
+    """Le témoin porte le nom du service, et il est comparé.
+
+    Cas réel : une unité qui injecte le fichier d'un autre service. Le fichier
+    serait réécrit avec les clés du voisin dedans ; le refus le dit — le nom du
+    service n'est pas un secret, mais aucune valeur ne sort.
+    """
+    installe = fake_sops.installer()
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        module_secrets.enregistrer({"aaaa": "cle-du-service-0008"})
+
+        ecrit = fake_sops.lire(installe.fichier)
+        verifier("le témoin écrit porte le nom du service",
+                 ecrit.get(module_secrets.TEMOIN) == "obsia-ui", ecrit)
+
+        os.environ[module_secrets.TEMOIN] = "autre-service-voisin"
+        module_secrets.oublier()
+        try:
+            module_secrets.enregistrer({"bbbb": "cle-refusee-0000009"})
+            refuse = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refuse = str(exc)
+        verifier("le témoin d'un autre service est refusé", bool(refuse), refuse)
+        verifier("le refus nomme le service reçu et le service attendu",
+                 "autre-service-voisin" in refuse and "obsia-ui" in refuse, refuse)
+        verifier("le refus ne recopie pas la valeur", "cle-refusee-0000009" not in refuse, refuse)
+        verifier("le fichier du service n'a pas bougé",
+                 fake_sops.lire(installe.fichier).get(module_secrets.TEMOIN) == "obsia-ui"
+                 and "bbbb" not in module_secrets.cles(), module_secrets.cles())
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
+    tester_le_temoin_nominatif()
     tester_un_chiffrement_rate_ne_touche_a_rien()
     tester_le_registre_ne_garde_pas_la_cle()
     if ECHECS:
