@@ -43,6 +43,8 @@ SCRIPT = ICI.parent / "lancer-obsia-ui.sh"
 # Des valeurs de test reconnaissables : si l'une ressort, le test le voit.
 COMMUN = "valeur-commune-a-ne-jamais-sortir-0901"
 SERVICE = "valeur-de-service-a-ne-jamais-sortir-0902"
+# Le jeton du service : long, comme un vrai.
+JETON = "jeton-commun-assez-long-pour-servir-0123456789ab"
 
 
 class LanceurEtSecrets(socle.OutilsDuLanceur):
@@ -59,7 +61,9 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
             '    "${OBSIA_TEST_COMMUN:+COMMUN-VU}" \\\n'
             '    "${OBSIA_TEST_SERVICE:+SERVICE-VU}" \\\n'
             '    "${OBSIA_TEST_PARTAGE:+PARTAGE-VU}" \\\n'
-            '    "${OBSIA_FICHIER_DE_SERVICE:+TEMOIN-VU}"\n',
+            '    "${OBSIA_FICHIER_DE_SERVICE:+TEMOIN-VU}" \\\n'
+            '    "JETON-LONGUEUR-${#OBSIA_UI_TOKEN}" \\\n'
+            '    "CLE-LONGUEUR-${#OBSIA_UI_OPENAI_API_KEY}"\n',
             encoding="utf-8",
         )
         python.chmod(0o755)
@@ -71,27 +75,43 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         self.commun = os.path.join(self.sops.config, "secrets.enc.yaml")
         self.service = self.sops.fichier
 
-    def preparer(self, commun=None, service=None) -> None:
-        """Les deux fichiers chiffrés (factices), et un .env qui les désigne."""
+    def preparer(self, commun=None, service=None, avec_jeton=True, jeton_env=None, cle_env=None) -> None:
+        """Les deux fichiers chiffrés (factices), et un .env de réglages seuls.
+
+        Le jeton vit dans le fichier commun, comme sur une machine à jour ; au
+        besoin, `avec_jeton=False` le laisse absent des fichiers, `jeton_env`
+        le remet dans .env pour éprouver la transition.
+        """
+        if commun is not None and avec_jeton:
+            commun = dict(commun, OBSIA_UI_TOKEN=JETON)
         for chemin, contenu in ((self.commun, commun), (self.service, service)):
             if contenu is None:
                 Path(chemin).unlink(missing_ok=True)
             else:
                 fake_sops.ecrire_fichier(chemin, contenu)
-        self.env.write_text(
-            "# .env du test — jamais celui du vrai projet\n"
-            "OBSIA_UI_TOKEN=ab12\n"
-            "OBSIA_UI_MODELES_CLE=cle-factice\n"
-            f'PATH="{self.sops.bacs}:$PATH"\n'
-            f"OBSIA_UI_FICHIER_SECRETS_COMMUN={self.commun}\n"
-            f"OBSIA_UI_FICHIER_SECRETS={self.service}\n"
+        lignes = [
+            "# .env du test — jamais celui du vrai projet\n",
+            "# Aucun secret ici : ils vivent dans les fichiers chiffrés.\n",
+            "OBSIA_UI_MODELES_CLE=cle-factice\n",
+            f'PATH="{self.sops.bacs}:$PATH"\n',
+            f"OBSIA_UI_FICHIER_SECRETS_COMMUN={self.commun}\n",
+            f"OBSIA_UI_FICHIER_SECRETS={self.service}\n",
             f"OBSIA_FAUX_SOPS_JOURNAL={self.sops.journal}\n",
-            encoding="utf-8",
-        )
+        ]
+        if jeton_env is not None:
+            lignes.append(f"OBSIA_UI_TOKEN={jeton_env}\n")
+        if cle_env is not None:
+            lignes.append(f"OBSIA_UI_OPENAI_API_KEY={cle_env}\n")
+        self.env.write_text("".join(lignes), encoding="utf-8")
         self.env.chmod(0o600)
 
     def execs(self):
         return [appel for appel in fake_sops.appels(self.sops) if appel["appel"] == "exec-env"]
+
+    def execs_du_serveur(self):
+        """Les injections qui finissent par lancer l'application — le contrôle du
+        jeton passe par le même outil, sans lancer l'application."""
+        return [appel for appel in self.execs() if "obsia_ui" in " ".join(appel["arguments"])]
 
     # ------------------------------------------------------------- les refus
 
@@ -185,7 +205,7 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
             self.assertIn(marque, resultat.stdout)
 
         # Deux étages, dans l'ordre : le commun d'abord, le service dedans.
-        execs = self.execs()
+        execs = self.execs_du_serveur()
         self.assertEqual(len(execs), 2, execs)
         self.assertEqual(execs[0]["arguments"][1], self.commun)
         self.assertEqual(execs[1]["arguments"][1], self.service)
@@ -195,9 +215,125 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         # Ni sur la sortie, ni dans le journal des appels : aucune valeur.
         sortie = resultat.stdout + resultat.stderr
         journal = Path(self.sops.journal).read_text(encoding="utf-8")
-        for valeur in (COMMUN, SERVICE):
+        for valeur in (COMMUN, SERVICE, JETON):
             self.assertNotIn(valeur, sortie)
             self.assertNotIn(valeur, journal)
+
+    # ------------------------------------------------------- le jeton
+
+    def test_le_jeton_se_lit_dans_l_environnement_injecte_pas_dans_le_env(self):
+        """Un jeton court dans .env ne doit plus rien décider.
+
+        La longueur vient de l'environnement que sops construit : le jeton du
+        fichier commun est long, celui de .env est court, et le serveur reçoit
+        bien celui du fichier — sans le moindre avertissement de longueur.
+        """
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN, "OBSIA_UI_TOKEN": JETON},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            jeton_env="ab12",
+        )
+
+        resultat = self.lancer("service")
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        sortie = resultat.stdout + resultat.stderr
+
+        # Le jeton du fichier l'emporte, et il est assez long : pas d'alerte.
+        self.assertIn("JETON-LONGUEUR-48", sortie)
+        self.assertNotIn("trop court", sortie)
+        # La ligne restée dans .env est dite, sans valeur, avec de quoi l'ôter.
+        self.assertIn("OBSIA_UI_TOKEN", sortie)
+        self.assertIn(self.env.name, sortie)
+        self.assertNotIn(JETON, sortie)
+        self.assertNotIn("ab12", sortie)
+
+    def test_un_jeton_reste_dans_le_env_est_dit_et_jamais_recopie(self):
+        """Le repli de transition : le lanceur le dit, donne la commande, et
+        s'arrête — sans jamais recopier la valeur lui-même."""
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            avec_jeton=False,
+            jeton_env=JETON,
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("OBSIA_UI_TOKEN", sortie)
+        self.assertIn(str(self.env), sortie)
+        # La commande de migration, par l'entrée standard — pas la valeur.
+        self.assertIn("sops set --value-stdin", sortie)
+        self.assertIn(str(self.commun), sortie)
+        self.assertIn("nouveau-jeton", sortie)
+        self.assertNotIn(JETON, sortie)
+        self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
+        # Rien n'a été lancé, rien n'a été recopié : .env garde sa ligne, le
+        # fichier commun ne reçoit rien.
+        self.assertEqual(self.execs(), [])
+        self.assertIn(f"OBSIA_UI_TOKEN={JETON}", self.env.read_text(encoding="utf-8"))
+        self.assertNotIn("OBSIA_UI_TOKEN", fake_sops.lire(self.commun))
+
+    def test_un_jeton_absent_des_fichiers_arrete_et_propose_nouveau_jeton(self):
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            avec_jeton=False,
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("OBSIA_UI_TOKEN", sortie)
+        self.assertIn("nouveau-jeton", sortie)
+        self.assertIn(str(self.commun), sortie)
+        self.assertIn(str(self.service), sortie)
+        self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
+        self.assertEqual(self.execs_du_serveur(), [])
+
+    def test_la_cle_des_modeles_reste_dans_le_env_est_dite_et_le_fichier_fait_foi(self):
+        """Les deux secrets suivent la même règle : .env n'en porte plus.
+
+        La clé du fichier chiffré l'emporte (longueur distincte, jamais la
+        valeur), et la commande de migration est donnée sans la citer.
+        """
+        self.preparer(
+            commun={"OBSIA_UI_TOKEN": JETON, "OBSIA_UI_OPENAI_API_KEY": "cle-du-fichier-chiffre-longue-123"},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            cle_env="sk-dans-le-env",
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+
+        self.assertIn("OBSIA_UI_OPENAI_API_KEY", sortie)
+        self.assertIn("l'emporte", sortie)
+        self.assertIn("sed -i", sortie)
+        self.assertNotIn("sk-dans-le-env", sortie)
+        self.assertNotIn("cle-du-fichier-chiffre-longue-123", sortie)
+        # Le serveur a reçu la clé du fichier : sa longueur le dit.
+        self.assertIn("CLE-LONGUEUR-33", sortie)
+
+    def test_la_cle_des_modeles_seule_dans_le_env_recoit_sa_commande_de_migration(self):
+        self.preparer(
+            commun={"OBSIA_UI_TOKEN": JETON, "OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+            cle_env="sk-dans-le-env",
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+
+        self.assertIn("OBSIA_UI_OPENAI_API_KEY", sortie)
+        self.assertIn("sops set --value-stdin", sortie)
+        self.assertIn(str(self.commun), sortie)
+        self.assertNotIn("sk-dans-le-env", sortie)
+        # Le repli factice prend sa place, sans dépendre de .env.
+        self.assertIn("CLE-LONGUEUR-15", sortie)
 
     # ------------------------------------------------------- les emplacements
 

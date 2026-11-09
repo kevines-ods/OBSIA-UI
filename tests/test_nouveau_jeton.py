@@ -3,12 +3,14 @@
 Ce que ces tests prouvent, de bout en bout, sur un vrai serveur lancé dans un
 dossier temporaire avec un .env de test :
 
-- `nouveau-jeton` tire un jeton fort, ne réécrit QUE sa ligne dans .env,
-  l'affiche avec l'adresse prête à copier, et redémarre ;
+- `nouveau-jeton` tire un jeton fort, l'écrit dans le **fichier commun
+  chiffré** (la valeur par l'entrée standard, jamais en argument), le retire du
+  `.env`, l'affiche avec l'adresse prête à copier, et redémarre ;
 - le serveur redémarré accepte le nouveau jeton et refuse l'ancien — la preuve
   que le fichier a été relu, pas seulement réécrit ;
 - le jeton ne finit jamais dans data/serveur.log ;
-- un jeton court est signalé au lancement, sans être affiché ni remplacé ;
+- un jeton court est signalé au lancement, sans être affiché ni remplacé — sa
+  longueur est lue **dans l'environnement injecté**, pas dans .env ;
 - les refus (pas de .env, fins de ligne Windows) tombent avant toute écriture.
 
 Et, depuis l'unité systemd : le lanceur ne fait plus tourner un `nohup` —
@@ -142,7 +144,10 @@ class OutilsDuLanceur(unittest.TestCase):
         self.sops = fake_sops.installer(str(self.dossier / "sops"))
         self.commun = os.path.join(self.sops.config, "secrets.enc.yaml")
         self.service = self.sops.fichier
-        fake_sops.ecrire_fichier(self.commun, {"OBSIA_TEST_COMMUN": "valeur-commune-de-test"})
+        fake_sops.ecrire_fichier(
+            self.commun,
+            {"OBSIA_TEST_COMMUN": "valeur-commune-de-test", "OBSIA_UI_TOKEN": FAIBLE},
+        )
         fake_sops.ecrire_fichier(self.service, {"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM})
         self.env.write_text(self._env_de_test(), encoding="utf-8")
         self.env.chmod(0o600)
@@ -167,7 +172,7 @@ class OutilsDuLanceur(unittest.TestCase):
     def _env_de_test(self) -> str:
         return (
             "# .env du test — jamais celui du vrai projet\n"
-            f"OBSIA_UI_TOKEN={FAIBLE}\n"
+            "# Aucun secret ici : le jeton vit dans le fichier commun chiffré.\n"
             "OBSIA_UI_MODELES_CLE=cle-factice\n" + self._lignes_de_secrets()
         )
 
@@ -233,6 +238,23 @@ class OutilsDuLanceur(unittest.TestCase):
             text=True,
             timeout=30,
         )
+
+    def jeton_secrets(self) -> str | None:
+        """Le jeton, lu dans le fichier commun chiffré — jamais dans .env.
+
+        Le faux sops déchiffre comme le vrai : si la valeur était en clair, ce
+        test la verrait ; c'est bien la seule source admise.
+        """
+        return fake_sops.lire(self.commun).get("OBSIA_UI_TOKEN")
+
+    def lignes_du_jeton_env(self) -> list[str]:
+        """Les lignes du .env qui portent encore le jeton — il ne doit plus y en
+        avoir, sous aucune forme (`export`, indentation, espaces)."""
+        return [
+            ligne
+            for ligne in self.env.read_text(encoding="utf-8").splitlines()
+            if ligne.removeprefix("export").strip().startswith("OBSIA_UI_TOKEN")
+        ]
 
     def jeton_env(self) -> str | None:
         for ligne in self.env.read_text(encoding="utf-8").splitlines():
@@ -489,18 +511,20 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertIn("nouveau-jeton", sortie)
         # Le signaler ne doit pas le crier : la longueur suffit.
         self.assertNotIn(FAIBLE, sortie)
-        # Ni l'écraser dans le dos de qui lance.
-        self.assertEqual(self.jeton_env(), FAIBLE)
+        # Ni l'écraser dans le dos de qui lance : le fichier chiffré est intact,
+        # et .env n'en porte aucune trace.
+        self.assertEqual(self.jeton_secrets(), FAIBLE)
+        self.assertEqual(self.lignes_du_jeton_env(), [])
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
-    def test_nouveau_jeton_ecrit_affiche_et_redemarre(self):
+    def test_nouveau_jeton_ecrit_dans_le_fichier_commun_affiche_et_redemarre(self):
         self.assertEqual(self.lancer().returncode, 0)
         avant = self.env.read_text(encoding="utf-8")
 
         resultat = self.lancer("nouveau-jeton")
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
 
-        jeton = self.jeton_env()
+        jeton = self.jeton_secrets()
         self.assertIsNotNone(jeton)
         self.assertNotEqual(jeton, FAIBLE)
         self.assertGreaterEqual(len(jeton), 32)
@@ -511,11 +535,19 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertIn(jeton, resultat.stdout)
         self.assertIn(adresse, resultat.stdout)
 
-        # Rien d'autre n'a bougé dans .env, et les droits sont gardés.
-        attendu = avant.replace(f"OBSIA_UI_TOKEN={FAIBLE}", f"OBSIA_UI_TOKEN={jeton}")
-        self.assertEqual(self.env.read_text(encoding="utf-8"), attendu)
+        # Le .env n'a pas bougé : le jeton n'y entre plus, et rien n'y traîne.
+        self.assertEqual(self.env.read_text(encoding="utf-8"), avant)
         self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.lignes_du_jeton_env(), [])
+        # Ni fichier temporaire laissé en route.
         self.assertEqual(list((self.dossier / "data").glob(".env.neuf*")), [])
+
+        # Aucun argument de commande ne porte la valeur : `ps` l'aurait lue.
+        appels = Path(self.sops.journal).read_text(encoding="utf-8")
+        self.assertNotIn(jeton, appels)
+        self.assertNotIn(FAIBLE, appels)
+        # Le fichier chiffré ne la porte pas en clair non plus.
+        self.assertNotIn(jeton, Path(self.commun).read_text(encoding="utf-8"))
 
         # Le serveur a été relu : nouveau jeton accepté, ancien refusé.
         self.assertEqual(code_http(adresse), 200)
@@ -528,12 +560,12 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertNotIn(jeton, journal)
         self.assertNotIn(FAIBLE, journal)
 
-    def test_export_et_indentation_reconnus_sans_ancien_jeton_dormant(self):
-        """Les trois formes d'affectation, et pas une seule ligne laissée en arrière.
+    def test_toutes_les_formes_du_jeton_sont_retirees_du_env(self):
+        """La migration, sous toutes ses formes d'écriture.
 
         Ne reconnaître que « OBSIA_UI_TOKEN=… » laisserait « export
-        OBSIA_UI_TOKEN=… » intact : l'ancien jeton dormirait dans le fichier,
-        en contradiction avec le neuf. Le préfixe de chaque ligne est gardé.
+        OBSIA_UI_TOKEN=… » ou une ligne indentée intacte : l'ancien jeton
+        dormirait dans le fichier en clair, en contradiction avec le neuf.
         """
         self.env.write_text(
             "# .env du test\n"
@@ -546,35 +578,33 @@ class UniteSystemd(OutilsDuLanceur):
         resultat = self.lancer("nouveau-jeton")
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
 
-        jeton = self.jeton_env()
+        jeton = self.jeton_secrets()
         self.assertIsNotNone(jeton)
         self.assertGreaterEqual(len(jeton), 32)
         contenu = self.env.read_text(encoding="utf-8")
-        self.assertEqual(contenu.count("OBSIA_UI_TOKEN="), 2)
-        self.assertIn(f"export  OBSIA_UI_TOKEN={jeton}", contenu)
-        self.assertIn(f"    OBSIA_UI_TOKEN={jeton}", contenu)
-        # L'ancien jeton n'est plus nulle part : ni en valeur, ni en doublon.
+        # Plus une seule ligne, sous aucune forme — et rien d'autre de touché.
+        self.assertEqual(self.lignes_du_jeton_env(), [])
         self.assertNotIn(FAIBLE, contenu)
+        self.assertIn("OBSIA_UI_MODELES_CLE=cle-factice", contenu)
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}"), 200)
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 401)
 
-    def test_ligne_ajoutee_quand_elle_manque(self):
-        self.env.write_text(
-            "# aucun jeton ici\nOBSIA_UI_MODELES_CLE=cle-factice\n"
-            + self._lignes_de_secrets(),
-            encoding="utf-8",
-        )
+    def test_un_fichier_commun_absent_est_cree_chiffre(self):
+        """Sans fichier commun, le jeton ne peut aller nulle part : le lanceur le
+        crée, chiffré et en 0600, par l'entrée standard."""
+        Path(self.commun).unlink()
+        avant = self.env.read_text(encoding="utf-8")
 
         resultat = self.lancer("nouveau-jeton")
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
 
-        jeton = self.jeton_env()
+        self.assertTrue(Path(self.commun).exists(), "le fichier commun doit être créé")
+        self.assertEqual(os.stat(self.commun).st_mode & 0o777, 0o600)
+        jeton = self.jeton_secrets()
         self.assertIsNotNone(jeton)
         self.assertGreaterEqual(len(jeton), 32)
-        contenu = self.env.read_text(encoding="utf-8")
-        self.assertIn("# aucun jeton ici", contenu)
-        self.assertIn("OBSIA_UI_MODELES_CLE=cle-factice", contenu)
-        self.assertEqual(contenu.splitlines()[-1], f"OBSIA_UI_TOKEN={jeton}")
+        self.assertNotIn(jeton, Path(self.commun).read_text(encoding="utf-8"))
+        self.assertEqual(self.env.read_text(encoding="utf-8"), avant)
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={jeton}"), 200)
 
 

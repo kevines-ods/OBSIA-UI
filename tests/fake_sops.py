@@ -12,6 +12,10 @@ temporaire et rend les chemins à poser dans l'environnement (`poser`) :
 - `sops decrypt --output-type dotenv fichier` rend les NOMS et les valeurs en
   forme `nom=valeur` sur la sortie standard, comme le vrai : le lanceur n'en
   garde que les noms, pour refuser un doublon ;
+- `sops set --value-stdin fichier '["NOM"]'` remplace une seule clé, la valeur
+  venant de l'entrée standard et **encodée en JSON** — comme le vrai, qui refuse
+  une valeur brute ; les autres clés du fichier restent — c'est ce que fait
+  `nouveau-jeton`, et ce qu'un test vérifie ;
 - chaque appel est consigné (arguments, sans valeur) dans `journal`, ce qui
   permet d'éprouver qu'aucune valeur ne part en argument.
 """
@@ -89,6 +93,47 @@ if sys.argv[1] in ("decrypt", "--decrypt"):
     consigner({"appel": "decrypt", "arguments": sys.argv[1:]})
     for nom, valeur in lire(sys.argv[-1]).items():
         sys.stdout.write(nom + "=" + valeur + "\\n")
+    sys.exit(0)
+
+if sys.argv[1] == "set":
+    # `sops set [--value-stdin] fichier '["NOM"]' [valeur]` — le lanceur n'use
+    # que de la forme par l'entrée standard. La consigne garde les arguments
+    # tels quels : un test peut donc prouver qu'aucune valeur n'y est passée.
+    consigner({"appel": "set", "arguments": sys.argv[1:]})
+    depuis_stdin = "--value-stdin" in sys.argv[2:]
+    args = [a for a in sys.argv[2:] if a != "--value-stdin"]
+    if len(args) < 2:
+        sys.stderr.write("refus : set demande un fichier et un index\\n")
+        sys.exit(2)
+    chemin, index = args[0], args[1]
+    try:
+        nom = json.loads(index)[0]
+    except Exception:
+        sys.stderr.write("refus : index illisible\\n")
+        sys.exit(2)
+    if depuis_stdin:
+        brut = sys.stdin.read()
+        brut = brut[:-1] if brut.endswith("\\n") else brut
+    elif len(args) > 2:
+        brut = args[2]
+    else:
+        sys.stderr.write("refus : set sans valeur ni --value-stdin\\n")
+        sys.exit(2)
+    # Comme le vrai sops (« value must be a JSON encoded string ») : une valeur
+    # brute est refusée, guillemets compris. Un lanceur qui oublierait l'encodage
+    # JSON échouerait donc ici, pas seulement contre le vrai sops.
+    try:
+        valeur = json.loads(brut)
+    except Exception:
+        sys.stderr.write("Value for --set is not valid JSON\\n")
+        sys.exit(7)
+    valeurs = lire(chemin)
+    valeurs[nom] = valeur
+    lignes = ["sops:"]
+    for cle in valeurs:
+        lignes.append(cle + ": ENC[" + base64.b64encode(valeurs[cle].encode("utf-8")).decode("ascii") + "]")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("\\n".join(lignes) + "\\n")
     sys.exit(0)
 
 if sys.argv[1] == "exec-env":
