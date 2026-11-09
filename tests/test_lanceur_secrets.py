@@ -149,6 +149,27 @@ class LanceurEtSecrets(socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    def test_une_cle_de_fournisseur_dans_le_fichier_commun_arrete(self):
+        """Le fichier commun n'est pas celui du service : une clé d'interface y
+        serait recopiée lors de la réécriture, et le démarrage suivant
+        échouerait pour doublon."""
+        self.preparer(
+            commun={"OBSIA_UI_CLE_aaaa1111bbbb": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": "obsia-ui"},
+        )
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("OBSIA_UI_CLE_aaaa1111bbbb", sortie)
+        self.assertIn(self.commun, sortie)
+        self.assertIn("panneau Fournisseurs", sortie)
+        # Le nom, oui ; la valeur, jamais.
+        self.assertNotIn(COMMUN, sortie)
+        self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
+        self.assertEqual(self.execs(), [])
+
     # ------------------------------------------------------- l'injection
 
     def test_les_deux_fichiers_sont_injectes_lun_dans_lautre(self):

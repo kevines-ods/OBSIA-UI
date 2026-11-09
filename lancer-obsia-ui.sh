@@ -289,6 +289,17 @@ verifier_les_secrets() {
         echo "  Son témoin $TEMOIN_DU_SERVICE doit valoir « $NOM_SERVICE »." >&2
         exit 1
     fi
+    # Le fichier commun n'est pas celui du service : une clé d'interface y serait
+    # recopiée à la réécriture, et le démarrage suivant échouerait pour doublon.
+    intrus=$(printf '%s\n' "$noms_communs" | grep -E "^${PREFIXE_CLE}[A-Za-z0-9_]*$" || true)
+    [ -z "$intrus" ] || {
+        echo "Une clé de fournisseur est dans le fichier commun, qui n'est pas le sien :" >&2
+        while IFS= read -r nom; do
+            echo "  $nom : $FICHIER_SECRETS_COMMUN" >&2
+        done <<<"$intrus"
+        echo "  La saisir au panneau Fournisseurs (elle ira dans $FICHIER_SECRETS_SERVICE), puis la retirer du fichier commun — sinon la réécriture la recopie et le démarrage suivant échoue pour doublon." >&2
+        exit 1
+    }
     doublons=$(printf '%s\n%s\n' "$noms_communs" "$noms_service" | grep -v '^$' | LC_ALL=C sort | uniq -d || true)
     [ -z "$doublons" ] || {
         echo "Un nom de variable est dans les deux fichiers — le second écraserait le premier en silence :" >&2
