@@ -246,10 +246,55 @@ def tester_le_temoin_nominatif():
         shutil.rmtree(installe.dossier, ignore_errors=True)
 
 
+def tester_la_migration_des_cles_en_clair():
+    """Un registre d'avant la règle §4 garde ses clés en clair : au démarrage,
+    elles passent dans le fichier de service, disparaissent du JSON, et le
+    journal le dit sans nommer ni la clé ni le fournisseur."""
+    installe = fake_sops.installer()
+    donnees = tempfile.mkdtemp(prefix="obsia-secrets-migration-")
+    chemin = os.path.join(donnees, module_fournisseurs.FICHIER)
+    try:
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump({"fournisseurs": [
+                {"id": "aaaa1111bbbb", "nom": "Ancien", "adresse": "https://api.example.test/v1",
+                 "cle": "ancienne-cle-en-clair-0010"}]}, f)
+        os.chmod(chemin, 0o600)
+        registre = module_fournisseurs.Registre(donnees)
+
+        fake_sops.retirer()
+        module_secrets.oublier()
+        ligne = registre.migrer()
+        verifier("sans fichier de service, la migration ne touche à rien", ligne == "", ligne)
+        verifier("la clé encore en clair n'est pas dite rangée",
+                 registre.lister()[0]["cle"]["source"] == "clair-a-migrer",
+                 registre.lister()[0]["cle"])
+        verifier("elle reste lisible pour la connexion",
+                 registre.cles_connues().get("aaaa1111bbbb") == "ancienne-cle-en-clair-0010")
+
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        ligne = registre.migrer()
+        verifier("au démarrage, la migration reprend la clé", "1 clé" in ligne, ligne)
+        verifier("elle ne dit aucune valeur", "ancienne-cle-en-clair-0010" not in ligne, ligne)
+        verifier("elle ne nomme pas le fournisseur", "Ancien" not in ligne, ligne)
+        verifier("la clé quitte le JSON", "ancienne-cle-en-clair-0010" not in contenu(chemin))
+        verifier("elle est dans le fichier de service",
+                 module_secrets.cles().get("aaaa1111bbbb") == "ancienne-cle-en-clair-0010")
+        verifier("le registre la dit désormais rangée",
+                 registre.lister()[0]["cle"]["source"] == "fichier",
+                 registre.lister()[0]["cle"])
+        verifier("une seconde fois, il n'y a plus rien à reprendre", registre.migrer() == "")
+    finally:
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+        shutil.rmtree(donnees, ignore_errors=True)
+
+
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
     tester_le_temoin_nominatif()
+    tester_la_migration_des_cles_en_clair()
     tester_un_chiffrement_rate_ne_touche_a_rien()
     tester_le_registre_ne_garde_pas_la_cle()
     if ECHECS:

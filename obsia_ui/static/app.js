@@ -2997,6 +2997,10 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
 // laquelle est posée (contrat §4 : une clé ne se recopie pas, même en partie).
 function decrireCle(cle) {
   if (cle.source === "fichier") return `clé enregistrée · empreinte ${echapper(cle.empreinte)}`;
+  // Restée en clair dans l'ancien registre : le service n'a pas pu la reprendre
+  // (témoin absent ou d'un autre service, sops absent). La ressaisir ici la range
+  // dans le fichier chiffré.
+  if (cle.source === "clair-a-migrer") return `clé encore en clair dans l'ancien registre · empreinte ${echapper(cle.empreinte)} · à ressaisir ici pour la ranger dans le fichier chiffré`;
   if (cle.source === "environnement") return `clé de l'environnement · empreinte ${echapper(cle.empreinte)}`;
   return "aucune clé";
 }

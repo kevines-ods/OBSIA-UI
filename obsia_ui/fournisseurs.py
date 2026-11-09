@@ -118,13 +118,18 @@ class Registre:
     # --- ce qu'on montre --------------------------------------------------
 
     def cle_effective(self, fournisseur: dict, cle_environnement: str = "", adresse_environnement: str = "") -> tuple[str, str]:
-        """(clé, source) — la clé du fichier, sinon celle de l'environnement
-        **seulement si le fournisseur pointe la même adresse** que
-        `OBSIA_UI_OPENAI_BASE_URL` : la clé d'un service ne part jamais chez un
-        autre (relecture de la PR #60)."""
-        cle = self.cles_connues().get(fournisseur["id"]) or fournisseur.get("cle") or ""
+        """(clé, source) — la clé du fichier de service (« fichier »), sinon
+        celle restée en clair dans un ancien registre (« clair-a-migrer »,
+        jamais « fichier » : elle n'est pas encore à sa place), sinon celle de
+        l'environnement **seulement si le fournisseur pointe la même adresse**
+        que `OBSIA_UI_OPENAI_BASE_URL` : la clé d'un service ne part jamais chez
+        un autre (relecture de la PR #60)."""
+        cle = self.secrets.cles().get(fournisseur["id"]) or ""
         if cle:
             return cle, "fichier"
+        en_clair = fournisseur.get("cle") or ""
+        if en_clair:
+            return en_clair, "clair-a-migrer"
         meme_service = fournisseur.get("adresse", "").rstrip("/") == (adresse_environnement or "").rstrip("/")
         if cle_environnement and meme_service:
             return cle_environnement, "environnement"
@@ -132,7 +137,8 @@ class Registre:
 
     def cles_connues(self) -> dict[str, str]:
         """Les clés du fichier de service, plus celles qu'un ancien
-        `fournisseurs.json` portait encore en clair (migration)."""
+        `fournisseurs.json` porte encore en clair — le temps que `migrer()` les
+        reprenne (et seulement si le fichier de service est disponible)."""
         connues = dict(self.secrets.cles())
         for fournisseur in self._lire():
             if fournisseur.get("cle"):
@@ -187,6 +193,42 @@ class Registre:
         """Réécrit le fichier de service. Lève `SecretsIndisponibles` — et dans
         ce cas rien n'a été écrit, ni là, ni dans le registre."""
         self.secrets.enregistrer(cles)
+
+    def migrer(self) -> str:
+        """Reprend, une fois, les clés qu'un registre d'avant la règle §4 porte
+        encore en clair : elles passent dans le fichier de service, puis sont
+        effacées de `fournisseurs.json`.
+
+        Rend la ligne à journaliser — le nombre de clés reprises, jamais leur
+        nom ni leur valeur — ou la chaîne vide s'il n'y avait rien à faire. Si
+        le fichier de service n'est pas disponible (témoin absent ou d'un autre
+        service, sops absent), rien n'est touché : `public()` dit alors
+        `source: "clair-a-migrer"` et l'écran invite à ressaisir la clé.
+        """
+        with self._verrou:
+            try:
+                tous = self._lire()
+            except FournisseursIllisibles:
+                # Un registre cassé ne doit pas empêcher le service de démarrer :
+                # la migration attend qu'il soit réparé, et le panneau le dit.
+                return ""
+            en_clair = [fournisseur for fournisseur in tous if fournisseur.get("cle")]
+            if not en_clair:
+                return ""
+            connues = dict(self.secrets.cles())
+            for fournisseur in en_clair:
+                connues[fournisseur["id"]] = fournisseur["cle"]
+            try:
+                self._ranger(connues)
+            except module_secrets.SecretsIndisponibles:
+                return ""
+            # `_ecrire` ne garde que nom, adresse et identifiant : la clé quitte
+            # le JSON maintenant qu'elle est chiffrée. Un échec d'écriture laisse
+            # la migration à refaire au démarrage suivant, sans rien perdre.
+            self._ecrire(tous)
+            return (f"{len(en_clair)} clé(s) de fournisseur restée(s) en clair dans "
+                    f"{self.chemin} : versée(s) dans le fichier de service, puis "
+                    f"effacée(s) de ce fichier")
 
     def enregistrer(self, nom: object, adresse: object, cle: object) -> dict:
         """Ajoute un fournisseur. La clé part dans le fichier de service chiffré,

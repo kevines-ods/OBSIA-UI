@@ -48,6 +48,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # dans le journal, sans bloquer (tranche D) ; l'écran le redit.
     if registre_fournisseurs.avertissement_droits():
         print(registre_fournisseurs.avertissement_droits(), file=sys.stderr)
+    # Un registre d'avant la règle §4 peut garder ses clés en clair : elles
+    # passent dans le fichier de service au démarrage, une fois, et le journal ne
+    # dit que le nombre — jamais un nom ni une valeur.
+    migration = registre_fournisseurs.migrer()
+    if migration:
+        print(migration, file=sys.stderr)
     env_fournisseurs = (config.openai_cle_api, config.openai_base_url)
     registre_versions = module_versions.Registre(config.dossier_donnees)
     registre_disposition = module_disposition.Registre(config.dossier_donnees)
