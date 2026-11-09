@@ -36,16 +36,39 @@ def _liste_de_noms(valeur) -> list[str] | None:
     return None
 
 
-def titre_de_fin(tour, autoriser_delegation: bool) -> str:
+def reveil_en_attente(reveils, id_session: str) -> bool:
+    """Reste-t-il un compte rendu à dérouler pour cette conversation ?
+
+    Lu sous la serrure de la file : entre le moment où le fil de réveil vient
+    de rendre un tour et celui où il regarde s'il en reste un, un compte rendu
+    peut arriver — il ne doit pas être annoncé comme une fin de chaîne.
+    """
+    with reveils.verrou:
+        return bool(reveils.file.get(id_session))
+
+
+def titre_de_fin(tour, autoriser_delegation: bool,
+                 reveils_en_attente: bool = False) -> str:
     """Le titre de l'annonce de fin de tour, ou "" s'il n'y a rien à annoncer.
 
-    Seul un tour **venu de la personne** prévient le téléphone : un tour
-    délégué ou un réveil de sous-agent appartient à une chaîne qui en enchaîne
-    jusqu'à vingt (boucle d'équipe, M1b) et aura sa propre annonce de fin — un
-    téléphone qui sonne vingt fois par tâche ne sert plus à rien.
+    Le tour **venu de la personne** s'annonce toujours (« tour terminé », ou
+    « tour en échec » s'il a échoué).
+
+    Un tour **délégué** reste muet : une boucle d'équipe en enchaîne jusqu'à
+    vingt (M1b) et aura sa propre annonce de fin — un téléphone qui sonne vingt
+    fois par tâche ne sert plus à rien.
+
+    Un tour de **réveil** (le compte rendu d'un sous-agent) ne parle qu'à la
+    fin de sa chaîne : « suite terminée » — ou « suite en échec » — quand plus
+    aucun compte rendu n'attend pour sa conversation, muet tant qu'il en reste
+    un, puisque le suivant finira par le dire.
     """
-    if tour.reveil is not None or not autoriser_delegation:
+    if not autoriser_delegation:
         return ""
+    if tour.reveil is not None:
+        if reveils_en_attente:
+            return ""
+        return "suite en échec" if tour.erreur else "suite terminée"
     return "tour en échec" if tour.erreur else "tour terminé"
 
 
@@ -478,9 +501,12 @@ class SessionsMixin:
                 if etat_reserve["garde"] is not None:
                     self.deps.reserve.rendre(session.id, etat_reserve["garde"])
                 # T4-3 : le tour est fini — le téléphone le sait, s'il vient de
-                # la personne et seulement alors (cf. `titre_de_fin`).
-                # `prevenir` lance un fil et ne lève pas : rien à attendre.
-                titre = titre_de_fin(tour, autoriser_delegation)
+                # la personne, ou si c'est la fin d'une suite de réveils
+                # (cf. `titre_de_fin`). `prevenir` lance un fil et ne lève pas :
+                # rien à attendre, le tour est déjà rendu.
+                titre = titre_de_fin(
+                    tour, autoriser_delegation,
+                    reveil_en_attente(self.deps.reveils, session.id))
                 if titre:
                     ntfy.prevenir(self.deps.config, tour.instruction, session.agent,
                                   session.niveau, titre=titre,

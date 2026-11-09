@@ -284,8 +284,8 @@ def tester_le_bruit_des_fins_de_tour():
              titre(personne, True) == "tour terminé", titre(personne, True))
     verifier("un tour en erreur s'annonce « tour en échec »",
              titre(en_erreur, True) == "tour en échec", titre(en_erreur, True))
-    verifier("un réveil de sous-agent ne prévient pas le téléphone",
-             titre(reveil, True) == "", titre(reveil, True))
+    verifier("un réveil de sous-agent ne sonne pas au milieu de sa suite",
+             titre(reveil, True, True) == "", titre(reveil, True, True))
     verifier("un tour délégué ne prévient pas le téléphone",
              titre(delegue, False) == "", titre(delegue, False))
 

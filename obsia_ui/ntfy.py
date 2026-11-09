@@ -1,8 +1,12 @@
 """Prévenir le téléphone par ntfy (T4-3).
 
-Déclencheur décidé au carnet T4 : une demande qui **attend un accord**, et un
-tour qui **se termine**. Le transport est celui du reste du projet — un `POST`
-JSON par `urllib` du socle standard, **aucune dépendance**.
+Déclencheurs décidés au carnet T4 : une demande qui **attend un accord**, un
+tour **venu de la personne** qui se termine (« tour terminé », ou « tour en
+échec »), et la **fin d'une suite de réveils** — le dernier compte rendu d'une
+conversation (« suite terminée » / « suite en échec »), jamais ceux du milieu.
+Un tour délégué, lui, reste muet : la boucle d'équipe en enchaîne jusqu'à vingt
+et M1b aura sa propre annonce de fin. Le transport est celui du reste du
+projet — un `POST` JSON par `urllib` du socle standard, **aucune dépendance**.
 
 Trois choses ne sortent pas d'ici :
 
