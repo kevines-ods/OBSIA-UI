@@ -35,6 +35,7 @@ def _liste_de_noms(valeur) -> list[str] | None:
         return valeur
     return None
 
+
 def titre_de_fin(tour, autoriser_delegation: bool) -> str:
     """Le titre de l'annonce de fin de tour, ou "" s'il n'y a rien à annoncer.
 
