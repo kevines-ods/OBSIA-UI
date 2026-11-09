@@ -2,15 +2,14 @@
 réseau réel, et il enregistre ce qu'on lui envoie.
 
 `demarrer()` pose aussi les deux variables d'environnement que lit la
-configuration (`OBSIA_UI_NTFY_URL`, `OBSIA_UI_NTFY_JETON`) et range le jeton
-dans un fichier 0600 d'un dossier temporaire — hors du coffre, hors du dépôt,
-comme en vrai. Il faut donc l'appeler **avant** `config.charger()`.
+configuration (`OBSIA_UI_NTFY_URL`, et `OBSIA_UI_NTFY_JETON` qui porte la
+**valeur** du jeton, comme `sops exec-env` l'injecte du fichier chiffré). Il
+faut donc l'appeler **avant** `config.charger()`.
 """
 
 import http.server
 import json
 import os
-import tempfile
 import threading
 import time
 
@@ -37,11 +36,6 @@ class FauxNtfy:
     def __init__(self, jeton="jeton-de-test-ntfy"):
         self.jeton = jeton
         self.recues = []
-        self.dossier = tempfile.mkdtemp(prefix="obsia-ntfy-faux-")
-        self.chemin_jeton = os.path.join(self.dossier, "identifiants.txt")
-        with open(self.chemin_jeton, "w", encoding="utf-8") as f:
-            f.write(jeton + "\n")
-        os.chmod(self.chemin_jeton, 0o600)
         self.serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Poignee)
         self.serveur.recues = self.recues
         self.serveur.code = 200
@@ -52,7 +46,7 @@ class FauxNtfy:
     def poser(self):
         """Met l'environnement que lit `config.charger()`."""
         os.environ["OBSIA_UI_NTFY_URL"] = self.url
-        os.environ["OBSIA_UI_NTFY_JETON"] = self.chemin_jeton
+        os.environ["OBSIA_UI_NTFY_JETON"] = self.jeton
 
     def attendre(self, motif, delai=8.0):
         """Le premier message dont le titre contient `motif` — sinon None.

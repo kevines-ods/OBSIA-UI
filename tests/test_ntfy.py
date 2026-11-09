@@ -90,15 +90,6 @@ class FauxNtfy:
         self.serveur.server_close()
 
 
-def dossier_avec_jeton(mode=0o600, contenu=JETON):
-    dossier = tempfile.mkdtemp(prefix="obsia-ntfy-")
-    chemin = os.path.join(dossier, "identifiants.txt")
-    with open(chemin, "w", encoding="utf-8") as f:
-        f.write(contenu + "\n")
-    os.chmod(chemin, mode)
-    return dossier, chemin
-
-
 def configuration(**remplacements):
     champs = dict(
         jeton="jeton-d-interface", hote="127.0.0.1", port=8081,
@@ -111,44 +102,57 @@ def configuration(**remplacements):
 
 
 def tester_l_etat():
-    dossier, chemin = dossier_avec_jeton()
+    etat = ntfy.etat(configuration())
+    verifier("sans adresse, la notification est indisponible",
+             etat["disponible"] is False, etat)
+    verifier("sans adresse, l'état dit pourquoi",
+             "adresse" in etat["raison"], etat["raison"])
+
+    etat = ntfy.etat(configuration(ntfy_url="http://127.0.0.1:2586/",
+                                   ntfy_jeton=JETON))
+    verifier("adresse et jeton : disponible", etat["disponible"] is True, etat)
+    verifier("l'état ne montre que l'hôte et le port, jamais le chemin",
+             etat["service"] == "127.0.0.1:2586", etat["service"])
+    verifier("l'état dit le sujet", etat["sujet"] == "obsia-accords", etat["sujet"])
+    verifier("l'état ne recopie jamais le jeton",
+             JETON not in json.dumps(etat), etat)
+
+    etat = ntfy.etat(configuration(ntfy_url="http://127.0.0.1:2586",
+                                   ntfy_jeton=""))
+    verifier("jeton absent : indisponible", etat["disponible"] is False, etat)
+    verifier("jeton absent : l'état dit le jeton",
+             "jeton" in etat["raison"], etat["raison"])
+
+
+def tester_le_jeton_vient_de_l_environnement():
+    """Un jeton est une valeur injectée (`sops exec-env`), jamais un fichier lu."""
+    avant = {cle: os.environ.get(cle)
+             for cle in ("OBSIA_UI_NTFY_URL", "OBSIA_UI_NTFY_JETON")}
+    os.environ["OBSIA_UI_NTFY_URL"] = "http://127.0.0.1:2586"
+    os.environ["OBSIA_UI_NTFY_JETON"] = JETON
     try:
-        etat = ntfy.etat(configuration())
-        verifier("sans adresse, la notification est indisponible",
-                 etat["disponible"] is False, etat)
-        verifier("sans adresse, l'état dit pourquoi",
-                 "adresse" in etat["raison"], etat["raison"])
-
-        etat = ntfy.etat(configuration(ntfy_url="http://127.0.0.1:2586/",
-                                       ntfy_jeton=chemin))
-        verifier("adresse et jeton : disponible", etat["disponible"] is True, etat)
-        verifier("l'état ne montre que l'hôte et le port, jamais le chemin",
-                 etat["service"] == "127.0.0.1:2586", etat["service"])
-        verifier("l'état dit le sujet", etat["sujet"] == "obsia-accords", etat["sujet"])
-
-        etat = ntfy.etat(configuration(ntfy_url="http://127.0.0.1:2586",
-                                       ntfy_jeton=os.path.join(dossier, "absent")))
-        verifier("jeton absent : indisponible", etat["disponible"] is False, etat)
-
-        ouvert, _ = dossier_avec_jeton(mode=0o644)
-        try:
-            etat = ntfy.etat(configuration(
-                ntfy_url="http://127.0.0.1:2586",
-                ntfy_jeton=os.path.join(ouvert, "identifiants.txt")))
-            verifier("jeton lisible par tous : refusé", etat["disponible"] is False, etat)
-            verifier("jeton trop ouvert : l'état dit les droits",
-                     "0600" in etat["raison"], etat["raison"])
-            verifier("l'état ne recopie jamais le jeton",
-                     JETON not in json.dumps(etat), etat)
-        finally:
-            shutil.rmtree(ouvert, ignore_errors=True)
+        cfg = module_config.charger()
+        verifier("la configuration prend le jeton dans l'environnement",
+                 cfg.ntfy_jeton == JETON, cfg.ntfy_url)
+        verifier("le jeton de l'environnement suffit à allumer la notification",
+                 ntfy.etat(cfg)["disponible"] is True, ntfy.etat(cfg)["raison"])
+        verifier("le repr d'une configuration ne recopie pas le jeton",
+                 JETON not in repr(cfg), "repr(configuration)")
+        verifier("aucun fichier n'est lu : un chemin n'est qu'une valeur opaque",
+                 ntfy.etat(configuration(
+                     ntfy_url="http://127.0.0.1:2586",
+                     ntfy_jeton="/tmp/absent"))["disponible"] is True)
     finally:
-        shutil.rmtree(dossier, ignore_errors=True)
+        for cle, valeur in avant.items():
+            if valeur is None:
+                os.environ.pop(cle, None)
+            else:
+                os.environ[cle] = valeur
 
 
 def tester_notifier():
     faux = FauxNtfy()
-    dossier, chemin = dossier_avec_jeton()
+    chemin = JETON
     try:
         cfg = configuration(ntfy_url=faux.url, ntfy_jeton=chemin)
         lien = "http://127.0.0.1:8081/?session=abc"
@@ -175,14 +179,13 @@ def tester_notifier():
         verifier("le titre dit que c'est OBSIA", "OBSIA" in corps.get("title", ""), corps)
     finally:
         faux.arreter()
-        shutil.rmtree(dossier, ignore_errors=True)
 
 
 def tester_la_redirection_n_emporte_pas_le_jeton():
     """Un 30x ne se suit pas : le jeton reste sur l'autorité qu'on a nommée."""
     cible = FauxNtfy()
     relais = FauxNtfy(code=302, vers=f"{cible.url}/obsia-accords")
-    dossier, chemin = dossier_avec_jeton()
+    chemin = JETON
     donnees = tempfile.mkdtemp(prefix="obsia-ntfy-redirection-")
     try:
         journal = demandes.Journal(donnees)
@@ -205,7 +208,6 @@ def tester_la_redirection_n_emporte_pas_le_jeton():
     finally:
         relais.arreter()
         cible.arreter()
-        shutil.rmtree(dossier, ignore_errors=True)
         shutil.rmtree(donnees, ignore_errors=True)
 
 
@@ -216,25 +218,21 @@ def tester_un_jeton_mal_forme_ne_part_jamais():
     try:
         for nom, valeur in (("un saut de ligne", JETON + "\nX-Fuite: 1"),
                             ("un caractère hors latin-1", "jeton-\u2019-de-test")):
-            dossier, chemin = dossier_avec_jeton(contenu=valeur)
+            trace = io.StringIO()
+            leve = ""
             try:
-                trace = io.StringIO()
-                leve = ""
-                try:
-                    with contextlib.redirect_stderr(trace):
-                        parti = ntfy.notifier(
-                            configuration(ntfy_url=faux.url, ntfy_jeton=chemin),
-                            "une consigne", "assistant", "prudent")
-                except Exception as exc:  # noqa: BLE001 — le défaut : ça lève
-                    parti = False
-                    leve = exc.__class__.__name__  # jamais le texte : il porte le jeton
-                verifier(f"un jeton avec {nom} est refusé sans lever", not leve, leve)
-                verifier(f"un jeton avec {nom} ne part pas", parti is False, parti)
-                verifier(f"un jeton avec {nom} n'est jamais recopié sur stderr",
-                         valeur.strip() not in trace.getvalue()
-                         and JETON not in trace.getvalue(), trace.getvalue())
-            finally:
-                shutil.rmtree(dossier, ignore_errors=True)
+                with contextlib.redirect_stderr(trace):
+                    parti = ntfy.notifier(
+                        configuration(ntfy_url=faux.url, ntfy_jeton=valeur),
+                        "une consigne", "assistant", "prudent")
+            except Exception as exc:  # noqa: BLE001 — le défaut : ça lève
+                parti = False
+                leve = exc.__class__.__name__  # jamais le texte : il porte le jeton
+            verifier(f"un jeton avec {nom} est refusé sans lever", not leve, leve)
+            verifier(f"un jeton avec {nom} ne part pas", parti is False, parti)
+            verifier(f"un jeton avec {nom} n'est jamais recopié sur stderr",
+                     valeur.strip() not in trace.getvalue()
+                     and JETON not in trace.getvalue(), trace.getvalue())
         verifier("un jeton mal formé ne bâtit aucune requête",
                  faux.recues == [], faux.recues)
     finally:
@@ -244,7 +242,7 @@ def tester_un_jeton_mal_forme_ne_part_jamais():
 def tester_prevenir_n_imprime_jamais_l_exception():
     """Le texte d'une exception peut porter le jeton : `prevenir` ne l'imprime pas."""
     faux = FauxNtfy()
-    dossier, chemin = dossier_avec_jeton()
+    chemin = JETON
     vrai = ntfy.notifier
 
     def leve(*args, **kwargs):
@@ -268,7 +266,6 @@ def tester_prevenir_n_imprime_jamais_l_exception():
     finally:
         ntfy.notifier = vrai
         faux.arreter()
-        shutil.rmtree(dossier, ignore_errors=True)
 
 
 def tester_le_bruit_des_fins_de_tour():
@@ -300,7 +297,7 @@ def tester_une_panne_qui_dure_ne_se_repete_pas():
     place.bind(("127.0.0.1", 0))
     port = place.getsockname()[1]
     place.close()
-    dossier, chemin = dossier_avec_jeton()
+    chemin = JETON
     panne = configuration(ntfy_url=f"http://127.0.0.1:{port}", ntfy_jeton=chemin)
     sain = configuration(ntfy_url=faux.url, ntfy_jeton=chemin)
     ntfy._DERNIER_ECHEC["detail"] = None
@@ -321,55 +318,46 @@ def tester_une_panne_qui_dure_ne_se_repete_pas():
     finally:
         ntfy._DERNIER_ECHEC["detail"] = None
         faux.arreter()
-        shutil.rmtree(dossier, ignore_errors=True)
 
 
 def tester_le_service_ne_garde_pas_le_userinfo():
     """Une adresse peut porter un utilisateur et un mot de passe : l'état les tait."""
-    dossier, chemin = dossier_avec_jeton()
-    try:
-        etat = ntfy.etat(configuration(
-            ntfy_url="http://utilisateur:motdepasse@127.0.0.1:2586", ntfy_jeton=chemin))
-        verifier("l'état ne montre que l'hôte et le port",
-                 etat["service"] == "127.0.0.1:2586", etat["service"])
-        verifier("le userinfo ne s'affiche nulle part",
-                 "utilisateur" not in json.dumps(etat)
-                 and "motdepasse" not in json.dumps(etat), etat)
-    finally:
-        shutil.rmtree(dossier, ignore_errors=True)
+    etat = ntfy.etat(configuration(
+        ntfy_url="http://utilisateur:motdepasse@127.0.0.1:2586", ntfy_jeton=JETON))
+    verifier("l'état ne montre que l'hôte et le port",
+             etat["service"] == "127.0.0.1:2586", etat["service"])
+    verifier("le userinfo ne s'affiche nulle part",
+             "utilisateur" not in json.dumps(etat)
+             and "motdepasse" not in json.dumps(etat), etat)
 
 
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
-    dossier, chemin = dossier_avec_jeton()
-    try:
-        trace = io.StringIO()
-        with contextlib.redirect_stderr(trace):
-            parti = ntfy.notifier(configuration(), "une consigne", "assistant", "prudent")
-        verifier("sans adresse, la notification ne part pas et ne lève pas", parti is False)
-        verifier("sans adresse, c'est dit", "adresse" in trace.getvalue(), trace.getvalue())
+    trace = io.StringIO()
+    with contextlib.redirect_stderr(trace):
+        parti = ntfy.notifier(configuration(), "une consigne", "assistant", "prudent")
+    verifier("sans adresse, la notification ne part pas et ne lève pas", parti is False)
+    verifier("sans adresse, c'est dit", "adresse" in trace.getvalue(), trace.getvalue())
 
-        trace2 = io.StringIO()
-        with contextlib.redirect_stderr(trace2):
-            ntfy.notifier(configuration(), "une autre consigne", "assistant", "prudent")
-        verifier("la même raison ne se répète pas à chaque demande",
-                 trace2.getvalue() == "", trace2.getvalue())
+    trace2 = io.StringIO()
+    with contextlib.redirect_stderr(trace2):
+        ntfy.notifier(configuration(), "une autre consigne", "assistant", "prudent")
+    verifier("la même raison ne se répète pas à chaque demande",
+             trace2.getvalue() == "", trace2.getvalue())
 
-        trace3 = io.StringIO()
-        with contextlib.redirect_stderr(trace3):
-            parti = ntfy.notifier(configuration(ntfy_url="http://127.0.0.1:2586",
-                                                ntfy_jeton=os.path.join(dossier, "absent")),
-                                  "une consigne", "assistant", "prudent")
-        verifier("jeton absent : la notification ne part pas, sans lever", parti is False)
-        verifier("jeton absent : c'est dit, sans le recopier",
-                 "jeton" in trace3.getvalue() and JETON not in trace3.getvalue(),
-                 trace3.getvalue())
-    finally:
-        shutil.rmtree(dossier, ignore_errors=True)
+    trace3 = io.StringIO()
+    with contextlib.redirect_stderr(trace3):
+        parti = ntfy.notifier(configuration(ntfy_url="http://127.0.0.1:2586",
+                                            ntfy_jeton=""),
+                              "une consigne", "assistant", "prudent")
+    verifier("jeton absent : la notification ne part pas, sans lever", parti is False)
+    verifier("jeton absent : c'est dit, sans le recopier",
+             "jeton" in trace3.getvalue() and JETON not in trace3.getvalue(),
+             trace3.getvalue())
 
 
 def tester_la_panne_ne_bloque_pas():
-    dossier, chemin = dossier_avec_jeton()
+    chemin = JETON
     donnees = tempfile.mkdtemp(prefix="obsia-ntfy-panne-")
     try:
         journal = demandes.Journal(donnees)
@@ -411,7 +399,6 @@ def tester_la_panne_ne_bloque_pas():
                               journal=JournalCasse())
         verifier("un journal en panne ne fait pas lever la notification", parti is False)
     finally:
-        shutil.rmtree(dossier, ignore_errors=True)
         shutil.rmtree(donnees, ignore_errors=True)
 
 
