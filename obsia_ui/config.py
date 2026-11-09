@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 
@@ -40,13 +40,18 @@ class Config:
     # ne répondra pas, et l'écran ne doit pas rester bloqué dessus.
     voix_delai: float = 30.0
     # Les notifications du téléphone (T4-3) : le serveur ntfy du réseau privé.
-    # Sans adresse — ou sans le fichier du jeton d'écriture — la notification
-    # est **éteinte**, et c'est un état normal : rien ne lève, rien ne bloque.
-    # `OBSIA_UI_NTFY_URL` porte le serveur (le sujet s'y ajoute), le jeton vit
-    # dans un fichier 0600 hors du coffre et hors du dépôt.
+    # Sans adresse — ou sans jeton — la notification est **éteinte**, et c'est
+    # un état normal : rien ne lève, rien ne bloque.
+    # `OBSIA_UI_NTFY_URL` porte le serveur (le sujet s'y ajoute).
     ntfy_url: str = ""
     ntfy_sujet: str = "obsia-accords"
-    ntfy_jeton: str = ""
+    # Le jeton d'écriture arrive par l'environnement, injecté par
+    # `sops exec-env` depuis le fichier chiffré (`secret/messagerie/ntfy/token`) :
+    # c'est la **valeur**, jamais un chemin, et l'application ne lit aucun
+    # fichier de secret en clair (contrat §4). `repr=False` parce que le `repr`
+    # d'une configuration finit dans un journal, et qu'un secret ne s'y recopie
+    # jamais.
+    ntfy_jeton: str = field(default="", repr=False)
     # Un téléphone qu'on n'a pas joint en cinq secondes ne sera pas joint : la
     # notification ne doit jamais retarder la demande qu'elle annonce.
     ntfy_delai: float = 5.0

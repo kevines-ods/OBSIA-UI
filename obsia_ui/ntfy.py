@@ -6,18 +6,22 @@ JSON par `urllib` du socle standard, **aucune dépendance**.
 
 Trois choses ne sortent pas d'ici :
 
-- le **jeton d'écriture**, lu à chaque envoi dans le fichier 0600 que désigne
-  `OBSIA_UI_NTFY_JETON`, **hors du coffre et hors du dépôt**. Il part dans un
-  en-tête `Authorization`, jamais dans l'adresse, jamais dans une ligne de
-  journal, jamais dans une réponse. Un fichier lisible par le groupe ou par
-  les autres est refusé : ce n'est plus un jeton.
+- le **jeton d'écriture**, reçu par l'environnement dans
+  `OBSIA_UI_NTFY_JETON` — la valeur, injectée par `sops exec-env` depuis le
+  fichier chiffré (`secret/messagerie/ntfy/token`). Aucun fichier de secret
+  n'est lu en clair, donc il n'y a plus de droits à contrôler : le contrat §4
+  s'en charge. Il part dans un en-tête `Authorization`, jamais dans l'adresse,
+  jamais dans une ligne de journal, jamais dans une réponse, jamais dans le
+  `repr` d'une configuration. Un jeton hors ASCII imprimable est refusé avant
+  de bâtir la requête : c'est ce qui empêche `http.client` de lever une
+  `ValueError` qui le recopierait.
 - l'**adresse du serveur** : `etat()` n'en montre que l'hôte et le port, un
   échec se consigne par sa raison (`injoignable`, `HTTP 503`), jamais par son
   adresse.
 - la **consigne** hors du message : on n'écrit rien d'autre que ce qui part au
   téléphone.
 
-Et rien ne bloque : adresse absente, jeton absent ou trop lisible, serveur
+Et rien ne bloque : adresse absente, jeton absent ou mal formé, serveur
 éteint ou qui refuse — `notifier` rend `False`, le dit **une fois** sur stderr,
 et la demande continue sa route. L'échec se consigne au journal (T4-5) quand on
 lui en donne un, et une panne du journal ne fait pas lever non plus.
@@ -29,7 +33,6 @@ port fermé, aucun accès réseau réel.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import threading
@@ -86,22 +89,9 @@ def _motif(config) -> str:
     """Pourquoi la notification est éteinte — la chaîne vide si elle vit."""
     if not getattr(config, "ntfy_url", ""):
         return "aucune adresse de serveur (OBSIA_UI_NTFY_URL)"
-    chemin = getattr(config, "ntfy_jeton", "")
-    if not chemin:
-        return "aucun fichier de jeton (OBSIA_UI_NTFY_JETON)"
-    try:
-        mode = os.stat(chemin).st_mode
-    except OSError:
-        return f"fichier de jeton introuvable ({os.path.basename(chemin)})"
-    if mode & 0o077:
-        return "fichier de jeton lisible par d'autres : il faut 0600"
+    if not getattr(config, "ntfy_jeton", ""):
+        return "aucun jeton (OBSIA_UI_NTFY_JETON)"
     return ""
-
-
-def _jeton(chemin: str) -> str:
-    """Le jeton, lu à l'instant de l'envoi : il ne reste jamais en mémoire."""
-    with open(chemin, encoding="utf-8") as f:
-        return f.read().strip()
 
 
 def _dire(motif: str) -> None:
@@ -211,14 +201,10 @@ def notifier(config, consigne: str, agent: str, niveau: str, *,
     if motif:
         _dire(motif)
         return False
-    try:
-        jeton = _jeton(config.ntfy_jeton)
-    except OSError as exc:
-        _echec(journal, f"jeton illisible ({exc.__class__.__name__})")
-        return False
-    if not jeton:
-        _echec(journal, "jeton vide")
-        return False
+    # Le jeton vient de l'environnement, injecté par `sops exec-env` : on ne
+    # lit aucun fichier, donc il n'y a plus de droits à contrôler ni de lecture
+    # à rater. Il ne quitte pas cette fonction.
+    jeton = config.ntfy_jeton
     if not _JETON_VALIDE.fullmatch(jeton):
         _echec(journal, "jeton mal formé")
         return False
