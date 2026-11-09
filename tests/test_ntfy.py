@@ -208,6 +208,68 @@ def tester_la_redirection_n_emporte_pas_le_jeton():
         shutil.rmtree(donnees, ignore_errors=True)
 
 
+def tester_un_jeton_mal_forme_ne_part_jamais():
+    """Un jeton porteur d'un saut de ligne, ou hors latin-1, ferait lever un
+    `ValueError` dont le texte le recopie : on refuse avant l'en-tête."""
+    faux = FauxNtfy()
+    try:
+        for nom, valeur in (("un saut de ligne", JETON + "\nX-Fuite: 1"),
+                            ("un caractère hors latin-1", "jeton-\u2019-de-test")):
+            dossier, chemin = dossier_avec_jeton(contenu=valeur)
+            try:
+                trace = io.StringIO()
+                leve = ""
+                try:
+                    with contextlib.redirect_stderr(trace):
+                        parti = ntfy.notifier(
+                            configuration(ntfy_url=faux.url, ntfy_jeton=chemin),
+                            "une consigne", "assistant", "prudent")
+                except Exception as exc:  # noqa: BLE001 — le défaut : ça lève
+                    parti = False
+                    leve = exc.__class__.__name__  # jamais le texte : il porte le jeton
+                verifier(f"un jeton avec {nom} est refusé sans lever", not leve, leve)
+                verifier(f"un jeton avec {nom} ne part pas", parti is False, parti)
+                verifier(f"un jeton avec {nom} n'est jamais recopié sur stderr",
+                         valeur.strip() not in trace.getvalue()
+                         and JETON not in trace.getvalue(), trace.getvalue())
+            finally:
+                shutil.rmtree(dossier, ignore_errors=True)
+        verifier("un jeton mal formé ne bâtit aucune requête",
+                 faux.recues == [], faux.recues)
+    finally:
+        faux.arreter()
+
+
+def tester_prevenir_n_imprime_jamais_l_exception():
+    """Le texte d'une exception peut porter le jeton : `prevenir` ne l'imprime pas."""
+    faux = FauxNtfy()
+    dossier, chemin = dossier_avec_jeton()
+    vrai = ntfy.notifier
+
+    def leve(*args, **kwargs):
+        raise ValueError(f"Invalid header value: Bearer {JETON}")
+
+    ntfy.notifier = leve
+    trace = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(trace):
+            ntfy.prevenir(configuration(ntfy_url=faux.url, ntfy_jeton=chemin),
+                          "une consigne", "assistant", "prudent",
+                          titre="accord attendu")
+            for _ in range(300):
+                if trace.getvalue():
+                    break
+                time.sleep(0.01)
+        verifier("prevenir prévient quand même", bool(trace.getvalue()), trace.getvalue())
+        verifier("prevenir n'imprime jamais l'exception brute",
+                 JETON not in trace.getvalue() and "Invalid header" not in trace.getvalue(),
+                 trace.getvalue())
+    finally:
+        ntfy.notifier = vrai
+        faux.arreter()
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     dossier, chemin = dossier_avec_jeton()
@@ -306,6 +368,8 @@ def main():
     tester_l_etat()
     tester_notifier()
     tester_la_redirection_n_emporte_pas_le_jeton()
+    tester_un_jeton_mal_forme_ne_part_jamais()
+    tester_prevenir_n_imprime_jamais_l_exception()
     tester_desactive_ne_casse_rien()
     tester_la_panne_ne_bloque_pas()
     tester_le_journal_note_une_alerte()
