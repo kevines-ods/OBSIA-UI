@@ -17,6 +17,7 @@ fois, et `public()` dit laquelle est effective.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -122,7 +123,10 @@ class Registre:
             "id": fournisseur["id"],
             "nom": fournisseur.get("nom", ""),
             "adresse": fournisseur.get("adresse", ""),
-            "cle": {"presente": bool(cle), "fin": cle[-4:] if len(cle) >= CLE_MIN else "", "source": source},
+            "cle": {"presente": bool(cle),
+                    "empreinte": (hashlib.sha256(cle.encode("utf-8")).hexdigest()[:8]
+                                  if len(cle) >= CLE_MIN else ""),
+                    "source": source},
         }
 
     def lister(self, cle_environnement: str = "", adresse_environnement: str = "") -> list[dict]:
