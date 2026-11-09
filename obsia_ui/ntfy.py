@@ -151,6 +151,24 @@ def prevenir(config, consigne: str, agent: str, niveau: str, *, titre: str,
         traceback.print_exc()
 
 
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    """Refuse toute redirection : `redirect_request` rend None, et l'ouvreur
+    ne fabrique pas la requête suivante."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _ouvreur():
+    """Un ouvreur qui **ne suit pas** les redirections.
+
+    `urllib` recopie les en-têtes sur la requête redirigée, `Authorization`
+    compris : un 30x suffirait à envoyer le jeton à un hôte qu'on n'a pas
+    nommé. Refuser la redirection fait lever l'`HTTPError` du code reçu.
+    """
+    return urllib.request.build_opener(_SansRedirection)
+
+
 def notifier(config, consigne: str, agent: str, niveau: str, *,
              titre: str = "demande", lien: str = "", journal=None) -> bool:
     """Prévient le téléphone. Rend True si le serveur a pris le message.
@@ -195,7 +213,7 @@ def notifier(config, consigne: str, agent: str, niveau: str, *,
         method="POST",
     )
     try:
-        with urllib.request.urlopen(
+        with _ouvreur().open(
                 requete, timeout=float(getattr(config, "ntfy_delai", DELAI_PAR_DEFAUT))) as reponse:
             reponse.read()
     except urllib.error.HTTPError as exc:
