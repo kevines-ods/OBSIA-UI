@@ -363,6 +363,37 @@ def tester_la_fin_d_une_suite_de_reveils():
     verifier("une autre conversation n'attend pas", attente(reveils, "s2") is False)
 
 
+def tester_le_reveil_est_depile_avant_d_etre_lance():
+    """Le réveil quitte la file **avant** son tour, sinon la fin se tairait.
+
+    Si le `pop` passait après `_reveiller_un_compte_rendu`, la file contiendrait
+    encore le compte rendu en cours quand le tour se termine : `titre_de_fin`
+    croirait qu'un autre attend et n'annoncerait jamais la fin de la chaîne.
+    """
+    from types import SimpleNamespace
+
+    from obsia_ui import session as module_session
+    from obsia_ui.gestionnaire import sessions as module_sessions
+
+    reveils = module_session.Reveils()
+    mixin = object.__new__(module_sessions.SessionsMixin)
+    mixin.deps = SimpleNamespace(reveils=reveils)
+    vus = []
+
+    def tour(id_session, etat, publier):
+        vus.append(module_sessions.reveil_en_attente(reveils, id_session))
+
+    mixin._reveiller_un_compte_rendu = tour
+    with reveils.verrou:
+        reveils.file["s1"] = [({"carte": "c1"}, lambda _etat: None)]
+        reveils.actifs.add("s1")
+    mixin._derouler_reveils("s1")
+    verifier("le compte rendu est déroulé", len(vus) == 1, vus)
+    verifier("le réveil a quitté la file avant d'être lancé", vus == [False], vus)
+    verifier("la conversation est rendue à la fin",
+             "s1" not in reveils.actifs, reveils.actifs)
+
+
 def tester_desactive_ne_casse_rien():
     ntfy._DEJA_DIT.clear()
     trace = io.StringIO()
@@ -460,6 +491,7 @@ def main():
     tester_prevenir_n_imprime_jamais_l_exception()
     tester_le_bruit_des_fins_de_tour()
     tester_la_fin_d_une_suite_de_reveils()
+    tester_le_reveil_est_depile_avant_d_etre_lance()
     tester_une_panne_qui_dure_ne_se_repete_pas()
     tester_le_service_ne_garde_pas_le_userinfo()
     tester_desactive_ne_casse_rien()
