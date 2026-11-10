@@ -77,3 +77,151 @@ def _faute(etat: Etat, cause: str) -> Decision:
     if etat.redemande:
         return Decision(ARRETER, etat, cause=f"seconde réponse inutilisable : {cause}")
     return Decision(REDEMANDER, replace(etat, redemande=True), cause=cause)
+
+
+# --------------------------------------------- M1b-2b/3 : l'état d'une boucle
+# L'état de boucle vit en mémoire et ne survit pas à l'interface (garde-fou 2) :
+# ce qui doit durer s'écrit au carnet, aux moments où la personne est là.
+
+PLAN = "plan"  # le gestionnaire rédige le registre des tâches
+REVUE = "revue"  # le plan attend la personne : aucun ticket avant son accord
+EN_COURS = "en_cours"  # plan approuvé et écrit au carnet
+FINIE = "finie"
+ARRETEE = "arretee"
+ABANDONNEE = "abandonnee"  # plan refusé par la personne
+OUVERTES = (PLAN, REVUE, EN_COURS)
+
+
+@dataclass
+class Boucle:
+    demande: str
+    phase: str = PLAN
+    tour: str = ""  # identifiant du tour attendu (gestionnaire ou membre)
+    depart: float = 0.0  # time.monotonic() au départ de ce tour : un arrêt postérieur l'emporte
+    plan: str = ""
+    cause: str = ""
+    etat: Etat = Etat()
+
+    def vue(self) -> dict:
+        return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
+                "cause": self.cause, "tours": self.etat.tours, "compteur": self.etat.compteur}
+
+
+class Boucles:
+    """Les boucles en cours, une par conversation, sous un seul verrou."""
+
+    def __init__(self):
+        import threading
+        self.verrou = threading.Lock()
+        self._par_session: dict[str, Boucle] = {}
+
+    def obtenir(self, id_session: str) -> Boucle | None:
+        with self.verrou:
+            return self._par_session.get(id_session)
+
+    def ouvrir(self, id_session: str, demande: str) -> Boucle | None:
+        """Ouvre une boucle, ou rend None s'il y en a déjà une d'ouverte."""
+        with self.verrou:
+            courante = self._par_session.get(id_session)
+            if courante is not None and courante.phase in OUVERTES:
+                return None
+            boucle = Boucle(demande=demande)
+            self._par_session[id_session] = boucle
+            return boucle
+
+    def oublier(self, id_session: str) -> None:
+        with self.verrou:
+            self._par_session.pop(id_session, None)
+
+
+#: Le registre du processus : un état de boucle n'a pas à survivre à l'interface.
+REGISTRE = Boucles()
+
+
+def consigne_de_revision(demande: str, plan: str, remarques: str) -> str:
+    """Ce que reçoit le gestionnaire quand la personne demande de réviser le plan."""
+    return (
+        f"{consigne_du_plan(demande)}\n\n"
+        f"Ton plan précédent :\n{plan}\n\n"
+        f"La personne demande de le réviser : {remarques}\n"
+        "Rends le registre révisé, en entier."
+    )
+
+
+def consigne_de_progression(demande: str) -> str:
+    """Ce que reçoit le gestionnaire à chaque tour de la boucle en cours."""
+    return (
+        f"Demande : {demande}\n\n"
+        "Le plan est approuvé. Rends le registre de progression (skill "
+        "orchestration-equipe) : un seul bloc ```json``` aux cinq clés "
+        "demande_satisfaite, en_boucle, progres, prochain_membre, consigne, "
+        "chacune {\"reason\", \"answer\"}. Ne délègue rien d'autre : le "
+        "registre est le seul ticket."
+    )
+
+
+def consigne_de_suite(demande: str, membre: str) -> str:
+    """Ce que reçoit le gestionnaire quand un membre a rendu son compte rendu."""
+    return f"« {membre} » a rendu son compte rendu.\n\n{consigne_de_progression(demande)}"
+
+
+def consigne_de_redemande(demande: str, cause: str) -> str:
+    """La seconde demande, unique, après une réponse inutilisable."""
+    return f"Ta réponse précédente n'est pas un registre utilisable : {cause}.\n\n{consigne_de_progression(demande)}"
+
+
+def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str) -> str:
+    """Le bloc ajouté à la fin du carnet à l'approbation : registre et revue."""
+    revue = "approuvé par la personne" + (f" — {remarques}" if remarques else "")
+    return (
+        f"\n## Registre de la boucle d'équipe — {quand}\n\n"
+        f"Demande : {demande}\n\n{plan.strip()}\n\n"
+        f"Revue du plan : {revue}.\n"
+    )
+
+
+def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
+    """Écrit `ajout` à la fin du carnet, par le serveur (cadrage (e)).
+
+    Témoin d'abord (§7.4) : copie datée, preview conservé ; puis l'écriture,
+    puis la ligne au journal. Rend le chemin relatif écrit. Lève ValueError
+    pour un carnet hors coffre ou absent, OSError si le disque refuse.
+    """
+    import os
+    from . import ecritures
+    relatif, zone = ecritures.chemin_lisible(coffre, carnet)
+    if zone == "hors coffre":
+        raise ValueError("le carnet est hors du coffre")
+    absolu = os.path.join(os.path.realpath(coffre), relatif)
+    avant = ecritures.lire(absolu)
+    if avant is None:
+        raise ValueError("carnet introuvable")
+    nouveau = avant + ajout
+    ecritures.copie_datee(coffre, absolu)
+    ecritures.ecrire_preview(coffre, absolu, agent, ecritures.diff_de(absolu, nouveau))
+    # Temporaire puis `os.replace` : une coupure laisse l'ancien carnet entier,
+    # jamais un carnet tronqué (relecture M1b, point 4).
+    temporaire = f"{absolu}.boucle-tmp"
+    try:
+        with open(temporaire, "w", encoding="utf-8") as f:
+            f.write(nouveau)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporaire, absolu)
+    finally:
+        if os.path.exists(temporaire):
+            os.unlink(temporaire)
+    ecritures.journaliser(coffre, f"boucle d'équipe : registre approuvé écrit au carnet {relatif}")
+    return relatif
+
+
+def consigne_du_plan(demande: str) -> str:
+    """Ce que reçoit le gestionnaire au départ (skill `orchestration-equipe`, §2)."""
+    return (
+        f"{demande}\n\n"
+        "Tu conduis l'équipe selon le skill orchestration-equipe. Rends d'abord le "
+        "registre des tâches : les faits (donnés ou vérifiés, à chercher, à déduire, "
+        "suppositions) puis le plan, une ligne par étape "
+        "« <n>. [<membre>] <ce qu'il fait> -> <ce qu'il rend> ». "
+        "Ne délègue rien : le plan attend l'accord de la personne."
+    )

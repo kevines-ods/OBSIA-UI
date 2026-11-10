@@ -250,6 +250,19 @@
   </aside>
 
   <div class="lancer-bloc" id="zone-saisie">
+    <!-- M1b : la boucle d'équipe. Ouverte depuis une conversation d'équipe avec
+         la demande écrite dans la saisie ; le plan attend l'accord de la
+         personne (approuver, réviser, abandonner) ; pendant qu'elle tourne, on
+         ne peut que l'arrêter (le carré d'« Arrêter »). -->
+    <div id="boucle" class="boucle" role="group" aria-labelledby="boucle-etat" hidden>
+      <p id="boucle-etat"></p>
+      <pre id="boucle-plan" class="boucle-plan" hidden></pre>
+      <textarea id="boucle-remarques" rows="2" placeholder="Remarques sur le plan (à réviser : obligatoires)" hidden></textarea>
+      <button id="boucle-approuver" type="button" class="accent" hidden>Approuver le plan</button>
+      <button id="boucle-reviser" type="button" hidden>Réviser</button>
+      <button id="boucle-abandonner" type="button" hidden>Abandonner</button>
+      <button id="boucle-ouvrir" type="button" hidden>Confier la demande à l'équipe</button>
+    </div>
     <div class="lancer-row">
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
       <!-- Phase 29 (US-86) : « Arrêter », un carré à côté d'« Envoyer » ;

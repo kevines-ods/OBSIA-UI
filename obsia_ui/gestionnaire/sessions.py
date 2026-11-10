@@ -13,8 +13,9 @@ import json
 import queue
 import threading
 import time
+import traceback
 from typing import Callable
-from .. import chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -70,6 +71,7 @@ def titre_de_fin(tour, autoriser_delegation: bool,
             return ""
         return "suite en échec" if tour.erreur else "suite terminée"
     return "tour en échec" if tour.erreur else "tour terminé"
+
 
 
 class SessionsMixin:
@@ -133,6 +135,8 @@ class SessionsMixin:
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        etat["boucle"] = boucle.vue() if boucle else None
         return etat
 
     def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -428,6 +432,202 @@ class SessionsMixin:
                 "Un message est encore en cours dans cette conversation : "
                 "attendez sa réponse avant d'en envoyer un autre.")})
         return session, tour, agent
+
+    def _post_boucle(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M1b : ouvre la boucle d'équipe — le gestionnaire rédige le plan.
+
+        Le tour du gestionnaire tourne sans délégation par bloc : dans la
+        boucle, le registre est le seul ticket (garde-fou 6). Rien ne part
+        vers un membre avant l'accord de la personne sur le plan.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        demande = corps.get("demande")
+        if not isinstance(demande, str) or not demande.strip():
+            self._json(400, {"erreur": "demande vide", "code": "demande_vide"})
+            return
+        membres = [a.get("agent") for a in (session.equipe or {}).get("agents", [])]
+        if not [m for m in membres if m and m != session.agent]:
+            self._json(409, {"erreur": "une boucle demande une équipe d'au moins un membre", "code": "sans_equipe"})
+            return
+        if not session.chantier:
+            # Le plan approuvé s'écrit au carnet : sans chantier, une boucle
+            # resterait en revue sans issue (relecture M1b, point 1).
+            self._json(409, {"erreur": "une boucle écrit au carnet : la session ne sert aucun chantier",
+                             "code": "sans_chantier"})
+            return
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        boucle = module_boucle.REGISTRE.ouvrir(session.id, demande.strip())
+        if boucle is None:
+            self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
+            return
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session, module_boucle.consigne_du_plan(boucle.demande), seul=True,
+                affichage={"qui": "vous", "texte": boucle.demande})
+        except FilOccupe:
+            module_boucle.REGISTRE.oublier(session.id)
+            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
+            return
+        boucle.tour, boucle.depart = tour.id, time.monotonic()
+        self._json(202, {"boucle": boucle.vue()})
+        self._personne_a_agi(session.id)
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
+
+    def _boucle_apres_tour(self, session, tour) -> None:
+        """Un tour vient de finir : la boucle de la session avance s'il était le sien.
+
+        En phase `plan`, le plan attend la revue. En phase `en_cours` : après
+        le gestionnaire, `boucle.decider` tranche (ticket, seconde demande,
+        fin, arrêt) ; après un membre, le gestionnaire est relancé. Tout tour
+        de la boucle tourne sans délégation par bloc (garde-fou 6).
+        """
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.tour != tour.id:
+            return
+        with self.deps.reveils.verrou:
+            arret = self.deps.reveils.arrets.get(session.id, 0.0)
+        # Un arrêt cliqué entre deux tours, ou juste avant la fin de celui-ci,
+        # ne laisse pas repartir la boucle (relecture M1b, point 2).
+        arrete = tour.arrete or arret > boucle.depart
+        if arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
+            boucle.phase = module_boucle.ARRETEE
+            boucle.cause = "arrêtée par la personne" if arrete else (
+                tour.erreur or "le gestionnaire n'a rendu aucun plan")
+            return
+        if boucle.phase == module_boucle.PLAN:
+            boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
+            return
+        if boucle.phase != module_boucle.EN_COURS:
+            return
+        if (tour.agent or session.agent) != session.agent:
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent),
+                f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.")
+            return
+        membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
+        try:
+            schema = registre.charger_schema(self.deps.config.chemin_coffre)
+        except (registre.SchemaIntrouvable, ValueError) as exc:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"schéma du registre inutilisable : {exc}"
+            return
+        decision = module_boucle.decider(tour.reponse or "", schema,
+                                         [m for m in membres if m != session.agent], session.agent, boucle.etat,
+                                         limite=self.deps.config.boucle_limite)
+        boucle.etat = decision.etat
+        if decision.action == module_boucle.FINIR:
+            boucle.phase = module_boucle.FINIE
+        elif decision.action == module_boucle.ARRETER:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, decision.cause or ""
+        elif decision.action == module_boucle.REDEMANDER:
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""),
+                f"Seconde demande du registre : {decision.cause or ''}")
+        else:
+            fiche = membres[decision.membre]
+            try:
+                agent = vault.lire_agent(self.deps.config.chemin_coffre, decision.membre)
+                suivant = self.deps.magasin.demarrer_tour(session, decision.consigne, agent=decision.membre, seul=True)
+            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
+                boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
+                return
+            boucle.tour, boucle.depart = suivant.id, time.monotonic()
+            self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
+                                autoriser_delegation=False)
+
+    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str) -> None:
+        """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite.
+
+        `resume` est ce que montre la bulle : la consigne complète ne va qu'au modèle.
+        """
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+            tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True,
+                                                   affichage={"qui": "boucle", "texte": resume})
+        except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
+            return
+        boucle.tour, boucle.depart = tour.id, time.monotonic()
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
+
+    def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M1b : la personne tranche le plan — `reviser`, `approuver` ou `abandonner`.
+
+        Réviser relance le gestionnaire avec ses remarques, toujours sans
+        délégation par bloc. Approuver fait écrire par le serveur le registre
+        et la revue au carnet du chantier (cadrage (e)), puis ouvre la phase
+        `en_cours` ; aucun ticket ne part encore ici.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        remarques = corps.get("remarques") or ""
+        if decision not in ("reviser", "approuver", "abandonner") or not isinstance(remarques, str):
+            self._json(400, {"erreur": "décision attendue : reviser, approuver ou abandonner",
+                             "code": "decision_inconnue"})
+            return
+        remarques = remarques.strip()
+        if decision == "reviser" and not remarques:
+            self._json(400, {"erreur": "réviser demande des remarques", "code": "remarques_vides"})
+            return
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.phase != module_boucle.REVUE:
+            self._json(409, {"erreur": "aucun plan n'attend de revue", "code": "hors_revue"})
+            return
+        if decision == "abandonner":
+            boucle.phase = module_boucle.ABANDONNEE
+            boucle.cause = "plan refusé par la personne" + (f" — {remarques}" if remarques else "")
+            self._personne_a_agi(session.id)
+            self._json(200, {"boucle": boucle.vue()})
+            return
+        if decision == "approuver":
+            if not session.chantier:
+                self._json(409, {"erreur": "approuver écrit au carnet : la session ne sert aucun chantier",
+                                 "code": "sans_chantier"})
+                return
+            ajout = module_boucle.texte_au_carnet(boucle.demande, boucle.plan, remarques,
+                                                  ecritures.maintenant())
+            try:
+                module_boucle.ecrire_au_carnet(self.deps.config.chemin_coffre, session.chantier,
+                                               session.agent, ajout)
+            except (ValueError, OSError) as exc:
+                self._json(409, {"erreur": f"écriture au carnet refusée : {exc}", "code": "carnet_refuse"})
+                return
+            boucle.phase = module_boucle.EN_COURS
+            self._personne_a_agi(session.id)
+            self._json(200, {"boucle": boucle.vue()})
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_progression(boucle.demande),
+                "Plan approuvé : registre de progression demandé.")
+            return
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session, module_boucle.consigne_de_revision(boucle.demande, boucle.plan, remarques), seul=True,
+                affichage={"qui": "vous", "texte": f"Réviser le plan : {remarques}"})
+        except FilOccupe:
+            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
+            return
+        boucle.phase, boucle.tour, boucle.plan = module_boucle.PLAN, tour.id, ""
+        boucle.depart = time.monotonic()
+        self._json(202, {"boucle": boucle.vue()})
+        self._personne_a_agi(session.id)
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
 
     def _lancer_tour(self, session, tour, agent) -> None:
         """Fait tourner un tour préparé par `_preparer_tour`, une fois la
@@ -809,7 +1009,22 @@ class SessionsMixin:
                     ),
                 )
 
-        threading.Thread(target=travailler, daemon=True).start()
+        def travailler_puis_boucle():
+            try:
+                travailler()
+            finally:
+                try:
+                    self._boucle_apres_tour(session, tour)
+                except Exception as exc:  # noqa: BLE001 — la boucle ne tue pas le fil
+                    traceback.print_exc()
+                    # Une boucle ne reste jamais `en_cours` sans tour : elle
+                    # s'arrête, cause dite (relecture M1b, point 3).
+                    boucle = module_boucle.REGISTRE.obtenir(session.id)
+                    if boucle is not None and boucle.tour == tour.id:
+                        boucle.phase = module_boucle.ARRETEE
+                        boucle.cause = f"erreur interne de la boucle : {type(exc).__name__}: {exc}"
+
+        threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 
     def _propositions_de_sous_agent(self) -> list[dict]:
         """Les versions qu'un sous-agent peut **réellement** lancer, et leur rôle.

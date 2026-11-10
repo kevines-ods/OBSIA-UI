@@ -363,6 +363,13 @@
   .reprise-version[hidden] { display: none; }
   .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
 
+  /* M1b : le panneau de la boucle d'équipe, au-dessus de la saisie. */
+  .boucle { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); margin-bottom: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
+  .boucle[hidden], .boucle [hidden] { display: none; }
+  .boucle p { margin: 0; flex-basis: 100%; font-size: .85rem; }
+  .boucle-plan { flex-basis: 100%; margin: 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
+  .boucle textarea { flex-basis: 100%; }
+
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
      la zone de message — et il reste en `--text-muted` tant qu'il annonce un

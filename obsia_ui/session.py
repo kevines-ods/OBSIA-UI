@@ -90,6 +90,11 @@ class Tour:
     # l'instruction, elle, le dit en clair à l'agent (il ne doit jamais croire
     # que la personne vient de parler).
     reveil: dict | None = None
+    # M1b : ce que l'écran montre à la place de l'instruction, pour un tour de
+    # la boucle d'équipe : `{qui: "vous"|"boucle", texte}`. L'instruction reste
+    # la consigne complète envoyée au modèle ; la bulle dit la demande de la
+    # personne, ou que la boucle a relancé le gestionnaire. `None` ailleurs.
+    affichage: dict | None = None
 
 
 @dataclass
@@ -608,7 +613,8 @@ class MagasinDeSessions:
             return len(self._tours_en_vol.get(id_session, ()))
 
     def demarrer_tour(self, session: Session, instruction: str, agent: str | None = None,
-                      seul: bool = False, reveil: dict | None = None) -> Tour:
+                      seul: bool = False, reveil: dict | None = None,
+                      affichage: dict | None = None) -> Tour:
         """`agent` par défaut à celui de la session (un tour lancé par
         l'utilisateur) ; explicite pour un tour né d'une délégation (Phase 4)
         — c'est ce champ, jamais celui de la session, qui décide ensuite des
@@ -618,7 +624,8 @@ class MagasinDeSessions:
         n'est pas la parole de la personne, et l'écran comme le contexte de
         l'agent doivent pouvoir le dire.
         """
-        tour = Tour(instruction=instruction, agent=agent or session.agent, reveil=reveil)
+        tour = Tour(instruction=instruction, agent=agent or session.agent, reveil=reveil,
+                    affichage=affichage)
         with self._verrou:
             # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
             # pendant qu'un autre tourne — deux messages presque simultanés ne

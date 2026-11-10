@@ -86,6 +86,11 @@ GESTES_ATTENDUS = [
     # Phase 21 : cocher les MCP d'une version, choisir la version par défaut.
     "agents:change",
     "agents:click",
+    # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
+    "boucle-abandonner:click",
+    "boucle-approuver:click",
+    "boucle-ouvrir:click",
+    "boucle-reviser:click",
     "bouton-agents:click",
     # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de
     # création/édition — un geste **local**, éprouvé dans Chromium par
