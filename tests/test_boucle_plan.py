@@ -1,4 +1,4 @@
-"""M1b-2b/3, étape 1 (boucle d'équipe) : le départ et la pause sur le plan.
+"""M1b-2b/3, étapes 1-2 (boucle d'équipe) : le départ, la pause et la revue du plan.
 
   1. `POST /sessions/<id>/boucle {demande}` sur une session d'équipe : 202,
      un tour du gestionnaire part, porteur de la demande, phase `plan`.
@@ -9,6 +9,14 @@
   4. `GET /sessions/<id>` montre la boucle.
   5. Refus : session sans équipe (409), demande vide (400), boucle déjà
      ouverte (409), session inconnue (404).
+
+  6. `POST /sessions/<id>/revue {decision: "reviser", remarques}` : un nouveau
+     tour du gestionnaire (sans délégation) porte plan et remarques ; phase
+     `plan` puis `revue` ; remarques vides refusées (400).
+  7. `{decision: "approuver"}` : le serveur écrit le registre et la revue à la
+     fin du carnet du chantier (copie datée, preview conservé, journal),
+     phase `en_cours` ; sans chantier, 409 et rien d'écrit ; décision inconnue
+     400 ; hors phase `revue`, 409.
 
 Usage : python3 tests/test_boucle_plan.py
 """
@@ -61,10 +69,22 @@ read_only: false
 # {nom} de test
 """
 
+CARNET = "0-PROJETS/OBSIA-UI/carnets/2026-11-10-OBSIA-UI-essai.md"
+CARNET_TEXTE = """---
+statut: en cours
+agent: assistant
+projet: OBSIA-UI
+---
+# Carnet d'essai
+
+## Fil
+
+- 2026-11-10 — départ.
+"""
+
 EQUIPE = """---
 nom: duo
-chantier: ""
-agents:
+{chantier}agents:
   - assistant | openai_compat | test-model | gestionnaire
   - visionnaire | openai_compat | test-model | relecteur
 ---
@@ -89,11 +109,18 @@ def main():
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes"))
     os.makedirs(donnees)
+    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "carnets"))
+    os.makedirs(os.path.join(coffre, "_MAINTENANCE"))
+    with open(os.path.join(coffre, CARNET), "w") as f:
+        f.write(CARNET_TEXTE)
     for nom in ("assistant", "visionnaire"):
         with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w") as f:
             f.write(AGENT.format(nom=nom))
-    with open(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
-        f.write(EQUIPE)
+    equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    with open(os.path.join(equipes, "duo.md"), "w") as f:
+        f.write(EQUIPE.format(chantier=""))
+    with open(os.path.join(equipes, "trio.md"), "w") as f:
+        f.write(EQUIPE.format(chantier=f"chantier: {CARNET}\n").replace("nom: duo", "nom: trio"))
     serveur_openai, port = fake_openai.demarrer()
     avant = dict(os.environ)
     os.environ.update({
@@ -154,6 +181,54 @@ def main():
         # 2. pas de délégation par bloc
         verifier("2. le tour du gestionnaire tourne sans délégation par bloc",
                  vus == [("assistant", False)], f"{vus}")
+
+        # 7. approbation refusée sans chantier, et décisions mal formées
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "approuver"})
+        verifier("7. approuver sans chantier : 409", st == 409 and r.get("code") == "sans_chantier", f"HTTP {st} {r}")
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "peut-etre"})
+        verifier("7. décision inconnue : 400", st == 400, f"HTTP {st} {r}")
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "reviser", "remarques": " "})
+        verifier("6. réviser sans remarques : 400", st == 400, f"HTTP {st} {r}")
+
+        # 6. révision
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "reviser", "remarques": "ajoute une relecture"})
+        verifier("6. réviser : 202, phase plan", st == 202 and r.get("boucle", {}).get("phase") == "plan", f"HTTP {st} {r}")
+        verifier("6. de nouveau en revue après le tour", attendre(en_revue))
+        _, e = requete("GET", f"{base}/sessions/{sid}")
+        tours = e.get("tours", [])
+        verifier("6. le second tour porte les remarques",
+                 len(tours) == 2 and "ajoute une relecture" in tours[1]["instruction"], f"{tours}")
+        verifier("6. révision sans délégation par bloc", vus[-1] == ("assistant", False), f"{vus}")
+
+        # 7. approbation avec chantier
+        _, s3 = requete("POST", f"{base}/sessions", {"equipe": "trio"})
+        sid3 = s3["id"]
+        st, r = requete("POST", f"{base}/sessions/{sid3}/revue", {"decision": "approuver"})
+        verifier("7. hors revue : 409", st == 409, f"HTTP {st} {r}")
+        requete("POST", f"{base}/sessions/{sid3}/boucle", {"demande": "cadrer l'essai"})
+
+        def en_revue3():
+            _, e = requete("GET", f"{base}/sessions/{sid3}")
+            return (e.get("boucle") or {}).get("phase") == "revue"
+        verifier("7. trio en revue", attendre(en_revue3))
+        n_tours = len(vus)
+        st, r = requete("POST", f"{base}/sessions/{sid3}/revue", {"decision": "approuver", "remarques": "ok pour moi"})
+        verifier("7. approuver : 200, phase en_cours",
+                 st == 200 and r.get("boucle", {}).get("phase") == "en_cours", f"HTTP {st} {r}")
+        with open(os.path.join(coffre, CARNET)) as f:
+            texte = f.read()
+        verifier("7. le carnet garde son début", texte.startswith(CARNET_TEXTE), texte[:200])
+        ajout = texte[len(CARNET_TEXTE):]
+        verifier("7. le carnet porte la demande, le plan et la revue",
+                 "cadrer l'essai" in ajout and "la complète" in ajout and "ok pour moi" in ajout, ajout)
+        copies = os.listdir(os.path.join(coffre, "_MAINTENANCE", "copies"))
+        previews = os.listdir(os.path.join(coffre, "_MAINTENANCE", "previews"))
+        verifier("7. copie datée du carnet", len(copies) == 1, f"{copies}")
+        verifier("7. preview conservé", len(previews) == 1, f"{previews}")
+        with open(os.path.join(coffre, "_MAINTENANCE", "journal.md")) as f:
+            journal = f.read()
+        verifier("7. l'écriture est au journal", CARNET in journal, journal)
+        verifier("7. aucun tour de plus à l'approbation (étape 3)", len(vus) == n_tours, f"{vus}")
     finally:
         SessionsMixin._executer_tour = origine
         srv.shutdown()

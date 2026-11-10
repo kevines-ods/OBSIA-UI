@@ -35,6 +35,9 @@ Routes :
   POST /sessions/<id>/boucle       ouvre la boucle d'équipe (M1b) : {"demande"} ;
                                     le gestionnaire rédige le plan, qui attend
                                     l'accord de la personne
+  POST /sessions/<id>/revue        tranche le plan (M1b) : {"decision":
+                                    "reviser"|"approuver", "remarques"} ;
+                                    approuver l'écrit au carnet du chantier
 
 **Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
 le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
@@ -102,4 +105,5 @@ SESSIONS_POST = {
     "nom": "_post_nom",
     "suppression": "_post_suppression",
     "boucle": "_post_boucle",
+    "revue": "_post_revue",
 }

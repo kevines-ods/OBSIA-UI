@@ -289,7 +289,7 @@ python3 tests/test_equipe_version_tour.py     # version (MCP, effort) appliquée
 python3 tests/test_compte_rendu_attendu.py     # champ facultatif compte_rendu_attendu du bloc delegation (étape 4b-a)
 python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression — schéma chargé du coffre, validateur des clés, compteur de blocage
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours
-python3 tests/test_boucle_plan.py             # M1b-3 : départ de la boucle, pause sur le plan, aucun ticket avant l accord
+python3 tests/test_boucle_plan.py             # M1b-3 : départ de la boucle, pause et revue du plan, écriture au carnet à l accord
 python3 tests/test_ticket_skills_mcp_budget.py     # champs facultatifs skills/mcp (restriction seule) et budget (déclaratif) du bloc delegation (étape 4b-b)
 python3 tests/test_competences_sans_doublon.py     # skill nommé par la fiche : nom seul dans le message système (ligne D2)
 python3 tests/test_equipe_delegation_membre.py     # équipe : délégation incluse et nommée même hors équipe, pas de rotation (étape 4, tranche 3)

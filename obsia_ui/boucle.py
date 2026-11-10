@@ -85,6 +85,7 @@ def _faute(etat: Etat, cause: str) -> Decision:
 
 PLAN = "plan"  # le gestionnaire rédige le registre des tâches
 REVUE = "revue"  # le plan attend la personne : aucun ticket avant son accord
+EN_COURS = "en_cours"  # plan approuvé et écrit au carnet
 FINIE = "finie"
 ARRETEE = "arretee"
 OUVERTES = (PLAN, REVUE)
@@ -133,6 +134,51 @@ class Boucles:
 
 #: Le registre du processus : un état de boucle n'a pas à survivre à l'interface.
 REGISTRE = Boucles()
+
+
+def consigne_de_revision(demande: str, plan: str, remarques: str) -> str:
+    """Ce que reçoit le gestionnaire quand la personne demande de réviser le plan."""
+    return (
+        f"{consigne_du_plan(demande)}\n\n"
+        f"Ton plan précédent :\n{plan}\n\n"
+        f"La personne demande de le réviser : {remarques}\n"
+        "Rends le registre révisé, en entier."
+    )
+
+
+def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str) -> str:
+    """Le bloc ajouté à la fin du carnet à l'approbation : registre et revue."""
+    revue = "approuvé par la personne" + (f" — {remarques}" if remarques else "")
+    return (
+        f"\n## Registre de la boucle d'équipe — {quand}\n\n"
+        f"Demande : {demande}\n\n{plan.strip()}\n\n"
+        f"Revue du plan : {revue}.\n"
+    )
+
+
+def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
+    """Écrit `ajout` à la fin du carnet, par le serveur (cadrage (e)).
+
+    Témoin d'abord (§7.4) : copie datée, preview conservé ; puis l'écriture,
+    puis la ligne au journal. Rend le chemin relatif écrit. Lève ValueError
+    pour un carnet hors coffre ou absent, OSError si le disque refuse.
+    """
+    import os
+    from . import ecritures
+    relatif, zone = ecritures.chemin_lisible(coffre, carnet)
+    if zone == "hors coffre":
+        raise ValueError("le carnet est hors du coffre")
+    absolu = os.path.join(os.path.realpath(coffre), relatif)
+    avant = ecritures.lire(absolu)
+    if avant is None:
+        raise ValueError("carnet introuvable")
+    nouveau = avant + ajout
+    ecritures.copie_datee(coffre, absolu)
+    ecritures.ecrire_preview(coffre, absolu, agent, ecritures.diff_de(absolu, nouveau))
+    with open(absolu, "w", encoding="utf-8") as f:
+        f.write(nouveau)
+    ecritures.journaliser(coffre, f"boucle d'équipe : registre approuvé écrit au carnet {relatif}")
+    return relatif
 
 
 def consigne_du_plan(demande: str) -> str:

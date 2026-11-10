@@ -15,7 +15,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -482,6 +482,65 @@ class SessionsMixin:
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
         boucle.tour = tour.id
+        self._json(202, {"boucle": boucle.vue()})
+        self._personne_a_agi(session.id)
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
+
+    def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M1b : la personne tranche le plan — `reviser` ou `approuver`.
+
+        Réviser relance le gestionnaire avec ses remarques, toujours sans
+        délégation par bloc. Approuver fait écrire par le serveur le registre
+        et la revue au carnet du chantier (cadrage (e)), puis ouvre la phase
+        `en_cours` ; aucun ticket ne part encore ici.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        remarques = corps.get("remarques") or ""
+        if decision not in ("reviser", "approuver") or not isinstance(remarques, str):
+            self._json(400, {"erreur": "décision attendue : reviser ou approuver", "code": "decision_inconnue"})
+            return
+        remarques = remarques.strip()
+        if decision == "reviser" and not remarques:
+            self._json(400, {"erreur": "réviser demande des remarques", "code": "remarques_vides"})
+            return
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.phase != module_boucle.REVUE:
+            self._json(409, {"erreur": "aucun plan n'attend de revue", "code": "hors_revue"})
+            return
+        if decision == "approuver":
+            if not session.chantier:
+                self._json(409, {"erreur": "approuver écrit au carnet : la session ne sert aucun chantier",
+                                 "code": "sans_chantier"})
+                return
+            ajout = module_boucle.texte_au_carnet(boucle.demande, boucle.plan, remarques,
+                                                  ecritures.maintenant())
+            try:
+                module_boucle.ecrire_au_carnet(self.deps.config.chemin_coffre, session.chantier,
+                                               session.agent, ajout)
+            except (ValueError, OSError) as exc:
+                self._json(409, {"erreur": f"écriture au carnet refusée : {exc}", "code": "carnet_refuse"})
+                return
+            boucle.phase = module_boucle.EN_COURS
+            self._personne_a_agi(session.id)
+            self._json(200, {"boucle": boucle.vue()})
+            return
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session, module_boucle.consigne_de_revision(boucle.demande, boucle.plan, remarques), seul=True)
+        except FilOccupe:
+            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
+            return
+        boucle.phase, boucle.tour, boucle.plan = module_boucle.PLAN, tour.id, ""
         self._json(202, {"boucle": boucle.vue()})
         self._personne_a_agi(session.id)
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
