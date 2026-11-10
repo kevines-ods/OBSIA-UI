@@ -88,7 +88,7 @@ REVUE = "revue"  # le plan attend la personne : aucun ticket avant son accord
 EN_COURS = "en_cours"  # plan approuvé et écrit au carnet
 FINIE = "finie"
 ARRETEE = "arretee"
-OUVERTES = (PLAN, REVUE)
+OUVERTES = (PLAN, REVUE, EN_COURS)
 
 
 @dataclass
@@ -144,6 +144,28 @@ def consigne_de_revision(demande: str, plan: str, remarques: str) -> str:
         f"La personne demande de le réviser : {remarques}\n"
         "Rends le registre révisé, en entier."
     )
+
+
+def consigne_de_progression(demande: str) -> str:
+    """Ce que reçoit le gestionnaire à chaque tour de la boucle en cours."""
+    return (
+        f"Demande : {demande}\n\n"
+        "Le plan est approuvé. Rends le registre de progression (skill "
+        "orchestration-equipe) : un seul bloc ```json``` aux cinq clés "
+        "demande_satisfaite, en_boucle, progres, prochain_membre, consigne, "
+        "chacune {\"reason\", \"answer\"}. Ne délègue rien d'autre : le "
+        "registre est le seul ticket."
+    )
+
+
+def consigne_de_suite(demande: str, membre: str) -> str:
+    """Ce que reçoit le gestionnaire quand un membre a rendu son compte rendu."""
+    return f"« {membre} » a rendu son compte rendu.\n\n{consigne_de_progression(demande)}"
+
+
+def consigne_de_redemande(demande: str, cause: str) -> str:
+    """La seconde demande, unique, après une réponse inutilisable."""
+    return f"Ta réponse précédente n'est pas un registre utilisable : {cause}.\n\n{consigne_de_progression(demande)}"
 
 
 def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str) -> str:

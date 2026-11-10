@@ -16,7 +16,7 @@
   7. `{decision: "approuver"}` : le serveur écrit le registre et la revue à la
      fin du carnet du chantier (copie datée, preview conservé, journal),
      phase `en_cours` ; sans chantier, 409 et rien d'écrit ; décision inconnue
-     400 ; hors phase `revue`, 409.
+     400 ; hors phase `revue`, 409 ; le gestionnaire repart (étape 3).
 
 Usage : python3 tests/test_boucle_plan.py
 """
@@ -228,7 +228,8 @@ def main():
         with open(os.path.join(coffre, "_MAINTENANCE", "journal.md")) as f:
             journal = f.read()
         verifier("7. l'écriture est au journal", CARNET in journal, journal)
-        verifier("7. aucun tour de plus à l'approbation (étape 3)", len(vus) == n_tours, f"{vus}")
+        verifier("7. l'approbation lance le gestionnaire, sans délégation (étape 3)",
+                 attendre(lambda: len(vus) > n_tours) and vus[n_tours] == ("assistant", False), f"{vus}")
     finally:
         SessionsMixin._executer_tour = origine
         srv.shutdown()

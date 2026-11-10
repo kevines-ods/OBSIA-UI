@@ -15,7 +15,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -72,19 +72,6 @@ def titre_de_fin(tour, autoriser_delegation: bool,
         return "suite en échec" if tour.erreur else "suite terminée"
     return "tour en échec" if tour.erreur else "tour terminé"
 
-
-def _boucle_apres_tour(session, tour) -> None:
-    """Un tour vient de finir : la boucle de la session avance s'il était le sien."""
-    boucle = module_boucle.REGISTRE.obtenir(session.id)
-    if boucle is None or boucle.tour != tour.id:
-        return
-    if boucle.phase == module_boucle.PLAN:
-        if tour.arrete or tour.erreur or not tour.reponse:
-            boucle.phase = module_boucle.ARRETEE
-            boucle.cause = "arrêtée par la personne" if tour.arrete else (
-                tour.erreur or "le gestionnaire n'a rendu aucun plan")
-        else:
-            boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
 
 
 class SessionsMixin:
@@ -487,6 +474,71 @@ class SessionsMixin:
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
                             autoriser_delegation=False, modele_outil=session.modele_outil)
 
+    def _boucle_apres_tour(self, session, tour) -> None:
+        """Un tour vient de finir : la boucle de la session avance s'il était le sien.
+
+        En phase `plan`, le plan attend la revue. En phase `en_cours` : après
+        le gestionnaire, `boucle.decider` tranche (ticket, seconde demande,
+        fin, arrêt) ; après un membre, le gestionnaire est relancé. Tout tour
+        de la boucle tourne sans délégation par bloc (garde-fou 6).
+        """
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.tour != tour.id:
+            return
+        if tour.arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
+            boucle.phase = module_boucle.ARRETEE
+            boucle.cause = "arrêtée par la personne" if tour.arrete else (
+                tour.erreur or "le gestionnaire n'a rendu aucun plan")
+            return
+        if boucle.phase == module_boucle.PLAN:
+            boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
+            return
+        if boucle.phase != module_boucle.EN_COURS:
+            return
+        if (tour.agent or session.agent) != session.agent:
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent))
+            return
+        membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
+        try:
+            schema = registre.charger_schema(self.deps.config.chemin_coffre)
+        except registre.SchemaIntrouvable as exc:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"schéma du registre inutilisable : {exc}"
+            return
+        decision = module_boucle.decider(tour.reponse or "", schema,
+                                         [m for m in membres if m != session.agent], session.agent, boucle.etat)
+        boucle.etat = decision.etat
+        if decision.action == module_boucle.FINIR:
+            boucle.phase = module_boucle.FINIE
+        elif decision.action == module_boucle.ARRETER:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, decision.cause or ""
+        elif decision.action == module_boucle.REDEMANDER:
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""))
+        else:
+            fiche = membres[decision.membre]
+            try:
+                agent = vault.lire_agent(self.deps.config.chemin_coffre, decision.membre)
+                suivant = self.deps.magasin.demarrer_tour(session, decision.consigne, agent=decision.membre, seul=True)
+            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
+                boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
+                return
+            boucle.tour = suivant.id
+            self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
+                                autoriser_delegation=False)
+
+    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str) -> None:
+        """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite."""
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+            tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True)
+        except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
+            return
+        boucle.tour = tour.id
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
+                            autoriser_delegation=False, modele_outil=session.modele_outil)
+
     def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """M1b : la personne tranche le plan — `reviser` ou `approuver`.
 
@@ -528,6 +580,8 @@ class SessionsMixin:
             boucle.phase = module_boucle.EN_COURS
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_progression(boucle.demande))
             return
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
@@ -931,7 +985,7 @@ class SessionsMixin:
                 travailler()
             finally:
                 try:
-                    _boucle_apres_tour(session, tour)
+                    self._boucle_apres_tour(session, tour)
                 except Exception:  # noqa: BLE001 — la boucle ne tue pas le fil
                     traceback.print_exc()
 
