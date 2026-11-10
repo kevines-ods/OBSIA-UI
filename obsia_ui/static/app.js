@@ -1952,7 +1952,11 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
     oublierPlis(idSessionCourante);
     await rafraichir();
     // Après la relecture, qui lève les refus : la perte de la trace se dit.
-    if (rendu && rendu.bilan === "refuse") annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'a pas été écrit au carnet, aucune trace au carnet (le journal garde la ligne de clôture).");
+    // `refusAnnonce` : sinon la fin de `tenter` lève la zone avant tout affichage.
+    if (rendu && rendu.bilan === "refuse") {
+      refusAnnonce = true;
+      annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
+    }
   });
 };
 
