@@ -1335,6 +1335,9 @@ const GESTES = [
   // Phase 29 (US-86) : arrêter le tour en cours.
   { geste: "bouton-arreter:click", cible: "POST /sessions/s1/arret", declencher: (p) => p.cliquer("bouton-arreter") },
   // M1b : la boucle d'équipe — ouvrir, puis les trois décisions de la revue.
+  // M1b-4 : le bilan — l'écrire (aperçu d'abord) ou le refuser.
+  { geste: "bilan-ecrire:click", cible: "POST /sessions/s1/bilan", declencher: (p) => p.cliquer("bilan-ecrire") },
+  { geste: "bilan-refuser:click", cible: "POST /sessions/s1/bilan", declencher: (p) => p.cliquer("bilan-refuser") },
   { geste: "boucle-abandonner:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-abandonner") },
   { geste: "boucle-approuver:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-approuver") },
   { geste: "boucle-ouvrir:click", cible: "POST /sessions/s1/boucle", declencher: (p) => p.cliquer("boucle-ouvrir") },

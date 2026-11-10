@@ -1935,9 +1935,23 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!idSessionCourante) return;
   if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
-    await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
+    // M1b-4 : une boucle ouverte ou un bilan en attente — le bilan se montre
+    // avant la remise à zéro, et ne s'écrit au carnet que si on l'accepte.
+    const boucle = dernierEtat && dernierEtat.boucle;
+    const ouverte = boucle && ["plan", "revue", "en_cours"].includes(boucle.phase);
+    let corps;
+    if (dernierEtat && (dernierEtat.bilan_en_attente || ouverte)) {
+      const apercu = await apercuDuBilan();
+      if (apercu) {
+        const accord = confirm(`Avant de réinitialiser : écrire le bilan de la boucle au carnet ?\n\n${apercu.diff}\n\n(Annuler : réinitialiser sans écrire de trace.)`);
+        corps = { accord, empreinte: apercu.empreinte };
+      }
+    }
+    const rendu = await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`, corps);
     oublierPlis(idSessionCourante);
     await rafraichir();
+    // Après la relecture, qui lève les refus : la perte de la trace se dit.
+    if (rendu && rendu.bilan === "refuse") annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'a pas été écrit au carnet, aucune trace n'en reste.");
   });
 };
 
@@ -2791,7 +2805,13 @@ function rendreBoucle(etat) {
   const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).some((a) => a.agent && a.agent !== etat.agent));
   const phase = boucle ? boucle.phase : "";
   const ouverte = phase === "plan" || phase === "revue" || phase === "en_cours";
-  document.getElementById("boucle").hidden = !equipe && !boucle;
+  const bilan = etat && etat.bilan_en_attente;
+  document.getElementById("boucle").hidden = !equipe && !boucle && !bilan;
+  // M1b-4 : le bilan attend la personne — montré, puis écrit ou refusé.
+  for (const id of ["bilan-attente", "bilan-ecrire", "bilan-refuser"]) document.getElementById(id).hidden = !bilan;
+  const texteBilan = document.getElementById("bilan-texte");
+  texteBilan.hidden = !bilan;
+  texteBilan.textContent = bilan || "";
   let texte = boucle ? (PHASES_BOUCLE[phase] || phase) : "Conversation d'équipe : tu peux confier la demande écrite ci-dessous à l'équipe (plan, accord, puis tours).";
   if (boucle && boucle.cause) texte += ` — ${boucle.cause}`;
   if (boucle && (phase === "en_cours" || phase === "finie" || phase === "arretee")) {
@@ -2820,6 +2840,36 @@ function deciderPlan(decision) {
     await rafraichir();
   });
 }
+
+// Le bilan ne s'écrit qu'après lecture de son preview : l'aperçu rend le diff
+// et l'empreinte du carnet, que l'écriture rend au serveur.
+async function apercuDuBilan() {
+  try {
+    return await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "apercu" });
+  } catch (e) {
+    if (e instanceof Refus && e.statut === 409) return null; // rien n'attend
+    throw e;
+  }
+}
+
+document.getElementById("bilan-ecrire").onclick = () => {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    const apercu = await apercuDuBilan();
+    if (!apercu) { await rafraichir(); return; }
+    if (!confirm(`Écrire ce bilan à la fin du carnet ?\n\n${apercu.diff}`)) return;
+    await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "ecrire", empreinte: apercu.empreinte });
+    await rafraichir();
+  });
+};
+
+document.getElementById("bilan-refuser").onclick = () => {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "refuser" });
+    await rafraichir();
+  });
+};
 
 document.getElementById("boucle-approuver").onclick = () => deciderPlan("approuver");
 document.getElementById("boucle-reviser").onclick = () => deciderPlan("reviser");
