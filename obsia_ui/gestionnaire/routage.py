@@ -39,6 +39,10 @@ Routes :
                                     "reviser"|"approuver"|"abandonner",
                                     "remarques"} ;
                                     approuver l'écrit au carnet du chantier
+  POST /sessions/<id>/bilan        le bilan de boucle en attente (M1b-4) :
+                                    {"decision": "apercu"|"ecrire"|"refuser",
+                                    "empreinte"} — écrire exige l'empreinte
+                                    rendue par l'aperçu
 
 **Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
 le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
@@ -107,4 +111,5 @@ SESSIONS_POST = {
     "suppression": "_post_suppression",
     "boucle": "_post_boucle",
     "revue": "_post_revue",
+    "bilan": "_post_bilan",
 }

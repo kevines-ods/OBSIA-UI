@@ -84,7 +84,9 @@ class SessionsMixin:
                 "sessions": [
                     {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
                      "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
-                     "chantier": s.chantier}
+                     "chantier": s.chantier,
+                     # M1b-4 : un bilan de boucle attend la personne.
+                     "bilan_en_attente": module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(s.id) is not None}
                     for s in self.deps.magasin.lister()
                 ]
             },
@@ -137,6 +139,8 @@ class SessionsMixin:
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
         boucle = module_boucle.REGISTRE.obtenir(session.id)
         etat["boucle"] = boucle.vue() if boucle else None
+        bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
+        etat["bilan_en_attente"] = bilan["texte"] if bilan else None
         return etat
 
     def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -539,6 +543,7 @@ class SessionsMixin:
                 boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
                 return
             boucle.tour, boucle.depart = suivant.id, time.monotonic()
+            boucle.membres.append(decision.membre)
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
 
@@ -557,6 +562,93 @@ class SessionsMixin:
         boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
                             autoriser_delegation=False, modele_outil=session.modele_outil)
+
+    def _boucle_cloturer(self, session) -> None:
+        """M1b-4 : une boucle close laisse une ligne au journal et un bilan en attente.
+
+        La ligne de journal est une action consignée (§7.4), sans preview ; le
+        bilan attend hors coffre (`bilans.json`) que la personne soit là pour
+        l'accepter au carnet ou le refuser. Une seule fois par boucle.
+        """
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.phase not in module_boucle.CLOSES or boucle.cloturee:
+            return
+        boucle.cloturee = True
+        try:
+            ecritures.journaliser(
+                self.deps.config.chemin_coffre,
+                f"boucle d'équipe ({session.chantier or 'sans chantier'}) : {boucle.phase}, "
+                f"{boucle.etat.tours} tour(s) de membres, compteur {boucle.etat.compteur}"
+                + (f" — {boucle.cause}" if boucle.cause else ""))
+        except OSError:
+            traceback.print_exc()
+        if session.chantier:
+            module_boucle.bilans(self.deps.config.dossier_donnees).ranger(
+                session.id, module_boucle.texte_du_bilan(boucle, ecritures.maintenant()), session.chantier)
+
+    def _post_bilan(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M1b-4 : le bilan en attente — `apercu`, `ecrire` (avec l'empreinte du
+        preview) ou `refuser`. On n'accorde pas un texte non lu : écrire exige
+        l'empreinte rendue par l'aperçu, et refuse si le carnet a bougé."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("apercu", "ecrire", "refuser"):
+            self._json(400, {"erreur": "décision attendue : apercu, ecrire ou refuser", "code": "decision_inconnue"})
+            return
+        bilan = self._bilan_de(session, pour_apercu=decision == "apercu")
+        if bilan is None:
+            self._json(409, {"erreur": "aucun bilan n'attend", "code": "sans_bilan"})
+            return
+        resultat = self._appliquer_bilan(session, bilan, decision, corps.get("empreinte"))
+        if resultat is not None:
+            self._json(*resultat)
+
+    def _bilan_de(self, session, pour_apercu: bool = False) -> dict | None:
+        """Le bilan en attente ; pour un aperçu avant réinitialisation, celui
+        qu'une boucle encore ouverte laissera — même texte que celui que la
+        réinitialisation rangera en la clôturant."""
+        bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
+        if bilan is not None or not pour_apercu:
+            return bilan
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is None or boucle.phase not in module_boucle.OUVERTES or not session.chantier:
+            return None
+        projete = dataclasses.replace(boucle, phase=module_boucle.ARRETEE, cause=module_boucle.CAUSE_REINITIALISATION)
+        return {"texte": module_boucle.texte_du_bilan(projete, ecritures.maintenant()), "chantier": session.chantier}
+
+    def _clore_pour_reinitialiser(self, session) -> None:
+        """La réinitialisation clôt la boucle ouverte (cadrage (e), Visionnaire)."""
+        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        if boucle is not None and boucle.phase in module_boucle.OUVERTES:
+            boucle.phase, boucle.cause = module_boucle.ARRETEE, module_boucle.CAUSE_REINITIALISATION
+            self._boucle_cloturer(session)
+
+    def _appliquer_bilan(self, session, bilan: dict, decision: str, empreinte) -> tuple | None:
+        """Aperçu, écriture ou refus d'un bilan ; rend (code, corps) à répondre."""
+        coffre = self.deps.config.chemin_coffre
+        magasin_bilans = module_boucle.bilans(self.deps.config.dossier_donnees)
+        if decision == "refuser":
+            magasin_bilans.purger(session.id)
+            try:
+                ecritures.journaliser(coffre, f"boucle d'équipe ({bilan['chantier']}) : bilan refusé, non écrit au carnet")
+            except OSError:
+                traceback.print_exc()
+            return 200, {"bilan": "refuse"}
+        try:
+            if decision == "apercu":
+                diff, emp = module_boucle.apercu_au_carnet(coffre, bilan["chantier"], bilan["texte"])
+                return 200, {"texte": bilan["texte"], "diff": diff, "empreinte": emp}
+            if not isinstance(empreinte, str) or not empreinte:
+                return 400, {"erreur": "écrire demande l'empreinte de l'aperçu", "code": "sans_empreinte"}
+            module_boucle.ecrire_au_carnet(coffre, bilan["chantier"], session.agent, bilan["texte"],
+                                           empreinte=empreinte, objet="bilan")
+        except (ValueError, OSError) as exc:
+            return 409, {"erreur": f"bilan non écrit : {exc}", "code": "carnet_refuse"}
+        magasin_bilans.purger(session.id)
+        return 200, {"bilan": "ecrit"}
 
     def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """M1b : la personne tranche le plan — `reviser`, `approuver` ou `abandonner`.
@@ -587,6 +679,7 @@ class SessionsMixin:
         if decision == "abandonner":
             boucle.phase = module_boucle.ABANDONNEE
             boucle.cause = "plan refusé par la personne" + (f" — {remarques}" if remarques else "")
+            self._boucle_cloturer(session)
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})
             return
@@ -1023,6 +1116,7 @@ class SessionsMixin:
                     if boucle is not None and boucle.tour == tour.id:
                         boucle.phase = module_boucle.ARRETEE
                         boucle.cause = f"erreur interne de la boucle : {type(exc).__name__}: {exc}"
+                self._boucle_cloturer(session)
 
         threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 

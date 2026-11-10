@@ -291,6 +291,7 @@ python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression 
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours
 python3 tests/test_boucle_plan.py             # M1b-3 : départ de la boucle, pause et revue du plan, écriture au carnet à l accord
 python3 tests/test_boucle_tours.py            # M1b-2b : la boucle — ticket au membre, relance du gestionnaire, fin, seconde demande puis arrêt
+python3 tests/test_boucle_bilan.py            # M1b-4 : le bilan — journal à la clôture, bilan en attente, aperçu, écriture, refus, réinitialisation avec accord
 python3 tests/test_ticket_skills_mcp_budget.py     # champs facultatifs skills/mcp (restriction seule) et budget (déclaratif) du bloc delegation (étape 4b-b)
 python3 tests/test_competences_sans_doublon.py     # skill nommé par la fiche : nom seul dans le message système (ligne D2)
 python3 tests/test_equipe_delegation_membre.py     # équipe : délégation incluse et nommée même hors équipe, pas de rotation (étape 4, tranche 3)
