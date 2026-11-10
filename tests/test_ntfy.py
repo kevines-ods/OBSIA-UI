@@ -505,5 +505,6 @@ if __name__ == "__main__":
         print(f"\n{len(ECHECS)} échec(s) :")
         for echec in ECHECS:
             print(f"  - {echec}")
-        sys.exit(1)
-    print("\nTout est vert.")
+    else:
+        print("\nTout est vert.")
+    sys.exit(1 if ECHECS else 0)
