@@ -3,6 +3,11 @@
 > Synthèse de l'analyse en profondeur des quatre dépôts (`OBSIA-atelier`,
 > `OBSIA`, `OBSIA-UI`, `ObsiaUi`), menée sur les arbres locaux de `main`.
 > Document de travail : il constate, il ne décide pas.
+>
+> **Chiffres mesurés le 2026-11-10** : `app.js` 3 838 lignes, Python hors tests
+> 14 187, `delegation.py` + `sous_agents.py` 1 105, `serveur/` 4 048, 162
+> fichiers dans `tests/`. Ils vieilliront : c'est la mesure datée qui fait foi,
+> pas le nombre.
 
 ## 1. Cartographie de l'écosystème
 
@@ -10,7 +15,7 @@
 |---|---|---|
 | **OBSIA-atelier** | L'atelier privé : version de développement, `brouillon/`, features non publiées (équipe, délégation, secrets-solutions) | Actif |
 | **OBSIA** | La distribution publique, dérivée de l'atelier par `scripts/publier.py` (flux à sens unique, fenêtre de validation) | Actif |
-| **OBSIA-UI** | L'interface web Python qui connaît le coffre — remplace AionUi | Très actif, ~18 000 lignes Python + JS, 162 fichiers de test |
+| **OBSIA-UI** | L'interface web Python qui connaît le coffre — remplace AionUi | Très actif, ≈ 18 000 lignes Python + JS, 162 fichiers de test |
 | **ObsiaUi** (Rust/Tauri) | Première tentative d'interface native — gelée, conservée comme expérience | Figé, documenté comme tel |
 
 Le flux est sain : **atelier → OBSIA** (publication filtrée, avec garde
@@ -21,7 +26,8 @@ rien casser.
 
 ## 2. OBSIA (le coffre) — ce qui est solide
 
-- **Contrat central** (`VAULT-CONTRACT.md`, 438 lignes) : noyau autoritaire +
+- **Contrat central** (`IA/system/VAULT-CONTRACT.md`, ≈ 450 lignes, dont un
+  noyau plafonné à 3 950 mots — il est à 3 943) : noyau autoritaire +
   annexes non contraignantes. La règle « toute règle qu'on peut enfreindre
   sans avoir rien chargé est au noyau » est une discipline remarquable.
 - **Frontmatter strict** (`schema: 1`) comme frontière machine ;
@@ -105,7 +111,7 @@ C'est déjà la direction prise ; le cadrage le dit explicitement.
 **b) Un seul schéma de délégation, deux implémentations.** L'atelier a
 `contrat-delegation.md` (ticket/compte rendu vers sous-agent *et* vers
 membre d'équipe) ; OBSIA-UI a `delegation.py` + `sous_agents.py`
-(1 059 lignes). Vérifier que les deux parlent le même format de ticket —
+(1 105 lignes). Vérifier que les deux parlent le même format de ticket —
 sinon l'interface et le coffre divergent silencieusement. **Contrôle
 prioritaire.**
 
