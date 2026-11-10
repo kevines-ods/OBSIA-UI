@@ -2777,7 +2777,8 @@ const PHASES_BOUCLE = {
 
 function rendreBoucle(etat) {
   const boucle = etat && etat.boucle;
-  const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).length > 1);
+  // Même règle que le serveur : au moins un membre autre que l'agent de la session.
+  const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).some((a) => a.agent && a.agent !== etat.agent));
   const phase = boucle ? boucle.phase : "";
   const ouverte = phase === "plan" || phase === "revue" || phase === "en_cours";
   document.getElementById("boucle").hidden = !equipe && !boucle;
@@ -2796,7 +2797,8 @@ function rendreBoucle(etat) {
   }
   document.getElementById("boucle-ouvrir").hidden = !equipe || ouverte;
   // Boucle ouverte : on n'envoie rien d'autre dans le fil (arrêter seulement).
-  if (ouverte) document.getElementById("bouton-lancer").disabled = true;
+  // Recalculé à chaque rendu, pour se rouvrir dès que la boucle se ferme.
+  document.getElementById("bouton-lancer").disabled = ouverte;
 }
 
 function deciderPlan(decision) {
