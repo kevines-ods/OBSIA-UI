@@ -86,6 +86,9 @@ GESTES_ATTENDUS = [
     # Phase 21 : cocher les MCP d'une version, choisir la version par défaut.
     "agents:change",
     "agents:click",
+    # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
+    "bilan-ecrire:click",
+    "bilan-refuser:click",
     # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
     "boucle-abandonner:click",
     "boucle-approuver:click",

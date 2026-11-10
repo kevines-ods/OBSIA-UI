@@ -12,7 +12,7 @@ une équipe, un état donnent une décision. Le compteur de blocage est tenu ici
 ce qu'on en fait (remise à zéro) est M2.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from . import registre
 
@@ -90,6 +90,8 @@ FINIE = "finie"
 ARRETEE = "arretee"
 ABANDONNEE = "abandonnee"  # plan refusé par la personne
 OUVERTES = (PLAN, REVUE, EN_COURS)
+CLOSES = (FINIE, ARRETEE, ABANDONNEE)
+CAUSE_REINITIALISATION = "contexte réinitialisé par la personne"
 
 
 @dataclass
@@ -101,6 +103,8 @@ class Boucle:
     plan: str = ""
     cause: str = ""
     etat: Etat = Etat()
+    membres: list = field(default_factory=list)  # membres sollicités, dans l'ordre des tickets
+    cloturee: bool = False  # bilan déjà rangé : la clôture ne se fait qu'une fois
 
     def vue(self) -> dict:
         return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
@@ -127,6 +131,16 @@ class Boucles:
                 return None
             boucle = Boucle(demande=demande)
             self._par_session[id_session] = boucle
+            return boucle
+
+    def marquer_cloturee(self, id_session: str) -> Boucle | None:
+        """Rend la boucle close à clôturer, une seule fois, sous le verrou ;
+        None si elle est ouverte, absente ou déjà clôturée (relecture M1b-4, 4)."""
+        with self.verrou:
+            boucle = self._par_session.get(id_session)
+            if boucle is None or boucle.phase not in CLOSES or boucle.cloturee:
+                return None
+            boucle.cloturee = True
             return boucle
 
     def oublier(self, id_session: str) -> None:
@@ -180,7 +194,8 @@ def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str) -> str:
     )
 
 
-def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
+def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str, empreinte: str = "",
+                     objet: str = "registre approuvé") -> str:
     """Écrit `ajout` à la fin du carnet, par le serveur (cadrage (e)).
 
     Témoin d'abord (§7.4) : copie datée, preview conservé ; puis l'écriture,
@@ -196,6 +211,9 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
     avant = ecritures.lire(absolu)
     if avant is None:
         raise ValueError("carnet introuvable")
+    # Un preview accordé ne vaut que pour le carnet qu'on a montré.
+    if empreinte and ecritures.empreinte(absolu) != empreinte:
+        raise ValueError("le carnet a changé depuis le preview : revoir le bilan")
     nouveau = avant + ajout
     ecritures.copie_datee(coffre, absolu)
     ecritures.ecrire_preview(coffre, absolu, agent, ecritures.diff_de(absolu, nouveau))
@@ -211,7 +229,7 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
     finally:
         if os.path.exists(temporaire):
             os.unlink(temporaire)
-    ecritures.journaliser(coffre, f"boucle d'équipe : registre approuvé écrit au carnet {relatif}")
+    ecritures.journaliser(coffre, f"boucle d'équipe : {objet} écrit au carnet {relatif}")
     return relatif
 
 
@@ -225,3 +243,109 @@ def consigne_du_plan(demande: str) -> str:
         "« <n>. [<membre>] <ce qu'il fait> -> <ce qu'il rend> ». "
         "Ne délègue rien : le plan attend l'accord de la personne."
     )
+
+
+# ------------------------------------------------------- M1b-4 : le bilan
+# Option (e) : à la clôture, la personne est peut-être absente. Le bilan — les
+# faits du serveur, jamais un récit — attend donc hors coffre, dans le dossier
+# de données, et ne s'écrit au carnet qu'en sa présence, preview montré.
+
+def texte_du_bilan(boucle: Boucle, quand: str) -> str:
+    """Le bloc ajouté au carnet : faits du serveur seulement."""
+    issues = {FINIE: "finie, demande satisfaite", ARRETEE: "arrêtée", ABANDONNEE: "abandonnée",
+              EN_COURS: "interrompue en cours", REVUE: "interrompue en revue", PLAN: "interrompue au plan"}
+    lignes = [
+        f"\n## Bilan de la boucle d'équipe — {quand}\n",
+        f"- Demande : {boucle.demande}",
+        f"- Issue : {issues.get(boucle.phase, boucle.phase)}" + (f" — {boucle.cause}" if boucle.cause else ""),
+        f"- Tours de membres : {boucle.etat.tours}"
+        + (f" ({', '.join(boucle.membres)})" if boucle.membres else ""),
+        f"- Compteur de blocage : {boucle.etat.compteur}",
+    ]
+    return "\n".join(lignes) + "\n"
+
+
+class Bilans:
+    """Les bilans en attente, un par session, dans `bilans.json` (hors coffre)."""
+
+    def __init__(self, dossier_donnees: str):
+        import os
+        import threading
+        self.chemin = os.path.join(dossier_donnees, "bilans.json")
+        self.verrou = threading.Lock()
+
+    def _lire(self) -> dict:
+        """Les bilans ; un fichier illisible est mis de côté, jamais écrasé
+        (les autres sessions y ont peut-être le leur)."""
+        import json
+        import os
+        import time
+        try:
+            with open(self.chemin, encoding="utf-8") as f:
+                donnees = json.load(f)
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            donnees = None
+        if isinstance(donnees, dict):
+            return donnees
+        try:
+            os.replace(self.chemin, f"{self.chemin}.illisible-{int(time.time())}")
+        except OSError:
+            pass
+        return {}
+
+    def _ecrire(self, donnees: dict) -> None:
+        import json
+        import os
+        os.makedirs(os.path.dirname(self.chemin) or ".", exist_ok=True)
+        temporaire = f"{self.chemin}.tmp"
+        with open(temporaire, "w", encoding="utf-8") as f:
+            json.dump(donnees, f, ensure_ascii=False, indent=1)
+        os.replace(temporaire, self.chemin)
+
+    def obtenir(self, id_session: str) -> dict | None:
+        with self.verrou:
+            entree = self._lire().get(id_session)
+        return entree if isinstance(entree, dict) else None
+
+    def ranger(self, id_session: str, texte: str, chantier: str) -> None:
+        """Range le bilan d'une session ; un bilan plus récent remplace l'ancien."""
+        with self.verrou:
+            donnees = self._lire()
+            donnees[id_session] = {"texte": texte, "chantier": chantier}
+            self._ecrire(donnees)
+
+    def purger(self, id_session: str) -> None:
+        with self.verrou:
+            donnees = self._lire()
+            if donnees.pop(id_session, None) is not None:
+                self._ecrire(donnees)
+
+
+_BILANS: dict[str, Bilans] = {}
+_VERROU_BILANS = __import__("threading").Lock()
+
+
+def bilans(dossier_donnees: str) -> Bilans:
+    """Le magasin des bilans de ce dossier de données (un seul par processus)."""
+    import os
+    cle = os.path.abspath(dossier_donnees)
+    with _VERROU_BILANS:
+        if cle not in _BILANS:
+            _BILANS[cle] = Bilans(cle)
+        return _BILANS[cle]
+
+
+def apercu_au_carnet(coffre: str, carnet: str, ajout: str) -> tuple[str, str]:
+    """(diff, empreinte du carnet) : ce que montre le preview d'un bilan."""
+    import os
+    from . import ecritures
+    relatif, zone = ecritures.chemin_lisible(coffre, carnet)
+    if zone == "hors coffre":
+        raise ValueError("le carnet est hors du coffre")
+    absolu = os.path.join(os.path.realpath(coffre), relatif)
+    avant = ecritures.lire(absolu)
+    if avant is None:
+        raise ValueError("carnet introuvable")
+    return ecritures.diff_de(absolu, avant + ajout), ecritures.empreinte(absolu)

@@ -262,6 +262,11 @@
       <button id="boucle-reviser" type="button" hidden>Réviser</button>
       <button id="boucle-abandonner" type="button" hidden>Abandonner</button>
       <button id="boucle-ouvrir" type="button" hidden>Confier la demande à l'équipe</button>
+      <!-- M1b-4 : le bilan d'une boucle close attend ton accord pour le carnet. -->
+      <p id="bilan-attente" hidden>Bilan de la dernière boucle en attente : l'écrire au carnet du chantier ?</p>
+      <pre id="bilan-texte" class="boucle-plan" hidden></pre>
+      <button id="bilan-ecrire" type="button" class="accent" hidden>Voir et écrire au carnet</button>
+      <button id="bilan-refuser" type="button" hidden>Ne pas l'écrire</button>
     </div>
     <div class="lancer-row">
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
