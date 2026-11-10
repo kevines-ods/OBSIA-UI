@@ -121,6 +121,38 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
         """Un guillemet dans `Environment="…"` casserait la ligne de l'unité."""
         self._refus_du_chemin('"')
 
+    def test_un_chemin_avec_un_antislash_est_refuse(self):
+        """Un antislash est une échappement pour systemd : le chemin serait changé."""
+        self._refus_du_chemin("\\")
+
+    def test_les_autres_variables_d_environnement_sont_entre_guillemets(self):
+        """Une espace dans `$HOME` ne doit pas couper la valeur en deux.
+
+        `Environment=OBSIA_UI_ENV=/chemin avec espace` serait lu comme deux mots
+        par systemd : `.env` introuvable, service en boucle. Entre guillemets, la
+        valeur reste entière — pour le `.env` comme pour le venv.
+        """
+        espace = self.dossier / "un dossier avec espace"
+        espace.mkdir(parents=True, exist_ok=True)
+        env_deplace = espace / ".env"
+        env_deplace.write_text(self.env.read_text(encoding="utf-8"), encoding="utf-8")
+        env_deplace.chmod(0o600)
+        venv = espace / "venv"
+        (venv / "bin").mkdir(parents=True, exist_ok=True)
+        python_factice = venv / "bin" / "python"
+        python_factice.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        python_factice.chmod(0o755)
+
+        resultat, unite = self.installer_unite(
+            env={"OBSIA_UI_ENV": str(env_deplace), "OBSIA_UI_VENV": str(venv)}
+        )
+
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        texte = unite.read_text(encoding="utf-8")
+        self.assertIn(" ", str(env_deplace))  # sans espace, l'épreuve ne dirait rien
+        self.assertIn(f'Environment="OBSIA_UI_ENV={env_deplace}"', texte)
+        self.assertIn(f'Environment="OBSIA_UI_VENV={venv}"', texte)
+
     def test_installer_unite_refuse_si_sops_est_introuvable(self):
         """Pas de sops : refus clair, pas une unité qui boucle au démarrage."""
         self.env_sans_path()

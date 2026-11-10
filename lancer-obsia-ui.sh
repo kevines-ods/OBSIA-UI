@@ -904,13 +904,14 @@ if [ "$commande" = installer-unite ]; then
         exit 1
         ;;
     esac
-    # `Environment=` est recopié par systemd, `%` y est un spécificateur (`%i`
-    # deviendrait le nom de l'instance) et un guillemet y casserait la ligne :
-    # une unité qui démarrerait sur un autre chemin — ou pas du tout — vaut
-    # moins qu'un refus, au moment où l'on peut déplacer sops.
+    # `Environment=` est recopié par systemd : `%` y est un spécificateur (`%i`
+    # deviendrait le nom de l'instance), un guillemet y casserait la ligne, et un
+    # antislash y est une échappement. Une unité qui démarrerait sur un autre
+    # chemin — ou pas du tout — vaut moins qu'un refus, au moment où l'on peut
+    # déplacer sops.
     case "$SOPS_ABSOLU" in
-    *%* | *\"*)
-        echo "Le chemin de sops (« $SOPS_ABSOLU ») contient « % » ou un guillemet, que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce chemin." >&2
+    *%* | *\"* | *\\*)
+        echo "Le chemin de sops (« $SOPS_ABSOLU ») contient « % », un guillemet ou un antislash, que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce chemin." >&2
         echo "  Déplacer sops vers un chemin simple (par exemple /usr/local/bin), puis relancer :" >&2
         echo "    ./$(basename "$0") installer-unite" >&2
         exit 1
@@ -923,14 +924,18 @@ if [ "$commande" = installer-unite ]; then
     # /tmp/venv-obsia-ui, vidé au reboot — le venv serait recréé à chaque
     # démarrage, en silence. Non réglé, rien n'est écrit : le défaut du script
     # reste le seul, et une unité existante ne change pas.
-    lignes_env="Environment=OBSIA_UI_ENV=${FICHIER_ENV}
+    #
+    # Toutes les valeurs sont ENTRE GUILLEMETS : un `$HOME` qui contient une
+    # espace couperait la ligne en deux mots, et systemd lirait le second comme
+    # une variable de plus — `.env` introuvable, service en boucle.
+    lignes_env="Environment=\"OBSIA_UI_ENV=${FICHIER_ENV}\"
 # Le sops du shell, noté en absolu : le PATH de l'unité est minimal. Entre
-# guillemets, il peut porter des espaces sans se couper ; le pour-cent et le
-# guillemet sont refusés plus haut, systemd les interpréterait.
+# guillemets, il peut porter des espaces sans se couper ; le pour-cent, le
+# guillemet et l'antislash sont refusés plus haut, systemd les interpréterait.
 Environment=\"OBSIA_UI_SOPS=${SOPS_ABSOLU}\""
     if [ -n "${OBSIA_UI_VENV:-}" ]; then
         lignes_env="${lignes_env}
-Environment=OBSIA_UI_VENV=${OBSIA_UI_VENV}"
+Environment=\"OBSIA_UI_VENV=${OBSIA_UI_VENV}\""
     fi
     neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
     cat >"$neuve" <<FIN

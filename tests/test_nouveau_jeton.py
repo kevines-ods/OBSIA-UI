@@ -810,7 +810,7 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         unite = self.chemin_unite().read_text(encoding="utf-8")
         self.assertNotIn("OBSIA_UI_VENV", unite)
         # La ligne qui existait reste : c'est elle que le mode service lit.
-        self.assertIn(f"Environment=OBSIA_UI_ENV={self.env}", unite)
+        self.assertIn(f'Environment="OBSIA_UI_ENV={self.env}"', unite)
 
     def test_avec_variable_lunite_porte_le_venv(self):
         """Le venv réglé voyage avec l'unité — sinon la réinstallation l'oublie."""
@@ -819,8 +819,8 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         self.assertEqual(resultat.returncode, 0, sortie)
 
         unite = self.chemin_unite().read_text(encoding="utf-8")
-        self.assertIn(f"Environment=OBSIA_UI_VENV={self.venv_durable}", unite)
-        self.assertIn(f"Environment=OBSIA_UI_ENV={self.env}", unite)
+        self.assertIn(f'Environment="OBSIA_UI_VENV={self.venv_durable}"', unite)
+        self.assertIn(f'Environment="OBSIA_UI_ENV={self.env}"', unite)
         # L'unité a bien été installée par le faux système, pas seulement écrite.
         appels = self.appels.read_text(encoding="utf-8")
         self.assertIn("--user daemon-reload", appels)
