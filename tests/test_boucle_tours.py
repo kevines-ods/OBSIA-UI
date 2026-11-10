@@ -25,7 +25,18 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
 sys.path.insert(0, ICI)
 
-from test_boucle_plan import AGENT, CARNET, CARNET_TEXTE, attendre, requete, verifier, ECHECS  # noqa: E402
+from test_boucle_plan import AGENT, CARNET, CARNET_TEXTE, attendre, requete  # noqa: E402
+
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    marque = "OK " if condition else "ÉCHEC"
+    print(f"[{marque}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+    return condition
+
 from test_boucle_moteur import reponse as registre_json  # noqa: E402
 from test_registre_de_progression import SCHEMA  # noqa: E402
 
@@ -165,4 +176,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit(1 if ECHECS else 0)
