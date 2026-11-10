@@ -202,11 +202,15 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
     # Temporaire puis `os.replace` : une coupure laisse l'ancien carnet entier,
     # jamais un carnet tronqué (relecture M1b, point 4).
     temporaire = f"{absolu}.boucle-tmp"
-    with open(temporaire, "w", encoding="utf-8") as f:
-        f.write(nouveau)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temporaire, absolu)
+    try:
+        with open(temporaire, "w", encoding="utf-8") as f:
+            f.write(nouveau)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporaire, absolu)
+    finally:
+        if os.path.exists(temporaire):
+            os.unlink(temporaire)
     ecritures.journaliser(coffre, f"boucle d'équipe : registre approuvé écrit au carnet {relatif}")
     return relatif
 
