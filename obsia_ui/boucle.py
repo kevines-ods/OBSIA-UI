@@ -88,6 +88,7 @@ REVUE = "revue"  # le plan attend la personne : aucun ticket avant son accord
 EN_COURS = "en_cours"  # plan approuvé et écrit au carnet
 FINIE = "finie"
 ARRETEE = "arretee"
+ABANDONNEE = "abandonnee"  # plan refusé par la personne
 OUVERTES = (PLAN, REVUE, EN_COURS)
 
 
@@ -95,7 +96,8 @@ OUVERTES = (PLAN, REVUE, EN_COURS)
 class Boucle:
     demande: str
     phase: str = PLAN
-    tour: str = ""  # identifiant du tour du gestionnaire attendu
+    tour: str = ""  # identifiant du tour attendu (gestionnaire ou membre)
+    depart: float = 0.0  # time.monotonic() au départ de ce tour : un arrêt postérieur l'emporte
     plan: str = ""
     cause: str = ""
     etat: Etat = Etat()
@@ -197,8 +199,14 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str) -> str:
     nouveau = avant + ajout
     ecritures.copie_datee(coffre, absolu)
     ecritures.ecrire_preview(coffre, absolu, agent, ecritures.diff_de(absolu, nouveau))
-    with open(absolu, "w", encoding="utf-8") as f:
+    # Temporaire puis `os.replace` : une coupure laisse l'ancien carnet entier,
+    # jamais un carnet tronqué (relecture M1b, point 4).
+    temporaire = f"{absolu}.boucle-tmp"
+    with open(temporaire, "w", encoding="utf-8") as f:
         f.write(nouveau)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temporaire, absolu)
     ecritures.journaliser(coffre, f"boucle d'équipe : registre approuvé écrit au carnet {relatif}")
     return relatif
 

@@ -36,7 +36,8 @@ Routes :
                                     le gestionnaire rédige le plan, qui attend
                                     l'accord de la personne
   POST /sessions/<id>/revue        tranche le plan (M1b) : {"decision":
-                                    "reviser"|"approuver", "remarques"} ;
+                                    "reviser"|"approuver"|"abandonner",
+                                    "remarques"} ;
                                     approuver l'écrit au carnet du chantier
 
 **Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait

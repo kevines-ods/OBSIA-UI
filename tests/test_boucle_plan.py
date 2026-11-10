@@ -13,9 +13,11 @@
   6. `POST /sessions/<id>/revue {decision: "reviser", remarques}` : un nouveau
      tour du gestionnaire (sans délégation) porte plan et remarques ; phase
      `plan` puis `revue` ; remarques vides refusées (400).
+  8. `{decision: "abandonner"}` ferme la boucle (cause dite) ; une boucle
+     sans chantier est refusée dès le départ (409).
   7. `{decision: "approuver"}` : le serveur écrit le registre et la revue à la
      fin du carnet du chantier (copie datée, preview conservé, journal),
-     phase `en_cours` ; sans chantier, 409 et rien d'écrit ; décision inconnue
+     phase `en_cours` ; décision inconnue
      400 ; hors phase `revue`, 409 ; le gestionnaire repart (étape 3).
 
 Usage : python3 tests/test_boucle_plan.py
@@ -118,7 +120,9 @@ def main():
             f.write(AGENT.format(nom=nom))
     equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
     with open(os.path.join(equipes, "duo.md"), "w") as f:
-        f.write(EQUIPE.format(chantier=""))
+        f.write(EQUIPE.format(chantier=f"chantier: {CARNET}\n"))
+    with open(os.path.join(equipes, "sans.md"), "w") as f:
+        f.write(EQUIPE.format(chantier="").replace("nom: duo", "nom: sans"))
     with open(os.path.join(equipes, "trio.md"), "w") as f:
         f.write(EQUIPE.format(chantier=f"chantier: {CARNET}\n").replace("nom: duo", "nom: trio"))
     serveur_openai, port = fake_openai.demarrer()
@@ -158,6 +162,11 @@ def main():
         st, r = requete("POST", f"{base}/sessions/{seule['id']}/boucle", {"demande": "x"})
         verifier("5. session sans équipe : 409", st == 409, f"HTTP {st} {r}")
 
+        _, sans = requete("POST", f"{base}/sessions", {"equipe": "sans"})
+        st, r = requete("POST", f"{base}/sessions/{sans['id']}/boucle", {"demande": "x"})
+        verifier("5. boucle sans chantier : 409, aucun tour",
+                 st == 409 and r.get("code") == "sans_chantier" and not vus, f"HTTP {st} {r} {vus}")
+
         # 1. départ
         st, r = requete("POST", f"{base}/sessions/{sid}/boucle", {"demande": "rédiger la note de cadrage"})
         verifier("1. départ : 202", st == 202, f"HTTP {st} {r}")
@@ -182,9 +191,7 @@ def main():
         verifier("2. le tour du gestionnaire tourne sans délégation par bloc",
                  vus == [("assistant", False)], f"{vus}")
 
-        # 7. approbation refusée sans chantier, et décisions mal formées
-        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "approuver"})
-        verifier("7. approuver sans chantier : 409", st == 409 and r.get("code") == "sans_chantier", f"HTTP {st} {r}")
+        # 7. décisions mal formées
         st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "peut-etre"})
         verifier("7. décision inconnue : 400", st == 400, f"HTTP {st} {r}")
         st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "reviser", "remarques": " "})
@@ -199,6 +206,14 @@ def main():
         verifier("6. le second tour porte les remarques",
                  len(tours) == 2 and "ajoute une relecture" in tours[1]["instruction"], f"{tours}")
         verifier("6. révision sans délégation par bloc", vus[-1] == ("assistant", False), f"{vus}")
+
+        # 8. abandonner : la boucle se ferme, une nouvelle peut s'ouvrir
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "abandonner", "remarques": "hors sujet"})
+        verifier("8. abandonner : 200, phase abandonnee, cause dite",
+                 st == 200 and r.get("boucle", {}).get("phase") == "abandonnee"
+                 and "hors sujet" in r["boucle"].get("cause", ""), f"HTTP {st} {r}")
+        st, r = requete("POST", f"{base}/sessions/{sid}/revue", {"decision": "approuver"})
+        verifier("8. plus rien à trancher : 409", st == 409, f"HTTP {st} {r}")
 
         # 7. approbation avec chantier
         _, s3 = requete("POST", f"{base}/sessions", {"equipe": "trio"})

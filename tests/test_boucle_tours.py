@@ -6,6 +6,12 @@
      sous le fournisseur et le modèle que l'équipe lui donne, sans délégation.
   3. Le tour du membre fini, le gestionnaire est relancé ; `demande_satisfaite`
      vrai : la boucle finit (phase `finie`), aucun tour de plus.
+  5. Arrêt pendant le tour d'un membre : la boucle s'arrête, le gestionnaire
+     n'est pas relancé.
+  6. La limite vient de la configuration (`OBSIA_UI_BOUCLE_LIMITE`) : au-delà,
+     arrêt avec la limite pour cause.
+  7. Carnet disparu à l'approbation : 409, rien d'écrit, le plan reste en
+     revue (on peut encore l'abandonner).
   4. Une réponse sans registre vaut une seconde demande (tour du gestionnaire
      qui en porte la cause), puis l'arrêt (phase `arretee`, cause dite).
 
@@ -45,7 +51,7 @@ nom: {nom}
 chantier: {carnet}
 agents:
   - assistant | openai_compat | {modele} | gestionnaire
-  - visionnaire | openai_compat | test-model | relecteur
+  - visionnaire | openai_compat | {membre} | relecteur
 ---
 Une équipe de test.
 """
@@ -91,16 +97,18 @@ def main():
         with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w") as f:
             f.write(AGENT.format(nom=nom))
     with open(os.path.join(equipes, "scripte.md"), "w") as f:
-        f.write(EQUIPE.format(nom="scripte", carnet=CARNET, modele="gest-boucle"))
+        f.write(EQUIPE.format(nom="scripte", carnet=CARNET, modele="gest-boucle", membre="test-model"))
     with open(os.path.join(equipes, "bavard.md"), "w") as f:
-        f.write(EQUIPE.format(nom="bavard", carnet=CARNET, modele="test-model"))
+        f.write(EQUIPE.format(nom="bavard", carnet=CARNET, modele="test-model", membre="test-model"))
+    with open(os.path.join(equipes, "lent.md"), "w") as f:
+        f.write(EQUIPE.format(nom="lent", carnet=CARNET, modele="gest-boucle", membre="boucle"))
     serveur_openai, port = fake_openai.demarrer()
     avant = dict(os.environ)
     os.environ.update({
         "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port}/v1",
-        "OBSIA_UI_OPENAI_API_KEY": "bonne-cle",
+        "OBSIA_UI_OPENAI_API_KEY": "bonne-cle", "OBSIA_UI_BOUCLE_LIMITE": "2",
     })
     from obsia_ui import config, server
     from obsia_ui.gestionnaire.sessions import SessionsMixin
@@ -157,6 +165,51 @@ def main():
         verifier("4. la seconde demande porte la cause",
                  len(tours2) == 3 and "registre" in tours2[2]["instruction"].lower(), f"{tours2[-1:]}")
         verifier("4. aucun tour de membre", all(a == "assistant" for a, _, _ in vus[n:]), f"{vus[n:]}")
+
+        def parcours_jusqu_a_revue(equipe):
+            _, s_ = requete("POST", f"{base}/sessions", {"equipe": equipe})
+            requete("POST", f"{base}/sessions/{s_['id']}/boucle", {"demande": "cadrer"})
+            verifier(f"{equipe} en revue", attendre(lambda: phase(base, s_["id"])[1].get("phase") == "revue"))
+            return s_["id"]
+
+        # 5. arrêt pendant le tour d'un membre (modèle « boucle » : il pense sans fin)
+        REPONSES[:] = ["1. [visionnaire] relire", registre_json(membre="visionnaire", consigne="relis")]
+        sid5 = parcours_jusqu_a_revue("lent")
+        requete("POST", f"{base}/sessions/{sid5}/revue", {"decision": "approuver"})
+        verifier("5. le membre est en train de tourner",
+                 attendre(lambda: any(t.get("agent") == "visionnaire" and not t.get("termine")
+                                      for t in phase(base, sid5)[0].get("tours", []))))
+        requete("POST", f"{base}/sessions/{sid5}/arret", {})
+        verifier("5. la boucle s'arrête", attendre(lambda: phase(base, sid5)[1].get("phase") == "arretee"),
+                 f"{phase(base, sid5)[1]}")
+        e5, b5 = phase(base, sid5)
+        verifier("5. cause : arrêtée par la personne", "personne" in (b5.get("cause") or ""), f"{b5}")
+        verifier("5. aucun gestionnaire relancé après l'arrêt",
+                 [t.get("agent") for t in e5.get("tours", [])] == ["assistant", "assistant", "visionnaire"],
+                 f"{[t.get('agent') for t in e5.get('tours', [])]}")
+
+        # 6. limite de configuration (2) : le troisième ticket n'part pas
+        REPONSES[:] = ["1. [visionnaire] relire"] + [registre_json(membre="visionnaire", consigne="encore")] * 3
+        sid6 = parcours_jusqu_a_revue("scripte")
+        requete("POST", f"{base}/sessions/{sid6}/revue", {"decision": "approuver"})
+        verifier("6. arrêt à la limite", attendre(lambda: phase(base, sid6)[1].get("phase") == "arretee"),
+                 f"{phase(base, sid6)[1]}")
+        _, b6 = phase(base, sid6)
+        verifier("6. cause : limite de 2 tours, deux tickets partis",
+                 "limite de 2 tours" in (b6.get("cause") or "") and b6.get("tours") == 2, f"{b6}")
+
+        # 7. carnet disparu à l'approbation
+        REPONSES[:] = ["1. [visionnaire] relire"]
+        sid7 = parcours_jusqu_a_revue("scripte")
+        os.rename(os.path.join(coffre, CARNET), os.path.join(coffre, CARNET + ".ailleurs"))
+        copies_avant = os.listdir(os.path.join(coffre, "_MAINTENANCE", "copies"))
+        st, r = requete("POST", f"{base}/sessions/{sid7}/revue", {"decision": "approuver"})
+        verifier("7. carnet absent : 409", st == 409 and r.get("code") == "carnet_refuse", f"HTTP {st} {r}")
+        verifier("7. rien d'écrit", os.listdir(os.path.join(coffre, "_MAINTENANCE", "copies")) == copies_avant
+                 and not os.path.exists(os.path.join(coffre, CARNET)))
+        verifier("7. le plan reste en revue", phase(base, sid7)[1].get("phase") == "revue")
+        st, r = requete("POST", f"{base}/sessions/{sid7}/revue", {"decision": "abandonner"})
+        verifier("7. on peut l'abandonner", st == 200, f"HTTP {st} {r}")
     finally:
         SessionsMixin._executer_tour = origine
         srv.shutdown()

@@ -452,6 +452,12 @@ class SessionsMixin:
         if not [m for m in membres if m and m != session.agent]:
             self._json(409, {"erreur": "une boucle demande une équipe d'au moins un membre", "code": "sans_equipe"})
             return
+        if not session.chantier:
+            # Le plan approuvé s'écrit au carnet : sans chantier, une boucle
+            # resterait en revue sans issue (relecture M1b, point 1).
+            self._json(409, {"erreur": "une boucle écrit au carnet : la session ne sert aucun chantier",
+                             "code": "sans_chantier"})
+            return
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
         except vault.AgentIntrouvable as exc:
@@ -468,7 +474,7 @@ class SessionsMixin:
             module_boucle.REGISTRE.oublier(session.id)
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
-        boucle.tour = tour.id
+        boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._json(202, {"boucle": boucle.vue()})
         self._personne_a_agi(session.id)
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
@@ -485,9 +491,14 @@ class SessionsMixin:
         boucle = module_boucle.REGISTRE.obtenir(session.id)
         if boucle is None or boucle.tour != tour.id:
             return
-        if tour.arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
+        with self.deps.reveils.verrou:
+            arret = self.deps.reveils.arrets.get(session.id, 0.0)
+        # Un arrêt cliqué entre deux tours, ou juste avant la fin de celui-ci,
+        # ne laisse pas repartir la boucle (relecture M1b, point 2).
+        arrete = tour.arrete or arret > boucle.depart
+        if arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
             boucle.phase = module_boucle.ARRETEE
-            boucle.cause = "arrêtée par la personne" if tour.arrete else (
+            boucle.cause = "arrêtée par la personne" if arrete else (
                 tour.erreur or "le gestionnaire n'a rendu aucun plan")
             return
         if boucle.phase == module_boucle.PLAN:
@@ -502,11 +513,12 @@ class SessionsMixin:
         membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
         try:
             schema = registre.charger_schema(self.deps.config.chemin_coffre)
-        except registre.SchemaIntrouvable as exc:
+        except (registre.SchemaIntrouvable, ValueError) as exc:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, f"schéma du registre inutilisable : {exc}"
             return
         decision = module_boucle.decider(tour.reponse or "", schema,
-                                         [m for m in membres if m != session.agent], session.agent, boucle.etat)
+                                         [m for m in membres if m != session.agent], session.agent, boucle.etat,
+                                         limite=self.deps.config.boucle_limite)
         boucle.etat = decision.etat
         if decision.action == module_boucle.FINIR:
             boucle.phase = module_boucle.FINIE
@@ -523,7 +535,7 @@ class SessionsMixin:
             except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
                 boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
                 return
-            boucle.tour = suivant.id
+            boucle.tour, boucle.depart = suivant.id, time.monotonic()
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
 
@@ -535,12 +547,12 @@ class SessionsMixin:
         except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
             return
-        boucle.tour = tour.id
+        boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
                             autoriser_delegation=False, modele_outil=session.modele_outil)
 
     def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """M1b : la personne tranche le plan — `reviser` ou `approuver`.
+        """M1b : la personne tranche le plan — `reviser`, `approuver` ou `abandonner`.
 
         Réviser relance le gestionnaire avec ses remarques, toujours sans
         délégation par bloc. Approuver fait écrire par le serveur le registre
@@ -553,8 +565,9 @@ class SessionsMixin:
             return
         decision = corps.get("decision")
         remarques = corps.get("remarques") or ""
-        if decision not in ("reviser", "approuver") or not isinstance(remarques, str):
-            self._json(400, {"erreur": "décision attendue : reviser ou approuver", "code": "decision_inconnue"})
+        if decision not in ("reviser", "approuver", "abandonner") or not isinstance(remarques, str):
+            self._json(400, {"erreur": "décision attendue : reviser, approuver ou abandonner",
+                             "code": "decision_inconnue"})
             return
         remarques = remarques.strip()
         if decision == "reviser" and not remarques:
@@ -563,6 +576,12 @@ class SessionsMixin:
         boucle = module_boucle.REGISTRE.obtenir(session.id)
         if boucle is None or boucle.phase != module_boucle.REVUE:
             self._json(409, {"erreur": "aucun plan n'attend de revue", "code": "hors_revue"})
+            return
+        if decision == "abandonner":
+            boucle.phase = module_boucle.ABANDONNEE
+            boucle.cause = "plan refusé par la personne" + (f" — {remarques}" if remarques else "")
+            self._personne_a_agi(session.id)
+            self._json(200, {"boucle": boucle.vue()})
             return
         if decision == "approuver":
             if not session.chantier:
@@ -595,6 +614,7 @@ class SessionsMixin:
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
         boucle.phase, boucle.tour, boucle.plan = module_boucle.PLAN, tour.id, ""
+        boucle.depart = time.monotonic()
         self._json(202, {"boucle": boucle.vue()})
         self._personne_a_agi(session.id)
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
@@ -986,8 +1006,14 @@ class SessionsMixin:
             finally:
                 try:
                     self._boucle_apres_tour(session, tour)
-                except Exception:  # noqa: BLE001 — la boucle ne tue pas le fil
+                except Exception as exc:  # noqa: BLE001 — la boucle ne tue pas le fil
                     traceback.print_exc()
+                    # Une boucle ne reste jamais `en_cours` sans tour : elle
+                    # s'arrête, cause dite (relecture M1b, point 3).
+                    boucle = module_boucle.REGISTRE.obtenir(session.id)
+                    if boucle is not None and boucle.tour == tour.id:
+                        boucle.phase = module_boucle.ARRETEE
+                        boucle.cause = f"erreur interne de la boucle : {type(exc).__name__}: {exc}"
 
         threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 
