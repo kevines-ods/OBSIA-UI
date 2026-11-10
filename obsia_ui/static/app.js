@@ -808,11 +808,12 @@ let dernierEtat = null;
 
 // Un refus du serveur, tel qu'il se transmet : le statut et la raison.
 class Refus extends Error {
-  constructor(statut, raison) {
+  constructor(statut, raison, code = "") {
     super(raison);
     this.name = "Refus";
     this.statut = statut;
     this.raison = raison;
+    this.code = code; // le `code` du serveur, quand il en donne un
   }
 }
 
@@ -840,7 +841,7 @@ async function appel(methode, chemin, corps) {
   if (!rep.ok) {
     throw new Refus(rep.status, donnees && donnees.erreur
       ? donnees.erreur
-      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`, (donnees && donnees.code) || "");
   }
   return donnees;
 }
@@ -1944,14 +1945,14 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
       const apercu = await apercuDuBilan();
       if (apercu) {
         const accord = confirm(`Avant de réinitialiser : écrire le bilan de la boucle au carnet ?\n\n${apercu.diff}\n\n(Annuler : réinitialiser sans écrire de trace.)`);
-        corps = { accord, empreinte: apercu.empreinte };
+        corps = { accord, empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte };
       }
     }
     const rendu = await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`, corps);
     oublierPlis(idSessionCourante);
     await rafraichir();
     // Après la relecture, qui lève les refus : la perte de la trace se dit.
-    if (rendu && rendu.bilan === "refuse") annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'a pas été écrit au carnet, aucune trace n'en reste.");
+    if (rendu && rendu.bilan === "refuse") annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'a pas été écrit au carnet, aucune trace au carnet (le journal garde la ligne de clôture).");
   });
 };
 
@@ -2847,7 +2848,7 @@ async function apercuDuBilan() {
   try {
     return await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "apercu" });
   } catch (e) {
-    if (e instanceof Refus && e.statut === 409) return null; // rien n'attend
+    if (e instanceof Refus && e.code === "sans_bilan") return null; // rien n'attend
     throw e;
   }
 }
@@ -2858,7 +2859,8 @@ document.getElementById("bilan-ecrire").onclick = () => {
     const apercu = await apercuDuBilan();
     if (!apercu) { await rafraichir(); return; }
     if (!confirm(`Écrire ce bilan à la fin du carnet ?\n\n${apercu.diff}`)) return;
-    await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "ecrire", empreinte: apercu.empreinte });
+    await appel("POST", `/sessions/${idSessionCourante}/bilan`,
+      { decision: "ecrire", empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte });
     await rafraichir();
   });
 };

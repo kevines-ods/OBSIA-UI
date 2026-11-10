@@ -133,6 +133,16 @@ class Boucles:
             self._par_session[id_session] = boucle
             return boucle
 
+    def marquer_cloturee(self, id_session: str) -> Boucle | None:
+        """Rend la boucle close à clôturer, une seule fois, sous le verrou ;
+        None si elle est ouverte, absente ou déjà clôturée (relecture M1b-4, 4)."""
+        with self.verrou:
+            boucle = self._par_session.get(id_session)
+            if boucle is None or boucle.phase not in CLOSES or boucle.cloturee:
+                return None
+            boucle.cloturee = True
+            return boucle
+
     def oublier(self, id_session: str) -> None:
         with self.verrou:
             self._par_session.pop(id_session, None)
@@ -265,13 +275,25 @@ class Bilans:
         self.verrou = threading.Lock()
 
     def _lire(self) -> dict:
+        """Les bilans ; un fichier illisible est mis de côté, jamais écrasé
+        (les autres sessions y ont peut-être le leur)."""
         import json
+        import os
+        import time
         try:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return {}
-        return donnees if isinstance(donnees, dict) else {}
+        except (OSError, ValueError):
+            donnees = None
+        if isinstance(donnees, dict):
+            return donnees
+        try:
+            os.replace(self.chemin, f"{self.chemin}.illisible-{int(time.time())}")
+        except OSError:
+            pass
+        return {}
 
     def _ecrire(self, donnees: dict) -> None:
         import json
@@ -302,15 +324,17 @@ class Bilans:
 
 
 _BILANS: dict[str, Bilans] = {}
+_VERROU_BILANS = __import__("threading").Lock()
 
 
 def bilans(dossier_donnees: str) -> Bilans:
-    """Le magasin des bilans de ce dossier de données (un par processus)."""
+    """Le magasin des bilans de ce dossier de données (un seul par processus)."""
     import os
     cle = os.path.abspath(dossier_donnees)
-    if cle not in _BILANS:
-        _BILANS[cle] = Bilans(cle)
-    return _BILANS[cle]
+    with _VERROU_BILANS:
+        if cle not in _BILANS:
+            _BILANS[cle] = Bilans(cle)
+        return _BILANS[cle]
 
 
 def apercu_au_carnet(coffre: str, carnet: str, ajout: str) -> tuple[str, str]:

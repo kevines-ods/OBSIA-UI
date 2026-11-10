@@ -10,6 +10,7 @@
      empreinte}` le bilan s'écrit avant la remise à zéro, avec `accord: false`
      il se purge, sans `accord` il reste en attente.
   4. Supprimer la session purge son bilan.
+  5. Un `bilans.json` illisible est mis de côté, jamais écrasé.
 
 Usage : python3 tests/test_boucle_bilan.py
 """
@@ -65,6 +66,20 @@ def _sequence_scriptee():
 def phase(base, sid):
     _, e = requete("GET", f"{base}/sessions/{sid}")
     return e, (e.get("boucle") or {})
+
+
+def bilans_illisibles():
+    """5. Un bilans.json illisible est mis de côté, jamais écrasé."""
+    from obsia_ui import boucle
+    dossier = tempfile.mkdtemp(prefix="obsia-bilans-illisibles-")
+    with open(os.path.join(dossier, "bilans.json"), "w") as f:
+        f.write("{pas du json")
+    b = boucle.Bilans(dossier)
+    b.ranger("s1", "texte", "c.md")
+    mis_de_cote = [n for n in os.listdir(dossier) if n.startswith("bilans.json.illisible-")]
+    verifier("5. fichier illisible mis de côté, contenu gardé", len(mis_de_cote) == 1
+             and open(os.path.join(dossier, mis_de_cote[0])).read() == "{pas du json", f"{os.listdir(dossier)}")
+    verifier("5. le nouveau bilan est rangé", b.obtenir("s1") == {"texte": "texte", "chantier": "c.md"})
 
 
 def main():
@@ -165,11 +180,14 @@ def main():
                  st == 200 and "Bilan de la boucle" in ap.get("diff", "") and ap.get("empreinte"), f"HTTP {st} {ap}")
         with open(os.path.join(coffre, CARNET), "a") as f:
             f.write("- une ligne écrite entre-temps\n")
-        st, r = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "ecrire", "empreinte": ap["empreinte"]})
+        st, r = requete("POST", f"{base}/sessions/{sid}/bilan",
+                        {"decision": "ecrire", "empreinte": ap["empreinte"], "empreinte_texte": "autre"})
+        verifier("2. texte différent de l'aperçu : 409 bilan_change", st == 409 and r.get("code") == "bilan_change", f"HTTP {st} {r}")
+        st, r = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "ecrire", "empreinte": ap["empreinte"], "empreinte_texte": ap["empreinte_texte"]})
         verifier("2. carnet changé depuis l'aperçu : 409, rien d'écrit",
                  st == 409 and "Bilan de la boucle" not in carnet(), f"HTTP {st} {r}")
         _, ap = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "apercu"})
-        st, r = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "ecrire", "empreinte": ap["empreinte"]})
+        st, r = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "ecrire", "empreinte": ap["empreinte"], "empreinte_texte": ap["empreinte_texte"]})
         verifier("2. écrire : 200, bilan au carnet", st == 200 and "Bilan de la boucle" in carnet(), f"HTTP {st} {r}")
         verifier("2. purgé après écriture", phase(base, sid)[0].get("bilan_en_attente") is None and sid not in bilans_json())
         verifier("2. l'écriture est au journal", "bilan écrit au carnet" in journal(), journal())
@@ -193,7 +211,7 @@ def main():
         st, ap = requete("POST", f"{base}/sessions/{sid3}/bilan", {"decision": "apercu"})
         verifier("3. aperçu d'une boucle ouverte : le bilan qu'elle laissera",
                  st == 200 and "contexte réinitialisé" in ap.get("texte", ""), f"HTTP {st} {ap}")
-        st, r = requete("POST", f"{base}/sessions/{sid3}/reinitialisation", {"accord": True, "empreinte": ap["empreinte"]})
+        st, r = requete("POST", f"{base}/sessions/{sid3}/reinitialisation", {"accord": True, "empreinte": ap["empreinte"], "empreinte_texte": ap["empreinte_texte"]})
         verifier("3. réinitialiser avec accord : 200, bilan écrit",
                  st == 200 and r.get("bilan") == "ecrit" and carnet().count("contexte réinitialisé") == 1, f"HTTP {st} {r}")
         e3, b3 = phase(base, sid3)
@@ -236,5 +254,6 @@ def main():
 
 
 if __name__ == "__main__":
+    bilans_illisibles()
     main()
     sys.exit(1 if ECHECS else 0)

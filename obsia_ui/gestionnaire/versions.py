@@ -336,7 +336,7 @@ class VersionsMixin:
             bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
             if bilan is not None:
                 code, rendu = self._appliquer_bilan(session, bilan, "ecrire" if corps.get("accord") is True else "refuser",
-                                                    corps.get("empreinte"))
+                                                    corps.get("empreinte"), corps.get("empreinte_texte"))
                 if code != 200:
                     self._json(code, rendu)
                     return

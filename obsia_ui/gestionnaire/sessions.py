@@ -541,6 +541,7 @@ class SessionsMixin:
                 suivant = self.deps.magasin.demarrer_tour(session, decision.consigne, agent=decision.membre, seul=True)
             except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
                 boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
+                self._boucle_cloturer(session)
                 return
             boucle.tour, boucle.depart = suivant.id, time.monotonic()
             boucle.membres.append(decision.membre)
@@ -558,6 +559,7 @@ class SessionsMixin:
                                                    affichage={"qui": "boucle", "texte": resume})
         except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
+            self._boucle_cloturer(session)  # relecture M1b-4, point 3 : jamais close sans trace
             return
         boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
@@ -570,10 +572,9 @@ class SessionsMixin:
         bilan attend hors coffre (`bilans.json`) que la personne soit là pour
         l'accepter au carnet ou le refuser. Une seule fois par boucle.
         """
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
-        if boucle is None or boucle.phase not in module_boucle.CLOSES or boucle.cloturee:
+        boucle = module_boucle.REGISTRE.marquer_cloturee(session.id)
+        if boucle is None:
             return
-        boucle.cloturee = True
         try:
             ecritures.journaliser(
                 self.deps.config.chemin_coffre,
@@ -602,14 +603,16 @@ class SessionsMixin:
         if bilan is None:
             self._json(409, {"erreur": "aucun bilan n'attend", "code": "sans_bilan"})
             return
-        resultat = self._appliquer_bilan(session, bilan, decision, corps.get("empreinte"))
+        resultat = self._appliquer_bilan(session, bilan, decision, corps.get("empreinte"),
+                                         corps.get("empreinte_texte"))
         if resultat is not None:
             self._json(*resultat)
 
     def _bilan_de(self, session, pour_apercu: bool = False) -> dict | None:
         """Le bilan en attente ; pour un aperçu avant réinitialisation, celui
-        qu'une boucle encore ouverte laissera — même texte que celui que la
-        réinitialisation rangera en la clôturant."""
+        qu'une boucle encore ouverte laissera si on la réinitialise maintenant.
+        Si elle bouge d'ici là, l'empreinte du texte ne correspond plus et
+        l'écriture est refusée (409 `bilan_change`)."""
         bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
         if bilan is not None or not pour_apercu:
             return bilan
@@ -626,7 +629,8 @@ class SessionsMixin:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, module_boucle.CAUSE_REINITIALISATION
             self._boucle_cloturer(session)
 
-    def _appliquer_bilan(self, session, bilan: dict, decision: str, empreinte) -> tuple | None:
+    def _appliquer_bilan(self, session, bilan: dict, decision: str, empreinte,
+                         empreinte_texte=None) -> tuple | None:
         """Aperçu, écriture ou refus d'un bilan ; rend (code, corps) à répondre."""
         coffre = self.deps.config.chemin_coffre
         magasin_bilans = module_boucle.bilans(self.deps.config.dossier_donnees)
@@ -640,9 +644,14 @@ class SessionsMixin:
         try:
             if decision == "apercu":
                 diff, emp = module_boucle.apercu_au_carnet(coffre, bilan["chantier"], bilan["texte"])
-                return 200, {"texte": bilan["texte"], "diff": diff, "empreinte": emp}
-            if not isinstance(empreinte, str) or not empreinte:
-                return 400, {"erreur": "écrire demande l'empreinte de l'aperçu", "code": "sans_empreinte"}
+                return 200, {"texte": bilan["texte"], "diff": diff, "empreinte": emp,
+                             "empreinte_texte": ecritures.empreinte_texte(bilan["texte"])}
+            if not isinstance(empreinte, str) or not empreinte or not isinstance(empreinte_texte, str) or not empreinte_texte:
+                return 400, {"erreur": "écrire demande les empreintes de l'aperçu", "code": "sans_empreinte"}
+            # On n'écrit que le texte montré : une boucle qui a bougé, ou un jour
+            # qui a changé, depuis l'aperçu, se revoit (relecture M1b-4, point 1).
+            if ecritures.empreinte_texte(bilan["texte"]) != empreinte_texte:
+                return 409, {"erreur": "le bilan a changé depuis l'aperçu : revoir avant d'écrire", "code": "bilan_change"}
             module_boucle.ecrire_au_carnet(coffre, bilan["chantier"], session.agent, bilan["texte"],
                                            empreinte=empreinte, objet="bilan")
         except (ValueError, OSError) as exc:
