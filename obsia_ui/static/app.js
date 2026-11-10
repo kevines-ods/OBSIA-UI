@@ -2140,6 +2140,7 @@ function rafraichir() {
       ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
       : "";
     rendreTache(etat);
+    rendreBoucle(etat);
     // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
     afficherChoixVersionCourante();
     // Tranche D (US-53) : la disposition affichée est celle de la session
@@ -2763,6 +2764,64 @@ document.getElementById("bouton-creer").onclick = () => {
 // L'envoi d'une tâche. Le champ ne se vide **qu'ici**, après un envoi accepté :
 // c'est la ligne qui a coûté un tour de travail, quand elle s'exécutait après un
 // refus — on perdait ce qu'on venait d'écrire, sans un mot d'explication.
+// M1b : la boucle d'équipe. Le serveur tient l'état (`etat.boucle`) ; la page
+// ne fait que le montrer et poser les trois décisions de la revue du plan.
+const PHASES_BOUCLE = {
+  plan: "Boucle d'équipe : le gestionnaire rédige le plan…",
+  revue: "Boucle d'équipe : le plan attend ton accord. Rien ne part vers l'équipe avant.",
+  en_cours: "Boucle d'équipe en cours — tu peux seulement l'arrêter.",
+  finie: "Boucle d'équipe finie : la demande est satisfaite.",
+  arretee: "Boucle d'équipe arrêtée",
+  abandonnee: "Boucle d'équipe abandonnée",
+};
+
+function rendreBoucle(etat) {
+  const boucle = etat && etat.boucle;
+  const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).length > 1);
+  const phase = boucle ? boucle.phase : "";
+  const ouverte = phase === "plan" || phase === "revue" || phase === "en_cours";
+  document.getElementById("boucle").hidden = !equipe && !boucle;
+  let texte = boucle ? (PHASES_BOUCLE[phase] || phase) : "Conversation d'équipe : tu peux confier la demande écrite ci-dessous à l'équipe (plan, accord, puis tours).";
+  if (boucle && boucle.cause) texte += ` — ${boucle.cause}`;
+  if (boucle && (phase === "en_cours" || phase === "finie" || phase === "arretee")) {
+    texte += ` (tours de membres : ${boucle.tours || 0})`;
+  }
+  document.getElementById("boucle-etat").textContent = texte;
+  const plan = document.getElementById("boucle-plan");
+  plan.hidden = !(boucle && boucle.plan);
+  plan.textContent = boucle ? boucle.plan || "" : "";
+  const enRevue = phase === "revue";
+  for (const id of ["boucle-remarques", "boucle-approuver", "boucle-reviser", "boucle-abandonner"]) {
+    document.getElementById(id).hidden = !enRevue;
+  }
+  document.getElementById("boucle-ouvrir").hidden = !equipe || ouverte;
+  // Boucle ouverte : on n'envoie rien d'autre dans le fil (arrêter seulement).
+  if (ouverte) document.getElementById("bouton-lancer").disabled = true;
+}
+
+function deciderPlan(decision) {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    const remarques = document.getElementById("boucle-remarques");
+    await appel("POST", `/sessions/${idSessionCourante}/revue`, { decision, remarques: remarques.value });
+    remarques.value = "";
+    await rafraichir();
+  });
+}
+
+document.getElementById("boucle-approuver").onclick = () => deciderPlan("approuver");
+document.getElementById("boucle-reviser").onclick = () => deciderPlan("reviser");
+document.getElementById("boucle-abandonner").onclick = () => deciderPlan("abandonner");
+document.getElementById("boucle-ouvrir").onclick = () => {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    const saisie = document.getElementById("instruction");
+    await appel("POST", `/sessions/${idSessionCourante}/boucle`, { demande: saisie.value });
+    saisie.value = "";
+    await rafraichir();
+  });
+};
+
 // Phase 29 (US-86) : « Arrêter » ne vit que pendant un tour — il suit le fil.
 function suivreArret(etat) {
   const bouton = document.getElementById("bouton-arreter");
