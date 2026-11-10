@@ -469,7 +469,8 @@ class SessionsMixin:
             return
         try:
             tour = self.deps.magasin.demarrer_tour(
-                session, module_boucle.consigne_du_plan(boucle.demande), seul=True)
+                session, module_boucle.consigne_du_plan(boucle.demande), seul=True,
+                affichage={"qui": "vous", "texte": boucle.demande})
         except FilOccupe:
             module_boucle.REGISTRE.oublier(session.id)
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
@@ -508,7 +509,8 @@ class SessionsMixin:
             return
         if (tour.agent or session.agent) != session.agent:
             self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent))
+                session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent),
+                f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.")
             return
         membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
         try:
@@ -526,7 +528,8 @@ class SessionsMixin:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, decision.cause or ""
         elif decision.action == module_boucle.REDEMANDER:
             self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""))
+                session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""),
+                f"Seconde demande du registre : {decision.cause or ''}")
         else:
             fiche = membres[decision.membre]
             try:
@@ -539,11 +542,15 @@ class SessionsMixin:
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
 
-    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str) -> None:
-        """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite."""
+    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str) -> None:
+        """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite.
+
+        `resume` est ce que montre la bulle : la consigne complète ne va qu'au modèle.
+        """
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
-            tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True)
+            tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True,
+                                                   affichage={"qui": "boucle", "texte": resume})
         except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
             boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
             return
@@ -600,7 +607,8 @@ class SessionsMixin:
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})
             self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_progression(boucle.demande))
+                session, boucle, module_boucle.consigne_de_progression(boucle.demande),
+                "Plan approuvé : registre de progression demandé.")
             return
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
@@ -609,7 +617,8 @@ class SessionsMixin:
             return
         try:
             tour = self.deps.magasin.demarrer_tour(
-                session, module_boucle.consigne_de_revision(boucle.demande, boucle.plan, remarques), seul=True)
+                session, module_boucle.consigne_de_revision(boucle.demande, boucle.plan, remarques), seul=True,
+                affichage={"qui": "vous", "texte": f"Réviser le plan : {remarques}"})
         except FilOccupe:
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return

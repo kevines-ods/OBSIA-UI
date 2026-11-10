@@ -1427,7 +1427,17 @@ function rendreTour(tour, index, agentSession) {
   const quiReveil = reveil
     ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
     : "";
-  const vous = reveil
+  // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
+  // la personne, ou la relance du gestionnaire par la boucle —, jamais la
+  // consigne complète envoyée au modèle.
+  const affichage = tour.affichage && typeof tour.affichage === "object" ? tour.affichage : null;
+  const vous = affichage
+    ? (affichage.qui === "boucle"
+      ? `<div class="demande-deleguee" role="group" aria-label="boucle d'équipe"><div class="qui">Boucle d'équipe${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`
+      : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
+    : reveil
     ? `<div class="bulle-reveil" role="group" aria-label="${attribut(`compte rendu d'un sous-agent${reveil.tache ? ` : ${reveil.tache}` : ""}`)}"><div class="qui">${quiReveil}</div>`
       + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
     : delegue

@@ -146,6 +146,9 @@ def main():
                  ("visionnaire", "test-model", False) in vus, f"{vus}")
         verifier("1. tout tour de gestionnaire sans délégation",
                  all(not d for a, _, d in vus if a == "assistant"), f"{vus}")
+        verifier("1-3. les relances du gestionnaire sont étiquetées « boucle »",
+                 [(t.get("affichage") or {}).get("qui") for t in tours] == ["vous", "boucle", None, "boucle"],
+                 f"{[t.get('affichage') for t in tours]}")
         verifier("3. la vue compte un tour de membre", b.get("tours") == 1, f"{b}")
 
         # 4. seconde demande puis arrêt

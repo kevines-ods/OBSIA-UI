@@ -183,6 +183,9 @@ def main():
         b = e.get("boucle") or {}
         verifier("4. GET montre la boucle et le plan", "la complète" in (b.get("plan") or ""), f"{b}")
         tours = e.get("tours", [])
+        verifier("1. la bulle montre la demande seule, pas la consigne",
+                 tours and tours[0].get("affichage") == {"qui": "vous", "texte": "rédiger la note de cadrage"},
+                 f"{tours[:1]}")
         verifier("1. le tour du gestionnaire porte la demande",
                  len(tours) == 1 and "rédiger la note de cadrage" in tours[0]["instruction"], f"{tours}")
         verifier("3. aucun tour de membre avant l'approbation",
@@ -205,6 +208,9 @@ def main():
         tours = e.get("tours", [])
         verifier("6. le second tour porte les remarques",
                  len(tours) == 2 and "ajoute une relecture" in tours[1]["instruction"], f"{tours}")
+        verifier("6. la bulle montre les remarques",
+                 len(tours) == 2 and (tours[1].get("affichage") or {}).get("texte") == "Réviser le plan : ajoute une relecture",
+                 f"{tours[1:]}")
         verifier("6. révision sans délégation par bloc", vus[-1] == ("assistant", False), f"{vus}")
 
         # 8. abandonner : la boucle se ferme, une nouvelle peut s'ouvrir
