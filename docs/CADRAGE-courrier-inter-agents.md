@@ -260,7 +260,7 @@ fichiers touchés pour une phrase, un gain mince ; l'annexe suffit.
    conversation, lu/non-lu, geste « Traité »), et une notification ntfy
    optionnelle à l'arrivée d'un message (`ntfy.py` existe).
 
-## Questions — tranchées, et la seule qui reste
+## Questions — tranchées, aucune ne reste ouverte
 
 1. ~~Le nom de la zone~~ — **tranché** : `courrier/`. `BAL/` est un sigle, et un
    nom de dossier se lit tous les jours.
@@ -272,19 +272,19 @@ fichiers touchés pour une phrase, un gain mince ; l'annexe suffit.
 3. ~~Le plafond d'un message~~ — **tranché** : sujet et corps plafonnés par
    l'annexe, et refusés à l'envoi au-delà ; une carte qui n'annonce pas la
    limite ne protège rien.
-4. **Reste ouverte** : la tâche planifiée de veille sécurité (mentionnée par
-   l'utilisateur) émettra des messages `pour: administrateur` **sans
-   conversation** pour les écrire. L'interface est le seul chemin d'écriture,
-   et une tâche n'a pas de conversation : il faut définir en T2 le geste
-   d'émission hors conversation — un émetteur d'interface identifié comme tel,
-   pas un agent qui écrit dans la boîte.
+4. ~~L'émission hors conversation~~ — **sans objet.** La tâche planifiée de
+   veille sécurité n'a été citée que comme **exemple**, pour montrer qu'un
+   émetteur peut n'être pas une conversation : elle n'est pas à mettre en
+   place, et rien ne prévoit d'émetteur hors conversation. Si le cas naissait
+   un jour, il se trancherait là où il naît, avec la règle inchangée — **la
+   boîte s'écrit par l'interface, jamais par un agent**.
 
 ## Critères de succès
 
 - Un message déposé arrive au tour de la conversation qui le concerne, une
   fois, sans que l'agent ait chargé quoi que ce soit pour ça.
 - Un message adressé `pour:` un agent arrive à cet agent, quel que soit le
-  chantier de la conversation (cas veille sécurité).
+  chantier de la conversation (un expert joint sur un autre projet).
 - Un message adressé `projet:` arrive à qui que soit qui ouvre le chantier,
   même avec un autre agent (cas note de projet).
 - Un message qui porte **les deux** adresses n'arrive qu'à la conversation où
