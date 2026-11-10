@@ -3313,7 +3313,10 @@ function chargerSousAgents() {
 // remonté par Kev : il recréait des agents en croyant créer des sous-agents).
 function placerFormulaireVersion(dansSousAgents) {
   const formulaire = document.getElementById("formulaire-version");
-  const destination = document.querySelector(dansSousAgents ? "#sous-agents .panel-body" : "#agents .panel-body");
+  // Par l'identifiant du panneau, puis dans le panneau : le même élément, et le
+  // harnais de page (qui n'a pas `document.querySelector`) peut le suivre.
+  const panneau = document.getElementById(dansSousAgents ? "sous-agents" : "agents");
+  const destination = panneau ? panneau.querySelectorAll(".panel-body")[0] : null;
   if (destination && formulaire.parentElement !== destination) {
     destination.appendChild(formulaire);
   }
@@ -3450,7 +3453,9 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
 // « version-effort » et n'est servi que quand une version est ouverte.
 // Délégué au document filtré par le formulaire lui-même : le formulaire peut
 // vivre sous #agents comme sous #sous-agents (il se déplace avec le geste).
-document.addEventListener("change", (e) => {
+// Posé sur les deux panneaux où le formulaire peut vivre, et non sur `document` :
+// un écouteur d'élément est un geste que le harnais de page relève et éprouve.
+function surChangementVersion(e) {
   const cible = e.target;
   if (!cible.closest || !cible.closest("#formulaire-version")) return undefined;
   if (cible.id === "version-effort" && versionEnEdition) {
@@ -3468,7 +3473,11 @@ document.addEventListener("change", (e) => {
     try { await appel("POST", `/versions/${id}/mcp`, { mcp: coches }); }
     finally { await chargerVersions(); }
   });
-});
+}
+for (const id of ["agents", "sous-agents"]) {
+  const panneau = document.getElementById(id);
+  if (panneau) panneau.addEventListener("change", surChangementVersion);
+}
 
 // Un clic sur un nom de la liste ouvre l'édition de cette version (US-66).
 document.getElementById("agents").addEventListener("click", (e) => {

@@ -216,6 +216,7 @@ GESTES_ATTENDUS = [
     "reprise-continuer:click",
     "reprise-version:keydown",
     "reprise-vierge:click",
+    "sous-agents:change",
     "sous-agents:click",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.
     "tache:change",

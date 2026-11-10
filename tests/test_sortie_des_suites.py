@@ -66,7 +66,8 @@ PORT_DEVTOOLS = "port DevTools"
 
 #: Les suites `unittest` : elles rendent leur propre code (1 dès qu'un test
 #: échoue), la règle syntaxique ci-dessous ne peut pas le prouver.
-EXEMPTEES = {"test_nouveau_jeton.py", "test_adresse_appairage.py"}
+EXEMPTEES = {"test_nouveau_jeton.py", "test_adresse_appairage.py",
+             "test_lanceur_secrets.py", "test_migration_secrets.py", "test_unite_sops.py"}
 
 
 def verifier(nom, condition, detail=""):

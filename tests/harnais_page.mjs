@@ -1432,6 +1432,19 @@ const GESTES = [
         },
       }),
   },
+  // Le même formulaire, ouvert depuis Sous-agents : son panneau porte le même écouteur.
+  {
+    geste: "sous-agents:change",
+    cible: "POST /versions/v1/mcp",
+    declencher: (p) =>
+      p.evenement("sous-agents", "change", {
+        target: {
+          id: "",
+          dataset: { versionMcp: "v1" },
+          closest: () => ({ querySelectorAll: () => [{ value: "coffre-parent" }] }),
+        },
+      }),
+  },
   // Phase 14 : deux gestes de **lecture** seulement. Il n'y en a pas de troisième
   // pour écrire, et c'est justement ce que la suite vérifie côté serveur.
   { geste: "bouton-fichiers:click", cible: "GET /coffre", declencher: (p) => p.cliquer("bouton-fichiers") },
