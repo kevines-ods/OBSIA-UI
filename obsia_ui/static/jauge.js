@@ -272,6 +272,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // T2 du courrier : la personne tranche l'envoi d'un message. La carte
+  // n'envoie rien elle-même — elle dit la décision et le tour, le serveur relit
+  // le bloc et pose le `de:` depuis la conversation.
+  const envoi = e.target.closest("[data-courrier-decision]");
+  if (envoi) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/courrier`, {
+        tour: envoi.dataset.courrierTour,
+        decision: envoi.dataset.courrierDecision,
+      });
+      await rafraichir();
+    });
+    return;
+  }
   const bouton = e.target.closest("[data-decision]");
   if (bouton) {
     tenter(async () => {

@@ -343,13 +343,13 @@
   </div>
 </main>
 
-<!-- Les douze scripts, dans l'ordre : scripts classiques, sans module et sans build.
+<!-- Les treize scripts, dans l'ordre : scripts classiques, sans module et sans build.
      L'ordre fait foi — un fichier n'emploie que ce que les précédents ont déclaré —
      et l'amorçage (addEventListener délégué, chargement initial) est dans coque.js,
-     le dernier. app.js reste le premier : en-tête, params et jeton. Un appel de
-     chargement a dû changer de fichier (les scripts ne hissent pas d'un fichier à
-     l'autre) : `tests/test_decoupage.py` le nomme et vérifie que rien d'autre n'a
-     bougé. -->
+     le dernier. app.js reste le premier : en-tête, params et jeton. courrier.js est
+     l'avant-dernier : la carte d'un message n'est dessinée qu'au rendu, une fois
+     tous les fichiers chargés. tests/test_fichiers_sans_jeton.py vérifie que cette
+     liste, ordre compris, est exactement celle que le serveur sert. -->
 <script src="./app.js"></script>
 <script src="./modules.js"></script>
 <script src="./apparence.js"></script>
@@ -361,6 +361,7 @@
 <script src="./coupure.js"></script>
 <script src="./terminal.js"></script>
 <script src="./terminal-voix.js"></script>
+<script src="./courrier.js"></script>
 <script src="./coque.js"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -700,6 +700,54 @@ class SessionsMixin:
         if resultat is not None:
             self._json(*resultat)
 
+    def _post_courrier(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """T2 du courrier : la décision de la personne sur un message annoncé.
+
+        `envoyer` écrit le message dans la boîte ; `renoncer` n'écrit rien et
+        le dit. Le `de:` vient d'ici — l'agent du tour — jamais de l'écran ni
+        du bloc : la requête ne porte qu'un identifiant de tour et un mot. Le
+        bloc est relu au moment d'écrire, et rejugé : un projet disparu ou un
+        nom déjà pris entre la carte et le clic se refuse là, pas plus tard.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("envoyer", "renoncer"):
+            self._json(400, {"erreur": "décision attendue : envoyer ou renoncer", "code": "decision_inconnue"})
+            return
+        tour = next((t for t in session.tours if t.id == corps.get("tour")), None)
+        if tour is None or not tour.courrier:
+            self._json(409, {"erreur": "aucun message n'attend dans ce tour", "code": "sans_courrier"})
+            return
+        if tour.courrier.get("statut") == "refuse":
+            refus = tour.courrier.get("refus") or {}
+            self._json(409, {"erreur": refus.get("motif", "ce message est refusé"),
+                             "code": refus.get("code", "refuse"), "courrier": tour.courrier})
+            return
+        if tour.courrier.get("statut") != "en_attente":
+            self._json(409, {"erreur": "ce message a déjà été tranché", "code": "deja_tranche"})
+            return
+        if decision == "renoncer":
+            carte = dict(tour.courrier, statut="renonce")
+            self.deps.magasin.poser_courrier(session, tour, carte)
+            self._personne_a_agi(session.id)
+            self._json(200, {"courrier": carte})
+            return
+        de = tour.agent or session.agent
+        refus, ecrit = courrier.ecrire(self.deps.config.chemin_coffre, tour.courrier.get("bloc", ""), de)
+        if refus is not None:
+            carte = dict(tour.courrier, statut="refuse", refus=refus)
+            self.deps.magasin.poser_courrier(session, tour, carte)
+            self._json(409, {"erreur": refus["motif"], "code": refus["code"], "courrier": carte})
+            return
+        carte = dict(tour.courrier, statut="envoye", refus=None,
+                     nom=ecrit["nom"], chemin=ecrit["chemin"])
+        self.deps.magasin.poser_courrier(session, tour, carte)
+        self._personne_a_agi(session.id)
+        self._json(200, {"courrier": carte})
+
     def _bilan_de(self, session, pour_apercu: bool = False) -> dict | None:
         """Le bilan en attente ; pour un aperçu avant réinitialisation, celui
         qu'une boucle encore ouverte laissera si on la réinitialise maintenant.
@@ -1283,10 +1331,15 @@ class SessionsMixin:
                 if memoire.est_direct(fournisseur):
                     brut = memoire.neutraliser_appels_outils(brut)
                 texte_propre, delegation_brute = delegation_module.extraire_delegation(brut)
+                # T2 du courrier : le bloc `message` quitte le fil et devient
+                # une carte ; il ne reste rien de lui sous la bulle de l'agent.
+                texte_propre, blocs_message = courrier.extraire(texte_propre)
                 self.deps.magasin.finaliser_reponse(session, tour, texte_propre)
 
                 if delegation_brute is not None and autoriser_delegation:
                     self._traiter_delegation(session, tour, delegation_brute)
+                if blocs_message:
+                    self._carte_de_courrier(session, tour, blocs_message)
 
                 if reprise_neuve.get("avis"):
                     self.deps.magasin.ajouter_avis(session, tour, reprise_neuve["avis"])
@@ -1595,6 +1648,16 @@ class SessionsMixin:
 
     def _post_arret(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._arreter_tour(morceaux[1])
+
+    def _carte_de_courrier(self, session, tour, blocs: list[str]) -> None:
+        """T2 du courrier : le bloc `message` d'un tour devient une carte.
+
+        Rien n'est écrit ici — la carte ne fait que montrer ce que le bloc
+        demandait, l'aperçu complet, ou le refus et sa phrase. Le `de:` de la
+        carte est celui du tour : la conversation le pose, le bloc ne le dit pas.
+        """
+        carte = courrier.analyser(self.deps.config.chemin_coffre, blocs, tour.agent or session.agent)
+        self.deps.magasin.poser_courrier(session, tour, carte)
 
     def _traiter_delegation(self, session, tour_delegant, delegation_brute: dict) -> None:
         """Vérifie que l'agent visé existe déjà dans le coffre (aucun

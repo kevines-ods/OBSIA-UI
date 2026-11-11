@@ -66,7 +66,10 @@ def zones_autorisees(
       décision de l'utilisateur : chaque écriture lui est de toute façon
       demandée) ;
     - `0-MEMOIRES/préférences/`, `0-MEMOIRES/<nom_agent>/expériences/` (jamais
-      celles d'un autre agent), `0-PERSONNELS/profil-utilisateur.md` ;
+      celles d'un autre agent), `0-MEMOIRES/courrier/` (la boîte commune du
+      courrier inter-agents, annexe `contrat-courrier.md` : elle n'appartient à
+      aucun agent, donc elle ne suit pas la règle des expériences),
+      `0-PERSONNELS/profil-utilisateur.md` ;
     - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
       clause de transition du contrat court ;
     - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`.
@@ -83,6 +86,7 @@ def zones_autorisees(
     return [
         r("0-EN-VRAC"), r("0-SAVOIRS"), r("_MAINTENANCE"), r("0-PROJETS"),
         r("0-MEMOIRES", "préférences"), r("0-MEMOIRES", nom_agent, "expériences"),
+        r("0-MEMOIRES", "courrier"),
         r("0-PERSONNELS", "profil-utilisateur.md"),
         r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
     ] + _worktrees_de(nom_agent, dossier_worktrees, noms_agents)

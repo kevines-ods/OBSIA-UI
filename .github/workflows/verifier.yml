@@ -277,6 +277,10 @@ jobs:
           lancer python3 tests/test_fichiers_sans_jeton.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
+          # La tranche 2 du courrier : les onze refus, les bornes, le `de:` jamais
+          # lu dans le bloc, l'envoi en trois choses, et la carte de bout en bout
+          # (annexe contrat-courrier.md).
+          lancer python3 tests/test_courrier.py
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           lancer python3 tests/test_gestionnaire_module.py

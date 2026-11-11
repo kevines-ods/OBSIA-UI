@@ -412,6 +412,11 @@ function rendreTour(tour, index, agentSession) {
 
   if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
 
+  // T2 du courrier : le bloc ```message du tour est devenu une carte. Elle
+  // s'affiche ici, à la place du bloc dans le fil — le texte de la réponse ne
+  // le contient plus.
+  if (tour.courrier) html += carteDeMessage(tour.courrier, tour.id);
+
   // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
   // son sous-agent lui-même : pas de carte (rien n'est suivi ici), pas de
   // bouton (rien n'a été demandé — il n'y a donc rien à valider après coup),
