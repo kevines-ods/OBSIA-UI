@@ -472,6 +472,9 @@ class SessionsMixin:
         if boucle is None:
             self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
             return
+        # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci.
+        if session.debut_membres:
+            self.deps.magasin.oublier_reperes(session)
         try:
             tour = self.deps.magasin.demarrer_tour(
                 session, module_boucle.consigne_du_plan(boucle.demande), seul=True,

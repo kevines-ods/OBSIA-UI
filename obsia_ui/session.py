@@ -789,6 +789,12 @@ class MagasinDeSessions:
                 session.debut_membres[agent] = len(session.tours)
         self._sauvegarder(session)
 
+    def oublier_reperes(self, session: Session) -> None:
+        """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""
+        with self._verrou:
+            session.debut_membres = {}
+        self._sauvegarder(session)
+
     def reinitialiser(self, session: Session) -> int:
         """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
 

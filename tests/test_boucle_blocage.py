@@ -12,6 +12,9 @@ Seuil 1, une remise permise (`OBSIA_UI_BOUCLE_BLOCAGE`, `OBSIA_UI_BOUCLE_REMISES
   4. Approuvé, la boucle reprend ; un nouveau blocage au-delà de la limite de
      remises l'arrête, avec « où on en est ».
   5. Une valeur illisible de OBSIA_UI_BOUCLE_BLOCAGE est refusée au démarrage.
+  6. FINIR l emporte sur le blocage.
+  7. Abandon pendant une revue de replan ; une nouvelle boucle oublie les repères.
+  8. Réinitialiser vide les repères.
 
 Usage : python3 tests/test_boucle_blocage.py
 """
@@ -168,6 +171,38 @@ def main():
         cause = phase(base, sid)[1].get("cause") or ""
         verifier("4. cause : limite de remises, où on en est",
                  "limite de 1 remise" in cause and "où on en est" in cause, cause)
+
+        # 6. FINIR l'emporte sur le blocage
+        REPONSES[:] = ["1. [visionnaire] relire", bloque, registre_json(satisfaite=True, membre="", consigne="", progres=False)]
+        sid6 = parcours_jusqu_a_revue("scripte")
+        requete("POST", f"{base}/sessions/{sid6}/revue", {"decision": "approuver"})
+        verifier("6. demande satisfaite malgré le compteur : la boucle finit, pas de remise",
+                 attendre(lambda: phase(base, sid6)[1].get("phase") == "finie")
+                 and phase(base, sid6)[1].get("remises") == 0, f"{phase(base, sid6)[1]}")
+
+        # 7. abandon pendant une revue de replan ; une nouvelle boucle oublie les repères
+        REPONSES[:] = ["1. [visionnaire] relire", bloque, bloque, "2. replan"]
+        sid7 = parcours_jusqu_a_revue("scripte")
+        requete("POST", f"{base}/sessions/{sid7}/revue", {"decision": "approuver"})
+        verifier("7. replan en revue", attendre(lambda: phase(base, sid7)[1].get("remises") == 1
+                                                 and phase(base, sid7)[1].get("phase") == "revue"))
+        st, r = requete("POST", f"{base}/sessions/{sid7}/revue", {"decision": "abandonner"})
+        verifier("7. abandon pendant la revue de replan", st == 200 and r["boucle"]["phase"] == "abandonnee", f"{r}")
+        REPONSES[:] = ["1. nouveau"]
+        requete("POST", f"{base}/sessions/{sid7}/bilan", {"decision": "refuser"})
+        requete("POST", f"{base}/sessions/{sid7}/boucle", {"demande": "autre chose"})
+        attendre(lambda: phase(base, sid7)[1].get("phase") == "revue")
+        with open(os.path.join(donnees, f"{sid7}.json")) as f:
+            verifier("7. nouvelle boucle : repères des membres oubliés", json.load(f).get("debut_membres") == {})
+
+        # 8. réinitialiser vide les repères
+        REPONSES[:] = ["1. [visionnaire] relire", bloque, bloque, "2. replan"]
+        sid8 = parcours_jusqu_a_revue("scripte")
+        requete("POST", f"{base}/sessions/{sid8}/revue", {"decision": "approuver"})
+        attendre(lambda: phase(base, sid8)[1].get("remises") == 1 and phase(base, sid8)[1].get("phase") == "revue")
+        requete("POST", f"{base}/sessions/{sid8}/reinitialisation", {"accord": False})
+        with open(os.path.join(donnees, f"{sid8}.json")) as f:
+            verifier("8. réinitialiser vide les repères", json.load(f).get("debut_membres") == {})
     finally:
         SessionsMixin._executer_tour = origine
         srv.shutdown()
