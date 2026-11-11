@@ -10,12 +10,13 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import json
+import os
 import queue
 import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -502,6 +503,8 @@ class SessionsMixin:
         # ne laisse pas repartir la boucle (relecture M1b, point 2).
         arrete = tour.arrete or arret > boucle.depart
         if arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
+            if boucle.phase == module_boucle.EN_COURS:
+                self._boucle_ligne_de_tour(session, boucle, tour)  # la trace du tour interrompu
             boucle.phase = module_boucle.ARRETEE
             boucle.cause = "arrêtée par la personne" if arrete else (
                 tour.erreur or "le gestionnaire n'a rendu aucun plan")
@@ -512,6 +515,8 @@ class SessionsMixin:
         if boucle.phase != module_boucle.EN_COURS:
             return
         if (tour.agent or session.agent) != session.agent:
+            if not self._boucle_ligne_de_tour(session, boucle, tour):
+                return
             self._boucle_tour_du_gestionnaire(
                 session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent),
                 f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.")
@@ -526,6 +531,9 @@ class SessionsMixin:
                                          [m for m in membres if m != session.agent], session.agent, boucle.etat,
                                          limite=self.deps.config.boucle_limite)
         boucle.etat = decision.etat
+        # Sans ligne au carnet, pas de tour suivant (OBSIA #267).
+        if not self._boucle_ligne_de_tour(session, boucle, tour):
+            return
         if decision.action == module_boucle.FINIR:
             boucle.phase = module_boucle.FINIE
         elif decision.action == module_boucle.ARRETER:
@@ -547,6 +555,22 @@ class SessionsMixin:
             boucle.membres.append(decision.membre)
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
+
+    def _boucle_ligne_de_tour(self, session, boucle, tour) -> bool:
+        """M2-1 : la ligne du tour au carnet du chantier (OBSIA #267). Refusée,
+        elle arrête la boucle, cause dite — et rend False."""
+        equipe = [a.get("agent") for a in (session.equipe or {}).get("agents", []) if a.get("agent")]
+        try:
+            ligne = ligne_de_tour.formater(len(boucle.lignes) + 1, tour.agent or session.agent,
+                                           sous_agents.statut_du_tour(tour), boucle.etat.compteur, equipe)
+            ligne_de_tour.inscrire(self.deps.config.chemin_coffre, session.chantier, ligne,
+                                   precedente=boucle.lignes[-1] if boucle.lignes else None)
+        except ligne_de_tour.LigneRefusee as exc:
+            if boucle.phase == module_boucle.EN_COURS:
+                boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ligne de tour refusée : {exc}"
+            return False
+        boucle.lignes.append(ligne)
+        return True
 
     def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str) -> None:
         """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite.
@@ -585,7 +609,8 @@ class SessionsMixin:
             traceback.print_exc()
         if session.chantier:
             module_boucle.bilans(self.deps.config.dossier_donnees).ranger(
-                session.id, module_boucle.texte_du_bilan(boucle, ecritures.maintenant()), session.chantier)
+                session.id, module_boucle.texte_du_bilan(boucle, ecritures.maintenant(), self._lignes_du_carnet(session),
+                                                     session.agent), session.chantier)
 
     def _post_bilan(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """M1b-4 : le bilan en attente — `apercu`, `ecrire` (avec l'empreinte du
@@ -620,7 +645,15 @@ class SessionsMixin:
         if boucle is None or boucle.phase not in module_boucle.OUVERTES or not session.chantier:
             return None
         projete = dataclasses.replace(boucle, phase=module_boucle.ARRETEE, cause=module_boucle.CAUSE_REINITIALISATION)
-        return {"texte": module_boucle.texte_du_bilan(projete, ecritures.maintenant()), "chantier": session.chantier}
+        return {"texte": module_boucle.texte_du_bilan(projete, ecritures.maintenant(), self._lignes_du_carnet(session),
+                                                      session.agent), "chantier": session.chantier}
+
+    def _lignes_du_carnet(self, session) -> list:
+        """Les lignes de tour du carnet depuis le dernier registre (M2-1)."""
+        if not session.chantier:
+            return []
+        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), session.chantier))
+        return ligne_de_tour.lignes_depuis_registre(texte or "")
 
     def _clore_pour_reinitialiser(self, session) -> None:
         """La réinitialisation clôt la boucle ouverte (cadrage (e), Visionnaire)."""
@@ -1304,7 +1337,7 @@ class SessionsMixin:
                 return  # supprimée : la carte est partie avec elle, personne à réveiller
             with self.deps.reveils.verrou:
                 arret = self.deps.reveils.arrets.get(id_session)
-                consecutifs = self.deps.reveils.compteur.get(id_session, 0)
+                consecutifs = self.deps.reveils.consecutifs.get(id_session, 0)
                 tranchee = carte in self.deps.reveils.decidees.get(id_session, ())
             if arret is not None and arret > float(etat.get("_posee_le") or 0.0):
                 raison = "vous avez arrêté cette conversation après la proposition"
@@ -1344,7 +1377,7 @@ class SessionsMixin:
                 if tour is not None:
                     if not tranchee:
                         with self.deps.reveils.verrou:
-                            self.deps.reveils.compteur[id_session] = consecutifs + 1
+                            self.deps.reveils.consecutifs[id_session] = consecutifs + 1
                     self._executer_tour(session, tour, agent, session.fournisseur,
                                         session.modele, True, session.modele_outil)
                     return
@@ -1366,7 +1399,7 @@ class SessionsMixin:
         sur des délégations qu'on lui a validées (relecture #131, point 2).
         """
         with self.deps.reveils.verrou:
-            self.deps.reveils.compteur.pop(id_session, None)
+            self.deps.reveils.consecutifs.pop(id_session, None)
             if carte:
                 decidees = self.deps.reveils.decidees.setdefault(id_session, set())
                 if len(decidees) > 500:  # une conversation très longue ne s'accumule pas

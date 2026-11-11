@@ -231,6 +231,7 @@ jobs:
           lancer python3 tests/test_boucle_plan.py
           lancer python3 tests/test_boucle_tours.py
           lancer python3 tests/test_boucle_bilan.py
+          lancer python3 tests/test_ligne_de_tour.py
           lancer python3 tests/test_ticket_skills_mcp_budget.py
           lancer python3 tests/test_competences_sans_doublon.py
           # Tranche 3 équipe par tickets : délégation incluse et nommée même hors équipe.

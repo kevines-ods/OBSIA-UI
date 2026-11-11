@@ -109,6 +109,11 @@ def main():
         f.write(EQUIPE.format(nom="bavard", carnet=CARNET, modele="test-model", membre="test-model"))
     with open(os.path.join(equipes, "lent.md"), "w") as f:
         f.write(EQUIPE.format(nom="lent", carnet=CARNET, modele="gest-boucle", membre="boucle"))
+    # M2-1 : le coffre est un dépôt de données Git (la ligne de tour s'y commite).
+    import subprocess
+    for commande in (["init", "-q", "-b", "main"], ["config", "user.name", "essai"],
+                     ["config", "user.email", "essai@exemple.invalid"], ["add", "-A"], ["commit", "-qm", "départ"]):
+        subprocess.run(["git", "-C", coffre, *commande], capture_output=True)
     serveur_openai, port = fake_openai.demarrer()
     avant_env = dict(os.environ)
     os.environ.update({
@@ -171,6 +176,8 @@ def main():
         verifier("1. une ligne au journal", "boucle d'équipe" in journal() and ": finie" in journal(), journal())
         verifier("1. rangé hors coffre", sid in bilans_json())
         verifier("1. le carnet n'a pas le bilan", "Bilan de la boucle" not in carnet())
+        verifier("M2-1. le bilan reprend les lignes du carnet",
+                 "- Lignes de tour :" in texte and "  - tour 2 | visionnaire | termine | compteur 0" in texte, texte)
 
         # 2. aperçu, empreinte, écriture
         st, r = requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "ecrire"})

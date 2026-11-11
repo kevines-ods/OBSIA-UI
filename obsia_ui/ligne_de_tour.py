@@ -1,0 +1,194 @@
+"""M2-1 — la ligne de tour d'une boucle d'équipe, écrite au carnet par le serveur.
+
+Seconde exception au preview (OBSIA #267, noyau §7.4, `contrat-coffre-parent`) :
+à chaque tour, une ligne physique et une seule à la fin du carnet du chantier,
+preview **avec** l'écriture, à condition qu'elle soit annulable. Ce module fait
+chacun des gestes que l'annexe exige ; `tests/test_ligne_de_tour.py` les prouve,
+et l'exception n'est en vigueur que tant que cette suite est verte.
+
+Tout refus lève `LigneRefusee` et se consigne au journal de `_MAINTENANCE/` ;
+l'appelant arrête la boucle (sans ligne, pas de tour suivant).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import re
+import subprocess
+
+from . import ecritures
+from .sous_agents import STATUTS_FINAUX
+
+#: Longueur maximale d'une ligne de tour (`contrat-coffre-parent`).
+LIGNE_DE_TOUR_MAX = 200
+#: La marque d'un commit de ligne de tour : il se reconnaît dans l'historique.
+MARQUE = "obsia-ui : ligne de tour"
+#: Le verrou du serveur, dans le dossier Git du dépôt de données — distinct du
+#: verrou d'écriture des agents, qu'il ne prend jamais.
+NOM_VERROU = "obsia-ui-ligne-de-tour.lock"
+
+_NOM = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+#: Formes de secret reconnues (garde avant l'ajout). Les champs sont déjà bornés ;
+#: cette garde ferme la porte à un nom d'agent qui en porterait un.
+_SECRETS = (
+    re.compile(r"age-secret-key-1", re.IGNORECASE),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\b(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+)
+
+
+class LigneRefusee(Exception):
+    """La ligne n'a pas été écrite (ou a été défaite) ; la boucle doit s'arrêter."""
+
+
+def formater(tour, membre, statut, compteur, equipe) -> str:
+    """La ligne `- tour N | membre | statut | compteur C`, bornée ; refus hors bornes."""
+    if not isinstance(tour, int) or isinstance(tour, bool) or tour < 1:
+        raise LigneRefusee(f"numéro de tour invalide : {tour!r}")
+    if not isinstance(membre, str) or not _NOM.match(membre) or membre not in equipe:
+        raise LigneRefusee(f"membre hors de l'équipe déclarée : {membre!r}")
+    if statut not in STATUTS_FINAUX:
+        raise LigneRefusee(f"statut hors du vocabulaire STATUTS_FINAUX : {statut!r}")
+    if not isinstance(compteur, int) or isinstance(compteur, bool) or compteur < 0:
+        raise LigneRefusee(f"compteur invalide : {compteur!r}")
+    ligne = f"- tour {tour} | {membre} | {statut} | compteur {compteur}"
+    if len(ligne) > LIGNE_DE_TOUR_MAX:
+        raise LigneRefusee(f"ligne de {len(ligne)} caractères, au-delà de {LIGNE_DE_TOUR_MAX}")
+    for motif in _SECRETS:
+        if motif.search(ligne):
+            raise LigneRefusee("forme de secret reconnue dans la ligne")
+    return ligne
+
+
+def _git(coffre: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True, timeout=30)
+
+
+def _commit_conforme(coffre: str, relatif: str, ligne: str) -> bool:
+    """Le dernier commit ne porte que le carnet, et n'y ajoute que la ligne."""
+    noms = _git(coffre, "show", "--name-only", "--format=", "HEAD").stdout.split()
+    if noms != [relatif]:
+        return False
+    return _ajout_seul(_git(coffre, "show", "--format=", "-U0", "HEAD").stdout, ligne)
+
+
+def _ajout_seul(diff: str, ligne: str) -> bool:
+    lignes = diff.splitlines()
+    ajouts = [l for l in lignes if l.startswith("+") and not l.startswith("+++")]
+    retraits = [l for l in lignes if l.startswith("-") and not l.startswith("---")]
+    return ajouts == ["+" + ligne] and not retraits
+
+
+def inscrire(coffre: str, carnet: str, ligne: str, precedente: str | None) -> str:
+    """Ajoute `ligne` à la fin du carnet et la commite seule ; rend le commit.
+
+    `precedente` : la ligne du tour précédent, à retrouver à l'identique dans la
+    version commitée du carnet (None au premier tour). Lève `LigneRefusee`.
+    """
+    try:
+        return _inscrire(coffre, carnet, ligne, precedente)
+    except LigneRefusee as exc:
+        _consigner(coffre, f"boucle d'équipe : ligne de tour refusée ({carnet}) — {exc}")
+        raise
+
+
+def _inscrire(coffre: str, carnet: str, ligne: str, precedente: str | None) -> str:
+    relatif, zone = ecritures.chemin_lisible(coffre, carnet)
+    if zone == "hors coffre":
+        raise LigneRefusee("le carnet est hors du coffre")
+    racine = os.path.realpath(coffre)
+    absolu = os.path.join(racine, relatif)
+    sommet = _git(racine, "rev-parse", "--show-toplevel")
+    if sommet.returncode != 0 or os.path.realpath(sommet.stdout.strip()) != racine:
+        raise LigneRefusee("le coffre n'est pas la racine d'un dépôt Git")
+    dossier_git = _git(racine, "rev-parse", "--absolute-git-dir").stdout.strip()
+    with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        try:
+            return _sous_verrou(racine, relatif, absolu, ligne, precedente)
+        finally:
+            fcntl.flock(verrou, fcntl.LOCK_UN)
+
+
+def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente: str | None) -> str:
+    if _git(racine, "status", "--porcelain", "--", relatif).stdout.strip():
+        raise LigneRefusee("le carnet a des modifications non commitées")
+    commite = _git(racine, "show", f"HEAD:{relatif}")
+    if commite.returncode != 0:
+        raise LigneRefusee("le carnet n'est pas suivi par le dépôt de données")
+    if precedente is not None and precedente not in commite.stdout.splitlines():
+        raise LigneRefusee("la ligne du tour précédent n'est plus dans le carnet commité")
+    avant = ecritures.lire(absolu)
+    if avant is None:
+        raise LigneRefusee("carnet introuvable")
+    ecritures.copie_datee(racine, absolu)
+    separateur = "" if avant.endswith("\n") or not avant else "\n"
+    with open(absolu, "a", encoding="utf-8") as f:
+        f.write(f"{separateur}{ligne}\n")
+
+    def retablir():
+        _git(racine, "restore", "--staged", "--", relatif)
+        with open(absolu, "w", encoding="utf-8") as f:
+            f.write(avant)
+
+    ajout = _git(racine, "add", "--", relatif)
+    indexes = _git(racine, "diff", "--cached", "--name-only").stdout.split()
+    if ajout.returncode != 0 or indexes != [relatif] or not _ajout_seul(
+            _git(racine, "diff", "--cached", "-U0", "--", relatif).stdout, ligne):
+        retablir()
+        raise LigneRefusee("l'index porterait autre chose que la ligne : rien n'est commité")
+    message = f"{MARQUE} — {relatif}\n\n{ligne}\n"
+    if _git(racine, "commit", "-q", "-m", message).returncode != 0:
+        retablir()
+        raise LigneRefusee("le dépôt de données a refusé le commit")
+    sha = _git(racine, "rev-parse", "HEAD").stdout.strip()
+    if not _commit_conforme(racine, relatif, ligne):
+        # Défaire, c'est `git revert` de ce seul commit — jamais reset, jamais
+        # réécriture d'histoire. Si le revert ne s'applique pas, on s'arrête.
+        if _git(racine, "revert", "--no-edit", sha).returncode != 0:
+            _git(racine, "revert", "--abort")
+            raise LigneRefusee(f"commit {sha[:12]} non conforme, revert impossible : dépôt laissé tel quel")
+        raise LigneRefusee(f"commit {sha[:12]} non conforme : défait par git revert")
+    _consigner(racine, f"boucle d'équipe : ligne de tour {ligne.split('|')[0].replace('- tour', '').strip()} "
+                       f"écrite au carnet {relatif} (commit {sha[:12]})")
+    return sha
+
+
+def _consigner(coffre: str, texte: str) -> None:
+    try:
+        ecritures.journaliser(coffre, texte)
+    except OSError:
+        ecritures.avertir(f"journal injoignable : {texte}")
+
+
+def commiter_carnet(coffre: str, carnet: str, objet: str) -> str:
+    """Commite le seul carnet après une écriture avec preview (registre, bilan),
+    sous le verrou du serveur, pour que la ligne de tour suivante le trouve
+    propre. Coffre hors dépôt Git : rien à faire (""). Lève `LigneRefusee` si
+    le commit échoue — l'écriture, elle, a eu son preview et reste."""
+    racine = os.path.realpath(coffre)
+    sommet = _git(racine, "rev-parse", "--show-toplevel")
+    if sommet.returncode != 0 or os.path.realpath(sommet.stdout.strip()) != racine:
+        return ""
+    relatif, _ = ecritures.chemin_lisible(coffre, carnet)
+    dossier_git = _git(racine, "rev-parse", "--absolute-git-dir").stdout.strip()
+    with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        try:
+            # `commit -- <carnet>` ne prend que ce chemin, quoi que l'index porte d'autre.
+            fait = _git(racine, "commit", "-q", "-m", f"obsia-ui : {objet} — {relatif}", "--", relatif)
+            if fait.returncode != 0:
+                raise LigneRefusee(f"commit du carnet refusé : {fait.stderr.strip() or fait.stdout.strip()}")
+            return _git(racine, "rev-parse", "HEAD").stdout.strip()
+        finally:
+            fcntl.flock(verrou, fcntl.LOCK_UN)
+
+
+def lignes_depuis_registre(texte: str) -> list[str]:
+    """Les lignes de tour du carnet depuis le dernier registre de boucle."""
+    debut = texte.rfind("## Registre de la boucle d'équipe")
+    morceau = texte[debut:] if debut >= 0 else ""
+    return [l for l in morceau.splitlines() if l.startswith("- tour ")]

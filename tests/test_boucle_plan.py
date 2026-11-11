@@ -125,6 +125,11 @@ def main():
         f.write(EQUIPE.format(chantier="").replace("nom: duo", "nom: sans"))
     with open(os.path.join(equipes, "trio.md"), "w") as f:
         f.write(EQUIPE.format(chantier=f"chantier: {CARNET}\n").replace("nom: duo", "nom: trio"))
+    # M2-1 : le coffre est un dépôt de données Git (la ligne de tour s'y commite).
+    import subprocess
+    for commande in (["init", "-q", "-b", "main"], ["config", "user.name", "essai"],
+                     ["config", "user.email", "essai@exemple.invalid"], ["add", "-A"], ["commit", "-qm", "départ"]):
+        subprocess.run(["git", "-C", coffre, *commande], capture_output=True)
     serveur_openai, port = fake_openai.demarrer()
     avant = dict(os.environ)
     os.environ.update({

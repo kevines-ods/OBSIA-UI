@@ -105,6 +105,7 @@ class Boucle:
     etat: Etat = Etat()
     membres: list = field(default_factory=list)  # membres sollicités, dans l'ordre des tickets
     cloturee: bool = False  # bilan déjà rangé : la clôture ne se fait qu'une fois
+    lignes: list = field(default_factory=list)  # M2-1 : lignes de tour écrites au carnet
 
     def vue(self) -> dict:
         return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
@@ -230,6 +231,13 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str, empreinte
         if os.path.exists(temporaire):
             os.unlink(temporaire)
     ecritures.journaliser(coffre, f"boucle d'équipe : {objet} écrit au carnet {relatif}")
+    # M2-1 : le carnet écrit se commite seul, pour rester propre pour la ligne
+    # de tour suivante. Un refus se consigne ; l'écriture, elle, a eu son preview.
+    from . import ligne_de_tour
+    try:
+        ligne_de_tour.commiter_carnet(coffre, relatif, objet)
+    except ligne_de_tour.LigneRefusee as exc:
+        ecritures.journaliser(coffre, f"boucle d'équipe : {objet} écrit mais non commité ({relatif}) — {exc}")
     return relatif
 
 
@@ -250,18 +258,32 @@ def consigne_du_plan(demande: str) -> str:
 # faits du serveur, jamais un récit — attend donc hors coffre, dans le dossier
 # de données, et ne s'écrit au carnet qu'en sa présence, preview montré.
 
-def texte_du_bilan(boucle: Boucle, quand: str) -> str:
-    """Le bloc ajouté au carnet : faits du serveur seulement."""
+def texte_du_bilan(boucle: Boucle, quand: str, lignes_du_carnet: list | None = None,
+                   gestionnaire: str = "") -> str:
+    """Le bloc ajouté au carnet : faits du serveur seulement.
+
+    M2-1 : quand le carnet porte des lignes de tour, le bilan les reprend (elles
+    s'y replient) et compte les tours de membres sur elles, non sur la mémoire —
+    une boucle reprise après redémarrage garde ainsi le compte juste."""
     issues = {FINIE: "finie, demande satisfaite", ARRETEE: "arrêtée", ABANDONNEE: "abandonnée",
               EN_COURS: "interrompue en cours", REVUE: "interrompue en revue", PLAN: "interrompue au plan"}
     lignes = [
         f"\n## Bilan de la boucle d'équipe — {quand}\n",
         f"- Demande : {boucle.demande}",
         f"- Issue : {issues.get(boucle.phase, boucle.phase)}" + (f" — {boucle.cause}" if boucle.cause else ""),
-        f"- Tours de membres : {boucle.etat.tours}"
-        + (f" ({', '.join(boucle.membres)})" if boucle.membres else ""),
-        f"- Compteur de blocage : {boucle.etat.compteur}",
     ]
+    if lignes_du_carnet:
+        membres = [l.split("|")[1].strip() for l in lignes_du_carnet if l.count("|") >= 3]
+        des_membres = [m for m in membres if m != gestionnaire]
+        lignes.append(f"- Tours de membres : {len(des_membres)}"
+                      + (f" ({', '.join(des_membres)})" if des_membres else ""))
+        lignes.append(f"- Compteur de blocage : {boucle.etat.compteur}")
+        lignes.append("- Lignes de tour :")
+        lignes.extend(f"  {l}" for l in lignes_du_carnet)
+    else:
+        lignes.append(f"- Tours de membres : {boucle.etat.tours}"
+                      + (f" ({', '.join(boucle.membres)})" if boucle.membres else ""))
+        lignes.append(f"- Compteur de blocage : {boucle.etat.compteur}")
     return "\n".join(lignes) + "\n"
 
 

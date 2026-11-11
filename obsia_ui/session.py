@@ -238,7 +238,7 @@ class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
         self.arrets: dict[str, float] = {}
         self.cartes: dict[str, set[str]] = {}
         self.decidees: dict[str, set[str]] = {}
-        self.compteur: dict[str, int] = {}
+        self.consecutifs: dict[str, int] = {}
 
 
 class ElevationRefusee(Exception):
