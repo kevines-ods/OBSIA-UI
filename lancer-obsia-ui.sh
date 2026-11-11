@@ -19,8 +19,9 @@
 #   1. lit le jeton dans .env (jamais versionné — .gitignore) — et refuse
 #      AVANT de toucher à l'instance en cours si .env ne se lit pas ;
 #   2. fixe l'écoute réseau (réglages ci-dessous) ;
-#   3. s'assure que le venv existe — /tmp est vidé à chaque redémarrage,
-#      il est recréé ici via uv (quelques secondes) ;
+#   3. s'assure que le venv existe — il vit dans les données de l'utilisateur
+#      et y survit au redémarrage ; s'il manque, il est recréé ici via uv
+#      (quelques secondes) ;
 #   4. vérifie que le service de modèles répond, et le dit sinon ;
 #   5. (re)démarre l'unité utilisateur — relancer doit toujours marcher ;
 #   6. attend qu'elle réponde, puis la teste depuis une autre machine : sans
@@ -97,10 +98,27 @@ CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
 # Où vit le venv : dans les données de l'utilisateur par défaut, pour qu'il
-# survive au reboot et qu'un venv ne se recrée pas à chaque démarrage (le
-# `/tmp` d'avant était vidé à chaque redémarrage). `OBSIA_UI_VENV` le pose
-# ailleurs, sans toucher à ce script.
-VENV="${OBSIA_UI_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui/venv}"
+# survive au redémarrage. `OBSIA_UI_VENV` le pose ailleurs, sans toucher à ce
+# script.
+#
+# La spec XDG ignore un `XDG_DATA_HOME` **relatif** : il ne désigne aucun
+# dossier, donc il ne décide de rien, et l'on retombe sur `~/.local/share`.
+# S'il ne reste ni l'un ni l'autre, le venv n'a plus de défaut — un refus net
+# vaut mieux qu'un `/.local/share` écrit à la racine du système.
+DONNEES=""
+case "${XDG_DATA_HOME:-}" in
+/*) DONNEES="$XDG_DATA_HOME" ;;                       # absolu : il fait foi
+*)
+    if [ -n "${HOME:-}" ]; then
+        DONNEES="$HOME/.local/share"
+    elif [ -z "${OBSIA_UI_VENV:-}" ]; then
+        echo "Ni HOME ni un XDG_DATA_HOME absolu : le venv n'a pas d'emplacement par défaut." >&2
+        echo "  Le poser à la main, en chemin absolu : OBSIA_UI_VENV=/chemin/absolu/venv ./$(basename "$0")" >&2
+        exit 1
+    fi
+    ;;
+esac
+VENV="${OBSIA_UI_VENV:-$DONNEES/obsia-ui/venv}"
 HOTE_TEST=""               # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
@@ -821,16 +839,18 @@ export OBSIA_VAULT_PATH="$CHEMIN_COFFRE"
 export OBSIA_UI_OPENAI_BASE_URL="${OBSIA_UI_OPENAI_BASE_URL:-$URL_MODELES}"
 export OBSIA_UI_OPENAI_API_KEY="${OBSIA_UI_OPENAI_API_KEY:-$CLE_API}"
 
-# Le venv — /tmp est vidé à chaque redémarrage.
+# Le venv — dans les données de l'utilisateur, il survit au redémarrage ; s'il
+# manque (première installation, dossier effacé), il se recrée ici une fois.
 if [ ! -x "$VENV/bin/python" ]; then
-    echo "Le venv $VENV est absent (effacé au redémarrage ?) — recréation via uv, quelques secondes…"
+    echo "Le venv $VENV est absent — recréation via uv, quelques secondes…"
     command -v uv >/dev/null || {
         echo "uv est introuvable — le venv est à recréer à la main :" >&2
         echo "  uv venv $VENV && uv pip install --python $VENV/bin/python -r requirements.txt" >&2
         exit 1
     }
-    # Le venv peut être demandé plus profond que /tmp (`/srv/venvs/obsia-ui`) :
-    # l'emplacement se prépare ici, sinon `uv venv` bute sur un dossier absent.
+    # Le venv peut être demandé plus profond que le défaut
+    # (`/srv/venvs/obsia-ui`) : l'emplacement se prépare ici, sinon `uv venv`
+    # bute sur un dossier absent.
     mkdir -p "$(dirname "$VENV")"
     uv venv "$VENV"
     uv pip install --python "$VENV/bin/python" -r requirements.txt
@@ -916,6 +936,19 @@ if [ "$commande" = installer-unite ]; then
         echo "Le chemin de sops (« $SOPS_ABSOLU ») contient « % », un guillemet ou un antislash, que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce chemin." >&2
         echo "  Déplacer sops vers un chemin simple (par exemple /usr/local/bin), puis relancer :" >&2
         echo "    ./$(basename "$0") installer-unite" >&2
+        exit 1
+        ;;
+    esac
+    # Le venv entre dans `Environment=` aussi, quand il est réglé : les mêmes
+    # caractères y sont refusés pour la même raison (`%` spécificateur, guillemet
+    # qui casse la ligne, antislash qui échappe). Ce refus n'existait que pour
+    # sops : un `OBSIA_UI_VENV` à `%` s'écrivait dans l'unité et le service ne
+    # démarrait pas sur le chemin demandé.
+    case "${OBSIA_UI_VENV:-}" in
+    *%* | *\"* | *\\*)
+        echo "Le chemin du venv (« $OBSIA_UI_VENV ») contient « % », un guillemet ou un antislash, que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce chemin." >&2
+        echo "  Poser le venv ailleurs (sans ces caractères), puis relancer :" >&2
+        echo "    OBSIA_UI_VENV=/chemin/absolu/venv ./$(basename "$0") installer-unite" >&2
         exit 1
         ;;
     esac
