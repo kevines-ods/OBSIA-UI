@@ -92,7 +92,7 @@ def extraire(texte):
     """
     blocs = [m.group(1) for m in MOTIF_MESSAGE.finditer(texte or "")]
     propre = MOTIF_MESSAGE.sub("", texte or "")
-    return re.sub(r"\n{3,}", "\n\n", propre).strip(), blocs
+    return propre.strip("\n"), blocs
 
 
 def _lire_bloc(bloc):

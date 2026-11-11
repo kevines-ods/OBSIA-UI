@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vérification de la **tranche 2 du courrier inter-agents** : l'envoi seul.
 
-La loi est l'annexe `OBSIA/IA/system/contrat/contrat-courrier.md` ; le cadrage
-est `0-PROJETS/obsia/courrier-inter-agents/documents/… — cadrage tranche 2.md`.
+La loi est l'annexe `contrat-courrier.md` du contrat (hors de ce dépôt) ; le
+cadrage de la tranche dit les onze refus, les bornes et la carte.
 Ce que ce fichier éprouve, et pourquoi chaque épreuve peut tomber :
 
   1. les onze refus du cadrage, un par un et paramétrés : chacun rend son code,
@@ -533,4 +533,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit(1 if ECHECS else 0)
