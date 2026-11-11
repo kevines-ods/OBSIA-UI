@@ -61,6 +61,32 @@ FICHIERS_SANS_JETON = {
     "/icone.svg": ("icone.svg", "image/svg+xml", {}),
 }
 
+# Les autres scripts de la page (découpage de `app.js`, tranche T0) : la page en
+# charge douze, `app.js` en tête. Ils ont exactement le statut de `app.js` — même
+# type, mêmes en-têtes, servis sans jeton — et leurs en-têtes sont **copiés** de
+# lui plutôt que recopiés à la main, pour qu'une correction de l'un ne laisse pas
+# les autres derrière. Un oubli ici ne rend pas un 404 mais un **401** : la page
+# se chargerait à moitié, sans erreur visible là où les suites regardent le rendu.
+SCRIPTS_DE_LA_PAGE = (
+    "modules.js",               # modules et disposition (phase 20)
+    "apparence.js",             # menu Apparence
+    "disposition-chantier.js",  # disposition par chantier
+    "voix.js",                  # lire, dicter, choisir la voix
+    "coffre.js",                # le coffre comme point de départ
+    "equipes.js",               # équipes enregistrées
+    "jauge.js",                 # jauge et seuil
+    "coupure.js",               # rattraper une coupure du flux
+    "terminal.js",              # l'écran du terminal
+    "terminal-voix.js",         # le câblage de la voix au terminal
+    "coque.js",                 # coque grand écran, et l'amorçage
+)
+for _script in SCRIPTS_DE_LA_PAGE:
+    FICHIERS_SANS_JETON["/" + _script] = (
+        _script,
+        "text/javascript; charset=utf-8",
+        dict(FICHIERS_SANS_JETON["/app.js"][2]),
+    )
+
 POLICES = {
     "space-grotesk-latin-variable.woff2",
     "inter-latin-variable.woff2",

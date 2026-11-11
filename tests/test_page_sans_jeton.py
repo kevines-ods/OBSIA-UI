@@ -28,7 +28,9 @@ import urllib.error
 import urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ICI)
 sys.path.insert(0, os.path.dirname(ICI))
+import page_source  # noqa: E402
 
 echecs = 0
 
@@ -92,6 +94,20 @@ try:
     verifier("la page charge bien ce script", b'src="./app.js"' in corps)
     with open(os.path.join(ICI, "..", "obsia_ui", "static", "app.js"), "rb") as f:
         verifier("le script servi est le fichier entier, octet pour octet", corps_js == f.read())
+    # Les autres scripts que la page charge (découpage de app.js, T0) : chacun se
+    # sert sans jeton, se charge bien, et arrive entier. La liste se lit dans
+    # `app.html` : un fichier ajouté à la page sans être déclaré au serveur
+    # répondrait 401, et cette boucle est ce qui le dit.
+    scripts = page_source.scripts_de_la_page()
+    verifier("la page charge ses scripts, et app.js reste le premier", scripts[:1] == ["app.js"], str(scripts))
+    verifier("aucun script n'est chargé deux fois", len(scripts) == len(set(scripts)), str(scripts))
+    for script in scripts:
+        st_script, corps_script = code("/" + script)
+        verifier(f"{script} se charge sans jeton, et ne porte pas le jeton",
+                 st_script == 200 and b"le-vrai-jeton" not in corps_script, f"{st_script}")
+        verifier(f"la page charge bien {script}", f'src="./{script}"'.encode() in corps)
+        with open(os.path.join(ICI, "..", "obsia_ui", "static", script), "rb") as f:
+            verifier(f"{script} : le fichier servi est le fichier entier, octet pour octet", corps_script == f.read())
     with open(os.path.join(ICI, "..", "obsia_ui", "static", "app.css"), "rb") as f:
         verifier("le style servi est le fichier entier, octet pour octet", corps_css == f.read())
 

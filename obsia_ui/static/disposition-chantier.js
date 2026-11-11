@@ -1,0 +1,390 @@
+// --- La disposition par chantier (tranche D, US-53) -------------------------
+// Une session **avec chantier** a sa copie keyed par le chantier (le carnet) ;
+// une session **sans chantier** a sa copie keyed par la session. Sans session
+// ouverte, le réglage est le défaut global. La cible courante se déduit de la
+// session ouverte et de son chantier — jamais saisie à la main.
+
+// La cible de la copie propre pour la session courante, ou null (défaut
+// global) quand aucune session n'est ouverte.
+function cibleCourante() {
+  if (!idSessionCourante) return null;
+  const chantier = dernierEtat && dernierEtat.chantier;
+  if (chantier) return "chantier:" + chantier;
+  return "session:" + idSessionCourante;
+}
+
+// La dernière cible dont la disposition a été chargée — pour ne recharger que
+// quand la session (ou son chantier) change, pas à chaque événement du fil.
+let derniereCibleDisposition = null;
+// La disposition affichée est-elle une copie propre (true) ou le défaut
+// global (false) ? Le bouton « Revenir au défaut » n'a de sens qu'avec une
+// copie propre.
+let dispositionPropre = false;
+
+// Charger la disposition de la session courante depuis le serveur : sa copie
+// propre si elle existe, le défaut global sinon. Une copie corrompue retombe
+// sur le défaut, et le serveur le dit (`alerte`) — la page l'annonce.
+async function chargerDispositionPourSession() {
+  const cible = cibleCourante();
+  if (cible === derniereCibleDisposition) return;
+  if (!cible) {
+    // Pas de session ouverte : le défaut global s'applique.
+    derniereCibleDisposition = cible;
+    dispositionPropre = false;
+    await chargerDisposition();
+    return;
+  }
+  try {
+    const rep = await appel("GET", "/disposition?cible=" + encodeURIComponent(cible));
+    if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
+      const identique = rep.preset === dispositionCourante.preset
+        && JSON.stringify(rep.colonnes) === JSON.stringify(dispositionCourante.colonnes);
+      if (!identique) {
+        appliquerDisposition({ preset: rep.preset, colonnes: rep.colonnes });
+      }
+      dispositionPropre = rep.propre === true;
+      if (rep.alerte) {
+        // L'alerte est un refus annoncé : le marquer, sinon l'enchaîneur qui
+        // englobe `rafraichir` lèverait le message à la fin de l'action.
+        // Le garde n'est PAS posé : le prochain rafraîchissement doit recharger
+        // et ré-annoncer, tant que la copie corrompue est sur le disque
+        // (relecture #85, M3).
+        annoncerRefus(rep.alerte);
+        refusAnnonce = true;
+      } else {
+        derniereCibleDisposition = cible;
+      }
+      rafraichirMenuApparence();
+    } else {
+      // 200 avec un preset inconnu : retomber sur le défaut et le dire
+      // (relecture #85, M2).
+      derniereCibleDisposition = cible;
+      dispositionPropre = false;
+      annoncerRefus("La disposition enregistrée pour cette conversation n'est pas reconnue. La disposition par défaut est affichée.");
+      refusAnnonce = true;
+      await chargerDisposition();
+      rafraichirMenuApparence();
+    }
+  } catch (e) {
+    if (e instanceof Refus) {
+      // Le refus est marqué (relecture #85, M1) et le défaut est VRAIMENT
+      // appliqué, pas seulement annoncé (relecture #85, M2).
+      annoncerRefus("La disposition de cette conversation n'a pas pu être lue : "
+        + masquerChemin(e.raison) + " La disposition par défaut est affichée.");
+      refusAnnonce = true;
+    }
+    derniereCibleDisposition = cible;
+    dispositionPropre = false;
+    await chargerDisposition();
+    rafraichirMenuApparence();
+  }
+}
+
+// « Revenir à la disposition par défaut » (US-53) : efface la copie propre de
+// la cible courante, puis applique le défaut global. Refusé sans copie propre
+// (le bouton est caché dans ce cas, mais un appel direct doit le dire).
+async function revenirAuDefaut() {
+  const cible = cibleCourante();
+  if (!cible) {
+    throw new Error("Aucune conversation ouverte : la disposition affichée est déjà le défaut.");
+  }
+  try {
+    await appel("POST", "/disposition/defaut", { cible });
+  } catch (e) {
+    // Pas de préfixe : le message du serveur est affiché tel quel, comme pour
+    // les autres écritures (renommer, réinitialiser) — le harnais de refus
+    // éprouve ce geste en comparant le texte à la route (relecture #85, M4).
+    if (e instanceof Refus) throw e;
+    throw e;
+  }
+  dispositionPropre = false;
+  derniereCibleDisposition = null;  // force le rechargement du défaut global
+  await chargerDisposition();
+  await chargerDispositionPourSession();
+}
+
+// Le menu Apparence dans Configuration : les cinq dispositions, et sous chacune
+// la liste des modules placés par colonne — déplaçables d'une colonne à l'autre
+// (◀ ▶) et retirables (✕) — plus les modules au tiroir, plaçables dans la
+// colonne de son choix. ↑ ↓ circulent, Échap ferme (relecture #84, M2 : avant,
+// placer/déplacer/retirer n'existait que dans la console ; F10 : Échap ne fermait
+// pas le panneau).
+function construireMenuApparence() {
+  const entree = document.createElement("button");
+  entree.id = "bouton-apparence";
+  entree.type = "button";
+  entree.textContent = "Apparence ▾";
+  entree.setAttribute("aria-expanded", "false");
+  entree.setAttribute("aria-controls", "menu-apparence");
+  const menu = document.createElement("div");
+  menu.id = "menu-apparence";
+  menu.className = "menu-config";
+  menu.setAttribute("role", "group");
+  menu.setAttribute("aria-labelledby", "bouton-apparence");
+  menu.hidden = true;
+  // Les cinq dispositions, dans l'ordre.
+  for (const preset of Object.keys(DISPOSITIONS_TOUTES_FAITES)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.preset = preset;
+    b.textContent = TITRES_PRESETS[preset] || preset;
+    // L'annonce du tiroir part après l'enregistrement : dans le corps de
+    // l'action, « tenter » la lèverait à l'aboutissement du POST, avant qu'on
+    // ait pu la lire (relecture #84, 2e passe, M4-bis). Et seulement si le POST
+    // a réussi : « tenter » renvoie undefined sur refus, et dans ce cas le
+    // message de persistance (M3) ne doit pas être écrasé par celui du tiroir
+    // (relecture #84, 3e passe, M3-bis).
+    b.onclick = () => {
+      const { promesse, auTiroir } = appliquerPreset(preset);
+      tenter(() => promesse).then((r) => {
+        if (r !== undefined) annoncerTiroir(preset, auTiroir);
+        rafraichirMenuApparence();
+      });
+    };
+    menu.appendChild(b);
+  }
+  // La liste des modules placés, par colonne, et ceux au tiroir.
+  const liste = document.createElement("div");
+  liste.id = "liste-placement";
+  liste.setAttribute("role", "group");
+  liste.setAttribute("aria-label", "Placement des modules");
+  menu.appendChild(liste);
+  // « Revenir à la disposition par défaut » (tranche D, US-53) : efface la
+  // copie propre de la conversation courante. Visible seulement quand une
+  // copie propre existe — sans copie, il n'y a rien à effacer.
+  const defaut = document.createElement("button");
+  defaut.id = "bouton-defaut-disposition";
+  defaut.type = "button";
+  defaut.textContent = "Revenir à la disposition par défaut";
+  defaut.onclick = () => { tenter(() => revenirAuDefaut()).then(rafraichirMenuApparence); };
+  menu.appendChild(defaut);
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    entree.setAttribute("aria-expanded", "false");
+    if (rendreFocus) entree.focus();
+  };
+  entree.onclick = (e) => {
+    e.stopPropagation();
+    if (menu.hidden) {
+      // Ouvrir Apparence ferme le menu Configuration : les deux panneaux ne
+      // flottent pas l'un sur l'autre (relecture #84, 2e passe, N7-bis).
+      const menuConfig = document.getElementById("menu-configuration");
+      if (menuConfig && !menuConfig.hidden) {
+        menuConfig.hidden = true;
+        document.getElementById("bouton-configuration").setAttribute("aria-expanded", "false");
+      }
+      rafraichirMenuApparence(); menu.hidden = false; entree.setAttribute("aria-expanded", "true");
+    }
+    else fermer(true);
+  };
+  menu.addEventListener("click", (e) => { if (e.target.closest("button")) e.stopPropagation(); });
+  menu.addEventListener("keydown", (e) => {
+    const listeBoutons = [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    const i = listeBoutons.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!listeBoutons.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); listeBoutons[(i + 1) % listeBoutons.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); listeBoutons[(i - 1 + listeBoutons.length) % listeBoutons.length].focus(); }
+  });
+  entree.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-apparence") && !e.target.closest("#bouton-apparence")) fermer(false); });
+  document.getElementById("menu-configuration").appendChild(entree);
+  document.getElementById("zone-configuration").appendChild(menu);
+}
+
+// Rafraîchit l'état du menu Apparence : coche le preset courant, liste les
+// modules placés par colonne avec leurs gestes (◀ ▶ ✕), et ceux au tiroir
+// avec un bouton « Placer » par colonne. La liste est reconstruite à chaque
+// geste : le focus est mémorisé avant (module + geste) et reposé après, pour
+// que le clavier ne perde pas sa place (relecture #84, 2e passe, N1-bis :
+// avant, chaque geste jetait le focus hors du panneau, et les flèches mouraient).
+function rafraichirMenuApparence() {
+  const menu = document.getElementById("menu-apparence");
+  if (!menu) return;
+  // Coche le preset courant.
+  for (const b of menu.querySelectorAll("[data-preset]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.preset === dispositionCourante.preset));
+  }
+  // « Revenir au défaut » n'a de sens qu'avec une copie propre (tranche D).
+  const defaut = document.getElementById("bouton-defaut-disposition");
+  if (defaut) defaut.style.display = dispositionPropre ? "" : "none";
+  // Reconstruit la liste des modules placés, par colonne.
+  const liste = document.getElementById("liste-placement");
+  if (!liste) return;
+  // Mémorise le focus : le bouton actif, identifié par son module et son geste.
+  const actif = document.activeElement;
+  const jetonActif = actif && actif.closest ? actif.closest(".jeton-module") : null;
+  const focusAReposer = actif && jetonActif && liste.contains(actif)
+    ? { module: jetonActif.dataset.module, geste: actif.dataset.geste || null }
+    : null;
+  liste.textContent = "";
+  const nbColonnes = (dispositionCourante.colonnes || []).length;
+  const places = new Set((dispositionCourante.colonnes || []).flat());
+  for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
+    const ligne = document.createElement("div");
+    ligne.className = "ligne-placement";
+    ligne.dataset.colonne = String(i);
+    const titre = document.createElement("span");
+    titre.className = "titre-colonne";
+    titre.textContent = `Colonne ${i + 1}`;
+    ligne.appendChild(titre);
+    for (const id of colonne) {
+      const jeton = document.createElement("span");
+      jeton.className = "jeton-module";
+      jeton.dataset.module = id;
+      jeton.textContent = titreModule(id);
+      // ◀ déplace d'une colonne vers la gauche, ▶ vers la droite, ✕ retire.
+      if (i > 0) {
+        const gauche = document.createElement("button");
+        gauche.type = "button";
+        gauche.textContent = "◀";
+        gauche.dataset.geste = "gauche";
+        gauche.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i}`;
+        gauche.setAttribute("aria-label", gauche.title);
+        gauche.onclick = () => { tenter(() => placerModule(id, i - 1)).then(rafraichirMenuApparence); };
+        jeton.appendChild(gauche);
+      }
+      if (i < nbColonnes - 1) {
+        const droite = document.createElement("button");
+        droite.type = "button";
+        droite.textContent = "▶";
+        droite.dataset.geste = "droite";
+        droite.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i + 2}`;
+        droite.setAttribute("aria-label", droite.title);
+        droite.onclick = () => { tenter(() => placerModule(id, i + 1)).then(rafraichirMenuApparence); };
+        jeton.appendChild(droite);
+      }
+      // US-70 (phase 24, tranche E4) : le fil et Conversations sont
+      // obligatoires — pas de ✕ pour les retirer.
+      if (id !== "fil" && id !== "conversations") {
+        const retirer = document.createElement("button");
+        retirer.type = "button";
+        retirer.textContent = "✕";
+        retirer.dataset.geste = "retirer";
+        retirer.title = `Retirer « ${titreModule(id)} » (au tiroir)`;
+        retirer.setAttribute("aria-label", retirer.title);
+        retirer.onclick = () => { tenter(() => retirerModule(id)).then(rafraichirMenuApparence); };
+        jeton.appendChild(retirer);
+      }
+      ligne.appendChild(jeton);
+    }
+    liste.appendChild(ligne);
+  }
+  // Les modules au tiroir, avec un bouton « Placer » par colonne.
+  // US-70 (phase 24, tranche E4) : Conversations est obligatoire — il n'est
+  // jamais au tiroir (ni retirable, ni plaçable).
+  const auTiroir = MODULES.filter((m) => !places.has(m.id) && m.id !== "conversations");
+  if (auTiroir.length > 0) {
+    const ligne = document.createElement("div");
+    ligne.className = "ligne-placement";
+    ligne.dataset.colonne = "tiroir";
+    const titre = document.createElement("span");
+    titre.className = "titre-colonne";
+    titre.textContent = "Au tiroir";
+    ligne.appendChild(titre);
+    for (const m of auTiroir) {
+      const jeton = document.createElement("span");
+      jeton.className = "jeton-module";
+      jeton.dataset.module = m.id;
+      jeton.textContent = m.titre;
+      for (let i = 0; i < nbColonnes; i++) {
+        const placer = document.createElement("button");
+        placer.type = "button";
+        placer.textContent = `→ ${i + 1}`;
+        placer.dataset.geste = `placer-${i}`;
+        placer.title = `Placer « ${m.titre} » dans la colonne ${i + 1}`;
+        placer.setAttribute("aria-label", placer.title);
+        placer.onclick = () => { tenter(() => placerModule(m.id, i)).then(rafraichirMenuApparence); };
+        jeton.appendChild(placer);
+      }
+      ligne.appendChild(jeton);
+    }
+    liste.appendChild(ligne);
+  }
+  // Repose le focus sur le bouton du même module et du même geste, s'il existe
+  // encore. Après un déplacement, le geste « droite » du module existe dans sa
+  // nouvelle colonne (s'il n'est pas en dernière position) ; après un retrait,
+  // le module est au tiroir — on retombe sur son premier bouton « Placer ».
+  if (focusAReposer) {
+    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === focusAReposer.module);
+    if (jeton) {
+      const boutons = [...jeton.querySelectorAll("button")];
+      const cible = focusAReposer.geste
+        ? (boutons.find((b) => b.dataset.geste === focusAReposer.geste) || boutons[0])
+        : boutons[0];
+      if (cible) cible.focus();
+    }
+  }
+}
+
+// Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.
+globalThis.obsiaModules = {
+  declarer: declarerModule,
+  appliquer: appliquerDisposition,
+  liste: () => MODULES.map((m) => ({ id: m.id, charger: typeof m.charger })),
+  appliquerPreset,
+  placer: placerModule,
+  retirer: retirerModule,
+  enregistrer: enregistrerDisposition,
+  presetCourant,
+  cible: cibleCourante,
+  propre: () => dispositionPropre,
+  revenirAuDefaut,
+};
+// appliquerDisposition(DISPOSITION_PAR_DEFAUT) se fait dans coque.js, qui l'appelle une fois équipes.js chargé.
+construireMenuApparence();
+chargerDisposition();
+GRAND_ECRAN.addEventListener("change", () => appliquerDisposition(dispositionCourante));
+
+let idSessionCourante = null;
+// La dernière liste des conversations reçue : le panneau de gauche la redessine
+// sans redemander au serveur quand seule la conversation courante change.
+let derniereListeSessions = [];
+// US-73 (phase 25, tranche F1) : la dernière liste des chantiers reçue —
+// « Chantiers en cours » liste les chantiers du coffre, pas les sessions.
+let derniereListeChantiers = [];
+let source = null;
+// Le dernier état reçu, gardé pour redessiner sans redemander au serveur quand c'est
+// un réglage local (le seuil) qui change — pas la session.
+let dernierEtat = null;
+
+// Un refus du serveur, tel qu'il se transmet : le statut et la raison.
+class Refus extends Error {
+  constructor(statut, raison, code = "") {
+    super(raison);
+    this.name = "Refus";
+    this.statut = statut;
+    this.raison = raison;
+    this.code = code; // le `code` du serveur, quand il en donne un
+  }
+}
+
+// Le seul endroit qui connaisse le code HTTP. Un statut non-2xx **lève** : le corps
+// d'un refus n'est jamais rendu comme un résultat, donc aucun code en aval ne peut
+// le prendre pour une réussite et continuer. C'est ce qui rend le défaut corrigé
+// impossible à réintroduire par distraction : il n'y a plus de « faux résultat ».
+async function appel(methode, chemin, corps) {
+  let rep;
+  try {
+    rep = await fetch(chemin, {
+      method: methode,
+      headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
+      body: corps ? JSON.stringify(corps) : undefined,
+    });
+  } catch (e) {
+    // Le réseau n'a pas répondu : c'est un autre cas que « le serveur a refusé »,
+    // et le cadrage demande qu'il se dise en nommant ce qu'on ne joint pas.
+    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
+      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  }
+  // Un corps qui n'est pas du JSON — la page d'erreur d'un proxy, par exemple — ne
+  // doit pas effacer le statut : on lit ce qu'on peut, et le refus se dit quand même.
+  const donnees = await rep.json().catch(() => null);
+  if (!rep.ok) {
+    throw new Refus(rep.status, donnees && donnees.erreur
+      ? donnees.erreur
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`, (donnees && donnees.code) || "");
+  }
+  return donnees;
+}
+

@@ -1,0 +1,216 @@
+// ---- La voix (phase 16, US-28 à US-30) -----------------------------------
+// Deux services du réseau privé, deux gestes, et une règle qui passe avant les
+// deux : **ne jamais perdre ce qui est déjà écrit dans la zone de message**.
+// Un service vocal éteint ne coûte pas une phrase tapée — l'échec part par la
+// zone de refus, celle qui sert à tous les gestes, et la zone de message n'est
+// remplie qu'en cas de succès.
+let voixEtat = { dictee: { disponible: false }, ecoute: { disponible: false } };
+// Le dernier fil rendu, pour retrouver le texte d'un tour au clic sur
+// « Écouter » : le bouton ne porte qu'un index, pas le texte — une réponse
+// entière dans un attribut HTML serait échappée une seconde fois pour rien.
+let dernierFil = { tours: [] };
+
+async function chargerVoix() {
+  // Une absence de voix n'est pas une panne : l'interface marche sans, donc
+  // l'échec de cette requête ne s'annonce pas. Au pire, aucun bouton.
+  try {
+    voixEtat = await appel("GET", "/voix");
+  } catch (e) {
+    voixEtat = { dictee: { disponible: false }, ecoute: { disponible: false } };
+  }
+  const barre = document.getElementById("voix");
+  const dicter = document.getElementById("bouton-dicter");
+  if (!barre || !dicter) return;
+  // `hidden` et non un style : le bouton absent ne prend pas le focus clavier.
+  dicter.hidden = !(voixEtat.dictee && voixEtat.dictee.disponible);
+  barre.hidden = dicter.hidden;
+}
+
+// L'état de la voix se dit à côté de ses boutons : « Transcription en cours »
+// n'est pas un refus, c'est un progrès, et il n'a rien à faire dans la zone
+// d'erreur. Les **échecs**, eux, prennent la même zone que tous les autres.
+function direVoix(texte) {
+  const zone = document.getElementById("voix-etat");
+  if (zone) zone.textContent = texte || "";
+}
+
+// `fetch` directement, et non `appel` : `appel` parle JSON, ceci est un son.
+// Le refus, lui, se lève exactement comme ailleurs (`Refus` porte le message du
+// serveur, qui nomme déjà le service) — c'est ce qui fait que la voix n'a pas
+// ses propres règles d'erreur.
+async function appelAudio(chemin, corps, entetes) {
+  let rep;
+  try {
+    rep = await fetch(chemin, {
+      method: "POST",
+      headers: Object.assign({ "Authorization": "Bearer " + jeton }, entetes),
+      body: corps,
+    });
+  } catch (e) {
+    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
+      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  }
+  if (!rep.ok) {
+    const donnees = await rep.json().catch(() => null);
+    throw new Refus(rep.status, donnees && donnees.erreur
+      ? donnees.erreur
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+  }
+  return rep;
+}
+
+// Envoie un son au service de reconnaissance vocale et pose le texte rendu.
+function envoyerDictee(blob, nom) {
+  return tenter(async () => {
+    direVoix("Transcription en cours…");
+    const rep = await appelAudio("/voix/dictee", blob, {
+      "Content-Type": blob.type || "application/octet-stream",
+      "X-Nom-Fichier": nom || "dictee.webm",
+    });
+    const donnees = await rep.json();
+    const champ = document.getElementById("instruction");
+    if (champ && donnees && donnees.texte) {
+      // On **ajoute** au lieu de remplacer : si une phrase était déjà tapée,
+      // dicter la suite ne doit pas l'effacer.
+      champ.value = champ.value.trim()
+        ? champ.value.replace(/\s+$/, "") + " " + donnees.texte
+        : donnees.texte;
+      champ.dispatchEvent(new Event("input"));
+    }
+    direVoix("Dictée transcrite.");
+  });
+}
+
+// Le micro n'existe qu'en contexte sûr (HTTPS ou localhost) et l'interface est
+// servie en HTTP sur le réseau : là, dicter n'est pas possible, et le dire vaut
+// mieux que d'afficher un bouton qui ne fait rien. Une dictée par fichier
+// rejoindra ce chemin quand l'interface sera servie en HTTPS — pas avant, parce
+// qu'un sélecteur de fichier dans cette page est interdit par l'US-4.
+async function dicter() {
+  // `typeof` et non `navigator.` : cette page tourne aussi dans le harnais de
+  // test, où il n'y a pas de navigateur — une référence nue y ferait un rejet
+  // non attrapé, alors que l'absence de micro est un cas normal.
+  const micro = typeof navigator !== "undefined" && navigator.mediaDevices
+    && navigator.mediaDevices.getUserMedia
+    && typeof window !== "undefined" && window.MediaRecorder && window.isSecureContext;
+  if (!micro) {
+    direVoix("Le micro n'est disponible qu'en HTTPS ou sur localhost : ici, dicter n'est pas possible.");
+    return;
+  }
+  let flux;
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    // Micro refusé (permission, matériel absent) : on le dit, sans appel serveur.
+    direVoix("Le micro n'est pas accessible : " + (e && e.message ? e.message : "refusé") + ".");
+    return;
+  }
+  const morceaux = [];
+  const enregistreur = new MediaRecorder(flux);
+  enregistreur.ondataavailable = (e) => { if (e.data && e.data.size) morceaux.push(e.data); };
+  enregistreur.onstop = () => {
+    flux.getTracks().forEach((p) => p.stop());  // le micro s'éteint vraiment
+    const blob = new Blob(morceaux, { type: enregistreur.mimeType || "audio/webm" });
+    envoyerDictee(blob, "dictee.webm");
+  };
+  enregistreur.start();
+  direVoix("Parlez… un second clic arrête et transcrit.");
+  const bouton = document.getElementById("bouton-dicter");
+  if (bouton) {
+    bouton.textContent = "Arrêter";
+    bouton.onclick = () => {
+      bouton.textContent = "Dicter";
+      bouton.onclick = dicter;
+      enregistreur.stop();
+    };
+    return;
+  }
+  enregistreur.stop();
+}
+
+// Lit une réponse. Le son ne touche jamais le disque : une URL d'objet, jouée,
+// puis révoquée — un tour relu ne doit pas rester en mémoire de la page.
+function ecouter(index) {
+  return tenter(async () => {
+    const tour = (dernierFil.tours || [])[index];
+    if (!tour || !tour.reponse) return;
+    direVoix("Préparation de la lecture…");
+    const rep = await appelAudio(
+      "/voix/ecoute",
+      JSON.stringify({ texte: tour.reponse }),
+      { "Content-Type": "application/json" },
+    );
+    const son = await rep.blob();
+    const url = URL.createObjectURL(son);
+    const audio = new Audio(url);
+    audio.onended = () => URL.revokeObjectURL(url);
+    await audio.play();
+    direVoix("");
+  });
+}
+
+// Un refus s'annonce **une fois**, au même endroit, quel que soit le geste qui l'a
+// provoqué. La zone vit hors de `#tache` : voir le commentaire dans la page.
+function annoncerRefus(message) {
+  const zone = document.getElementById("refus");
+  if (!zone) return;
+  // `textContent` et non `innerHTML` : ces messages portent des noms venus du
+  // coffre, on ne les interprète pas comme du balisage.
+  zone.textContent = message;
+  zone.style.display = "block";
+}
+
+function leverRefus() {
+  const zone = document.getElementById("refus");
+  if (!zone) return;
+  // Le message part avec l'affichage : un texte périmé qui reste dans le
+  // document finit toujours par se voir — un changement de style, une capture,
+  // une lecture d'écran.
+  zone.textContent = "";
+  zone.style.display = "none";
+}
+
+// L'enchaîneur. **Tout ce qui suit un appel vit dans l'action** : un refus
+// l'interrompt, donc rien ne s'exécute comme si l'appel avait réussi — vider le
+// champ d'instruction, fermer un panneau, changer de session. Un enchaînement qui
+// aboutit lève le refus précédent, sans effacer celui qu'un appel intérieur vient
+// d'annoncer (`enchainements` compte les actions en vol : le plus extérieur décide).
+let enchainements = 0;
+let refusAnnonce = false;
+
+async function tenter(action) {
+  enchainements += 1;
+  const premier = enchainements === 1;
+  if (premier) refusAnnonce = false;
+  try {
+    return await action();
+  } catch (e) {
+    refusAnnonce = true;
+    if (e instanceof Refus) {
+      annoncerRefus(e.raison);
+    } else {
+      // Une erreur qu'on n'a pas prévue se dit quand même : le silence est le seul
+      // cas inacceptable. La console garde la trace brute, l'écran dit l'essentiel.
+      console.error(e);
+      annoncerRefus("L'interface a rencontré une erreur inattendue : " + e.message);
+    }
+    return undefined;
+  } finally {
+    enchainements -= 1;
+    if (premier && !refusAnnonce) leverRefus();
+  }
+}
+
+function echapper(texte) {
+  const d = document.createElement("div");
+  d.textContent = texte;
+  return d.innerHTML;
+}
+
+// `echapper` suffit pour du texte, pas pour une valeur placée entre guillemets
+// dans un attribut : un guillemet y sortirait de l'attribut.
+function attribut(valeur) {
+  return String(valeur).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+
+

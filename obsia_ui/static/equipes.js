@@ -1,0 +1,702 @@
+// --- les équipes enregistrées (Phase 8, US-6 à US-8) -----------------------
+// Une équipe vit dans le coffre, un fichier par équipe. L'interface ne fait que
+// la lire et la rappeler : elle ne la crée pas — une équipe se demande **par le
+// fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
+// le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
+// équipe écrite à l'instant apparaît sans rien recharger.
+// Les serveurs MCP que le coffre déclare (US-22, phase 13), **contrôlés** ici
+// (phase 21, US-57) : ce que le coffre déclare, si la configuration existe, si
+// le serveur répond. On ne les active plus ici — on les coche sur une version
+// d'agent, au module Agents —, et le module le dit.
+//
+// Un serveur qui ne répond pas est **nommé** avec la raison constatée
+// (« commande absente du PATH : npx », « ne répond pas sur … »), à sa place dans
+// sa ligne : c'est un outil qui manque, pas une panne de l'interface (US-24).
+function etatServeur(s) {
+  if (!s.configurable) return ` · <span class="raison">configuration absente</span> <span class="muet">aucune entrée dans mcp.example.json</span>`;
+  if (s.joignable === true) return " · configuré, répond";
+  return ` · <span class="raison">ne répond pas</span> <span class="muet">${echapper(s.raison)}</span>`;
+}
+
+function chargerMcp() {
+  return tenter(async () => {
+    const { serveurs, note } = await appel("GET", "/mcp");
+    const bloc = document.getElementById("mcp");
+    if (!serveurs.length) {
+      bloc.innerHTML = `
+        <div class="panel-head">Serveurs MCP</div>
+        <div class="etat-vide">
+          Le coffre ne déclare aucun serveur MCP.<br>
+          Une fiche s'écrit dans <strong>OBSIA/IA/MCP/</strong>, et son lancement
+          dans <strong>mcp.example.json</strong> — jamais depuis l'interface.
+        </div>`;
+      return;
+    }
+    bloc.innerHTML = `
+      <div class="panel-head">Serveurs MCP — dits par le coffre</div>
+      <ul class="serveurs-mcp">${serveurs.map((s) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(s.nom)}</div>
+            <div class="ou description" title="${attribut(s.description || "")}">${echapper(s.description || "sans description")}</div>
+            <div class="ou">${echapper(s.transport || "transport non déclaré")}${
+              s.permission === "elevated" ? " · droits élevés" : ""
+            }${etatServeur(s)}</div>
+          </div>
+        </li>`).join("")}</ul>
+      <div class="ou note-mcp" id="note-mcp">${echapper(note || "")}</div>`;
+  });
+}
+
+// Les fichiers du coffre (US-37, phase 14).
+//
+// Lecture seule — et ce n'est pas une intention, c'est une absence : aucune
+// route n'écrit, ne renomme ou ne supprime, et cette page n'en appelle aucune.
+// Le panneau montre ce que le serveur a bien voulu rendre : il ne compose
+// jamais un chemin, ne remonte jamais par « .. » (le parent vient de la
+// réponse), et n'ouvre que ce qui vient d'être listé.
+//
+// La copie ne ment pas : `navigator.clipboard` n'existe qu'en contexte sûr, et
+// l'interface est servie en HTTP sur le réseau local. Quand l'API manque, on
+// affiche le chemin — sélectionnable — et on dit que la copie est à faire à la
+// main. Jamais « copié » quand rien n'a été copié.
+let coffreVue = { chemin: "", parent: null, entrees: [], ouvert: null, message: "" };
+
+function octetsLisibles(n) {
+  if (n === null || n === undefined) return "";
+  if (n < 1024) return n + " o";
+  if (n < 1024 * 1024) return Math.round(n / 1024) + " ko";
+  return (n / (1024 * 1024)).toFixed(1) + " Mo";
+}
+
+// US-71 (phase 24, tranche E5) : quand un fichier est ouvert, la colonne du
+// module Fichiers porte la classe `fichier-ouvert`, qui masque ses autres
+// modules (voir la règle CSS). L'état se lit dans le DOM — la présence du
+// `<pre class="coffre-texte">` — et non dans `coffreVue` : `appliquerDisposition`
+// tourne au chargement initial, avant l'initialisation de cette variable
+// (zone morte temporelle), et le contenu du module n'est pas re-rendu quand
+// la disposition reconstruit les colonnes. Appelée à chaque rendu du coffre
+// et après chaque reconstruction de la disposition. Sans colonne parente
+// (petit écran, module au tiroir), rien.
+function appliquerEtatFichierOuvert() {
+  const fichiers = document.getElementById("fichiers");
+  const colonne = fichiers ? fichiers.closest(".colonne") : null;
+  if (colonne) colonne.classList.toggle("fichier-ouvert", !!fichiers.querySelector("pre.coffre-texte"));
+}
+
+function rendreCoffre() {
+  const bloc = document.getElementById("fichiers");
+  const vue = coffreVue;
+
+  if (vue.ouvert) {
+    const { chemin, texte, octets } = vue.ouvert;
+    const nom = chemin.split("/").pop();
+    bloc.innerHTML = `
+      <div class="panel-head">${echapper(nom)} <span class="ou">— ${octetsLisibles(octets)}</span></div>
+      <div class="chemin">${echapper(chemin)}</div>
+      <div style="display:flex; gap: var(--space-2); flex-wrap:wrap; margin: var(--space-2) 0;">
+        <button data-coffre="copier" data-chemin="${attribut(chemin)}">Copier le chemin</button>
+        <button data-coffre="fermer">Revenir au dossier</button>
+      </div>
+      ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
+      <pre class="coffre-texte">${echapper(texte)}</pre>`;
+    appliquerEtatFichierOuvert();
+    return;
+  }
+
+  const monter = vue.parent === null ? "" : `
+    <li><button data-coffre="monter" data-chemin="${attribut(vue.parent)}">
+      <span>↰ ${vue.parent === "" ? "racine du coffre" : echapper(vue.parent)}</span>
+    </button></li>`;
+  const lignes = vue.entrees.map((e) => `
+    <li><button data-coffre="${e.type === "dossier" ? "ouvrir" : "lire"}" data-chemin="${attribut(e.chemin)}">
+      <span>${echapper(e.nom)}${e.type === "dossier" ? "/" : ""}</span>
+      <span class="octets">${e.type === "dossier" ? "" : octetsLisibles(e.octets)}</span>
+    </button></li>`).join("");
+
+  bloc.innerHTML = `
+    <div class="panel-head">Fichiers du coffre <span class="ou">— ${vue.chemin ? echapper(vue.chemin) + "/" : "racine"}</span></div>
+    ${vue.message ? `<div class="ou">${echapper(vue.message)}</div>` : ""}
+    ${monter || lignes ? `<ul class="entrees-coffre">${monter}${lignes}</ul>` : `<div class="etat-vide">Ce dossier est vide.</div>`}
+    <div class="ou" style="margin-top: var(--space-2);">Lecture seule : rien ici ne modifie le coffre.</div>`;
+  appliquerEtatFichierOuvert();
+}
+
+function ouvrirCoffre() {
+  return tenter(async () => {
+    const { chemin, parent, entrees } = await appel("GET", "/coffre");
+    coffreVue = { chemin, parent, entrees, ouvert: null, message: "" };
+    rendreCoffre();
+  });
+}
+
+function chargerDossier(chemin) {
+  return tenter(async () => {
+    const donnees = await appel("GET", "/coffre?chemin=" + encodeURIComponent(chemin));
+    coffreVue = {
+      chemin: donnees.chemin,
+      parent: donnees.parent,
+      entrees: donnees.entrees,
+      ouvert: null,
+      message: "",
+    };
+    rendreCoffre();
+  });
+}
+
+function ouvrirFichier(chemin) {
+  return tenter(async () => {
+    const donnees = await appel("GET", "/coffre/fichier?chemin=" + encodeURIComponent(chemin));
+    coffreVue.ouvert = { chemin: donnees.chemin, texte: donnees.texte, octets: donnees.octets };
+    coffreVue.message = "";
+    rendreCoffre();
+  });
+}
+
+function fermerFichier() {
+  coffreVue.ouvert = null;
+  coffreVue.message = "";
+  rendreCoffre();
+}
+
+const MESSAGE_SANS_COPIE = "Copie automatique indisponible ici : sélectionnez le chemin ci-dessus et copiez-le (Ctrl+C).";
+
+// Deux moyens, dans cet ordre : l'API de copie quand le navigateur la prête —
+// elle exige un contexte sûr, donc `http://127.0.0.1` et pas l'adresse du
+// réseau local par laquelle l'interface se sert vraiment —, sinon la sélection
+// du chemin puis l'ordre de copie, qui fonctionne encore en HTTP. L'ordre de
+// copie est déprécié : il est là pour le seul cas que l'API refuse, et s'il
+// échoue à son tour, on le **dit** plutôt que d'annoncer une copie qui n'a pas
+// eu lieu.
+function copieParApi(chemin) {
+  const api = typeof navigator !== "undefined" && navigator.clipboard
+    && typeof navigator.clipboard.writeText === "function"
+    ? navigator.clipboard
+    : null;
+  if (!api) return Promise.resolve(false);
+  try {
+    return api.writeText(chemin).then(() => true, () => false);
+  } catch (erreur) {
+    return Promise.resolve(false);
+  }
+}
+
+function copieParOrdre() {
+  // Le chemin est réclamé au document, pas gardé sous la main : c'est le nœud
+  // affiché qui sera sélectionné. Un document sans `querySelector` ou sans
+  // `execCommand` — le harnais simulé, par exemple — n'essaie même pas.
+  if (typeof document.querySelector !== "function"
+      || typeof document.execCommand !== "function") {
+    return Promise.resolve(false);
+  }
+  const noeud = document.querySelector("#fichiers .chemin");
+  if (!noeud) return Promise.resolve(false);
+  try {
+    const plage = document.createRange();
+    plage.selectNodeContents(noeud);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(plage);
+    return Promise.resolve(document.execCommand("copy") === true);
+  } catch (erreur) {
+    return Promise.resolve(false);
+  }
+}
+
+function copierChemin(chemin) {
+  const annoncer = (texte) => {
+    coffreVue.message = texte;
+    rendreCoffre();
+  };
+  // L'API d'abord, l'ordre de copie ensuite — même quand l'API existe mais
+  // refuse (permission retirée, par exemple) : un refus n'est pas une raison de
+  // renoncer au second moyen. Si les deux échouent, on le dit.
+  const essai = copieParApi(chemin).then(
+    (reussi) => (reussi ? true : copieParOrdre()),
+    () => copieParOrdre()
+  );
+  return essai.then(
+    (reussi) => annoncer(reussi ? "Chemin copié : " + chemin : MESSAGE_SANS_COPIE),
+    () => annoncer(MESSAGE_SANS_COPIE)
+  );
+}
+
+// Un seul écouteur, sur le panneau : les lignes sont refaites à chaque
+// rendu, et un écouteur posé sur une ligne meurt avec elle. Le harnais rejoue
+// les gestes par `onclick` — un geste qu'il ne peut pas rejouer est un geste
+// que personne ne vérifie.
+function surCoffre(ev) {
+  const el = ev.target.closest("[data-coffre]");
+  if (!el) return;
+  const quoi = el.dataset.coffre;
+  if (quoi === "ouvrir" || quoi === "monter") return chargerDossier(el.dataset.chemin || "");
+  if (quoi === "lire") return ouvrirFichier(el.dataset.chemin);
+  if (quoi === "copier") return copierChemin(el.dataset.chemin);
+  if (quoi === "fermer") return fermerFichier();
+}
+
+function chargerEquipes() {
+  return tenter(async () => {
+    const { equipes } = await appel("GET", "/equipes");
+    const bloc = document.getElementById("equipes");
+    if (!equipes.length) {
+      bloc.innerHTML = `
+        <div class="panel-head">Équipes enregistrées</div>
+        <div class="etat-vide">
+          Le coffre ne porte aucune équipe.<br>
+          Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
+          il l'écrit dans le coffre — elle apparaîtra ici.
+        </div>`;
+      return;
+    }
+    bloc.innerHTML = `
+      <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
+      <ul class="equipes">${equipes.map((e) => `
+        <li>
+          <div class="tete">
+            <div>
+              <div class="nom">${echapper(e.nom)}</div>
+              <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
+            </div>
+            <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
+          </div>
+          <ol class="composition">${e.agents.map((a) => `
+            <li>
+              <div class="agent">${echapper(a.agent)}</div>
+              <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
+            </li>`).join("")}</ol>
+        </li>`).join("")}
+      </ul>`;
+  });
+}
+
+// Rappeler une équipe d'un geste. L'interface ne transmet que le nom choisi dans
+// la liste ci-dessus : la composition — agents, fournisseurs, modèles, ordre,
+// chantier — vient du coffre, pas de la requête. C'est ce qui fait qu'une équipe
+// se rappelle **telle qu'elle a été enregistrée**.
+//
+// Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
+// équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
+// répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
+// cliquerait sans rien comprendre, en croyant l'équipe rappelée.
+//
+// Le refus est annoncé par `tenter`, comme tous les autres, à un seul endroit de
+// l'écran. Et **le panneau reste ouvert**, sans qu'aucune ligne de code n'ait à le
+// prévoir : il se ferme après l'appel, donc un refus laisse la liste en place. Le
+// rappel d'équipe a été le premier geste réparé (PR #31) ; il n'est plus un cas
+// particulier, c'est ce qui fait la différence.
+function rappelerEquipe(nom) {
+  return tenter(async () => {
+    const session = await appel("POST", "/sessions", { equipe: nom });
+    document.getElementById("nouvelle-session").style.display = "none";
+    document.getElementById("equipes").style.display = "none";
+    await chargerSessions();
+    choisirSession(session.id);
+  });
+}
+
+// US-84 (phase 27) : l'heure d'un message, en monospace dans son en-tête.
+function heureDe(horodatage) {
+  if (!horodatage) return "";
+  const d = new Date(horodatage * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function rendreTour(tour, index, agentSession) {
+  // US-84 (phase 27) : le fil est un dialogue — le message envoyé s'affiche
+  // dans sa bulle, à gauche, avant celle de l'agent.
+  const heure = heureDe(tour.horodatage);
+  // Un tour délégué n'est pas votre message : sa consigne a été rédigée par
+  // l'agent de la conversation, et elle est dite comme telle.
+  const delegue = tour.agent && agentSession && tour.agent !== agentSession;
+  // T2b : un tour de réveil n'est pas la parole de la personne non plus — c'est
+  // le compte rendu d'un sous-agent qui revient. La bulle le dit, sinon on
+  // croirait s'être parlé à soi-même.
+  const reveil = tour.reveil && typeof tour.reveil === "object" ? tour.reveil : null;
+  const quiReveil = reveil
+    ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+    : "";
+  // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
+  // la personne, ou la relance du gestionnaire par la boucle —, jamais la
+  // consigne complète envoyée au modèle.
+  const affichage = tour.affichage && typeof tour.affichage === "object" ? tour.affichage : null;
+  const vous = affichage
+    ? (affichage.qui === "boucle"
+      ? `<div class="demande-deleguee" role="group" aria-label="boucle d'équipe"><div class="qui">Boucle d'équipe${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`
+      : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
+    : reveil
+    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(`compte rendu d'un sous-agent${reveil.tache ? ` : ${reveil.tache}` : ""}`)}"><div class="qui">${quiReveil}</div>`
+      + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
+    : delegue
+      ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
+      : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
+        + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`;
+  // Un tour qui a échoué sans rien recevoir ne laisse pas de bulle d'agent
+  // vide à l'écran : seule l'erreur se montre (phase 18, tranche MÉMOIRE).
+  // Sauf s'il a une délégation non conduite à dire : cette note est du contenu,
+  // pas un ornement de la réponse — un tour qui échoue après une délégation
+  // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
+  if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
+    && !(tour.delegations_non_conduites || []).length) {
+    return vous + `<div class="erreur">${echapper(tour.erreur)}</div>`;
+  }
+  // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
+  // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
+  // seul le nombre de fois qu'on l'appelle change. `agentSession` permet de
+  // signaler un tour délégué (Phase 4, US-10) : son propre agent diffère de
+  // celui de la session qui le contient.
+  const quiAgent = tour.agent && tour.agent !== agentSession
+    ? `${echapper(tour.agent)} · délégué`
+    : echapper(tour.agent || agentSession || "agent");
+  const entete = `${quiAgent}${heure ? ` · ${heure}` : ""}`;
+  // Ce que l'interface dit du tour (changement de version, reprise…) passe
+  // entre les bulles, en pastille centrée : ce n'est la parole de personne.
+  let html = vous;
+  for (const avis of tour.avis || []) {
+    html += `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
+  }
+  html += `<div class="panel bulle-agent" role="group" aria-label="${attribut(tour.agent || agentSession || "agent")}"><div class="panel-head">${entete}`;
+  // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
+  // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
+  if (tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible) {
+    html += `<button class="ecouter" type="button" data-ecouter="${index}">Écouter</button>`;
+  }
+  html += `</div>`;
+
+  if (tour.raisonnement) {
+    html += `<details class="reasoning-fold"${ouvertSi(`r${index}`)} data-pli="r${index}"><summary>Raisonnement</summary><div class="reasoning-body">${echapper(tour.raisonnement)}</div></details>`;
+  } else if (tour.termine) {
+    html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
+  }
+
+  html += `<div class="panel-body">${echapper(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
+  // Phase 29 (US-86) : un tour arrêté n'est pas une erreur — ce qu'il a
+  // produit reste au-dessus, et le fil dit pourquoi il s'est arrêté là.
+  if (tour.arrete) {
+    html += `<div class="avis-tour tour-arrete" role="note">Arrêté par l'utilisateur.</div>`;
+  }
+
+  if (tour.erreur) {
+    html += `<div class="erreur">${echapper(tour.erreur)}</div>`;
+  }
+
+  if (tour.permission) {
+    const p = tour.permission;
+    if (p.statut === "en_attente") {
+      const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
+      html += `<div class="action-card">
+        <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
+        ${p.niveau ? `<div class="action-niveau">Demandée sous le niveau ${echapper(p.niveau)}${dernierEtat && dernierEtat.niveau && dernierEtat.niveau !== p.niveau ? ` — la conversation est maintenant en ${echapper(dernierEtat.niveau)}` : ""}.</div>` : ""}
+        ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
+        ${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}
+        ${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}
+        <div>
+          <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
+          <button class="accent" data-decision="accepter" data-permission="${attribut(p.id)}">Accepter</button>
+        </div>
+      </div>`;
+    } else if (p.statut === "hors_zone") {
+      html += `<div class="action-hors-zone">Demande refusée d'office — ${echapper(p.raison || "elle sort des zones autorisées pour cet agent.")}</div>`;
+    } else if (p.statut === "acceptee_auto") {
+      const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
+      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(p.titre)}${chemins ? ` sur ${chemins}` : ""}${p.commande ? ` : <code>${echapper(p.commande)}</code>` : ""}</div>`;
+    } else if (p.statut === "expiree") {
+      html += `<div class="action-decidee">Demande expirée — personne n'a tranché, donc l'agent n'a pas eu le droit d'agir.</div>`;
+    } else {
+      html += `<div class="action-decidee">Demande ${p.statut === "acceptee" ? "acceptée" : "refusée"}.</div>`;
+    }
+  }
+
+  if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
+
+  // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
+  // son sous-agent lui-même : pas de carte (rien n'est suivi ici), pas de
+  // bouton (rien n'a été demandé — il n'y a donc rien à valider après coup),
+  // et pas de place prise dans « un à la fois ». Une phrase, pour que « l'agent
+  // a délégué » ne se lise pas comme « l'interface l'a fait ».
+  for (const delegation of tour.delegations_non_conduites || []) {
+    html += `<div class="delegation-non-conduite" role="note">Délégation que l'interface n'a pas conduite — l'agent a lancé lui-même son outil <code>${echapper(delegation.outil || "?")}</code>${delegation.titre ? ` (${echapper(delegation.titre)})` : ""}. Elle n'est pas décomptée et son déroulement n'est pas suivi ici.</div>`;
+  }
+
+  if (tour.delegation) {
+    if (tour.delegation.statut === "acceptee") {
+      html += `<div class="delegation-info">→ a délégué à <strong>${echapper(tour.delegation.agent)}</strong> (${echapper(tour.delegation.fournisseur)}/${echapper(tour.delegation.modele)})</div>`;
+    } else {
+      html += `<div class="delegation-refusee">Délégation refusée — l'agent « ${echapper(tour.delegation.agent)} » n'existe pas dans le coffre.</div>`;
+    }
+  }
+
+  return html;
+}
+
+// Phase 28 : un pli ouvert le reste. Le fil se redessine à chaque événement
+// d'un tour en cours ; sans mémoire, chaque rendu refermait le pli qu'on venait
+// d'ouvrir. La clé porte la conversation : un index de tour n'a de sens que
+// dans la sienne — celle **rendue** à l'écran, pas la courante, qui peut avoir
+// changé pendant un appel. Le clic est traité par le routeur du fil, plus bas.
+const plisOuverts = new Set();
+let sessionRendue = "";
+function clePli(cle) { return `${sessionRendue}:${cle}`; }
+function ouvertSi(cle) { return plisOuverts.has(clePli(cle)) ? " open" : ""; }
+// Le clic, pas l'événement « toggle » : celui-ci arrive après coup, et un rendu
+// glissé entre les deux rouvrirait le pli qu'on vient de fermer.
+function basculerPli(pli) {
+  if (pli.open) plisOuverts.delete(clePli(pli.dataset.pli)); else plisOuverts.add(clePli(pli.dataset.pli));
+}
+// Une conversation réinitialisée repart du tour 0, une supprimée n'a plus de
+// tours : leurs plis s'oublient, sans quoi un tour neuf naîtrait ouvert.
+function oublierPlis(idSession) {
+  for (const cle of [...plisOuverts]) if (cle.startsWith(`${idSession}:`)) plisOuverts.delete(cle);
+}
+
+// Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
+// rendus (la page se redessine à chaque événement du fil).
+const choixSousAgent = {};
+// T3c : le droit d'écrire se choisit **sur la carte**, pas sur la version.
+// `choixSousAgent` dit quelle version, `choixEcriture` dit si la personne a
+// demandé l'écriture — absent veut dire lecture seule. `cartesSousAgent` garde
+// la dernière carte rendue pour que le clic sache à quelle version il parle.
+const choixEcriture = {};
+const cartesSousAgent = {};
+const ISSUES_SOUS_AGENT = {
+  termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
+  erreur: "en échec", interrompu: "interrompu",
+};
+
+function versionChoisie(c) {
+  const id = choixSousAgent[c.id] ?? c.version_id;
+  return (c.versions || []).find((v) => v.id === id) || null;
+}
+
+// T3c : le choix effectif d'une carte. L'écriture n'est demandée que si la
+// personne l'a cochée **et** si la version choisie a le droit d'écrire : c'est
+// le plafond. Le serveur reborne de toute façon — ici, c'est ce que l'écran
+// montre, et ce que le clic envoie.
+function ecritureChoisie(c) {
+  const v = versionChoisie(c);
+  return Boolean(v && v.ecrire) && choixEcriture[c.id] === true;
+}
+
+// T3c : ce que la carte, une fois décidée, dit de son droit d'écrire. Le refus
+// du plafond se dit : une écriture demandée qui ne passe pas doit se voir, pas
+// se deviner.
+function traceEcriture(c) {
+  if (c.ecrire_refuse) {
+    return "Écriture demandée, refusée : cette version n'a pas le droit d'écrire — le sous-agent tourne en lecture seule.";
+  }
+  if (c.ecrire) {
+    return "Écriture validée : le sous-agent écrit dans les règles du coffre, shell toujours refusé.";
+  }
+  return "Lecture seule : write, edit et patch sont refusés au sous-agent.";
+}
+
+function mcpDeVersion(v) {
+  if (!v) return "choisissez une version";
+  return v.mcp && v.mcp.length ? v.mcp.join(", ") : "aucun";
+}
+
+// Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
+// choisie. Cochée, le sous-agent charge le contrat du coffre et écrit dans ses
+// règles ; sinon, la barrière mesurée en B0 s'applique et le doute sur les MCP
+// et l'espace natif « execute » reste dit tel quel.
+function droitDEcrire(v) {
+  if (!v) return "choisissez une version pour voir son droit d'écrire.";
+  if (v.ecrire) {
+    return "Droit d'écrire : cette version peut écrire des fichiers (write, edit ; shell reste refusé) — le sous-agent charge le contrat du coffre (AGENTS.md) et écrit dans ses règles.";
+  }
+  return "Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.";
+}
+
+// Tranche B2 : le suivi en direct d'un sous-agent en cours — fichiers lus,
+// outils appelés, consommation du modèle. Un événement par ligne, le plus
+// récent en dernier.
+const STATUTS_OUTIL = { pending: "…", in_progress: "…", completed: "", failed: " — échoué" };
+
+function rendreEvenements(evenements) {
+  if (!evenements || !evenements.length) return "";
+  const lignes = evenements.map((e) => {
+    if (e.genre === "usage") {
+      const conso = `${e.used ?? "?"} jetons` + (e.size ? ` sur ${Math.round(e.size / 1000)} k` : "");
+      return `<li class="aide">${echapper(conso)}</li>`;
+    }
+    const statut = STATUTS_OUTIL[e.status] ?? "";
+    const cible = e.chemin ? ` <span class="path">${echapper(e.chemin)}</span>` : "";
+    return `<li>${echapper(e.title || e.kind || "outil")}${cible}${echapper(statut)}</li>`;
+  });
+  return `<ul class="suivi-sous-agent">${lignes.join("")}</ul>`;
+}
+
+// T3b : les écritures demandées par le sous-agent. Chacune montre son chemin,
+// sa zone, son diff et sa réponse. Une demande **en attente** arrête le
+// sous-agent : la carte le dit, pour qu'une attente se lise comme une attente et
+// non comme une panne. Rien n'est appliqué avant le clic — le sous-agent est
+// bloqué sur sa question.
+const ISSUES_ECRITURE = {
+  attente: "En attente de votre accord",
+  accordee: "Écrite",
+  constatee: "Écrite, et constatée sur le disque",
+  non_constatee: "Accordée, mais rien n'a changé sur le disque",
+  refusee: "Refusée",
+  expiree: "Expirée — personne n'a répondu",
+};
+
+function rendreEcritures(c) {
+  const entrees = c.ecritures || [];
+  if (!entrees.length) return "";
+  const blocs = entrees.map((e) => {
+    const tete = `<div><code>${echapper(e.chemin || "")}</code>
+      <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
+    const diff = e.diff
+      ? `<details><summary>Voir l'aperçu</summary><pre class="diff" data-ecriture-diff="${attribut(e.id)}">${echapper(e.diff)}</pre></details>`
+      : "";
+    const attente = e.etat === "attente"
+      ? `<div class="aide" data-ecriture-attente="${attribut(e.id)}">Le sous-agent attend votre accord : il ne peut pas continuer tant que vous n'avez pas répondu.</div>
+        <div class="ecriture-actions">
+          <button class="accent" data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="1">Écrire</button>
+          <button data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="0">Refuser</button>
+        </div>`
+      : `<div class="aide" data-ecriture-issue="${attribut(e.id)}">${echapper(ISSUES_ECRITURE[e.etat] || e.etat || "")}${e.raison ? ` — ${echapper(e.raison)}` : ""}</div>`;
+    return `<div class="ecriture" data-ecriture-etat="${attribut(e.etat)}">${tete}${diff}${attente}</div>`;
+  }).join("");
+  return `<div class="ecritures">${blocs}</div>`;
+}
+
+function rendreSousAgent(c) {
+  cartesSousAgent[c.id] = c;
+  const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
+  const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
+    <div>Tâche : ${echapper(c.tache || "")}</div>
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+  const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
+  if (c.statut === "en_file") {
+    // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
+    // longue se lise comme une attente et non comme une panne.
+    const rang = Number(c.rang || 0);
+    const ou = rang > 1 ? `${rang}e dans la file` : "En file";
+    return `<div class="action-card sous-agent">${tete}
+      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)} : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
+      <div>${arreter}</div></div>`;
+  }
+  if (c.statut === "proposee") {
+    const v = versionChoisie(c);
+    const options = (c.versions || []).map((x) =>
+      `<option value="${attribut(x.id)}"${v && v.id === x.id ? " selected" : ""}${x.lancable ? "" : " disabled"}>`
+      + `${echapper(x.nom)}${x.lancable ? "" : ` — ${echapper(x.raison)}`}</option>`).join("");
+    return `<div class="action-card sous-agent">${tete}
+      <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
+        ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
+      <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
+      <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+      <div class="choix-ecriture" role="radiogroup" aria-label="Droit d'écrire du sous-agent">
+        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="lecture"${ecritureChoisie(c) ? "" : " checked"}> Lecture seule</label>
+        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="ecriture"${ecritureChoisie(c) ? " checked" : ""}${v && v.ecrire ? "" : " disabled"}> Écriture validée</label>
+        ${v && v.ecrire ? "" : `<div class="aide" data-sous-agent-plafond="${attribut(c.id)}">Cette version n'a pas le droit d'écrire : créez-en une avec le droit d'écrire pour pouvoir demander l'écriture.</div>`}
+      </div>
+      <div>
+        <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
+        <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>
+      </div></div>`;
+  }
+  if (c.statut === "en_cours") {
+    const v = versionChoisie(c);
+    return `<div class="action-card sous-agent">${tete}
+      <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
+      <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
+      ${rendreEcritures(c)}
+      ${rendreEvenements(c.evenements)}
+      <div>${arreter}</div></div>`;
+  }
+  const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  // T2b : quand le compte rendu n'a pas pu revenir à l'agent, la carte le dit —
+  // sinon la personne croit l'agent au courant alors qu'il n'a rien reçu.
+  const nonRemis = c.reveil
+    ? `<div class="aide" data-reveil-non-remis="${attribut(c.id)}">${echapper(String(c.reveil))}</div>`
+    : "";
+  // T3c : le droit d'écrire ne se lit que sur une carte qui a couru. Une carte
+  // refusée n'en a pas — la lui prêter serait raconter un tour qui n'a pas eu lieu.
+  const traceFin = c.statut === "refusee"
+    ? ""
+    : `<div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>`;
+  return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
+    <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
+    ${traceFin}
+    ${nonRemis}
+    ${rendreEcritures(c)}
+    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
+}
+
+// Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
+// inventée — et la première qui parle est celle qui a le dernier mot :
+//
+//   * la **présence** vient du serveur (`presence_agents`), qui relit le coffre à
+//     chaque appel : un agent retiré depuis le rappel est **manquant**, et tant
+//     qu'il l'est, rien ne lui sera confié — c'est la règle, pas une info ;
+//   * l'**activité** vient des tours de la session, qui portent chacun leur
+//     agent : un tour non terminé attribué à cet agent, c'est **lui** qui
+//     travaille. Un tour délégué porte le nom de son délégué, donc c'est bien le
+//     délégué qui s'allume, pas celui qui a délégué ;
+//   * le **modèle** vient du fichier de l'équipe, et c'est celui-là que le tour
+//     utilise : « travaille, sur son modèle » n'est pas une formule, c'est ce que
+//     fait le serveur depuis la phase 3 (US-10).
+//
+// Un agent sans aucun tour est « au repos ». C'est ce qu'il est : l'habiller d'un
+// « en attente » ou d'un « prêt » serait inventer une intention que personne n'a
+// eue. Et l'ordre de lecture compte : un agent manquant n'est **pas** « au repos »
+// — l'un ne demande rien, l'autre demande qu'on le remette dans le coffre.
+function etatDeLAgent(nom, etat) {
+  if ((etat.presence_agents || {})[nom] === "manquant") {
+    return { cle: "manquant", dit: "manque au coffre" };
+  }
+  const siens = (etat.tours || []).filter((t) => t.agent === nom);
+  if (siens.some((t) => !t.termine)) {
+    return { cle: "travaille", dit: "travaille, sur son modèle" };
+  }
+  if (siens.some((t) => t.erreur)) return { cle: "echoue", dit: "a échoué" };
+  if (siens.length) return { cle: "fini", dit: "a fini" };
+  return { cle: "repos", dit: "au repos" };
+}
+
+// La composition d'une équipe rappelée (Phase 8), **avec l'état de chacun**
+// (Phase 9) : ce qui a été rangé, dans l'ordre du fichier du coffre, et où en est
+// chacun. C'est la preuve visible du rappel — les mêmes agents, sur les mêmes
+// modèles, dans le même ordre, sur le même chantier — plus ce que l'écran doit
+// dire et que le fichier ne peut pas savoir : qui travaille, et qui manque.
+function rendreComposition(etat) {
+  const equipe = etat.equipe;
+  if (!equipe) return "";
+  const agents = equipe.agents || [];
+  const rangs = agents.map((a, i) => {
+    const sien = etatDeLAgent(a.agent, etat);
+    const nombre = (etat.tours || []).filter((t) => t.agent === a.agent).length;
+    return `
+    <li class="agent-equipe ${sien.cle}" data-agent="${attribut(a.agent)}">
+      <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
+      <div class="etat-agent">${echapper(sien.dit)}${nombre ? ` — ${nombre} tour${nombre > 1 ? "s" : ""}` : ""}</div>
+      <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
+    </li>`;
+  }).join("");
+  // Un agent de l'équipe qui n'est plus dans le coffre est **nommé**, avec ce
+  // qu'il reste à faire. Le dire seulement au moment où l'on essaie de s'en
+  // servir serait trop tard : on aurait laissé croire l'équipe entière.
+  const manquants = agents
+    .filter((a) => (etat.presence_agents || {})[a.agent] === "manquant")
+    .map((a) => a.agent);
+  const alerte = manquants.length
+    ? `<div class="equipe-incomplete">Un agent de cette équipe n'est plus dans le coffre : `
+      + `<strong>${manquants.map(echapper).join(", ")}</strong>. Rien ne lui sera confié tant qu'il est absent — `
+      + `remettez-le dans le coffre, ou corrigez le fichier de l'équipe, puis rappelez-la. `
+      + `L'interface ne fait pas démarrer cette équipe tronquée en silence.</div>`
+    : "";
+  return `
+    <div class="panel">
+      <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
+      <ol class="equipe-rappel">${rangs}</ol>
+      ${alerte}
+      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
+    </div>`;
+}
+

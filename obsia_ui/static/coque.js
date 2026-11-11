@@ -1,0 +1,351 @@
+// --- La coque grand écran (phase 18, tranche F, US-48) ---------------------
+// Le panneau de gauche : les sessions et les chantiers en cours, ensemble.
+// La version du fil courant (US-59) : on sait sur quoi l'on travaille — et donc
+// ce que l'on paie en outils. Elle se lit dans l'invite de la zone de message,
+// pas sous le fil, qui ne garde que le contexte et ↻ (US-50).
+function afficherVersionCourante() {
+  const zone = document.getElementById("instruction");
+  const s = derniereListeSessions.find((x) => x.id === idSessionCourante);
+  zone.placeholder = !s ? "Lancer une tâche…"
+    : s.version ? `Lancer une tâche — version ${s.version}…`
+    : `Lancer une tâche — ${s.agent}, sans version, aucun MCP…`;
+}
+
+// Le choix de version de la conversation courante (sous « Envoyer », à côté
+// du niveau d'autorisation) suit l'état de la session : `dernierEtat` — relu
+// à chaque événement SSE par `rafraichir` — est prioritaire, la liste des
+// sessions est le repli (relecture PR #88, MOYEN 3).
+function afficherChoixVersionCourante() {
+  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
+    ? dernierEtat
+    : derniereListeSessions.find((x) => x.id === idSessionCourante);
+  afficherChoixVersion(s);
+}
+
+// US-78, US-82 (phase 27) : les versions où la conversation peut passer —
+// toutes celles de son agent, quel que soit l'outil (le serveur exige le même
+// agent). Les versions dont l'outil a disparu ne sont pas proposées.
+async function afficherChoixVersion(s) {
+  const choix = document.getElementById("choix-version");
+  if (!choix) return;
+  if (!s || s.equipe) { choix.hidden = true; return; }
+  if (versionsConnues === null) {
+    // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
+    // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
+    try { const r = await appel("GET", "/versions"); versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent"); } catch (e) { choix.hidden = true; return; }
+    // Une réponse arrivée après un changement de conversation ne s'affiche pas.
+    if (s.id !== idSessionCourante) return;
+  }
+  const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && !v.outil_disparu && !v.orpheline);
+  const actuelle = compatibles.some((v) => v.id === s.version_id) ? s.version_id : "";
+  if (!compatibles.length || (compatibles.length === 1 && actuelle)) { choix.hidden = true; return; }
+  choix.innerHTML = (actuelle ? "" : `<option value="" selected disabled>version : ${echapper(s.version || "aucune")}</option>`)
+    + compatibles.map((v) => `<option value="${echapper(v.id)}"${v.id === actuelle ? " selected" : ""}>version : ${echapper(v.nom)}</option>`).join("");
+  choix.hidden = false;
+}
+// US-83 : le changement attend la réponse à « continuer ou repartir à vide »
+// quand le fil a déjà des échanges ; sur un fil vide, il part tout de suite.
+// La conversation visée est figée au moment du choix : un changement de
+// conversation pendant la question ne la déplace pas (relecture PR #101).
+function fermerReprise(rendreFocus) {
+  document.getElementById("reprise-version").hidden = true;
+  versionDemandee = null;
+  sessionDemandee = null;
+  if (rendreFocus) document.getElementById("choix-version").focus();
+}
+function changerVersion(reprise) {
+  const id = sessionDemandee || idSessionCourante;
+  const version = versionDemandee;
+  fermerReprise(true);
+  return tenter(async () => {
+    if (!id || !version) return;
+    try {
+      await appel("POST", `/sessions/${id}/version`, { version, reprise });
+    } finally {
+      // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
+      versionsConnues = null;
+      rafraichir();
+    }
+  });
+}
+document.getElementById("choix-version").onchange = (e) => tenter(async () => {
+  if (!idSessionCourante || !e.target.value) return;
+  versionDemandee = e.target.value;
+  sessionDemandee = idSessionCourante;
+  const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
+  // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
+  // rien demander (relecture PR #101, FAIBLE 3).
+  let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
+  if (!Array.isArray(fil)) {
+    const vise = sessionDemandee;
+    fil = (await appel("GET", `/sessions/${vise}`)).tours || [];
+    // Une lecture revenue après un changement de conversation ne pose rien.
+    if (vise !== idSessionCourante || sessionDemandee !== vise) return;
+  }
+  if (!fil.length) { await changerVersion("vierge"); return; }
+  document.getElementById("reprise-version-question").textContent =
+    `Passer à « ${nom} » : la nouvelle version reprend-elle la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).`;
+  document.getElementById("reprise-version").hidden = false;
+  document.getElementById("reprise-continuer").focus();
+});
+document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
+document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
+function annulerReprise() {
+  fermerReprise(true);
+  versionsConnues = null;
+  afficherChoixVersionCourante();
+}
+document.getElementById("reprise-annuler").onclick = annulerReprise;
+// Échap referme la question comme « Annuler » (relecture PR #101, FAIBLE 7).
+document.getElementById("reprise-version").onkeydown = (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); annulerReprise(); }
+};
+
+// US-69 (phase 24, tranche E4) : le module Conversations est rétractable.
+// Le bouton ▾ dans l'en-tête cache/rappelle le contenu ; le bouton « + » suit
+// le module et disparaît avec lui. La rétraction est un état local (pas
+// enregistré au serveur) : le module reste dans la disposition, seul son
+// contenu est caché. Quand le module est rétracté et que sa colonne ne
+// contient que lui, le fil prend la première colonne — sauf si d'autres
+// modules y sont placés. Le drapeau `conversationsRetractees` est déclaré
+// plus haut (avec `dispositionCourante`) pour être dans la portée de
+// `appliquerDisposition`, appelée au chargement.
+function basculerConversations() {
+  conversationsRetractees = !conversationsRetractees;
+  const panneau = document.getElementById("panneau-gauche");
+  const bouton = document.getElementById("bouton-retracter-conversations");
+  if (conversationsRetractees) {
+    panneau.classList.add("retracte");
+    bouton.setAttribute("aria-expanded", "false");
+    bouton.setAttribute("aria-label", "Déplier les conversations");
+    bouton.title = "Déplier les conversations";
+  } else {
+    panneau.classList.remove("retracte");
+    bouton.setAttribute("aria-expanded", "true");
+    bouton.setAttribute("aria-label", "Rétracter les conversations");
+    bouton.title = "Rétracter / déplier les conversations";
+  }
+  // Réapplique la disposition courante : appliquerDisposition réduit la
+  // colonne de « conversations » à 48 px quand il est rétracté (si elle ne
+  // contient que lui), libérant visuellement la première colonne pour le fil.
+  appliquerDisposition(dispositionCourante);
+}
+
+// Le dossier d'un carnet relatif : « 0-PROJETS/x/carnets/y.md » →
+// « 0-PROJETS/x » — le chantier, tel que `GET /chantiers` le rend. Partagé
+// par « Chantiers en cours » (indexer les sessions par dossier) et
+// « Sessions » (détecter les sessions dont le chantier n'est plus en cours).
+function dossierDeCarnet(carnet) {
+  const parties = (carnet || "").split("/");
+  return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
+}
+
+// US-68 (phase 24, tranche E3) : la section « Sessions » liste les sessions
+// **sans chantier**, plus — depuis la correction de la relecture PR #93 —
+// les sessions dont le chantier n'est **plus en cours** (carnet passé à
+// `clos`, dossier renommé) : elles ne sont dans aucune des deux sections
+// sinon, et une session ouverte ne doit pas disparaître du panneau.
+// Les sessions sous chantier en cours sont regroupées dans
+// « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
+function rendreConversations() {
+  afficherVersionCourante();
+  afficherChoixVersionCourante();
+  const liste = document.getElementById("liste-sessions");
+  const dossiersEnCours = new Set(derniereListeChantiers.map((c) => c.dossier));
+  const sansChantier = derniereListeSessions.filter((s) => {
+    if (!s.chantier) return true;
+    return !dossiersEnCours.has(dossierDeCarnet(s.chantier));
+  });
+  const avecChantier = derniereListeSessions.some((s) => s.chantier);
+  liste.innerHTML = sansChantier.length
+    ? sansChantier.map((s) => `
+      <li>
+        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+      </li>`).join("")
+    // US-68 (relecture PR #89, FAIBLE 1) : quand toutes les sessions sont sous
+    // chantier, « Sessions » est vide mais « Chantiers en cours » ne l'est pas —
+    // le message ne doit pas dire « aucune session » (ce serait contradictoire).
+    : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
+}
+
+// US-73 (phase 25, tranche F1, amende US-68) : « Chantiers en cours » liste
+// les **chantiers du coffre** — le nom du chantier en premier, la date et
+// l'heure de la dernière session en dessous — même quand le chantier n'a
+// aucune session ouverte. Un clic rouvre la dernière session du chantier si
+// elle existe, ouvre une session neuve sur ce chantier sinon. Les gestes
+// renommer/supprimer ne s'appliquent qu'aux sessions : présents sur une ligne
+// avec session (ils visent la dernière), absents sans session.
+// Tri : le chantier avec la session la plus récente en premier ; les chantiers
+// sans session à la fin, triés par `modifie_le` du carnet (le plus récent
+// d'abord — c'est aussi l'ordre de `GET /chantiers`).
+// Le chantier est le **dossier** : une session porte le carnet de sa naissance,
+// mais `GET /chantiers` rend une entrée par dossier (le carnet le plus récent
+// le représente). La dernière session se cherche donc par **dossier** — un
+// chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
+function rendreChantiersEnCours() {
+  const liste = document.getElementById("liste-chantiers-gauche");
+  // Dernière session par chantier (dossier) : pour chaque session avec un
+  // chantier, celle dont `cree` est le plus grand.
+  const dernieres = new Map();
+  for (const s of derniereListeSessions) {
+    if (!s.chantier) continue;
+    const dossier = dossierDeCarnet(s.chantier);
+    if (!dossier) continue;
+    const courant = dernieres.get(dossier);
+    if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(dossier, s);
+  }
+  const lignes = [...derniereListeChantiers].sort((a, b) => {
+    const sa = dernieres.get(a.dossier), sb = dernieres.get(b.dossier);
+    // Un chantier avec session passe devant un chantier sans session ; entre
+    // deux chantiers avec session, la session la plus récente gagne ; entre
+    // deux sans session, `modifie_le` départage (le carnet touché en dernier
+    // en premier — `GET /chantiers` les rend déjà dans cet ordre).
+    if (sa && !sb) return -1;
+    if (!sa && sb) return 1;
+    if (sa && sb) return (sb.cree || 0) - (sa.cree || 0);
+    return (b.modifie_le || 0) - (a.modifie_le || 0);
+  });
+  // La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
+  // main, pour ne pas dépendre des réglages régionaux du navigateur.
+  const formaterDate = (instant) => {
+    const d = new Date(instant * 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  liste.innerHTML = lignes.length
+    ? lignes.map((c) => {
+      const s = dernieres.get(c.dossier);
+      // Le bouton porte toujours `data-chantier` (le carnet, l'identité que le
+      // serveur attend pour ouvrir) ; avec une session, il porte aussi
+      // `data-ouvrir-session` — l'écouteur du panneau teste `ouvrirSession`
+      // en premier, le clic rouvre alors la dernière session au lieu d'en
+      // créer une neuve.
+      const courant = s && s.id === idSessionCourante;
+      // US-85 : un projet qui a plusieurs conversations les montre dépliées
+      // sous lui, la plus récente en tête ; chacune s'ouvre d'un clic.
+      const siennes = derniereListeSessions.filter((x) => x.chantier && dossierDeCarnet(x.chantier) === c.dossier)
+        .sort((a, b) => (b.cree || 0) - (a.cree || 0));
+      const depliees = siennes.length > 1 ? `
+        <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
+          <li><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
+          <span class="sous">${formaterDate(x.cree || 0)}</span>
+          <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
+        </ul>` : "";
+      return `
+      <li>
+        <div class="bloc-nom">
+          <button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${courant ? ' aria-current="true"' : ""} title="${attribut(c.dossier)}">${echapper(c.nom)}</button>
+          <span class="sous">${s ? formaterDate(s.cree || 0) : "aucune session"}</span>
+        </div>
+        ${s ? `
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${depliees}
+      </li>`;
+    }).join("")
+    : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
+}
+
+function chargerChantiersGauche() {
+  // US-73 : la liste des chantiers est relue par chargerSessions() (qui met à
+  // jour `derniereListeChantiers`) — le rendu se fait à partir de ce cache.
+  return Promise.resolve(rendreChantiersEnCours());
+}
+
+// Le tiroir temporaire (phase 20, US-55) se ferme d'un geste — son bouton ✕ ou
+// Échap — sans toucher la disposition : chacun de ses modules ouverts est
+// refermé, et le tiroir disparaît avec le dernier. Le terminal se range comme
+// les autres — par `rangerModule`, comme depuis son entrée : son flux est
+// coupé, son shell reste vivant et l'écran se rejouera ; son propre « Fermer »
+// tue le shell, lui (phase 15).
+function fermerTiroir() {
+  const tiroirs = document.getElementById("tiroirs");
+  let ferme = false;
+  for (const p of [...tiroirs.children]) {
+    if (p.classList.contains("poignee") || p.classList.contains("tiroir-tete") || p.style.display === "none") continue;
+    const module = MODULES.find((m) => m.element === p.id);
+    if (module) rangerModule(module);
+    else p.style.display = "none";
+    ferme = true;
+  }
+  return ferme;
+}
+document.getElementById("fermer-tiroir").onclick = () => fermerTiroir();
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  // Le menu Configuration et le tiroir des conversations gèrent leur propre Échap.
+  if (!document.getElementById("menu-configuration").hidden) return;
+  if (document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) return;
+  // Échap tapé dans le terminal appartient au shell — y annuler une commande :
+  // le tiroir ne se referme pas sous les mains de qui tape.
+  if (e.target && e.target.closest && e.target.closest("#terminal")) return;
+  if (fermerTiroir()) e.preventDefault();
+});
+
+// Sur téléphone : le tiroir des conversations, ouvert par ☰, fermé par Échap
+// ou un clic à côté.
+function tiroirConversations(ouvrir) {
+  document.getElementById("panneau-gauche").classList.toggle("ouvert-mobile", ouvrir);
+  document.getElementById("bouton-conversations").setAttribute("aria-expanded", ouvrir ? "true" : "false");
+}
+document.getElementById("bouton-conversations").onclick = (e) => {
+  if (e && e.stopPropagation) e.stopPropagation();
+  tiroirConversations(!document.getElementById("panneau-gauche").classList.contains("ouvert-mobile"));
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) {
+    tiroirConversations(false);
+    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert.
+    document.getElementById("bouton-conversations").focus();
+  }
+});
+document.addEventListener("click", (e) => {
+  const gauche = document.getElementById("panneau-gauche");
+  if (gauche.classList.contains("ouvert-mobile") && e.target && e.target.closest && !e.target.closest("#panneau-gauche")) tiroirConversations(false);
+});
+
+document.getElementById("bouton-plus-session").onclick = () => {
+  const bloc = document.getElementById("nouvelle-session");
+  tiroirConversations(false);
+  if (bloc.style.display !== "block") return document.getElementById("bouton-nouvelle").onclick();
+  return undefined;
+};
+
+// US-69 (phase 24, tranche E4) : le bouton de rétraction du module Conversations.
+document.getElementById("bouton-retracter-conversations").onclick = () => basculerConversations();
+
+document.getElementById("panneau-gauche").addEventListener("click", (e) => {
+  // US-73 : les gestes renommer/supprimer sont des boutons — traités en
+  // premier, ils ne doivent pas déclencher l'ouverture du chantier.
+  const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
+  if (geste) {
+    if (geste.dataset.renommerSession) return renommerSession(geste.dataset.renommerSession);
+    return supprimerSession(geste.dataset.supprimerSession);
+  }
+  // US-73 : tout le bloc-nom est cliquable (titre, date, zone à droite) —
+  // le clic est transmis au bouton principal du chantier.
+  const bloc = e.target.closest ? e.target.closest(".bloc-nom") : null;
+  if (bloc) {
+    const b = bloc.querySelector("button[data-chantier]");
+    if (b) {
+      if (b.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(b.dataset.ouvrirSession); }
+      tiroirConversations(false); return ouvrirChantier(b.dataset.chantier);
+    }
+    return undefined;
+  }
+  // Le reste : les autres boutons du panneau (sessions sans chantier, etc.).
+  const cible = e.target.closest ? e.target.closest("button") : null;
+  if (!cible || !cible.dataset) return undefined;
+  if (cible.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(cible.dataset.ouvrirSession); }
+  if (cible.dataset.renommerSession) return renommerSession(cible.dataset.renommerSession);
+  if (cible.dataset.supprimerSession) return supprimerSession(cible.dataset.supprimerSession);
+  if (cible.dataset.chantier) { tiroirConversations(false); return ouvrirChantier(cible.dataset.chantier); }
+  return undefined;
+});
+
+appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+chargerChantiersGauche();
+
+chargerSessions();

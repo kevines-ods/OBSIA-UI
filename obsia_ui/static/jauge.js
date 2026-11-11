@@ -1,0 +1,292 @@
+// --- la jauge et le seuil (US-25, US-26, US-34 ; critères 11 et 14) ---------
+// Le **compte** vient du serveur (`usage_contexte`) : c'est lui qui sait ce que la
+// session porte, et il le recalcule à chaque lecture plutôt que de le ranger. Le
+// **seuil**, lui, ne quitte jamais cet appareil : c'est une décision de la personne
+// devant l'écran, pas de la machine qui héberge la session.
+const CLE_SEUIL = "obsia.seuil";
+// Le mode simple est supprimé (phase 20, tranche A) : la clé qu'il rangeait sur
+// l'appareil est effacée au chargement, pour qu'aucun reste ne survive.
+try { localStorage.removeItem("obsia.mode"); } catch (_) { /* rien à effacer */ }
+// Le fil qu'on rouvre : le dernier ouvert. Rangé sur l'appareil — c'est une
+// commodité de cet appareil, pas une donnée du coffre (docs/DESIGN.md §10).
+const CLE_SESSION = "obsia.session";
+// À partir de quelle part du seuil on prévient. Prévenir *à* la limite serait
+// prévenir trop tard : le critère 11 demande l'alerte **avant**.
+const PART_DE_L_ALERTE = 0.8;
+
+function sessionMemorisee() {
+  try {
+    return localStorage.getItem(CLE_SESSION);
+  } catch (_) {
+    return null;
+  }
+}
+
+function memoriserSession(id) {
+  try {
+    if (id) localStorage.setItem(CLE_SESSION, id);
+    else localStorage.removeItem(CLE_SESSION);
+  } catch (_) { /* tant pis : on rouvrira le premier fil */ }
+}
+
+
+function seuilFixe() {
+  try {
+    const brut = localStorage.getItem(CLE_SEUIL);
+    if (brut === null || brut === "") return null;
+    const n = Number(brut);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  } catch (_) {
+    return null; // un stockage refusé ne fait pas un seuil
+  }
+}
+
+function rangerSeuil(valeur) {
+  try {
+    if (valeur === null) localStorage.removeItem(CLE_SEUIL);
+    else localStorage.setItem(CLE_SEUIL, String(valeur));
+  } catch (_) { /* tant pis pour la persistance : le reste de l'écran tient */ }
+}
+
+// « 12 340 » — l'espace fine insécable sépare les milliers sans couper la lecture.
+function grouper(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+}
+
+// Un compte inconnu (`null`) ne se remplace pas par un zéro : un zéro se lirait
+// « contexte vide » et n'avertirait jamais. On dit qu'on ne sait pas.
+function afficherJauge(usage) {
+  const jauge = document.getElementById("jauge");
+  if (!jauge) return;
+  if (!usage || usage.caracteres === null || usage.caracteres === undefined) {
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
+    return;
+  }
+  const seuil = seuilFixe();
+  if (seuil === null) {
+    // « elle existe sans que l'utilisateur ait fixé de seuil, et n'avertit de rien »
+    // (critère 14) : le nombre, pas de pourcentage qu'on ne saurait pas calculer.
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${grouper(usage.caracteres)}</span>`;
+    return;
+  }
+  const part = usage.caracteres / seuil;
+  const pleines = Math.min(5, Math.round(part * 5));
+  const barre = "▓".repeat(pleines) + "░".repeat(5 - pleines);
+  jauge.innerHTML = `<span class="aide">contexte</span> `
+    + `<span class="barre" aria-hidden="true">${barre}</span> `
+    + `<span class="part">${Math.round(part * 100)} %</span>`;
+}
+
+// L'alerte vit **dans le fil** : c'est un fait de la session, pas un ornement du
+// cadre. Sans seuil fixé elle n'existe pas — et ce n'est pas un oubli, c'est le
+// cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu ».
+// Elle ne promet rien : elle constate un compte, elle ne commande pas de geste.
+function alerteDeContexte(usage) {
+  const seuil = seuilFixe();
+  if (seuil === null) return "";
+  if (!usage || usage.caracteres === null || usage.caracteres === undefined) return "";
+  if (usage.caracteres < seuil * PART_DE_L_ALERTE) return "";
+  const depasse = usage.caracteres >= seuil;
+  const tete = depasse
+    ? "Le contexte a atteint le seuil fixé."
+    : "Le contexte approche du seuil fixé.";
+  return `<div class="alerte-contexte" id="alerte-contexte" role="status">`
+    + `<p>${tete}</p>`
+    + `<p class="compte">${grouper(usage.caracteres)} caractères sur un seuil de ${grouper(seuil)}.</p>`
+    + `</div>`;
+}
+
+// Le seuil se fixe à la main, ou s'efface à la main. Aucun seuil par défaut : une
+// valeur inventée alerterait pour une limite que personne n'a choisie.
+document.getElementById("bouton-seuil").addEventListener("click", () => {
+  const champ = document.getElementById("seuil");
+  const brut = (champ.value || "").trim();
+  if (brut === "") {
+    rangerSeuil(null);
+  } else {
+    const n = Number(brut);
+    if (Number.isFinite(n) && n > 0) rangerSeuil(Math.floor(n));
+  }
+  const seuil = seuilFixe();
+  champ.value = seuil === null ? "" : String(seuil);
+  if (dernierEtat) rendreTache(dernierEtat);
+});
+
+// Réinitialiser le contexte (phase 12, US-27, critère 11) : le fil s'efface, la
+// session reste — même identifiant, même agent, même chantier, mêmes droits ; seul
+// le contexte repart de zéro. Depuis la phase 19 (retour n°11), une question est
+// posée avant : le bouton est devenu une petite icône, et un appui malencontreux
+// effaçait le fil. Un refus du serveur — un tour tourne encore — n'est pas avalé :
+// `appel` lève, et la zone de refus le dit.
+document.getElementById("bouton-reinitialiser").onclick = () => {
+  if (!idSessionCourante) return;
+  if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
+  return tenter(async () => {
+    // M1b-4 : une boucle ouverte ou un bilan en attente — le bilan se montre
+    // avant la remise à zéro, et ne s'écrit au carnet que si on l'accepte.
+    const boucle = dernierEtat && dernierEtat.boucle;
+    const ouverte = boucle && ["plan", "revue", "en_cours"].includes(boucle.phase);
+    let corps;
+    if (dernierEtat && (dernierEtat.bilan_en_attente || ouverte)) {
+      const apercu = await apercuDuBilan();
+      if (apercu) {
+        const accord = confirm(`Avant de réinitialiser : écrire le bilan de la boucle au carnet ?\n\n${apercu.diff}\n\n(Annuler : réinitialiser sans écrire de trace.)`);
+        corps = { accord, empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte };
+      }
+    }
+    const rendu = await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`, corps);
+    oublierPlis(idSessionCourante);
+    await rafraichir();
+    // Après la relecture, qui lève les refus : la perte de la trace se dit.
+    // `refusAnnonce` : sinon la fin de `tenter` lève la zone avant tout affichage.
+    if (rendu && rendu.bilan === "refuse") {
+      refusAnnonce = true;
+      annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
+    }
+  });
+};
+
+// Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.
+const seuilRanger = seuilFixe();
+if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilRanger);
+
+// `aucuneSession` distingue deux situations que la même phrase servait à tort :
+// il n'y a **aucune** session (US-6, l'état vide prévu), ou il y a une session
+// ouverte qui n'a simplement pas encore de tour. Dans le second cas, dire
+// « Aucune session en cours » est faux — et c'est exactement ce qu'on lisait après
+// un envoi refusé, quand rien n'avait été créé.
+// US-77 : l'étiquette du projet dans la barre du haut. Une conversation d'avant
+// la phase 27 n'a pas de `projet` rangé : le dossier de son carnet le dit.
+function afficherProjet(etat) {
+  const etiquette = document.getElementById("projet-courant");
+  const projet = etat && (etat.projet || (etat.chantier ? dossierDeCarnet(etat.chantier).split("/").pop() : ""));
+  // US-85 : l'étiquette est le seul repère de la conversation ouverte dans la
+  // barre — le projet, suivi du nom de la conversation s'il en diffère ; sans
+  // projet, le nom seul.
+  const listee = etat && derniereListeSessions.find((s) => s.id === etat.id);
+  const nom = (listee && listee.nom) || (etat && etat.nom) || "";
+  // Le nom n'est ajouté que s'il dit quelque chose de plus que le projet : ni
+  // le projet lui-même, ni le nom automatique « agent — jj/mm hh:mm ».
+  const automatique = etat && nom.startsWith(`${etat.agent} — `);
+  const parle = nom && nom !== projet && !automatique;
+  // Sans projet, seul un nom choisi s'affiche (relecture PR #103, FAIBLE 2).
+  const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : (parle ? nom : "");
+  etiquette.hidden = !texte;
+  etiquette.textContent = texte;
+  const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (texte ? `Conversation : ${nom}` : "");
+  if (dit) etiquette.setAttribute("aria-label", dit); else etiquette.removeAttribute("aria-label");
+  etiquette.title = dit;
+}
+
+function rendreTache(etat, aucuneSession = false) {
+  suivreArret(aucuneSession ? null : etat);
+  sessionRendue = (etat && etat.id) || "";
+  const zone = document.getElementById("tache");
+  // Ce que le fil rendu contient, pour que « Écouter » retrouve le texte du
+  // tour par son index sans le recopier dans le HTML.
+  dernierFil = etat;
+  afficherProjet(aucuneSession ? null : etat);
+  const composition = rendreComposition(etat);
+  // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
+  // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
+  afficherJauge(etat.usage_contexte);
+  // L'alerte du seuil, elle, entre dans le fil.
+  const alerteContexte = alerteDeContexte(etat.usage_contexte);
+  if (!etat.tours || etat.tours.length === 0) {
+    const vide = aucuneSession
+      ? "Aucune session en cours. Démarrez-en une pour voir son état ici."
+      : `Session ouverte — aucun tour pour l'instant. Écrivez ce que vous voulez `
+        + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`
+        // US-81 : sans version, la conversation part sur le modèle annoncé par
+        // le serveur — on dit comment en choisir un.
+        + (!etat.version_id && !etat.equipe
+          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (Configuration) pour choisir son outil et son modèle.`
+          : "");
+    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
+    return;
+  }
+  // tous les tours, dans l'ordre (US-9) — une session à un seul tour
+  // produit exactement le même rendu qu'avant (une seule itération)
+  zone.innerHTML = alerteContexte + composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
+}
+
+// délégation d'évènements : les boutons Accepter/Refuser se recréent à
+// chaque rendu (potentiellement plusieurs par écran, un par tour), donc
+// un seul écouteur ici plutôt que d'en reposer un par bouton à chaque fois.
+// La décision part avec l'IDENTIFIANT de la demande, pas un index de tour :
+// avec plusieurs tours en parallèle, un index désignerait le mauvais.
+document.getElementById("tache").addEventListener("change", (e) => {
+  // T3c : le choix « lecture seule » / « écriture validée ». Il ne décide rien
+  // à lui seul : la version reste un plafond, et `ecritureChoisie` le dit.
+  const droit = e.target.closest("[data-sous-agent-ecriture]");
+  if (droit && droit.dataset.sousAgentEcriture) {
+    choixEcriture[droit.dataset.sousAgentEcriture] = droit.value === "ecriture";
+    if (dernierEtat) rendreTache(dernierEtat);
+    return;
+  }
+  const choix = e.target.closest("[data-sous-agent-version]");
+  if (!choix || !choix.dataset.sousAgentVersion) return;
+  const id = choix.dataset.sousAgentVersion;
+  choixSousAgent[id] = choix.value;
+  if (dernierEtat) rendreTache(dernierEtat);
+});
+
+document.getElementById("tache").addEventListener("click", (e) => {
+  // Le résumé d'un pli, et seulement le sien : un clic dans le corps ne
+  // bascule rien.
+  const pli = e.target.closest("details[data-pli]");
+  const resume = e.target.closest("summary");
+  if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
+  // T3b : la personne tranche une écriture proposée. Ce bouton-là ne porte pas
+  // `data-sous-agent` : il ne décide pas de la délégation, il répond à une
+  // question du sous-agent — deux gestes, deux routes.
+  const ecriture = e.target.closest("[data-ecriture-cle]");
+  if (ecriture && ecriture.dataset.ecritureCle) {
+    const carte = ecriture.dataset.ecritureCarte;
+    const cle = ecriture.dataset.ecritureCle;
+    const accorde = ecriture.dataset.ecritureAccord === "1";
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${carte}/ecritures/${cle}`, { accorde });
+      await rafraichir();
+    });
+    return;
+  }
+  const sous = e.target.closest("[data-sous-agent]");
+  if (sous && sous.dataset.sousAgent) {
+    const id = sous.dataset.sousAgent;
+    const geste = sous.dataset.geste;
+    tenter(async () => {
+      if (geste === "arreter") {
+        await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}/arret`, {});
+      } else {
+        const corps = { decision: geste };
+        if (choixSousAgent[id]) corps.version = choixSousAgent[id];
+        // T3c : le choix d'écriture part **avec** la décision, toujours
+        // explicitement — le serveur ne devine rien, et la carte sait ensuite
+        // ce qui a été accordé. La carte garde le plafond de la version.
+        const carte = cartesSousAgent[id];
+        corps.ecrire = carte ? ecritureChoisie(carte) : false;
+        await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}`, corps);
+      }
+      await rafraichir();
+    });
+    return;
+  }
+  const bouton = e.target.closest("[data-decision]");
+  if (bouton) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/permission`, {
+        id: bouton.dataset.permission,
+        accepte: bouton.dataset.decision === "accepter",
+      });
+      await rafraichir();
+    });
+    return;
+  }
+  // « Écouter » (phase 16) passe par **ce** routeur, pas par un second
+  // écouteur : la liste des tours est reconstruite à chaque rendu, et deux
+  // écouteurs sur la même zone finiraient par se contredire.
+  const ecoute = e.target.closest("[data-ecouter]");
+  if (ecoute) ecouter(Number(ecoute.dataset.ecouter));
+});
+
