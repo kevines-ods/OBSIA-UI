@@ -1211,6 +1211,8 @@ class SessionsMixin:
                         boucle.phase = module_boucle.ARRETEE
                         boucle.cause = f"erreur interne de la boucle : {type(exc).__name__}: {exc}"
                 self._boucle_cloturer(session)
+                if module_boucle.REGISTRE.obtenir(session.id) is not None:
+                    self.deps.magasin.signaler_boucle(session.id)
 
         threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 

@@ -789,6 +789,11 @@ class MagasinDeSessions:
                 session.debut_membres[agent] = len(session.tours)
         self._sauvegarder(session)
 
+    def signaler_boucle(self, id_session: str) -> None:
+        """La boucle d'équipe a avancé après la fin d'un tour : l'écran se relit
+        (le `tour_termine` est parti avant que la boucle change de phase)."""
+        self._publier(id_session, {"type": "boucle"})
+
     def oublier_reperes(self, session: Session) -> None:
         """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""
         with self._verrou:

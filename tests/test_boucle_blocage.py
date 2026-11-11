@@ -125,6 +125,10 @@ def main():
         return origine(self, session, tour, agent, fournisseur, modele, autoriser_delegation, *a, **k)
 
     SessionsMixin._executer_tour = espion
+    from obsia_ui.session import MagasinDeSessions
+    signaux = []
+    origine_signal = MagasinDeSessions.signaler_boucle
+    MagasinDeSessions.signaler_boucle = lambda self, ident: (signaux.append(ident), origine_signal(self, ident))
     fil = threading.Thread(target=srv.serve_forever, daemon=True)
     fil.start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -145,6 +149,7 @@ def main():
             return b.get("phase") == "revue" and b.get("remises") == 1
         verifier("1. blocage : nouveau plan en revue", attendre(remise_en_revue), f"{phase(base, sid)[1]}")
         e, b = phase(base, sid)
+        verifier("1. l'écran est prévenu quand la boucle avance (événement « boucle »)", sid in signaux, f"{signaux}")
         verifier("1. le plan en revue est le replan", "autre approche" in (b.get("plan") or ""), f"{b}")
         verifier("2. la cause du blocage est dite", "au-delà du seuil de 1" in (b.get("blocage") or ""), f"{b}")
         verifier("2. compteur remis à 0", b.get("compteur") == 0, f"{b}")
@@ -207,6 +212,7 @@ def main():
             verifier("8. réinitialiser vide les repères", json.load(f).get("debut_membres") == {})
     finally:
         SessionsMixin._executer_tour = origine
+        MagasinDeSessions.signaler_boucle = origine_signal
         srv.shutdown()
         srv.server_close()
         fil.join(timeout=5)
