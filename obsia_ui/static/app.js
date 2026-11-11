@@ -2802,6 +2802,7 @@ const PHASES_BOUCLE = {
   finie: "Boucle d'équipe finie : la demande est satisfaite.",
   arretee: "Boucle d'équipe arrêtée",
   abandonnee: "Boucle d'équipe abandonnée",
+  suspendue: "Boucle d'équipe suspendue — l'interface a redémarré ; le carnet garde où elle en était",
 };
 
 function rendreBoucle(etat) {
@@ -2809,7 +2810,7 @@ function rendreBoucle(etat) {
   // Même règle que le serveur : au moins un membre autre que l'agent de la session.
   const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).some((a) => a.agent && a.agent !== etat.agent));
   const phase = boucle ? boucle.phase : "";
-  const ouverte = phase === "plan" || phase === "revue" || phase === "en_cours";
+  const ouverte = ["plan", "revue", "en_cours", "suspendue"].includes(phase);
   const bilan = etat && etat.bilan_en_attente;
   document.getElementById("boucle").hidden = !equipe && !boucle && !bilan;
   // M1b-4 : le bilan attend la personne — montré, puis écrit ou refusé.
@@ -2835,6 +2836,7 @@ function rendreBoucle(etat) {
     document.getElementById(id).hidden = !enRevue;
   }
   document.getElementById("boucle-ouvrir").hidden = !equipe || ouverte;
+  for (const id of ["boucle-reprendre", "boucle-laisser"]) document.getElementById(id).hidden = phase !== "suspendue";
   // Boucle ouverte : on n'envoie rien d'autre dans le fil (arrêter seulement).
   // Recalculé à chaque rendu, pour se rouvrir dès que la boucle se ferme.
   document.getElementById("bouton-lancer").disabled = ouverte;
@@ -2880,6 +2882,17 @@ document.getElementById("bilan-refuser").onclick = () => {
     await rafraichir();
   });
 };
+
+function trancherSuspendue(decision) {
+  return tenter(async () => {
+    if (!idSessionCourante) return;
+    await appel("POST", `/sessions/${idSessionCourante}/reprise`, { decision });
+    await rafraichir();
+  });
+}
+
+document.getElementById("boucle-reprendre").onclick = () => trancherSuspendue("reprendre");
+document.getElementById("boucle-laisser").onclick = () => trancherSuspendue("abandonner");
 
 document.getElementById("boucle-approuver").onclick = () => deciderPlan("approuver");
 document.getElementById("boucle-reviser").onclick = () => deciderPlan("reviser");

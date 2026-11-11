@@ -215,6 +215,38 @@ def commiter_carnet(coffre: str, carnet: str, objet: str, attendu: str | None = 
             fcntl.flock(verrou, fcntl.LOCK_UN)
 
 
+TITRE_REGISTRE = "## Registre de la boucle d'équipe"
+TITRE_BILAN = "## Bilan de la boucle d'équipe"
+
+
+def lecture_de_boucle(texte: str, registres_avant: int) -> dict:
+    """M2-3 : ce que le carnet garde d'une boucle commencée au registre numéro
+    `registres_avant` (0 = le premier du carnet) — ses blocs de registre, ses
+    remises (registres hors reprise, moins un), son dernier plan, ses lignes de
+    tour, et si un bilan l'a close."""
+    positions = []
+    debut = texte.find(TITRE_REGISTRE)
+    while debut >= 0:
+        positions.append(debut)
+        debut = texte.find(TITRE_REGISTRE, debut + 1)
+    if len(positions) <= registres_avant:
+        return {"blocs": 0, "remises": 0, "plan": "", "lignes": [], "bilan": False}
+    morceau = texte[positions[registres_avant]:]
+    blocs = positions[registres_avant:]
+    entetes = [texte[p:texte.find("\n", p)] for p in blocs]
+    dernier = texte[blocs[-1]:]
+    corps = dernier.split("\n", 1)[1] if "\n" in dernier else ""
+    plan = corps.split("Revue du plan :", 1)[0]
+    plan = "\n".join(l for l in plan.strip().splitlines() if not l.startswith("Demande :")).strip()
+    return {
+        "blocs": len(blocs),
+        "remises": max(0, sum(1 for e in entetes if "(reprise)" not in e) - 1),
+        "plan": plan,
+        "lignes": [l for l in morceau.splitlines() if l.startswith("- tour ")],
+        "bilan": TITRE_BILAN in morceau,
+    }
+
+
 def lignes_depuis_registre(texte: str) -> list[str]:
     """Les lignes de tour du carnet depuis le dernier registre de boucle."""
     debut = texte.rfind("## Registre de la boucle d'équipe")

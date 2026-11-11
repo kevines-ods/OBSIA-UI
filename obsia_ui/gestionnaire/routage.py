@@ -39,6 +39,8 @@ Routes :
                                     "reviser"|"approuver"|"abandonner",
                                     "remarques"} ;
                                     approuver l'écrit au carnet du chantier
+  POST /sessions/<id>/reprise      une boucle suspendue après redémarrage (M2-3) :
+                                    {"decision": "reprendre"|"abandonner"}
   POST /sessions/<id>/bilan        le bilan de boucle en attente (M1b-4) :
                                     {"decision": "apercu"|"ecrire"|"refuser",
                                     "empreinte"} — écrire exige l'empreinte
@@ -112,4 +114,5 @@ SESSIONS_POST = {
     "boucle": "_post_boucle",
     "revue": "_post_revue",
     "bilan": "_post_bilan",
+    "reprise": "_post_reprise",
 }

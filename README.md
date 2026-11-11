@@ -294,6 +294,7 @@ python3 tests/test_boucle_tours.py            # M1b-2b : la boucle — ticket au
 python3 tests/test_boucle_bilan.py            # M1b-4 : le bilan — journal à la clôture, bilan en attente, aperçu, écriture, refus, réinitialisation avec accord
 python3 tests/test_ligne_de_tour.py           # M2-1 : la ligne de tour au carnet — un cas par geste exigé par l exception au preview (OBSIA #267)
 python3 tests/test_boucle_blocage.py         # M2-2 : blocage au-delà du seuil — replan, revue, membres remis à zéro, limite de remises
+python3 tests/test_boucle_reprise.py         # M2-3 : reprise après redémarrage — boucle relue au carnet, suspendue, reprendre ou abandonner, membres absents
 python3 tests/test_ticket_skills_mcp_budget.py     # champs facultatifs skills/mcp (restriction seule) et budget (déclaratif) du bloc delegation (étape 4b-b)
 python3 tests/test_competences_sans_doublon.py     # skill nommé par la fiche : nom seul dans le message système (ligne D2)
 python3 tests/test_equipe_delegation_membre.py     # équipe : délégation incluse et nommée même hors équipe, pas de rotation (étape 4, tranche 3)
