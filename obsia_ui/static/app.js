@@ -2819,6 +2819,10 @@ function rendreBoucle(etat) {
   texteBilan.textContent = bilan || "";
   let texte = boucle ? (PHASES_BOUCLE[phase] || phase) : "Conversation d'équipe : tu peux confier la demande écrite ci-dessous à l'équipe (plan, accord, puis tours).";
   if (boucle && boucle.cause) texte += ` — ${boucle.cause}`;
+  // M2-2 : un plan refait après un blocage le dit, avec sa cause.
+  if (boucle && boucle.remises && ["plan", "revue"].includes(phase)) {
+    texte += ` Remise à zéro n°${boucle.remises} : ${boucle.blocage || "blocage"} ; les membres repartent d'un contexte vierge.`;
+  }
   if (boucle && (phase === "en_cours" || phase === "finie" || phase === "arretee")) {
     texte += ` (tours de membres : ${boucle.tours || 0})`;
   }

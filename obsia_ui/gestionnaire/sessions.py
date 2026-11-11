@@ -512,6 +512,10 @@ class SessionsMixin:
                 tour.erreur or "le gestionnaire n'a rendu aucun plan")
             return
         if boucle.phase == module_boucle.PLAN:
+            # Un replan (M2-2) suit un registre déjà au carnet : il a sa ligne,
+            # pour que le nombre de remises se relise au carnet à la reprise.
+            if boucle.remises and not self._boucle_ligne_de_tour(session, boucle, tour):
+                return
             boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
             return
         if boucle.phase != module_boucle.EN_COURS:
@@ -536,6 +540,12 @@ class SessionsMixin:
         # Sans ligne au carnet, pas de tour suivant (OBSIA #267).
         if not self._boucle_ligne_de_tour(session, boucle, tour):
             return
+        # M2-2 : au-delà du seuil, la boucle refait faits et plan plutôt que de
+        # continuer (skill §6) ; la fin et l'arrêt gardent la priorité.
+        if (decision.action in (module_boucle.TICKET, module_boucle.REDEMANDER)
+                and boucle.etat.compteur > self.deps.config.boucle_blocage):
+            self._boucle_remettre_a_zero(session, boucle)
+            return
         if decision.action == module_boucle.FINIR:
             boucle.phase = module_boucle.FINIE
         elif decision.action == module_boucle.ARRETER:
@@ -558,6 +568,31 @@ class SessionsMixin:
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
 
+    def _boucle_remettre_a_zero(self, session, boucle) -> None:
+        """M2-2 : blocage — cause en une phrase, membres remis à zéro, compteur
+        à 0, nouveau plan du gestionnaire puis revue par la personne. Au-delà
+        des remises permises : arrêt avec « où on en est »."""
+        blocage = (f"compteur de blocage à {boucle.etat.compteur}, au-delà du seuil de "
+                   f"{self.deps.config.boucle_blocage}")
+        if boucle.remises >= self.deps.config.boucle_remises:
+            boucle.phase = module_boucle.ARRETEE
+            boucle.cause = (f"{blocage} ; limite de {self.deps.config.boucle_remises} remise(s) à zéro "
+                            f"atteinte — où on en est : {boucle.etat.tours} tour(s) de membres, "
+                            f"{len(boucle.lignes)} ligne(s) au carnet")
+            self._boucle_cloturer(session)
+            return
+        membres = [a.get("agent") for a in (session.equipe or {}).get("agents", [])
+                   if a.get("agent") and a.get("agent") != session.agent]
+        self.deps.magasin.remettre_membres(session, membres)
+        boucle.remises += 1
+        boucle.blocage = blocage
+        boucle.etat = dataclasses.replace(boucle.etat, compteur=0, redemande=False)
+        plan = boucle.plan
+        boucle.phase, boucle.plan = module_boucle.PLAN, ""
+        self._boucle_tour_du_gestionnaire(
+            session, boucle, module_boucle.consigne_de_replan(boucle.demande, plan, blocage),
+            f"Blocage ({blocage}) : remise à zéro n°{boucle.remises}, nouveau plan demandé.")
+
     def _boucle_ligne_de_tour(self, session, boucle, tour) -> bool:
         """M2-1 : la ligne du tour au carnet du chantier (OBSIA #267). Refusée,
         elle arrête la boucle, cause dite — et rend False."""
@@ -569,7 +604,7 @@ class SessionsMixin:
             ligne_de_tour.inscrire(self.deps.config.chemin_coffre, session.chantier, ligne,
                                    precedente=boucle.lignes[-1] if boucle.lignes else None)
         except ligne_de_tour.LigneRefusee as exc:
-            if boucle.phase == module_boucle.EN_COURS:
+            if boucle.phase in (module_boucle.EN_COURS, module_boucle.PLAN):
                 boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ligne de tour refusée : {exc}"
             return False
         boucle.lignes.append(ligne)
@@ -1008,7 +1043,10 @@ class SessionsMixin:
                             # Tranche 2 (équipe par tickets) : un membre d'équipe
                             # reçoit ses propres tours entiers + les comptes
                             # rendus bornés des autres agents.
-                            memoire.historique_equipe(session.tours[session.debut_contexte:], tour, agent.nom)
+                            # M2-2 : un membre remis à zéro repart de son repère.
+                            memoire.historique_equipe(
+                                session.tours[max(session.debut_contexte,
+                                                  session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
                             if session.equipe else
                             memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
                         ),

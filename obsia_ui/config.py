@@ -49,6 +49,11 @@ class Config:
     # 10 par défaut, décision de Kev). Une valeur illisible ou < 1 est refusée
     # au démarrage.
     boucle_limite: int = 10
+    # M2-2 — seuil du compteur de blocage au-delà duquel la boucle refait faits
+    # et plan (`OBSIA_UI_BOUCLE_BLOCAGE`, 3), et nombre de remises à zéro permises
+    # avant l'arrêt (`OBSIA_UI_BOUCLE_REMISES`, 2). Illisible ou négatif : refus.
+    boucle_blocage: int = 3
+    boucle_remises: int = 2
     # Le jeton d'écriture arrive par l'environnement, injecté par
     # `sops exec-env` depuis le fichier chiffré (`secret/messagerie/ntfy/token`) :
     # c'est la **valeur**, jamais un chemin, et l'application ne lit aucun
@@ -254,6 +259,19 @@ def charger() -> Config:
         )
         sys.exit(1)
 
+    valeurs_boucle = {}
+    for nom, defaut, minimum in (("OBSIA_UI_BOUCLE_BLOCAGE", 3, 1), ("OBSIA_UI_BOUCLE_REMISES", 2, 0)):
+        brut = os.environ.get(nom, "").strip()
+        try:
+            valeur = int(brut) if brut else defaut
+        except ValueError:
+            valeur = minimum - 1
+        if valeur < minimum:
+            print(f"{nom} vaut {brut!r} : il faut un nombre entier au moins égal à {minimum} "
+                  f"({defaut} par défaut si la variable est vide).", file=sys.stderr)
+            sys.exit(1)
+        valeurs_boucle[nom] = valeur
+
     # T3b — combien de temps une demande d'écriture attend la personne.
     brut = os.environ.get("OBSIA_UI_DELAI_ECRITURE", "").strip()
     try:
@@ -315,6 +333,8 @@ def charger() -> Config:
         ntfy_url=os.environ.get("OBSIA_UI_NTFY_URL", "").strip().rstrip("/"),
         ntfy_sujet=os.environ.get("OBSIA_UI_NTFY_SUJET", "").strip() or "obsia-accords",
         boucle_limite=boucle_limite,
+        boucle_blocage=valeurs_boucle["OBSIA_UI_BOUCLE_BLOCAGE"],
+        boucle_remises=valeurs_boucle["OBSIA_UI_BOUCLE_REMISES"],
         ntfy_jeton=os.environ.get("OBSIA_UI_NTFY_JETON", "").strip(),
         ntfy_delai=float(os.environ.get("OBSIA_UI_NTFY_DELAI", "5")),
         adresse_publique=_valider_adresse_publique(
