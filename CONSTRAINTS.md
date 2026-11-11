@@ -452,5 +452,6 @@ compte pas : le garde ne lit que le tableau, il ne devine pas une intention.
 
 | Id | règle | fichier | raison |
 | --- | --- | --- | --- |
+| E1 | test-supprime | tests/test_decoupage.py | Le test de découpage était **temporaire par décision** : il ne vivait que le temps de la bascule de `app.js` (T0, PR #184), et le cadrage dit qu'il se retire ensuite. La tranche 2 du courrier le retire, avec sa fixture, dans la même PR et un commit à part ; la preuve durable du découpage est le test d'égalité `app.html` ↔ `SCRIPTS_DE_LA_PAGE` (`test_fichiers_sans_jeton.py`). Révision : à la prochaine revue du plancher. |
 
-*Aucune exception au 2026-10-15.*
+*Aucune autre exception au 2026-11-11.*
