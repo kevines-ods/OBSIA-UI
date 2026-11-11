@@ -218,6 +218,29 @@ def main():
              "revert impossible" in message and "Revert" not in git(r, "log", "--format=%s").stdout
              and lire(r).endswith("- modification locale\n"), message)
 
+    # rétablir sans écraser un autre écrivain : l'index est refusé, mais un agent
+    # a écrit le carnet entre-temps — son texte reste
+    w = coffre_neuf()
+    with open(os.path.join(w, "autre.md"), "w") as f:
+        f.write("autre\n")
+    git(w, "add", "autre.md")
+    ecrit_par_agent = "- écrit par un agent pendant l'ajout\n"
+    origine_add = ldt._git
+    def git_espion(racine, *args):
+        rendu = origine_add(racine, *args)
+        if args[:2] == ("add", "--"):
+            with open(os.path.join(racine, CARNET), "a") as f:
+                f.write(ecrit_par_agent)
+        return rendu
+    ldt._git = git_espion
+    try:
+        message = refuse("rétablir : index refusé, le carnet a bougé : refus",
+                         lambda: ldt.inscrire(w, CARNET, ligne, precedente=None))
+    finally:
+        ldt._git = origine_add
+    verifier("rétablir : le texte de l'autre écrivain n'est pas effacé",
+             lire(w).endswith(ecrit_par_agent) and "à vérifier à la main" in message, message)
+
     # commit du carnet après une écriture avec preview : seulement le texte montré
     c = coffre_neuf()
     montre = lire(c) + "\n## Registre approuvé\n"

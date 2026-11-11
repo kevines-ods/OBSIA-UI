@@ -124,7 +124,8 @@ def _inscrire(coffre: str, carnet: str, ligne: str, precedente: str | None) -> s
 
 def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente: str | None) -> str:
     if _git(racine, "status", "--porcelain", "--", relatif).stdout.strip():
-        raise LigneRefusee("le carnet a des modifications non commitées")
+        raise LigneRefusee("le carnet a des modifications non commitées (un registre ou un bilan "
+                           "non commité se lit au journal de _MAINTENANCE/)")
     commite = _git(racine, "show", f"HEAD:{relatif}")
     if commite.returncode != 0:
         raise LigneRefusee("le carnet n'est pas suivi par le dépôt de données")
@@ -140,7 +141,12 @@ def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente:
         f.write(f"{separateur}{ligne}\n")
 
     def retablir():
+        # Ne retirer la ligne que si le fichier est exactement ce que nous avons
+        # écrit : un autre écrivain a pu ajouter entre-temps, son texte reste.
         _git(racine, "restore", "--staged", "--", relatif)
+        if ecritures.lire(absolu) != f"{avant}{separateur}{ligne}\n":
+            raise LigneRefusee("le carnet a changé pendant l'ajout : la ligne n'est ni commitée "
+                               "ni retirée, à vérifier à la main")
         with open(absolu, "w", encoding="utf-8") as f:
             f.write(avant)
 

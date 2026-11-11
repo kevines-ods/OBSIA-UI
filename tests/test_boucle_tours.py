@@ -206,6 +206,23 @@ def main():
                  [t.get("agent") for t in e5.get("tours", [])] == ["assistant", "assistant", "visionnaire"],
                  f"{[t.get('agent') for t in e5.get('tours', [])]}")
 
+        # 5 bis. arrêt pendant un membre, mais la ligne du tour arrêté est refusée
+        # (carnet modifié non commité) : c'est sa cause qui reste
+        REPONSES[:] = ["1. [visionnaire] relire", registre_json(membre="visionnaire", consigne="relis")]
+        sid5b = parcours_jusqu_a_revue("lent")
+        requete("POST", f"{base}/sessions/{sid5b}/revue", {"decision": "approuver"})
+        attendre(lambda: any(t.get("agent") == "visionnaire" and not t.get("termine")
+                             for t in phase(base, sid5b)[0].get("tours", [])))
+        with open(os.path.join(coffre, CARNET), "a") as f:
+            f.write("- note non commitée\n")
+        requete("POST", f"{base}/sessions/{sid5b}/arret", {})
+        verifier("5 bis. arrêtée", attendre(lambda: phase(base, sid5b)[1].get("phase") == "arretee"))
+        cause = phase(base, sid5b)[1].get("cause") or ""
+        verifier("5 bis. la cause est le refus de la ligne, pas un arrêt prêté à la personne",
+                 cause.startswith("ligne de tour refusée"), cause)
+        import subprocess
+        subprocess.run(["git", "-C", coffre, "commit", "-qam", "note"], capture_output=True)
+
         # 6. limite de configuration (2) : le troisième ticket n'part pas
         REPONSES[:] = ["1. [visionnaire] relire"] + [registre_json(membre="visionnaire", consigne="encore")] * 3
         sid6 = parcours_jusqu_a_revue("scripte")
