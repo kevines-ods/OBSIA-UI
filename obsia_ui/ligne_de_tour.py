@@ -67,19 +67,28 @@ def _git(coffre: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True, timeout=30)
 
 
-def _commit_conforme(coffre: str, relatif: str, ligne: str) -> bool:
-    """Le dernier commit ne porte que le carnet, et n'y ajoute que la ligne."""
-    noms = _git(coffre, "show", "--name-only", "--format=", "HEAD").stdout.split()
+def _commit_conforme(coffre: str, sha: str, relatif: str, ligne: str, derniere: str | None) -> bool:
+    """Ce commit ne porte que le carnet, et n'y ajoute que la ligne."""
+    noms = _git(coffre, "show", "--name-only", "--format=", sha).stdout.split()
     if noms != [relatif]:
         return False
-    return _ajout_seul(_git(coffre, "show", "--format=", "-U0", "HEAD").stdout, ligne)
+    return _ajout_seul(_git(coffre, "show", "--format=", "-U0", sha).stdout, ligne, derniere)
 
 
-def _ajout_seul(diff: str, ligne: str) -> bool:
+def _ajout_seul(diff: str, ligne: str, derniere: str | None = None) -> bool:
+    """Le diff n'ajoute que la ligne. `derniere` : la dernière ligne d'un carnet
+    qui ne finissait pas par un saut de ligne — Git la montre réécrite, à
+    l'identique, avec son saut de ligne : c'est le seul retrait admis."""
     lignes = diff.splitlines()
     ajouts = [l for l in lignes if l.startswith("+") and not l.startswith("+++")]
     retraits = [l for l in lignes if l.startswith("-") and not l.startswith("---")]
-    return ajouts == ["+" + ligne] and not retraits
+    if derniere is None:
+        return ajouts == ["+" + ligne] and not retraits
+    return ajouts == ["+" + derniere, "+" + ligne] and retraits == ["-" + derniere]
+
+
+def _apres_commit(racine: str) -> None:
+    """Point d'accroche des tests : ce qui peut arriver entre le commit et sa vérification."""
 
 
 def inscrire(coffre: str, carnet: str, ligne: str, precedente: str | None) -> str:
@@ -126,6 +135,7 @@ def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente:
         raise LigneRefusee("carnet introuvable")
     ecritures.copie_datee(racine, absolu)
     separateur = "" if avant.endswith("\n") or not avant else "\n"
+    derniere = avant.rsplit("\n", 1)[-1] if separateur else None
     with open(absolu, "a", encoding="utf-8") as f:
         f.write(f"{separateur}{ligne}\n")
 
@@ -137,15 +147,23 @@ def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente:
     ajout = _git(racine, "add", "--", relatif)
     indexes = _git(racine, "diff", "--cached", "--name-only").stdout.split()
     if ajout.returncode != 0 or indexes != [relatif] or not _ajout_seul(
-            _git(racine, "diff", "--cached", "-U0", "--", relatif).stdout, ligne):
+            _git(racine, "diff", "--cached", "-U0", "--", relatif).stdout, ligne, derniere):
         retablir()
         raise LigneRefusee("l'index porterait autre chose que la ligne : rien n'est commité")
     message = f"{MARQUE} — {relatif}\n\n{ligne}\n"
+    avant_head = _git(racine, "rev-parse", "HEAD").stdout.strip()
     if _git(racine, "commit", "-q", "-m", message).returncode != 0:
         retablir()
         raise LigneRefusee("le dépôt de données a refusé le commit")
+    _apres_commit(racine)
     sha = _git(racine, "rev-parse", "HEAD").stdout.strip()
-    if not _commit_conforme(racine, relatif, ligne):
+    # Le commit à vérifier — et, au besoin, à défaire — doit être le nôtre :
+    # si un autre écrivain a commité entre-temps, on s'arrête sans rien toucher.
+    if _git(racine, "rev-parse", f"{sha}^").stdout.strip() != avant_head or not _git(
+            racine, "log", "-1", "--format=%s", sha).stdout.startswith(MARQUE):
+        raise LigneRefusee("un autre écrivain a commité pendant l'ajout : vérification impossible, "
+                           "rien n'est défait")
+    if not _commit_conforme(racine, sha, relatif, ligne, derniere):
         # Défaire, c'est `git revert` de ce seul commit — jamais reset, jamais
         # réécriture d'histoire. Si le revert ne s'applique pas, on s'arrête.
         if _git(racine, "revert", "--no-edit", sha).returncode != 0:
@@ -164,7 +182,7 @@ def _consigner(coffre: str, texte: str) -> None:
         ecritures.avertir(f"journal injoignable : {texte}")
 
 
-def commiter_carnet(coffre: str, carnet: str, objet: str) -> str:
+def commiter_carnet(coffre: str, carnet: str, objet: str, attendu: str | None = None) -> str:
     """Commite le seul carnet après une écriture avec preview (registre, bilan),
     sous le verrou du serveur, pour que la ligne de tour suivante le trouve
     propre. Coffre hors dépôt Git : rien à faire (""). Lève `LigneRefusee` si
@@ -178,6 +196,10 @@ def commiter_carnet(coffre: str, carnet: str, objet: str) -> str:
     with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
         fcntl.flock(verrou, fcntl.LOCK_EX)
         try:
+            # On ne commite que le texte montré au preview : si le fichier a
+            # bougé depuis l'écriture, rien n'est commité.
+            if attendu is not None and ecritures.lire(os.path.join(racine, relatif)) != attendu:
+                raise LigneRefusee("le carnet a changé depuis l'écriture : non commité")
             # `commit -- <carnet>` ne prend que ce chemin, quoi que l'index porte d'autre.
             fait = _git(racine, "commit", "-q", "-m", f"obsia-ui : {objet} — {relatif}", "--", relatif)
             if fait.returncode != 0:

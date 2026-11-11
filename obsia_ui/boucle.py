@@ -235,7 +235,7 @@ def ecrire_au_carnet(coffre: str, carnet: str, agent: str, ajout: str, empreinte
     # de tour suivante. Un refus se consigne ; l'écriture, elle, a eu son preview.
     from . import ligne_de_tour
     try:
-        ligne_de_tour.commiter_carnet(coffre, relatif, objet)
+        ligne_de_tour.commiter_carnet(coffre, relatif, objet, attendu=nouveau)
     except ligne_de_tour.LigneRefusee as exc:
         ecritures.journaliser(coffre, f"boucle d'équipe : {objet} écrit mais non commité ({relatif}) — {exc}")
     return relatif

@@ -503,8 +503,10 @@ class SessionsMixin:
         # ne laisse pas repartir la boucle (relecture M1b, point 2).
         arrete = tour.arrete or arret > boucle.depart
         if arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
-            if boucle.phase == module_boucle.EN_COURS:
-                self._boucle_ligne_de_tour(session, boucle, tour)  # la trace du tour interrompu
+            # La trace du tour interrompu ; si elle est refusée, c'est sa cause qui
+            # reste (relecture M2-1, point 5), jamais un arrêt prêté à la personne.
+            if boucle.phase == module_boucle.EN_COURS and not self._boucle_ligne_de_tour(session, boucle, tour):
+                return
             boucle.phase = module_boucle.ARRETEE
             boucle.cause = "arrêtée par la personne" if arrete else (
                 tour.erreur or "le gestionnaire n'a rendu aucun plan")
@@ -559,7 +561,8 @@ class SessionsMixin:
     def _boucle_ligne_de_tour(self, session, boucle, tour) -> bool:
         """M2-1 : la ligne du tour au carnet du chantier (OBSIA #267). Refusée,
         elle arrête la boucle, cause dite — et rend False."""
-        equipe = [a.get("agent") for a in (session.equipe or {}).get("agents", []) if a.get("agent")]
+        # Le gestionnaire est l'agent de la session, qu'il figure ou non dans `agents:`.
+        equipe = [session.agent] + [a.get("agent") for a in (session.equipe or {}).get("agents", []) if a.get("agent")]
         try:
             ligne = ligne_de_tour.formater(len(boucle.lignes) + 1, tour.agent or session.agent,
                                            sous_agents.statut_du_tour(tour), boucle.etat.compteur, equipe)
@@ -652,7 +655,10 @@ class SessionsMixin:
         """Les lignes de tour du carnet depuis le dernier registre (M2-1)."""
         if not session.chantier:
             return []
-        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), session.chantier))
+        relatif, zone = ecritures.chemin_lisible(self.deps.config.chemin_coffre, session.chantier)
+        if zone == "hors coffre":
+            return []
+        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif))
         return ligne_de_tour.lignes_depuis_registre(texte or "")
 
     def _clore_pour_reinitialiser(self, session) -> None:

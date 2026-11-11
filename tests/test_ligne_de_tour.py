@@ -160,6 +160,73 @@ def main():
              sujets and sujets[0].startswith("Revert") and sujets[1].startswith(ldt.MARQUE), f"{sujets}")
     verifier("7. le carnet n'a plus la ligne", not lire(coffre).endswith(ligne3 + "\n"))
 
+    # 6. carnet sans saut de ligne final (fréquent sous un éditeur)
+    sans = coffre_neuf()
+    with open(os.path.join(sans, CARNET), "a") as f:
+        f.write("- dernière ligne sans saut")
+    git(sans, "commit", "-qam", "carnet sans saut final")
+    ldt.inscrire(sans, CARNET, ligne, precedente=None)
+    verifier("6. carnet sans saut de ligne final : la ligne s'ajoute, la dernière reste intacte",
+             lire(sans).endswith("- dernière ligne sans saut\n" + ligne + "\n"), lire(sans)[-120:])
+
+    # 3. le verrou sérialise vraiment (un autre détenteur fait attendre)
+    import fcntl
+    import threading
+    import time
+    v = coffre_neuf()
+    chemin_verrou = os.path.join(v, ".git", ldt.NOM_VERROU)
+    detenteur = open(chemin_verrou, "a+")
+    fcntl.flock(detenteur, fcntl.LOCK_EX)
+    fini = threading.Event()
+    fil = threading.Thread(target=lambda: (ldt.inscrire(v, CARNET, ligne, precedente=None), fini.set()))
+    fil.start()
+    time.sleep(0.6)
+    verifier("3. tant qu'un autre tient le verrou, l'ajout attend", not fini.is_set())
+    fcntl.flock(detenteur, fcntl.LOCK_UN)
+    detenteur.close()
+    fil.join(10)
+    verifier("3. le verrou rendu, l'ajout se fait", fini.is_set() and lire(v).endswith(ligne + "\n"))
+
+    # 7. un autre écrivain commite entre notre commit et sa vérification : rien n'est défait
+    a_ = coffre_neuf()
+    def autre_commit(racine):
+        with open(os.path.join(racine, "autre.md"), "w") as f:
+            f.write("autre\n")
+        git(racine, "add", "autre.md")
+        git(racine, "commit", "-qm", "commit d'un agent")
+    ldt._apres_commit, origine_ac = autre_commit, ldt._apres_commit
+    try:
+        refuse("7. autre commit pendant l'ajout : refus", lambda: ldt.inscrire(a_, CARNET, ligne, precedente=None))
+    finally:
+        ldt._apres_commit = origine_ac
+    sujets = git(a_, "log", "-2", "--format=%s").stdout.splitlines()
+    verifier("7. le commit de l'autre n'est pas défait, aucun revert",
+             sujets[0] == "commit d'un agent" and sujets[1].startswith(ldt.MARQUE)
+             and "Revert" not in git(a_, "log", "--format=%s").stdout, f"{sujets}")
+
+    # 7. revert impossible : arrêt sans toucher au dépôt
+    r = coffre_neuf()
+    def salir(racine):
+        with open(os.path.join(racine, CARNET), "a") as f:
+            f.write("- modification locale\n")
+    ldt._apres_commit, ldt._commit_conforme = salir, (lambda *a, **k: False)
+    try:
+        message = refuse("7. commit faux et revert impossible : refus", lambda: ldt.inscrire(r, CARNET, ligne, precedente=None))
+    finally:
+        ldt._apres_commit, ldt._commit_conforme = origine_ac, origine
+    verifier("7. revert impossible : dépôt laissé tel quel, cause dite",
+             "revert impossible" in message and "Revert" not in git(r, "log", "--format=%s").stdout
+             and lire(r).endswith("- modification locale\n"), message)
+
+    # commit du carnet après une écriture avec preview : seulement le texte montré
+    c = coffre_neuf()
+    montre = lire(c) + "\n## Registre approuvé\n"
+    with open(os.path.join(c, CARNET), "w") as f:
+        f.write(montre + "- ajout d'un agent après le preview\n")
+    refuse("commit du carnet : texte différent de celui montré, refus",
+           lambda: ldt.commiter_carnet(c, CARNET, "registre approuvé", attendu=montre))
+    verifier("commit du carnet : rien commité", git(c, "log", "-1", "--format=%s").stdout.strip() == "départ")
+
     # hors dépôt Git
     nu = tempfile.mkdtemp(prefix="obsia-ldt-nu-")
     os.makedirs(os.path.join(nu, os.path.dirname(CARNET)))
