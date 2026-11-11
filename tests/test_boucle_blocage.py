@@ -148,6 +148,8 @@ def main():
         verifier("1. le plan en revue est le replan", "autre approche" in (b.get("plan") or ""), f"{b}")
         verifier("2. la cause du blocage est dite", "au-delà du seuil de 1" in (b.get("blocage") or ""), f"{b}")
         verifier("2. compteur remis à 0", b.get("compteur") == 0, f"{b}")
+        verifier("2. les tours de membres ne repartent pas à zéro (la limite compte toute la boucle)",
+                 b.get("tours") == 1, f"{b}")
         agents = [t.get("agent") for t in e.get("tours", [])]
         verifier("1. tours : plan, registre, membre, registre, replan (aucun ticket après le blocage)",
                  agents == ["assistant", "assistant", "visionnaire", "assistant", "assistant"], f"{agents}")

@@ -472,9 +472,6 @@ class SessionsMixin:
         if boucle is None:
             self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
             return
-        # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci.
-        if session.debut_membres:
-            self.deps.magasin.oublier_reperes(session)
         try:
             tour = self.deps.magasin.demarrer_tour(
                 session, module_boucle.consigne_du_plan(boucle.demande), seul=True,
@@ -483,6 +480,10 @@ class SessionsMixin:
             module_boucle.REGISTRE.oublier(session.id)
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
+        # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci —
+        # vidés une fois le tour parti seulement (un refus les laisse intacts).
+        if session.debut_membres:
+            self.deps.magasin.oublier_reperes(session)
         boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._json(202, {"boucle": boucle.vue()})
         self._personne_a_agi(session.id)
