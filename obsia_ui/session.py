@@ -117,6 +117,10 @@ class Session:
     # « continuer » vers un pont ACP qui repart à neuf laisse une reprise en
     # attente — la transcription du fil, jointe à son premier tour.
     debut_contexte: int = 0
+    # M2-2 : la remise à zéro d'une boucle d'équipe — d'où repart l'historique
+    # de chaque membre (agent → index de tour). Le gestionnaire n'y figure pas :
+    # il garde son contexte. Vidé avec le fil.
+    debut_membres: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
@@ -188,6 +192,7 @@ class Session:
             chantier=d.get("chantier", ""),
             projet=d.get("projet", ""),
             debut_contexte=d.get("debut_contexte", 0),
+            debut_membres=d.get("debut_membres") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
@@ -776,6 +781,25 @@ class MagasinDeSessions:
         )
         return f"{erreur}\n{detail}" if erreur else detail
 
+    def remettre_membres(self, session: Session, agents) -> None:
+        """M2-2 : l'historique de ces membres repart d'ici (sessions vierges) ;
+        persisté, pour survivre au redémarrage."""
+        with self._verrou:
+            for agent in agents:
+                session.debut_membres[agent] = len(session.tours)
+        self._sauvegarder(session)
+
+    def signaler_boucle(self, id_session: str) -> None:
+        """La boucle d'équipe a avancé après la fin d'un tour : l'écran se relit
+        (le `tour_termine` est parti avant que la boucle change de phase)."""
+        self._publier(id_session, {"type": "boucle"})
+
+    def oublier_reperes(self, session: Session) -> None:
+        """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""
+        with self._verrou:
+            session.debut_membres = {}
+        self._sauvegarder(session)
+
     def reinitialiser(self, session: Session) -> int:
         """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
 
@@ -807,6 +831,7 @@ class MagasinDeSessions:
             # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
             # début — un `debut_contexte` resté plus loin couperait tout l'historique.
             session.debut_contexte = 0
+            session.debut_membres = {}
             session.reprise_en_attente = False
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.

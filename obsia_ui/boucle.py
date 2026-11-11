@@ -106,10 +106,13 @@ class Boucle:
     membres: list = field(default_factory=list)  # membres sollicités, dans l'ordre des tickets
     cloturee: bool = False  # bilan déjà rangé : la clôture ne se fait qu'une fois
     lignes: list = field(default_factory=list)  # M2-1 : lignes de tour écrites au carnet
+    remises: int = 0  # M2-2 : remises à zéro déjà faites
+    blocage: str = ""  # M2-2 : la cause du dernier blocage, en une phrase
 
     def vue(self) -> dict:
         return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
-                "cause": self.cause, "tours": self.etat.tours, "compteur": self.etat.compteur}
+                "cause": self.cause, "tours": self.etat.tours, "compteur": self.etat.compteur,
+                "remises": self.remises, "blocage": self.blocage}
 
 
 class Boucles:
@@ -178,6 +181,17 @@ def consigne_de_progression(demande: str) -> str:
 def consigne_de_suite(demande: str, membre: str) -> str:
     """Ce que reçoit le gestionnaire quand un membre a rendu son compte rendu."""
     return f"« {membre} » a rendu son compte rendu.\n\n{consigne_de_progression(demande)}"
+
+
+def consigne_de_replan(demande: str, plan: str, blocage: str) -> str:
+    """Au-delà du seuil de blocage (skill §6) : refaire faits **et** plan."""
+    return (
+        f"{consigne_du_plan(demande)}\n\n"
+        f"La boucle est bloquée : {blocage}.\n"
+        f"Le plan précédent :\n{plan}\n\n"
+        "Refais les faits puis le plan, en entier, en tenant compte de ce qui a bloqué. "
+        "Les membres repartent d'un contexte vierge."
+    )
 
 
 def consigne_de_redemande(demande: str, cause: str) -> str:
@@ -278,6 +292,7 @@ def texte_du_bilan(boucle: Boucle, quand: str, lignes_du_carnet: list | None = N
         lignes.append(f"- Tours de membres : {len(des_membres)}"
                       + (f" ({', '.join(des_membres)})" if des_membres else ""))
         lignes.append(f"- Compteur de blocage : {boucle.etat.compteur}")
+        lignes.append(f"- Remises à zéro : {boucle.remises}")
         lignes.append("- Lignes de tour :")
         lignes.extend(f"  {l}" for l in lignes_du_carnet)
     else:
