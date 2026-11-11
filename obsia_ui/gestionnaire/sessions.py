@@ -548,7 +548,7 @@ class SessionsMixin:
         # continuer (skill §6) ; la fin et l'arrêt gardent la priorité.
         if (decision.action in (module_boucle.TICKET, module_boucle.REDEMANDER)
                 and boucle.etat.compteur > self.deps.config.boucle_blocage):
-            self._boucle_remettre_a_zero(session, boucle)
+            self._boucle_remettre_a_zero(session, boucle, ticket_annule=decision.action == module_boucle.TICKET)
             return
         if decision.action == module_boucle.FINIR:
             boucle.phase = module_boucle.FINIE
@@ -572,13 +572,15 @@ class SessionsMixin:
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
                                 autoriser_delegation=False)
 
-    def _boucle_remettre_a_zero(self, session, boucle) -> None:
+    def _boucle_remettre_a_zero(self, session, boucle, ticket_annule: bool = False) -> None:
         """M2-2 : blocage — cause en une phrase, membres remis à zéro, compteur
         à 0, nouveau plan du gestionnaire puis revue par la personne. Au-delà
         des remises permises : arrêt avec « où on en est »."""
         blocage = (f"compteur de blocage à {boucle.etat.compteur}, au-delà du seuil de "
                    f"{self.deps.config.boucle_blocage}")
         if boucle.remises >= self.deps.config.boucle_remises:
+            if ticket_annule:
+                boucle.etat = dataclasses.replace(boucle.etat, tours=boucle.etat.tours - 1)
             boucle.phase = module_boucle.ARRETEE
             boucle.cause = (f"{blocage} ; limite de {self.deps.config.boucle_remises} remise(s) à zéro "
                             f"atteinte — où on en est : {boucle.etat.tours} tour(s) de membres, "
@@ -590,7 +592,9 @@ class SessionsMixin:
         self.deps.magasin.remettre_membres(session, membres)
         boucle.remises += 1
         boucle.blocage = blocage
-        boucle.etat = dataclasses.replace(boucle.etat, compteur=0, redemande=False)
+        # Le ticket que `decider` venait de compter ne part pas : il ne compte pas.
+        tours = boucle.etat.tours - (1 if ticket_annule else 0)
+        boucle.etat = dataclasses.replace(boucle.etat, compteur=0, redemande=False, tours=tours)
         plan = boucle.plan
         boucle.phase, boucle.plan = module_boucle.PLAN, ""
         self._boucle_tour_du_gestionnaire(
