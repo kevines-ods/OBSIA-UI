@@ -121,6 +121,10 @@ class Session:
     # de chaque membre (agent → index de tour). Le gestionnaire n'y figure pas :
     # il garde son contexte. Vidé avec le fil.
     debut_membres: dict = field(default_factory=dict)
+    # M2-3 : d'où part la boucle en cours dans le carnet — `{demande,
+    # registres_avant}` — posé à la première approbation, effacé à la clôture.
+    # C'est ce qui permet, après un redémarrage, de la relire au carnet.
+    boucle_origine: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
@@ -193,6 +197,7 @@ class Session:
             projet=d.get("projet", ""),
             debut_contexte=d.get("debut_contexte", 0),
             debut_membres=d.get("debut_membres") or {},
+            boucle_origine=d.get("boucle_origine") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
@@ -793,6 +798,12 @@ class MagasinDeSessions:
         """La boucle d'équipe a avancé après la fin d'un tour : l'écran se relit
         (le `tour_termine` est parti avant que la boucle change de phase)."""
         self._publier(id_session, {"type": "boucle"})
+
+    def poser_origine(self, session: Session, origine: dict) -> None:
+        """M2-3 : pose (ou efface, avec {}) l'origine de la boucle, persistée."""
+        with self._verrou:
+            session.boucle_origine = dict(origine)
+        self._sauvegarder(session)
 
     def oublier_reperes(self, session: Session) -> None:
         """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""

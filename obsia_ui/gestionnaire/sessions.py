@@ -138,7 +138,8 @@ class SessionsMixin:
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
+        # Lecture pure : une boucle relue au carnet se montre, sans être installée.
+        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session, installer=False)
         etat["boucle"] = boucle.vue() if boucle else None
         bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
         etat["bilan_en_attente"] = bilan["texte"] if bilan else None
@@ -468,6 +469,18 @@ class SessionsMixin:
         except vault.AgentIntrouvable as exc:
             self._json(400, {"erreur": str(exc)})
             return
+        # M2-3 : une boucle suspendue se reprend ou s'abandonne d'abord ; et un
+        # carnet ne porte qu'une boucle ouverte à la fois — c'est ce qui rend la
+        # relecture au carnet décidable.
+        if module_boucle.REGISTRE.obtenir(session.id) is None and self._boucle_restauree(session, installer=False):
+            self._json(409, {"erreur": "une boucle suspendue attend : la reprendre ou l'abandonner d'abord",
+                             "code": "boucle_suspendue"})
+            return
+        autre = self._autre_boucle_sur_le_carnet(session)
+        if autre is not None:
+            self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
+                             "code": "carnet_occupe"})
+            return
         boucle = module_boucle.REGISTRE.ouvrir(session.id, demande.strip())
         if boucle is None:
             self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
@@ -480,6 +493,9 @@ class SessionsMixin:
             module_boucle.REGISTRE.oublier(session.id)
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
+        # Une origine restée d'une boucle précédente ne vaut pas pour celle-ci.
+        if session.boucle_origine:
+            self.deps.magasin.poser_origine(session, {})
         # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci —
         # vidés une fois le tour parti seulement (un refus les laisse intacts).
         if session.debut_membres:
@@ -518,7 +534,7 @@ class SessionsMixin:
         if boucle.phase == module_boucle.PLAN:
             # Un replan (M2-2) suit un registre déjà au carnet : il a sa ligne,
             # pour que le nombre de remises se relise au carnet à la reprise.
-            if boucle.remises and not self._boucle_ligne_de_tour(session, boucle, tour):
+            if (boucle.remises or boucle.reprise) and not self._boucle_ligne_de_tour(session, boucle, tour):
                 return
             boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
             return
@@ -654,9 +670,14 @@ class SessionsMixin:
         except OSError:
             traceback.print_exc()
         if session.chantier:
+            lecture = self._lecture_de_boucle(session)
+            if lecture is not None:
+                boucle.remises = lecture["remises"]  # M2-3 : dérivé du carnet, survit au redémarrage
             module_boucle.bilans(self.deps.config.dossier_donnees).ranger(
                 session.id, module_boucle.texte_du_bilan(boucle, ecritures.maintenant(), self._lignes_du_carnet(session),
                                                      session.agent), session.chantier)
+        if session.boucle_origine:
+            self.deps.magasin.poser_origine(session, {})
 
     def _post_bilan(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """M1b-4 : le bilan en attente — `apercu`, `ecrire` (avec l'empreinte du
@@ -698,11 +719,101 @@ class SessionsMixin:
         """Les lignes de tour du carnet depuis le dernier registre (M2-1)."""
         if not session.chantier:
             return []
+        lecture = self._lecture_de_boucle(session)
+        if lecture is not None:
+            return lecture["lignes"]  # depuis le début de la boucle, replans et reprises compris
         relatif, zone = ecritures.chemin_lisible(self.deps.config.chemin_coffre, session.chantier)
         if zone == "hors coffre":
             return []
         texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif))
         return ligne_de_tour.lignes_depuis_registre(texte or "")
+
+    def _autre_boucle_sur_le_carnet(self, session):
+        """Une autre conversation qui conduit une boucle sur le même carnet —
+        origine posée, ou boucle ouverte en mémoire — ou None."""
+        for autre in self.deps.magasin.lister():
+            if autre.id == session.id or autre.chantier != session.chantier:
+                continue
+            ouverte = module_boucle.REGISTRE.obtenir(autre.id)
+            if autre.boucle_origine or (ouverte is not None and ouverte.phase in module_boucle.OUVERTES):
+                return autre
+        return None
+
+    def _lecture_de_boucle(self, session) -> dict | None:
+        """M2-3 : la boucle en cours relue au carnet depuis son origine (None sans origine)."""
+        if not session.boucle_origine or not session.chantier:
+            return None
+        relatif, zone = ecritures.chemin_lisible(self.deps.config.chemin_coffre, session.chantier)
+        if zone == "hors coffre":
+            return None
+        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif)) or ""
+        return ligne_de_tour.lecture_de_boucle(texte, int(session.boucle_origine.get("registres_avant", 0)))
+
+    def _boucle_restauree(self, session, installer: bool = True):
+        """M2-3 : après un redémarrage, une boucle que le carnet montre ouverte —
+        un registre et des lignes depuis son origine, aucun bilan au carnet ni en
+        attente — revient en mémoire, `suspendue`. Sinon None."""
+        lecture = self._lecture_de_boucle(session)
+        if (lecture is None or not lecture["blocs"] or not lecture["lignes"] or lecture["bilan"]
+                or module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id) is not None):
+            return None
+        champs = [l.split("|") for l in lecture["lignes"]]
+        membres = [c[1].strip() for c in champs if len(c) >= 4 and c[1].strip() != session.agent]
+        try:
+            compteur = int(champs[-1][3].replace("compteur", "").strip())
+        except (IndexError, ValueError):
+            compteur = 0
+        boucle = module_boucle.Boucle(
+            demande=str(session.boucle_origine.get("demande", "")), phase=module_boucle.SUSPENDUE,
+            plan=lecture["plan"], cause="interface redémarrée : la boucle attend Reprendre ou Abandonner",
+            etat=module_boucle.Etat(tours=len(membres), compteur=compteur),
+            membres=membres, lignes=lecture["lignes"], remises=lecture["remises"])
+        return module_boucle.REGISTRE.installer(session.id, boucle) if installer else boucle
+
+    def _post_reprise(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M2-3 : une boucle suspendue — `reprendre` (le gestionnaire relit le
+        carnet et rend un plan, qui passe en revue) ou `abandonner` (clôture et
+        bilan). Un membre sollicité absent de l'équipe ou du coffre interdit la
+        reprise, et cela se dit."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("reprendre", "abandonner"):
+            self._json(400, {"erreur": "décision attendue : reprendre ou abandonner", "code": "decision_inconnue"})
+            return
+        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session)
+        if boucle is None or boucle.phase != module_boucle.SUSPENDUE:
+            self._json(409, {"erreur": "aucune boucle suspendue", "code": "sans_suspendue"})
+            return
+        if decision == "abandonner":
+            boucle.phase, boucle.cause = module_boucle.ABANDONNEE, "boucle suspendue abandonnée par la personne"
+            self._boucle_cloturer(session)
+            self._personne_a_agi(session.id)
+            self._json(200, {"boucle": boucle.vue()})
+            return
+        equipe = {a.get("agent") for a in (session.equipe or {}).get("agents", [])}
+        absents = []
+        # Les membres déjà sollicités (lignes) et ceux que l'équipe déclare : la
+        # reprise peut leur confier un ticket, ils doivent tous être là.
+        for membre in dict.fromkeys([*boucle.membres, *(m for m in equipe if m and m != session.agent)]):
+            try:
+                if membre not in equipe:
+                    raise vault.AgentIntrouvable(membre)
+                vault.lire_agent(self.deps.config.chemin_coffre, membre)
+            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, vault.FicheIllisible):
+                absents.append(membre)
+        if absents:
+            self._json(409, {"erreur": f"reprise impossible : membre(s) absent(s) de l'équipe ou du coffre — "
+                                       f"{', '.join(absents)}", "code": "membres_absents"})
+            return
+        boucle.phase, boucle.reprise, boucle.plan, boucle.cause = module_boucle.PLAN, True, boucle.plan, ""
+        self._json(202, {"boucle": boucle.vue()})
+        self._personne_a_agi(session.id)
+        self._boucle_tour_du_gestionnaire(
+            session, boucle, module_boucle.consigne_de_reprise(boucle.demande, boucle.plan, boucle.lignes),
+            "Reprise après redémarrage : le gestionnaire relit le carnet.")
 
     def _clore_pour_reinitialiser(self, session) -> None:
         """La réinitialisation clôt la boucle ouverte (cadrage (e), Visionnaire)."""
@@ -779,15 +890,34 @@ class SessionsMixin:
                 self._json(409, {"erreur": "approuver écrit au carnet : la session ne sert aucun chantier",
                                  "code": "sans_chantier"})
                 return
+            # Un carnet ne porte qu'une boucle : vérifié aussi ici, où il s'écrit.
+            autre = self._autre_boucle_sur_le_carnet(session)
+            if autre is not None:
+                self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
+                                 "code": "carnet_occupe"})
+                return
+            # M2-3 : la première approbation pose l'origine de la boucle au carnet.
+            texte_avant = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre),
+                                                      ecritures.chemin_lisible(self.deps.config.chemin_coffre,
+                                                                               session.chantier)[0])) or ""
             ajout = module_boucle.texte_au_carnet(boucle.demande, boucle.plan, remarques,
-                                                  ecritures.maintenant())
+                                                  ecritures.maintenant(), reprise=boucle.reprise)
+            # L'origine se pose avant l'écriture : une panne entre les deux ne laisse
+            # jamais un registre que rien ne rattache à sa boucle.
+            premiere = not session.boucle_origine
+            if premiere:
+                self.deps.magasin.poser_origine(session, {
+                    "demande": boucle.demande,
+                    "registres_avant": texte_avant.count(ligne_de_tour.TITRE_REGISTRE)})
             try:
                 module_boucle.ecrire_au_carnet(self.deps.config.chemin_coffre, session.chantier,
                                                session.agent, ajout)
             except (ValueError, OSError) as exc:
+                if premiere:
+                    self.deps.magasin.poser_origine(session, {})
                 self._json(409, {"erreur": f"écriture au carnet refusée : {exc}", "code": "carnet_refuse"})
                 return
-            boucle.phase = module_boucle.EN_COURS
+            boucle.phase, boucle.reprise = module_boucle.EN_COURS, False
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})
             self._boucle_tour_du_gestionnaire(

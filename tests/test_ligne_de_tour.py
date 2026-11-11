@@ -250,6 +250,19 @@ def main():
            lambda: ldt.commiter_carnet(c, CARNET, "registre approuvé", attendu=montre))
     verifier("commit du carnet : rien commité", git(c, "log", "-1", "--format=%s").stdout.strip() == "départ")
 
+    # lecture d'une boucle au carnet (M2-3)
+    texte = ("## Registre de la boucle d'équipe — d\n\nDemande : x\n\n1. plan\n\nRevue du plan : approuvé.\n"
+             "- tour 1 | assistant | termine | compteur 3\n"
+             "## Registre de la boucle d'équipe — d\n\nDemande : x\n\n2. replan\n\nRevue du plan : approuvé.\n"
+             "- tour 2 | assistant | termine | compteur 0\n"
+             "## Registre de la boucle d'équipe (reprise) — d\n\nDemande : x\n\n3. reprise\n\nRevue du plan : approuvé.\n"
+             "- tour 3 | visionnaire | termine | compteur 4\n")
+    lu = ldt.lecture_de_boucle(texte, 0)
+    verifier("lecture : blocs, remises hors reprise, dernier plan, lignes, pas de bilan",
+             lu["blocs"] == 3 and lu["remises"] == 1 and lu["plan"] == "3. reprise"
+             and len(lu["lignes"]) == 3 and not lu["bilan"], f"{lu}")
+    verifier("lecture depuis une origine plus loin", ldt.lecture_de_boucle(texte, 2)["lignes"] == ["- tour 3 | visionnaire | termine | compteur 4"])
+
     # hors dépôt Git
     nu = tempfile.mkdtemp(prefix="obsia-ldt-nu-")
     os.makedirs(os.path.join(nu, os.path.dirname(CARNET)))

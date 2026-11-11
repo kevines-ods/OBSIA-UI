@@ -1340,7 +1340,9 @@ const GESTES = [
   { geste: "bilan-refuser:click", cible: "POST /sessions/s1/bilan", declencher: (p) => p.cliquer("bilan-refuser") },
   { geste: "boucle-abandonner:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-abandonner") },
   { geste: "boucle-approuver:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-approuver") },
+  { geste: "boucle-laisser:click", cible: "POST /sessions/s1/reprise", declencher: (p) => p.cliquer("boucle-laisser") },
   { geste: "boucle-ouvrir:click", cible: "POST /sessions/s1/boucle", declencher: (p) => p.cliquer("boucle-ouvrir") },
+  { geste: "boucle-reprendre:click", cible: "POST /sessions/s1/reprise", declencher: (p) => p.cliquer("boucle-reprendre") },
   { geste: "boucle-reviser:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-reviser") },
   { geste: "bouton-appairer:click", cible: "GET /appairage", declencher: (p) => p.cliquer("bouton-appairer") },
   // US-85 (phase 27) : une conversation s'ouvre au panneau Conversations

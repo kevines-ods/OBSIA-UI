@@ -201,6 +201,9 @@ def main():
         attendre(lambda: phase(base, sid7)[1].get("phase") == "revue")
         with open(os.path.join(donnees, f"{sid7}.json")) as f:
             verifier("7. nouvelle boucle : repères des membres oubliés", json.load(f).get("debut_membres") == {})
+        # Un carnet ne porte qu'une boucle ouverte : on referme celle-ci.
+        requete("POST", f"{base}/sessions/{sid7}/revue", {"decision": "abandonner"})
+        requete("POST", f"{base}/sessions/{sid7}/bilan", {"decision": "refuser"})
 
         # 8. réinitialiser vide les repères
         REPONSES[:] = ["1. [visionnaire] relire", bloque, bloque, "2. replan"]

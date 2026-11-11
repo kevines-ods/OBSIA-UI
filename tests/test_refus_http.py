@@ -92,7 +92,9 @@ GESTES_ATTENDUS = [
     # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
     "boucle-abandonner:click",
     "boucle-approuver:click",
+    "boucle-laisser:click",
     "boucle-ouvrir:click",
+    "boucle-reprendre:click",
     "boucle-reviser:click",
     "bouton-agents:click",
     # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de

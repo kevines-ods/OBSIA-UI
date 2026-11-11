@@ -89,7 +89,8 @@ EN_COURS = "en_cours"  # plan approuvé et écrit au carnet
 FINIE = "finie"
 ARRETEE = "arretee"
 ABANDONNEE = "abandonnee"  # plan refusé par la personne
-OUVERTES = (PLAN, REVUE, EN_COURS)
+SUSPENDUE = "suspendue"  # M2-3 : relue au carnet après un redémarrage, attend Reprendre / Abandonner
+OUVERTES = (PLAN, REVUE, EN_COURS, SUSPENDUE)
 CLOSES = (FINIE, ARRETEE, ABANDONNEE)
 CAUSE_REINITIALISATION = "contexte réinitialisé par la personne"
 
@@ -108,11 +109,12 @@ class Boucle:
     lignes: list = field(default_factory=list)  # M2-1 : lignes de tour écrites au carnet
     remises: int = 0  # M2-2 : remises à zéro déjà faites
     blocage: str = ""  # M2-2 : la cause du dernier blocage, en une phrase
+    reprise: bool = False  # M2-3 : le plan en cours est celui d'une reprise
 
     def vue(self) -> dict:
         return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
                 "cause": self.cause, "tours": self.etat.tours, "compteur": self.etat.compteur,
-                "remises": self.remises, "blocage": self.blocage}
+                "remises": self.remises, "blocage": self.blocage, "lignes": len(self.lignes)}
 
 
 class Boucles:
@@ -146,6 +148,11 @@ class Boucles:
                 return None
             boucle.cloturee = True
             return boucle
+
+    def installer(self, id_session: str, boucle: Boucle) -> Boucle:
+        """M2-3 : pose une boucle relue au carnet, si aucune n'est en mémoire."""
+        with self.verrou:
+            return self._par_session.setdefault(id_session, boucle)
 
     def oublier(self, id_session: str) -> None:
         with self.verrou:
@@ -194,16 +201,31 @@ def consigne_de_replan(demande: str, plan: str, blocage: str) -> str:
     )
 
 
+def consigne_de_reprise(demande: str, plan: str, lignes: list) -> str:
+    """M2-3 : la boucle reprend après un redémarrage — le gestionnaire relit le carnet."""
+    return (
+        f"{consigne_du_plan(demande)}\n\n"
+        "L'interface a redémarré pendant la boucle. Ce que le carnet en garde :\n"
+        f"Le dernier plan approuvé :\n{plan}\n\n"
+        "Les lignes de tour :\n" + "\n".join(lignes) + "\n\n"
+        "Rends le registre (faits, puis plan) pour reprendre là où la boucle s'est arrêtée."
+    )
+
+
 def consigne_de_redemande(demande: str, cause: str) -> str:
     """La seconde demande, unique, après une réponse inutilisable."""
     return f"Ta réponse précédente n'est pas un registre utilisable : {cause}.\n\n{consigne_de_progression(demande)}"
 
 
-def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str) -> str:
-    """Le bloc ajouté à la fin du carnet à l'approbation : registre et revue."""
+def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str, reprise: bool = False) -> str:
+    """Le bloc ajouté à la fin du carnet à l'approbation : registre et revue.
+    Le registre d'une reprise (M2-3) se marque : il ne compte pas comme une remise."""
     revue = "approuvé par la personne" + (f" — {remarques}" if remarques else "")
+    titre = "## Registre de la boucle d'équipe" + (" (reprise)" if reprise else "")
+    # La demande tient sur une ligne : la relecture au carnet (M2-3) la sépare du plan.
+    demande = " ".join(demande.split())
     return (
-        f"\n## Registre de la boucle d'équipe — {quand}\n\n"
+        f"\n{titre} — {quand}\n\n"
         f"Demande : {demande}\n\n{plan.strip()}\n\n"
         f"Revue du plan : {revue}.\n"
     )
