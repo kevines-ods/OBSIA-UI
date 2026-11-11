@@ -162,6 +162,15 @@ def main():
         verifier("1. demande et plan relus au carnet",
                  b.get("demande") == "cadrer" and "[visionnaire] relire" in (b.get("plan") or ""), f"{b}")
         verifier("1. lignes et remises relues", b.get("lignes") == 1 and b.get("remises") == 0, f"{b}")
+        verifier("1. compteur relu à la dernière ligne", b.get("compteur") == 0, f"{b}")
+        # Lecture pure : rien n'est installé en mémoire par un GET.
+        verifier("1. GET n'installe pas la boucle", module_boucle.REGISTRE.obtenir(sid) is None)
+        st, r = requete("POST", f"{base}/sessions/{sid}/boucle", {"demande": "autre"})
+        verifier("1. nouvelle boucle refusée tant qu'une est suspendue", st == 409 and r.get("code") == "boucle_suspendue", f"HTTP {st} {r}")
+        _, autre_session = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
+        st, r = requete("POST", f"{base}/sessions/{autre_session['id']}/boucle", {"demande": "x"})
+        verifier("1. une autre conversation ne peut ouvrir une boucle sur le même carnet",
+                 st == 409 and r.get("code") == "carnet_occupe", f"HTTP {st} {r}")
 
         # 2. membre absent du coffre
         agent_v = os.path.join(coffre, "OBSIA", "IA", "agents", "visionnaire.md")

@@ -138,7 +138,8 @@ class SessionsMixin:
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
-        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session)
+        # Lecture pure : une boucle relue au carnet se montre, sans être installée.
+        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session, installer=False)
         etat["boucle"] = boucle.vue() if boucle else None
         bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
         etat["bilan_en_attente"] = bilan["texte"] if bilan else None
@@ -468,6 +469,19 @@ class SessionsMixin:
         except vault.AgentIntrouvable as exc:
             self._json(400, {"erreur": str(exc)})
             return
+        # M2-3 : une boucle suspendue se reprend ou s'abandonne d'abord ; et un
+        # carnet ne porte qu'une boucle ouverte à la fois — c'est ce qui rend la
+        # relecture au carnet décidable.
+        if module_boucle.REGISTRE.obtenir(session.id) is None and self._boucle_restauree(session, installer=False):
+            self._json(409, {"erreur": "une boucle suspendue attend : la reprendre ou l'abandonner d'abord",
+                             "code": "boucle_suspendue"})
+            return
+        autre = next((s for s in self.deps.magasin.lister()
+                      if s.id != session.id and s.chantier == session.chantier and s.boucle_origine), None)
+        if autre is not None:
+            self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
+                             "code": "carnet_occupe"})
+            return
         boucle = module_boucle.REGISTRE.ouvrir(session.id, demande.strip())
         if boucle is None:
             self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
@@ -480,6 +494,9 @@ class SessionsMixin:
             module_boucle.REGISTRE.oublier(session.id)
             self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
             return
+        # Une origine restée d'une boucle précédente ne vaut pas pour celle-ci.
+        if session.boucle_origine:
+            self.deps.magasin.poser_origine(session, {})
         # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci —
         # vidés une fois le tour parti seulement (un refus les laisse intacts).
         if session.debut_membres:
@@ -722,7 +739,7 @@ class SessionsMixin:
         texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif)) or ""
         return ligne_de_tour.lecture_de_boucle(texte, int(session.boucle_origine.get("registres_avant", 0)))
 
-    def _boucle_restauree(self, session):
+    def _boucle_restauree(self, session, installer: bool = True):
         """M2-3 : après un redémarrage, une boucle que le carnet montre ouverte —
         un registre et des lignes depuis son origine, aucun bilan au carnet ni en
         attente — revient en mémoire, `suspendue`. Sinon None."""
@@ -741,7 +758,7 @@ class SessionsMixin:
             plan=lecture["plan"], cause="interface redémarrée : la boucle attend Reprendre ou Abandonner",
             etat=module_boucle.Etat(tours=len(membres), compteur=compteur),
             membres=membres, lignes=lecture["lignes"], remises=lecture["remises"])
-        return module_boucle.REGISTRE.installer(session.id, boucle)
+        return module_boucle.REGISTRE.installer(session.id, boucle) if installer else boucle
 
     def _post_reprise(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """M2-3 : une boucle suspendue — `reprendre` (le gestionnaire relit le

@@ -222,6 +222,8 @@ def texte_au_carnet(demande: str, plan: str, remarques: str, quand: str, reprise
     Le registre d'une reprise (M2-3) se marque : il ne compte pas comme une remise."""
     revue = "approuvé par la personne" + (f" — {remarques}" if remarques else "")
     titre = "## Registre de la boucle d'équipe" + (" (reprise)" if reprise else "")
+    # La demande tient sur une ligne : la relecture au carnet (M2-3) la sépare du plan.
+    demande = " ".join(demande.split())
     return (
         f"\n{titre} — {quand}\n\n"
         f"Demande : {demande}\n\n{plan.strip()}\n\n"

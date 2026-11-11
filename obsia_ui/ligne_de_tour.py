@@ -237,7 +237,10 @@ def lecture_de_boucle(texte: str, registres_avant: int) -> dict:
     dernier = texte[blocs[-1]:]
     corps = dernier.split("\n", 1)[1] if "\n" in dernier else ""
     plan = corps.split("Revue du plan :", 1)[0]
-    plan = "\n".join(l for l in plan.strip().splitlines() if not l.startswith("Demande :")).strip()
+    lignes_plan = plan.strip().splitlines()
+    if lignes_plan and lignes_plan[0].startswith("Demande :"):
+        lignes_plan = lignes_plan[1:]  # la demande, une seule ligne en tête du bloc
+    plan = "\n".join(lignes_plan).strip()
     return {
         "blocs": len(blocs),
         "remises": max(0, sum(1 for e in entetes if "(reprise)" not in e) - 1),
