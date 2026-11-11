@@ -35,8 +35,13 @@ function preciser(condition, detail) {
 
 // --------------------------------------------------------------------------
 
-// Le moteur vit dans app.js depuis la séparation de la page (P2).
-const page = fs.readFileSync(PAGE, "utf8") + "\n" + fs.readFileSync(path.join(path.dirname(PAGE), "app.js"), "utf8");
+// Le moteur vit dans les scripts que la page charge — tous, dans l'ordre des
+// balises : depuis le découpage de app.js (tranche T0) la page en charge douze, et
+// n'en lire qu'un ferait croire que le moteur a disparu (ou le trouverait amputé).
+const dossierStatique = path.dirname(PAGE);
+const scriptsDeLaPage = [...fs.readFileSync(PAGE, "utf8").matchAll(/<script[^>]*\bsrc=["']\.?\/?([^"']+\.js)["']/g)]
+  .map((m) => fs.readFileSync(path.join(dossierStatique, m[1]), "utf8"));
+const page = [fs.readFileSync(PAGE, "utf8"), ...scriptsDeLaPage].join("\n");
 
 const debuts = page.split(DEBUT).length - 1;
 const fins = page.split(FIN).length - 1;

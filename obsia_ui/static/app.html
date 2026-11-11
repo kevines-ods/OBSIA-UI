@@ -343,6 +343,24 @@
   </div>
 </main>
 
+<!-- Les douze scripts, dans l'ordre : scripts classiques, sans module et sans build.
+     L'ordre fait foi — un fichier n'emploie que ce que les précédents ont déclaré —
+     et l'amorçage (addEventListener délégué, chargement initial) est dans coque.js,
+     le dernier. app.js reste le premier : en-tête, params et jeton. Un appel de
+     chargement a dû changer de fichier (les scripts ne hissent pas d'un fichier à
+     l'autre) : `tests/test_decoupage.py` le nomme et vérifie que rien d'autre n'a
+     bougé. -->
 <script src="./app.js"></script>
+<script src="./modules.js"></script>
+<script src="./apparence.js"></script>
+<script src="./disposition-chantier.js"></script>
+<script src="./voix.js"></script>
+<script src="./coffre.js"></script>
+<script src="./equipes.js"></script>
+<script src="./jauge.js"></script>
+<script src="./coupure.js"></script>
+<script src="./terminal.js"></script>
+<script src="./terminal-voix.js"></script>
+<script src="./coque.js"></script>
 </body>
 </html>

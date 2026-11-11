@@ -1,0 +1,709 @@
+// ---- Le câblage de la voix (phase 16) -----------------------------------
+// `onclick` posé ici et non dans le HTML : la page n'a qu'un point d'entrée, et
+// c'est déjà le choix tenu par les autres boutons du même bloc.
+// `return` : la promesse de `dicter` doit remonter jusqu'au routeur de gestes,
+// qui l'attend. Sans ça, un refus du micro rejetterait hors de tout `catch`.
+document.getElementById("bouton-dicter").onclick = () => dicter();
+// Un seul écouteur pour tous les boutons « Écouter » : ils naissent à chaque
+// rendu du fil, et en poser un par bouton les abandonnerait au rendu suivant.
+
+chargerVoix();
+
+function chargerAppairage() {
+  const bloc = document.getElementById("appairage");
+  return tenter(async () => {
+    const { url, qr_data_uri } = await appel("GET", "/appairage");
+    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
+  });
+}
+
+// Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas
+// remonté pour relire : on ne l'arrache pas à la lecture. Le seuil est court
+// (8 px) pour qu'on puisse remonter d'une ligne pendant qu'une réponse arrive.
+// On observe toute la zone, refus compris : un refus qui apparaît au-dessus du
+// fil le pousse vers le bas, et il doit y être ramené.
+(() => {
+  const zone = document.getElementById("zone-fil");
+  let colle = true;
+  zone.addEventListener("scroll", () => {
+    colle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 8;
+  });
+  new MutationObserver(() => {
+    if (colle) zone.scrollTop = zone.scrollHeight;
+  }).observe(zone, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style"] });
+})();
+
+// Le tiroir s'affiche si l'un de ses panneaux est affiché — quelle que soit la
+// façon dont il l'a été (relecture de la PR #54, constat n°3). Son en-tête dit
+// le module ouvert, le fond se fige sur téléphone, et le focus entre avec le
+// tiroir puis revient d'où il venait (tranche UX du 2026-11-05).
+(() => {
+  const tiroirs = document.getElementById("tiroirs");
+  const fil = document.getElementById("module-fil");
+  const titre = document.getElementById("tiroir-titre");
+  // Les panneaux du tiroir, sans son en-tête ni son ✕.
+  const panneaux = () =>
+    [...tiroirs.children].filter(
+      (p) => !(p.classList && (p.classList.contains("poignee") || p.classList.contains("tiroir-tete"))),
+    );
+  let ouvertAvant = false;
+  let visiblesAvant = [];
+  let origine = null;
+  // Ce que le tiroir recouvre en plein écran — sauf lui-même : il vit dans
+  // `#module-fil`.
+  const recouvertes = () => [
+    document.getElementById("barre-haut"),
+    document.getElementById("panneau-gauche"),
+    document.getElementById("zone-fil"),
+    document.getElementById("zone-saisie"),
+    document.getElementById("barre-etat"),
+  ].filter(Boolean);
+  // `matchMedia` n'existe pas dans tous les rendus (le harnais de page s'en
+  // passe, et n'a même pas de `window`) : son absence veut dire « pas de plein
+  // écran », pas une exception.
+  const enTelephone = () => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    const mq = window.matchMedia("(max-width: 899px)");
+    return !!(mq && mq.matches);
+  };
+  // Sur téléphone le tiroir est un calque : ce qu'il recouvre sort du parcours
+  // clavier (`inert`). Sans ça, Tab entre dans la barre d'état, la barre du
+  // haut et la zone de saisie — invisibles — et Entrée agit dessus (envoi d'un
+  // message, bascule d'un panneau). Au-delà de 900 px c'est une colonne : rien
+  // n'est recouvert, rien n'est inerte.
+  const accorderLeClavier = (ouvert) => {
+    const calque = ouvert && enTelephone();
+    for (const zone of recouvertes()) {
+      if (calque) zone.setAttribute("inert", "");
+      else zone.removeAttribute("inert");
+    }
+  };
+  const accorder = () => {
+    const ouverts = panneaux().filter((p) => getComputedStyle(p).display !== "none");
+    const ouvert = ouverts.length > 0;
+    // Le titre dit le module que l'on vient d'ouvrir ; à défaut, le dernier
+    // ouvert. `#chantiers` peut être affiché d'emblée (page d'arrivée sans
+    // session) : il ne doit pas voler le titre au module qu'on vient d'ouvrir.
+    const nouveaux = ouverts.filter((p) => !visiblesAvant.includes(p));
+    const choisi = nouveaux[0] || (ouverts.length ? ouverts[ouverts.length - 1] : null);
+    visiblesAvant = ouverts;
+    tiroirs.classList.toggle("ouvert", ouvert);
+    fil.classList.toggle("tiroir-ouvert", ouvert);
+    document.body.classList.toggle("tiroir-ouvert", ouvert);
+    // Le focus se lit **avant** `inert` : poser `inert` sur la zone qui le
+    // porte le renvoie sur `body`, et l'on ne saurait plus d'où l'on vient.
+    const actif = ouvert && ouvert !== ouvertAvant ? document.activeElement : null;
+    accorderLeClavier(ouvert);
+    const module = choisi ? MODULES.find((m) => m.element === choisi.id) : null;
+    // N'écrire que si le titre change : l'observateur regarde aussi le contenu
+    // du tiroir, et réécrire à l'identique en boucle figerait la page.
+    const voulu = module ? module.titre : "";
+    if (titre.textContent !== voulu) titre.textContent = voulu;
+    if (ouvert === ouvertAvant) return;
+    ouvertAvant = ouvert;
+    if (ouvert) {
+      // Le premier élément du tiroir prend le focus ; on retient d'où l'on vient.
+      // Sauf si personne ne l'a demandé : au chargement sans conversation,
+      // « Chantiers » s'affiche de lui-même et le focus est resté sur `body` —
+      // le prendre alors serait voler l'attention sans geste.
+      if (!actif || actif === document.body) {
+        origine = null;
+        return;
+      }
+      origine = actif;
+      document.getElementById("fermer-tiroir").focus();
+      return;
+    }
+    // Retour au bouton d'origine s'il est encore là et visible, sinon à
+    // « Configuration », par lequel on rouvre.
+    const revenir = origine && origine.isConnected && origine.offsetParent !== null
+      ? origine
+      : document.getElementById("bouton-configuration");
+    if (revenir) revenir.focus();
+    origine = null;
+  };
+  new MutationObserver(accorder).observe(tiroirs, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
+  // Passer de 900 px à 899 px change la nature du tiroir (colonne ↔ calque)
+  // sans qu'aucune mutation ne le signale : il faut rejouer l'accord.
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const telephone = window.matchMedia("(max-width: 899px)");
+    if (telephone.addEventListener) telephone.addEventListener("change", accorder);
+  }
+  accorder();
+})();
+
+// Le terminal est éteint par défaut côté serveur (US-47) : sa route répond
+// alors 404, et la page retire le bouton et le tiroir — un bouton qui n'ouvre
+// rien serait une porte peinte sur un mur.
+fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
+  .then((rep) => {
+    if (rep.status === 404) {
+      document.getElementById("bouton-terminal")?.remove();
+      document.getElementById("terminal")?.remove();
+      const i = MODULES.findIndex((m) => m.id === "terminal");
+      if (i >= 0) MODULES.splice(i, 1);
+    }
+  })
+  .catch(() => {});
+
+// Le sous-menu « Configuration » (phase 18, US-45). Bouton + liste : Entrée ou
+// clic l'ouvrent sur la première entrée, ↑ ↓ circulent, Échap ferme et rend le
+// focus au bouton, un clic ailleurs ferme. Choisir une entrée ouvre son panneau
+// — le même qu'avant — et ferme le menu.
+(() => {
+  const bouton = document.getElementById("bouton-configuration");
+  const menu = document.getElementById("menu-configuration");
+  // Les entrées et leurs panneaux viennent du registre des modules (phase 20) :
+  // relu à chaque ouverture, pour qu'un module déclaré plus tard y soit aussi.
+  const panneauDe = () => Object.fromEntries(MODULES.filter((m) => m.entree).map((m) => [m.bouton || `bouton-${m.id}`, m.element]));
+  const entrees = () => [...menu.querySelectorAll("button")].filter((e) => getComputedStyle(e).display !== "none");
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    bouton.setAttribute("aria-expanded", "false");
+    if (rendreFocus) bouton.focus();
+  };
+  const ouvrir = () => {
+    const panneaux = panneauDe();
+    for (const e of menu.querySelectorAll("button")) {
+      const panneau = document.getElementById(panneaux[e.id]);
+      // Un module placé n'est ni ouvert ni fermé : il est placé, et l'entrée
+      // ne prétend pas le contraire (constat 3 de la relecture #72).
+      if (panneau && panneau.parentElement && panneau.parentElement.classList.contains("colonne")) {
+        e.removeAttribute("aria-pressed");
+        e.dataset.etat = "place";
+        e.textContent = `${e.dataset.titre} · placé`;
+        continue;
+      }
+      delete e.dataset.etat;
+      if (e.dataset.titre) e.textContent = e.dataset.titre;
+      e.setAttribute("aria-pressed", panneau && getComputedStyle(panneau).display !== "none" ? "true" : "false");
+    }
+    menu.hidden = false;
+    bouton.setAttribute("aria-expanded", "true");
+    const premiere = entrees()[0];
+    if (premiere) premiere.focus();
+  };
+  bouton.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? ouvrir() : fermer(true); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("button")) fermer(false); });
+  menu.addEventListener("keydown", (e) => {
+    const liste = entrees();
+    const i = liste.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!liste.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
+  });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menu-config")) fermer(false); });
+  // Le focus qui quitte le bouton et la liste — Tab, Maj+Tab — referme la liste :
+  // elle ne reste pas flottante au-dessus d'une barre qu'on parcourt ailleurs.
+  const zone = document.getElementById("zone-configuration");
+  zone.addEventListener("focusout", (e) => {
+    if (!menu.hidden && e.relatedTarget && !zone.contains(e.relatedTarget)) fermer(false);
+  });
+})();
+
+// Le panneau Fournisseurs (phase 18, tranche D). La liste ne montre jamais une
+// clé : seulement d'où elle vient et une empreinte — huit caractères hexadécimaux
+// d'un sha256, qui ne disent rien de la clé mais permettent de reconnaître
+// laquelle est posée (contrat §4 : une clé ne se recopie pas, même en partie).
+function decrireCle(cle) {
+  if (cle.source === "fichier") return `clé enregistrée · empreinte ${echapper(cle.empreinte)}`;
+  // Restée en clair dans l'ancien registre : le service n'a pas pu la reprendre
+  // (témoin absent ou d'un autre service, sops absent). La ressaisir ici la range
+  // dans le fichier chiffré.
+  if (cle.source === "clair-a-migrer") return `clé encore en clair dans l'ancien registre · empreinte ${echapper(cle.empreinte)} · à ressaisir ici pour la ranger dans le fichier chiffré`;
+  if (cle.source === "environnement") return `clé de l'environnement · empreinte ${echapper(cle.empreinte)}`;
+  return "aucune clé";
+}
+
+function chargerFournisseurs() {
+  return tenter(async () => {
+    const { fournisseurs, avertissement } = await appel("GET", "/fournisseurs");
+    const alerte = document.getElementById("fournisseurs-avertissement");
+    alerte.hidden = !avertissement;
+    alerte.textContent = avertissement || "";
+    document.getElementById("liste-fournisseurs").innerHTML = fournisseurs.length
+      ? fournisseurs.map((f) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(f.nom)}</div>
+            <div class="ou description" title="${attribut(f.adresse)}">${echapper(f.adresse)}</div>
+            <div class="ou">${decrireCle(f.cle)}</div>
+            <div class="ou" data-epreuve="${attribut(f.id)}"></div>
+          </div>
+          <div style="display:flex; gap: var(--space-2); flex-wrap: wrap;">
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="epreuve">Éprouver</button>
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="effacement-cle"${f.cle.source === "fichier" ? "" : " disabled"}>Effacer la clé</button>
+            <button type="button" data-fournisseur="${attribut(f.id)}" data-geste="suppression">Supprimer</button>
+          </div>
+        </li>`).join("")
+      : `<li><div class="ou">Aucun fournisseur enregistré.</div></li>`;
+  });
+}
+
+
+document.getElementById("bouton-enregistrer-fournisseur").onclick = () => tenter(async () => {
+  const champCle = document.getElementById("fournisseur-cle");
+  const corps = {
+    nom: document.getElementById("fournisseur-nom").value,
+    adresse: document.getElementById("fournisseur-adresse").value,
+    cle: champCle.value,
+  };
+  // Le champ se vide avant même la réponse : la clé ne reste pas dans la page.
+  champCle.value = "";
+  await appel("POST", "/fournisseurs", corps);
+  document.getElementById("fournisseur-nom").value = "";
+  document.getElementById("fournisseur-adresse").value = "";
+  await chargerFournisseurs();
+});
+
+document.getElementById("fournisseurs").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-fournisseur]");
+  if (!bouton) return undefined;
+  const id = bouton.dataset.fournisseur;
+  const geste = bouton.dataset.geste;
+  if (geste === "suppression" && !confirm("Supprimer ce fournisseur et sa clé ?")) return undefined;
+  return tenter(async () => {
+    const rep = await appel("POST", `/fournisseurs/${id}/${geste}`, {});
+    if (geste === "epreuve") {
+      const cible = document.querySelector(`[data-epreuve="${id}"]`);
+      if (cible) cible.textContent = rep.repond ? `répond — ${rep.modeles.length} modèle(s) annoncé(s)` : rep.erreur;
+      return;
+    }
+    await chargerFournisseurs();
+  });
+});
+
+// Le panneau Agents (phase 18, tranche E, US-43). Les agents de base et les
+// outils viennent du serveur — le coffre et la machine —, et la liste des
+// modèles de l'outil choisi, sondée à chaque changement d'outil.
+// Les MCP d'une version (phase 21, US-56) : une case par MCP **que son agent
+// déclare**, aucune cochée au départ. Sur un fournisseur direct, rien à cocher :
+// la raison s'affiche à la place. Ce qui est tombé (fiche, gabarit, déclaration)
+// se dit ici, une fois, jusqu'à ce qu'on recoche.
+function blocMcpVersion(v) {
+  if (v.mcp_grise) return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : <span class="muet">${echapper(v.mcp_grise)}</span></div>`;
+  const cases = v.mcp_proposes.length
+    ? v.mcp_proposes.map((m) => `
+        <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
+          <input type="checkbox" data-version-mcp="${attribut(v.id)}" value="${attribut(m.nom)}"${v.mcp.includes(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
+          ${echapper(m.nom)}${m.configurable ? "" : ` <span class="muet">(${echapper(m.raison)})</span>`}
+        </label>`).join("")
+    : `<span class="muet">l'agent « ${echapper(v.agent)} » ne déclare aucun MCP</span>`;
+  const disparus = v.mcp_disparus.length
+    ? `<div class="ou"><span class="raison">MCP retirés</span> ${v.mcp_disparus.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — décochés ; recochez-les quand ils seront revenus.</div>`
+    : "";
+  const avertissement = v.mcp_avertissement ? `<div class="ou muet">${echapper(v.mcp_avertissement)}</div>` : "";
+  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${avertissement}`;
+}
+
+// L'effort de réflexion d'une version (phase 21, tranche B, US-58) : quatre
+// niveaux lisibles, « aucun » coupant la réflexion. Un niveau impossible reste visible, inactif, et dit pourquoi
+// en survol ; un niveau qui ne change rien le dit aussi, dans son libellé.
+const LIBELLES_EFFORT = { aucun: "aucun", faible: "faible", normal: "normal", eleve: "élevé" };
+
+// Une seule copie de la raison d'orphelinat, rendue par les deux chemins
+// (ouverture de l'édition et re-rendu pendant l'édition) — relecture #91,
+// 4e passe, FAIBLE T1 : une phrase écrite deux fois n'est gardée qu'une fois.
+// L'outil d'une version a disparu (Ollama retiré en phase 27, pont
+// désinstallé) : le sélecteur ne peut pas le montrer, la page le dit.
+function texteRaisonOutil(v) {
+  return `L'outil « ${v.outil} » n'est plus disponible : choisissez-en un autre pour enregistrer cette version, ou supprimez-la.`;
+}
+
+function texteRaisonOrpheline(v) {
+  return `L'agent « ${v.agent} » n'est plus déclaré par le coffre : choisissez un agent déclaré pour enregistrer cette version.`;
+}
+
+// US-66/67 (phase 24, tranche E2) : le panneau Agents restructuré. Le
+// formulaire de création se déplie depuis le bouton du haut ; la liste montre
+// les noms seuls, un clic sur un nom ouvre l'édition (le même formulaire,
+// pré-rempli, avec les réglages effort et MCP) ; la version par défaut se
+// choisit dans un sous-menu déroulant (motif du menu Apparence).
+let dernieresVersions = [];
+let versionEnEdition = null;
+
+function chargerVersions() {
+  return tenter(async () => {
+    const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    // Cadrage 2026-11-06 : deux catalogues. Seules les versions « agent » ouvrent
+    // une conversation (choix de la conversation, version par défaut, liste du
+    // panneau Agents) ; les « sous-agent » vivent dans leur propre page.
+    const toutes = Array.isArray(versions) ? versions : [];
+    const versionsAgent = toutes.filter((v) => (v.catalogue || "agent") !== "sous-agent");
+    // US-78 : le choix de version de la conversation suit le panneau Agents.
+    versionsConnues = versionsAgent;
+    afficherChoixVersionCourante();
+    dernieresVersions = toutes;
+    document.getElementById("menu-version-defaut").innerHTML =
+      `<button type="button" data-version-defaut="" aria-pressed="${!defaut}">— aucune —</button>`
+      // La version par défaut reste listée même devenue orpheline : la coche
+      // doit rester lisible (relecture #91, FAIBLE 4). Une version de sous-agent
+      // n'y figure pas : elle n'ouvre pas de conversation.
+      + versionsAgent.filter((v) => !v.orpheline || v.id === defaut).map((v) =>
+        `<button type="button" data-version-defaut="${attribut(v.id)}" aria-pressed="${v.id === defaut}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</button>`).join("");
+    // Sous-menu par agent (cadrage 2026-11-06) : les versions d'agent sont
+    // groupées sous leur agent, dépliable au clic (même motif que les menus).
+    const groupes = [];
+    for (const v of versionsAgent) {
+      let g = groupes.find((x) => x.agent === v.agent);
+      if (!g) { g = { agent: v.agent, versions: [] }; groupes.push(g); }
+      g.versions.push(v);
+    }
+    document.getElementById("liste-versions").innerHTML = versionsAgent.length
+      ? groupes.map((g) => `
+        <li>
+          <button type="button" class="nom-version" data-groupe-agent="${attribut(g.agent)}" aria-expanded="false">${echapper(g.agent)} ▾</button>
+          <ul class="sous-menu-agent" hidden>
+            ${g.versions.map((v) => `
+        <li>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}</button>
+        </li>`).join("")}
+          </ul>
+        </li>`).join("")
+      // Un module dont la fonction manque le dit dans son cadre (critère de la
+      // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
+      // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
+      : agents.length
+        ? `<li><div class="ou">Aucune version — créez-en une avec le bouton du haut.</div></li>`
+        : `<li><div class="ou">Le coffre ne déclare aucun agent — une version reprend le rôle d'un agent du coffre.</div></li>`;
+    if (versionEnEdition && !versions.some((v) => v.id === versionEnEdition)) fermerFormulaireVersion();
+    // Sans agent, aucune version ne peut naître : le bouton est inactif et le
+    // dit, plutôt qu'un refus après coup (remarque R4). Posé avant les branches :
+    // la reconstruction des sélecteurs peut attendre le réseau (chargerModelesDeLOutil),
+    // et l'inactivité ne doit pas dépendre de cette attente.
+    document.getElementById("bouton-creer-version-deplier").disabled = !agents.length;
+    document.getElementById("version-raison").hidden = !!agents.length;
+    if (versionEnEdition) {
+      // Un refus (MCP, effort) recharge la liste : le formulaire d'édition
+      // ouvert re-rend ses blocs MCP et effort depuis l'état enregistré —
+      // une case forcée revient à ce qui est vraiment enregistré. Les champs
+      // de saisie (nom, agent, outil, modèle) ne sont pas touchés : les
+      // sélecteurs ne sont pas reconstruits pendant une édition (relecture
+      // #91, FAIBLE 6 — reconstruire « version-agent » d'une version orpheline
+      // la réaffecterait au premier agent déclaré).
+      const enEdition = versions.find((v) => v.id === versionEnEdition);
+      const blocMcp = document.getElementById("bloc-version-mcp");
+      blocMcp.innerHTML = enEdition.orpheline ? "" : blocMcpVersion(enEdition);
+      blocMcp.hidden = enEdition.orpheline;
+      document.getElementById("version-effort").value = enEdition.effort;
+      const raisonOrpheline = document.getElementById("version-raison-orpheline");
+      raisonOrpheline.hidden = !enEdition.orpheline;
+      if (enEdition.orpheline) raisonOrpheline.textContent = texteRaisonOrpheline(enEdition);
+    } else {
+      const choixAgent = document.getElementById("version-agent");
+      const agentAvant = choixAgent.value;
+      choixAgent.innerHTML = agents.map((a) => `<option value="${attribut(a)}">${echapper(a)}</option>`).join("");
+      if (agents.includes(agentAvant)) choixAgent.value = agentAvant;
+      const choixOutil = document.getElementById("version-outil");
+      const outilAvant = choixOutil.value;
+      choixOutil.innerHTML = outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}</option>`).join("");
+      if (outils.some((o) => o.id === outilAvant)) choixOutil.value = outilAvant;
+      else await chargerModelesDeLOutil();
+    }
+  });
+}
+
+function chargerModelesDeLOutil() {
+  const outil = document.getElementById("version-outil").value;
+  const choix = document.getElementById("version-modele-choix");
+  const libre = document.getElementById("version-modele-libre");
+  const etat = document.getElementById("version-modeles-etat");
+  choix.hidden = true;
+  libre.hidden = true;
+  if (!outil) { etat.textContent = ""; return undefined; }
+  etat.textContent = "Interrogation de l'outil…";
+  return tenter(async () => {
+    const rep = await appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`);
+    // Une réponse arrivée après un autre changement d'outil ne s'affiche pas.
+    if (document.getElementById("version-outil").value !== outil) return;
+    if (rep.expose) {
+      choix.innerHTML = `<option value="">défaut de l'outil (${echapper(rep.defaut || "?")})</option>`
+        + rep.modeles.map((m) => `<option value="${attribut(m)}">${echapper(m)}</option>`).join("");
+      choix.hidden = false;
+      etat.textContent = `${rep.modeles.length} modèle(s) proposé(s) par l'outil.`;
+    } else {
+      // Aucun choix décoratif : l'outil n'en expose pas, on le dit, et la
+      // saisie reste libre.
+      libre.hidden = false;
+      etat.textContent = rep.repond === false ? rep.erreur : rep.message;
+    }
+  });
+}
+
+// Cadrage 2026-11-06 : la page « Sous-agents » liste les versions du catalogue
+// « sous-agent », avec la raison quand `lancable` les refuse (même juge que
+// l'enum de proposer_sous_agent, exposé par GET /versions).
+function chargerSousAgents() {
+  return tenter(async () => {
+    const { versions } = await appel("GET", "/versions");
+    const sous = (Array.isArray(versions) ? versions : [])
+      .filter((v) => (v.catalogue || "agent") === "sous-agent");
+    document.getElementById("liste-sous-agents").innerHTML = sous.length
+      ? sous.map((v) => `
+        <li>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}</button>
+        </li>`).join("")
+      : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
+  });
+}
+
+// Le formulaire partagé vit dans le panneau d'où part le geste : créer/éditer
+// depuis la page « Sous-agents » ne bascule pas sur l'écran Agents (bug UX
+// remonté par Kev : il recréait des agents en croyant créer des sous-agents).
+function placerFormulaireVersion(dansSousAgents) {
+  const formulaire = document.getElementById("formulaire-version");
+  // Par l'identifiant du panneau, puis dans le panneau : le même élément, et le
+  // harnais de page (qui n'a pas `document.querySelector`) peut le suivre.
+  const panneau = document.getElementById(dansSousAgents ? "sous-agents" : "agents");
+  const destination = panneau ? panneau.querySelectorAll(".panel-body")[0] : null;
+  if (destination && formulaire.parentElement !== destination) {
+    destination.appendChild(formulaire);
+  }
+}
+
+function fermerFormulaireVersion() {
+  versionEnEdition = null;
+  const formulaire = document.getElementById("formulaire-version");
+  formulaire.hidden = true;
+  // Le marqueur de fin d'édition ne survit pas à la fermeture (relecture #91,
+  // FAIBLE 2) : rouvrir le formulaire montre une création, pas l'édition d'une
+  // version encore marquée.
+  delete formulaire.dataset.versionEdition;
+  document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "false");
+  document.getElementById("formulaire-version-titre").textContent = "Créer une version";
+  document.getElementById("bouton-creer-version").textContent = "Créer la version";
+  document.getElementById("bouton-supprimer-version").hidden = true;
+  document.getElementById("bloc-version-effort").hidden = true;
+  document.getElementById("bloc-version-mcp").hidden = true;
+  document.getElementById("version-raison-orpheline").hidden = true;
+  document.getElementById("version-raison-outil").hidden = true;
+  document.getElementById("version-nom").value = "";
+  document.getElementById("version-modele-libre").value = "";
+  document.getElementById("version-ecrire").checked = false;
+  document.getElementById("version-niveau").value = "prudent";
+  document.getElementById("version-catalogue").value = "agent";
+}
+
+function basculerFormulaireVersion() {
+  placerFormulaireVersion(false);
+  const formulaire = document.getElementById("formulaire-version");
+  if (formulaire.hidden) {
+    fermerFormulaireVersion();
+    formulaire.hidden = false;
+    document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
+  } else {
+    fermerFormulaireVersion();
+  }
+}
+
+async function ouvrirEditionVersion(id, depuisSousAgents = false) {
+  const v = dernieresVersions.find((x) => x.id === id);
+  if (!v) return;
+  placerFormulaireVersion(depuisSousAgents);
+  versionEnEdition = id;
+  document.getElementById("formulaire-version-titre").textContent =
+    depuisSousAgents ? `Modifier le sous-agent « ${v.nom} »` : `Modifier « ${v.nom} »`;
+  document.getElementById("bouton-creer-version").textContent = "Enregistrer";
+  document.getElementById("bouton-supprimer-version").hidden = false;
+  document.getElementById("version-nom").value = v.nom;
+  document.getElementById("version-agent").value = v.agent;
+  document.getElementById("version-outil").value = v.outil;
+  const raisonOutil = document.getElementById("version-raison-outil");
+  raisonOutil.textContent = v.outil_disparu ? texteRaisonOutil(v) : "";
+  raisonOutil.hidden = !v.outil_disparu;
+  await chargerModelesDeLOutil();
+  const choix = document.getElementById("version-modele-choix");
+  if (!choix.hidden) {
+    if (![...choix.options].some((o) => o.value === v.modele)) {
+      const opt = document.createElement("option");
+      opt.value = v.modele;
+      opt.textContent = v.modele || "défaut de l'outil";
+      choix.appendChild(opt);
+    }
+    choix.value = v.modele;
+  } else {
+    document.getElementById("version-modele-libre").value = v.modele;
+  }
+  document.getElementById("version-ecrire").checked = !!v.ecrire;
+  document.getElementById("version-catalogue").value = v.catalogue === "sous-agent" ? "sous-agent" : "agent";
+  // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
+  // sur un choix vide que l'enregistrement refuserait.
+  const choixNiveauVersion = document.getElementById("version-niveau");
+  choixNiveauVersion.value = v.niveau || "prudent";
+  if (!choixNiveauVersion.value) choixNiveauVersion.value = "prudent";
+  const selectEffort = document.getElementById("version-effort");
+  selectEffort.innerHTML = ["aucun", "faible", "normal", "eleve"].map((n) => {
+    const niveau = (v.effort_niveaux || {})[n] || { possible: true, raison: "" };
+    const note = niveau.possible && niveau.raison ? ` (${niveau.raison})` : "";
+    return `<option value="${n}"${n === v.effort ? " selected" : ""}${niveau.possible ? "" : " disabled"}${niveau.raison ? ` title="${attribut(niveau.raison)}"` : ""}>${LIBELLES_EFFORT[n]}${echapper(note)}</option>`;
+  }).join("");
+  document.getElementById("bloc-version-effort").hidden = false;
+  const blocMcp = document.getElementById("bloc-version-mcp");
+  blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
+  blocMcp.hidden = v.orpheline;
+  // Une version orpheline le dit dans le formulaire aussi : le diagnostic ne
+  // vivait pas que dans la liste (relecture #91, FAIBLE 7).
+  const raisonOrpheline = document.getElementById("version-raison-orpheline");
+  raisonOrpheline.hidden = !v.orpheline;
+  if (v.orpheline) raisonOrpheline.textContent = texteRaisonOrpheline(v);
+  document.getElementById("formulaire-version").hidden = false;
+  // Marqueur de fin : le formulaire est entièrement pré-rempli (le select
+  // d'effort compris, posé après la sonde des modèles) — les scénarios
+  // l'attendent plutôt qu'un délai.
+  document.getElementById("formulaire-version").dataset.versionEdition = id;
+  document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
+}
+
+document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
+
+document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
+document.getElementById("bouton-annuler-version").onclick = () => fermerFormulaireVersion();
+document.getElementById("bouton-supprimer-version").onclick = () => {
+  if (!versionEnEdition) return undefined;
+  if (!confirm("Supprimer cette version ? L'agent du coffre n'est pas touché.")) return undefined;
+  return tenter(async () => {
+    await appel("POST", `/versions/${versionEnEdition}/suppression`, {});
+    await chargerVersions();
+    fermerFormulaireVersion();
+  });
+};
+document.getElementById("bouton-creer-version").onclick = () => tenter(async () => {
+  const choix = document.getElementById("version-modele-choix");
+  const modele = choix.hidden ? document.getElementById("version-modele-libre").value : choix.value;
+  const corps = {
+    nom: document.getElementById("version-nom").value,
+    agent: document.getElementById("version-agent").value,
+    outil: document.getElementById("version-outil").value,
+    modele,
+    ecrire: document.getElementById("version-ecrire").checked,
+    niveau: document.getElementById("version-niveau").value,
+    catalogue: document.getElementById("version-catalogue").value,
+  };
+  if (versionEnEdition) await appel("POST", `/versions/${versionEnEdition}/edition`, corps);
+  else await appel("POST", "/versions", corps);
+  await chargerVersions();
+  fermerFormulaireVersion();
+});
+
+// Cocher, décocher : la liste entière de la version part, et le serveur refuse
+// ici — à la coche — un MCP qui ne peut pas partir. Un refus recharge la liste :
+// la case revient à ce qui est vraiment enregistré. L'effort ne se règle plus
+// que dans le formulaire d'édition (US-66) : le select porte l'id
+// « version-effort » et n'est servi que quand une version est ouverte.
+// Délégué au document filtré par le formulaire lui-même : le formulaire peut
+// vivre sous #agents comme sous #sous-agents (il se déplace avec le geste).
+// Posé sur les deux panneaux où le formulaire peut vivre, et non sur `document` :
+// un écouteur d'élément est un geste que le harnais de page relève et éprouve.
+function surChangementVersion(e) {
+  const cible = e.target;
+  if (!cible.closest || !cible.closest("#formulaire-version")) return undefined;
+  if (cible.id === "version-effort" && versionEnEdition) {
+    return tenter(async () => {
+      try { await appel("POST", `/versions/${versionEnEdition}/effort`, { effort: cible.value }); }
+      finally { await chargerVersions(); }
+    });
+  }
+  if (!cible.dataset || !cible.dataset.versionMcp) return undefined;
+  const id = cible.dataset.versionMcp;
+  // Les cases de **cette** version : on les lit dans son bloc, pas dans la page.
+  const bloc = cible.closest ? cible.closest("[data-mcp-de]") : null;
+  const coches = bloc ? [...bloc.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.value) : [];
+  return tenter(async () => {
+    try { await appel("POST", `/versions/${id}/mcp`, { mcp: coches }); }
+    finally { await chargerVersions(); }
+  });
+}
+for (const id of ["agents", "sous-agents"]) {
+  const panneau = document.getElementById(id);
+  if (panneau) panneau.addEventListener("change", surChangementVersion);
+}
+
+// Un clic sur un nom de la liste ouvre l'édition de cette version (US-66).
+document.getElementById("agents").addEventListener("click", (e) => {
+  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
+  if (groupe) {
+    const sous = groupe.parentElement.querySelector(".sous-menu-agent");
+    if (sous) {
+      sous.hidden = !sous.hidden;
+      groupe.setAttribute("aria-expanded", sous.hidden ? "false" : "true");
+    }
+    return undefined;
+  }
+  const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
+  if (!ouvrir) return undefined;
+  return ouvrirEditionVersion(ouvrir.dataset.ouvrirVersion);
+});
+
+// Cadrage 2026-11-06 : la page « Sous-agents » porte sa propre création et son
+// édition — le formulaire partagé vit dans le panneau Agents, ouvert ici avec
+// le catalogue pré-rempli.
+async function ouvrirFormulaireDepuisSousAgents(id) {
+  // Rester sur la page « Sous-agents » : le formulaire s'y affiche, l'écran de
+  // navigation ne bascule pas sur Agents. Les versions sont chargées par le
+  // chargeur du module (chargerSousAgents -> GET /versions) ; à défaut, relire.
+  if (!dernieresVersions || !dernieresVersions.length) await chargerVersions();
+  placerFormulaireVersion(true);
+  if (id) {
+    await ouvrirEditionVersion(id, true);
+    return undefined;
+  }
+  const formulaire = document.getElementById("formulaire-version");
+  // Toujours réinitialiser : un formulaire encore ouvert en édition gardait
+  // l'id en édition, et « créer » devenait une édition déguisée (conversion
+  // silencieuse d'un agent en sous-agent).
+  fermerFormulaireVersion();
+  formulaire.hidden = false;
+  document.getElementById("formulaire-version-titre").textContent = "Créer un sous-agent";
+  document.getElementById("bouton-creer-version").textContent = "Créer le sous-agent";
+  document.getElementById("version-catalogue").value = "sous-agent";
+  return undefined;
+}
+document.getElementById("sous-agents").addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("#bouton-creer-sous-agent")) {
+    return ouvrirFormulaireDepuisSousAgents(null);
+  }
+  const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
+  if (!ouvrir) return undefined;
+  return ouvrirFormulaireDepuisSousAgents(ouvrir.dataset.ouvrirVersion);
+});
+
+// Sous-menu « Version par défaut ▾ » (US-67) : le motif du menu Apparence —
+// dépliage au clic, fermeture au choix, à Échap, ou au clic dehors ; les
+// flèches déplacent le focus entre les entrées.
+(() => {
+  const bouton = document.getElementById("bouton-version-defaut");
+  const menu = document.getElementById("menu-version-defaut");
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    bouton.setAttribute("aria-expanded", "false");
+    // Le harnais exerce ce geste sur un élément sans `focus`.
+    if (rendreFocus && typeof bouton.focus === "function") bouton.focus();
+  };
+  bouton.onclick = (e) => {
+    // Le harnais exerce ce geste avec un événement sans `stopPropagation`.
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    else fermer(true);
+  };
+  menu.addEventListener("click", (e) => {
+    const cible = e.target.closest ? e.target.closest("[data-version-defaut]") : null;
+    if (!cible) return;
+    e.stopPropagation();
+    const version = cible.dataset.versionDefaut;
+    tenter(async () => { await appel("POST", "/versions/defaut", { version }); await chargerVersions(); });
+    fermer(false);
+  });
+  menu.addEventListener("keydown", (e) => {
+    const liste = [...menu.querySelectorAll("button")];
+    const i = liste.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!liste.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
+  });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-version-defaut") && !e.target.closest("#bouton-version-defaut")) fermer(false); });
+})();
+

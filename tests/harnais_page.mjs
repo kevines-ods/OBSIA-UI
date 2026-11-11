@@ -28,17 +28,21 @@ import vm from "node:vm";
 
 const cheminPage = process.argv[2];
 const html = fs.readFileSync(cheminPage, "utf8");
-// Le script vit dans app.js depuis la séparation de la page (P2) : on lit
-// celui que la page charge ; un script encore en ligne compte aussi.
-const source = html.match(/<script[^>]*\bsrc=["']\.?\/?([^"']+\.js)["']/);
-const extrait = source
-  ? [null, fs.readFileSync(path.join(path.dirname(cheminPage), source[1]), "utf8")]
-  : html.match(/<script>([\s\S]*?)<\/script>/);
-if (!extrait) {
-  console.error("aucun <script> dans " + cheminPage);
-  process.exit(2);
+// Les scripts que la page charge, **tous et dans l'ordre des balises** : depuis le
+// découpage de `app.js` (tranche T0) la page en charge douze, et un harnais qui
+// n'exécuterait que le premier montrerait un écran qui n'est plus celui du
+// navigateur. Un script resté en ligne compte aussi.
+const dossierPage = path.dirname(cheminPage);
+const scriptsPage = [...html.matchAll(/<script[^>]*\bsrc=["']\.?\/?([^"']+\.js)["']/g)]
+  .map((m) => [m[1], fs.readFileSync(path.join(dossierPage, m[1]), "utf8")]);
+if (!scriptsPage.length) {
+  const enLigne = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  if (!enLigne.length) {
+    console.error("aucun <script> dans " + cheminPage);
+    process.exit(2);
+  }
+  enLigne.forEach((m, i) => scriptsPage.push(["en-ligne-" + i, m[1]]));
 }
-const scriptPage = extrait[1];
 
 // Un refus qui produirait un rejet non attrapé est un refus qui n'atteint pas
 // l'écran : on le retient au lieu de laisser le processus mourir, pour pouvoir le
@@ -416,7 +420,11 @@ function ouvrirPage(plan, depart = {}) {
     EventSource: FauxEventSource,
   });
 
-  vm.runInContext(scriptPage, bac, { filename: cheminPage });
+  // Chaque script est exécuté à son tour, dans le même contexte, comme le
+  // navigateur : le premier qui lève arrête les suivants.
+  for (const [nom, source] of scriptsPage) {
+    vm.runInContext(source, bac, { filename: path.join(dossierPage, nom) });
+  }
 
   return {
     // Ne crée rien : `#refus` absent doit rester absent, c'est justement ce qu'on
