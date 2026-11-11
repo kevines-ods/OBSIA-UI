@@ -610,17 +610,24 @@ class UniteSystemd(OutilsDuLanceur):
 
 
 class EmplacementDuVenv(unittest.TestCase):
-    """Où le lanceur cherche son venv : `/tmp` par défaut, ailleurs sur demande.
+    """Où le lanceur cherche son venv : les données de l'utilisateur, ailleurs
+    sur demande.
 
-    Les deux premiers critères lisent le **bloc Réglages du vrai script**, sourcé
-    par bash : c'est le script qui fait foi, pas une idée qu'on se fait de lui.
-    Le troisième éprouve la recréation à un chemin imbriqué, avec un `uv` factice
-    qui refuse quand le dossier parent manque — c'est au lanceur de préparer
+    Les premiers critères lisent le **bloc Réglages du vrai script**, sourcé par
+    bash : c'est le script qui fait foi, pas une idée qu'on se fait de lui. Un
+    dernier éprouve la recréation à un chemin imbriqué, avec un `uv` factice qui
+    refuse quand le dossier parent manque — c'est au lanceur de préparer
     l'emplacement, et le test mesure **qui** le crée.
     """
 
-    def bloc_de_reglages(self, **env: str) -> str:
-        """Le bloc `--- Réglages` du script, exécuté par bash. Rend `VENV`."""
+    def executer_reglages(
+        self, retirer: tuple[str, ...] = (), **env: str
+    ) -> subprocess.CompletedProcess:
+        """Le bloc `--- Réglages` du script, exécuté par bash.
+
+        `retirer` écarte en plus des variables de la machine : c'est ainsi
+        qu'on éprouve un `HOME` manquant sans le perdre pour de vrai.
+        """
         lignes = SCRIPT.read_text(encoding="utf-8").splitlines()
         debut = next(
             i for i, ligne in enumerate(lignes) if ligne.startswith("# --- Réglages")
@@ -635,28 +642,64 @@ class EmplacementDuVenv(unittest.TestCase):
             "\n".join(lignes[debut : fin + 1]) + '\nprintf "%s\\n" "$VENV"\n',
             encoding="utf-8",
         )
-        # La variable de la machine ne doit pas décider du résultat : on part
-        # d'un environnement où elle est absente, puis on la pose si demandé.
-        depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
-        resultat = subprocess.run(
+        # Les variables de la machine ne doivent pas décider du résultat : on
+        # part d'un environnement où elles sont absentes, puis on les pose si
+        # demandé.
+        exclus = ("OBSIA_UI_VENV", "XDG_DATA_HOME", *retirer)
+        depart = {k: v for k, v in os.environ.items() if k not in exclus}
+        return subprocess.run(
             ["bash", str(fichier)],
             capture_output=True,
             text=True,
             env={**depart, **env},
             timeout=30,
         )
+
+    def bloc_de_reglages(self, **env: str) -> str:
+        """Le `VENV` que le script calcule, quand il aboutit."""
+        resultat = self.executer_reglages(**env)
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         return resultat.stdout.strip()
 
-    def test_sans_variable_le_venv_reste_dans_tmp(self):
-        """Le défaut ne change pas : une machine qui ne règle rien ne bouge pas."""
-        self.assertEqual(self.bloc_de_reglages(), "/tmp/venv-obsia-ui")
+    def test_sans_variable_le_venv_va_dans_les_donnees(self):
+        """Le défaut ne vit plus dans `/tmp` : il survit au redémarrage."""
+        self.assertEqual(
+            self.bloc_de_reglages(XDG_DATA_HOME="/donnees", HOME="/maison"),
+            "/donnees/obsia-ui/venv",
+        )
+
+    def test_sans_xdg_data_home_le_venv_suit_home(self):
+        """`XDG_DATA_HOME` absent : on retombe sur `~/.local/share`."""
+        self.assertEqual(
+            self.bloc_de_reglages(HOME="/maison"),
+            "/maison/.local/share/obsia-ui/venv",
+        )
 
     def test_la_variable_deplace_le_venv(self):
         self.assertEqual(
-            self.bloc_de_reglages(OBSIA_UI_VENV="/srv/venvs/obsia-ui"),
+            self.bloc_de_reglages(
+                OBSIA_UI_VENV="/srv/venvs/obsia-ui", XDG_DATA_HOME="/donnees"
+            ),
             "/srv/venvs/obsia-ui",
         )
+
+    def test_un_xdg_data_home_relatif_est_ignore(self):
+        """La spec XDG ignore un `XDG_DATA_HOME` relatif : il ne décide de rien."""
+        self.assertEqual(
+            self.bloc_de_reglages(XDG_DATA_HOME="donnees", HOME="/maison"),
+            "/maison/.local/share/obsia-ui/venv",
+        )
+
+    def test_sans_home_ni_xdg_absolu_le_lanceur_refuse(self):
+        """Sans `HOME` ni `XDG_DATA_HOME` absolu : refus net, jamais `/.local`."""
+        resultat = self.executer_reglages(retirer=("HOME",), XDG_DATA_HOME="relatif")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertEqual(resultat.stdout.strip(), "", sortie)
+        self.assertIn("OBSIA_UI_VENV", sortie, "le refus doit dire comment s'en sortir")
+        self.assertIn("XDG_DATA_HOME", sortie, sortie)
+        self.assertNotIn("/.local/share", sortie, "aucun chemin à la racine du système")
 
 
 class VenvRecreeHorsDeTmp(OutilsDuLanceur):
@@ -668,9 +711,12 @@ class VenvRecreeHorsDeTmp(OutilsDuLanceur):
         # durable choisi (`/srv/venvs/obsia-ui`) sur une machine neuve.
         self.venv_voulu = self.dossier / "venvs" / "obsia" / "venv"
         self.trace_uv = self.dossier / "uv-trace.txt"
+        # Le venv du test est posé par la classe mère : on le déplace ensuite,
+        # sans supposer autre chose du script que sa ligne de réglage.
+        pose = str(self.dossier / "venv")
         texte, combien = re.subn(
-            r'^(VENV=")[^"\n]*(")',
-            lambda trouve: trouve.group(1) + str(self.venv_voulu) + trouve.group(2),
+            rf'^VENV="{re.escape(pose)}"$',
+            f'VENV="{self.venv_voulu}"',
             texte,
             count=1,
             flags=re.MULTILINE,
@@ -742,10 +788,10 @@ class UniteReporteLeVenv(OutilsDuLanceur):
     """`installer-unite` reporte OBSIA_UI_VENV dans l'unité — ou n'en dit rien.
 
     L'unité fait vivre le serveur hors d'un terminal : elle n'a pas
-    l'environnement du shell, donc un venv posé ailleurs que `/tmp` doit
+    l'environnement du shell, donc un venv posé ailleurs que le défaut doit
     voyager **dans** l'unité. Sans cette ligne, réinstaller renverrait le
-    service sur `/tmp/venv-obsia-ui`, vidé au reboot — le venv durable serait
-    recréé à chaque démarrage, en silence.
+    service sur `${XDG_DATA_HOME:-~/.local/share}/obsia-ui/venv` — le venv qui
+    porte l'application ne serait plus celui du service, sans un mot.
 
     Aucun système réel n'est requis, et c'est voulu : un `systemctl` factice
     trace les appels et rend 0, et `XDG_CONFIG_HOME` désigne un dossier
@@ -801,7 +847,7 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         )
 
     def test_sans_variable_lunite_ne_porte_aucune_ligne_de_venv(self):
-        """Rien ne change pour qui ne règle rien : le défaut reste /tmp."""
+        """Rien ne change pour qui ne règle rien : le défaut est celui du lanceur."""
         resultat = self.installer()
         sortie = resultat.stdout + resultat.stderr
         self.assertEqual(resultat.returncode, 0, sortie)
@@ -825,6 +871,40 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         appels = self.appels.read_text(encoding="utf-8")
         self.assertIn("--user daemon-reload", appels)
         self.assertIn(f"--user enable {self.nom_unite}.service", appels)
+
+    def _refus_du_chemin(self, caractere: str) -> None:
+        """Un chemin de venv que systemd lirait autrement : refusé, rien d'écrit.
+
+        Le venv existe déjà à ce chemin — sans quoi le lanceur chercherait à le
+        créer, et le refus mesuré serait celui de `uv`, pas celui de la garde.
+        """
+        venv = self.dossier / f"v{caractere}en" / "venv"
+        (venv / "bin").mkdir(parents=True)
+        python = venv / "bin" / "python"
+        python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+        python.chmod(0o755)
+
+        resultat = self.installer(OBSIA_UI_VENV=str(venv))
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("systemd", sortie, sortie)
+        self.assertIn(str(venv), sortie, "le refus doit nommer le chemin fautif")
+        self.assertFalse(
+            self.chemin_unite().exists(), "l'unité ne doit pas être écrite"
+        )
+
+    def test_un_venv_a_pour_cent_est_refuse(self):
+        """`%` serait un spécificateur systemd dans `Environment=`."""
+        self._refus_du_chemin("%")
+
+    def test_un_venv_a_guillemet_est_refuse(self):
+        """Un guillemet casserait la ligne `Environment="…"`."""
+        self._refus_du_chemin('"')
+
+    def test_un_venv_a_antislash_est_refuse(self):
+        """Un antislash serait une échappement dans `Environment=`."""
+        self._refus_du_chemin("\\")
 
 
 if __name__ == "__main__":
