@@ -102,6 +102,11 @@ def main():
         f.write(EQUIPE.format(nom="bavard", carnet=CARNET, modele="test-model", membre="test-model"))
     with open(os.path.join(equipes, "lent.md"), "w") as f:
         f.write(EQUIPE.format(nom="lent", carnet=CARNET, modele="gest-boucle", membre="boucle"))
+    # M2-1 : le coffre est un dépôt de données Git (la ligne de tour s'y commite).
+    import subprocess
+    for commande in (["init", "-q", "-b", "main"], ["config", "user.name", "essai"],
+                     ["config", "user.email", "essai@exemple.invalid"], ["add", "-A"], ["commit", "-qm", "départ"]):
+        subprocess.run(["git", "-C", coffre, *commande], capture_output=True)
     serveur_openai, port = fake_openai.demarrer()
     avant = dict(os.environ)
     os.environ.update({
@@ -149,6 +154,16 @@ def main():
         verifier("1-3. les relances du gestionnaire sont étiquetées « boucle »",
                  [(t.get("affichage") or {}).get("qui") for t in tours] == ["vous", "boucle", None, "boucle"],
                  f"{[t.get('affichage') for t in tours]}")
+        with open(os.path.join(coffre, CARNET)) as f:
+            lignes = [l for l in f.read().splitlines() if l.startswith("- tour ")]
+        verifier("M2-1. une ligne de tour par tour de la boucle, gestionnaire compris",
+                 lignes == ["- tour 1 | assistant | termine | compteur 0",
+                            "- tour 2 | visionnaire | termine | compteur 0",
+                            "- tour 3 | assistant | termine | compteur 0"], f"{lignes}")
+        import subprocess
+        sujets = subprocess.run(["git", "-C", coffre, "log", "--format=%s"], capture_output=True, text=True).stdout
+        verifier("M2-1. chaque ligne a son commit marqué, le registre approuvé le sien",
+                 sujets.count("obsia-ui : ligne de tour") == 3 and "obsia-ui : registre approuvé" in sujets, sujets)
         verifier("3. la vue compte un tour de membre", b.get("tours") == 1, f"{b}")
 
         # 4. seconde demande puis arrêt
@@ -190,6 +205,23 @@ def main():
         verifier("5. aucun gestionnaire relancé après l'arrêt",
                  [t.get("agent") for t in e5.get("tours", [])] == ["assistant", "assistant", "visionnaire"],
                  f"{[t.get('agent') for t in e5.get('tours', [])]}")
+
+        # 5 bis. arrêt pendant un membre, mais la ligne du tour arrêté est refusée
+        # (carnet modifié non commité) : c'est sa cause qui reste
+        REPONSES[:] = ["1. [visionnaire] relire", registre_json(membre="visionnaire", consigne="relis")]
+        sid5b = parcours_jusqu_a_revue("lent")
+        requete("POST", f"{base}/sessions/{sid5b}/revue", {"decision": "approuver"})
+        attendre(lambda: any(t.get("agent") == "visionnaire" and not t.get("termine")
+                             for t in phase(base, sid5b)[0].get("tours", [])))
+        with open(os.path.join(coffre, CARNET), "a") as f:
+            f.write("- note non commitée\n")
+        requete("POST", f"{base}/sessions/{sid5b}/arret", {})
+        verifier("5 bis. arrêtée", attendre(lambda: phase(base, sid5b)[1].get("phase") == "arretee"))
+        cause = phase(base, sid5b)[1].get("cause") or ""
+        verifier("5 bis. la cause est le refus de la ligne, pas un arrêt prêté à la personne",
+                 cause.startswith("ligne de tour refusée"), cause)
+        import subprocess
+        subprocess.run(["git", "-C", coffre, "commit", "-qam", "note"], capture_output=True)
 
         # 6. limite de configuration (2) : le troisième ticket n'part pas
         REPONSES[:] = ["1. [visionnaire] relire"] + [registre_json(membre="visionnaire", consigne="encore")] * 3
