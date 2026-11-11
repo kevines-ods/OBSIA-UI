@@ -37,6 +37,7 @@ os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 os.environ.update({"OBSIA_UI_TOKEN": "le-vrai-jeton", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": os.path.join(racine, "donnees")})
 from obsia_ui import config, server  # noqa: E402
+from obsia_ui.gestionnaire import commun  # noqa: E402
 
 with contextlib.redirect_stderr(io.StringIO()):
     srv = server.construire_serveur(config.charger())
@@ -89,12 +90,18 @@ try:
         # Dans les deux sens : un en-tête ajouté (CORS, cookie…) se voit aussi.
         tous = {k for k in h if k not in ("Server", "Date", "Connection", "Content-Type", "Content-Length")}
         verifier(f"{chemin} : aucun autre en-tête", tous == set(entetes), sorted(tous - set(entetes)))
-    # La page et le serveur doivent s'accorder : tout script que `app.html` charge
-    # est servi sans jeton. Un oubli dans la liste blanche ne rend pas 404 mais
-    # 401 — la page se chargerait à moitié, sans qu'une épreuve de rendu le voie.
-    charges = {"/" + nom for nom in page_source.scripts_de_la_page()}
+    # La page et le serveur doivent s'accorder, **dans les deux sens** et dans
+    # l'ordre : un script chargé mais non déclaré rend 401 et la page se charge à
+    # moitié sans qu'une épreuve de rendu le voie ; un script déclaré que
+    # personne ne charge est une route publique sans jeton pour rien. L'ordre
+    # compte : ce sont des scripts classiques, chacun n'emploie que ce que les
+    # précédents ont déclaré.
+    charges = page_source.scripts_de_la_page()
+    verifier("la page charge exactement les scripts déclarés par le serveur, dans l'ordre",
+             charges == ["app.js", *commun.SCRIPTS_DE_LA_PAGE], charges)
     verifier("tout script que la page charge est servi sans jeton",
-             charges <= set(server.FICHIERS_SANS_JETON), sorted(charges - set(server.FICHIERS_SANS_JETON)))
+             {"/" + nom for nom in charges} <= set(server.FICHIERS_SANS_JETON),
+             sorted({"/" + nom for nom in charges} - set(server.FICHIERS_SANS_JETON)))
     verifier("la page charge bien douze scripts", len(charges) == 12, sorted(charges))
     # Toute exemption du jeton est une décision : la liste du serveur et celle
     # de ce test ne divergent pas en silence.
