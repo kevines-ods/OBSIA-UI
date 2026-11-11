@@ -96,9 +96,11 @@ HOTE_PUBLIC=""             # l'adresse qu'un autre appareil compose (tailnet)
 CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
-# Où vit le venv : /tmp par défaut (recréé au besoin, mais vidé au reboot) ;
-# `OBSIA_UI_VENV` le pose ailleurs, durablement, sans toucher à ce script.
-VENV="${OBSIA_UI_VENV:-/tmp/venv-obsia-ui}"
+# Où vit le venv : dans les données de l'utilisateur par défaut, pour qu'il
+# survive au reboot et qu'un venv ne se recrée pas à chaque démarrage (le
+# `/tmp` d'avant était vidé à chaque redémarrage). `OBSIA_UI_VENV` le pose
+# ailleurs, sans toucher à ce script.
+VENV="${OBSIA_UI_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui/venv}"
 HOTE_TEST=""               # alias SSH d'une autre machine du réseau privé, pour
                            # tester le pare-feu depuis l'extérieur ; vide = pas de test
 ZONE_PAREFEU="FedoraServer"     # zone firewalld où arrive le trafic du réseau privé
@@ -919,11 +921,12 @@ if [ "$commande" = installer-unite ]; then
     esac
     mkdir -p "$CHEMIN_UNITES"
     # Ce que l'unité porte comme environnement. `OBSIA_UI_VENV` n'y entre que
-    # s'il est réglé : un venv durable (`/srv/venvs/obsia-ui`) doit voyager avec
-    # l'unité, sinon une réinstallation renverrait le service sur
-    # /tmp/venv-obsia-ui, vidé au reboot — le venv serait recréé à chaque
-    # démarrage, en silence. Non réglé, rien n'est écrit : le défaut du script
-    # reste le seul, et une unité existante ne change pas.
+    # s'il est réglé : un venv posé ailleurs que le défaut (`/srv/venvs/obsia-ui`)
+    # doit voyager avec l'unité, sinon réinstaller renverrait le service sur
+    # `${XDG_DATA_HOME:-~/.local/share}/obsia-ui/venv` — un autre emplacement que
+    # celui que la machine a choisi, et le changement serait silencieux. Non
+    # réglé, rien n'est écrit : le défaut du script reste le seul, et une unité
+    # existante ne change pas.
     #
     # Toutes les valeurs sont ENTRE GUILLEMETS : un `$HOME` qui contient une
     # espace couperait la ligne en deux mots, et systemd lirait le second comme

@@ -610,13 +610,14 @@ class UniteSystemd(OutilsDuLanceur):
 
 
 class EmplacementDuVenv(unittest.TestCase):
-    """Où le lanceur cherche son venv : `/tmp` par défaut, ailleurs sur demande.
+    """Où le lanceur cherche son venv : les données de l'utilisateur, ailleurs
+    sur demande.
 
-    Les deux premiers critères lisent le **bloc Réglages du vrai script**, sourcé
-    par bash : c'est le script qui fait foi, pas une idée qu'on se fait de lui.
-    Le troisième éprouve la recréation à un chemin imbriqué, avec un `uv` factice
-    qui refuse quand le dossier parent manque — c'est au lanceur de préparer
-    l'emplacement, et le test mesure **qui** le crée.
+    Les trois premiers critères lisent le **bloc Réglages du vrai script**,
+    sourcé par bash : c'est le script qui fait foi, pas une idée qu'on se fait de
+    lui. Le dernier éprouve la recréation à un chemin imbriqué, avec un `uv`
+    factice qui refuse quand le dossier parent manque — c'est au lanceur de
+    préparer l'emplacement, et le test mesure **qui** le crée.
     """
 
     def bloc_de_reglages(self, **env: str) -> str:
@@ -635,9 +636,14 @@ class EmplacementDuVenv(unittest.TestCase):
             "\n".join(lignes[debut : fin + 1]) + '\nprintf "%s\\n" "$VENV"\n',
             encoding="utf-8",
         )
-        # La variable de la machine ne doit pas décider du résultat : on part
-        # d'un environnement où elle est absente, puis on la pose si demandé.
-        depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
+        # Les variables de la machine ne doivent pas décider du résultat : on
+        # part d'un environnement où elles sont absentes, puis on les pose si
+        # demandé.
+        depart = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("OBSIA_UI_VENV", "XDG_DATA_HOME")
+        }
         resultat = subprocess.run(
             ["bash", str(fichier)],
             capture_output=True,
@@ -648,13 +654,25 @@ class EmplacementDuVenv(unittest.TestCase):
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         return resultat.stdout.strip()
 
-    def test_sans_variable_le_venv_reste_dans_tmp(self):
-        """Le défaut ne change pas : une machine qui ne règle rien ne bouge pas."""
-        self.assertEqual(self.bloc_de_reglages(), "/tmp/venv-obsia-ui")
+    def test_sans_variable_le_venv_va_dans_les_donnees(self):
+        """Le défaut ne vit plus dans `/tmp` : il survit au redémarrage."""
+        self.assertEqual(
+            self.bloc_de_reglages(XDG_DATA_HOME="/donnees", HOME="/maison"),
+            "/donnees/obsia-ui/venv",
+        )
+
+    def test_sans_xdg_data_home_le_venv_suit_home(self):
+        """`XDG_DATA_HOME` absent : on retombe sur `~/.local/share`."""
+        self.assertEqual(
+            self.bloc_de_reglages(HOME="/maison"),
+            "/maison/.local/share/obsia-ui/venv",
+        )
 
     def test_la_variable_deplace_le_venv(self):
         self.assertEqual(
-            self.bloc_de_reglages(OBSIA_UI_VENV="/srv/venvs/obsia-ui"),
+            self.bloc_de_reglages(
+                OBSIA_UI_VENV="/srv/venvs/obsia-ui", XDG_DATA_HOME="/donnees"
+            ),
             "/srv/venvs/obsia-ui",
         )
 
@@ -742,10 +760,10 @@ class UniteReporteLeVenv(OutilsDuLanceur):
     """`installer-unite` reporte OBSIA_UI_VENV dans l'unité — ou n'en dit rien.
 
     L'unité fait vivre le serveur hors d'un terminal : elle n'a pas
-    l'environnement du shell, donc un venv posé ailleurs que `/tmp` doit
+    l'environnement du shell, donc un venv posé ailleurs que le défaut doit
     voyager **dans** l'unité. Sans cette ligne, réinstaller renverrait le
-    service sur `/tmp/venv-obsia-ui`, vidé au reboot — le venv durable serait
-    recréé à chaque démarrage, en silence.
+    service sur `${XDG_DATA_HOME:-~/.local/share}/obsia-ui/venv` — le venv qui
+    porte l'application ne serait plus celui du service, sans un mot.
 
     Aucun système réel n'est requis, et c'est voulu : un `systemctl` factice
     trace les appels et rend 0, et `XDG_CONFIG_HOME` désigne un dossier
