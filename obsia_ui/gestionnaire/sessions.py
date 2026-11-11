@@ -476,8 +476,7 @@ class SessionsMixin:
             self._json(409, {"erreur": "une boucle suspendue attend : la reprendre ou l'abandonner d'abord",
                              "code": "boucle_suspendue"})
             return
-        autre = next((s for s in self.deps.magasin.lister()
-                      if s.id != session.id and s.chantier == session.chantier and s.boucle_origine), None)
+        autre = self._autre_boucle_sur_le_carnet(session)
         if autre is not None:
             self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
                              "code": "carnet_occupe"})
@@ -729,6 +728,17 @@ class SessionsMixin:
         texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif))
         return ligne_de_tour.lignes_depuis_registre(texte or "")
 
+    def _autre_boucle_sur_le_carnet(self, session):
+        """Une autre conversation qui conduit une boucle sur le même carnet —
+        origine posée, ou boucle ouverte en mémoire — ou None."""
+        for autre in self.deps.magasin.lister():
+            if autre.id == session.id or autre.chantier != session.chantier:
+                continue
+            ouverte = module_boucle.REGISTRE.obtenir(autre.id)
+            if autre.boucle_origine or (ouverte is not None and ouverte.phase in module_boucle.OUVERTES):
+                return autre
+        return None
+
     def _lecture_de_boucle(self, session) -> dict | None:
         """M2-3 : la boucle en cours relue au carnet depuis son origine (None sans origine)."""
         if not session.boucle_origine or not session.chantier:
@@ -880,22 +890,33 @@ class SessionsMixin:
                 self._json(409, {"erreur": "approuver écrit au carnet : la session ne sert aucun chantier",
                                  "code": "sans_chantier"})
                 return
+            # Un carnet ne porte qu'une boucle : vérifié aussi ici, où il s'écrit.
+            autre = self._autre_boucle_sur_le_carnet(session)
+            if autre is not None:
+                self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
+                                 "code": "carnet_occupe"})
+                return
             # M2-3 : la première approbation pose l'origine de la boucle au carnet.
             texte_avant = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre),
                                                       ecritures.chemin_lisible(self.deps.config.chemin_coffre,
                                                                                session.chantier)[0])) or ""
             ajout = module_boucle.texte_au_carnet(boucle.demande, boucle.plan, remarques,
                                                   ecritures.maintenant(), reprise=boucle.reprise)
+            # L'origine se pose avant l'écriture : une panne entre les deux ne laisse
+            # jamais un registre que rien ne rattache à sa boucle.
+            premiere = not session.boucle_origine
+            if premiere:
+                self.deps.magasin.poser_origine(session, {
+                    "demande": boucle.demande,
+                    "registres_avant": texte_avant.count(ligne_de_tour.TITRE_REGISTRE)})
             try:
                 module_boucle.ecrire_au_carnet(self.deps.config.chemin_coffre, session.chantier,
                                                session.agent, ajout)
             except (ValueError, OSError) as exc:
+                if premiere:
+                    self.deps.magasin.poser_origine(session, {})
                 self._json(409, {"erreur": f"écriture au carnet refusée : {exc}", "code": "carnet_refuse"})
                 return
-            if not session.boucle_origine:
-                self.deps.magasin.poser_origine(session, {
-                    "demande": boucle.demande,
-                    "registres_avant": texte_avant.count(ligne_de_tour.TITRE_REGISTRE)})
             boucle.phase, boucle.reprise = module_boucle.EN_COURS, False
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})

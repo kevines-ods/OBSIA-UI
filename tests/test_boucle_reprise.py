@@ -210,6 +210,19 @@ def main():
                  and "Remises à zéro : 0" in bilan, bilan)
         requete("POST", f"{base}/sessions/{sid}/bilan", {"decision": "refuser"})
 
+        # 6. deux conversations ouvrent une boucle sur le même carnet avant toute approbation :
+        # la seconde approbation est refusée
+        REPONSES[:] = ["1. plan A", "1. plan B", registre_json(satisfaite=True, membre="", consigne="")]
+        _, sa = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
+        _, sb = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
+        requete("POST", f"{base}/sessions/{sa['id']}/boucle", {"demande": "A"})
+        attendre(lambda: phase(base, sa["id"])[1].get("phase") == "revue")
+        st, r = requete("POST", f"{base}/sessions/{sb['id']}/boucle", {"demande": "B"})
+        verifier("6. une seconde boucle ouverte sur le même carnet est refusée dès l'ouverture",
+                 st == 409 and r.get("code") == "carnet_occupe", f"HTTP {st} {r}")
+        requete("POST", f"{base}/sessions/{sa['id']}/revue", {"decision": "abandonner"})
+        requete("POST", f"{base}/sessions/{sa['id']}/bilan", {"decision": "refuser"})
+
         # 5. abandonner une boucle suspendue
         REPONSES[:] = ["1. [visionnaire] relire", registre_json(membre="visionnaire", consigne="relis")]
         sid5 = parcours_jusqu_a_revue("lent")
