@@ -119,7 +119,14 @@ marque qui ne touche que ses lignes et l'idempotence ; le tour neuf, lui, est
 mesuré par `tests/test_reveil_courrier.py` qui exerce la **vraie** décision avec
 un vrai `MagasinDeSessions` (éteint par défaut, allumé, plafond partagé, tour en
 vol, boîte illisible) et par le harnais de page pour l'étiquette « Courrier
-reçu » ; la couverture n'y compte pas le JavaScript, c'est dit ici.**
+reçu » ; la couverture n'y compte pas le JavaScript, c'est dit ici.
+Puis **92,5 %** (6495/7018) le 2026-11-12, à la révision de la marque :
+`obsia_ui/courrier.py` gagne dix-sept instructions (334/353, **94,6 %**
+exécuté) pour porter l'identifiant **complet** dans `lu:` et écrire la marque
+de façon **atomique** ; les deux comportements neufs sont éprouvés des deux
+côtés — deux conversations de même suffixe reçoivent chacune le message, et
+une boîte en lecture seule laisse le fichier d'origine intact, sans marque et
+sans temporaire.
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un

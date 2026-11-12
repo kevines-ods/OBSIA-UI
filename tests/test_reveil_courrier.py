@@ -169,7 +169,7 @@ def main():
     verifier("4. le tour est borné par un nonce", "--- COURRIER " in texte
              and "--- FIN DU COURRIER " in texte, texte[-120:])
     apres = lire(chemin)
-    marque = f"- {JOUR} assistant {session3.id[-4:]}"
+    marque = f"- {JOUR} assistant {session3.id}"
     verifier("5. à l'injection, `lu:` reçoit une ligne par (message, conversation)",
              marque in apres, apres[:220])
     verifier("5. le corps du message n'est pas touché",

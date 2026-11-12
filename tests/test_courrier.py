@@ -647,26 +647,32 @@ def poser_message(racine: str, nom: str, pour="batisseur", projet="obsia",
 def verifier_l_injection() -> None:
     """T3a — lire la boîte, filtrer, borner, mettre en mots, marquer.
 
-    Six choses, chacune pour une raison précise :
+    Sept choses, chacune pour une raison précise :
 
       1. le projet d'une conversation vient du champ déclaré, et **en repli** du
          chemin du chantier ;
       2. le filtre : `pour:` seule, `projet:` seule, les deux **en ET** ; un
          `traité:` non vide et une marque déjà posée écartent le message ;
-      3. deux conversations ne partagent pas une marque : leurs identifiants
-         commencent tous par les mêmes signes, et une marque courte prise en tête
-         les confondrait — c'est mesuré ici ;
+      3. la marque porte l'identifiant **entier** de la conversation, et deux
+         identifiants qui ne diffèrent que par la tête — ou qui partagent leur
+         suffixe — reçoivent chacun le message : un raccourci de quatre signes
+         perdrait une livraison en silence ;
       4. le budget : trois messages ou 8 000 signes, puis « … et N autres », et
          aucun message n'est affamé par le budget ;
       5. le texte injecté : en-tête de provenance, bornes à nonce, sujet et corps
          en **données**, un corps qui imite la borne ne peut pas la fermer ;
       6. la marque : une ligne par (message, conversation), idempotente, et le
          reste du fichier identique, octet pour octet — y compris quand `lu:`
-         manquait.
+         manquait ;
+      7. l'écriture est atomique : aucun temporaire ne traîne après un succès,
+         et un échec d'écriture laisse le fichier d'origine intact et non marqué.
     """
     racine = coffre_de_test()
     conv = "01a1cee7-06be-76c2-a313-ce7543a2b969"
-    conv_voisine = "01a1cee8-1111-2222-3333-444455556666"
+    # La conversation voisine partage les quatre **derniers** signes avec la
+    # première : c'est le cas que le cadrage ne tranchait pas, et une marque
+    # de quatre signes y perdait une livraison en silence.
+    conv_voisine = "01a1cee8-1111-2222-3333-44445555b969"
 
     # 1. Le projet : le champ déclaré fait foi, le chemin ne sert qu'en repli.
     verifier("le projet d'un chantier se lit dans son chemin",
@@ -693,10 +699,10 @@ def verifier_l_injection() -> None:
                   projet="obsia", sujet="déjà traité", traite="2026-11-12")
     poser_message(racine, "2026-11-12-08h06-g-lu.md", pour="batisseur",
                   projet="obsia", sujet="déjà lu",
-                  lu=[f"2026-11-12 assistant {conv[-4:]}"])
+                  lu=[f"2026-11-12 assistant {conv}"])
     poser_message(racine, "2026-11-12-08h07-h-lu-voisin.md", pour="batisseur",
                   projet="obsia", sujet="lu par une voisine",
-                  lu=[f"2026-11-12 assistant {conv_voisine[-4:]}"])
+                  lu=[f"2026-11-12 assistant {conv_voisine}"])
     poser_message(racine, "2026-11-12-08h08-i-sans-lu.md", pour="batisseur",
                   projet="obsia", sujet="sans clé lu", lu=SANS_LU)
     poser_message(racine, "2026-11-12-08h09-j-pas-un-message.md", pour="batisseur",
@@ -804,15 +810,15 @@ def verifier_l_injection() -> None:
                                    conversation=conv, quand=QUAND)
     apres = texte_ecrit(racine_marque, nom)
     verifier("une marque s'écrit : date, agent, conversation",
-             ecrites == [f"{JOUR} batisseur {conv[-4:]}"]
-             and f"- {JOUR} batisseur {conv[-4:]}" in apres, ecrites)
+             ecrites == [f"{JOUR} batisseur {conv}"]
+             and f"- {JOUR} batisseur {conv}" in apres, ecrites)
     verifier("la marque ne touche que `lu:` : tout le reste est identique",
              [l for l in apres.splitlines() if not l.startswith(("lu:", "- "))] == avant_lignes,
              apres[:200])
     encore = courrier.marquer_lus(racine_marque, [nom], agent="batisseur",
                                   conversation=conv, quand=QUAND)
     verifier("rejouer la marque n'écrit pas une seconde ligne",
-             encore == [] and apres.count(f"{conv[-4:]}") == 1, encore)
+             encore == [] and apres.count(conv) == 1, encore)
 
     nom_sans_lu = "2026-11-12-10h01-sans-lu.md"
     poser_message(racine_marque, nom_sans_lu, lu=SANS_LU)
@@ -822,7 +828,7 @@ def verifier_l_injection() -> None:
                          conversation=conv, quand=QUAND)
     apres_sans = texte_ecrit(racine_marque, nom_sans_lu)
     verifier("un message sans clé `lu:` reçoit sa marque, et rien d'autre ne bouge",
-             f"- {JOUR} batisseur {conv[-4:]}" in apres_sans
+             f"- {JOUR} batisseur {conv}" in apres_sans
              and [l for l in apres_sans.splitlines() if not l.startswith(("lu:", "- "))]
              == avant_sans, apres_sans[:200])
 
@@ -837,13 +843,41 @@ def verifier_l_injection() -> None:
     courrier.marquer_lus(racine_deux, [nom], agent="batisseur", conversation=conv_voisine,
                          quand=QUAND)
     texte_deux = texte_ecrit(racine_deux, nom)
-    verifier("deux conversations écrivent deux lignes, pas une",
+    verifier("deux identifiants de même suffixe reçoivent chacun sa marque",
              texte_deux.count("- ") == 2
-             and conv[-4:] in texte_deux and conv_voisine[-4:] in texte_deux, texte_deux[:240])
+             and conv in texte_deux and conv_voisine in texte_deux, texte_deux[:300])
 
     verifier("marquer ne trace ni aperçu ni journal : la boîte seule a bougé",
              sorted(os.listdir(os.path.join(racine_deux, "_MAINTENANCE"))) == ["courrier"],
              os.listdir(os.path.join(racine_deux, "_MAINTENANCE")))
+
+    # 7. L'écriture de la marque est atomique : rien à moitié réécrit, et un
+    #    échec laisse le fichier d'origine intact — le message reste non lu,
+    #    donc il sera relu, jamais perdu.
+    boite = os.path.join(racine_deux, "_MAINTENANCE", "courrier")
+    verifier("la marque ne laisse aucun fichier temporaire derrière elle",
+             sorted(os.listdir(boite)) == [nom], os.listdir(boite))
+
+    racine_figee = coffre_de_test()
+    poser_message(racine_figee, nom, corps="à préserver")
+    avant_figee = texte_ecrit(racine_figee, nom)
+    boite_figee = os.path.join(racine_figee, "_MAINTENANCE", "courrier")
+    os.chmod(boite_figee, 0o500)
+    try:
+        rien = courrier.marquer_lus(racine_figee, [nom], agent="batisseur",
+                                    conversation=conv, quand=QUAND)
+    finally:
+        os.chmod(boite_figee, 0o700)
+    verifier("un échec d'écriture ne marque rien et laisse le fichier d'origine intact",
+             rien == [] and texte_ecrit(racine_figee, nom) == avant_figee,
+             f"{rien} / {texte_ecrit(racine_figee, nom)[-80:]!r}")
+    verifier("un échec d'écriture ne laisse aucun temporaire dans la boîte",
+             sorted(os.listdir(boite_figee)) == [nom], os.listdir(boite_figee))
+    apres_figee = courrier.marquer_lus(racine_figee, [nom], agent="batisseur",
+                                       conversation=conv, quand=QUAND)
+    verifier("la boîte redevenue inscriptible reçoit la marque, une seule fois",
+             apres_figee == [f"{JOUR} batisseur {conv}"]
+             and texte_ecrit(racine_figee, nom).count(f"- {JOUR}") == 1, apres_figee)
 
 
 def main() -> int:

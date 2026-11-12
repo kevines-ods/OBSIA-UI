@@ -27,6 +27,7 @@ tranche 3b : rien ne s'archive encore.
 import datetime
 import os
 import re
+import tempfile
 import threading
 import unicodedata
 import uuid
@@ -400,17 +401,20 @@ def _normaliser(valeur) -> str:
 
 
 def _conversation(identifiant) -> str:
-    """Ce qui nomme une conversation dans une marque : ses quatre derniers signes.
+    """L'identifiant de la conversation, **entier**, tel qu'il s'écrit dans `lu:`.
 
-    Pas les quatre premiers : les identifiants du harness partagent leur tête
-    (`01a1…`, un horodatage), et deux conversations voisines s'y confondraient —
-    une marque posée pour l'une vaudrait pour l'autre, et le message ne serait
-    jamais reçu par la seconde. Les quatre derniers signes sont tirés au hasard.
+    Entier, et pas un raccourci : les identifiants du harness commencent tous par
+    le même horodatage (`01a1…`), et deux conversations voisines se confondraient
+    sur un préfixe. Sur un **suffixe** de quatre signes, la collision est déjà
+    d'environ 0,3 % à vingt conversations et d'une chance sur deux vers trois
+    cents : une marque posée pour l'une vaudrait pour l'autre, et le message ne
+    serait jamais livré à la seconde — une perte silencieuse. L'annexe dit
+    « l'identifiant de la conversation » : on écrit l'identifiant.
     """
-    morceaux = str(identifiant or "").replace("-", "").split()
+    morceaux = str(identifiant or "").split()
     if not morceaux:
         return ""
-    return morceaux[-1][-4:]
+    return morceaux[-1].strip()
 
 
 def projet_du_chantier(chemin) -> str:
@@ -616,14 +620,52 @@ def _marquer(texte, marque):
     return "\n".join(lignes[:debut] + bloc + lignes[dernier + 1:]), True
 
 
+def _ecrire_atomique(chemin, texte) -> bool:
+    """Écrit à côté puis remplace : jamais de fichier à moitié réécrit.
+
+    Un message porte son corps, ses champs et sa marque dans le même fichier :
+    une écriture directe interrompue (disque plein, arrêt du processus au
+    mauvais moment) laisserait un message tronqué, c'est-à-dire un corps perdu.
+    D'où le temporaire **dans le même dossier** — `os.replace` est atomique dans
+    un système de fichiers, pas d'un dossier à l'autre — et le renommage final.
+    Un échec nettoie le temporaire et rend `False` : le fichier d'origine est
+    intact, le message reste non lu, il sera relu.
+
+    Le temporaire est nommé `.lu-…` et retiré en cas d'échec : la boîte ne doit
+    pas se remplir de restes.
+    """
+    dossier = os.path.dirname(chemin) or "."
+    temporaire = None
+    try:
+        mode = os.stat(chemin).st_mode
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=dossier,
+                                         prefix=".lu-", suffix=".tmp",
+                                         delete=False) as fichier:
+            temporaire = fichier.name
+            fichier.write(texte)
+            fichier.flush()
+            os.fsync(fichier.fileno())
+        os.chmod(temporaire, mode)
+        os.replace(temporaire, chemin)
+        return True
+    except OSError:
+        if temporaire:
+            try:
+                os.unlink(temporaire)
+            except OSError:
+                pass
+        return False
+
+
 def marquer_lus(coffre, noms, agent, conversation, quand=None):
     """Pose la marque `lu:` d'une ligne par (message, conversation).
 
     Rend la liste des marques **écrites** (vide si tout était déjà marqué). Le
-    message est relu sous verrou juste avant l'écriture : une marque posée par
-    une autre conversation n'est jamais écrasée. Un nom absent, un fichier
-    illisible ou non inscriptible est sauté sans bruit — il sera relu au tour
-    suivant plutôt que perdu.
+    message est relu sous verrou juste avant l'écriture, et l'écriture est
+    **atomique** : une marque posée par une autre conversation n'est jamais
+    écrasée, et un échec d'écriture laisse le fichier d'origine intact. Un nom
+    absent, un fichier illisible ou non inscriptible est sauté sans bruit — il
+    sera relu au tour suivant plutôt que perdu.
     """
     quand = quand or datetime.datetime.now()
     date = quand.strftime("%Y-%m-%d") if hasattr(quand, "strftime") else str(quand)
@@ -640,10 +682,7 @@ def marquer_lus(coffre, noms, agent, conversation, quand=None):
             nouveau, ecrit = _marquer(texte, marque)
             if not ecrit:
                 continue
-            try:
-                with open(absolu, "w", encoding="utf-8") as fichier:
-                    fichier.write(nouveau)
-            except OSError:
+            if not _ecrire_atomique(absolu, nouveau):
                 continue
             ecrites.append(marque)
     return ecrites
