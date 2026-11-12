@@ -37,15 +37,26 @@ LONGUEUR_CORPS = 8000
 #: Les trois clés que le bloc porte, et le séparateur qui ouvre le corps.
 CLES = ("pour", "projet", "sujet")
 SEPARATEUR = "---"
-MOTIF_MESSAGE = re.compile(r"```message[ \t]*\n(.*?)\n```", re.DOTALL)
+#: Le bloc se lit comme un bloc de code (règle de CommonMark) : il s'ouvre sur
+#: trois accents graves au moins, et se referme sur une ligne qui en porte au
+#: moins autant. Un corps qui contient lui-même du code s'ouvre donc de quatre
+#: accents graves ; ouvert de trois, la première clôture intérieure fermerait
+#: le message avant la fin — d'où le refus `cloture_ambigue`, jamais une coupe.
+MOTIF_OUVERTURE = re.compile(r"^(`{3,})message[ \t]*$")
+MOTIF_CLOTURE = re.compile(r"^(`{3,})[ \t]*$")
+MOTIF_ACCENTS = re.compile(r"^`{3,}", re.MULTILINE)
 LONGUEUR_SLUG = 60
 
 #: Chaque refus tient en une phrase lisible : c'est ce que la carte affiche.
-#: Les onze premiers sont ceux du cadrage ; les deux suivants gardent la forme
-#: du bloc (un séparateur manquant, une clé que la tranche 2 ne lit pas).
+#: Les onze premiers sont ceux du cadrage ; les suivants gardent la forme du
+#: bloc (un séparateur manquant, une clé que la tranche 2 ne lit pas, une
+#: clôture qui ne dit pas où le corps s'arrête).
 REFUS = {
     "sans_bloc": "aucun bloc `message` dans ce tour : il n'y a rien à envoyer.",
     "second_bloc": "deux blocs `message` dans un même tour : un seul message à la fois.",
+    "cloture_ambigue": ("le bloc `message` se referme avant la fin du message : "
+                        "s'il contient un bloc de code, ouvrez-le de quatre accents graves "
+                        "plutôt que de trois."),
     "sans_separateur": "le bloc `message` n'a pas de ligne `---` : le corps du message ne commence nulle part.",
     "de_dans_le_bloc": "`de:` ne s'écrit pas dans le bloc : l'interface le pose depuis la conversation.",
     "cle_inconnue": "le bloc `message` porte une clé que cette tranche ne lit pas.",
@@ -89,10 +100,41 @@ def extraire(texte):
 
     Le texte rendu est celui que le fil affiche : la carte remplace le bloc,
     qui n'a pas à être relu en clair sous la bulle de l'agent.
+
+    Chaque bloc rendu est un dictionnaire : son `corps` et le drapeau
+    `ambigu`. Un bloc ambigu est celui qui s'ouvre de trois accents graves et
+    que la suite de la réponse continue par d'autres accents graves — le corps
+    a pu être coupé à une clôture intérieure, et rien ne permet de le savoir.
+    Il est alors *refusé* plutôt que tronqué : une coupe muette ferait partir
+    un message amputé sans que personne le voie. La sortie est d'ouvrir de
+    quatre accents graves (voir les motifs ci-dessus).
     """
-    blocs = [m.group(1) for m in MOTIF_MESSAGE.finditer(texte or "")]
-    propre = MOTIF_MESSAGE.sub("", texte or "")
-    return propre.strip("\n"), blocs
+    lignes = (texte or "").splitlines()
+    blocs, gardees, i = [], [], 0
+    while i < len(lignes):
+        ouverture = MOTIF_OUVERTURE.match(lignes[i])
+        if ouverture is None:
+            gardees.append(lignes[i])
+            i += 1
+            continue
+        longueur = len(ouverture.group(1))
+        fin = None
+        for j in range(i + 1, len(lignes)):
+            cloture = MOTIF_CLOTURE.match(lignes[j])
+            if cloture is not None and len(cloture.group(1)) >= longueur:
+                fin = j
+                break
+        if fin is None:  # jamais refermé : ce n'est pas un bloc, rien n'est retiré
+            gardees.append(lignes[i])
+            i += 1
+            continue
+        apres = "\n".join(lignes[fin + 1:])
+        blocs.append({
+            "corps": "\n".join(lignes[i + 1:fin]),
+            "ambigu": longueur == 3 and MOTIF_ACCENTS.search(apres) is not None,
+        })
+        i = fin + 1
+    return "\n".join(gardees).strip("\n"), blocs
 
 
 def _lire_bloc(bloc):
@@ -103,7 +145,7 @@ def _lire_bloc(bloc):
     manque : sans lui, il n'y a pas de corps, et le bloc est refusé.
     """
     entete, corps, apres = [], [], False
-    for ligne in (bloc or "").splitlines():
+    for ligne in ((bloc or {}).get("corps") or "").splitlines():
         if not apres and ligne.strip() == SEPARATEUR:
             apres = True
             continue
@@ -236,12 +278,15 @@ def analyser(coffre, blocs, de, quand=None):
     """
     quand = quand or datetime.datetime.now()
     blocs = list(blocs or [])
-    carte = _carte(de, quand, blocs[0] if blocs else "")
+    carte = _carte(de, quand, blocs[0] if blocs else {})
     if not blocs:
         carte["refus"] = _refus("sans_bloc")
         return carte
     if len(blocs) > 1:
         carte["refus"] = _refus("second_bloc")
+        return carte
+    if blocs[0].get("ambigu"):
+        carte["refus"] = _refus("cloture_ambigue")
         return carte
     champs, autres, corps = _lire_bloc(blocs[0])
     carte.update({cle: champs.get(cle, "") for cle in CLES}, corps=corps or "")
@@ -267,11 +312,14 @@ def ecrire(coffre, bloc, de, quand=None):
 
     `de:` n'est **jamais** lu dans le bloc : même si la ligne y figure,
     l'en-tête porte l'agent donné ici, et rien d'autre. Les clés que la
-    tranche 2 ne lit pas ne sont pas relues non plus. L'ordre est imposé :
-    l'aperçu, puis le journal, puis le message — ainsi un journal en échec
-    laisse la boîte vide, et il n'existe jamais de message sans trace.
+    tranche 2 ne lit pas ne sont pas relues non plus. Un bloc ambigu est
+    refusé ici comme à la carte : une coupe ne passe jamais. L'ordre est
+    imposé : l'aperçu, puis le journal, puis le message — ainsi un journal en
+    échec laisse la boîte vide, et il n'existe jamais de message sans trace.
     """
     quand = quand or datetime.datetime.now()
+    if (bloc or {}).get("ambigu"):
+        return _refus("cloture_ambigue"), None
     champs, autres, corps = _lire_bloc(bloc)
     if corps is None:
         return _refus("sans_separateur"), None

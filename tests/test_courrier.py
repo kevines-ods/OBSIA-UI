@@ -24,7 +24,11 @@ Ce que ce fichier éprouve, et pourquoi chaque épreuve peut tomber :
   7. de bout en bout par le vrai serveur : le bloc quitte le fil, la carte
      porte les cinq champs et l'aperçu complet, rien n'est écrit avant la
      décision, « envoyer » écrit, rejouer est refusé sans second fichier, et un
-     bloc refusé ne s'envoie pas même en forgeant la requête.
+     bloc refusé ne s'envoie pas même en forgeant la requête ;
+  8. la clôture des blocs : un corps qui contient lui-même un bloc de code
+     garde son corps entier quand le bloc s'ouvre de quatre accents graves, et
+     le cas ambigu — ouvert de trois, du code ensuite — est **refusé** aux deux
+     bouts, jamais coupé en silence.
 
 Usage : python3 tests/test_courrier.py
 """
@@ -100,8 +104,12 @@ def arbre(racine: str) -> dict:
 
 
 def bloc(pour="administrateur", projet="obsia", sujet="Objet du message",
-         corps="Le corps du message.", de=None, autre=None) -> str:
-    """Un bloc `message` bien formé, qu'un paramètre suffit à rendre fautif."""
+         corps="Le corps du message.", de=None, autre=None) -> dict:
+    """Un bloc `message` bien formé, qu'un paramètre suffit à rendre fautif.
+
+    Le bloc a la forme que `extraire` rend : le corps, et le drapeau
+    d'ambiguïté — faux, sauf quand c'est l'ambiguïté elle-même qu'on éprouve.
+    """
     tete = []
     if de is not None:
         tete.append(f"de: {de}")
@@ -113,7 +121,7 @@ def bloc(pour="administrateur", projet="obsia", sujet="Objet du message",
         tete.append(f"sujet: {sujet}")
     if autre:
         tete.extend(autre)
-    return "\n".join(tete) + "\n---\n" + corps
+    return {"corps": "\n".join(tete) + "\n---\n" + corps, "ambigu": False}
 
 
 def texte_ecrit(racine: str, nom: str) -> str:
@@ -146,7 +154,8 @@ def preparer_nom_pris(racine: str) -> None:
 CAS_DE_REFUS = [
     ("sans_bloc", [], None, False),
     ("second_bloc", [bloc(), bloc(sujet="Un autre sujet")], None, False),
-    ("sans_separateur", ["pour: administrateur\nprojet: obsia\nsujet: Objet du message"], None, True),
+    ("sans_separateur", [{"corps": "pour: administrateur\nprojet: obsia\nsujet: Objet du message",
+                          "ambigu": False}], None, True),
     ("de_dans_le_bloc", [bloc(de="visionnaire")], None, False),
     ("cle_inconnue", [bloc(autre=["lu: []"])], None, True),
     ("cle_manquante", [bloc(projet=None)], None, True),
@@ -310,6 +319,125 @@ def verifier_la_boite_creee() -> None:
     verifier("un envoi dans un coffre sans boîte la crée, et écrit dedans",
              refus is None and ecrit is not None
              and os.path.exists(os.path.join(racine, ecrit["chemin"])), refus)
+
+
+#: Un message dont le corps contient lui-même un bloc de code : le bloc s'ouvre
+#: de quatre accents graves, comme la règle des blocs de code de CommonMark le
+#: demande, et la clôture de quatre ne peut pas être confondue avec celles de
+#: trois qui sont dans le corps.
+TEXTE_QUATRE_ACCENTS = """J'ai préparé ce message.
+
+````message
+pour: administrateur
+projet: obsia
+sujet: Un corps avec du code
+---
+
+Le correctif tient en trois lignes :
+
+```python
+print("bonjour")
+```
+
+Voilà.
+````
+"""
+
+#: Le même message, ouvert de trois accents graves : la première clôture
+#: intérieure referme le bloc avant la fin. C'est le défaut à corriger — la
+#: coupe ne doit pas passer inaperçue.
+TEXTE_TROIS_ACCENTS = """J'ai préparé ce message.
+
+```message
+pour: administrateur
+projet: obsia
+sujet: Un corps avec du code
+---
+
+Le correctif tient en trois lignes :
+
+```python
+print("bonjour")
+```
+
+Voilà.
+```
+"""
+
+#: Un bloc de trois accents graves, bien formé, suivi d'un exemple de code dans
+#: la suite de la réponse : indistinguable, pour un lecteur, du message tronqué
+#: ci-dessus. Le refus est assumé, et la sortie est la même : ouvrir de quatre.
+TEXTE_CLOTURE_PUIS_CODE = """```message
+pour: administrateur
+projet: obsia
+sujet: Objet du message
+---
+
+Le corps du message.
+```
+
+Et un exemple de code ensuite :
+
+```python
+print("bonjour")
+```
+"""
+
+#: Le même, ouvert de quatre : plus d'ambiguïté, le message passe.
+TEXTE_QUATRE_PUIS_CODE = """````message
+pour: administrateur
+projet: obsia
+sujet: Objet du message
+---
+
+Le corps du message.
+````
+
+Et un exemple de code ensuite :
+
+```python
+print("bonjour")
+```
+"""
+
+
+def verifier_la_cloture() -> None:
+    """Un corps qui contient un bloc de code : jamais de coupe muette."""
+    racine = coffre_de_test()
+    propre, blocs = courrier.extraire(TEXTE_QUATRE_ACCENTS)
+    verifier("un bloc ouvert de quatre accents graves est lu", len(blocs) == 1, len(blocs))
+    corps = blocs[0]["corps"] if blocs else ""
+    verifier("le corps garde son bloc de code entier, clôture comprise",
+             "```python" in corps and 'print("bonjour")' in corps and "Voilà." in corps,
+             corps)
+    verifier("le bloc ne reste pas en clair dans le fil", 'print("bonjour")' not in propre,
+             propre)
+    carte = courrier.analyser(racine, blocs, "assistant", QUAND)
+    verifier("la carte du bloc long s'ouvre, corps entier",
+             carte["statut"] == "en_attente" and "```python" in carte["corps"],
+             carte.get("refus"))
+    _, blocs = courrier.extraire(TEXTE_TROIS_ACCENTS)
+    carte = courrier.analyser(racine, blocs, "assistant", QUAND)
+    verifier("un bloc de trois accents graves qui contient du code est refusé, pas tronqué",
+             (carte.get("refus") or {}).get("code") == "cloture_ambigue",
+             (carte.get("refus") or {}).get("code"))
+    verifier("le refus dit la sortie : quatre accents graves",
+             "quatre" in ((carte.get("refus") or {}).get("motif") or ""),
+             (carte.get("refus") or {}).get("motif"))
+    avant = arbre(racine)
+    refus, ecrit = courrier.ecrire(racine, blocs[0], "assistant", QUAND)
+    verifier("l'écrivain refuse le même bloc, avec le même code",
+             ecrit is None and (refus or {}).get("code") == "cloture_ambigue", refus)
+    verifier("le bloc ambigu n'écrit rien du tout", arbre(racine) == avant)
+    _, blocs = courrier.extraire(TEXTE_CLOTURE_PUIS_CODE)
+    carte = courrier.analyser(racine, blocs, "assistant", QUAND)
+    verifier("un bloc de trois accents graves suivi d'un bloc de code est refusé aussi",
+             (carte.get("refus") or {}).get("code") == "cloture_ambigue",
+             (carte.get("refus") or {}).get("code"))
+    _, blocs = courrier.extraire(TEXTE_QUATRE_PUIS_CODE)
+    carte = courrier.analyser(racine, blocs, "assistant", QUAND)
+    verifier("ouvert de quatre accents graves, il passe sans être refusé",
+             carte["statut"] == "en_attente", carte.get("refus"))
 
 
 # --------------------------------------------------------------------------
@@ -491,6 +619,7 @@ def main() -> int:
     verifier_le_projet()
     verifier_l_ecriture()
     verifier_la_boite_creee()
+    verifier_la_cloture()
 
     racine = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ui-courrier-"))
     dossier_agents = os.path.join(racine, "OBSIA", "IA", "agents")

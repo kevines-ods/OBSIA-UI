@@ -105,7 +105,12 @@ pas le code mesuré. Ce qui se compare est ce qui est mesuré le même jour, ave
 même commande. Ce chiffre n'existait d'ailleurs pas avant ce jour : deux suites
 `unittest` lisaient `--traceur` dans leurs arguments et sortaient en 2, et le
 script refusait alors de rendre le moindre chiffre — la mesure a été réparée dans
-son propre commit, sinon le plancher de tout le dépôt devenait invérifiable.)*
+son propre commit, sinon le plancher de tout le dépôt devenait invérifiable.)
+Puis **92,5 %** (6302/6814) le 2026-11-12, à la clôture des blocs de code :
+`obsia_ui/courrier.py` gagne vingt-sept instructions (169/179, **94,4 %** exécuté)
+en lisant le bloc ligne par ligne au lieu d'une expression paresseuse, et en
+refusant la clôture ambiguë ; le ratio ne bouge pas, le seuil de 87 % reste tenu,
+et le refus est éprouvé **aux deux bouts** — la carte et l'écrivain.*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
