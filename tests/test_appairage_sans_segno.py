@@ -132,5 +132,6 @@ verifier(
 
 if ECHECS:
     print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
-    sys.exit(1)
-print("\nAppairage sans segno : tout est vert.")
+elif not ECHECS:
+    print("\nAppairage sans segno : tout est vert.")
+sys.exit(1 if ECHECS else 0)

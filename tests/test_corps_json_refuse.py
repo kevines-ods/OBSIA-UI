@@ -126,5 +126,6 @@ verifier("un objet JSON normal crée toujours la conversation (201)", statut == 
 
 if ECHECS:
     print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
-    sys.exit(1)
-print("\nCorps JSON mal formé : tout est vert.")
+elif not ECHECS:
+    print("\nCorps JSON mal formé : tout est vert.")
+sys.exit(1 if ECHECS else 0)
