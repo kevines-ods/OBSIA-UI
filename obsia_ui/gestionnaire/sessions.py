@@ -736,7 +736,8 @@ class SessionsMixin:
             self._json(200, {"courrier": carte})
             return
         de = tour.agent or session.agent
-        refus, ecrit = courrier.ecrire(self.deps.config.chemin_coffre, tour.courrier.get("bloc", ""), de)
+        refus, ecrit = courrier.ecrire(self.deps.config.chemin_coffre,
+                                       tour.courrier.get("bloc") or {}, de)
         if refus is not None:
             carte = dict(tour.courrier, statut="refuse", refus=refus)
             self.deps.magasin.poser_courrier(session, tour, carte)
