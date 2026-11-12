@@ -228,6 +228,7 @@ python3 tests/test_saisie_et_copie.py # la zone de message : Entrée, le collage
 python3 tests/test_jauge_de_contexte.py # l'usage du contexte, le seuil, l'alerte avant la limite
 python3 tests/test_repartir_a_zero.py # vider le fil sans fermer la session (US-27)
 python3 tests/test_resynchronisation_du_flux.py # une coupure du flux ne laisse plus l'écran figé : réouverture, retour d'onglet, filet pendant un tour
+python3 tests/test_morceaux_sans_relecture.py # le direct : chaque morceau de réponse et de raisonnement s'affiche **sans relire** la conversation, la fin du tour seule relit
 python3 tests/test_mcp_declares.py       # les serveurs MCP déclarés : liste, contrôle, serveur muet nommé
 python3 tests/test_fichiers_du_coffre.py    # les fichiers du coffre : lire sans sortir de la racine ni modifier
 python3 tests/test_recherche_coffre.py     # T4-1 : chercher dans les notes du coffre (.md, .txt seulement — champ « portee »), mêmes règles que la lecture
@@ -319,6 +320,7 @@ python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du co
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés
 python3 tests/test_routes_get.py    # le routage GET : chaque route connue servie sous jeton, la liste figée
 python3 tests/test_routes_post.py   # le routage POST : chaque route connue répond sous jeton, les statuts et les tables figés
+python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
 python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la clôture des blocs de code, la carte de bout en bout ; T3a : filtre, budget, texte injecté, marque `lu:`
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus
 python3 tests/test_courrier_traite.py  # T3b du courrier : `traité:` daté et signé, archivage §7.4 (aperçu, copie, journal), un refus par échec, reprise, filtre, route
@@ -334,6 +336,7 @@ python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition
 python3 tests/test_appairage_public.py  # la route /appairage sert le nom public (et le jeton), pas l'adresse locale
+python3 tests/test_appairage_sans_segno.py # le serveur démarre sans segno : seule la route du QR la nomme (503), le reste vit
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal
 python3 tests/test_migration_secrets.py # `migrer-secrets` : jamais de fichier commun tronqué, vide sauté, nom relu avant retrait
 python3 tests/test_unite_sops.py        # l'unité emporte le chemin absolu de sops ; PATH minimal, et refus s'il manque

@@ -21,6 +21,11 @@ from ..session import MagasinDeSessions, Reveils
 
 FRAPPE_MAX = 4096
 
+# Le plafond d'un corps **JSON** : une instruction, un réglage, une décision —
+# jamais un fichier audio de 25 Mo (la dictée passe par `_corps_brut`). Refusé
+# avant lecture, comme `_corps_brut` refuse le sien.
+TAILLE_MAX_JSON = 1024 * 1024
+
 DELAI_ARRET = 5.0
 
 # `__file__` est désormais celui de `gestionnaire/` : le statique reste au-dessus.

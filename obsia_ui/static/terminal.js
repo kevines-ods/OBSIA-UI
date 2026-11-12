@@ -324,13 +324,18 @@ function choisirSession(id) {
   rangerLeFilet();
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
   source.onmessage = (e) => {
-    rafraichir();
-    // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet.
     let type = "";
-    try { type = JSON.parse(e.data).type; } catch { /* événement sans corps */ }
-    // `niveau_regle` (un autre appareil a changé le niveau) passe, comme les
-    // autres événements, par `rafraichir()` ci-dessus : un filtre par type
-    // ajouté ici doit le garder.
+    let evenement = null;
+    try { evenement = JSON.parse(e.data); type = evenement.type || ""; } catch { /* événement sans corps */ }
+    // Le direct : un morceau de réponse ou de raisonnement s'ajoute au tour en
+    // cours sans relire — c'est le fragment que le serveur vient de pousser.
+    // Tout le reste relit : la fin d'un tour a pu écrire dans le coffre, et
+    // `niveau_regle` (un autre appareil a changé le niveau) passe, comme tout
+    // événement sans type reconnu, par `rafraichir()`.
+    const mordu = (type === "reponse" || type === "raisonnement")
+      && appliquerMorceau(type, evenement && evenement.morceau);
+    if (!mordu) rafraichir();
+    // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet.
     if (type === "tour_termine") relireListesEnFond();
   };
   // Le flux s'est coupé : le navigateur rouvre seul et rejoue `open`, sans rejouer

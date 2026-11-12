@@ -12,7 +12,7 @@ import json
 import os
 import traceback
 from urllib.parse import parse_qs, urlparse
-from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES
+from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES, TAILLE_MAX_JSON
 from .routage import ROUTES_GET, ROUTES_POST, SESSIONS_POST
 
 class SocleMixin:
@@ -87,15 +87,31 @@ class SocleMixin:
         return self.rfile.read(longueur)
 
     def _corps_json(self) -> dict:
-        longueur = int(self.headers.get("Content-Length", "0"))
+        # Mêmes garde-fous que `_corps_brut` : une longueur illisible ou au-delà
+        # du plafond est la faute du client (400, refusée **avant** de lire ce
+        # qu'on s'apprête à jeter), et le filet ne doit jamais répondre 500 à
+        # une requête mal formée.
+        try:
+            longueur = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise CorpsInvalide("Content-Length illisible") from exc
+        if longueur > TAILLE_MAX_JSON:
+            raise CorpsInvalide(
+                f"corps trop gros : {longueur} octets, {TAILLE_MAX_JSON} au plus"
+            )
         if longueur == 0:
             return {}
         try:
-            return json.loads(self.rfile.read(longueur))
+            corps = json.loads(self.rfile.read(longueur))
         except json.JSONDecodeError as exc:
             # Un corps illisible est une faute du **client**, pas du
             # serveur : il mérite un 400 qui le dit, pas le 500 du filet.
             raise CorpsInvalide(f"corps JSON illisible : {exc}") from exc
+        if not isinstance(corps, dict):
+            # Toute route POST attend un objet : un tableau ou une chaîne
+            # éclaterait plus loin en `AttributeError` — au filet, donc en 500.
+            raise CorpsInvalide(f"corps JSON inattendu : un objet est attendu, pas {type(corps).__name__}")
+        return corps
 
     def _erreur_imprevue(self, exc: Exception) -> None:
         """Une panne imprévue **répond** au lieu de couper la connexion.

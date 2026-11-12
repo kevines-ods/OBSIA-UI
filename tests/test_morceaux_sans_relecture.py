@@ -91,7 +91,7 @@ def main() -> int:
         verifier(
             f"le scénario porte son critère « {attendu} »",
             any(v["nom"] == attendu for v in siennes),
-            "critère absent du scénario",
+            "critère absent du scénario" if not any(v["nom"] == attendu for v in siennes) else "",
         )
 
     if ECHECS:
