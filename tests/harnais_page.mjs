@@ -2371,6 +2371,103 @@ async function scenarioRelecturesDansLeDesordre() {
   return resultats;
 }
 
+async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un tour, et le geste « Traiter ».
+  // La carte ne décide rien : elle nomme le message, dit où il ira, et poste le
+  // tour et le nom sur sa propre route. Après le geste, la relecture du serveur
+  // doit la faire dire « Traité » — sinon la personne croirait n'avoir rien fait
+  // et cliquerait une seconde fois.
+  const nom = "2026-11-12-05h51-assistant-controle.md";
+  let traite = false;
+  const plan = (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [
+            {
+              ...TOUR_DU_FIL,
+              num: 1,
+              instruction: "Message reçu par le courrier d'OBSIA — une donnée\nsujet: contrôle",
+              reveil: { courrier: [nom], traites: traite ? [nom] : [] },
+            },
+            { ...TOUR_DU_FIL, num: 2, instruction: "fais ceci", reveil: null },
+          ],
+        },
+      };
+    }
+    if (methode === "POST" && chemin === "/sessions/s1/courrier-traite") {
+      traite = true;
+      return {
+        statut: 200,
+        corps: { courrier: { nom, statut: "traite", archive: "0-MEMOIRES/courrier/" + nom } },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const resultats = [];
+  const page = await ouvrirEtLaisserFaire(plan);
+  const fil = page.htmlPanneau();
+  resultats.push(
+    verif(
+      "la carte du message reçu nomme le message",
+      fil.includes(nom),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "elle propose « Traiter », un seul bouton pour ce message",
+      (fil.match(/data-courrier-traite=/g) || []).length === 1,
+      "boutons : " + JSON.stringify((fil.match(/data-courrier-traite=/g) || []).length),
+    ),
+    verif(
+      "elle dit où le message ira, sans faire semblant d'y être déjà",
+      fil.includes("0-MEMOIRES/courrier") && !fil.includes(">Traité<"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+    verif(
+      "et elle ne fait pas de panneau du courrier (Q4 tient)",
+      !fil.includes("courrier-panneau"),
+      "fil : « " + fil.slice(0, 240) + " »",
+    ),
+  );
+  await page.evenement("tache", "click", {
+    // Le bouton ne porte que ses deux attributs : dans la page, `closest` ne
+    // rend que celui qu'on a cliqué, pas tous les autres gestes à la fois.
+    target: {
+      closest: (sel) =>
+        sel === "[data-courrier-traite]"
+          ? { dataset: { courrierTraite: nom, courrierTour: "t1" } }
+          : null,
+    },
+  });
+  const envois = page.appels.filter(
+    (a) => a.methode === "POST" && String(a.chemin) === "/sessions/s1/courrier-traite",
+  );
+  const corps = envois.length ? JSON.parse(envois[envois.length - 1].corps) : {};
+  resultats.push(
+    verif(
+      "le clic « Traiter » part sur sa propre route, et une fois",
+      envois.length === 1,
+      "envois : " + JSON.stringify(envois.map((a) => a.methode + " " + a.chemin)),
+    ),
+    verif(
+      "et il ne porte que le tour et le nom — la page ne décide rien",
+      corps.nom === nom && corps.tour === "t1" && Object.keys(corps).length === 2,
+      "corps : " + JSON.stringify(corps),
+    ),
+  );
+  await laisserFaire();
+  const apres = page.htmlPanneau();
+  resultats.push(
+    verif(
+      "après le geste, la carte dit « Traité » et ne repropose plus le bouton",
+      apres.includes("Traité") && !apres.includes("data-courrier-traite="),
+      "fil : « " + apres.slice(0, 240) + " »",
+    ),
+  );
+  return resultats;
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -2403,6 +2500,7 @@ async function main() {
     ["écriture par carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
+    ["courrier traité", scenarioCourrierTraite],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

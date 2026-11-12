@@ -159,6 +159,7 @@ METHODES_SESSIONS = {
     "bilan": "_post_bilan",
     "reprise": "_post_reprise",
     "courrier": "_post_courrier",
+    "courrier-traite": "_post_courrier_traite",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.

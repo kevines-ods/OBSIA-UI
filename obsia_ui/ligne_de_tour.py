@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 
-from . import ecritures
+from . import ecritures, garde_des_secrets
 from .sous_agents import STATUTS_FINAUX
 
 #: Longueur maximale d'une ligne de tour (`contrat-coffre-parent`).
@@ -30,14 +30,10 @@ NOM_VERROU = "obsia-ui-ligne-de-tour.lock"
 
 _NOM = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 #: Formes de secret reconnues (garde avant l'ajout). Les champs sont déjà bornés ;
-#: cette garde ferme la porte à un nom d'agent qui en porterait un.
-_SECRETS = (
-    re.compile(r"age-secret-key-1", re.IGNORECASE),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"\b(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-)
+#: cette garde ferme la porte à un nom d'agent qui en porterait un. La liste est
+#: celle de `garde_des_secrets`, partagée avec l'archivage du courrier : une seule
+#: liste, donc un seul endroit où oublier une forme.
+_SECRETS = tuple(motif for motif, _ in garde_des_secrets.FORMES)
 
 
 class LigneRefusee(Exception):

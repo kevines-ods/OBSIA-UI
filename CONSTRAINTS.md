@@ -127,6 +127,15 @@ de façon **atomique** ; les deux comportements neufs sont éprouvés des deux
 côtés — deux conversations de même suffixe reçoivent chacune le message, et
 une boîte en lecture seule laisse le fichier d'origine intact, sans marque et
 sans temporaire.
+Puis **92,5 %** (6603/7135) le 2026-11-12, au traitement du courrier (T3b) :
+`obsia_ui/courrier.py` passe à 396/423 instructions (**93,6 %** exécuté) en
+gagnant `traiter` et ses huit refus, et la garde des secrets partagée
+(`obsia_ui/garde_des_secrets.py`, 9 instructions, 8 exécutées — la dernière est
+la branche défensive d'un texte qui n'est pas une chaîne, qu'aucun appel ne
+produit). Les chemins d'échec sont éprouvés **un par un** — boîte, aperçus,
+archive et journal rendus non inscriptibles, chacun avec son code et l'état du
+coffre attendu — et la route par son `FauxServeur`, sans réseau : liste blanche
+du tour, `non_injecte`, `sans_tour`, 404, `deja_traite`.
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
