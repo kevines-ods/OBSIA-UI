@@ -968,6 +968,25 @@ class MagasinDeSessions:
         self._sauvegarder(session)
         self._publier(session.id, {"type": "courrier", "courrier": carte})
 
+    def poser_courrier_traite(self, session: Session, tour: Tour, nom: str) -> None:
+        """Retient que ce message a été traité, pour que la carte le dise (T3b).
+
+        Sans cette trace, l'écran reproposerait « Traiter » à chaque relecture et
+        la personne croirait n'avoir rien fait. Le nom entre dans
+        `reveil.traites` du tour qui l'avait reçu — le seul tour où il pouvait
+        l'être. La vérité reste le coffre : ici, on ne fait que ne pas mentir à
+        l'écran.
+        """
+        with self._verrou:
+            reveil = dict(tour.reveil or {})
+            traites = list(reveil.get("traites") or [])
+            if nom not in traites:
+                traites.append(nom)
+            reveil["traites"] = traites
+            tour.reveil = reveil
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "courrier", "traite": {"nom": nom}})
+
     #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
     STATUTS_SOUS_AGENT_TERMINAUX = (
         "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",

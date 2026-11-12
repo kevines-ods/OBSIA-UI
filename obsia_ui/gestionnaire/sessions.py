@@ -749,6 +749,51 @@ class SessionsMixin:
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": carte})
 
+    def _post_courrier_traite(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """T3b du courrier : le geste de la personne qui traite un message reçu.
+
+        La requête ne porte qu'un identifiant de tour et un **nom de fichier**, et
+        ce nom doit figurer dans `reveil.courrier` de ce tour : la liste blanche
+        est le tour lui-même. Elle sert deux fois — elle interdit un nom venu de
+        l'écran sans être passé par une injection réelle (`../../etc/…`), et elle
+        garantit que la marque laissée sur le message dit vrai.
+
+        La loi — la marque `traité:` datée et signée, l'aperçu, la copie datée,
+        le déplacement, le journal — est dans `courrier.traiter`. Ici, on ne
+        décide rien : on vérifie que le geste est possible, on le laisse faire,
+        et on le dit à l'écran.
+        """
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        nom = str(corps.get("nom") or "").strip()
+        if not nom:
+            self._json(400, {"erreur": "nom de message attendu", "code": "nom_manquant"})
+            return
+        tour = next((t for t in session.tours if t.id == corps.get("tour")), None)
+        if tour is None:
+            self._json(409, {"erreur": "ce tour n'appartient pas à cette conversation",
+                             "code": "sans_tour"})
+            return
+        recus = [str(un) for un in ((tour.reveil or {}).get("courrier") or [])]
+        if nom not in recus:
+            self._json(409, {"erreur": "ce message n'a pas été reçu par cette conversation",
+                             "code": "non_injecte"})
+            return
+        traites = [str(un) for un in ((tour.reveil or {}).get("traites") or [])]
+        if nom in traites:
+            self._json(409, {"erreur": "ce message est déjà traité et rangé",
+                             "code": "deja_traite"})
+            return
+        refus, infos = courrier.traiter(self.deps.config.chemin_coffre, nom)
+        if refus is not None:
+            self._json(409, {"erreur": refus["motif"], "code": refus["code"]})
+            return
+        self.deps.magasin.poser_courrier_traite(session, tour, nom)
+        self._personne_a_agi(session.id)
+        self._json(200, {"courrier": dict(infos, statut="traite")})
+
     def _bilan_de(self, session, pour_apercu: bool = False) -> dict | None:
         """Le bilan en attente ; pour un aperçu avant réinitialisation, celui
         qu'une boucle encore ouverte laissera si on la réinitialise maintenant.

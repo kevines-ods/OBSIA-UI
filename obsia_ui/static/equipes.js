@@ -426,6 +426,13 @@ function rendreTour(tour, index, agentSession) {
   // le contient plus.
   if (tour.courrier) html += carteDeMessage(tour.courrier, tour.id);
 
+  // T3b du courrier : un message reçu par ce tour se traite ici. La carte vit
+  // sous la bulle qui l'a reçu — pas de panneau du courrier (cadrage, Q4) — et
+  // elle ne propose le geste que pour les messages qui ne sont pas déjà traités.
+  if (tour.reveil && tour.reveil.courrier) {
+    html += carteDeCourrierRecu(tour.reveil.courrier, tour.reveil.traites, tour.id);
+  }
+
   // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
   // son sous-agent lui-même : pas de carte (rien n'est suivi ici), pas de
   // bouton (rien n'a été demandé — il n'y a donc rien à valider après coup),

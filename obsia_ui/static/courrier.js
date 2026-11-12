@@ -40,3 +40,34 @@ function carteDeMessage(courrier, tourId) {
   html += `</div>`;
   return html;
 }
+
+// --- le courrier inter-agents, tranche 3b : le message reçu, et le geste -----
+//
+// Un message reçu est injecté dans un tour (« Courrier reçu · N messages ») : pas
+// de panneau, la carte vit sous la bulle qui l'a reçu (cadrage T3, décision Q4).
+// Elle nomme le message et dit ce que le geste fera ; elle ne décide rien et
+// n'écrit rien. Le routeur de gestes (jauge.js) poste le tour et le nom, et
+// `courrier.py` fait la loi : marque `traité:` datée et signée de la personne,
+// puis rangement dans `0-MEMOIRES/courrier/` selon §7.4.
+//
+// Un message déjà traité le dit et n'a plus de bouton : la personne ne peut pas
+// cliquer deux fois sur un geste qui a réussi.
+function carteDeCourrierRecu(noms, traites, tourId) {
+  const recus = (noms || []).filter((nom) => String(nom || "").trim());
+  if (!recus.length) return "";
+  const faits = traites || [];
+  const lignes = recus
+    .map((nom) => {
+      const fait = faits.includes(nom);
+      const geste = fait
+        ? `<span class="courrier-recu-etat">Traité</span>`
+        : `<button data-courrier-traite="${attribut(nom)}" data-courrier-tour="${attribut(tourId)}">Traiter</button>`;
+      return `<li class="courrier-recu-ligne"><span class="path courrier-recu-nom">${echapper(nom)}</span>${geste}</li>`;
+    })
+    .join("");
+  return `<div class="action-card courrier-recu" role="group" aria-label="courrier reçu">
+    <div class="courrier-titre">${recus.length > 1 ? "Messages reçus" : "Message reçu"}</div>
+    <p class="courrier-recu-dit">« Traiter » pose <code>traité:</code> et range le message dans <code>0-MEMOIRES/courrier/</code>.</p>
+    <ul class="courrier-recu-liste">${lignes}</ul>
+  </div>`;
+}

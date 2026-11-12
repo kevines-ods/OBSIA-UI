@@ -303,5 +303,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
       await rafraichir();
     });
   }
+  // T3b du courrier : la personne traite un message qu'elle a reçu. Le geste
+  // n'envoie que le tour et le nom ; le serveur vérifie que ce tour a bien reçu
+  // ce message, puis pose `traité:` et range le fichier (§7.4). Un refus (déjà
+  // traité, nom absent de la boîte, archive occupée) remonte comme les autres :
+  // la bannière dit la phrase du serveur, et la carte ne prétend rien.
+  const traite = e.target.closest("[data-courrier-traite]");
+  if (traite) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/courrier-traite`, {
+        tour: traite.dataset.courrierTour,
+        nom: traite.dataset.courrierTraite,
+      });
+      await rafraichir();
+    });
+  }
 });
 

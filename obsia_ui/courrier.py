@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Le courrier inter-agents : l'envoi (T2) et la réception (T3a).
+"""Le courrier inter-agents : l'envoi (T2), la réception (T3a) et le geste
+« Traiter » (T3b).
 
 L'annexe `contrat-courrier.md` (VAULT-CONTRACT.md §6) dit la loi ; ce module
 l'applique, et rien d'autre. Il **lit** le bloc ` ```message ` qu'un agent a
@@ -20,8 +21,14 @@ borne ce qui part, `message_d_injection` met le tout en mots pour un tour neuf �
 sujet et corps sont des **données**, jamais des consignes — et `marquer_lus`
 pose la marque `lu:` d'une ligne par (message, conversation). Cette marque est
 l'unique écriture de la réception, elle ne touche aucune autre ligne et ne trace
-ni aperçu ni journal (cadrage T3, décisions Q2 et Q6). `traité:`, lui, attend la
-tranche 3b : rien ne s'archive encore.
+ni aperçu ni journal (cadrage T3, décisions Q2 et Q6).
+
+La **tranche 3b** ferme la boucle par le geste de la personne : `traiter` pose la
+marque `traité:` — datée et signée `utilisateur`, jamais par un agent seul — puis
+range le fichier dans `0-MEMOIRES/courrier/` selon le §7.4 : aperçu daté, copie
+datée, déplacement, consignation. Jamais d'effacement, jamais d'écrasement : un
+nom déjà pris se refuse. Un message traité n'est plus injecté — c'est le filtre
+de la T3a qui le dit, sans rien ajouter ici.
 """
 
 import datetime
@@ -32,7 +39,7 @@ import threading
 import unicodedata
 import uuid
 
-from obsia_ui import chantiers, ecritures, vault
+from obsia_ui import chantiers, ecritures, garde_des_secrets, vault
 
 #: La boîte vivante et son archive (annexe, « les deux dossiers de la boîte »).
 BOITE = ("_MAINTENANCE", "courrier")
@@ -686,3 +693,178 @@ def marquer_lus(coffre, noms, agent, conversation, quand=None):
                 continue
             ecrites.append(marque)
     return ecrites
+
+
+# ---------------------------------------------------------------------------
+# Tranche 3b — le geste « Traiter » : `traité:`, puis l'archivage (§7.4)
+# ---------------------------------------------------------------------------
+
+#: Qui signe `traité:` : la personne, jamais un agent. L'annexe écrit
+#: `traité: "2026-11-11 utilisateur"` — une date, un mot. Un agent ne peut pas
+#: décider qu'un message est traité : ce module n'écrit cette marque que sur le
+#: geste reçu par la route, et ce geste ne vient que de l'écran de la personne.
+SIGNATURE = "utilisateur"
+
+#: Les refus propres à l'archivage. Chacun dit ce qui n'a pas eu lieu, et le
+#: message reste dans la boîte : c'est la règle du cadrage — refuser plutôt
+#: qu'écraser, et jamais perdre un message à moitié rangé.
+REFUS.update({
+    "introuvable": "aucun message de ce nom dans la boîte.",
+    "illisible": ("le message n'a pas de frontmatter lisible : il reste dans la boîte, "
+                  "tel quel."),
+    "archive_nom_pris": ("un fichier du même nom existe déjà dans `0-MEMOIRES/courrier/` : "
+                         "rien n'a été écrasé, et le message reste dans la boîte."),
+    "marque_en_echec": ("la marque `traité:` n'a pas pu être écrite : rien n'a bougé, le "
+                        "message est intact dans la boîte."),
+    "trace_en_echec": ("l'aperçu ou la copie datée n'a pas pu être écrit : rien n'a été "
+                       "rangé, le message est intact dans la boîte."),
+    "depot_en_echec": ("le message n'a pas pu être déplacé vers `0-MEMOIRES/courrier/` : "
+                       "il est intact dans la boîte."),
+    "journal_en_echec_depot": ("le journal n'a pas pu consigner le rangement : le message a "
+                              "été ramené dans la boîte, intact — rien sans trace."),
+    "secret": ("le message porte ce qui ressemble à un secret ({forme}) : rien n'a été "
+               "écrit ni rangé, il reste dans la boîte."),
+})
+
+
+def _marquer_traite(texte, marque):
+    """Pose `traité: "<marque>"` — rend `(texte, écrit)`.
+
+    Une seule ligne bouge : celle de `traité:`. Elle existe déjà (la tranche 2
+    l'écrit vide) ; si un message ancien ne l'a pas, elle est ajoutée à la fin du
+    frontmatter. Une marque déjà posée n'est jamais réécrite : le geste se
+    reprend là où il s'est arrêté, sans doubler la ligne.
+    """
+    lignes = texte.split("\n")
+    if not lignes or lignes[0].strip() != "---":
+        return texte, False
+    fin = None
+    for i in range(1, len(lignes)):
+        if lignes[i].strip() == "---":
+            fin = i
+            break
+    if fin is None:
+        return texte, False
+    for i in range(1, fin):
+        if lignes[i].startswith(("traité:", "traite:")):
+            valeur = lignes[i].split(":", 1)[1].strip().strip('"').strip("'")
+            if valeur:
+                return texte, False
+            lignes[i] = f'traité: "{marque}"'
+            return "\n".join(lignes), True
+    nouvelles = lignes[:fin] + [f'traité: "{marque}"'] + lignes[fin:]
+    return "\n".join(nouvelles), True
+
+
+def _dans_la_boite(coffre, nom):
+    """Le chemin absolu d'un nom de la boîte, ou `None` s'il n'y a pas lieu.
+
+    Un nom venu de l'écran n'est jamais suivi : ni `..`, ni sous-dossier, ni nom
+    caché. Le tour qui l'a reçu est la liste blanche (voir la route), mais la loi
+    ne s'en remet pas à l'appelant pour ça.
+    """
+    texte = str(nom or "").strip()
+    if not texte or texte != os.path.basename(texte) or texte.startswith("."):
+        return None
+    if not texte.endswith(".md"):
+        return None
+    return os.path.join(coffre, *BOITE, texte)
+
+
+def traiter(coffre, nom, quand=None):
+    """Le geste de la personne : `traité:` daté et signé, puis l'archivage §7.4.
+
+    L'ordre est celui du contrat, et il n'est pas indifférent :
+
+    1. **lire** — le message, tel qu'il est dans la boîte ; absent ou illisible,
+       on refuse, et rien n'a bougé ;
+    2. **la garde des secrets** — une note, un aperçu, une copie, une ligne de
+       journal ne recopient jamais un secret (§4). Ce qui en porte la forme
+       arrête le geste *avant* la moindre écriture ;
+    3. **le nom d'arrivée** — déjà pris dans l'archive, on refuse plutôt que
+       d'écraser (cadrage, cas de refus) ;
+    4. **la marque** `traité:` — atomique, sans aperçu (exemption bornée du
+       §7.4), et seule cette ligne change ;
+    5. **l'aperçu** daté, puis **la copie** datée dans `_MAINTENANCE/` ;
+    6. **le déplacement** — `os.replace`, atomique : le message quitte la boîte
+       ou n'y touche pas ;
+    7. **la consignation** au journal. Si elle échoue, le message est **ramené**
+       dans la boîte : une archive sans trace n'existe pas.
+
+    Rend `(refus, infos)` : `refus` est `None` quand le message est rangé, et
+    `infos` dit alors où il est parti, quel aperçu et quelle copie le
+    documentent. Un échec ne perd jamais le message : ou il est intact dans la
+    boîte, ou il est rangé et consigné.
+    """
+    quand = quand or datetime.datetime.now()
+    date = quand.strftime("%Y-%m-%d") if hasattr(quand, "strftime") else str(quand)
+    absolu = _dans_la_boite(coffre, nom)
+    if absolu is None or not os.path.exists(absolu):
+        return _refus("introuvable"), None
+    nom = os.path.basename(absolu)
+    try:
+        with open(absolu, encoding="utf-8") as fichier:
+            texte = fichier.read()
+        champs, _corps = vault.lire_frontmatter(texte)
+        traite = " ".join(_liste(champs, "traité"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return _refus("illisible"), None
+
+    forme = garde_des_secrets.forme_reconnue(texte)
+    if forme:
+        return _refus("secret", forme), None
+
+    archive = os.path.join(coffre, *ARCHIVE)
+    cible = os.path.join(archive, nom)
+    if os.path.exists(cible):
+        return _refus("archive_nom_pris"), None
+
+    marque = traite or f"{date} {SIGNATURE}"
+    if not traite:
+        marque_texte, ecrit = _marquer_traite(texte, marque)
+        if not ecrit or not _ecrire_atomique(absolu, marque_texte):
+            return _refus("marque_en_echec"), None
+        texte = marque_texte
+
+    try:
+        os.makedirs(archive, exist_ok=True)
+        apercu = ecritures.ecrire_preview(
+            coffre,
+            os.path.join(*ARCHIVE, nom),
+            SIGNATURE,
+            ecritures.diff_de(cible, texte),
+            date,
+            provenance=("le geste de la personne qui traite un message reçu ; "
+                        "l'archivage suit le §7.4 du contrat"),
+            applique_par="l'interface, sur ce geste",
+        )
+        copie = ecritures.copie_datee(coffre, absolu, date)
+    except OSError:
+        return _refus("trace_en_echec"), None
+
+    try:
+        os.replace(absolu, cible)
+    except OSError:
+        return _refus("depot_en_echec"), None
+
+    try:
+        ecritures.journaliser(
+            coffre,
+            f"courrier traité : `{nom}` rangé dans `0-MEMOIRES/courrier/` "
+            f"(aperçu `{apercu}`, copie `{copie}`)",
+            date,
+        )
+    except OSError:
+        try:
+            os.replace(cible, absolu)
+        except OSError:
+            return _refus("journal_en_echec_depot", "le message est resté dans l'archive"), None
+        return _refus("journal_en_echec_depot"), None
+
+    return None, {
+        "nom": nom,
+        "marque": marque,
+        "archive": os.path.join(*ARCHIVE, nom),
+        "apercu": apercu,
+        "copie": copie,
+    }

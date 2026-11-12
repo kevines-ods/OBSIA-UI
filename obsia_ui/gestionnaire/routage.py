@@ -50,8 +50,15 @@ Routes :
                                     "envoyer"|"renoncer"} — `envoyer` écrit le
                                     message dans `_MAINTENANCE/courrier/`, son
                                     aperçu daté et la ligne de journal
+  POST /sessions/<id>/courrier-traite
+                                   le geste « Traiter » d'un message reçu
+                                   (tranche 3b) : {"tour", "nom"} — pose
+                                   `traité:` daté et signé de la personne, puis
+                                   range le fichier dans `0-MEMOIRES/courrier/`
+                                   selon §7.4 (aperçu, copie datée, journal)
 
-**Une seule route écrit dans le coffre : l'envoi d'un message.** Jusqu'à la
+**Deux routes écrivent dans le coffre, et deux seulement : l'envoi d'un message
+et le geste qui le traite.** Jusqu'à la
 phase 5, l'interface validait le bloc ```action d'un agent et écrivait le
 fichier à sa place. Ce chemin est retiré, pas doublé (phase 6, US-14, critère
 16) : une demande d'agir est désormais *transmise* à l'agent, qui écrit
@@ -61,7 +68,13 @@ transmette est un accord ou un refus. L'exception est l'annexe
 l'aperçu **complet** du fichier sur la carte, la requête ne porte qu'un
 identifiant de tour et un mot, le `de:` est posé par la conversation et jamais
 par l'écran ni par le bloc, et la destination est la boîte
-`_MAINTENANCE/courrier/` — trois choses, pas quatre. (Les sessions, elles,
+`_MAINTENANCE/courrier/` — trois choses, pas quatre. Le geste « Traiter » est
+l'autre bout du même canal, et il est plus étroit encore : la requête ne porte
+qu'un nom de fichier **déjà reçu par ce tour** (la liste blanche est le tour
+lui-même), la marque `traité:` est une exemption bornée du §7.4, et le
+déplacement vers `0-MEMOIRES/courrier/` passe par l'aperçu, la copie datée et
+la consignation du même §7.4 — jamais d'effacement, jamais d'écrasement. (Les
+sessions, elles,
 s'écrivent dans le dossier de données de l'interface depuis la phase 2 : ce
 n'est pas le coffre, et la remise à zéro de la phase 12 en est un usage de
 plus, pas une exception nouvelle.)
@@ -127,4 +140,5 @@ SESSIONS_POST = {
     "bilan": "_post_bilan",
     "reprise": "_post_reprise",
     "courrier": "_post_courrier",
+    "courrier-traite": "_post_courrier_traite",
 }
