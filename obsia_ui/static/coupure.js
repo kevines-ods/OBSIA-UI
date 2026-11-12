@@ -63,6 +63,14 @@ function appliquerMorceau(type, morceau) {
   const tours = dernierEtat.tours || [];
   for (let i = tours.length - 1; i >= 0; i--) {
     if (!tours[i].termine) {
+      // Un morceau appliqué rend caduque toute relecture **en vol** : partie
+      // avant le morceau, elle porte un état plus ancien que l'écran, et
+      // l'appliquer ferait disparaître un texte déjà lu (PR #128, même garde :
+      // son numéro est dépassé, elle se taira à son retour). C'est la course
+      // que la relecture adverse a nommée : le filet du tour et le `open`
+      // d'après coupure relisent, eux, **après** le morceau, donc sur un
+      // numéro frais.
+      rafraichirSeq += 1;
       if (type === "reponse") tours[i].reponse = (tours[i].reponse || "") + morceau;
       else tours[i].raisonnement = (tours[i].raisonnement || "") + morceau;
       rendreTache(dernierEtat);

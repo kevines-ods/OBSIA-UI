@@ -99,7 +99,10 @@ class SocleMixin:
             raise CorpsInvalide(
                 f"corps trop gros : {longueur} octets, {TAILLE_MAX_JSON} au plus"
             )
-        if longueur == 0:
+        # `<= 0`, pas `== 0` (même garde que `_corps_brut`) : une longueur
+        # négative ne doit pas partir en `read()` — une taille négative y
+        # serait lue comme « tout jusqu'à la fin », et la connexion attendrait.
+        if longueur <= 0:
             return {}
         try:
             corps = json.loads(self.rfile.read(longueur))
