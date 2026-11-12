@@ -136,6 +136,18 @@ produit). Les chemins d'échec sont éprouvés **un par un** — boîte, aperçu
 archive et journal rendus non inscriptibles, chacun avec son code et l'état du
 coffre attendu — et la route par son `FauxServeur`, sans réseau : liste blanche
 du tour, `non_injecte`, `sans_tour`, 404, `deja_traite`.
+Puis **92,5 %** (6608/7146) le 2026-11-12, à la tranche 1 « ne plus relire
+toute la session à chaque morceau » : le morceau du direct s'ajoute **en page**
+(`obsia_ui/static/` — le compteur d'instructions n'y voit rien, c'est dit ici,
+et la preuve vit dans une suite qui **exécute** la page : un tour de quatre
+morceaux passe de **5 à 1** lectures et de **1290 à 239 octets** échangés) ;
+`obsia_ui/gestionnaire/socle.py` gagne les trois refus du corps JSON
+(152/160, **95,0 %** exécuté — longueur illisible, plafond refusé **avant
+lecture**, JSON qui n'est pas un objet, chacun éprouvé contre un serveur vrai,
+avec l'objet normal qui crée toujours sa conversation) ; et l'import de `segno`
+descend dans la seule route qui s'en sert — le serveur démarre sans lui,
+éprouvé (503 en le nommant sur `/appairage`), un saut **conditionnel** au sens
+des règles ci-dessous.
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un

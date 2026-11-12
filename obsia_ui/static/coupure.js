@@ -42,6 +42,44 @@ function rangerLeFilet() {
 // filet juste après la fin d'un tour (relecture du Contradicteur, PR #128).
 let rafraichirSeq = 0;
 
+// Le direct (tranche 1 du 2026-11-12) : le flux pousse chaque fragment de
+// réponse et de raisonnement, et il serait absurde de payer un `GET
+// /sessions/<id>` complet — l'état de **toute** la conversation — pour un
+// fragment que le serveur vient de nous donner. Le morceau s'ajoute donc au
+// tour en cours **en page**, et la relecture complète reste réservée à
+// l'ouverture, à la coupure, à la fin du tour et au repli.
+//
+// Le repli est la garde : un morceau qui n'a pas son tour (état jamais relu,
+// conversation changée pendant l'appel, tour déjà terminé) rend `false`, et
+// l'appelant retombe sur `rafraichir()` — un fragment ne se perd jamais, il
+// coûte au pire une relecture.
+//
+// Le reste de l'état (présence des agents, niveau, usage du contexte) reste
+// celui de la dernière relecture : c'est le contrat, un fragment de texte
+// n'écrit rien dans le coffre — ce qui écrit relit, comme avant.
+function appliquerMorceau(type, morceau) {
+  if (typeof morceau !== "string") return false;
+  if (!dernierEtat || dernierEtat.id !== idSessionCourante) return false;
+  const tours = dernierEtat.tours || [];
+  for (let i = tours.length - 1; i >= 0; i--) {
+    if (!tours[i].termine) {
+      // Un morceau appliqué rend caduque toute relecture **en vol** : partie
+      // avant le morceau, elle porte un état plus ancien que l'écran, et
+      // l'appliquer ferait disparaître un texte déjà lu (PR #128, même garde :
+      // son numéro est dépassé, elle se taira à son retour). C'est la course
+      // que la relecture adverse a nommée : le filet du tour et le `open`
+      // d'après coupure relisent, eux, **après** le morceau, donc sur un
+      // numéro frais.
+      rafraichirSeq += 1;
+      if (type === "reponse") tours[i].reponse = (tours[i].reponse || "") + morceau;
+      else tours[i].raisonnement = (tours[i].raisonnement || "") + morceau;
+      rendreTache(dernierEtat);
+      return true;
+    }
+  }
+  return false;
+}
+
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;

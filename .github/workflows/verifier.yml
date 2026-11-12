@@ -93,6 +93,11 @@ jobs:
           # retour sur l'onglet, et un filet de 15 s relit la conversation pendant
           # un tour puis se range dès qu'il finit.
           lancer python3 tests/test_resynchronisation_du_flux.py
+          # La tranche 1 du 2026-11-12 : le direct. Le flux pousse chaque
+          # fragment de réponse et de raisonnement — la page l'ajoute au tour
+          # en cours sans relire la conversation ; seule la fin du tour
+          # relit, et un fragment sans tour en cours replie sur la relecture.
+          lancer python3 tests/test_morceaux_sans_relecture.py
           # La phase 13 : la liste vient des fiches du coffre à l'identique, une
           # fiche retirée disparaît, activer et désactiver n'écrit que dans le
           # dossier de données de l'interface (fiches relues identiques octet pour
@@ -270,9 +275,15 @@ jobs:
           # est donné, la composition d'avant sinon.
           lancer python3 tests/test_adresse_appairage.py
           lancer python3 tests/test_appairage_public.py
+          # segno ne sert qu'au QR : absent, le serveur démarre quand même et
+          # la route d'appairage le nomme (503).
+          lancer python3 tests/test_appairage_sans_segno.py
           lancer python3 tests/test_fichiers_sans_jeton.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
+          # Un corps JSON mal formé est la faute du client : 400, plafond
+          # refusé avant lecture — jamais le 500 du filet.
+          lancer python3 tests/test_corps_json_refuse.py
           # La tranche 2 du courrier : les onze refus, les bornes, le `de:` jamais
           # lu dans le bloc, l'envoi en trois choses, et la carte de bout en bout
           # (annexe contrat-courrier.md).

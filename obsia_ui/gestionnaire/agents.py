@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 
-import segno
 from .. import agents_cli, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
@@ -136,6 +135,16 @@ class AgentsMixin:
         return
 
     def _get_appairage(self, chemin: str, morceaux: list[str]) -> None:
+        # Importé ici, pas au-dessus : segno ne sert qu'au QR de cette route, et
+        # une machine sans lui doit quand même pouvoir **démarrer** l'interface
+        # (CONSTRAINTS : c'est une absence contournée, pas un échec armé).
+        # Absent : la route le dit au lieu de rendre au filet (500) ou au
+        # silence. Seule dépendance hors bibliothèque standard — docs/STACK.md.
+        try:
+            import segno
+        except ImportError as exc:
+            self._json(503, {"code": "segno_absent", "erreur": str(exc)})
+            return
         url = adresse_d_appairage(self.deps.config)
         qr = segno.make(url)
         self._json(200, {"url": url, "qr_data_uri": qr.svg_data_uri(scale=4)})
