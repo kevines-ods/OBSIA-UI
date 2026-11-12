@@ -60,6 +60,9 @@ DOMAINES = {
         # T2 du courrier : la carte d'un message annoncé, et la décision qui
         # l'envoie (annexe contrat-courrier.md)
         "_carte_de_courrier", "_post_courrier",
+        # T3a du courrier : la boîte relue en fin de tour, et le tour neuf que
+        # les non-lus ouvrent — éteint par défaut (cadrage T3, Q1)
+        "_courrier_apres_tour", "_courrier_un_tour",
     },
     "versions": {
         "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
@@ -150,7 +153,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 116 méthodes du gestionnaire sont toutes réparties", len(tout) == 116, len(tout))
+    verifier("les 118 méthodes du gestionnaire sont toutes réparties", len(tout) == 118, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
