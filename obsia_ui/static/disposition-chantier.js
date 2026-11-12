@@ -34,8 +34,14 @@ async function chargerDispositionPourSession() {
     await chargerDisposition();
     return;
   }
+  // La garde de séquence : ce chargement-ci rend caduque toute réponse encore
+  // en vol (le global du script, un changement de conversation pressé) — et
+  // réciproquement, sa propre réponse se jette si un chargement plus récent
+  // est parti avant qu'elle revienne.
+  const seq = ++chargementSeq;
   try {
     const rep = await appel("GET", "/disposition?cible=" + encodeURIComponent(cible));
+    if (seq !== chargementSeq) return;
     if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
       const identique = rep.preset === dispositionCourante.preset
         && JSON.stringify(rep.colonnes) === JSON.stringify(dispositionCourante.colonnes);
@@ -63,6 +69,7 @@ async function chargerDispositionPourSession() {
       annoncerRefus("La disposition enregistrée pour cette conversation n'est pas reconnue. La disposition par défaut est affichée.");
       refusAnnonce = true;
       await chargerDisposition();
+      if (seq !== chargementSeq) return;
       rafraichirMenuApparence();
     }
   } catch (e) {
@@ -76,6 +83,7 @@ async function chargerDispositionPourSession() {
     derniereCibleDisposition = cible;
     dispositionPropre = false;
     await chargerDisposition();
+    if (seq !== chargementSeq) return;
     rafraichirMenuApparence();
   }
 }
