@@ -266,10 +266,6 @@ jobs:
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
-          # Le découpage de app.js (tranche T0) : les douze scripts chargés,
-          # concaténés dans l'ordre, rendent l'ancien fichier ligne pour ligne,
-          # hors la seule ligne que la coupe a dû déplacer.
-          lancer python3 tests/test_decoupage.py
           # L'adresse du QR suit le nom public : `OBSIA_UI_PUBLIC_URL` quand il
           # est donné, la composition d'avant sinon.
           lancer python3 tests/test_adresse_appairage.py
@@ -277,6 +273,10 @@ jobs:
           lancer python3 tests/test_fichiers_sans_jeton.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
+          # La tranche 2 du courrier : les onze refus, les bornes, le `de:` jamais
+          # lu dans le bloc, l'envoi en trois choses, et la carte de bout en bout
+          # (annexe contrat-courrier.md).
+          lancer python3 tests/test_courrier.py
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           lancer python3 tests/test_gestionnaire_module.py

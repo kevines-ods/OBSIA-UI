@@ -95,6 +95,13 @@ class Tour:
     # la consigne complète envoyée au modèle ; la bulle dit la demande de la
     # personne, ou que la boucle a relancé le gestionnaire. `None` ailleurs.
     affichage: dict | None = None
+    # T2 du courrier : la carte du message que ce tour propose d'envoyer —
+    # `{statut, refus, de, date, pour, projet, sujet, corps, nom, apercu,
+    # chemin, bloc}`. `statut` vaut "en_attente" | "refuse" | "envoye" |
+    # "renonce" ; le `bloc` brut y est gardé pour que l'envoi le **relise** au
+    # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
+    # `None` pour un tour qui ne propose pas de message.
+    courrier: dict | None = None
 
 
 @dataclass
@@ -948,6 +955,18 @@ class MagasinDeSessions:
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    def poser_courrier(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Pose la carte d'un message (T2 du courrier) et l'annonce aux écrans.
+
+        La carte est le seul endroit où l'écran apprend ce que le bloc disait :
+        les champs lus, le nom du fichier, l'aperçu — ou le refus et sa phrase.
+        Le `bloc` brut y reste, pour que l'envoi relise au lieu de croire.
+        """
+        with self._verrou:
+            tour.courrier = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "courrier", "courrier": carte})
 
     #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
     STATUTS_SOUS_AGENT_TERMINAUX = (

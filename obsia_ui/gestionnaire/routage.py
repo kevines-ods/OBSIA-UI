@@ -45,15 +45,26 @@ Routes :
                                     {"decision": "apercu"|"ecrire"|"refuser",
                                     "empreinte"} — écrire exige l'empreinte
                                     rendue par l'aperçu
+  POST /sessions/<id>/courrier     la décision sur un message annoncé (tranche 2
+                                    du courrier) : {"tour", "decision":
+                                    "envoyer"|"renoncer"} — `envoyer` écrit le
+                                    message dans `_MAINTENANCE/courrier/`, son
+                                    aperçu daté et la ligne de journal
 
-**Plus aucune route n'écrit dans le coffre.** Jusqu'à la phase 5, l'interface validait
-le bloc ```action d'un agent et écrivait le fichier à sa place. Ce chemin est
-retiré, pas doublé (phase 6, US-14, critère 16) : une demande d'agir est
-désormais *transmise* à l'agent, qui écrit lui-même, avec ses propres outils —
-la seule chose que cette interface transmette est un accord ou un refus. (Les
-sessions, elles, s'écrivent dans le dossier de données de l'interface depuis la
-phase 2 : ce n'est pas le coffre, et la remise à zéro de la phase 12 en est un
-usage de plus, pas une exception nouvelle.)
+**Une seule route écrit dans le coffre : l'envoi d'un message.** Jusqu'à la
+phase 5, l'interface validait le bloc ```action d'un agent et écrivait le
+fichier à sa place. Ce chemin est retiré, pas doublé (phase 6, US-14, critère
+16) : une demande d'agir est désormais *transmise* à l'agent, qui écrit
+lui-même, avec ses propres outils — la seule chose que cette interface
+transmette est un accord ou un refus. L'exception est l'annexe
+`contrat-courrier.md`, et elle est étroite : la personne vient de lire
+l'aperçu **complet** du fichier sur la carte, la requête ne porte qu'un
+identifiant de tour et un mot, le `de:` est posé par la conversation et jamais
+par l'écran ni par le bloc, et la destination est la boîte
+`_MAINTENANCE/courrier/` — trois choses, pas quatre. (Les sessions, elles,
+s'écrivent dans le dossier de données de l'interface depuis la phase 2 : ce
+n'est pas le coffre, et la remise à zéro de la phase 12 en est un usage de
+plus, pas une exception nouvelle.)
 
 Deux fournisseurs, choisis à la création d'une session (Ollama est retiré
 depuis la phase 27, US-80) : `openai_compat` (toute API compatible OpenAI,
@@ -115,4 +126,5 @@ SESSIONS_POST = {
     "revue": "_post_revue",
     "bilan": "_post_bilan",
     "reprise": "_post_reprise",
+    "courrier": "_post_courrier",
 }

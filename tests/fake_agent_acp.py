@@ -43,7 +43,10 @@ import json
 import os
 import sys
 
-REPONSE = "Bonjour, c'est le faux agent."
+#: Le texte du tour. `FAKE_ACP_REPONSE` le remplace pour une suite qui a besoin
+#: d'un tour porteur d'un bloc (le ```message du courrier) ; la variable
+#: absente, rien ne change pour les autres suites.
+REPONSE = os.environ.get("FAKE_ACP_REPONSE") or "Bonjour, c'est le faux agent."
 RAISONNEMENT = "Je réfléchis à la demande."
 
 #: La panne demandée, ou la chaîne vide (comportement normal).

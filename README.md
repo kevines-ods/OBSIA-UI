@@ -198,6 +198,8 @@ Une équipe se désigne **par son `nom:`**, parce que c'est ce que la liste mont
 
 **La zone de message fait ce qu'on attend d'elle, et le dit** (phase 10, US-11 / US-20 / US-21). Le champ est un contrôle **multi-lignes** : `Entrée` y ajoute une ligne et **n'envoie pas** — l'envoi passe par le bouton « Envoyer », et une phrase sous le champ le rappelle, parce qu'un champ qui ne suit pas l'habitude doit le dire à l'écran. Un texte collé garde ses retours à la ligne, et une consigne de plusieurs lignes part **au caractère près** : rien ne la rogne, ne la recopie ni ne la recoupe en chemin. Le fil, lui, se sélectionne et se copie comme n'importe quel texte : `Ctrl+C` y fait ce qu'il fait partout. C'est la seule tranche du chantier dont la preuve se fait d'abord **au navigateur** — un DOM simulé peut dire qu'un champ est multi-lignes, pas qu'`Entrée` y insère une ligne ; seul un vrai navigateur le montre, et les relevés, captures à l'appui, sont au carnet de la phase.
 
+**Le courrier inter-agents — tranche 2, l'envoi seul** (annexe `contrat-courrier.md` du contrat). Un agent peut proposer d'envoyer un message en écrivant un bloc ` ```message ` dans sa réponse : trois clés (`pour:`, `projet:`, `sujet:`), une ligne `---`, puis le corps. Le serveur **retire le bloc du fil** et le transforme en **carte** : les cinq champs lisibles (de, à, projet, sujet, date), le nom du fichier, et l'**aperçu complet** du fichier tel qu'il sera écrit. **Rien n'est écrit tant que la personne n'a pas cliqué** : « Envoyer » écrit alors trois choses — le message dans `_MAINTENANCE/courrier/`, son aperçu daté dans `_MAINTENANCE/previews/`, la ligne de journal — et « Ne pas envoyer » n'écrit rien. Le `de:` **ne se lit jamais dans le bloc** : la route le pose depuis la conversation, et la requête ne porte qu'un identifiant de tour et un mot ; un bloc qui prétend se nommer est refusé à la carte. Les onze refus (clé manquante, `de:` présent, destinataire inconnu, projet absent de `0-PROJETS/`, sujet ou corps vide, bornes de 120 et 8 000 signes, nom déjà pris, deux blocs dans un tour…) sont une phrase chacun, et **n'écrivent rien**. La loi vit dans `obsia_ui/courrier.py`, la carte dans `static/courrier.js` — qui n'affiche que ce que le serveur a compris. Cette tranche **n'injecte rien** dans une conversation, n'accuse pas les `lu:`, n'archive rien : c'est la tranche 3.
+
 ## Vérifier
 
 ```bash
@@ -309,6 +311,7 @@ python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du co
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés
 python3 tests/test_routes_get.py    # le routage GET : chaque route connue servie sous jeton, la liste figée
 python3 tests/test_routes_post.py   # le routage POST : chaque route connue répond sous jeton, les statuts et les tables figés
+python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la carte de bout en bout
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
@@ -318,7 +321,6 @@ python3 tests/test_reprise_du_fil.py   # une session neuve subie reprend le fil 
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
-python3 tests/test_decoupage.py  # le découpage de app.js : les douze scripts chargés rendent l'ancien fichier ligne pour ligne, hors la ligne déplacée (le temps de la bascule)
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition
 python3 tests/test_appairage_public.py  # la route /appairage sert le nom public (et le jeton), pas l'adresse locale
 python3 tests/test_nouveau_jeton.py     # le jeton se renouvelle en une commande : .env, affichage, relance, journal

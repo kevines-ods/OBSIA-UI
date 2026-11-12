@@ -177,9 +177,19 @@ def note_de_creation(racine, chemin, quand=None):
     return nom
 
 
-def ecrire_preview(racine, chemin, agent, diff, quand=None):
-    """Garde ce que la personne a lu : l'aperçu accordé, daté."""
+def ecrire_preview(racine, chemin, agent, diff, quand=None, provenance=None, applique_par=None):
+    """Garde ce que la personne a lu : l'aperçu accordé, daté.
+
+    `provenance` et `applique_par` disent qui a proposé l'écriture, qui l'a
+    accordée, et qui l'applique. L'aperçu d'une permission (le défaut : un
+    sous-agent écrit) et celui d'un envoi du courrier (l'interface écrit, sur
+    décision de la personne, annexe `contrat-courrier.md`) ne racontent pas la
+    même chose : la trace ne doit pas prêter l'un à l'autre.
+    """
     quand = quand or maintenant()
+    provenance = provenance or (f"proposée par le sous-agent {agent} "
+                                f"et accordée par la personne le {quand}")
+    applique_par = applique_par or "le sous-agent"
     dossier = os.path.join(racine, "_MAINTENANCE", "previews")
     os.makedirs(dossier, exist_ok=True)
     relatif, zone = chemin_lisible(racine, chemin)
@@ -192,13 +202,12 @@ def ecrire_preview(racine, chemin, agent, diff, quand=None):
             "---\n"
             "schema: 1\n"
             "type: maintenance\n"
-            f"description: \"Preview — écriture de {relatif} proposée par le sous-agent "
-            f"{agent} et accordée par la personne le {quand}.\"\n"
+            f"description: \"Preview — écriture de {relatif} {provenance}.\"\n"
             "---\n\n"
             f"# Preview — {quand} — écriture de {relatif}\n\n"
-            f"- sous-agent : `{agent}`\n"
+            f"- agent : `{agent}`\n"
             f"- zone : `{zone}`\n"
-            f"- accord donné le {quand}, l'écriture est appliquée par le sous-agent.\n\n"
+            f"- {provenance} ; l'écriture est appliquée par {applique_par}.\n\n"
             "```diff\n"
             f"{diff}\n"
             "```\n")

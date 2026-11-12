@@ -91,6 +91,7 @@ STATUTS = {
     "/sessions/inconnue/revue": 404,
     "/sessions/inconnue/bilan": 404,
     "/sessions/inconnue/reprise": 404,
+    "/sessions/inconnue/courrier": 404,
     "/mcp-interface/cle": 202,
     "/sessions/inconnue/sous-agent/prop": 400,
     "/sessions/inconnue/sous-agent/prop/arret": 409,
@@ -101,6 +102,7 @@ CORPS = {
     "/sessions/inconnue/version": {"version": "x"},
     "/sessions/inconnue/nom": {"nom": "x"},
     "/disposition/defaut": {"cible": "session:inconnue"},
+    "/sessions/inconnue/courrier": {"tour": "x", "decision": "envoyer"},
 }
 
 #: Le fragment de corps qui **distingue** la route du repli. Un 404 ne prouve rien
@@ -126,6 +128,7 @@ FRAGMENTS = {
     "/sessions/inconnue/revue": b"session introuvable",
     "/sessions/inconnue/bilan": b"session introuvable",
     "/sessions/inconnue/reprise": b"session introuvable",
+    "/sessions/inconnue/courrier": b"session introuvable",
 }
 
 #: Le routage figé, valeurs comprises — pas seulement les clés : une méthode mal
@@ -155,6 +158,7 @@ METHODES_SESSIONS = {
     "revue": "_post_revue",
     "bilan": "_post_bilan",
     "reprise": "_post_reprise",
+    "courrier": "_post_courrier",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.

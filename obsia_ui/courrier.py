@@ -1,0 +1,301 @@
+# -*- coding: utf-8 -*-
+"""Le courrier inter-agents, tranche 2 : l'envoi seul.
+
+L'annexe `contrat-courrier.md` (VAULT-CONTRACT.md §6) dit la loi ; ce module
+l'applique, et rien d'autre. Il **lit** le bloc ` ```message ` qu'un agent a
+écrit dans son tour, il **vérifie** les refus du cadrage, il **montre**
+l'aperçu du fichier — c'est ce que la carte `static/courrier.js` affiche — et
+il **n'écrit** qu'une fois la personne d'accord. Trois choses sont écrites
+alors, jamais quatre : le message dans la boîte, son aperçu daté, la ligne de
+journal. Un refus, lui, n'écrit rien du tout.
+
+`de:` n'est jamais lu dans le bloc : l'interface le pose depuis la
+conversation, et `ecrire` ne connaît que le nom qu'on lui donne. Un bloc qui
+prétend se nommer est refusé à la carte (`de_dans_le_bloc`), et l'écrivain ne
+le lirait pas de toute façon — c'est la même règle aux deux bouts.
+
+Ce que la tranche 2 ne fait pas, par décision du cadrage : rien n'est injecté
+dans une conversation, `lu:` ne s'acquitte pas, `traité:` n'archive rien. Les
+deux champs du gabarit restent donc vides, et personne ne les relit.
+"""
+
+import datetime
+import os
+import re
+import unicodedata
+
+from obsia_ui import chantiers, ecritures, vault
+
+#: La boîte vivante et son archive (annexe, « les deux dossiers de la boîte »).
+BOITE = ("_MAINTENANCE", "courrier")
+ARCHIVE = ("0-MEMOIRES", "courrier")
+
+#: Les deux bornes du cadrage, en signes : au-delà, le refus `trop_long`.
+LONGUEUR_SUJET = 120
+LONGUEUR_CORPS = 8000
+
+#: Les trois clés que le bloc porte, et le séparateur qui ouvre le corps.
+CLES = ("pour", "projet", "sujet")
+SEPARATEUR = "---"
+MOTIF_MESSAGE = re.compile(r"```message[ \t]*\n(.*?)\n```", re.DOTALL)
+LONGUEUR_SLUG = 60
+
+#: Chaque refus tient en une phrase lisible : c'est ce que la carte affiche.
+#: Les onze premiers sont ceux du cadrage ; les deux suivants gardent la forme
+#: du bloc (un séparateur manquant, une clé que la tranche 2 ne lit pas).
+REFUS = {
+    "sans_bloc": "aucun bloc `message` dans ce tour : il n'y a rien à envoyer.",
+    "second_bloc": "deux blocs `message` dans un même tour : un seul message à la fois.",
+    "sans_separateur": "le bloc `message` n'a pas de ligne `---` : le corps du message ne commence nulle part.",
+    "de_dans_le_bloc": "`de:` ne s'écrit pas dans le bloc : l'interface le pose depuis la conversation.",
+    "cle_inconnue": "le bloc `message` porte une clé que cette tranche ne lit pas.",
+    "cle_manquante": "le bloc `message` lui manque une clé : il en faut trois (`pour:`, `projet:`, `sujet:`).",
+    "adresses_vides": "`pour:` et `projet:` sont vides : ce message ne vise personne et ne se range nulle part.",
+    "sujet_vide": "le sujet est vide : un message sans sujet ne se retrouve pas.",
+    "pour_inconnu": "`pour:` ne nomme aucun agent du coffre.",
+    "projet_inconnu": "`projet:` ne correspond à aucun projet de `0-PROJETS/`.",
+    "corps_vide": "le corps du message est vide.",
+    "trop_long": "le message dépasse les bornes : 120 signes de sujet, 8 000 de corps.",
+    "nom_pris": "un message de ce nom existe déjà dans la boîte : rien n'a été écrasé.",
+    "journal_en_echec": "le journal n'a pas pu être écrit : le message n'a donc pas été posé (rien sans trace).",
+}
+
+
+def _refus(code, detail=""):
+    """Un refus : son code stable, et la phrase que la personne lira."""
+    motif = REFUS[code]
+    if detail:
+        motif = f"{motif} ({detail})"
+    return {"code": code, "motif": motif}
+
+
+def normaliser(nom):
+    """La forme comparable d'un nom : sans accent, sans casse, sans séparateur."""
+    texte = unicodedata.normalize("NFKD", str(nom or ""))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return re.sub(r"[^0-9a-z]+", "", texte.lower())
+
+
+def _slug(texte):
+    """Un morceau de nom de fichier : sans accent, en minuscules, borné."""
+    propre = unicodedata.normalize("NFKD", str(texte or ""))
+    propre = "".join(c for c in propre if not unicodedata.combining(c))
+    propre = re.sub(r"[^0-9a-zA-Z]+", "-", propre).strip("-").lower()
+    return propre[:LONGUEUR_SLUG] or "message"
+
+
+def extraire(texte):
+    """Retire les blocs `message` du texte du tour, et les rend dans l'ordre.
+
+    Le texte rendu est celui que le fil affiche : la carte remplace le bloc,
+    qui n'a pas à être relu en clair sous la bulle de l'agent.
+    """
+    blocs = [m.group(1) for m in MOTIF_MESSAGE.finditer(texte or "")]
+    propre = MOTIF_MESSAGE.sub("", texte or "")
+    return propre.strip("\n"), blocs
+
+
+def _lire_bloc(bloc):
+    """Les trois clés lues, les autres clés vues, et le corps du message.
+
+    `autres` garde les clés que la tranche 2 ne lit pas — dont `de:`, que
+    l'écrivain ne lit **jamais**. `corps` vaut `None` quand le séparateur
+    manque : sans lui, il n'y a pas de corps, et le bloc est refusé.
+    """
+    entete, corps, apres = [], [], False
+    for ligne in (bloc or "").splitlines():
+        if not apres and ligne.strip() == SEPARATEUR:
+            apres = True
+            continue
+        (corps if apres else entete).append(ligne)
+    champs, autres = {}, []
+    for ligne in entete:
+        if not ligne.strip():
+            continue
+        cle, _, valeur = ligne.partition(":")
+        cle = cle.strip().lower()
+        if cle in CLES:
+            champs[cle] = valeur.strip()
+        else:
+            autres.append(cle)
+    return champs, autres, "\n".join(corps).strip() if apres else None
+
+
+def _resoudre_agent(coffre, brute):
+    """Le nom réel de l'agent du coffre, ou `None` s'il n'y en a pas."""
+    voulu = normaliser(brute)
+    if not voulu:
+        return None
+    try:
+        agents = vault.lister_agents(coffre)
+    except (vault.CoffreIntrouvable, OSError):
+        return None
+    for agent in agents:
+        if normaliser(agent.nom) == voulu:
+            return agent.nom
+    return None
+
+
+def _resoudre_projet(coffre, brute):
+    """Le nom réel du dossier de `0-PROJETS/`, ou `None` s'il n'existe pas."""
+    voulu = normaliser(brute)
+    if not voulu:
+        return None
+    dossier = os.path.join(coffre, chantiers.DOSSIER_PROJETS)
+    try:
+        noms = sorted(os.listdir(dossier))
+    except OSError:
+        return None
+    for nom in noms:
+        if normaliser(nom) == voulu and os.path.isdir(os.path.join(dossier, nom)):
+            return nom
+    return None
+
+
+def nom_du_message(de, sujet, quand):
+    """Le nom du fichier : daté à l'heure, l'agent et le sujet — unique au coffre.
+
+    L'heure est dans le nom pour que deux messages du même jour ne se
+    disputent pas la même place ; deux envois de la même minute, eux, se
+    refusent (`nom_pris`) plutôt que de s'écraser.
+    """
+    return f"{quand.strftime('%Y-%m-%d-%Hh%M')}-{_slug(de)}-{_slug(sujet)}.md"
+
+
+def _texte(de, message, quand):
+    """Le fichier tel qu'il sera écrit — et tel que la carte le montre."""
+    sujet = message["sujet"].replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        "---\n"
+        "kind: message\n"
+        f"date: {quand.strftime('%Y-%m-%d')}\n"
+        f"de: {de}\n"
+        f"pour:{' ' + message['pour'] if message['pour'] else ''}\n"
+        f"projet:{' ' + message['projet'] if message['projet'] else ''}\n"
+        f'sujet: "{sujet}"\n'
+        "lu: []\n"
+        "traité:\n"
+        "---\n\n"
+        f"{message['corps']}\n"
+    )
+
+
+def _permis(coffre, champs, autres, corps, de, quand, refuser_de=True):
+    """Juge le contenu du bloc ; rend `(refus, message)` — un seul des deux.
+
+    `de` ne sert qu'à nommer le fichier : sa valeur ne vient pas du bloc.
+    `refuser_de` distingue les deux bouts de la même règle : la carte refuse un
+    bloc qui prétend se nommer, et l'écrivain, lui, ne lit tout simplement
+    jamais cette clé — il écrit l'agent qu'on lui donne. Les clés que la
+    tranche 2 ne connaît pas, elles, se refusent partout.
+    """
+    if refuser_de and "de" in autres:
+        return _refus("de_dans_le_bloc"), None
+    inconnues = [cle for cle in autres if cle and cle != "de"]
+    if inconnues:
+        return _refus("cle_inconnue", f"`{inconnues[0]}:`"), None
+    manquantes = [cle for cle in CLES if cle not in champs]
+    if manquantes:
+        return _refus("cle_manquante", f"`{manquantes[0]}:`"), None
+    pour, projet, sujet = champs["pour"], champs["projet"], champs["sujet"]
+    if not pour and not projet:
+        return _refus("adresses_vides"), None
+    if not sujet:
+        return _refus("sujet_vide"), None
+    agent = _resoudre_agent(coffre, pour) if pour else ""
+    if pour and agent is None:
+        return _refus("pour_inconnu", f"`{pour}`"), None
+    chantier = _resoudre_projet(coffre, projet) if projet else ""
+    if projet and chantier is None:
+        return _refus("projet_inconnu", f"`{projet}`"), None
+    if not corps:
+        return _refus("corps_vide"), None
+    if len(sujet) > LONGUEUR_SUJET or len(corps) > LONGUEUR_CORPS:
+        return _refus("trop_long", f"{len(sujet)} / {len(corps)} signes"), None
+    nom = nom_du_message(de, sujet, quand)
+    if os.path.exists(os.path.join(coffre, *BOITE, nom)):
+        return _refus("nom_pris", nom), None
+    return None, {"nom": nom, "pour": agent, "projet": chantier, "sujet": sujet, "corps": corps}
+
+
+def _carte(de, quand, bloc):
+    """La carte vide : les cinq champs, le nom, l'aperçu, et le bloc relu."""
+    return {
+        "statut": "refuse", "refus": None, "de": de, "date": quand.strftime("%Y-%m-%d"),
+        "pour": "", "projet": "", "sujet": "", "corps": "", "nom": "", "apercu": "",
+        "chemin": "", "bloc": bloc,
+    }
+
+
+def analyser(coffre, blocs, de, quand=None):
+    """La carte d'un tour : ce que la personne lira avant de décider.
+
+    Elle ne décide rien, ne devine rien et n'écrit rien : elle dit les champs
+    lus, le nom du fichier, l'aperçu complet, ou le refus et sa phrase. Un
+    bloc refusé n'a pas de bouton — rien à envoyer.
+    """
+    quand = quand or datetime.datetime.now()
+    blocs = list(blocs or [])
+    carte = _carte(de, quand, blocs[0] if blocs else "")
+    if not blocs:
+        carte["refus"] = _refus("sans_bloc")
+        return carte
+    if len(blocs) > 1:
+        carte["refus"] = _refus("second_bloc")
+        return carte
+    champs, autres, corps = _lire_bloc(blocs[0])
+    carte.update({cle: champs.get(cle, "") for cle in CLES}, corps=corps or "")
+    if corps is None:
+        carte["refus"] = _refus("sans_separateur")
+        return carte
+    if "de" in autres:
+        carte["refus"] = _refus("de_dans_le_bloc")
+        return carte
+    refus, message = _permis(coffre, champs, autres, corps, de, quand)
+    if refus is not None:
+        carte["refus"] = refus
+        return carte
+    carte.update(statut="en_attente", nom=message["nom"],
+                 chemin=os.path.join(*BOITE, message["nom"]),
+                 pour=message["pour"], projet=message["projet"], corps=message["corps"],
+                 apercu=_texte(de, message, quand))
+    return carte
+
+
+def ecrire(coffre, bloc, de, quand=None):
+    """Écrit le message du bloc pour l'agent `de` — rend `(refus, infos)`.
+
+    `de:` n'est **jamais** lu dans le bloc : même si la ligne y figure,
+    l'en-tête porte l'agent donné ici, et rien d'autre. Les clés que la
+    tranche 2 ne lit pas ne sont pas relues non plus. L'ordre est imposé :
+    l'aperçu, puis le journal, puis le message — ainsi un journal en échec
+    laisse la boîte vide, et il n'existe jamais de message sans trace.
+    """
+    quand = quand or datetime.datetime.now()
+    champs, autres, corps = _lire_bloc(bloc)
+    if corps is None:
+        return _refus("sans_separateur"), None
+    refus, message = _permis(coffre, champs, autres, corps, de, quand, refuser_de=False)
+    if refus is not None:
+        return refus, None
+    absolu = os.path.join(coffre, *BOITE, message["nom"])
+    texte = _texte(de, message, quand)
+    os.makedirs(os.path.dirname(absolu), exist_ok=True)
+    ecritures.ecrire_preview(
+        coffre, absolu, de, ecritures.diff_de(absolu, texte), quand.strftime("%Y-%m-%d"),
+        provenance=(f"proposée par l'agent {de} et envoyée sur la décision de la personne "
+                    f"le {quand.strftime('%Y-%m-%d')}"),
+        applique_par="l'interface, sur cette décision")
+    ligne = (f"envoi d'un message de `{de}` à `{message['pour'] or '—'}` "
+             f"(projet `{message['projet'] or '—'}`) : `{os.path.join(*BOITE, message['nom'])}`")
+    try:
+        ecritures.journaliser(coffre, ligne, quand.strftime("%Y-%m-%d"))
+    except OSError:
+        return _refus("journal_en_echec"), None
+    try:
+        with open(absolu, "x", encoding="utf-8") as fichier:
+            fichier.write(texte)
+    except FileExistsError:
+        return _refus("nom_pris", message["nom"]), None
+    return None, {"nom": message["nom"], "chemin": os.path.join(*BOITE, message["nom"]),
+                  "date": quand.strftime("%Y-%m-%d")}

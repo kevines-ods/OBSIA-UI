@@ -169,6 +169,13 @@ def mesurer_un_script(script: str) -> int:
     threading.settrace(traceur.globaltrace)
     sys.settrace(traceur.globaltrace)
     code_sortie = 0
+    # Le script doit se croire lancé comme le README le demande — `python3
+    # tests/test_X.py` — et non avec les options de cette commande : une suite
+    # qui lit `sys.argv` (les `unittest.main()`, par exemple) recevait
+    # `--traceur` et sortait en 2, ce qui rendait la mesure impossible pour
+    # tout le dépôt. `runpy` ne touche pas à `sys.argv` ; c'est donc à nous de
+    # le poser.
+    sys.argv = [os.path.abspath(script)]
     try:
         with contextlib.redirect_stdout(sys.stderr):
             runpy.run_path(script, run_name="__main__")

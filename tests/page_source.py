@@ -5,7 +5,8 @@ Les suites qui cherchent une ligne de la page — une route appelée, un module
 déclaré — la cherchent là où elle vit, sans savoir dans quel fichier.
 
 **La liste des scripts se lit dans `app.html`**, jamais ici : depuis le
-découpage de `app.js` (T0), la page en charge douze. Une liste recopiée se
+découpage de `app.js` (T0) et la carte du courrier (T2), la page en charge
+treize. Une liste recopiée se
 périmerait au premier fichier ajouté, et une assertion d'absence passerait
 alors sur un fichier qu'on a oublié de lire — un vert qui ne prouve rien.
 

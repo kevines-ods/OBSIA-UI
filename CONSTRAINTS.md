@@ -94,7 +94,18 @@ le **document servi** change (`obsia_ui/static/app.html` — un `<input>` devenu
 pas le JavaScript — le rapport ne bouge donc pas, et ce n'est pas une baisse, c'est
 le même dénominateur. Ce que la tranche ajoute, elle, est ailleurs : dans une suite
 qui **exécute** la page et parle à un vrai serveur, précisément là où le compteur
-d'instructions est aveugle. C'est dit ici plutôt que passé sous silence.)*
+d'instructions est aveugle. C'est dit ici plutôt que passé sous silence. Puis
+**92,5 %** (6278/6787) le 2026-11-11, à la tranche 2 du courrier : le module neuf
+(`obsia_ui/courrier.py`, 152 instructions) entre au dénominateur à **95,4 %**
+exécuté, la carte et la route sont éprouvées de bout en bout, et le ratio reste
+au-dessus du seuil de 87 % — mais **ce relevé ne se compare pas** aux précédents :
+le dénominateur du jour est 6787, celui du relevé de la phase 10 était 1160, et
+c'est le **script de mesure** qui a changé entre les deux (phases 14 et suivantes),
+pas le code mesuré. Ce qui se compare est ce qui est mesuré le même jour, avec la
+même commande. Ce chiffre n'existait d'ailleurs pas avant ce jour : deux suites
+`unittest` lisaient `--traceur` dans leurs arguments et sortaient en 2, et le
+script refusait alors de rendre le moindre chiffre — la mesure a été réparée dans
+son propre commit, sinon le plancher de tout le dépôt devenait invérifiable.)*
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
@@ -452,5 +463,6 @@ compte pas : le garde ne lit que le tableau, il ne devine pas une intention.
 
 | Id | règle | fichier | raison |
 | --- | --- | --- | --- |
+| E1 | test-supprime | tests/test_decoupage.py | Le test de découpage était **temporaire par décision** : il ne vivait que le temps de la bascule de `app.js` (T0, PR #184), et le cadrage dit qu'il se retire ensuite. La tranche 2 du courrier le retire, avec sa fixture, dans la même PR et un commit à part ; la preuve durable du découpage est le test d'égalité `app.html` ↔ `SCRIPTS_DE_LA_PAGE` (`test_fichiers_sans_jeton.py`). Révision : à la prochaine revue du plancher. |
 
-*Aucune exception au 2026-10-15.*
+*Aucune autre exception au 2026-11-11.*

@@ -8,9 +8,11 @@ fonction que le serveur appelle (`permissions.juger`) :
 
   1. une lecture est jugée recevable partout dans le coffre, jamais hors ;
   2. une écriture l'est dans les zones du contrat — `0-EN-VRAC/`, `0-SAVOIRS/`,
-     `_MAINTENANCE/`, `0-PROJETS/`, `0-MEMOIRES/préférences/`, les
-     `expériences/` de son seul agent, le profil, `OBSIA/brouillon/`, l'ancien
-     `OBSIA/mémoire/<agent>/` (transition) et les worktrees `<agent>-*` ;
+     `_MAINTENANCE/` (dont la boîte du courrier, `_MAINTENANCE/courrier/`),
+     `0-PROJETS/`, `0-MEMOIRES/préférences/`, les `expériences/` de son seul
+     agent, la boîte commune `0-MEMOIRES/courrier/`, le profil,
+     `OBSIA/brouillon/`, l'ancien `OBSIA/mémoire/<agent>/` (transition) et les
+     worktrees `<agent>-*` ;
   3. hors de ces zones, ou pour un autre agent, ou pour un agent en lecture
      seule, l'écriture est refusée — `../` et liens symboliques résolus avant ;
   4. une écriture qui ne nomme aucun fichier reste refusée.
@@ -86,6 +88,7 @@ verifier("lecture d'un agent en lecture seule recevable",
 for morceaux in (("0-EN-VRAC", "n.md"), ("0-SAVOIRS", "n.md"), ("_MAINTENANCE", "n.md"),
                  ("0-PROJETS", "demo", "carnets", "c.md"), ("0-PROJETS", "demo", "code", "a.py"),
                  ("0-MEMOIRES", "préférences", "p.md"), ("0-MEMOIRES", "batisseur", "expériences", "e.md"),
+                 ("_MAINTENANCE", "courrier", "m.md"), ("0-MEMOIRES", "courrier", "m.md"),
                  ("0-PERSONNELS", "profil-utilisateur.md"), ("OBSIA", "brouillon", "b.md"),
                  ("OBSIA", "mémoire", "batisseur", "m.md")):
     chemin = c(*morceaux)

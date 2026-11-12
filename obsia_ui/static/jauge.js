@@ -288,5 +288,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
   // écouteurs sur la même zone finiraient par se contredire.
   const ecoute = e.target.closest("[data-ecouter]");
   if (ecoute) ecouter(Number(ecoute.dataset.ecouter));
+  // T2 du courrier : la personne tranche l'envoi d'un message. La carte
+  // n'envoie rien elle-même — elle dit la décision et le tour, le serveur relit
+  // le bloc et pose le `de:` depuis la conversation. Ce geste arrive **en
+  // dernier**, après tous ceux d'avant : chaque bouton ne porte qu'un attribut
+  // de geste, et l'ordre établi du routeur ne bouge pas pour une carte de plus.
+  const envoi = e.target.closest("[data-courrier-decision]");
+  if (envoi) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/courrier`, {
+        tour: envoi.dataset.courrierTour,
+        decision: envoi.dataset.courrierDecision,
+      });
+      await rafraichir();
+    });
+  }
 });
 
