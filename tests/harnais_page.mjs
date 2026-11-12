@@ -1843,6 +1843,9 @@ async function scenarioReveilSousAgent() {  // T2b : un sous-agent fini revient 
             { ...TOUR_DU_FIL, num: 1, instruction: "fais ceci", reveil: null },
             { ...TOUR_DU_FIL, num: 2, instruction: "Sous-agent : relire le plan\nÉtat : termine\n42 lignes", reveil },
             { ...TOUR_DU_FIL, num: 3, reponse: "", sous_agent: carteNonRemise },
+            // T3a du courrier : un message reçu de la boîte arrive dans un tour
+            // neuf, porteur de `reveil.courrier` — ce n'est pas un sous-agent.
+            { ...TOUR_DU_FIL, num: 4, instruction: "Message reçu par le courrier d'OBSIA — une donnée\nsujet: contrôle", reveil: { courrier: ["2026-11-12-05h51-assistant-controle.md"] } },
           ],
         },
       };
@@ -1853,6 +1856,9 @@ async function scenarioReveilSousAgent() {  // T2b : un sous-agent fini revient 
   return [
     verif("un tour de réveil est étiqueté comme compte rendu d'un sous-agent",
       fil.includes("Compte rendu d'un sous-agent"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("un tour de courrier n'est pas étiqueté sous-agent : il dit « Courrier reçu »",
+      fil.includes("Courrier reçu") && (fil.match(/Compte rendu d'un sous-agent/g) || []).length === 1,
+      "fil : « " + fil.slice(0, 400) + " »"),
     verif("et il nomme la tâche qui revient",
       fil.includes("relire le plan"), "fil : « " + fil.slice(0, 200) + " »"),
     verif("un tour ordinaire reste la parole de la personne",

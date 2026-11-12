@@ -101,6 +101,14 @@ class Config:
     # l'adresse `http://<ip>:<port>` n'ouvre plus rien, et le QR code envoyait
     # le téléphone sur une porte fermée. `OBSIA_UI_PUBLIC_URL`, vide par défaut.
     adresse_publique: str = ""
+    # T3a du courrier — l'injection des messages reçus dans un tour neuf.
+    # **Éteinte par défaut**, et c'est une décision, pas un oubli : marquer
+    # `lu:` sans le geste qui traite enfermerait les messages dans un état que
+    # rien ne dénoue, donc l'injection n'entre en service qu'avec la tranche
+    # T3b. `OBSIA_UI_COURRIER_INJECTION=1` l'allume ; toute autre valeur
+    # l'éteint, y compris une faute de frappe — on n'allume pas un tour de
+    # courrier par accident.
+    courrier_injection: bool = False
 
 
 def _refuser_adresse_publique(raison: str, valeur: str | None = None) -> None:
@@ -320,6 +328,8 @@ def charger() -> Config:
         openai_cle_api=os.environ.get("OBSIA_UI_OPENAI_API_KEY", ""),
         terminal_actif=os.environ.get("OBSIA_UI_TERMINAL", "") == "1",
         dossier_worktrees=os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip()),
+        # T3a du courrier : éteint sauf allumage explicite (voir le champ).
+        courrier_injection=os.environ.get("OBSIA_UI_COURRIER_INJECTION", "") == "1",
         delai_modele=delai_modele,
         delai_reponse=delai_reponse,
         delai_ecriture=delai_ecriture,

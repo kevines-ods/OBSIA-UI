@@ -1397,6 +1397,9 @@ class SessionsMixin:
                 self._boucle_cloturer(session)
                 if module_boucle.REGISTRE.obtenir(session.id) is not None:
                     self.deps.magasin.signaler_boucle(session.id)
+                # T3a du courrier : la boîte est relue en fin de tour, et les
+                # non-lus ouvrent un tour neuf — éteint par défaut en service.
+                self._courrier_apres_tour(session)
 
         threading.Thread(target=travailler_puis_boucle, daemon=True).start()
 
@@ -1646,6 +1649,73 @@ class SessionsMixin:
 
     def _post_tours(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._demarrer_tour(morceaux[1], corps.get("instruction", ""))
+
+    # ------------------------------------------------ T3a : le courrier reçu
+    def _courrier_apres_tour(self, session) -> None:
+        """T3a du courrier — en fin de tour, la boîte est relue.
+
+        **Éteint par défaut** (`OBSIA_UI_COURRIER_INJECTION=1` l'allume) : la
+        tranche se livre sans mise en service, puisque marquer `lu:` sans le
+        geste qui traite enfermerait les messages dans un état que rien ne
+        dénoue (cadrage T3, règle de mise en service). Rien ne part tant que la
+        personne n'a pas allumé le réglage.
+
+        Ne lève jamais : le courrier ne tue pas le fil. Un tour en vol, un
+        plafond atteint, une boîte illisible ou un agent disparu arrêtent
+        simplement la tentative — la boîte sera relue au tour suivant, et les
+        messages non marqués y seront encore.
+        """
+        try:
+            self._courrier_un_tour(session)
+        except Exception:  # noqa: BLE001 — un tour ne meurt pas d'un message
+            traceback.print_exc()
+
+    def _courrier_un_tour(self, session) -> None:
+        """Le détail de la décision, mesurable sans réseau ni modèle.
+
+        L'ordre est celui du cadrage et il compte : on filtre, on borne, on
+        ouvre le tour, **puis** on marque. Marquer d'abord et échouer à ouvrir
+        le tour perdrait le message pour cette conversation ; ouvrir puis
+        échouer à marquer le fait réinjecter au tour suivant, jamais le perdre
+        (marque prématurée assumée, décision Q2).
+        """
+        if not getattr(self.deps.config, "courrier_injection", False):
+            return
+        if self.deps.magasin.tours_en_vol(session.id):
+            return
+        with self.deps.reveils.verrou:
+            consecutifs = self.deps.reveils.consecutifs.get(session.id, 0)
+        if consecutifs >= sous_agents.MAX_REVEILS:
+            # Le même plafond que les comptes rendus : une conversation qui
+            # n'est plus menée par la personne s'arrête, courrier compris.
+            return
+        projet = session.projet or courrier.projet_du_chantier(
+            getattr(session, "chantier", ""))
+        lus, _ = courrier.messages(self.deps.config.chemin_coffre)
+        choix, reste = courrier.selectionner(courrier.concernes(
+            lus, agent=session.agent, projet=projet, conversation=session.id))
+        if not choix:
+            return
+        try:
+            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
+        except (vault.AgentIntrouvable, vault.CoffreIntrouvable):
+            return
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session,
+                courrier.message_d_injection(choix, reste),
+                seul=True,
+                reveil={"courrier": [message["nom"] for message in choix]},
+            )
+        except FilOccupe:
+            return  # un tour est parti entre-temps : le prochain relira la boîte
+        courrier.marquer_lus(self.deps.config.chemin_coffre,
+                             [message["nom"] for message in choix],
+                             agent=session.agent, conversation=session.id)
+        with self.deps.reveils.verrou:
+            self.deps.reveils.consecutifs[session.id] = consecutifs + 1
+        self._executer_tour(session, tour, agent, session.fournisseur,
+                            session.modele, False, session.modele_outil)
 
     def _post_arret(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._arreter_tour(morceaux[1])

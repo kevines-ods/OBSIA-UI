@@ -313,9 +313,18 @@ function rendreTour(tour, index, agentSession) {
   // le compte rendu d'un sous-agent qui revient. La bulle le dit, sinon on
   // croirait s'être parlé à soi-même.
   const reveil = tour.reveil && typeof tour.reveil === "object" ? tour.reveil : null;
-  const quiReveil = reveil
-    ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
-    : "";
+  // T3a du courrier : un message reçu n'est pas un compte rendu de sous-agent.
+  // Il vient d'un autre agent, par la boîte, et la bulle le nomme pour ce qu'il
+  // est — sinon la personne lirait « sous-agent » là où personne n'a délégué.
+  const courrier = reveil && Array.isArray(reveil.courrier) ? reveil.courrier : null;
+  const quiReveil = courrier
+    ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
+    : reveil
+      ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+      : "";
+  const etiquetteReveil = courrier
+    ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
+    : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${reveil.tache}` : ""}`;
   // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
   // la personne, ou la relance du gestionnaire par la boucle —, jamais la
   // consigne complète envoyée au modèle.
@@ -327,7 +336,7 @@ function rendreTour(tour, index, agentSession) {
       : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
     : reveil
-    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(`compte rendu d'un sous-agent${reveil.tache ? ` : ${reveil.tache}` : ""}`)}"><div class="qui">${quiReveil}</div>`
+    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
       + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
     : delegue
       ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`

@@ -277,6 +277,10 @@ jobs:
           # lu dans le bloc, l'envoi en trois choses, et la carte de bout en bout
           # (annexe contrat-courrier.md).
           lancer python3 tests/test_courrier.py
+          # La tranche 3a du courrier : un message non lu ouvre un tour neuf,
+          # éteint par défaut, marqué une seule fois — le même plafond que les
+          # comptes rendus (cadrage T3, commit coffre 3662506).
+          lancer python3 tests/test_reveil_courrier.py
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           lancer python3 tests/test_gestionnaire_module.py

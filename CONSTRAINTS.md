@@ -110,7 +110,16 @@ Puis **92,5 %** (6302/6814) le 2026-11-12, à la clôture des blocs de code :
 `obsia_ui/courrier.py` gagne vingt-sept instructions (169/179, **94,4 %** exécuté)
 en lisant le bloc ligne par ligne au lieu d'une expression paresseuse, et en
 refusant la clôture ambiguë ; le ratio ne bouge pas, le seuil de 87 % reste tenu,
-et le refus est éprouvé **aux deux bouts** — la carte et l'écrivain.*
+et le refus est éprouvé **aux deux bouts** — la carte et l'écrivain.
+Puis **92,6 %** (6482/7001) le 2026-11-12, à la réception du courrier (T3a) :
+`obsia_ui/courrier.py` passe à 319/336 instructions (**94,9 %** exécuté) — la
+lecture de la boîte, le filtre, le budget, le texte borné et la marque `lu:` sont
+éprouvés sur une **vraie** boîte de test, fichier par fichier, y compris la
+marque qui ne touche que ses lignes et l'idempotence ; le tour neuf, lui, est
+mesuré par `tests/test_reveil_courrier.py` qui exerce la **vraie** décision avec
+un vrai `MagasinDeSessions` (éteint par défaut, allumé, plafond partagé, tour en
+vol, boîte illisible) et par le harnais de page pour l'étiquette « Courrier
+reçu » ; la couverture n'y compte pas le JavaScript, c'est dit ici.**
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
