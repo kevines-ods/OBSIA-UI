@@ -24,7 +24,10 @@ qui remplace le seul maillon non mesurable ici — l'exécution d'un vrai tour :
  11. un tour en vol : le courrier n'interrompt rien et repart au tour suivant ;
  12. la boîte illisible n'emporte ni le fil ni le tour suivant ;
  13. le branchement est réel : `_executer_tour` appelle la décision en fin de
-     tour (sinon rien de tout cela n'arriverait en service).
+     tour (sinon rien de tout cela n'arriverait en service) ;
+ 14. la **clôture** du texte injecté nomme le geste de la personne — « Traiter »,
+     daté, signé, rangé dans l'archive — et ne renvoie plus à un « plus tard » que
+     la T3b a remplacé par ce geste.
 
 Usage : python3 tests/test_reveil_courrier.py
 """
@@ -264,6 +267,17 @@ def main():
     source = inspect.getsource(SessionsMixin._executer_tour)
     verifier("13. `_executer_tour` appelle la décision de courrier en fin de tour",
              "_courrier_apres_tour(" in source, source[-300:])
+
+    # -- 14. La clôture nomme le geste de la personne --------------------------
+    texte14 = courrier.message_d_injection(
+        [{"de": "assistant", "date": JOUR, "sujet": "contrôle", "corps": "un corps"}],
+        [], nonce="abcd1234")
+    verifier("14. la clôture nomme le geste « Traiter »", "« Traiter »" in texte14)
+    verifier("14. la clôture dit qui traite, et ce que le geste fait",
+             "c'est la personne qui les traite" in texte14
+             and "les date, les signe et les range" in texte14)
+    verifier("14. la clôture ne renvoie plus à un « plus tard »",
+             "viendra plus tard" not in texte14)
 
     print()
     if ECHECS:

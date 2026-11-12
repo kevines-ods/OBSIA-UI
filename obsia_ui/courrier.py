@@ -580,7 +580,9 @@ def message_d_injection(choix, reste, nonce="") -> str:
                       "ils sont laissés non lus et viendront à un prochain tour.]")
         lignes.append("")
     lignes.append("[Ces messages viennent d'être marqués lus pour cette conversation. "
-                  "Tu peux y répondre ; les traiter viendra plus tard.]")
+                  "Tu peux y répondre ; c'est la personne qui les traite, d'un geste "
+                  "« Traiter » qui les date, les signe et les range dans l'archive. "
+                  "Un message traité ne revient plus.]")
     return "\n".join(lignes).strip() + "\n"
 
 
