@@ -2470,6 +2470,72 @@ async function scenarioMorceauxSansRelecture() {
   return resultats;
 }
 
+// La course du filet sur un morceau (suite de la tranche 1, relecture adverse,
+// axe 1) : un `GET /sessions/<id>` parti **avant** un morceau et revenu
+// **après** porte un état plus ancien que l'écran. Appliquer le morceau rend
+// caduque toute relecture en vol — c'est la même garde que `rafraichirSeq`
+// (PR #128) : sinon, le fragment déjà lu disparaît un instant, jusqu'à la
+// relecture de la fin du tour.
+async function scenarioCourseDuFiletSurUnMorceau() {
+  const MORCEAU_DIRECT = "le fragment du direct";
+  const drapeaux = { termine: false, lectures: 0, retarder: false };
+  const plan = (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      drapeaux.lectures += 1;
+      // L'état que le filet relit : un tour en cours, **sans** le fragment —
+      // c'est un état plus ancien que celui que le direct va afficher.
+      const corps = {
+        ...donneesPlausibles(methode, chemin),
+        tours: [{ role: "user", question: "corrige le bug", termine: false, reponse: "", raisonnement: "" }],
+      };
+      if (drapeaux.retarder) {
+        drapeaux.retarder = false;
+        return { statut: 200, corps, differe: true };
+      }
+      return { statut: 200, corps };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  const lecturesOuverture = drapeaux.lectures;
+  // 1) Le filet relit la conversation ; sa réponse est retenue en route.
+  drapeaux.retarder = true;
+  page.avancerMinuteurs(15000);
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture du filet est retenue en route",
+      page.reponsesEnAttente().length === 1,
+      "en vol : " + JSON.stringify(page.reponsesEnAttente()),
+    ),
+  );
+  const lecturesApresLeFilet = drapeaux.lectures;
+  // 2) Pendant qu'elle dort, le direct ajoute son fragment — sans relecture.
+  page.evenementDuFlux({ type: "reponse", morceau: MORCEAU_DIRECT });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "le fragment du direct s'affiche pendant qu'elle dort",
+      page.htmlPanneau().includes(MORCEAU_DIRECT) && drapeaux.lectures === lecturesApresLeFilet,
+      `${drapeaux.lectures} lectures, panneau : ` + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+  // 3) La relecture lente revient enfin — après le fragment. Elle porte un
+  //    état plus ancien : l'appliquer ferait disparaître le texte déjà lu.
+  page.libererReponse(0);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture lente, revenue après le fragment, ne l'écrase plus",
+      page.htmlPanneau().includes(MORCEAU_DIRECT),
+      "panneau : " + page.htmlPanneau().slice(0, 200),
+    ),
+  );
+  return resultats;
+}
+
 async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un tour, et le geste « Traiter ».
   // La carte ne décide rien : elle nomme le message, dit où il ira, et poste le
   // tour et le nom sur sa propre route. Après le geste, la relecture du serveur
@@ -2595,6 +2661,7 @@ async function main() {
     ["filet pendant un tour", scenarioFiletPendantUnTour],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
+    ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
     ["écriture par carte", scenarioEcritureParCarte],

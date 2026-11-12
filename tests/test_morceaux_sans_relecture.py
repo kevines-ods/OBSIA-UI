@@ -38,16 +38,26 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
 HARNAIS = os.path.join(RACINE, "tests", "harnais_page.mjs")
 
-#: Les critères que le scénario doit porter, par leur nom exact : vider un
-#: critère de sa vérification ne passe pas, un critère renommé non plus.
-ATTENDUS = [
-    "la réponse s'affiche morceau après morceau",
-    "les morceaux du direct s'affichent sans une seule relecture",
-    "les morceaux n'échangent aucun octet de relecture",
-    "la fin du tour relit la conversation",
-    "le filet se range à la fin du tour",
-    "un morceau sans tour en cours replie sur la relecture",
-]
+#: Les critères que chaque scénario doit porter, par leur nom exact : vider un
+#: critère de sa vérification ne passe pas, un critère renommé non plus. Le
+#: second scénario est la course du filet sur un morceau (suite de la tranche,
+#: relecture adverse, axe 1) : une relecture partie avant un morceau et
+#: revenue après ne doit pas écraser le fragment déjà affiché.
+ATTENDUS = {
+    "morceaux sans relecture": [
+        "la réponse s'affiche morceau après morceau",
+        "les morceaux du direct s'affichent sans une seule relecture",
+        "les morceaux n'échangent aucun octet de relecture",
+        "la fin du tour relit la conversation",
+        "le filet se range à la fin du tour",
+        "un morceau sans tour en cours replie sur la relecture",
+    ],
+    "course du filet sur un morceau": [
+        "la relecture du filet est retenue en route",
+        "le fragment du direct s'affiche pendant qu'elle dort",
+        "la relecture lente, revenue après le fragment, ne l'écrase plus",
+    ],
+}
 
 ECHECS: list[str] = []
 
@@ -78,21 +88,22 @@ def main() -> int:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1
 
-    siennes = [v for v in rapport["verifications"] if v["scenario"] == "morceaux sans relecture"]
-    verifier(
-        "le harnais a rejoué le scénario « morceaux sans relecture »",
-        len(siennes) >= len(ATTENDUS),
-        f"{len(siennes)} vérification(s), {len(ATTENDUS)} attendue(s)",
-    )
-    for v in siennes:
-        verifier(f"morceaux sans relecture — {v['nom']}", v["ok"], v["detail"])
-
-    for attendu in ATTENDUS:
+    for scenario, attendus in ATTENDUS.items():
+        siennes = [v for v in rapport["verifications"] if v["scenario"] == scenario]
         verifier(
-            f"le scénario porte son critère « {attendu} »",
-            any(v["nom"] == attendu for v in siennes),
-            "critère absent du scénario" if not any(v["nom"] == attendu for v in siennes) else "",
+            f"le harnais a rejoué le scénario « {scenario} »",
+            len(siennes) >= len(attendus),
+            f"{len(siennes)} vérification(s), {len(attendus)} attendue(s)",
         )
+        for v in siennes:
+            verifier(f"{scenario} — {v['nom']}", v["ok"], v["detail"])
+        for attendu in attendus:
+            present = any(v["nom"] == attendu for v in siennes)
+            verifier(
+                f"le scénario « {scenario} » porte son critère « {attendu} »",
+                present,
+                "critère absent du scénario" if not present else "",
+            )
 
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))

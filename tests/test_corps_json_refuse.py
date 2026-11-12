@@ -89,6 +89,13 @@ def requete_brute(chemin: str, jeton: str, longueur: str, corps: bytes, delai: f
 statut, _ = requete_brute("/sessions", "j", "abc", b"{}")
 verifier("une longueur illisible rend 400", statut == 400, f"statut {statut}")
 
+# 1bis) Une longueur négative ne doit **pas partir en lecture** — même garde
+#    que `_corps_brut` (`<= 0`, pas `== 0`) : un `read()` avec une taille
+#    négative lit « tout jusqu'à la fin » et la connexion attendrait. Le corps
+#    est vide, la conversation se crée (201).
+statut, _ = requete_brute("/sessions", "j", "-5", b"{}")
+verifier("une longueur négative ne part jamais en lecture", statut == 201, f"statut {statut}")
+
 
 
 # 2) Longueur déclarée au-delà du plafond : refusée **avant lecture** — au-delà
