@@ -93,7 +93,7 @@ def lire_chantier(chemin_coffre: str, chemin_carnet: str) -> Chantier | None:
     )
 
 
-def _carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
+def carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
     """Tous les carnets en cours du coffre, sans repli par dossier."""
     racine_projets = os.path.join(chemin_coffre, DOSSIER_PROJETS)
     trouves: list[Chantier] = []
@@ -111,7 +111,7 @@ def _carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
     return trouves
 
 
-def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
+def lister_chantiers(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[Chantier]:
     """Les chantiers en cours du coffre, le plus récemment touché en premier.
 
     Un chantier est un **dossier** : si deux carnets du même dossier sont `en
@@ -119,22 +119,26 @@ def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
     Ses autres carnets se lisent par `lister_carnets` (US-86).
     """
     par_dossier: dict[str, Chantier] = {}
-    for chantier in _carnets_en_cours(chemin_coffre):
+    for chantier in (carnets_en_cours(chemin_coffre) if tous is None else tous):
         ancien = par_dossier.get(chantier.dossier)
         if ancien is None or chantier.modifie_le > ancien.modifie_le:
             par_dossier[chantier.dossier] = chantier
     return sorted(par_dossier.values(), key=lambda c: (-c.modifie_le, c.nom))
 
 
-def lister_carnets(chemin_coffre: str, dossier: str) -> list[Chantier]:
+def lister_carnets(chemin_coffre: str, dossier: str, tous: list[Chantier] | None = None) -> list[Chantier]:
     """Tous les carnets en cours du dossier `dossier`, le plus récent d'abord.
 
     `dossier` est le chemin absolu d'un chantier tel que `Chantier.dossier` le
     porte : seuls ses carnets sortent, jamais ceux d'un autre projet (US-86).
+    `tous` évite de relire le coffre quand l'appelant l'a déjà lu dans la même
+    requête — une lecture par requête, jamais un cache entre deux.
     """
     cible = os.path.abspath(dossier)
+    if tous is None:
+        tous = carnets_en_cours(chemin_coffre)
     return sorted(
-        (c for c in _carnets_en_cours(chemin_coffre) if c.dossier == cible),
+        (c for c in tous if c.dossier == cible),
         key=lambda c: (-c.modifie_le, c.carnet),
     )
 
@@ -155,7 +159,7 @@ def resoudre(chemin_coffre: str, identifiant: str) -> Chantier | None:
     """
     # Tout carnet en cours, pas seulement le plus récent de son dossier :
     # un carnet que le repli masque doit pouvoir lancer sa discussion (US-88).
-    for chantier in _carnets_en_cours(chemin_coffre):
+    for chantier in carnets_en_cours(chemin_coffre):
         if chantier.carnet == identifiant:
             return chantier
     return None

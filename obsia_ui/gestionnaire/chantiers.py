@@ -19,11 +19,14 @@ class ChantiersMixin:
     def _get_chantiers(self, chemin: str, morceaux: list[str]) -> None:
         # relu à chaque appel, jamais mis en cache : un carnet passé à
         # `clos` quitte la liste de lui-même, sans rien relancer (US-2).
-        trouves = chantiers.lister_chantiers(self.deps.config.chemin_coffre)
+        # Une seule lecture du coffre pour toute la réponse : les carnets de
+        # chaque chantier se tirent de la même liste (relecture PR #196).
+        tous = chantiers.carnets_en_cours(self.deps.config.chemin_coffre)
+        trouves = chantiers.lister_chantiers(self.deps.config.chemin_coffre, tous)
         self._json(
             200,
             {
-                "chantiers": [self._chantier_json(c) for c in trouves],
+                "chantiers": [self._chantier_json(c, tous) for c in trouves],
                 # celui sur lequel l'interface ouvre (US-1) — le carnet
                 # touché en dernier, ou rien s'il n'y a aucun chantier
                 "courant": trouves[0].carnet if trouves else None,
@@ -31,7 +34,7 @@ class ChantiersMixin:
         )
         return
 
-    def _chantier_json(self, chantier: chantiers.Chantier) -> dict:
+    def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None) -> dict:
         """Un chantier tel que l'interface le présente.
 
         `dossier` est **relatif à la racine du coffre** : c'est le dossier du
@@ -50,7 +53,7 @@ class ChantiersMixin:
             # ses carnets en cours, relus à chaque appel (US-86)
             "carnets": [
                 {"carnet": c.carnet, "titre": c.titre, "agent": c.agent, "modifie_le": c.modifie_le}
-                for c in chantiers.lister_carnets(self.deps.config.chemin_coffre, chantier.dossier)
+                for c in chantiers.lister_carnets(self.deps.config.chemin_coffre, chantier.dossier, tous)
             ],
         }
 
