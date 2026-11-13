@@ -148,6 +148,18 @@ avec l'objet normal qui crée toujours sa conversation) ; et l'import de `segno`
 descend dans la seule route qui s'en sert — le serveur démarre sans lui,
 éprouvé (503 en le nommant sur `/appairage`), un saut **conditionnel** au sens
 des règles ci-dessous.
+Puis **92,5 %** (6608/7146) le 2026-11-13, à la tranche 1bis « refermer la
+course des deux GET /disposition » : le correctif vit entièrement **en page**
+(`obsia_ui/static/` — le compteur d'instructions n'y voit rien), le total ne
+bouge donc pas, et la mesure est **relancée** sur l'arbre rebasé sur `b91029a`
+(les 132 suites du workflow, vertes, et la garde propre — CI GitHub
+indisponible ce jour : facturation, vérification locale seule). Un détail
+d'arbre pour cette mesure : `tests/test_reveil_courrier.py` passait rouge depuis
+minuit sur tout arbre — la marque du courrier se construit sur `now()` et la
+comparaison y était dure contre le jour vivant ; le correctif (PR #192,
+l'horloge injectée et figée **dans le test**) était appliqué à l'arbre de
+travail **non livré** pendant la mesure — il ne touche pas `obsia_ui/`, le
+compteur n'en dépend pas.
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
