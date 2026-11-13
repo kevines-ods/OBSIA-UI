@@ -154,9 +154,23 @@ async function enregistrerDisposition(disposition) {
 // répond pas, on garde la disposition par défaut — la page reste utilisable.
 // Un refus se dit quand même (relecture #84, M3) : un fichier illisible ne doit
 // pas passer pour « aucune disposition enregistrée ».
+// La garde de séquence des chargements de disposition (tranche 1bis du
+// 2026-11-12) : au rechargement, le chargement du défaut global (celui du
+// script) et celui de la conversation ouverte peuvent se croiser, et le
+// marquage du menu suit `dispositionCourante` — le dernier revenu gagnait,
+// même périmé. Un chargement plus récent rend donc caduque toute réponse
+// encore en vol : la sienne porte un état plus ancien que celui déjà affiché,
+// elle ne s'applique ni ne marque. Même garde que `rafraichirSeq` (PR #128) :
+// le dernier parti gagne, le revenu en retard se tait.
+let chargementSeq = 0;
+
 async function chargerDisposition() {
+  const seq = ++chargementSeq;
   try {
     const rep = await appel("GET", "/disposition");
+    // Une réponse périmée ne s'applique ni ne se marque (et son refus non
+    // plus) : un chargement plus récent a parlé depuis.
+    if (seq !== chargementSeq) return;
     if (rep && rep.preset && DISPOSITIONS_TOUTES_FAITES[rep.preset]) {
       // Ne pas réappliquer une disposition identique à celle déjà affichée :
       // ce serait un clignotement d'une frame pour rien (relecture #84, N3).
@@ -168,6 +182,7 @@ async function chargerDisposition() {
       rafraichirMenuApparence();
     }
   } catch (e) {
+    if (seq !== chargementSeq) return;
     if (e instanceof Refus) {
       // Le chemin absolu du fichier est masqué comme à l'enregistrement
       // (relecture #84, 4e passe, N9-bis). Le refus est marqué : sinon

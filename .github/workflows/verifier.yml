@@ -176,6 +176,9 @@ jobs:
           # corrompue) puis page (deux chantiers, bouton, téléphone, alerte).
           lancer python3 tests/test_disposition_par_chantier.py
           lancer python3 tests/test_disposition_par_chantier_page.py
+          # Tranche 1bis du 2026-11-12 : les deux GET /disposition du rechargement
+          # ne se croisent plus — le dernier parti gagne, la réponse périmée se jette.
+          lancer python3 tests/test_course_des_dispositions.py
           lancer python3 tests/test_mcp_par_version.py
           lancer python3 tests/test_effort_de_reflexion.py
           lancer python3 tests/test_session_par_conversation.py

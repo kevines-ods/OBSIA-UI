@@ -442,6 +442,15 @@ function ouvrirPage(plan, depart = {}) {
       return { ...balises };
     },
     appels,
+    // Lecture d'un état de la page, évalué **dans son contexte** — le faux DOM
+    // n'a pas de `querySelector` : des états qui n'existent que dans le
+    // lexique de la page (le preset courant de la disposition, par exemple)
+    // ne se lisent ni dans le DOM ni dans les appels, et une épreuve doit
+    // pourtant les défendre. Sonde en lecture seule : elle ne remplace pas
+    // un geste, elle ne fait rien paraître — elle lit.
+    dansPage(expression) {
+      return vm.runInContext("(" + expression + ")", bac);
+    },
     // --- Le réseau qui traîne et qui double -------------------------------
     // Les requêtes dont le plan a retenu la réponse : elles sont parties, elles
     // ne sont pas revenues. Deux relectures qui se chevauchent, c'est ce qu'il
@@ -2536,6 +2545,78 @@ async function scenarioCourseDuFiletSurUnMorceau() {
   return resultats;
 }
 
+// --- La course des deux GET /disposition (tranche 1bis du 2026-11-12) --------
+//
+// Au démarrage, la page lance DEUX chargements : le défaut global et, quand une
+// conversation s'ouvre, sa copie propre. Rien ne rendait caduque le premier
+// quand le second était parti : la réponse revenue en retard écrasait la
+// disposition la plus récente déjà appliquée. Ce scénario produit la divergence
+// DÉTERMINISTEMENT — la réponse globale est retenue en vol, la copie propre
+// rendue aussitôt, puis la réponse globale libérée après — et l'état lu par la
+// sonde `dansPage` : le faux DOM ne sait pas marquer `aria-pressed`
+// (`querySelectorAll` y rend toujours rien).
+async function scenarioCourseDesDispositions() {
+  const PRESET_COPIE = "trois-egales";
+  const PRESET_GLOBAL = "quatre-egales";
+  const GLOBAL = { preset: PRESET_GLOBAL, colonnes: [["conversations"], ["fil"], ["equipes"], ["mcp"]] };
+  const plan = (methode, chemin) => {
+    if (methode === "GET" && chemin === "/disposition") {
+      const premier = !plan.vu;
+      plan.vu = true;
+      return { statut: 200, corps: GLOBAL, differe: premier };
+    }
+    if (methode === "GET" && chemin.startsWith("/disposition?cible=")) {
+      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["equipes"]], propre: true } };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  // Une conversation mémorisée s'ouvre au démarrage : ses deux chargements se
+  // croisent, le global d'abord, la copie propre ensuite.
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  const deLaPage = () => page.dansPage("dispositionCourante ? dispositionCourante.preset : null");
+  resultats.push(
+    verif(
+      "la copie propre de la conversation s'affiche pendant que la réponse globale dort",
+      deLaPage() === PRESET_COPIE,
+      "preset affiché : " + JSON.stringify(deLaPage()),
+    ),
+  );
+  // La réponse du démarrage revient enfin — après la copie propre. Elle porte
+  // le défaut global : l'appliquer ferait dire à la page une autre disposition
+  // que celle de la conversation ouverte.
+  page.libererReponse(0);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "la réponse globale, revenue après, ne l'écrase plus",
+      deLaPage() === PRESET_COPIE,
+      "preset affiché : " + JSON.stringify(deLaPage()),
+    ),
+  );
+  // Au démarrage d'une page dont la conversation s'ouvre aussitôt, le
+  // chargement global du script est le seul qui parte : celui de la
+  // conversation (sa copie propre) est un autre chargement, pas une relance
+  // du global.
+  const pageTresTot = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (methode === "GET" && chemin === "/disposition") return { statut: 200, corps: GLOBAL };
+    if (methode === "GET" && chemin.startsWith("/disposition?cible=")) {
+      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["equipes"]], propre: true } };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const globaux = pageTresTot.appels.filter((a) => a.methode === "GET" && a.chemin === "/disposition").length;
+  resultats.push(
+    verif(
+      "au démarrage, un seul chargement global même quand une conversation s'ouvre aussitôt",
+      globaux === 1,
+      "GET /disposition : " + globaux,
+    ),
+  );
+  return resultats;
+}
+
 async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un tour, et le geste « Traiter ».
   // La carte ne décide rien : elle nomme le message, dit où il ira, et poste le
   // tour et le nom sur sa propre route. Après le geste, la relecture du serveur
@@ -2662,6 +2743,7 @@ async function main() {
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
+    ["course des deux dispositions", scenarioCourseDesDispositions],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
     ["écriture par carte", scenarioEcritureParCarte],
