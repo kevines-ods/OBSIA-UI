@@ -345,7 +345,14 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   return undefined;
 });
 
-appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+// Enquête du filet (2026-11-13) : la relecture de la disposition de la session
+// peut revenir et s'appliquer avant que cette ligne ne cours (la charge décale
+// l'ordre des scripts au démarrage) — le défaut écrasait alors la disposition
+// affichée sans re-marquer le menu, et le bouton coché contredisait l'écran.
+// La garde d'identité : cette ligne n'est l'amorçage du défaut que si aucune
+// autre disposition n'a parlé depuis (l'identité — pas le contenu — distingue
+// l'amorçage d'un retour au défaut qui, lui, passe par le serveur).
+if (dispositionCourante === DISPOSITION_PAR_DEFAUT) appliquerDisposition(DISPOSITION_PAR_DEFAUT);
 chargerChantiersGauche();
 
 chargerSessions();

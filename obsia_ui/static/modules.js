@@ -259,5 +259,11 @@ function appliquerDisposition(disposition) {
   // US-71 : la reconstruction des colonnes perd la classe `fichier-ouvert` ;
   // la reposer si un fichier est ouvert (les modules viennent d'être placés).
   appliquerEtatFichierOuvert();
+  // Enquête du filet (2026-11-13) : toute application d'une disposition re-marque
+  // le menu Apparence. Avant, seule la relecture de session marquait — une
+  // application tardive (le défaut du démarrage, une relecture en retard) laissait
+  // le bouton coché contredire l'écran. Ici, la coche suit l'appliqué par
+  // construction : aucune application ne peut passer sans que le menu suive.
+  if (typeof rafraichirMenuApparence === "function") rafraichirMenuApparence();
 }
 
