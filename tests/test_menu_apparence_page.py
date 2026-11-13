@@ -244,7 +244,14 @@ def main():
              ei.get("ouvertAvant") is True and ei.get("fermeParEchap") is True, str(ei))
 
     # 11. Le preset courant est coché au chargement, sans aucun clic (relecture #84, F9).
+    # Enquête du filet (2026-11-13) : l'ordre est inversé à dessein — la ligne de
+    # coque.js qui applique le défaut au démarrage est retardée jusqu'à APRÈS la
+    # relecture de la disposition de session. Sans garde dans coque.js, la coche et
+    # le preset affiché divergent (le rouge attendu, déterministe) ; le retard mal
+    # posé se dit aussi (`retardPose`), il ne laisse pas mesurer une page ordinaire.
     cac = vu.get("coche-au-chargement", {})
+    verifier("11. le retardateur du démarrage est réellement posé",
+             cac.get("retardPose") is True, str(cac))
     verifier("11. au chargement, le preset courant porte aria-pressed",
              cac.get("presetCoche") == "quatre-egales" and cac.get("presetCourant") == "quatre-egales",
              str(cac))

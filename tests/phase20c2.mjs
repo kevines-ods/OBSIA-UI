@@ -3,9 +3,13 @@
 //
 // Usage : node tests/phase20c2.mjs <url avec jeton>
 
+import fs from "node:fs";
+import path from "node:path";
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const [url] = process.argv.slice(2);
+// Le source de coque.js, à réécrire au vol dans le scénario 11c.
+const coqueRetarde = () => path.resolve(import.meta.dirname, "..", "obsia_ui", "static", "coque.js");
 if (!url) {
   console.error("usage : node tests/phase20c2.mjs <url avec jeton>");
   process.exit(2);
@@ -255,13 +259,62 @@ async function main() {
     return { ouvertAvant, fermeParEchap: menu.hidden };
   })()`)) });
 
-  // 11c. Le preset courant est coché au chargement (relecture #84, F9) :
-  // après un rechargement, sans aucun clic, le bouton du preset porte aria-pressed.
+  // 11c. Le preset courant est coché au chargement (relecture #84, F9), et la
+  // preuve est déterministe (enquête du filet, 2026-11-13) : la ligne de
+  // coque.js qui applique la disposition par défaut au démarrage est réécrite
+  // au vol en une fonction retardée, appelée APRÈS que la disposition de la
+  // conversation a été relue et affichée — l'ordre inversé que la charge fait
+  // apparaître en passe complète. Sans garde dans coque.js, la coche (posée
+  // par la relecture de session) et la disposition affichée divergent : c'est
+  // le rouge attendu. Retarder n'est pas espérer : le harnais guette
+  // l'application de session, aucun chronomètre ne décide.
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
+  const sourceCoque = fs.readFileSync(coqueRetarde(), "utf8");
+  const lignes = sourceCoque.split("\n");
+  const iLigne = lignes.findIndex((l) => l.includes("appliquerDisposition(DISPOSITION_PAR_DEFAUT);"));
+  let retardPose = iLigne !== -1;
+  if (retardPose) {
+    lignes[iLigne] = "window.__coqueDemarrageRetarde = () => {" + lignes[iLigne].trim() + "};";
+  }
+  let requeteCoque = null;
+  navigateur.surEvenement((m) => {
+    if (m.method === "Fetch.requestPaused" && m.params && /\/coque\.js(\?|$)/.test(m.params.request.url)) {
+      requeteCoque = m.params.requestId;
+    }
+  });
+  await s("Fetch.enable", { patterns: [{ urlPattern: "*coque.js", requestStage: "Request" }] });
   await s("Page.navigate", { url });
-  await attendre(1500);
-  emettre({ scenario: "coche-au-chargement", ...(await evaluer(`(() => {
+  for (let i = 0; i < 100 && !requeteCoque; i++) await attendre(50); // jamais vu plus d'une seconde
+  if (requeteCoque) {
+    await s("Fetch.fulfillRequest", {
+      requestId: requeteCoque, responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "application/javascript" }],
+      body: Buffer.from(lignes.join("\n")).toString("base64"),
+    });
+  } else {
+    // Le harnais n'a pas vu coque.js : aucune inversion possible, dit-le au lieu
+    // de laisser le scénario mesurer une page ordinaire sous une étiquette qui mentirait.
+    retardPose = false;
+    await s("Fetch.disable");
+    await s("Page.navigate", { url });
+    await attendre(1500);
+  }
+  if (retardPose) {
+    // Guette la session appliquée (quatre-egales) : condition, pas chronomètre.
+    for (let i = 0; i < 200; i++) {
+      const lu = await evaluer(`(() => ({
+        retard: typeof window.__coqueDemarrageRetarde,
+        preset: (typeof obsiaModules !== "undefined" && obsiaModules.presetCourant) ? obsiaModules.presetCourant() : null,
+      }))()`).catch(() => null);
+      if (lu && lu.retard === "function" && lu.preset === "quatre-egales") break;
+      await attendre(100);
+    }
+    await evaluer(`window.__coqueDemarrageRetarde()`);
+    await attendre(200);
+    await s("Fetch.disable");
+  }
+  emettre({ scenario: "coche-au-chargement", retardPose, ...(await evaluer(`(() => {
     const menu = document.getElementById("menu-apparence");
     const coche = menu ? [...menu.querySelectorAll("[data-preset]")].find((b) => b.getAttribute("aria-pressed") === "true") : null;
     return {
