@@ -151,6 +151,9 @@ jobs:
           # valeur), la commande de création dite quand le fichier de service
           # manque, les deux déchiffrements empilés autour du serveur.
           lancer python3 tests/test_lanceur_secrets.py
+          # L'écoute vient du .env (OBSIA_UI_HOST, défaut sûr 127.0.0.1) et
+          # l'adresse publique est une URL de configuration — jamais gravées.
+          lancer python3 tests/test_ecoute_env.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui

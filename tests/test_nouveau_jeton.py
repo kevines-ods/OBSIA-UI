@@ -199,6 +199,9 @@ class OutilsDuLanceur(unittest.TestCase):
             "PORT": str(self.port),
             "HOTE": "127.0.0.1",
             "HOTE_PUBLIC": "127.0.0.1",
+            # L'adresse publique affichée et éprouvée : une URL complète, pas
+            # une composition scheme+hôte+port (l'écoute vient de .env).
+            "URL_PUBLIQUE": f"http://127.0.0.1:{self.port}",
             "CHEMIN_COFFRE": str(coffre),
             "URL_MODELES": f"http://127.0.0.1:{port_libre()}/v1",
             "HOTE_TEST": "",
