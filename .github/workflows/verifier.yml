@@ -282,6 +282,9 @@ jobs:
           # la route d'appairage le nomme (503).
           lancer python3 tests/test_appairage_sans_segno.py
           lancer python3 tests/test_fichiers_sans_jeton.py
+          # Tranche 2 : l'ETag du contenu et le 304 de revalidation — le
+          # deuxième chargement n'échange plus le corps.
+          lancer python3 tests/test_etag_statiques.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
           # Un corps JSON mal formé est la faute du client : 400, plafond

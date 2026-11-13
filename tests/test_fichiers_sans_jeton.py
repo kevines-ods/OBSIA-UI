@@ -89,8 +89,13 @@ try:
         verifier(f"{chemin} : longueur annoncée exacte", h.get("Content-Length") == str(len(attendu)))
         vus = {k: h[k] for k in PROTEGES if k in h}
         verifier(f"{chemin} : en-têtes de protection inchangés", vus == entetes, vus)
+        # Tranche 2 : chaque fichier sans jeton porte un ETag (sha1 du
+        # contenu), l'en-tête de la revalidation 304 — figé comme les autres.
+        verifier(f"{chemin} : un ETag est rendu, entre guillemets",
+                 h.get("ETag", "").startswith('"') and h.get("ETag", "").endswith('"') and len(h.get("ETag", "")) > 2,
+                 h.get("ETag", ""))
         # Dans les deux sens : un en-tête ajouté (CORS, cookie…) se voit aussi.
-        tous = {k for k in h if k not in ("Server", "Date", "Connection", "Content-Type", "Content-Length")}
+        tous = {k for k in h if k not in ("Server", "Date", "Connection", "Content-Type", "Content-Length", "ETag")}
         verifier(f"{chemin} : aucun autre en-tête", tous == set(entetes), sorted(tous - set(entetes)))
     # La page et le serveur doivent s'accorder, **dans les deux sens** et dans
     # l'ordre : un script chargé mais non déclaré rend 401 et la page se charge à

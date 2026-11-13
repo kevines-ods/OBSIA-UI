@@ -7,6 +7,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -283,9 +284,29 @@ class SocleMixin:
             return False
         with open(os.path.join(DOSSIER_STATIQUE, fichier), "rb") as f:
             corps = f.read()
+        # Tranche 2 (relecture, point 5) : un ETag marque le **contenu** du
+        # fichier, recalculé à chaque demande — un fichier modifié change
+        # d'ETag sans redémarrage. Le `Cache-Control: no-cache` reste : c'est
+        # lui qui oblige le navigateur à revalider au lieu de servir une
+        # version périmée ; l'ETag donne à cette revalidation quelque chose
+        # à épargner — le `If-None-Match` rend 304, sans un octet de corps.
+        etag = '"%s"' % hashlib.sha1(corps).hexdigest()
+        presents = self.headers.get("If-None-Match", "")
+        # Un `If-None-Match` peut porter une liste d'ETag ; on compare
+        # jeton par jeton, et tout ce qui n'est pas l'ETag exact — inconnu ou
+        # mal formé — rend le fichier entier en 200.
+        if any(t.strip() == etag for t in presents.split(",")):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", "0")
+            for nom, valeur in entetes.items():
+                self.send_header(nom, valeur)
+            self.end_headers()
+            return True
         self.send_response(200)
         self.send_header("Content-Type", type_contenu)
         self.send_header("Content-Length", str(len(corps)))
+        self.send_header("ETag", etag)
         for nom, valeur in entetes.items():
             self.send_header(nom, valeur)
         self.end_headers()
