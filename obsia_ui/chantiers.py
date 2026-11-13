@@ -43,6 +43,7 @@ class Chantier:
     dossier: str  # chemin ABSOLU du dossier du chantier — le contexte, pas le lieu d'exécution (US-4)
     carnet: str  # le carnet, en chemin RELATIF à la racine du coffre : son identifiant
     modifie_le: float  # dernière modification du carnet — départage les chantiers
+    titre: str = ""  # le champ `titre:` du carnet, ou rien (US-86)
 
 
 def _dossiers_de_carnets(racine: str) -> list[str]:
@@ -88,17 +89,14 @@ def lire_chantier(chemin_coffre: str, chemin_carnet: str) -> Chantier | None:
         dossier=dossier,
         carnet=os.path.relpath(chemin_carnet, os.path.abspath(chemin_coffre)),
         modifie_le=os.path.getmtime(chemin_carnet),
+        titre=str(entete.get("titre", "")).strip().strip('"'),
     )
 
 
-def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
-    """Les chantiers en cours du coffre, le plus récemment touché en premier.
-
-    Un chantier est un **dossier** : si deux carnets du même dossier sont `en
-    cours`, c'est le plus récent qui le représente, et il n'apparaît qu'une fois.
-    """
+def _carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
+    """Tous les carnets en cours du coffre, sans repli par dossier."""
     racine_projets = os.path.join(chemin_coffre, DOSSIER_PROJETS)
-    par_dossier: dict[str, Chantier] = {}
+    trouves: list[Chantier] = []
     for dossier_carnets in _dossiers_de_carnets(racine_projets):
         try:
             fichiers = sorted(os.listdir(dossier_carnets))
@@ -108,12 +106,37 @@ def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
             if not nom.endswith(".md"):
                 continue
             chantier = lire_chantier(chemin_coffre, os.path.join(dossier_carnets, nom))
-            if chantier is None:
-                continue
-            ancien = par_dossier.get(chantier.dossier)
-            if ancien is None or chantier.modifie_le > ancien.modifie_le:
-                par_dossier[chantier.dossier] = chantier
+            if chantier is not None:
+                trouves.append(chantier)
+    return trouves
+
+
+def lister_chantiers(chemin_coffre: str) -> list[Chantier]:
+    """Les chantiers en cours du coffre, le plus récemment touché en premier.
+
+    Un chantier est un **dossier** : si deux carnets du même dossier sont `en
+    cours`, c'est le plus récent qui le représente, et il n'apparaît qu'une fois.
+    Ses autres carnets se lisent par `lister_carnets` (US-86).
+    """
+    par_dossier: dict[str, Chantier] = {}
+    for chantier in _carnets_en_cours(chemin_coffre):
+        ancien = par_dossier.get(chantier.dossier)
+        if ancien is None or chantier.modifie_le > ancien.modifie_le:
+            par_dossier[chantier.dossier] = chantier
     return sorted(par_dossier.values(), key=lambda c: (-c.modifie_le, c.nom))
+
+
+def lister_carnets(chemin_coffre: str, dossier: str) -> list[Chantier]:
+    """Tous les carnets en cours du dossier `dossier`, le plus récent d'abord.
+
+    `dossier` est le chemin absolu d'un chantier tel que `Chantier.dossier` le
+    porte : seuls ses carnets sortent, jamais ceux d'un autre projet (US-86).
+    """
+    cible = os.path.abspath(dossier)
+    return sorted(
+        (c for c in _carnets_en_cours(chemin_coffre) if c.dossier == cible),
+        key=lambda c: (-c.modifie_le, c.carnet),
+    )
 
 
 def chantier_courant(chemin_coffre: str) -> Chantier | None:
@@ -130,7 +153,9 @@ def resoudre(chemin_coffre: str, identifiant: str) -> Chantier | None:
     en cours du coffre ne résout rien — l'interface ne peut donc ouvrir que ce
     que le coffre lui a présenté, et jamais ce qu'une requête inventerait.
     """
-    for chantier in lister_chantiers(chemin_coffre):
+    # Tout carnet en cours, pas seulement le plus récent de son dossier :
+    # un carnet que le repli masque doit pouvoir lancer sa discussion (US-88).
+    for chantier in _carnets_en_cours(chemin_coffre):
         if chantier.carnet == identifiant:
             return chantier
     return None

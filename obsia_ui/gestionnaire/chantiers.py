@@ -47,6 +47,11 @@ class ChantiersMixin:
             "agent": chantier.agent,
             "dossier": os.path.relpath(chantier.dossier, self.deps.config.chemin_coffre),
             "modifie_le": chantier.modifie_le,
+            # ses carnets en cours, relus à chaque appel (US-86)
+            "carnets": [
+                {"carnet": c.carnet, "titre": c.titre, "agent": c.agent, "modifie_le": c.modifie_le}
+                for c in chantiers.lister_carnets(self.deps.config.chemin_coffre, chantier.dossier)
+            ],
         }
 
     def _get_equipes(self, chemin: str, morceaux: list[str]) -> None:

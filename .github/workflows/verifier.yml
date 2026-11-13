@@ -274,6 +274,7 @@ jobs:
           # Le panneau des chantiers se met à jour seul : retour sur l'onglet,
           # fin d'un tour, toutes les 60 s (Chromium ; ≈ 75 s).
           lancer python3 tests/test_chantiers_a_jour.py
+          lancer python3 tests/test_carnets_du_chantier.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
