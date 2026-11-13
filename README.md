@@ -319,6 +319,7 @@ python3 tests/test_niveau_dangereux.py    # niveaux : Dangereux, confirmation, m
 python3 tests/test_versions_utilisables.py    # des versions d'agent utilisables (US-81 à US-83)
 python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du contrat, secrets refusés
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés
+python3 tests/test_etag_statiques.py   # ETag du contenu et 304 sur If-None-Match : le rechargement n'échange plus le corps (tranche 2)
 python3 tests/test_routes_get.py    # le routage GET : chaque route connue servie sous jeton, la liste figée
 python3 tests/test_routes_post.py   # le routage POST : chaque route connue répond sous jeton, les statuts et les tables figés
 python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
