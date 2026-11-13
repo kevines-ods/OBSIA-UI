@@ -314,9 +314,9 @@ class SessionsMixin:
 
         # Le chantier, s'il est donné, apporte l'**agent** — lu dans le
         # carnet, donc sans qu'on ait à le nommer (US-3). Il est
-        # identifié par son carnet, pris dans la liste servie par
-        # /chantiers : ce qui n'est pas un chantier du coffre ne résout
-        # rien.
+        # identifié par son carnet, l'un des carnets en cours du coffre
+        # — y compris ceux que /chantiers replie sous leur projet
+        # (US-88) : ce qui n'est pas un carnet en cours ne résout rien.
         #
         # Le dossier de travail, lui, ne se déduit **pas** du chantier :
         # il reste la racine du coffre, où vit le cerveau de l'agent

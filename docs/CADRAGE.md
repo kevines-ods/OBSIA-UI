@@ -193,6 +193,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 *Les numéros continuent à la suite ; les blocs sont thématiques, leur ordre n'est pas chronologique. Les user stories déjà numérotées avant cet ajout gardent leur numéro, pour ne pas invalider les renvois qui existent ailleurs (`US-5`, `US-16` dans `docs/STACK.md`).*
 
+**Les carnets depuis les chantiers (2026-11-13)** — vision révisée le même jour (porte Q8).
+
+- **US-86** — En tant qu'utilisateur, je veux qu'une **icône de fichier** sur chaque projet du menu Chantiers liste **les carnets en cours de ce projet seulement** — titre, agent, date de dernière modification.
+- **US-87** — En tant qu'utilisateur, je veux **lire** le carnet choisi : sur grand écran dans une colonne **à côté du fil**, sur téléphone **par-dessus le fil**, avec un bouton pour fermer ; en lecture seule (critère 16).
+- **US-88** — En tant qu'utilisateur, je veux qu'un bouton **« Lancer une discussion »** sur le carnet affiché ouvre une **nouvelle conversation** sur l'agent du champ `agent:` du carnet (version choisie comme à l'US-81), nommée par son projet (US-77).
+- **US-89** — En tant qu'utilisateur, je veux que le premier tour de cette conversation reçoive **l'en-tête du carnet et son étape en cours**, pas le carnet entier : la ligne « **Étape en cours** » si elle existe, sinon la dernière entrée de « Étapes » ; à défaut, l'en-tête seul, et l'écran dit « étape en cours absente ».
+- **US-90** — En tant qu'utilisateur, je veux que ce que je vois et ce que l'agent reçoit viennent **du même fichier, relu au moment du clic** (Q8), et que le message injecté **cite le chemin du carnet** pour que l'agent le relise lui-même (§6 du contrat) : l'injection sert sa recherche, elle ne la remplace pas.
+
 ## Critères de succès
 
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
@@ -213,6 +221,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 16. **On lit le coffre, on ne l'écrit pas.** Ouvrir un fichier du coffre depuis l'interface le montre **sans jamais le modifier** — observable en ouvrant une note, puis en relisant la même note depuis le coffre : elle est intacte, et l'interface n'offre aucun geste qui l'aurait changée. Le **seul** chemin d'écriture reste le fil : on le demande à un agent, **qui agit lui-même** dans les règles du coffre. L'interface, elle, **ne transmet qu'un accord ou un refus** et n'écrit rien — elle pilote, elle n'exécute pas.
 17. **Une version n'emporte que ses outils.** Une session ouverte sur une version ACP reçoit **exactement** les MCP cochés pour elle **et encore déclarés et configurés** — un MCP coché qui a disparu du coffre ou de sa configuration est **dit sur la version** et ne revient jamais seul s'il est redéclaré, et rien sur une version neuve ou un agent sans version — vérifié sur ce que l'interface transmet à l'ouverture de session. Si un agent ajoute de lui-même les MCP de sa propre configuration, l'interface **le dit** au lieu de laisser croire au contraire. L'effort choisi est transmis à l'agent qui le propose ; ailleurs, le réglage est grisé et dit pourquoi, et un niveau qui ne change rien chez un fournisseur **le dit**.
 18. **Un sous-agent ne part pas sans accord, ne fait rien sans qu'on le voie, et n'écrit pas sans droit.** Refuser la carte n'envoie rien ; validée, le bloc du fil montre son travail en direct et Arrêter le coupe ; une version sans le droit d'écrire voit **toute** tentative d'écriture refusée, par les outils d'écriture coupés au lancement — mesuré sur opencode, qui écrit sans demander de permission (une permission refusée n'y suffit pas) ; les autres ponts dits non mesurés ; son compte rendu s'affiche **sur la carte**, et l'appel a rendu un accusé depuis longtemps (T2, 2026-11-03 : un appel qui ne répond qu'à la fin du travail est le blocage qu'on a retiré) ; **il revient aussi à l'agent**, dans un tour suivant, pour qu'il puisse enchaîner (T2b, 2026-11-04 : un contrat qui ne rend le résultat qu'à la personne paralyse l'agent qui délègue).
+
+19. **Ce qui s'affiche est ce que l'agent reçoit.** Modifier l'étape en cours d'un carnet, puis lancer la discussion sans recharger la page : le message injecté porte la **nouvelle** étape, au mot près — observable dans le fil et le module Contexte.
 
 ## Hors périmètre
 
@@ -241,6 +251,8 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
 - Le choix des fournisseurs de modèles pris en charge en premier.
 - **Déclarer, installer ou réécrire une fiche MCP depuis l'interface** — la déclaration reste le fait du coffre (`IA/MCP/`), écrite à la main ou par un agent. L'interface gère ce qui est déclaré, elle ne le déclare pas.
+
+- **Les carnets clos depuis le menu Chantiers** (2026-11-13) — ils se relisent par le module Fichiers, ou plus tard par un menu « Mémoire » limité à `0-MEMOIRES/` ; **injecter un carnet dans une conversation déjà ouverte** ; l'état « commité ou non » d'un carnet.
 
 ## Décisions produit
 
@@ -395,6 +407,8 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 - **Un seul à la fois** ; l'orchestration reste dans l'interface, aucun format d'équipe ni ordonnanceur n'entre dans OBSIA.
 - **Arrêter** coupe le processus du sous-agent **et répond** à l'appel en attente (« arrêté par l'utilisateur ») ; un délai fait de même ; un redémarrage de l'interface marque le bloc « interrompu ». L'état d'un sous-agent vit dans la mémoire du serveur : il ne survit pas à un redémarrage, et c'est dit.
 - **Avant tout code**, une épreuve (tranche B0) prouve les deux renversements : l'interface sert un MCP au pont qu'elle pilote, et un sous-agent ne peut réellement pas écrire.
+
+- **L'unité du chantier descend au carnet** (2026-11-13, US-86 à US-90) : `lister_chantiers()` et `resoudre()` acceptent **tout** carnet en cours, plus seulement le plus récent de son dossier. Le menu garde une ligne par projet ; l'icône de fichier déplie ses carnets. `resoudre()` sert aussi les équipes et les sessions : des tests de caractérisation le fixent avant qu'on y touche.
 
 ## Notes
 
