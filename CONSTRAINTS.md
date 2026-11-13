@@ -160,6 +160,16 @@ comparaison y était dure contre le jour vivant ; le correctif (PR #192,
 l'horloge injectée et figée **dans le test**) était appliqué à l'arbre de
 travail **non livré** pendant la mesure — il ne touche pas `obsia_ui/`, le
 compteur n'en dépend pas.
+Puis **92,5 %** (6622/7158) le 2026-11-13, à la tranche 2 « ETag et 304 sur
+les statiques » : `obsia_ui/gestionnaire/socle.py` gagne l'ETag (sha1 du
+contenu) et la branche 304 de revalidation — **164/172** instructions
+(**95,3 %** exécuté), chaque critère éprouvé contre un serveur vrai
+(premier chargement porteur d'un ETag, `If-None-Match` exact rend 304 sans
+corps y compris dans une liste, inconnu ou mal formé rend le fichier,
+fichier modifié change d'ETag et repart en 200, deux fichiers n'en partagent
+jamais un). Mesurée sur l'arbre **rebasé sur `main`** (les 133 suites
+du workflow, vertes, et la garde propre — CI GitHub indisponible ce jour :
+facturation, vérification locale seule).
 
 **Régime : bloquant.** Un chiffre raté refuse la fusion — ce n'est pas un
 avertissement qu'on note en passant. Les exceptions ne font qu'**annoncer** un
