@@ -441,6 +441,9 @@ jobs:
           # l'écran, et la traduction des touches en octets.
           lancer node tests/ecran_terminal.mjs
           lancer python3 tests/test_plancher_couverture.py
+          # Tranche 3 : l'historique des relevés vit hors de CONSTRAINTS.md —
+          # le renvoi et le déménagement se tiennent, un renvoi mort se voit.
+          lancer python3 tests/test_historique_couverture.py
           # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
           # que par la discipline — l'étape s'appelait « la même que le README »
           # et ne mesurait pas ce que le README mesure. Vérifié sous le 3.11

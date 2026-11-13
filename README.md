@@ -25,7 +25,8 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 | [`docs/STACK.md`](docs/STACK.md) | La pile retenue, et pourquoi — la décision ne se rejoue pas à chaque tranche |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | La direction visuelle (aperçu ouvrable : `docs/design-preview.html`) |
 | [`docs/PLAN.md`](docs/PLAN.md) | Les phases de livraison, en tranches verticales |
-| [`CONSTRAINTS.md`](CONSTRAINTS.md) | Le plancher de qualité : ce qui se refuse à chaque changement, et les chiffres tenus |
+| [`CONSTRAINTS.md`](CONSTRAINTS.md) | Le plancher de qualité : ce qui se refuse à chaque changement, et les chiffres tenus — l'historique daté des relevés de couverture vit à part |
+| [`docs/HISTORIQUE-COUVERTURE.md`](docs/HISTORIQUE-COUVERTURE.md) | Le journal daté des relevés de la couverture, déménagé de `CONSTRAINTS.md` (tranche 3) |
 
 ## Lancer
 
@@ -346,6 +347,7 @@ python3 tests/test_nom_des_regles.py    # le nom des règles du garde, confront�
 node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu dans app.html et éprouvé sans navigateur
 python3 tests/test_plancher_couverture.py
 python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md
+python3 tests/test_historique_couverture.py   # l'historique des relevés vit dans docs/HISTORIQUE-COUVERTURE.md, dit par le renvoi de CONSTRAINTS.md (tranche 3)
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent l'API compatible OpenAI et l'agent en ligne de commande eux-mêmes (`tests/fake_openai.py`, `tests/fake_agent_acp.py`) : aucun modèle réel, et aucun agent installé, ne sont requis pour vérifier.
