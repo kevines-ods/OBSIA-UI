@@ -153,7 +153,7 @@ corps y compris dans une liste, inconnu ou mal formé rend le fichier,
 fichier modifié change d'ETag et repart en 200, deux fichiers n'en partagent
 jamais un). Mesurée sur l'arbre **rebasé sur `main`** (les 133 suites
 du workflow, vertes, et la garde propre — CI GitHub indisponible ce jour :
-facturation, vérification locale seule).\n
+facturation, vérification locale seule).
 Puis **92,5 %** (6620/7158) le 2026-11-13, à la tranche 3 « sortir
 l'historique des relevés de couverture de `CONSTRAINTS.md` » : aucun code
 de `obsia_ui/` n'est touché — la tranche déménage son propre journal —
