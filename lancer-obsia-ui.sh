@@ -88,12 +88,13 @@ if [ -L "$FICHIER_ENV" ]; then
 fi
 
 # --- Réglages — tout ce qui change d'une machine à l'autre est ici --------
-HOTE="0.0.0.0"             # écouter toutes les interfaces, pas seulement la boucle
+HOTE=""                   # vide : l'écoute vient de OBSIA_UI_HOST (.env) ; défaut sûr 127.0.0.1
 PORT="8081"                # 8080 reste à llama.cpp (llama-server)
-# Les trois valeurs propres à une installation ne s'écrivent pas ici : vides,
-# elles se reprennent de .env (jamais versionné) — OBSIA_UI_PUBLIC_HOST,
-# OBSIA_VAULT_PATH, OBSIA_UI_HOTE_TEST.
-HOTE_PUBLIC=""             # l'adresse qu'un autre appareil compose (tailnet)
+# Les valeurs propres à une installation ne s'écrivent pas ici : vides, elles
+# se reprennent de .env (jamais versionné) — OBSIA_UI_HOST, OBSIA_UI_PUBLIC_HOST,
+# OBSIA_VAULT_PATH, OBSIA_UI_HOTE_TEST, OBSIA_UI_PUBLIC_URL.
+HOTE_PUBLIC=""             # le nom sous lequel le coffre se connaît dehors (tailnet)
+URL_PUBLIQUE=""            # l'adresse publique complète qu'on affiche et qu'on éprouve
 CHEMIN_COFFRE=""
 URL_MODELES="http://127.0.0.1:8080/v1"   # llama.cpp, sur son propre port
 CLE_API="llama-cpp-local"  # factice — llama.cpp n'en vérifie aucune
@@ -298,7 +299,7 @@ nouveau_jeton() {
     echo "    $jeton"
     echo
     echo "Adresse à ouvrir depuis un autre appareil :"
-    echo "    http://$HOTE_PUBLIC:$PORT/?token=$jeton"
+    echo "    $URL_PUBLIQUE/?token=$jeton"
     echo
     echo "Il ne s'affiche qu'ici : le journal du serveur n'en garde rien. Un"
     echo "navigateur le retient au premier chargement de cette adresse — c'est"
@@ -673,6 +674,24 @@ fi
 [ -n "$HOTE_PUBLIC" ] || HOTE_PUBLIC="${OBSIA_UI_PUBLIC_HOST:-}"
 [ -n "$CHEMIN_COFFRE" ] || CHEMIN_COFFRE="${OBSIA_VAULT_PATH:-}"
 [ -n "$HOTE_TEST" ] || HOTE_TEST="${OBSIA_UI_HOTE_TEST:-}"
+# L'écoute vient du .env : sans OBSIA_UI_HOST, le défaut sûr est la boucle
+# locale — toutes les interfaces est une décision qui s'écrit, pas un pli du
+# script. Une valeur gravée ici écraserait le .env APRÈS son sourçage : c'est
+# le défaut que cette ligne replace.
+[ -n "$HOTE" ] || HOTE="${OBSIA_UI_HOST:-127.0.0.1}"
+# L'adresse publique est une URL complète, pas une concaténaison
+# scheme+hôte+port : le chemin réel passe par un proxy et son schéma, qui ne
+# se composent pas. Valeur : OBSIA_UI_PUBLIC_URL ; défaut : le nom public
+# dont le certificat est reconnu par les téléphones (pas l'IP interne, signée
+# par une CA qu'aucun navigateur mobile ne connaît).
+[ -n "$URL_PUBLIQUE" ] || URL_PUBLIQUE="${OBSIA_UI_PUBLIC_URL:-https://kevinesobsia.duckdns.org:8443}"
+case "$URL_PUBLIQUE" in
+    https://*|http://*) ;;
+    *)
+        echo "OBSIA_UI_PUBLIC_URL n'est pas une adresse : elle commence par https:// ou http:// — un exemple non remplacé ?" >&2
+        exit 1
+        ;;
+esac
 for paire in "OBSIA_UI_PUBLIC_HOST:$HOTE_PUBLIC" "OBSIA_VAULT_PATH:$CHEMIN_COFFRE"; do
     [ -n "${paire#*:}" ] || {
         echo "${paire%%:*} est absente ou vide dans .env — c'est là que vit cette valeur propre à la machine." >&2
@@ -873,7 +892,7 @@ mkdir -p data
 # Aucun arrêt, aucun pidfile, aucun pare-feu ici : systemd possède le cycle
 # de vie de l'unité ; les contrôles de pare-feu sont l'affaire de `lancer`.
 if [ "$commande" = service ]; then
-    echo "Écoute : $HOTE:$PORT — adresse publique : http://$HOTE_PUBLIC:$PORT/"
+    echo "Écoute : $HOTE:$PORT — adresse publique : $URL_PUBLIQUE"
     echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
     # PYTHONUNBUFFERED : sans lui, la sortie redirigée attend son tampon
     # plein — un journal qui ne dit rien pendant qu'on le lit.
@@ -1024,7 +1043,7 @@ fi
 # unité déjà active (elle repart proprement) ou en échec (elle repart quand même).
 systemctl --user restart "$NOM_UNITE.service"
 
-echo "Écoute : $HOTE:$PORT — adresse publique : http://$HOTE_PUBLIC:$PORT/"
+echo "Écoute : $HOTE:$PORT — adresse publique : $URL_PUBLIQUE"
 echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
 
 # Attendre la réponse locale — une unité qui meurt doit dire pourquoi, et un
@@ -1062,7 +1081,7 @@ echo "Le serveur répond sur $adresse (jeton exigé sur chaque requête de donn�
 # Le pare-feu, éprouvé depuis l'extérieur.
 if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
     reponse=$(ssh -o ConnectTimeout=4 -o BatchMode=yes "$HOTE_TEST" \
-        "curl -m 5 -s -o /dev/null -w '%{http_code}' http://$HOTE_PUBLIC:$PORT/ || true" \
+        "curl -m 5 -s -o /dev/null -w '%{http_code}' $URL_PUBLIQUE/ || true" \
         2>/dev/null || echo echec_ssh)
     case "$reponse" in
     echec_ssh)
@@ -1084,7 +1103,7 @@ if [ -n "$HOTE_TEST" ] && command -v ssh >/dev/null; then
 fi
 
 echo
-echo "Interface :   http://$HOTE_PUBLIC:$PORT/?token=<le jeton de .env>"
+echo "Interface :   $URL_PUBLIQUE/?token=<le jeton du fichier chiffré, affiché par nouveau-jeton>"
 echo "Jeton perdu ? ./$(basename "$0") nouveau-jeton en tire un, l'affiche et relance"
 echo "Unité :       $NOM_UNITE.service (systemctl --user) — statut : ./$(basename "$0") statut"
 echo "Journal :     $JOURNAL"
