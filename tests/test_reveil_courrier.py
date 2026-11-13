@@ -32,6 +32,8 @@ qui remplace le seul maillon non mesurable ici — l'exécution d'un vrai tour :
 Usage : python3 tests/test_reveil_courrier.py
 """
 
+import contextlib
+import datetime
 import inspect
 import os
 import sys
@@ -137,6 +139,35 @@ class FauxServeur(SessionsMixin):
 def un_tour(faux, id_session):
     """Appelle la vraie décision, comme la fin d'un tour le fait."""
     faux._courrier_apres_tour(faux.deps.magasin.obtenir(id_session))
+
+
+# L'horloge du test, **fixée** : la marque `lu:` dit le jour où le geste de
+# marquage a eu lieu (voir `marquer_lus`, qui accepte `quand`), et un test qui
+# lirait l'heure du jour ne serait vert que le jour de sa rédaction — c'est le
+# défaut daté qui l'a fait rougir au premier minuit. La marque injectée dans la
+# chaîne suit donc cette horloge-là, et l'attendu dur reste dur.
+HORLOGE = datetime.datetime(2026, 11, 12, 10, 0)
+
+
+@contextlib.contextmanager
+def horloge_fixee():
+    """Passe l'horloge fixée à chaque marque posée par la chaîne d'injection.
+
+    Le patch vit le temps du test et rend la main toujours (même en échec) :
+    une horloge oubliée docilement fausserait une lecture. Le code de
+    production ne change pas : c'est lui qui reçoit `quand`, comme le
+    service réel reçoit l'heure d'aujourd'hui.
+    """
+    original = courrier.marquer_lus
+
+    def fixee(coffre, noms, agent, conversation, quand=None):
+        return original(coffre, noms, agent, conversation, quand=HORLOGE)
+
+    courrier.marquer_lus = fixee
+    try:
+        yield
+    finally:
+        courrier.marquer_lus = original
 
 
 def main():
@@ -290,5 +321,9 @@ def main():
 
 
 if __name__ == "__main__":
-    issue = main()
+    # L'horloge du test couvre toute l'épreuve : aucune marque posée par la
+    # chaîne ne lit l'heure du jour, et la suite reste verte quelle que soit
+    # la date de son exécution.
+    with horloge_fixee():
+        issue = main()
     sys.exit(1 if ECHECS else (issue or 0))
