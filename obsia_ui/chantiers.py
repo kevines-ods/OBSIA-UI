@@ -169,7 +169,16 @@ def etape_en_cours(texte: str) -> tuple[str, str]:
         _, corps = vault.lire_frontmatter(texte)
     except ValueError:
         corps = texte
-    lignes = corps.splitlines()
+    # Un bloc de code cite, il ne déclare pas : ses lignes sont tues (vides),
+    # pour qu'un carnet qui documente le format des carnets ne prête pas son
+    # exemple pour étape (relecture PR #198).
+    lignes, dans_code = [], False
+    for ligne in corps.splitlines():
+        if ligne.lstrip().startswith(("```", "~~~")):
+            dans_code = not dans_code
+            lignes.append("")
+            continue
+        lignes.append("" if dans_code else ligne)
 
     def borner(texte: str) -> str:
         return texte if len(texte) <= LONGUEUR_ETAPE else texte[:LONGUEUR_ETAPE].rstrip() + " …"

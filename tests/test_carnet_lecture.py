@@ -85,6 +85,8 @@ Second paragraphe.
 
 EN_PUCE = ENTETE + "# Titre\n\n- **Étape en cours, écrite avant d'agir** : relecture.\n"
 
+EN_CODE = ENTETE + "# Format\n\n```\n**Étape en cours** : exemple cité.\n## Étape en cours\n```\n\n## Étapes\n\n- 2026-01-03 — vraie entrée.\n"
+
 SANS_RIEN = ENTETE + "# Titre\n\nUn texte libre.\n"
 
 
@@ -124,6 +126,9 @@ def main() -> None:
         verifier("E5 la forme en puce, libellé allongé",
                  extraire(EN_PUCE.format(titre="T", statut="en cours")) == ("relecture.", "ligne"),
                  repr(extraire(EN_PUCE.format(titre="T", statut="en cours"))))
+        verifier("E6 un exemple dans un bloc de code n'est pas l'étape",
+                 extraire(EN_CODE.format(titre="T", statut="en cours")) == ("2026-01-03 — vraie entrée.", "etapes"),
+                 repr(extraire(EN_CODE.format(titre="T", statut="en cours"))))
         verifier("E3 sinon rien, et la source le dit",
                  extraire(SANS_RIEN.format(titre="T", statut="en cours")) == ("", "absente"))
 
