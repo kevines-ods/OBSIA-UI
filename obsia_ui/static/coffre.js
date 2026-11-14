@@ -80,8 +80,39 @@ function chargerCarnet() {
       ${etape}
       <pre class="carnet-corps" tabindex="0" aria-label="Carnet, en lecture seule">${echapper(c.corps)}</pre>
       <div class="carnet-pied">
-        <button type="button" class="accent" id="lancer-discussion-carnet" disabled
-          title="Arrive avec la tranche suivante">Lancer une discussion</button>
+        <button type="button" class="accent" id="lancer-discussion-carnet"
+          title="Nouvelle conversation sur l'agent ${attribut(c.agent)}, avec l'en-tête et l'étape en cours">Lancer une discussion</button>
       </div>`;
+    document.getElementById("lancer-discussion-carnet").onclick = () => lancerDepuisCarnet(c.carnet);
+  });
+}
+
+// US-88/89 : une nouvelle conversation sur l'agent du carnet, dont le premier
+// message est l'amorce que le serveur compose. Le carnet est **relu au clic**
+// (critère 19) : c'est l'état du coffre à cet instant qui part, pas celui
+// qu'affichait l'écran à l'ouverture.
+function lancerDepuisCarnet(carnet) {
+  return tenter(async () => {
+    const bouton = document.getElementById("lancer-discussion-carnet");
+    if (bouton) bouton.disabled = true;
+    try {
+      const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
+      const session = await appel("POST", "/sessions", { chantier: carnet });
+      rangerModule(moduleDe("carnet"));
+      await chargerSessions();
+      choisirSession(session.id);
+      try {
+        await appel("POST", `/sessions/${session.id}/tours`, { instruction: frais.amorce });
+      } catch (erreur) {
+        // La conversation existe déjà : l'amorce reste dans sa zone de saisie,
+        // prête à repartir par « Envoyer » — recliquer sur le carnet créerait
+        // une seconde conversation vide (relecture PR #199).
+        const champ = document.getElementById("instruction");
+        if (champ) champ.value = frais.amorce;
+        throw erreur;
+      }
+    } finally {
+      if (bouton) bouton.disabled = false;
+    }
   });
 }

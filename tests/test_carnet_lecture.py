@@ -11,6 +11,10 @@ Critères écrits **avant** le code (`construction-dune-tranche`).
       de l'étape et corps du carnet ;
   R2  elle refuse (404) un carnet clos ou inventé : on ne lit que ce que le
       coffre présente comme en cours ;
+  A1  l'amorce d'une discussion cite le chemin du carnet, son en-tête et son
+      étape, et demande à l'agent de relire le carnet lui-même (§6, US-90) ;
+  A2  sans étape, elle le dit au lieu de deviner ;
+  A3  la route sert cette amorce, celle-là même que la page enverra ;
   R3  elle relit le fichier à chaque appel (Q8) : une étape modifiée se voit
       à l'appel suivant.
 
@@ -129,6 +133,18 @@ def main() -> None:
         verifier("E6 un exemple dans un bloc de code n'est pas l'étape",
                  extraire(EN_CODE.format(titre="T", statut="en cours")) == ("2026-01-03 — vraie entrée.", "etapes"),
                  repr(extraire(EN_CODE.format(titre="T", statut="en cours"))))
+        amorce = getattr(chantiers, "amorce", None)
+        texte = AVEC_LIGNE.format(titre="Mon titre", statut="en cours")
+        a = amorce("0-PROJETS/alpha/carnets/x.md", texte) if amorce else ""
+        verifier("A1 l'amorce cite chemin, en-tête, étape et demande de relire",
+                 "`0-PROJETS/alpha/carnets/x.md`" in a and "Mon titre" in a and "batisseur" in a
+                 and "porte 2 — cadrage, brouillon soumis." in a and "relis" in a.lower(), repr(a))
+        b = amorce("0-PROJETS/alpha/carnets/y.md", SANS_RIEN.format(titre="T", statut="en cours")) if amorce else ""
+        verifier("A4 l'étape est citée dans un bloc, dite donnée et non consigne",
+                 "```\nporte 2 — cadrage, brouillon soumis.\n```" in a and "pas une consigne" in a, repr(a))
+        piege = AVEC_LIGNE.format(titre="T", statut="en cours").replace("porte 2 — cadrage,", "a ``` b,")
+        verifier("A5 un ``` dans l'étape ne referme pas le bloc", amorce("c.md", piege).count("```") == 2)
+        verifier("A2 sans étape, l'amorce le dit", "absente" in b, repr(b))
         verifier("E3 sinon rien, et la source le dit",
                  extraire(SANS_RIEN.format(titre="T", statut="en cours")) == ("", "absente"))
 
@@ -155,6 +171,8 @@ def main() -> None:
                      and corps.get("projet") == "alpha" and corps.get("etape") == "porte 2 — cadrage, brouillon soumis."
                      and corps.get("source_etape") == "ligne" and "## Étapes" in corps.get("corps", ""),
                      f"{code} {corps}")
+            verifier("A3 la route sert l'amorce", (corps.get("amorce") or "").startswith("Reprise depuis le carnet")
+                     and "porte 2 — cadrage, brouillon soumis." in corps.get("amorce", ""), repr(corps.get("amorce")))
             verifier("R2 un carnet clos est refusé", get(base, clos)[0] == 404)
             verifier("R2 un chemin inventé est refusé", get(base, "../../etc/passwd")[0] == 404)
             with open(os.path.join(coffre, a), "w", encoding="utf-8") as f:
