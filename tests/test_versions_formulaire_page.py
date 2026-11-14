@@ -8,6 +8,8 @@ vrai Chromium.
      enregistrer la version d'abord.
   2. Changer d'agent recharge la liste des MCP.
   3. Les MCP cochés à la création partent avec « Créer la version ».
+  4. Le menu « Version par défaut » n'est plus rogné par son tiroir, et son
+     bouton dit la version choisie.
 
 Usage : python3 tests/test_versions_formulaire_page.py
 """
@@ -130,6 +132,11 @@ def main():
         creee = {v["nom"]: v for v in vu.get("creee", {}).get("versions", [])}
         verifier("3. les MCP cochés à la création partent avec la version",
                  creee.get("assistant (oc)", {}).get("mcp") == ["alpha"], f"{creee}")
+        df = vu.get("defaut", {})
+        verifier("4. les entrées du menu « Version par défaut » sont atteignables",
+                 len(df.get("entrees", [])) >= 2 and all(e["atteignable"] for e in df.get("entrees", [])), f"{df}")
+        verifier("4. le bouton dit la version choisie",
+                 "assistant (api)" in (df.get("bouton") or ""), f"{df.get('bouton')!r}")
     finally:
         shutil.rmtree(racine, ignore_errors=True)
         print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")

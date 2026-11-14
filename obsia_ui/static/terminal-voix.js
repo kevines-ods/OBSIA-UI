@@ -347,6 +347,10 @@ function chargerVersions() {
       // n'y figure pas : elle n'ouvre pas de conversation.
       + versionsAgent.filter((v) => !v.orpheline || v.id === defaut).map((v) =>
         `<button type="button" data-version-defaut="${attribut(v.id)}" aria-pressed="${v.id === defaut}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline">orpheline</span>` : ""}</button>`).join("");
+    // Le bouton dit la version choisie (retour du 2026-11-14).
+    const choisie = versionsAgent.find((v) => v.id === defaut);
+    document.getElementById("bouton-version-defaut").textContent =
+      `Version par défaut : ${choisie ? choisie.nom : "aucune"} ▾`;
     // Sous-menu par agent (cadrage 2026-11-06) : les versions d'agent sont
     // groupées sous leur agent, dépliable au clic (même motif que les menus).
     const groupes = [];

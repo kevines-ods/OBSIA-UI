@@ -92,6 +92,17 @@ async function main() {
   })()`);
   emettre({ scenario: "creee", versions });
 
+  // 4. Le menu « Version par défaut » : ses entrées sont atteignables (rien
+  //    ne les recouvre), et le bouton dit la version choisie.
+  await evaluer(`document.getElementById("bouton-version-defaut").click()`);
+  await attendre(300);
+  const entrees = await evaluer(`[...document.querySelectorAll("#menu-version-defaut button")].map((b) => {
+    const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { texte: b.textContent.trim(), atteignable: e === b || b.contains(e) };
+  })`);
+  await evaluer(`document.querySelector('#menu-version-defaut [data-version-defaut="${api}"]').click()`);
+  await attendre(800);
+  emettre({ scenario: "defaut", entrees, bouton: await evaluer(`document.getElementById("bouton-version-defaut").textContent`) });
   emettre({ scenario: "fin" });
 }
 
