@@ -3,9 +3,10 @@
 Un chantier, tel que le coffre le décrit **déjà** : le dossier d'un projet, ou
 d'un sous-projet, sous `0-PROJETS/`, dont les `carnets/*.md` portent un
 frontmatter `statut: en cours` (VAULT-CONTRACT.md §6). Le carnet dit aussi qui
-exécute (`agent:`) et sur quoi (`projet:`) — c'est cette note, et rien d'autre,
-qui décide de l'agent que l'interface charge (US-3) et du **dossier du chantier**
-qu'elle présente, le contexte affiché (US-4). Ce dossier n'est **pas** le lieu
+exécute (`agent:`) et sur quoi (`projet:`) — c'est cette note qui décide de
+l'agent que l'interface charge (US-3) ; quand un projet a plusieurs carnets en
+cours, l'`agent:` de son résumé choisit lequel le représente. Le carnet décide
+aussi du **dossier du chantier** qu'elle présente, le contexte affiché (US-4). Ce dossier n'est **pas** le lieu
 d'exécution : l'agent travaille toujours à la racine du coffre, là où vit son
 contrat (`docs/ACP.md`, `_construire_fournisseur`). L'utilisateur ne désigne donc
 jamais rien : il choisit dans une liste que le coffre a écrite.
@@ -116,15 +117,37 @@ def lister_chantiers(chemin_coffre: str, tous: list[Chantier] | None = None) -> 
     """Les chantiers en cours du coffre, le plus récemment touché en premier.
 
     Un chantier est un **dossier** : si deux carnets du même dossier sont `en
-    cours`, c'est le plus récent qui le représente, et il n'apparaît qu'une fois.
+    cours`, c'est le plus récent qui le représente, et il n'apparaît qu'une fois
+    — le plus récent **de l'agent que le résumé du projet nomme**, s'il en a un.
     Ses autres carnets se lisent par `lister_carnets` (US-86).
     """
-    par_dossier: dict[str, Chantier] = {}
+    par_dossier: dict[str, list[Chantier]] = {}
     for chantier in (carnets_en_cours(chemin_coffre) if tous is None else tous):
-        ancien = par_dossier.get(chantier.dossier)
-        if ancien is None or chantier.modifie_le > ancien.modifie_le:
-            par_dossier[chantier.dossier] = chantier
-    return sorted(par_dossier.values(), key=lambda c: (-c.modifie_le, c.nom))
+        par_dossier.setdefault(chantier.dossier, []).append(chantier)
+    representants = []
+    for dossier, carnets in par_dossier.items():
+        # Le résumé du projet désigne son agent : le carnet le plus récent
+        # de cet agent le représente, pas celui d'un autre agent touché
+        # plus tard (une veille, une enquête). Sans carnet de lui, repli.
+        agent = agent_du_resume(dossier)
+        siens = [c for c in carnets if c.agent == agent] if agent else []
+        representants.append(max(siens or carnets, key=lambda c: c.modifie_le))
+    return sorted(representants, key=lambda c: (-c.modifie_le, c.nom))
+
+
+def agent_du_resume(dossier: str) -> str:
+    """L'`agent:` de `<dossier>/<nom> — résumé.md`, ou rien.
+
+    Le résumé de **ce** dossier seulement : un sous-projet ne lit jamais celui
+    de son parent. Un résumé absent ou illisible ne désigne personne.
+    """
+    chemin = os.path.join(dossier, f"{os.path.basename(dossier)} — résumé.md")
+    try:
+        with open(chemin, "r", encoding="utf-8") as f:
+            entete, _ = vault.lire_frontmatter(f.read())
+    except (OSError, ValueError):
+        return ""
+    return str(entete.get("agent", "")).strip()
 
 
 def lister_carnets(chemin_coffre: str, dossier: str, tous: list[Chantier] | None = None) -> list[Chantier]:

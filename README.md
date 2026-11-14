@@ -221,6 +221,7 @@ python3 tests/test_fil_des_tours.py
 python3 tests/test_delegation.py
 python3 tests/test_agents_cli_acp.py
 python3 tests/test_chantiers.py
+python3 tests/test_agent_du_resume.py
 python3 tests/test_equipes.py
 python3 tests/test_coffre_illisible.py   # le serveur répond quand le coffre ne se lit pas
 python3 tests/test_refus_http.py
