@@ -228,7 +228,10 @@ GESTES_ATTENDUS = [
     "tache:click",
     "terminal-fermer:click",
     "terminal-saisie:keydown",
-    # Tranche E : changer d'outil interroge le serveur sur ses modèles.
+    # Retour du 2026-11-14 : changer d'agent recharge les MCP proposés.
+    "version-agent:change",
+    # Tranche E : changer d'outil interroge le serveur sur ses modèles (et,
+    # depuis le retour du 2026-11-14, sur les MCP proposés).
     "version-outil:change",
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.

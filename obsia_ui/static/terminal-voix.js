@@ -326,6 +326,7 @@ function texteRaisonOrpheline(v) {
 // choisit dans un sous-menu déroulant (motif du menu Apparence).
 let dernieresVersions = [];
 let versionEnEdition = null;
+const modelesParOutil = new Map();
 
 function chargerVersions() {
   return tenter(async () => {
@@ -388,8 +389,12 @@ function chargerVersions() {
       // la réaffecterait au premier agent déclaré).
       const enEdition = versions.find((v) => v.id === versionEnEdition);
       const blocMcp = document.getElementById("bloc-version-mcp");
-      blocMcp.innerHTML = enEdition.orpheline ? "" : blocMcpVersion(enEdition);
-      blocMcp.hidden = enEdition.orpheline;
+      // Des MCP en attente (agent ou outil changé) ne sont pas encore
+      // enregistrés : les re-rendre depuis l'état enregistré les effacerait.
+      if (!mcpEnAttente()) {
+        blocMcp.innerHTML = enEdition.orpheline ? "" : blocMcpVersion(enEdition);
+        blocMcp.hidden = enEdition.orpheline;
+      }
       document.getElementById("version-effort").value = enEdition.effort;
       const raisonOrpheline = document.getElementById("version-raison-orpheline");
       raisonOrpheline.hidden = !enEdition.orpheline;
@@ -418,7 +423,13 @@ function chargerModelesDeLOutil() {
   if (!outil) { etat.textContent = ""; return undefined; }
   etat.textContent = "Interrogation de l'outil…";
   return tenter(async () => {
-    const rep = await appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`);
+    // La sonde lance le pont ACP : gardée par outil le temps de la page,
+    // pour qu'ouvrir une version n'attende pas l'outil à chaque fois.
+    if (!modelesParOutil.has(outil)) {
+      modelesParOutil.set(outil, appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`)
+        .catch((err) => { modelesParOutil.delete(outil); throw err; }));
+    }
+    const rep = await modelesParOutil.get(outil);
     // Une réponse arrivée après un autre changement d'outil ne s'affiche pas.
     if (document.getElementById("version-outil").value !== outil) return;
     if (rep.expose) {
@@ -496,6 +507,7 @@ function basculerFormulaireVersion() {
     fermerFormulaireVersion();
     formulaire.hidden = false;
     document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
+    chargerMcpDuFormulaire();
   } else {
     fermerFormulaireVersion();
   }
@@ -506,6 +518,9 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   if (!v) return;
   placerFormulaireVersion(depuisSousAgents);
   versionEnEdition = id;
+  // Visible tout de suite (retour du 2026-11-14) : la sonde des modèles qui
+  // suit peut durer, le premier clic ne doit pas sembler sans effet.
+  document.getElementById("formulaire-version").hidden = false;
   document.getElementById("formulaire-version-titre").textContent =
     depuisSousAgents ? `Modifier le sous-agent « ${v.nom} »` : `Modifier « ${v.nom} »`;
   document.getElementById("bouton-creer-version").textContent = "Enregistrer";
@@ -559,7 +574,48 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
 }
 
-document.getElementById("version-outil").addEventListener("change", () => chargerModelesDeLOutil());
+// Les MCP d'une version pas encore enregistrée sous ce couple agent × outil
+// (création, ou agent/outil changé en édition) : proposés tout de suite,
+// cochés « en attente », envoyés avec « Créer » ou « Enregistrer ».
+function mcpEnAttente() {
+  const bloc = document.querySelector("#bloc-version-mcp [data-mcp-attente]");
+  return bloc ? [...bloc.querySelectorAll("input[type=checkbox]:checked")].map((c) => c.value) : null;
+}
+
+function chargerMcpDuFormulaire() {
+  const agent = document.getElementById("version-agent").value;
+  const outil = document.getElementById("version-outil").value;
+  const v = versionEnEdition ? dernieresVersions.find((x) => x.id === versionEnEdition) : null;
+  const blocMcp = document.getElementById("bloc-version-mcp");
+  if (v && v.agent === agent && v.outil === outil) {
+    blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
+    blocMcp.hidden = v.orpheline;
+    return undefined;
+  }
+  if (!agent || !outil) { blocMcp.hidden = true; return undefined; }
+  const gardes = new Set(mcpEnAttente() || (v ? v.mcp : []));
+  return tenter(async () => {
+    const rep = await appel("GET", `/versions/mcp?agent=${encodeURIComponent(agent)}&outil=${encodeURIComponent(outil)}`);
+    if (document.getElementById("version-agent").value !== agent
+        || document.getElementById("version-outil").value !== outil) return;
+    if (rep.mcp_grise) {
+      blocMcp.innerHTML = `<div class="ou mcp-version" data-mcp-attente>MCP : <span class="muet">${echapper(rep.mcp_grise)}</span></div>`;
+    } else {
+      const cases = rep.mcp_proposes.length
+        ? rep.mcp_proposes.map((m) => `
+        <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
+          <input type="checkbox" value="${attribut(m.nom)}"${m.configurable && gardes.has(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
+          ${echapper(m.nom)}${m.configurable ? "" : ` <span class="muet">(${echapper(m.raison)})</span>`}
+        </label>`).join("")
+        : `<span class="muet">l'agent « ${echapper(agent)} » ne déclare aucun MCP</span>`;
+      blocMcp.innerHTML = `<div class="ou mcp-version" data-mcp-attente>MCP : ${cases}</div>`;
+    }
+    blocMcp.hidden = false;
+  });
+}
+
+document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); });
+document.getElementById("version-agent").addEventListener("change", () => chargerMcpDuFormulaire());
 
 document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
 document.getElementById("bouton-annuler-version").onclick = () => fermerFormulaireVersion();
@@ -584,8 +640,13 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     niveau: document.getElementById("version-niveau").value,
     catalogue: document.getElementById("version-catalogue").value,
   };
-  if (versionEnEdition) await appel("POST", `/versions/${versionEnEdition}/edition`, corps);
-  else await appel("POST", "/versions", corps);
+  const mcpChoisis = mcpEnAttente();
+  const enregistree = versionEnEdition
+    ? await appel("POST", `/versions/${versionEnEdition}/edition`, corps)
+    : await appel("POST", "/versions", corps);
+  if (mcpChoisis && mcpChoisis.length && enregistree && enregistree.id) {
+    await appel("POST", `/versions/${enregistree.id}/mcp`, { mcp: mcpChoisis });
+  }
   await chargerVersions();
   fermerFormulaireVersion();
 });
@@ -661,6 +722,7 @@ async function ouvrirFormulaireDepuisSousAgents(id) {
   document.getElementById("formulaire-version-titre").textContent = "Créer un sous-agent";
   document.getElementById("bouton-creer-version").textContent = "Créer le sous-agent";
   document.getElementById("version-catalogue").value = "sous-agent";
+  chargerMcpDuFormulaire();
   return undefined;
 }
 document.getElementById("sous-agents").addEventListener("click", (e) => {

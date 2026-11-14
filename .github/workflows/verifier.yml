@@ -333,6 +333,7 @@ jobs:
           lancer python3 tests/test_conversations_retractable_page.py
           lancer python3 tests/test_edition_dune_version.py
           lancer python3 tests/test_panneau_agents_page.py
+          lancer python3 tests/test_versions_formulaire_page.py
           lancer python3 tests/test_version_par_defaut_orpheline_page.py
           lancer python3 tests/test_fichier_pleine_largeur_page.py
           lancer python3 tests/test_sous_agent_en_lecture.py

@@ -6,6 +6,7 @@ mesuré dans un vrai Chromium.
   2. Un second clic replie le formulaire.
   3. La liste des versions montre les noms seuls, sans les détails (MCP,
      effort, outil) — observé.
+     En création, les MCP de l'agent sont proposés (retour du 2026-11-14).
   4. Un clic sur un nom de version ouvre son édition (formulaire pré-rempli,
      avec le réglage effort et le réglage MCP) — observé. « Annuler » referme
      et efface le marqueur d'édition.
@@ -158,8 +159,8 @@ def main():
             f"titre={dep.get('titre')!r}, bouton={dep.get('boutonTexte')!r}",
         )
         verifier(
-            "1d. en création, pas de réglage effort ni MCP (ils se règlent en édition)",
-            dep.get("effortVisible") is False and dep.get("mcpVisible") is False
+            "1d. en création, pas de réglage effort, mais les MCP sont proposés (retour du 2026-11-14)",
+            dep.get("effortVisible") is False and dep.get("mcpVisible") is True
             and dep.get("supprimerVisible") is False and dep.get("annulerVisible") is True,
             f"effort={dep.get('effortVisible')}, mcp={dep.get('mcpVisible')}, "
             f"supprimer={dep.get('supprimerVisible')}, annuler={dep.get('annulerVisible')}",
