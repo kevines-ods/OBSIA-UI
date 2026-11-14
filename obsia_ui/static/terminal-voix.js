@@ -494,6 +494,9 @@ function fermerFormulaireVersion() {
   document.getElementById("bouton-creer-version").textContent = "Créer la version";
   document.getElementById("bouton-supprimer-version").hidden = true;
   document.getElementById("bloc-version-effort").hidden = true;
+  // Vidé, pas seulement caché : des cases en attente d'une création
+  // précédente seraient reprises par la suivante.
+  document.getElementById("bloc-version-mcp").innerHTML = "";
   document.getElementById("bloc-version-mcp").hidden = true;
   document.getElementById("version-raison-orpheline").hidden = true;
   document.getElementById("version-raison-outil").hidden = true;
@@ -649,6 +652,14 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     ? await appel("POST", `/versions/${versionEnEdition}/edition`, corps)
     : await appel("POST", "/versions", corps);
   if (mcpChoisis && mcpChoisis.length && enregistree && enregistree.id) {
+    // La version existe désormais : si l'envoi des MCP échoue, le formulaire
+    // reste ouvert **en édition** de celle-ci — un nouveau clic réenvoie les
+    // MCP au lieu de créer un doublon (revue de la PR #202).
+    if (!versionEnEdition) {
+      versionEnEdition = enregistree.id;
+      document.getElementById("bouton-creer-version").textContent = "Enregistrer";
+      document.getElementById("formulaire-version-titre").textContent = `Modifier « ${enregistree.nom} »`;
+    }
     await appel("POST", `/versions/${enregistree.id}/mcp`, { mcp: mcpChoisis });
   }
   await chargerVersions();

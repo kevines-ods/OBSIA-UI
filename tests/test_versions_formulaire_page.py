@@ -132,6 +132,9 @@ def main():
         creee = {v["nom"]: v for v in vu.get("creee", {}).get("versions", [])}
         verifier("3. les MCP cochés à la création partent avec la version",
                  creee.get("assistant (oc)", {}).get("mcp") == ["alpha"], f"{creee}")
+        pm = vu.get("panne-mcp", {}).get("versions")
+        verifier("3b. un envoi des MCP raté puis repris ne crée pas de doublon",
+                 pm == [{"nom": "assistant (panne)", "mcp": ["beta"]}], f"{pm}")
         df = vu.get("defaut", {})
         verifier("4. les entrées du menu « Version par défaut » sont atteignables",
                  len(df.get("entrees", [])) >= 2 and all(e["atteignable"] for e in df.get("entrees", [])), f"{df}")

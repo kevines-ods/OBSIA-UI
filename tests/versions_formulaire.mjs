@@ -92,6 +92,35 @@ async function main() {
   })()`);
   emettre({ scenario: "creee", versions });
 
+  // 3b. L'envoi des MCP échoue une fois après la création : un second clic
+  //     ne crée pas de doublon, il réenvoie les MCP sur la même version.
+  await evaluer(`(() => {
+    const avant = window.fetch;
+    let rate = false;
+    window.fetch = async (chemin, init, ...reste) => {
+      if (!rate && String(chemin).split("?")[0].endsWith("/mcp") && String(chemin).includes("/versions/") && init && init.method === "POST") {
+        rate = true;
+        return new Response(JSON.stringify({ erreur: "panne simulée" }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+      return avant(chemin, init, ...reste);
+    };
+  })()`);
+  await evaluer(`document.getElementById("bouton-creer-version-deplier").click()`);
+  await evaluer(choisir("version-agent", "assistant"));
+  await evaluer(choisir("version-outil", "acp:opencode"));
+  await attendre(800);
+  await evaluer(`document.querySelector('#bloc-version-mcp input[value="beta"]').click()`);
+  await evaluer(`document.getElementById("version-nom").value = "assistant (panne)"`);
+  await attendre(300);
+  await evaluer(`document.getElementById("bouton-creer-version").click()`);
+  await attendre(1200);
+  await evaluer(`document.getElementById("bouton-creer-version").click()`);
+  await attendre(1500);
+  emettre({ scenario: "panne-mcp", versions: await evaluer(`(async () => {
+    const rep = await fetch("/versions", { headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token") } });
+    return (await rep.json()).versions.filter((v) => v.nom.startsWith("assistant (panne)")).map((v) => ({ nom: v.nom, mcp: v.mcp }));
+  })()`) });
+
   // 4. Le menu « Version par défaut » : ses entrées sont atteignables (rien
   //    ne les recouvre), et le bouton dit la version choisie.
   await evaluer(`document.getElementById("bouton-version-defaut").click()`);
