@@ -42,6 +42,14 @@ async function main() {
       await attendre(300);
     }
 
+    emettre({ scenario: `debord-${suffixe}`, ...(await evaluer(`(() => {
+      const p = document.getElementById("panneau-gauche");
+      const r = p.getBoundingClientRect();
+      const hors = [...document.querySelectorAll("button[data-carnets]")].filter((b) => {
+        const x = b.getBoundingClientRect(); return x.right > Math.min(r.right, innerWidth) + 1 || x.left < r.left - 1;
+      }).length;
+      return { deborde: p.scrollWidth > p.clientWidth + 1, iconesHors: hors, largeurPanneau: Math.round(r.width), viewport: innerWidth };
+    })()`)) });
     emettre({ scenario: `boutons-${suffixe}`, ...(await evaluer(`(() => {
       const b = [...document.querySelectorAll("button[data-carnets]")];
       return { boutons: b.map((x) => ({ dossier: x.dataset.carnets, compte: x.querySelector(".compte").textContent, deplie: x.getAttribute("aria-expanded") })) };

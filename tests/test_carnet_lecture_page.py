@@ -49,6 +49,9 @@ CARNETS = {
     "alpha/carnets/2026-11-02-alpha-cadrage.md": ("Cadrage du menu", "# Cadrage\n\n**Étape en cours** : porte 2 — cadrage, brouillon soumis.\n\n## Étapes\n\n- 2026-11-02 — ouverture.\n", 100),
     "alpha/carnets/2026-11-03-alpha-clos.md": ("Ancien clos", "# Clos\n", 50),
     "beta/carnets/2026-11-04-beta.md": ("Carnet bêta", "# Bêta\n", 200),
+    # Retour de Kev du 2026-11-14 : un nom de projet long poussait les icônes
+    # hors de l'écran du téléphone.
+    "Test ROCm flux-amd-rocm et local-llm-stack (RX 9060 XT)/carnets/2026-11-05-rocm.md": ("ROCm", "# ROCm\n", 250),
 }
 
 
@@ -126,6 +129,11 @@ def main() -> None:
         li = vu.get(f"liste-{l}") or {}
         verifier(f"P2 [{l}] les carnets en cours de ce projet seulement, récent d'abord",
                  li.get("deplie") == "true" and li.get("titres") == ["Cadrage du menu", "Carnet sans étape"], f"{li}")
+        d = vu.get(f"debord-{l}") or {}
+        verifier(f"P8 [{l}] aucun défilement de côté, toutes les icônes dans l'écran",
+                 d.get("deborde") is False and d.get("iconesHors") == 0, f"{d}")
+        if l == "390":
+            verifier("P9 [390] ☰ couvre toute la largeur", d.get("largeurPanneau", 0) >= d.get("viewport", 1) - 1, f"{d}")
         verifier(f"P2 [{l}] la liste est au premier plan, cliquable", (vu.get(f"premier-plan-{l}") or {}).get("atteignable") is True,
                  f"{vu.get(f'premier-plan-{l}')}")
         c = vu.get(f"carnet-ligne-{l}") or {}
