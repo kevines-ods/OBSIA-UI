@@ -10,7 +10,9 @@ critère 19), mesurée dans un vrai Chromium.
   I4  critère 19 : l'étape modifiée sur le disque après l'affichage, sans
       recharger, est celle qui part ;
   I5  l'amorce se lit dans le fil (ce que l'on voit est ce que l'agent reçoit) ;
-  I6  aucune exception dans la page.
+  I6  aucune exception dans la page ;
+  I7  un premier tour refusé laisse l'amorce dans la saisie de la conversation
+      créée — une seule conversation de plus, rien à recliquer.
 
 Usage : python3 tests/test_carnet_injection_page.py [dossier des captures]
 """
@@ -129,6 +131,12 @@ def main() -> None:
              "porte 2" in (b.get("affichee") or "") and "porte 3 — stack, brouillon soumis." in i and "porte 2" not in i,
              f"affichée {b.get('affichee')!r}")
     verifier("I5 l'amorce se lit dans le fil", l.get("filMontre") is True and l.get("carnetFerme") is True, f"{l}")
+    if "echec" not in vu:
+        print((sortie.stderr or "")[-600:])
+    e = vu.get("echec") or {}
+    verifier("I7 premier tour refusé : une conversation, l'amorce dans la saisie",
+             e.get("nombre") == (e.get("avant") or 0) + 1 and (e.get("saisie") or "").startswith("Reprise depuis le carnet"),
+             f"{ {k: e.get(k) for k in ('avant', 'nombre')} } saisie={(e.get('saisie') or '')[:40]!r}")
     erreurs = (vu.get("console") or {}).get("erreurs")
     verifier("I6 aucune exception dans la page", erreurs == [], f"{erreurs}")
     print(f"\n{len(ECHECS)} échec(s)")

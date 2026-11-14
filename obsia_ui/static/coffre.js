@@ -101,7 +101,16 @@ function lancerDepuisCarnet(carnet) {
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);
-      await appel("POST", `/sessions/${session.id}/tours`, { instruction: frais.amorce });
+      try {
+        await appel("POST", `/sessions/${session.id}/tours`, { instruction: frais.amorce });
+      } catch (erreur) {
+        // La conversation existe déjà : l'amorce reste dans sa zone de saisie,
+        // prête à repartir par « Envoyer » — recliquer sur le carnet créerait
+        // une seconde conversation vide (relecture PR #199).
+        const champ = document.getElementById("instruction");
+        if (champ) champ.value = frais.amorce;
+        throw erreur;
+      }
     } finally {
       if (bouton) bouton.disabled = false;
     }

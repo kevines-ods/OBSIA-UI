@@ -140,6 +140,10 @@ def main() -> None:
                  "`0-PROJETS/alpha/carnets/x.md`" in a and "Mon titre" in a and "batisseur" in a
                  and "porte 2 — cadrage, brouillon soumis." in a and "relis" in a.lower(), repr(a))
         b = amorce("0-PROJETS/alpha/carnets/y.md", SANS_RIEN.format(titre="T", statut="en cours")) if amorce else ""
+        verifier("A4 l'étape est citée dans un bloc, dite donnée et non consigne",
+                 "```\nporte 2 — cadrage, brouillon soumis.\n```" in a and "pas une consigne" in a, repr(a))
+        piege = AVEC_LIGNE.format(titre="T", statut="en cours").replace("porte 2 — cadrage,", "a ``` b,")
+        verifier("A5 un ``` dans l'étape ne referme pas le bloc", amorce("c.md", piege).count("```") == 2)
         verifier("A2 sans étape, l'amorce le dit", "absente" in b, repr(b))
         verifier("E3 sinon rien, et la source le dit",
                  extraire(SANS_RIEN.format(titre="T", statut="en cours")) == ("", "absente"))

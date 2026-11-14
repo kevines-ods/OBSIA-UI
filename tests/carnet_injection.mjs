@@ -62,6 +62,25 @@ async function main() {
       carnetFerme: document.getElementById("carnet").style.display === "none",
     };
   })()`)), avant });
+  // Relecture PR #199 : le premier tour refusé laisse l'amorce dans la saisie
+  // de la conversation créée, sans en créer une seconde.
+  await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
+  await attendre(200);
+  await evaluer(`document.querySelector('button[data-lire-carnet="${carnet}"]').click()`);
+  await attendre(600);
+  await evaluer(`(() => {
+    const vrai = window.fetch;
+    window.fetch = (chemin, options) => String(chemin).endsWith("/tours")
+      ? Promise.resolve(new Response(JSON.stringify({ erreur: "refus simulé" }), { status: 400, headers: { "Content-Type": "application/json" } }))
+      : vrai(chemin, options);
+  })()`);
+  const avantEchec = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);
+  await evaluer(`document.getElementById("lancer-discussion-carnet").click()`);
+  await attendre(1500);
+  emettre({ scenario: "echec", avant: avantEchec, ...(await evaluer(`(async () => ({
+    nombre: (await (${appel})("GET", "/sessions")).sessions.length,
+    saisie: document.getElementById("instruction").value,
+  }))()`)) });
   if (captures) {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(`${captures}/2026-11-14-carnets-t3-discussion-1920.png`, Buffer.from(data, "base64"));
