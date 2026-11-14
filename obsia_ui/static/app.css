@@ -179,7 +179,11 @@
   @media (max-width: 899px) {
     #bouton-conversations { display: inline-block; }
     #panneau-gauche.ouvert-mobile {
-      display: flex; position: fixed; inset: 0 auto 0 0; width: min(85vw, 320px); z-index: 30;
+      display: flex; position: fixed; inset: 0 auto 0 0; width: min(85vw, 320px);
+      /* Au-dessus du tiroir (40) : ☰ ouvert doit se voir même quand un module
+         occupe le tiroir — sinon les carnets d'un chantier sont hors d'atteinte
+         sur téléphone (T2 carnets, 2026-11-14). */
+      z-index: 45;
       border-radius: 0; box-shadow: 0 0 32px rgba(0,0,0,.6);
     }
   }
@@ -528,3 +532,25 @@
      rouge : le seuil n'est pas une panne. */
   .alerte-contexte { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-left-width: 3px; border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .alerte-contexte .compte { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
+
+  /* US-86/87 : les carnets d'un chantier, et le carnet lu. */
+  /* La ligne d'un chantier passe à la ligne : ses listes dépliées (carnets,
+     conversations) prennent toute la largeur sous le nom, pas à côté. */
+  #liste-chantiers-gauche > li { flex-wrap: wrap; }
+  #panneau-gauche .bouton-carnets { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+  #panneau-gauche .sous-carnets .sous { font-size: .72rem; color: var(--text-muted); }
+  #panneau-gauche .bouton-carnets .compte { font-size: .72rem; }
+  #panneau-gauche ul.sous-carnets { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--accent, var(--border)); flex-basis: 100%; }
+  #panneau-gauche .sous-carnets li { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0; }
+  #panneau-gauche .sous-carnets .nom-carnet { font-size: .85rem; text-align: left; white-space: normal; }
+  #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
+  #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
+  #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  #carnet .etape-en-cours p { margin: 4px 0; }
+  #carnet .etape-absente { font-style: italic; color: var(--text-muted); }
+  #carnet .carnet-corps { white-space: pre-wrap; word-break: break-word; font-size: .82rem; line-height: 1.45; max-height: 60vh; overflow: auto; }
+  #carnet .carnet-pied { position: sticky; bottom: 0; padding: 8px 0; background: var(--bg-panel, inherit); }
+  @media (max-width: 899px) {
+    #carnet .carnet-corps { max-height: none; font-size: .9rem; }
+    #carnet .carnet-pied button { width: 100%; min-height: 44px; }
+  }

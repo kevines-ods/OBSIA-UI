@@ -107,6 +107,7 @@ ROUTES_GET = {
     tuple(["terminal"]): "_get_terminal",
     tuple(["terminal", "sortie"]): "_get_sortie_terminal",
     tuple(["chantiers"]): "_get_chantiers",
+    tuple(["chantiers", "carnet"]): "_get_carnet",
     tuple(["equipes"]): "_get_equipes",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["sessions"]): "_get_sessions",

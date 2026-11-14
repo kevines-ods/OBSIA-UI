@@ -158,6 +158,8 @@ for (const m of [
   { id: "terminal", titre: "Terminal", element: "terminal", entree: true, charger: () => terminalOuvrir(), fermer: () => terminalCouperFlux() },
   { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, charger: () => ouvrirCoffre() },
   { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
+  // US-87 : pas d'entrée de menu — il s'ouvre depuis la liste des carnets d'un chantier.
+  { id: "carnet", titre: "Carnet", element: "carnet", charger: () => chargerCarnet() },
 ]) declarerModule(m);
 
 const GRAND_ECRAN = matchMedia("(min-width: 900px)");

@@ -74,7 +74,10 @@ function chargerAppairage() {
   const accorderLeClavier = (ouvert) => {
     const calque = ouvert && enTelephone();
     for (const zone of recouvertes()) {
-      if (calque) zone.setAttribute("inert", "");
+      // ☰ ouvert passe au-dessus du tiroir (T2 carnets) : il n'est plus
+      // recouvert, il garde ses clics et son clavier.
+      const auDessus = zone.id === "panneau-gauche" && zone.classList.contains("ouvert-mobile");
+      if (calque && !auDessus) zone.setAttribute("inert", "");
       else zone.removeAttribute("inert");
     }
   };

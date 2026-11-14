@@ -17,6 +17,7 @@ action manuelle (US-2).
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from . import vault
@@ -141,6 +142,77 @@ def lister_carnets(chemin_coffre: str, dossier: str, tous: list[Chantier] | None
         (c for c in tous if c.dossier == cible),
         key=lambda c: (-c.modifie_le, c.carnet),
     )
+
+
+#: Les repères d'une étape en cours écrite au carnet (§6 : « l'étape en cours
+#: écrite avant d'agir »), sous les formes que les carnets réels portent :
+#: une ligne en gras, en puce ou non, au libellé parfois allongé, et une
+#: section de titre.
+LIGNE_ETAPE = re.compile(r"^\s*(?:[-*]\s+)?\*\*[ÉE]tape en cours[^*]*\*\*\s*:?\s*(.*)$")
+SECTION_ETAPE = re.compile(r"^##\s+[ÉE]tape en cours\b")
+
+#: Au-delà, l'étape est coupée : elle se lit d'un coup d'œil, le carnet entier
+#: reste à côté.
+LONGUEUR_ETAPE = 1500
+
+
+def etape_en_cours(texte: str) -> tuple[str, str]:
+    """L'étape en cours d'un carnet, et d'où elle vient (US-89).
+
+    Dans l'ordre : la ligne « **Étape en cours** » et sa suite jusqu'à la
+    ligne vide (`ligne`) ; sinon la section « ## Étape en cours » jusqu'au
+    titre suivant (`section`) ; sinon la dernière entrée de la section « Étapes »
+    (`etapes`) ; sinon rien (`absente`) — l'écran le dit plutôt que deviner.
+    Une seule règle, lue par l'écran **et** par l'injection (Q8).
+    """
+    try:
+        _, corps = vault.lire_frontmatter(texte)
+    except ValueError:
+        corps = texte
+    lignes = corps.splitlines()
+
+    def borner(texte: str) -> str:
+        return texte if len(texte) <= LONGUEUR_ETAPE else texte[:LONGUEUR_ETAPE].rstrip() + " …"
+
+    for i, ligne in enumerate(lignes):
+        trouve = LIGNE_ETAPE.match(ligne)
+        if trouve:
+            morceaux = [trouve.group(1).strip()]
+            for suite in lignes[i + 1:]:
+                if not suite.strip():
+                    break
+                morceaux.append(suite.strip())
+            return borner(" ".join(m for m in morceaux if m)), "ligne"
+
+    for i, ligne in enumerate(lignes):
+        if SECTION_ETAPE.match(ligne):
+            contenu: list[str] = []
+            for suite in lignes[i + 1:]:
+                if suite.startswith("#"):
+                    break
+                contenu.append(suite.strip())
+            paragraphes = [" ".join(l for l in p.split("\n") if l) for p in "\n".join(contenu).strip().split("\n\n")]
+            texte = "\n\n".join(p for p in paragraphes if p)
+            if texte:
+                return borner(texte), "section"
+
+    debut = None
+    for i, ligne in enumerate(lignes):
+        if ligne.strip().lower() in ("## étapes", "## etapes"):
+            debut = i + 1
+            break
+    if debut is not None:
+        derniere: list[str] = []
+        for ligne in lignes[debut:]:
+            if ligne.startswith("#"):
+                break
+            if ligne.lstrip().startswith("- ") and not ligne.startswith((" ", "\t")):
+                derniere = [ligne.lstrip()[2:].strip()]
+            elif derniere and ligne.strip():
+                derniere.append(ligne.strip())
+        if derniere:
+            return " ".join(derniere), "etapes"
+    return "", "absente"
 
 
 def chantier_courant(chemin_coffre: str) -> Chantier | None:

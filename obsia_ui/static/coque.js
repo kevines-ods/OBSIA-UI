@@ -184,6 +184,9 @@ function rendreConversations() {
 // mais `GET /chantiers` rend une entrée par dossier (le carnet le plus récent
 // le représente). La dernière session se cherche donc par **dossier** — un
 // chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
+// US-86 : les chantiers dont la liste des carnets est dépliée (par dossier).
+const carnetsDeplies = new Set();
+
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
   // Dernière session par chantier (dossier) : pour chaque session avec un
@@ -234,6 +237,16 @@ function rendreChantiersEnCours() {
           <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
           <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
         </ul>` : "";
+      const carnets = c.carnets || [];
+      const deplie = carnetsDeplies.has(c.dossier);
+      const boutonCarnets = carnets.length ? `
+        <button type="button" class="geste bouton-carnets" data-carnets="${attribut(c.dossier)}" aria-expanded="${deplie ? "true" : "false"}"
+          aria-label="Carnets en cours de « ${attribut(c.nom)} » (${carnets.length})" title="Carnets en cours (${carnets.length})"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="compte">${carnets.length}</span></button>` : "";
+      const listeCarnets = deplie ? `
+        <ul class="sous-carnets" aria-label="Carnets en cours de ${attribut(c.nom)}">${carnets.map((k) => `
+          <li><button type="button" class="nom-carnet" data-lire-carnet="${attribut(k.carnet)}"${k.carnet === carnetAffiche ? ' aria-current="true"' : ""}>${echapper(k.titre || k.carnet.split("/").pop())}</button>
+          <span class="sous">${echapper(k.agent)} · ${formaterDate(k.modifie_le || 0)}</span></li>`).join("")}
+        </ul>` : "";
       return `
       <li>
         <div class="bloc-nom">
@@ -242,7 +255,7 @@ function rendreChantiersEnCours() {
         </div>
         ${s ? `
         <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${depliees}
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${boutonCarnets}${listeCarnets}${depliees}
       </li>`;
     }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
@@ -287,7 +300,12 @@ document.addEventListener("keydown", (e) => {
 // Sur téléphone : le tiroir des conversations, ouvert par ☰, fermé par Échap
 // ou un clic à côté.
 function tiroirConversations(ouvrir) {
-  document.getElementById("panneau-gauche").classList.toggle("ouvert-mobile", ouvrir);
+  const gauche = document.getElementById("panneau-gauche");
+  gauche.classList.toggle("ouvert-mobile", ouvrir);
+  // Ouvert, il passe au-dessus du tiroir et reprend ses clics ; refermé sous un
+  // tiroir plein écran, il redevient recouvert (T2 carnets).
+  if (ouvrir) gauche.removeAttribute("inert");
+  else if (document.getElementById("tiroirs").classList.contains("ouvert") && matchMedia("(max-width: 899px)").matches) gauche.setAttribute("inert", "");
   document.getElementById("bouton-conversations").setAttribute("aria-expanded", ouvrir ? "true" : "false");
 }
 document.getElementById("bouton-conversations").onclick = (e) => {
@@ -319,6 +337,22 @@ document.getElementById("bouton-retracter-conversations").onclick = () => bascul
 document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-73 : les gestes renommer/supprimer sont des boutons — traités en
   // premier, ils ne doivent pas déclencher l'ouverture du chantier.
+  // US-86/87 : déplier les carnets d'un chantier, puis en lire un.
+  const deplier = e.target.closest ? e.target.closest("button[data-carnets]") : null;
+  if (deplier) {
+    // Le rendu remplace le bouton cliqué : détaché du DOM, il ferait croire au
+    // « clic à côté » du document que le clic est sorti du panneau, qui se
+    // refermerait sur téléphone. Le geste s'arrête donc ici.
+    e.stopPropagation();
+    const dossier = deplier.dataset.carnets;
+    if (carnetsDeplies.has(dossier)) carnetsDeplies.delete(dossier); else carnetsDeplies.add(dossier);
+    rendreChantiersEnCours();
+    const meme = document.querySelector(`button[data-carnets="${CSS.escape(dossier)}"]`);
+    if (meme) meme.focus();
+    return undefined;
+  }
+  const lire = e.target.closest ? e.target.closest("button[data-lire-carnet]") : null;
+  if (lire) return lireCarnet(lire.dataset.lireCarnet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
   if (geste) {
     if (geste.dataset.renommerSession) return renommerSession(geste.dataset.renommerSession);

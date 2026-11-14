@@ -338,6 +338,8 @@ python3 tests/test_reprise_du_fil.py   # une session neuve subie reprend le fil 
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
 python3 tests/test_carnets_du_chantier.py  # les carnets en cours d'un chantier : tous listés, tous ouvrables, ceux d'un autre projet exclus (US-86, US-90)
+python3 tests/test_carnet_lecture.py  # l'étape en cours d'un carnet (ligne, section, dernière entrée, absente) et la route qui la sert, relue à chaque appel (US-89, Q8)
+python3 tests/test_carnet_lecture_page.py  # le carnet lu depuis le menu des chantiers : icône, liste du projet, lecture à côté du fil ou par-dessus sur téléphone — Chromium (US-86, US-87)
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition
 python3 tests/test_appairage_public.py  # la route /appairage sert le nom public (et le jeton), pas l'adresse locale

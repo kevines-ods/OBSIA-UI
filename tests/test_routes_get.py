@@ -53,7 +53,7 @@ def lire(chemin, jeton=True):
 CONNUES = {
     ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("disposition",),
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
-    ("chantiers",), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+    ("chantiers",), ("chantiers", "carnet"), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
     ("coffre", "recherche"),
     ("demandes",),
 }
@@ -62,7 +62,7 @@ CONNUES = {
 #: lèverait (nom disparu) rendrait 500 et ferait tomber la suite.
 STATUTS = {r: 200 for r in CONNUES}
 STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("terminal",): 404,
-                ("terminal", "sortie"): 404,
+                ("terminal", "sortie"): 404, ("chantiers", "carnet"): 404,
                 ("coffre", "recherche"): 400})
 
 try:

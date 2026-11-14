@@ -46,3 +46,42 @@ function ouvrirChantier(carnet) {
   });
 }
 
+
+// US-87 : le carnet affiché, relu du coffre à chaque ouverture (Q8) — par la
+// même route qui servira l'injection (US-89), pour que l'écran et l'agent
+// lisent la même étape.
+let carnetAffiche = null;
+
+function lireCarnet(carnet) {
+  carnetAffiche = carnet;
+  const module = moduleDe("carnet");
+  tiroirConversations(false);
+  // Le carnet prend la place de la liste des chantiers dans le tiroir : deux
+  // listes de chantiers à l'écran, c'est une de trop. Placée dans une colonne,
+  // elle reste où la disposition l'a mise.
+  const liste = moduleDe("chantiers");
+  if (liste && !estPlace(liste) && document.getElementById("chantiers").style.display === "block") rangerModule(liste);
+  return ouvrirModule(module);
+}
+
+function chargerCarnet() {
+  const bloc = document.getElementById("carnet");
+  if (!carnetAffiche) { bloc.innerHTML = ""; return undefined; }
+  return tenter(async () => {
+    const c = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnetAffiche));
+    const etape = c.source_etape === "absente"
+      ? `<p class="etape-absente">Étape en cours absente du carnet.</p>`
+      : `<div class="etape-en-cours"><div class="libelle">Étape en cours${c.source_etape === "etapes" ? " — dernière entrée des étapes" : ""}</div>${c.etape.split("\n\n").map((p) => `<p>${echapper(p)}</p>`).join("")}</div>`;
+    bloc.innerHTML = `
+      <div class="panel-head">${echapper(c.titre || c.carnet.split("/").pop())}</div>
+      <div class="carnet-entete">
+        <span>projet ${echapper(c.projet)}</span> · <span>agent ${echapper(c.agent)}</span> · <span>en cours</span>
+      </div>
+      ${etape}
+      <pre class="carnet-corps" tabindex="0" aria-label="Carnet, en lecture seule">${echapper(c.corps)}</pre>
+      <div class="carnet-pied">
+        <button type="button" class="accent" id="lancer-discussion-carnet" disabled
+          title="Arrive avec la tranche suivante">Lancer une discussion</button>
+      </div>`;
+  });
+}
