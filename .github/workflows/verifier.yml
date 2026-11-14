@@ -55,6 +55,7 @@ jobs:
           lancer python3 tests/test_delegation.py
           lancer python3 tests/test_agents_cli_acp.py
           lancer python3 tests/test_chantiers.py
+          lancer python3 tests/test_agent_du_resume.py
           lancer python3 tests/test_equipes.py
           lancer python3 tests/test_creation_de_session.py
           lancer python3 tests/test_demandes.py
