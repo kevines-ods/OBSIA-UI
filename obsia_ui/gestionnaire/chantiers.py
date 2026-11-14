@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from urllib.parse import parse_qs, urlparse
-from .. import chantiers, equipes, disposition as module_disposition
+from .. import chantiers, equipes, vault, disposition as module_disposition
 from .commun import _agent_equipe_json
 
 class ChantiersMixin:
@@ -33,6 +33,29 @@ class ChantiersMixin:
             },
         )
         return
+
+    def _get_carnet(self, chemin: str, morceaux: list[str]) -> None:
+        # US-87 : un carnet en cours, lu pour l'écran. Seul un carnet que le
+        # coffre présente comme en cours se lit ici (`resoudre`) ; le reste,
+        # chemin inventé compris, est un 404. Relu à chaque appel (Q8).
+        carnet = parse_qs(urlparse(self.path).query).get("carnet", [""])[0]
+        trouve = chantiers.resoudre(self.deps.config.chemin_coffre, carnet) if carnet else None
+        if trouve is None:
+            self._json(404, {"erreur": "ce carnet n'est pas un carnet en cours du coffre"})
+            return
+        try:
+            with open(os.path.join(self.deps.config.chemin_coffre, trouve.carnet), "r", encoding="utf-8") as f:
+                texte = f.read()
+        except OSError as exc:
+            self._json(404, {"erreur": f"carnet illisible : {exc}"})
+            return
+        etape, source = chantiers.etape_en_cours(texte)
+        _, corps = vault.lire_frontmatter(texte)
+        self._json(200, {
+            "carnet": trouve.carnet, "titre": trouve.titre, "agent": trouve.agent,
+            "projet": trouve.nom, "etape": etape, "source_etape": source,
+            "corps": corps, "modifie_le": trouve.modifie_le,
+        })
 
     def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None) -> dict:
         """Un chantier tel que l'interface le présente.

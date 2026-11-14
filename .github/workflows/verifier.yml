@@ -275,6 +275,9 @@ jobs:
           # fin d'un tour, toutes les 60 s (Chromium ; ≈ 75 s).
           lancer python3 tests/test_chantiers_a_jour.py
           lancer python3 tests/test_carnets_du_chantier.py
+          lancer python3 tests/test_carnet_lecture.py
+          # Les carnets lus depuis le menu des chantiers, à 1920 et 390 px (Chromium).
+          lancer python3 tests/test_carnet_lecture_page.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
