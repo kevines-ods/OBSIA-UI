@@ -9,7 +9,7 @@ mesurée dans un vrai Chromium, à 1920 px et à 390 px.
   P3  un clic ouvre le carnet : titre, étape en cours mise en avant, corps ;
       sur grand écran à côté du fil, sur téléphone par-dessus (toute la largeur) ;
   P4  un carnet sans étape le dit (« étape en cours absente ») ;
-  P5  « Lancer une discussion » est là, inactif jusqu'à la tranche T3 ;
+  P5  « Lancer une discussion » est là, actif (son effet : tranche T3) ;
   P6  Échap le referme ;
   P7  aucune erreur dans la console.
 
@@ -140,8 +140,8 @@ def main() -> None:
         verifier(f"P3 [{l}] le carnet remplace la liste des chantiers dans le tiroir", c.get("listeChantiersAussi") is False, f"{c}")
         a = vu.get(f"carnet-absente-{l}") or {}
         verifier(f"P4 [{l}] un carnet sans étape le dit", a.get("visible") and a.get("absente") and a.get("etape") is None, f"{a}")
-        verifier(f"P5 [{l}] « Lancer une discussion », inactif",
-                 c.get("bouton") == {"texte": "Lancer une discussion", "inactif": True}, f"{c.get('bouton')}")
+        verifier(f"P5 [{l}] « Lancer une discussion », actif",
+                 c.get("bouton") == {"texte": "Lancer une discussion", "inactif": False}, f"{c.get('bouton')}")
         verifier(f"P6 [{l}] Échap le referme", (vu.get(f"echap-{l}") or {}).get("ferme") is True)
     erreurs = (vu.get("console") or {}).get("erreurs")
     verifier("P7 aucune erreur dans la console", erreurs == [], f"{erreurs}")

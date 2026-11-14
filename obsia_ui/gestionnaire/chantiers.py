@@ -55,6 +55,9 @@ class ChantiersMixin:
             "carnet": trouve.carnet, "titre": trouve.titre, "agent": trouve.agent,
             "projet": trouve.nom, "etape": etape, "source_etape": source,
             "corps": corps, "modifie_le": trouve.modifie_le,
+            # le premier message d'une discussion lancée d'ici (US-89) : le
+            # serveur l'écrit, la page l'envoie tel quel (Q8)
+            "amorce": chantiers.amorce(trouve.carnet, texte),
         })
 
     def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None) -> dict:

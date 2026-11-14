@@ -224,6 +224,35 @@ def etape_en_cours(texte: str) -> tuple[str, str]:
     return "", "absente"
 
 
+def amorce(carnet: str, texte: str) -> str:
+    """Le premier message d'une discussion lancée depuis un carnet (US-89, US-90).
+
+    L'en-tête et l'étape en cours seulement, jamais le carnet entier ; le
+    chemin du carnet, pour que l'agent le relise lui-même (§6 du contrat :
+    l'injection sert sa recherche, elle ne la remplace pas). Ce texte part
+    tel quel dans le fil : ce que l'on voit est ce que l'agent reçoit (Q8).
+    """
+    try:
+        entete, _ = vault.lire_frontmatter(texte)
+    except ValueError:
+        entete = {}
+    etape, source = etape_en_cours(texte)
+    lignes = [f"Reprise depuis le carnet `{carnet}`.", ""]
+    for cle in ("titre", "projet", "agent", "statut", "date"):
+        valeur = entete.get(cle)
+        if isinstance(valeur, str) and valeur.strip():
+            lignes.append(f"- {cle} : {valeur.strip().strip(chr(34))}")
+    lignes.append("")
+    if source == "absente":
+        lignes.append("Étape en cours : absente du carnet.")
+    else:
+        origine = " (dernière entrée des étapes)" if source == "etapes" else ""
+        lignes.append(f"Étape en cours{origine} :")
+        lignes.append(etape)
+    lignes += ["", "Relis ce carnet toi-même avant d'agir : cet extrait ne le remplace pas."]
+    return "\n".join(lignes)
+
+
 def chantier_courant(chemin_coffre: str) -> Chantier | None:
     """Le chantier sur lequel l'interface ouvre (US-1), ou None s'il n'y en a aucun."""
     trouves = lister_chantiers(chemin_coffre)
