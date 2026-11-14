@@ -7,6 +7,8 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlparse
+
 from .. import boucle as module_boucle, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version, _outils_connus
@@ -169,15 +171,7 @@ class VersionsMixin:
             if disparus:
                 self.deps.registre_versions.noter_disparus(v["id"], disparus)
                 v = self.deps.registre_versions.obtenir(v["id"]) or v
-            serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}
-            for nom in vault.lire_agent(self.deps.config.chemin_coffre, v["agent"]).mcp:
-                s = serveurs.get(nom)
-                proposes.append({
-                    "nom": nom,
-                    "configurable": bool(s and s.configurable),
-                    "raison": "" if s and s.configurable else (
-                        f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
-                })
+            proposes = self._mcp_proposes(v["agent"])
         agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
         # Un outil disparu (Ollama retiré, pont désinstallé) : la version ne
         # peut plus tourner, et le panneau le dit (relecture PR #98).
@@ -202,6 +196,43 @@ class VersionsMixin:
             "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
             "effort_niveaux": niveaux,
         }
+
+    def _mcp_proposes(self, agent: str) -> list[dict]:
+        """Les MCP que l'agent `agent` déclare, chacun dit cochable ou non."""
+        serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}
+        proposes = []
+        for nom in vault.lire_agent(self.deps.config.chemin_coffre, agent).mcp:
+            s = serveurs.get(nom)
+            proposes.append({
+                "nom": nom,
+                "configurable": bool(s and s.configurable),
+                "raison": "" if s and s.configurable else (
+                    f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
+            })
+        return proposes
+
+    def _get_mcp_proposes(self, chemin: str, morceaux: list[str]) -> None:
+        """Les MCP proposés pour un couple agent × outil **pas encore
+        enregistré** : le formulaire les montre dès la création, et les
+        recharge quand l'agent ou l'outil change (retour du 2026-11-14)."""
+        requete = parse_qs(urlparse(self.path).query)
+        agent = requete.get("agent", [""])[0]
+        outil = self._outil_valide(requete.get("outil", [""])[0])
+        if not outil:
+            self._json(400, {"erreur": "Outil inconnu sur cette machine."})
+            return
+        if not outil.startswith(module_versions.PREFIXE_ACP):
+            self._json(200, {"mcp_proposes": [], "mcp_grise": MCP_GRISE_DIRECT})
+            return
+        try:
+            proposes = self._mcp_proposes(agent)
+        except vault.AgentIntrouvable as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except (vault.CoffreIntrouvable, vault.FicheIllisible, mcp.McpIllisible) as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._json(200, {"mcp_proposes": proposes, "mcp_grise": ""})
 
     def _version_pour_agent(self, agent: str) -> dict | None:
         """La version de départ d'une conversation de l'agent `agent`

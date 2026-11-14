@@ -51,7 +51,7 @@ def lire(chemin, jeton=True):
 
 
 CONNUES = {
-    ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("disposition",),
+    ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("versions", "mcp"), ("disposition",),
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     ("chantiers",), ("chantiers", "carnet"), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
     ("coffre", "recherche"),
@@ -61,7 +61,7 @@ CONNUES = {
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
 #: lèverait (nom disparu) rendrait 500 et ferait tomber la suite.
 STATUTS = {r: 200 for r in CONNUES}
-STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("terminal",): 404,
+STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("versions", "mcp"): 400, ("terminal",): 404,
                 ("terminal", "sortie"): 404, ("chantiers", "carnet"): 404,
                 ("coffre", "recherche"): 400})
 

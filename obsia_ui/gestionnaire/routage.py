@@ -100,6 +100,7 @@ ROUTES_GET = {
     tuple(["coffre", "recherche"]): "_get_recherche_coffre",
     tuple(["agents"]): "_get_agents",
     tuple(["versions"]): "_get_versions",
+    tuple(["versions", "mcp"]): "_get_mcp_proposes",
     tuple(["disposition"]): "_get_disposition",
     tuple(["outils", "modeles"]): "_get_modeles_des_outils",
     tuple(["agents-cli"]): "_get_agents_cli",

@@ -277,6 +277,7 @@ python3 tests/test_conversations_retractable.py         # le module Conversation
 python3 tests/test_conversations_retractable_page.py    # le module Conversations est rétractable et obligatoire (US-69/70), page : rétraction, fil prend la colonne, menu Apparence sans ✕ — Chromium
 python3 tests/test_edition_dune_version.py         # le panneau Agents restructuré (US-66/67), serveur : éditer une version met à jour ses cinq champs et garde id, effort et MCP
 python3 tests/test_panneau_agents_page.py    # le panneau Agents restructuré (US-66/67), page : formulaire dépliable, liste par nom, édition pré-remplie, sous-menu « Version par défaut » — Chromium
+python3 tests/test_versions_formulaire_page.py  # le formulaire des versions (retour du 2026-11-14) : visible au premier clic, MCP proposés dès la création et rechargés au changement d agent — Chromium
 python3 tests/test_version_par_defaut_orpheline_page.py    # le panneau Agents restructuré (US-66/67), page : un défaut orphelin reste listé et coché dans le sous-menu — Chromium
 python3 tests/test_fichier_pleine_largeur_page.py    # un fichier ouvert prend toute la largeur de sa colonne (US-71), page : les autres modules de la colonne sont masqués, pas déplacés — Chromium
 python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, plafond de fond, file, redémarrage
