@@ -333,6 +333,7 @@ python3 tests/test_harnais_masquage.py     # harnais H2 : masquage vers un modè
 python3 tests/test_harnais_ecrire.py       # harnais H3 : écrire, témoins dans le coffre
 python3 tests/test_harnais_terminal.py     # harnais H4 : terminal, arrêt, environnement épuré
 python3 tests/test_harnais_plafond.py      # harnais H5 : plafond, continuer, une trace par appel
+python3 tests/test_harnais_hostile.py      # harnais H6 : faux modèle hostile, par le serveur
 python3 tests/test_versions_utilisables.py    # des versions d'agent utilisables (US-81 à US-83)
 python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du contrat, secrets refusés
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés
