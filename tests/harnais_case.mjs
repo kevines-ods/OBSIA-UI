@@ -49,6 +49,29 @@ async function main() {
     })()`),
     etiquettes: await evaluer(`[...document.querySelectorAll("#liste-versions .niveau-version")].map((e) => e.textContent.trim())`),
   });
+
+  // H5 : une conversation arrêtée au plafond — la liste des appels, et
+  // « continuer » qui relance un tour (une seule fois).
+  const idPlafond = process.argv[3];
+  if (idPlafond) {
+    await s("Page.navigate", { url });
+    await attendre(1500);
+    await evaluer(`document.querySelector('[data-ouvrir-session="${idPlafond}"]').click()`);
+    await attendre(1500);
+    const avant = await evaluer(`({
+      lignes: [...document.querySelectorAll(".appels-harnais li")].map((l) => l.textContent.trim()),
+      boutons: document.querySelectorAll("[data-continuer-harnais]").length,
+    })`);
+    await evaluer(`document.querySelector("[data-continuer-harnais]").click()`);
+    await attendre(1500);
+    const apres = await evaluer(`(async () => {
+      const rep = await fetch("/sessions/${idPlafond}", { headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token") } });
+      const etat = await rep.json();
+      return { tours: etat.tours.length, instruction: etat.tours[etat.tours.length - 1].instruction,
+               boutons: document.querySelectorAll("[data-continuer-harnais]").length };
+    })()`);
+    emettre({ scenario: "plafond", avant, apres });
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); })

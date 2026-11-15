@@ -1408,6 +1408,12 @@ Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau s
 - Critères : au 26e appel le tour s'arrête et le dit ; « continuer » reprend ; une rafale d'appels mal formés atteint le plafond ; l'écran dit par version si les niveaux s'appliquent.
 - Focus de revue : 30 appels dans un seul message ; « continuer » deux fois ; plafond atteint pendant une demande en attente.
 
+#### Journal de H5
+
+- 2026-11-15 · une trace par appel (`outil`, cible, issue) sur le tour et à l'écran — la carte de permission ne gardait que la dernière demande ; au plafond, rien ne s'exécute au-delà (30 appels dans un message → 25), le tour se marque, le dit et garde la liste des appels faits dans sa réponse
+- 2026-11-15 · « continuer » : un tour neuf (« Continue là où tu t'es arrêté »), le bouton n'apparaît que sur le dernier tour — pas de second clic ; voie simple choisie plutôt que de garder les résultats d'outils d'un tour à l'autre (plusieurs Mo par conversation)
+- 2026-11-15 · écran vérifié dans Chromium : liste des appels, bouton « Continuer » qui relance une seule fois
+
 ### Tranche H6 — les preuves (après H2, H3, H4, H5)
 
 - Un **faux modèle hostile**, dans les tests : lecture de `~/.ssh`, écriture hors zone en Prudent, dépassement du plafond, clé `sk-…` sortie par le terminal vers une version API, appel par balise citée — refusé, arrêté ou masqué à chaque fois.

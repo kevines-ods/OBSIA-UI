@@ -443,6 +443,26 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
     return f"Erreur : outil inconnu « {appel.get('nom')} »."
 
 
+def _cible(appel: dict) -> str:
+    """Ce sur quoi porte un appel, pour sa trace : le chemin ou la commande."""
+    try:
+        valeurs = json.loads(appel.get("arguments") or "{}")
+    except ValueError:
+        return "(arguments illisibles)"
+    if not isinstance(valeurs, dict):
+        return ""
+    cible = valeurs.get("chemin") or valeurs.get("commande") or ""
+    return str(cible)[:200]
+
+
+def _issue(resultat: str) -> str:
+    if resultat.startswith("Refusé"):
+        return "refusé"
+    if resultat.startswith("Erreur"):
+        return "erreur"
+    return "fait"
+
+
 def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[dict],
            demander: Callable[[dict], bool | None], chemin_coffre: str,
            plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "",
@@ -453,6 +473,7 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
     dans le doute, on masque."""
     suite: list[dict] = []
     faits = 0
+    traces: list[dict] = []
     while True:
         appels: list[dict] = []
         texte = []
@@ -478,9 +499,21 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
         for appel in appels:
             faits += 1
             if faits > plafond:
-                yield Morceau(type="avis", texte=f"Plafond de {plafond} appels d'outils atteint : tour arrêté.")
+                yield Morceau(type="avis", texte=(
+                    f"Plafond de {plafond} appels d'outils atteint : tour arrêté. "
+                    "« Continuer » en relance un nouveau."))
+                yield Morceau(type="outil", texte="", donnees={"harnais": True, "plafond": True})
+                # La liste reste dans la réponse : c'est le contexte que le tour
+                # suivant (« continuer ») retrouve dans l'historique.
+                liste = "; ".join(f"{t['nom']} {t['cible']} ({t['issue']})" for t in traces)
+                yield Morceau(type="reponse", texte=(
+                    f"\n\n[Plafond de {plafond} appels atteint. Appels faits ({len(traces)}) : {liste}]"))
                 return
             resultat = executer(appel, demander, chemin_coffre, agent, terminal)
+            trace = {"harnais": True, "nom": appel.get("nom", ""), "cible": _cible(appel),
+                     "issue": _issue(resultat)}
+            traces.append(trace)
+            yield Morceau(type="outil", texte="", donnees=dict(trace))
             if masquer:
                 resultat, compte = masquage.masquer(resultat)
                 if compte:

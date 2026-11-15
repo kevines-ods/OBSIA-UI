@@ -87,6 +87,10 @@ class Tour:
     # tour, suivie pendant qu'elle tourne — `{commande, sortie, en_cours, code,
     # cause}`. `None` sans commande.
     terminal: dict | None = None
+    # H5 : une trace par appel d'outil du harnais — `{nom, cible, issue}` —, et
+    # la marque d'un tour arrêté au plafond (l'écran y offre « continuer »).
+    appels_harnais: list[dict] = field(default_factory=list)
+    plafond_harnais: bool = False
     # T2b : ce tour existe parce qu'un sous-agent a fini — il porte son compte
     # rendu, et `reveil` dit d'où il vient : `{carte, tache, statut, agent}`.
     # `None` pour un tour venu de la personne. Ce champ est la seule marque
@@ -670,6 +674,15 @@ class MagasinDeSessions:
         with self._verrou:
             session.reprise_en_attente = False
         self._sauvegarder(session)
+
+    def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
+        """H5 : la trace d'un appel du harnais, ou la marque du plafond."""
+        with self._verrou:
+            if donnees.get("plafond"):
+                tour.plafond_harnais = True
+            else:
+                tour.appels_harnais.append({k: donnees.get(k, "") for k in ("nom", "cible", "issue")})
+        self._publier(session.id, {"type": "appel_harnais"})
 
     def suivre_commande(self, session: Session, tour: Tour, etat: dict) -> None:
         """H4 : l'état de la commande du harnais, poussé à l'écran (qui relit)."""
