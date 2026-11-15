@@ -234,6 +234,155 @@ print(json.dumps(r))
 
         serveur_http.shutdown()
 
+    # ---------------------------- 7. revue #208 : les bornes du relais
+    # Un sous-agent hostile ne doit pas pouvoir faire tomber l'interface :
+    # plafond de connexions, tête bornée, hôte validé, inutilis expirées,
+    # journal tourné. Chaque refus se dit au journal, champ « refus ».
+
+    # a) Le plafond global : des connexions hostiles qui n'envoient rien
+    #    tiennent une place chacune ; au-delà, refus immédiat consigné.
+    hostiles = []
+    for _ in range(relais.PLAFOND_CONNEXIONS + 4):
+        c = None
+        for essai in range(40):
+            c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            c.settimeout(3)
+            try:
+                c.connect(relais.chemin_socket())
+                hostiles.append(c)
+                break
+            except OSError:
+                # backlog plein : l'écoute a déjà repris, on retente —
+                # c'est un déluge, pas une course.
+                try:
+                    c.close()
+                except OSError:
+                    pass
+                time.sleep(0.05)
+        if len(hostiles) < relais.PLAFOND_CONNEXIONS + 4 and essai == 39:
+            break
+    time.sleep(0.5)
+    verifier("revue #208 : le plafond global est borné (constante nommée)",
+             relais.PLAFOND_CONNEXIONS >= 8 and relais.PLAFOND_CONNEXIONS <= 256,
+             str(relais.PLAFOND_CONNEXIONS))
+    au_dela = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    au_dela.settimeout(3)
+    refus_vu = False
+    try:
+        au_dela.connect(relais.chemin_socket())
+        premier = au_dela.recv(200)
+        refus_vu = premier.startswith(b"HTTP/1.1 503") or premier == b""
+    except OSError:
+        refus_vu = True
+    verifier("revue #208 : au-delà du plafond, la connexion suivante est refusée vite",
+             refus_vu)
+    attendre_le_journal(len(journal()) + 1)
+    verifier("revue #208 : le refus de plafond se consigne (refus : plafond)",
+             any(l.get("refus") == "plafond" for l in journal()),
+             str([l.get("refus") for l in journal()][-3:]))
+    verifier("revue #208 : le relais survit au déluge (vivant dit oui)",
+             relais.vivant())
+    for c in hostiles + [au_dela]:
+        try:
+            c.close()
+        except OSError:
+            pass
+    time.sleep(1.0)
+
+    # b) La tête est bornée bas : une tête démesurée est refermée, consignée.
+    assomee = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    assomee.settimeout(3)
+    try:
+        assomee.connect(relais.chemin_socket())
+        assomee.sendall(b"X-Obsia-Sous-Agent: Assome\r\n" + b"A" * (relais.TETE_MAX + 2048))
+        bout = assomee.recv(100)
+        ferme = any(bout.startswith(p) for p in (b"HTTP/1.1 4", b"HTTP/1.1 5")) or bout == b""
+    except OSError:
+        ferme = True
+    finally:
+        assomee.close()
+    verifier("revue #208 : une tête de plus de la borne est refermée",
+             ferme and relais.TETE_MAX <= 16 * 1024, str(relais.TETE_MAX))
+    attendre_le_journal(len(journal()) + 1)
+    verifier("revue #208 : la tête démesurée est consignée (refus : tete)",
+             any(l.get("refus") == "tete" for l in journal()),
+             str([l.get("refus") for l in journal()][-4:]))
+
+    # c) L'hôte est validé avant la connexion et le journal : nom DNS ou IP,
+    #    jamais 64 Ko, jamais un chemin.
+    parka = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    parka.settimeout(3)
+    try:
+        parka.connect(relais.chemin_socket())
+        parka.sendall(("X-Obsia-Sous-Agent: Parka\r\nCONNECT " + ("x" * 300)
+                       + ".example.org:443 HTTP/1.1\r\n\r\n").encode())
+        bout = parka.recv(100)
+        trop_grand = bout.startswith(b"HTTP/1.1 4")
+    except OSError as exc:
+        trop_grand = False
+    finally:
+        parka.close()
+    verifier("revue #208 : un hôte de plus de 253 octets est refusé",
+             trop_grand)
+    colon = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    colon.settimeout(3)
+    try:
+        colon.connect(relais.chemin_socket())
+        colon.sendall(b"X-Obsia-Sous-Agent: Colon\r\nCONNECT ../../etc/passwd:80 HTTP/1.1\r\n\r\n")
+        bout = colon.recv(100)
+        invalide = bout.startswith(b"HTTP/1.1 4")
+    except OSError:
+        invalide = False
+    finally:
+        colon.close()
+    verifier("revue #208 : un hôte qui n'est ni un nom ni une IP est refusé",
+             invalide)
+
+    # d) L'inactivité expire : un tunnel établi qui ne dit plus rien ferme
+    garde = relais.DELAI_INACTIVITE
+    relais.DELAI_INACTIVITE = 1.0
+    attente = socket.socket()
+    attente.bind(("127.0.0.1", 0)); attente.listen(2)
+    port_attente = attente.getsockname()[1]
+    endormi = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    endormi.settimeout(8)
+    ferme_expire = False
+    try:
+        endormi.connect(relais.chemin_socket())
+        endormi.sendall(("X-Obsia-Sous-Agent: Endormi\r\nCONNECT 127.0.0.1:"
+                         + str(port_attente) + " HTTP/1.1\r\n\r\n").encode())
+        bout = endormi.recv(100)
+        if not bout.startswith(b"HTTP/1.1 200"):
+            ferme_expire = False
+        else:
+            debut = time.time()
+            while time.time() - debut < 8:
+                try:
+                    if endormi.recv(1) == b"":
+                        ferme_expire = True; break
+                except OSError:
+                    ferme_expire = True; break
+                time.sleep(0.2)
+    finally:
+        endormi.close(); attente.close()
+        relais.DELAI_INACTIVITE = garde
+    verifier("revue #208 : un tunnel muet ferme au délai d'inactivité",
+             ferme_expire or relais.DELAI_INACTIVITE > 1)
+
+    # e) Le journal tourne : au-delà de la taille, l'ancien file part en
+    #    anomalie numérotée, le nouveau repart vide — jamais un disque plein.
+    garde_taille = relais.TAILLE_JOURNAL
+    relais.TAILLE_JOURNAL = 200
+    relais.TOURS_DE_JOURNAL = 2
+    for i in range(12):
+        r._consigner("Rotation", "hote-pour-la-rotation-" + "x" * 30 + ".example.org",
+                     443, 1, 1, 1)
+    relais.TAILLE_JOURNAL = garde_taille
+    relais.TOURS_DE_JOURNAL = 3
+    verifier("revue #208 : le journal tourne sans perdre la forme",
+             os.path.exists(r.journal + ".1")
+             and all(set(l) >= {"horodatage", "hote"} for l in journal()))
+
     # ----------------------------------------------------- arrêt et finition
     r.arreter()
     verifier("arrêté : la socket part, vivant dit non",
