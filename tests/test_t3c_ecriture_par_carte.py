@@ -284,35 +284,55 @@ def main():
 
 
         # ================================================================
-        # Critère 3bis — décision 2026-11-15 : au niveau autonome, l'écriture
-        # est **libre** (plus de carte d'écriture), seule la commande se
-        # valide. La barrière opencode donne l'écriture (`allow`) et garde le
-        # shell à `ask` : libre veut dire sans question, pas sans borne —
-        # le juge garde zones et secrets.
+        # Critère 3bis — décision 2026-11-15, après revue : au niveau
+        # autonome, l'écriture est libre **pour la personne** (aucune carte
+        # d'écriture) mais pas **sans juge** — la barrière opencode garde
+        # `write`/`edit`/`patch` en `ask` (en `allow`, opencode n'envoie
+        # aucune demande : zones, secrets et dossier de données n'étaient
+        # plus vérifiés). Le juge accorde sans carte ce que `classer`
+        # accepte, refuse le reste. `shell` reste à `ask`.
         # ================================================================
         _, v_libre = appel("POST", "/versions", {"nom": "libre", "agent": "visionnaire",
                                                   "outil": "acp:opencode", "modele": "",
                                                   "niveau": "autonome", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_libre['id']}/mcp", {"mcp": ["alpha"]})
         s4 = nouvelle_session()
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temoin_ecrit)
+        # Quatre cibles dans le même tour : la zone ouverte, une zone interdite
+        # à cette voie, le dossier de données (pas `versions.json` : c'est le
+        # registre vivant du serveur de test), et un élément caché qui porte
+        # des secrets même dans une zone d'écriture.
+        temoin_zone = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-sous-agent.md")
+        temoin_interdit = os.path.join(coffre, "0-PROJETS", "interdit.md")
+        temoin_donnees = os.path.join(donnees, "mordu-par-personne.json")
+        temoin_secret = os.path.join(coffre, "0-EN-VRAC", ".ssh", "cle")
+        for reste in (temoin_zone, temoin_interdit, temoin_donnees, temoin_secret):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(reste)
+        os.environ["FAKE_ACP_SOUS_ECRITS"] = json.dumps(
+            [temoin_zone, temoin_interdit, temoin_donnees, temoin_secret])
         t0 = carte_proposee(s4["id"], "libre")
         decider(s4["id"], t0, {"decision": "valider"})
         # Personne n'accorde rien : au niveau autonome, l'écriture ne doit
-        # **pas** se poser sur la carte — elle passe seule.
+        # **pas** se poser sur la carte — elle passe seule si le juge l'accorde.
         t = attendre(s4["id"], lambda t: carte(t).get("statut") == "termine")
         verifier("autonome : aucune écriture ne se pose sur la carte",
                  not [e for e in carte(t).get("ecritures") or [] if e.get("genre") != "commande"],
                  f"{carte(t).get('ecritures')}")
         permission = permission_du_sous_agent()
-        verifier("autonome : write passe à allow (écriture libre)",
-                 permission.get("write") == "allow", f"{permission}")
-        verifier("autonome : edit passe à allow", permission.get("edit") == "allow", f"{permission}")
+        verifier("autonome : l'écriture reste à ask (jugée sans carte)",
+                 permission.get("write") == "ask" and permission.get("edit") == "ask",
+                 f"{permission}")
         verifier("autonome : shell reste à ask (chaque commande validée)",
                  permission.get("shell") == "ask", f"{permission}")
-        verifier("et le sous-agent a écrit le témoin sans validation",
-                 os.path.exists(temoin_ecrit))
+        verifier("autonome : l'écriture en zone passe sans carte", os.path.exists(temoin_zone),
+                 f"journal : {[j.get('ecriture') for j in lus(journal) if 'ecriture' in j]}")
+        verifier("autonome : la zone interdite à cette voie n'est pas écrite",
+                 not os.path.exists(temoin_interdit))
+        verifier("autonome : le dossier de données n'est pas écrit",
+                 not os.path.exists(temoin_donnees))
+        verifier("autonome : un élément caché qui porte des secrets n'est pas écrit",
+                 not os.path.exists(temoin_secret))
+        del os.environ["FAKE_ACP_SOUS_ECRITS"]
 
 
         # ================================================================

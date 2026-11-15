@@ -209,8 +209,11 @@ def main():
              and perm(sous_agents.barriere_opencode_depuis_niveau(env0, "confiance")).get("write") == "ask")
     verifier("barrière autonome : shell ask",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get("shell") == "ask")
-    verifier("barrière autonome : l'écriture est allow (décision 2026-11-15)",
-             all(perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get(k) == "allow"
+    # Constat de la revue : en `allow`, opencode n'envoie **aucune** demande —
+    # le juge (zones, secrets, dossier de données) ne tournait pas. L'écriture
+    # reste en `ask` : c'est le juge qui l'accorde sans carte (2026-11-15).
+    verifier("barrière autonome : l'écriture reste ask (jugée sans carte)",
+             all(perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get(k) == "ask"
                  for k in ("write", "edit", "patch")))
     verifier("barrière dangereux : tout allow",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "dangereux")).get("shell") == "allow")

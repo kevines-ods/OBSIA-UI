@@ -421,23 +421,26 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
     - prudent : tout à `deny` — la barrière mesurée en B0, elle reste seule ;
     - confiance : `write`/`edit`/`patch` à `ask` (chaque écriture validée),
       `shell` et `execute` à `deny` ;
-    - autonome : l'écriture est **libre** (décision 2026-11-15 : `write`/
-      `edit`/`patch` à `allow` — plus de carte pour un fichier), et `shell`
-      passe à `ask` — chaque commande validée sur la carte (`execute` reste à
-      `deny` : le Code Mode appelle d'autres outils, le juge ne le voit pas) ;
+    - autonome : l'écriture reste en `ask` (décision 2026-11-15, après revue :
+      en `allow`, opencode n'envoie **aucune** demande — le juge ne tournait
+      plus, zones, secrets et dossier de données n'étaient plus vérifiés) ;
+      le juge l'accorde **sans carte** ce que `classer` accepte, refuse le
+      reste. Et `shell` passe à `ask` — chaque commande validée sur la carte
+      (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
+      juge ne le voit pas) ;
     - dangereux : tout à `allow`, sans validation — c'est le niveau, assumé et
       confirmé par son mot écrit, qui le porte ; le juge n'a plus rien à voir.
 
     Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
-    qui borne les zones et montre la carte. L'écriture `allow` de l'autonome
-    n'est pas « sans borne » : le juge de claude la refuse hors zone, et les
-    bornes de `permissions.classer` restent.
+    qui borne les zones et montre la carte. « Libre » en autonome veut dire
+    sans question à la personne, jamais sans juge : l'écriture en `ask` reste
+    demandée à l'interface, c'est le juge qui y répond sans carte.
     """
     if niveau == "confiance":
         return barriere_ecriture_opencode(environnement)
     if niveau == "autonome":
-        return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
-                                                    "patch": "allow", "shell": "ask",
+        return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
+                                                    "patch": "ask", "shell": "ask",
                                                     "execute": "deny"})
     if niveau == "dangereux":
         return _permission_opencode(environnement, {"write": "allow", "edit": "allow",

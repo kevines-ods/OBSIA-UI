@@ -65,8 +65,10 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
     - confiance : et écrire dans une zone (l'écriture est ensuite **validée**
       par la carte, `Pupitre.demander_ecriture`) ;
     - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées sur la carte
-      (`Pupitre.demander_commande`) — les écritures, elles, y sont **libres**
-      (décision 2026-11-15 : plus de carte d'écriture en autonome) ;
+      (`Pupitre.demander_commande`) — les écritures, elles, y sont **libres
+      pour la personne** (plus de carte d'écriture, décision 2026-11-15) mais
+      toujours jugées sans carte : ce que `classer` accepte passe, le reste
+      est refusé ;
     - dangereux : tout, sans validation — le niveau, confirmé par son mot écrit.
 
     Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
@@ -407,8 +409,10 @@ class AgentsMixin:
                 barrière met à `ask` ; vibe n'est pas encore lançable. Le
                 terminal n'est jamais accordé en prudent ni confiance ; les
                 écritures se valident sur la carte en confiance et sont
-                **libres** en autonome (décision 2026-11-15), les commandes dès
-                autonome ; Dangereux ne valide plus rien.
+                **libres** en autonome — sans carte, mais jugées (décision
+                2026-11-15, après revue : opencode garde l'écriture en `ask`,
+                sinon il ne demande plus et le juge ne tourne pas) ; les
+                commandes dès autonome ; Dangereux ne valide plus rien.
                 """
                 accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
