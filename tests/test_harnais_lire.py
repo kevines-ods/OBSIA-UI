@@ -166,6 +166,14 @@ verifier("un outil inconnu : erreur rendue", resultat(s).startswith("Erreur"), r
 s = Scenario([[appel("0-PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un fichier absent : erreur rendue", resultat(s).startswith("Erreur"), resultat(s))
+verifier("… avec les fichiers du dossier, pour corriger le chemin", "demo — résumé.md" in resultat(s), resultat(s))
+open(os.path.join(coffre, "0-PROJETS", "demo", ".cache"), "w").write("x")
+s = Scenario([[appel("0-PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
+list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
+verifier("… sans les éléments cachés", ".cache" not in resultat(s), resultat(s))
+s = Scenario([[appel("0-PROJETS/nulle-part/absent.md")], [Morceau(type="reponse", texte="ok")]])
+list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
+verifier("un dossier absent : erreur sans liste", resultat(s).startswith("Erreur") and "Fichiers" not in resultat(s), resultat(s))
 
 # 4. borne
 s = Scenario([[appel("gros.txt")], [Morceau(type="reponse", texte="ok")]])

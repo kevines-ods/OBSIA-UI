@@ -94,12 +94,32 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         with open(cible, encoding="utf-8", errors="replace") as fichier:
             contenu = fichier.read(LIMITE_LECTURE + 1)
     except FileNotFoundError:
-        return f"Erreur : « {cible} » n'existe pas."
+        return f"Erreur : « {cible} » n'existe pas." + _voisins(chemin_coffre, cible)
     except OSError as exc:
         return f"Erreur : « {cible} » ne se lit pas ({exc.strerror or exc})."
     if len(contenu) > LIMITE_LECTURE:
         contenu = contenu[:LIMITE_LECTURE] + f"\n[… tronqué : au-delà de {LIMITE_LECTURE} caractères]"
     return contenu
+
+
+#: Noms rendus au plus quand une lecture échoue.
+LIMITE_VOISINS = 50
+
+
+def _voisins(chemin_coffre: str, cible: str) -> str:
+    """Les fichiers du dossier parent, pour qu'un petit modèle corrige un nom
+    mal recopié (tiret long, accents) sans quatrième outil. Le dossier passe la
+    garde des secrets ; les éléments cachés ne sont jamais nommés."""
+    parent = os.path.dirname(cible)
+    try:
+        parent = chemin_lisible(chemin_coffre, parent)
+        noms = sorted(n for n in os.listdir(parent) if not n.startswith("."))
+    except (HorsZone, OSError):
+        return ""
+    if not noms:
+        return ""
+    reste = f" (et {len(noms) - LIMITE_VOISINS} autres)" if len(noms) > LIMITE_VOISINS else ""
+    return "\nFichiers de ce dossier : " + ", ".join(noms[:LIMITE_VOISINS]) + reste
 
 
 def executer(appel: dict, demander, chemin_coffre: str) -> str:
