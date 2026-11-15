@@ -250,7 +250,10 @@ def main():
             verifier("sans environnement, le fournisseur dit qu'il n'a plus de clé",
                      f.get("cle") == {"presente": False, "empreinte": "", "source": "aucune"}, str(f.get("cle")))
             sans_cle = tour(s["id"], "Sans clé")
-            verifier("une session sur ce fournisseur échoue en le nommant", "DeepSeek" in (sans_cle.get("erreur") or ""), str(sans_cle))
+            # Le faux service écoute sur 127.0.0.1 : une adresse locale part
+            # sans clé (2026-11-15), et le refus du service se dit.
+            verifier("une session sur ce fournisseur échoue, le refus du service dit",
+                     "clé est refusée" in (sans_cle.get("erreur") or ""), str(sans_cle))
             arreter()
 
             # La clé d'environnement ne part jamais chez un autre service.
