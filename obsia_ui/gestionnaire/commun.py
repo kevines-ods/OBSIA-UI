@@ -225,13 +225,16 @@ def _construire_fournisseur(
         cle, _ = registre.cle_effective(
             enregistre, config.openai_cle_api, config.openai_base_url
         )
-        if not cle:
+        # Un service local (llama-swap, llama.cpp, vLLM du réseau privé) ne
+        # demande pas de clé : seule une adresse distante l'exige.
+        local = module_niveaux.adresse_locale(enregistre["adresse"])
+        if not cle and not local:
             raise FournisseurMalConfigure(
                 f"Le fournisseur « {enregistre['nom']} » n'a pas de clé : enregistrez-en une au "
                 "panneau Fournisseurs."
             )
         return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele,
-                                    effort=effort)
+                                    effort=effort, cle_requise=not local)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
         # de travail est **la racine du coffre**, et rien d'autre.

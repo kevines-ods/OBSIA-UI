@@ -28,8 +28,8 @@ VALEURS_EFFORT = {"aucun": "none", "faible": "low", "eleve": "high"}
 
 class OpenAICompatProvider(Fournisseur):
     def __init__(self, base_url: str, cle_api: str, modele: str, delai_connexion: float = 10.0,
-                 effort: str = "normal"):
-        if not cle_api:
+                 effort: str = "normal", cle_requise: bool = True):
+        if not cle_api and cle_requise:
             # vérifié AVANT toute tentative de connexion — jamais une
             # erreur réseau qui masquerait qu'il manque juste une clé
             raise FournisseurMalConfigure(
@@ -49,9 +49,14 @@ class OpenAICompatProvider(Fournisseur):
         self._reponse = None
         self._annulation = threading.Event()
 
+    def _autorisation(self) -> dict:
+        """L'en-tête de clé, absent pour un service local qui n'en veut pas :
+        jamais un `Bearer ` vide."""
+        return {"Authorization": f"Bearer {self.cle_api}"} if self.cle_api else {}
+
     def modeles(self) -> list[str]:
         requete = urllib.request.Request(
-            f"{self.base_url}/models", headers={"Authorization": f"Bearer {self.cle_api}"}
+            f"{self.base_url}/models", headers=self._autorisation()
         )
         try:
             with urllib.request.urlopen(requete, timeout=self.delai_connexion) as reponse:
@@ -84,7 +89,7 @@ class OpenAICompatProvider(Fournisseur):
             data=charge,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.cle_api}",
+                **self._autorisation(),
             },
             method="POST",
         )
