@@ -92,7 +92,7 @@ def main():
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "PATH": bin + os.pathsep + os.environ.get("PATH", ""),
     })
-    from obsia_ui import config, server
+    from obsia_ui import bac, config, server
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             srv = server.construire_serveur(config.charger())
@@ -168,10 +168,14 @@ def main():
         props = SessionsMixin._propositions_de_sous_agent(faux)
         noms = [p["nom"] for p in props]
         verifier("seule une version sous-agent ET lancable est proposée",
-                 noms == ["sous"], f"propositions={noms}")
+                 noms == ["sous", "sous-vibe"]
+                 # bac à sable (2026-11-15) : vibe est lançable désormais —
+                 # « ask » posé et vérifié à l'ouverture.
+                 if bac.disponible() else noms == ["sous"],
+                 f"propositions={noms}")
         verifier("une version agent lancable n'est pas proposée", "conv" not in noms, f"{noms}")
-        verifier("une version sous-agent non lancable (acp:vibe) n'est pas proposée",
-                 "sous-vibe" not in noms, f"{noms}")
+        verifier("vibe : lançable dans le bac, non sans lui",
+                 ("sous-vibe" in noms) == bac.disponible(), f"{noms}")
 
         # 6. Une version sous-agent refusée comme version de conversation.
         st, sess = requete("POST", f"{base}/sessions", "j", {"agent": "assistant"})

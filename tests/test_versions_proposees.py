@@ -9,7 +9,7 @@ Kev, l'a dit sans détour — « je ne vois pas les versions d'agent ».
 Ces critères tiennent la correction :
 
 - `tools/list` porte un `enum` des versions **lançables**, et n'y met jamais une
-  version que `sous_agents.lancable` refuse (ici une version `acp:vibe`) ;
+  version que `sous_agents.lancable` refuse (un outil jamais mesuré) ;
 - la description nomme chaque version lançable avec son rôle, sur une ligne ;
 - la liste est figée à l'ouverture de la conversation : une version créée après
   coup n'apparaît pas dans cette session-là, mais dans la suivante ;
@@ -160,11 +160,11 @@ try:
     # binaire, le serveur la refuse déjà à la création (400) — c'est la même barre ;
     # là où elle existe, elle ne doit **pas** entrer dans l'énumération.
     try:
-        non_lancable = version("lecteur vibe", outil="acp:vibe")
+        non_lancable = version("lecteur brume", outil="acp:brume")
         non_lancable_absente = None  # jugé plus bas, contre l'énumération servie
     except urllib.error.HTTPError as refus:
         non_lancable, non_lancable_absente = {}, (
-            refus.code == 400 and not sous_agents.lancable({"outil": "acp:vibe"})[0]
+            refus.code == 400 and not sous_agents.lancable({"outil": "acp:brume"})[0]
         )
 
     # Session 1 : la liste se fige ici.

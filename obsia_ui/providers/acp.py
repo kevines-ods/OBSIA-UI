@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, profil_de_version
+from .. import agents_cli, bac as module_bac, profil_de_version
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -244,6 +244,10 @@ class AcpProvider(Fournisseur):
         outil: str = "",
         une_seule_fois: bool = False,
         delai_reponse: Optional[float] = None,
+        # Bac à sable (2026-11-15) : ces deux réglages ne vivent que dans la
+        # voie déléguée — les conversations normales ne changent pas.
+        imposer_mode: str = "",
+        bac: Optional[dict] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -285,6 +289,22 @@ class AcpProvider(Fournisseur):
         #: N'accepter qu'un accord valable pour cette demande (`*_once`) y évite
         #: qu'un `allow_always` devienne un laissez-passer de session.
         self.une_seule_fois = une_seule_fois
+        # Bac à sable (décision 2026-11-15), voie déléguée seulement :
+        #: `imposer_mode` — vibe écrit sans demander en `accept-edits`, et ses
+        #: demandes de permission n'existent qu'en mode « ask » ; le mode se
+        #: pose à l'ouverture (`session/set_mode`) et se **vérifie** par les
+        #: modes que le pont annonce, car vibe accepte un mode inconnu en
+        #: silence (mesuré le 2026-11-14) — non annoncé, non vérifiable, pas de
+        #: départ.
+        self.imposer_mode = (imposer_mode or "").strip()
+        #: `bac` — les murs de bubblewrap : `racine` du coffre (lecture
+        #: seule), `ouvert` (le seul dossier inscriptible), et le reste le
+        #: module `obsia_ui.bac` le sait. `None` : pas de bac (conversation).
+        self.bac = dict(bac) if isinstance(bac, dict) else None
+        #: Les `tool_call` vus passer (notification `session/update`), par
+        #: `toolCallId` : la demande de vibe ne porte que `toolCallId` (mesuré
+        #: le 2026-11-14) — le genre et le chemin s'y recoupent.
+        self._appels: dict[str, dict] = {}
         self._options = None
         #: Le pont n'est pas toujours installé : quand l'interpréteur va le
         #: chercher, la poignée de main inclut un téléchargement (docs/ACP.md).
@@ -423,8 +443,24 @@ class AcpProvider(Fournisseur):
                     f"demandé avant son démarrage."
                 )
             try:
+                # Bac à sable (2026-11-15), voie déléguée seulement : les murs
+                # de bubblewrap autour du pont — coffre en lecture seule, un
+                # seul dossier inscriptible, `$HOME` jetable, `/proc` isolé.
+                # L'environnement est épuré **avant** exec et n'entre jamais
+                # par argv : `ps` ne dit que des chemins. Sans `bwrap`, aucun
+                # sous-agent n'est lançable — `lancable` l'a déjà dit, et ce
+                # refroidissement-ci ne fait que tenir la même ligne.
+                corps = [self.commande, *self.arguments]
+                env = environnement_de_l_agent(self.environnement)
+                if self.bac is not None:
+                    corps = module_bac.commande(
+                        corps, racine=self.bac.get("racine", ""),
+                        ouvert=self.bac.get("ouvert", ""),
+                        dossier_travail=self.dossier_travail,
+                        outil=self.bac.get("outil", ""))
+                    env = module_bac.epurer(env, supplement=self.environnement)
                 processus = subprocess.Popen(
-                    [self.commande, *self.arguments],
+                    corps,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     # la sortie d'erreur de l'agent ne fait pas partie du dialogue :
@@ -440,7 +476,7 @@ class AcpProvider(Fournisseur):
                     errors="replace",
                     bufsize=1,
                     cwd=self.dossier_travail,
-                    env=environnement_de_l_agent(self.environnement),
+                    env=env,
                 )
             except OSError as exc:
                 raise FournisseurInjoignable(
@@ -555,6 +591,18 @@ class AcpProvider(Fournisseur):
                 try:
                     if demandee == "session/request_permission":
                         demande = message.get("params")
+                        if isinstance(demande, dict):
+                            # Recoupement (bac à sable, 2026-11-15) : la demande
+                            # de vibe ne porte que `toolCallId` (mesuré le
+                            # 2026-11-14) — le genre et le chemin manquants se
+                            # reprennent de la notification `tool_call` du même
+                            # appel. Ce que la demande dit resteprioritaire :
+                            # seul ce qu'elle tait se recopie.
+                            appel = self._appels.get(
+                                (demande.get("toolCall") or {}).get("toolCallId") or "")
+                            if appel:
+                                complet = {**appel, **(demande.get("toolCall") or {})}
+                                demande["toolCall"] = complet
                         envoyer({
                             "jsonrpc": "2.0",
                             "id": message.get("id"),
@@ -699,6 +747,33 @@ class AcpProvider(Fournisseur):
                     self._sonde.update(option or {})
                     return
                 self._options = ouverture.get("configOptions")
+                # Bac à sable (2026-11-15) : poser le mode « ask » du sous-agent
+                # vibe — et le **vérifier**. Mesuré le 2026-11-14 : vibe accepte
+                # un mode inconnu en silence (`session/set_mode` rend `{}` dans
+                # tous les cas), donc la vérification se fait par les modes que
+                # le pont annonce à `session/new` : un mode posé que le pont ne
+                # dit pas offrir n'est pas vérifiable, et le sous-agent ne part
+                # pas — fail-closed, comme pour `bwrap` absent.
+                if self.imposer_mode:
+                    modes = ouverture.get("modes")
+                    annonces = ((modes or {}).get("availableModes")
+                                if isinstance(modes, dict) else None)
+                    connus = {m.get("id") for m in annonces or [] if isinstance(m, dict)}
+                    if self.imposer_mode not in connus:
+                        raise FournisseurInjoignable(
+                            f"Le mode « {self.imposer_mode} » n'a pas pu être vérifié sur "
+                            f"l'agent « {self.nom} » : il n'annonce pas ce mode, et poser "
+                            f"un mode qu'il ne dit pas offrir ne prouve rien — le "
+                            f"sous-agent ne part pas."
+                        )
+                    envoyer({
+                        "jsonrpc": "2.0",
+                        "id": cnx["prochain"],
+                        "method": "session/set_mode",
+                        "params": {"sessionId": id_session_acp,
+                                   "modeId": self.imposer_mode},
+                    })
+                    cnx["prochain"] += 1
                 if self.modele:
                     yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
                 yield from self._choisir_effort(id_session_acp, envoyer, attendre_reponse)
@@ -760,6 +835,17 @@ class AcpProvider(Fournisseur):
                     fini = True
                     return  # `stopReason: end_turn` — le tour est fini
 
+                # Recoupement (bac à sable, 2026-11-15) : retenir les
+                # notifications `tool_call` qui passent — la demande de vibe ne
+                # porte que `toolCallId`, c'est ici que son genre et son chemin
+                # vivent (mesuré le 2026-11-14).
+                if message.get("method") == "session/update":
+                    mise_a_jour = (message.get("params") or {}).get("update")
+                    if isinstance(mise_a_jour, dict) and mise_a_jour.get("sessionUpdate") == "tool_call":
+                        self._appels[mise_a_jour.get("toolCallId") or ""] = {
+                            k: mise_a_jour.get(k) for k in
+                            ("toolCallId", "kind", "title", "name", "locations", "rawInput")
+                        }
                 morceau = self._morceau(message, self.delegations_natives)
                 if morceau is not None:
                     yield morceau

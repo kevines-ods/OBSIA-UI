@@ -9,12 +9,34 @@ from __future__ import annotations
 
 import os
 
-from .. import agents_cli, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import agents_cli, bac as module_bac, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import ElevationRefusee
 from . import commun
+
+
+def est_dans_le_bac(chemins, bac: str) -> bool:
+    """Vrai si **tous** les chemins d'une demande d'écriture restent dans le
+    dossier ouvert du sous-agent. Bac à sable (2026-11-15, option A validée) :
+    la zone d'écriture de la voie sous-agent EST ce dossier — pas l'habituel
+    `0-EN-VRAC/` entier. Le juge et les murs de `bac.commande` disent la même
+    chose : ce que l'un refuse, l'autre n'aura pas de toute façon (lecture
+    seule), et personne ne se voit accorder ce que la machine ne laissera pas
+    faire. Une demande sans chemin reste sans droit.
+    """
+    if not bac or not chemins:
+        return False
+    murs = os.path.realpath(bac)
+    for chemin in chemins or ():
+        try:
+            absolu = os.path.realpath(str(chemin))
+        except (TypeError, ValueError, OSError):
+            return False
+        if absolu != murs and not absolu.startswith(murs + os.sep):
+            return False
+    return True
 
 
 def interdite_a_cette_voie(racine: str, chemins) -> bool:
@@ -377,6 +399,10 @@ class AgentsMixin:
             "chemins": list(chemins or []),
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
+            # Bac à sable (2026-11-15) : le réseau est ouvert dans cette
+            # tranche (le relais viendra ensuite) — la carte le dit, la page
+            # Sous-agents aussi.
+            "reseau": "ouvert",
         }
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
@@ -400,25 +426,43 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
+            # Bac à sable (2026-11-15) : le dossier ouvert de cette version —
+            # créé s'il manque, au nom assaini, **sans lien symbolique sur
+            # le chemin** (revue #205 : un lien préexistant, le sous-agent ne
+            # part pas, la carte dit pourquoi). C'est la zone d'écriture de la
+            # voie sous-agent (option A validée) : le juge et les murs de
+            # `module_bac.commande` disent la même chose, du même chemin vérifié.
+            ouvert = module_bac.dossier_ouvert(coffre_reel, version["nom"])
             def juge(permission: dict) -> bool:
                 """Le juge du **niveau**, le même que la boucle principale.
 
                 Décision 2026-11-14 (mesures ACP de la veille) : claude
                 lançable — il demande avant d'écrire, de commander et de lire
                 hors dossier, et respecte le refus ; opencode demande ce que sa
-                barrière met à `ask` ; vibe n'est pas encore lançable. Le
-                terminal n'est jamais accordé en prudent ni confiance ; les
-                écritures se valident sur la carte en confiance et sont
-                **libres** en autonome — sans carte, mais jugées (décision
-                2026-11-15, après revue : opencode garde l'écriture en `ask`,
-                sinon il ne demande plus et le juge ne tourne pas) ; les
-                commandes dès autonome ; Dangereux ne valide plus rien.
+                barrière met à `ask` ; vibe est lançable depuis le bac
+                (2026-11-15) : « ask » posé et vérifié à l'ouverture, sa
+                demande recoupée avec la notification `tool_call`. Le terminal
+                n'est jamais accordé en prudent ni confiance ; les écritures
+                se valident sur la carte en confiance et sont **libres** en
+                autonome — sans carte, mais jugées (décision 2026-11-15, après
+                revue : opencode garde l'écriture en `ask`, sinon il ne
+                demande plus et le juge ne tourne pas) ; les commandes dès
+                autonome ; Dangereux ne valide plus rien. Et le bac borde tout :
+                la zone d'écriture de la voie sous-agent est le dossier ouvert
+                de la version — rien d'autre, `est_dans_le_bac` le dit à
+                l'identique des murs.
                 """
                 accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
                     return False
                 genre = ((permission.get("toolCall") or {}).get("kind")
                          if isinstance(permission, dict) else "")
+                if genre in sous_agents.GENRES_D_ECRITURE:
+                    # Le bac tranche d'abord : une écriture hors du dossier
+                    # ouvert n'arrive jamais à la carte (elle échouerait de
+                    # toute façon en lecture seule dans le bac).
+                    if not est_dans_le_bac(permissions.chemins_demandes(permission), ouvert):
+                        return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
                     if niveau == "dangereux":
                         return True
@@ -483,9 +527,18 @@ class AgentsMixin:
                 # Le silence toléré (`OBSIA_UI_DELAI_REPONSE`), le même que
                 # celui de la session qui délègue.
                 delai_reponse=self.deps.config.delai_reponse,
+                # Bac à sable (2026-11-15) : les murs autour du pont — coffre
+                # en lecture seule, le dossier de la version seul inscriptible,
+                # `$HOME` jetable, `/proc` isolé. Réseau ouvert dans cette
+                # tranche : la carte le dit. Et pour vibe, « ask » posé et
+                # vérifié dès l'ouverture.
+                bac={"racine": coffre_reel, "ouvert": ouvert,
+                     "outil": version.get("outil", "")},
+                imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
             prompt, instruction = sous_agents.consigne(
-                fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau)
+                fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
+                dossier_ouvert=os.path.relpath(ouvert, coffre_reel) if niveau != "prudent" else "")
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(

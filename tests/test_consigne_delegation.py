@@ -79,6 +79,20 @@ os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
                    "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")})
 from obsia_ui import config, memoire, server  # noqa: E402
+# Bac à sable (2026-11-15) : ces pipelines pilotent de **faux ponts système**
+# depuis des dossiers que le vrai bac ne monterait pas. Le bac est prouvé en
+# vrai dans `test_bac_sous_agents.py` (murs réels : EROFS hors dossier ouvert,
+# ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
+# vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
+# sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
+# juge, lui, garde sa zone : le dossier ouvert de la version.
+from obsia_ui import bac as _bac
+
+_bac.commande = lambda cible, **clefs: list(cible)
+_bac.epurer = (lambda env, supplement=None:
+               {k: v for k, v in {**(env or {}), **(supplement or {})}.items()
+                if not k.startswith("OBSIA_UI_")})
+
 
 with contextlib.redirect_stderr(io.StringIO()):
     srv = server.construire_serveur(config.charger())

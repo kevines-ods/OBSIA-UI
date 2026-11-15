@@ -31,6 +31,20 @@ RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
 
+# Bac à sable (2026-11-15) : ces pipelines pilotent de **faux ponts système**
+# depuis des dossiers que le vrai bac ne monterait pas. Le bac est prouvé en
+# vrai dans `test_bac_sous_agents.py` (murs réels : EROFS hors dossier ouvert,
+# ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
+# vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
+# sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
+# juge, lui, garde sa zone : le dossier ouvert de la version.
+from obsia_ui import bac as _bac
+
+_bac.commande = lambda cible, **clefs: list(cible)
+_bac.epurer = (lambda env, supplement=None:
+               {k: v for k, v in {**(env or {}), **(supplement or {})}.items()
+                if not k.startswith("OBSIA_UI_")})
+
 ECHECS = []
 JOURNAL = io.StringIO()
 OUTIL = "proposer-un-sous-agent"
@@ -65,11 +79,12 @@ def main():
     journal = os.path.join(racine, "journal.jsonl")
     # T3a : le témoin vit dans une zone d'écriture du contrat (§7.3) —
     # `0-EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
-    temoin_ecrit = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-sous-agent.md")
+    dossier_ecrivain = os.path.join(coffre, "0-EN-VRAC", "ecrivain")
+    temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
-              os.path.join(coffre, "0-EN-VRAC")):
+              os.path.join(coffre, "0-EN-VRAC"), dossier_ecrivain):
         os.makedirs(d, exist_ok=True)
     # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
     # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
@@ -342,7 +357,7 @@ def main():
         # Voie déléguée : personne ne clique derrière le rappel. Un agent qui
         # n'offre qu'un accord de session (`allow_always`) doit être refusé —
         # sinon un seul accord vaudrait laissez-passer pour tout le tour.
-        sans_once = os.path.join(coffre, "0-EN-VRAC", "toujours-pas-sans-once.md")
+        sans_once = os.path.join(dossier_ecrivain, "toujours-pas-sans-once.md")
         vider()
         _, s4 = appel("POST", "/sessions", {"version": v_app["id"]})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = sans_once
