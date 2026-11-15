@@ -1082,7 +1082,7 @@ class SessionsMixin:
         reprise_neuve = {"avis": ""}
         # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
         # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
-        arretable = {"arret": threading.Event(), "fournisseur": None}
+        arretable = {"arret": threading.Event(), "fournisseur": None, "commande": threading.Event()}
         with self.deps.verrou_arretables:
             self.deps.arretables.setdefault(session.id, []).append(arretable)
 
@@ -1286,11 +1286,19 @@ class SessionsMixin:
                         # décision qu'une demande d'agent ACP.
                         # H2 : ce qu'un outil rend part masqué chez un modèle
                         # distant ; un modèle local le reçoit tel quel.
+                        # H4 : la commande s'arrête au bouton de sa carte ou
+                        # à l'arrêt du tour, et sa sortie se suit à l'écran.
+                        arret_commande = harnais.ArretMultiple(arretable["arret"], arretable["commande"])
+                        terminal_du_tour = harnais.ContexteTerminal(
+                            dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
+                            arret=arret_commande,
+                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
-                                              agent=tour.agent or session.agent)
+                                              agent=tour.agent or session.agent,
+                                              terminal=terminal_du_tour)
                     else:
                         flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
                                                         historique=historique_direct)
@@ -1776,6 +1784,19 @@ class SessionsMixin:
     def _post_arret(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._arreter_tour(morceaux[1])
 
+    def _post_arret_commande(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """H4 : arrête la commande du harnais en cours — le tour continue, et le
+        modèle apprend que la personne l'a arrêtée."""
+        if self.deps.magasin.obtenir(morceaux[1]) is None:
+            self._json(404, {"erreur": "conversation inconnue"})
+            return
+        with self.deps.verrou_arretables:
+            entrees = list(self.deps.arretables.get(morceaux[1], []))
+        for entree in entrees:
+            if "commande" in entree:
+                entree["commande"].set()
+        self._json(200, {"arretee": bool(entrees)})
+
     def _carte_de_courrier(self, session, tour, blocs: list[str]) -> None:
         """T2 du courrier : le bloc `message` d'un tour devient une carte.
 
@@ -2027,6 +2048,7 @@ class SessionsMixin:
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
                 modele_local=modele_local(self.deps.config, session.fournisseur),
+                harnais=demande.get("harnais") is True,
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
@@ -2077,3 +2099,4 @@ class SessionsMixin:
                           session.agent, niveau, titre="accord attendu",
                           journal=self.deps.journal_demandes)
         return self.deps.magasin.demander_permission(session, tour, permission, statut)
+

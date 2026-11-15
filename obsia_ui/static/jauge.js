@@ -263,6 +263,16 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // H4 : arrêter la commande du harnais — le tour continue, le modèle
+  // apprend que la personne l'a arrêtée.
+  const arretCommande = e.target.closest("[data-arreter-commande]");
+  if (arretCommande && arretCommande.dataset && arretCommande.dataset.arreterCommande) {
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/arret-commande`, {});
+      await rafraichir();
+    });
+    return;
+  }
   const bouton = e.target.closest("[data-decision]");
   if (bouton) {
     tenter(async () => {

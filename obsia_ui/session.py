@@ -83,6 +83,10 @@ class Tour:
     # phrase à l'écran, rien de plus. Jamais confondu avec `delegation`, qui est
     # celle que l'interface a conduite.
     delegations_non_conduites: list[dict] = field(default_factory=list)
+    # H4 (harnais d'outils) : la commande que le harnais fait tourner pour ce
+    # tour, suivie pendant qu'elle tourne — `{commande, sortie, en_cours, code,
+    # cause}`. `None` sans commande.
+    terminal: dict | None = None
     # T2b : ce tour existe parce qu'un sous-agent a fini — il porte son compte
     # rendu, et `reveil` dit d'où il vient : `{carte, tache, statut, agent}`.
     # `None` pour un tour venu de la personne. Ce champ est la seule marque
@@ -666,6 +670,12 @@ class MagasinDeSessions:
         with self._verrou:
             session.reprise_en_attente = False
         self._sauvegarder(session)
+
+    def suivre_commande(self, session: Session, tour: Tour, etat: dict) -> None:
+        """H4 : l'état de la commande du harnais, poussé à l'écran (qui relit)."""
+        with self._verrou:
+            tour.terminal = dict(etat)
+        self._publier(session.id, {"type": "terminal"})
 
     def ajouter_avis(self, session: Session, tour: Tour, avis: str) -> None:
         with self._verrou:

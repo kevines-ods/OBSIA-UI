@@ -150,6 +150,7 @@ METHODES_SESSIONS = {
     "permission": "_post_permission",
     "version": "_post_version",
     "arret": "_post_arret",
+    "arret-commande": "_post_arret_commande",
     "reinitialisation": "_post_reinitialisation",
     "niveau": "_post_niveau",
     "nom": "_post_nom",

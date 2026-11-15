@@ -49,6 +49,8 @@ DOMAINES = {
         "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
         "_envoyer_evenement", "_post_sessions", "_post_boucle", "_post_revue", "_post_bilan", "_post_reprise", "_autre_boucle_sur_le_carnet", "_boucle_restauree", "_lecture_de_boucle", "_boucle_remettre_a_zero", "_boucle_ligne_de_tour", "_lignes_du_carnet", "_boucle_cloturer", "_bilan_de", "_appliquer_bilan", "_clore_pour_reinitialiser", "_boucle_apres_tour", "_boucle_tour_du_gestionnaire", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
+        # H4 (harnais d'outils) : arrêter la commande en cours, le tour continue
+        "_post_arret_commande",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
@@ -156,7 +158,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 122 méthodes du gestionnaire sont toutes réparties", len(tout) == 122, len(tout))
+    verifier("les 123 méthodes du gestionnaire sont toutes réparties", len(tout) == 123, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

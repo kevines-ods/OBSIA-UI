@@ -27,6 +27,7 @@ Routes :
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
   GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
   POST /sessions/<id>/permission   transmet la décision sur une demande
+  POST /sessions/<id>/arret-commande  arrête la commande du harnais en cours (H4)
                                     d'agir : {"id", "accepte": bool} (US-14)
   POST /sessions/<id>/reinitialisation
                                     vide le fil sans fermer la session (US-27,
@@ -133,6 +134,7 @@ SESSIONS_POST = {
     "permission": "_post_permission",
     "version": "_post_version",
     "arret": "_post_arret",
+    "arret-commande": "_post_arret_commande",
     "reinitialisation": "_post_reinitialisation",
     "niveau": "_post_niveau",
     "nom": "_post_nom",
