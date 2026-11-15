@@ -7,7 +7,8 @@ formulaire d'une version ne listait pas les modèles. Ce que cette suite prouve 
   1. un fournisseur enregistré sur une adresse locale (boucle, IP privée,
      tailnet), sans clé, liste ses modèles — et n'envoie aucun en-tête
      `Authorization` vide ;
-  2. un fournisseur distant sans clé reste refusé, avec le même message,
+  2. un fournisseur local qui a une clé l'envoie toujours ;
+  3. un fournisseur distant sans clé reste refusé, avec le même message,
      avant toute connexion.
 """
 import json
@@ -52,6 +53,8 @@ donnees = tempfile.mkdtemp(prefix="obsia-local-sans-cle-")
 with open(os.path.join(donnees, "fournisseurs.json"), "w", encoding="utf-8") as f:
     json.dump({"fournisseurs": [
         {"id": "local1", "nom": "llama-swap", "adresse": f"http://127.0.0.1:{port}/v1"},
+        {"id": "local2", "nom": "llama-swap protégé", "adresse": f"http://127.0.0.1:{port}/v1",
+         "cle": "jeton-local"},
         {"id": "distant1", "nom": "Lointain", "adresse": "https://api.example.com/v1"},
     ]}, f)
 
@@ -65,6 +68,10 @@ try:
     verifier("… sans en-tête Authorization", en_tetes == [None], en_tetes)
 except FournisseurMalConfigure as exc:
     verifier("local sans clé : les modèles se listent", False, str(exc))
+
+en_tetes.clear()
+commun._construire_fournisseur(config, "enregistre:local2", "").modeles()
+verifier("local avec clé : la clé part quand même", en_tetes == ["Bearer jeton-local"], en_tetes)
 
 try:
     commun._construire_fournisseur(config, "enregistre:distant1", "")
