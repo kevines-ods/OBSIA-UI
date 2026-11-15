@@ -1291,7 +1291,7 @@ class SessionsMixin:
                         arret_commande = _L_un_ou_l_autre(arretable["arret"], arretable["commande"])
                         terminal_du_tour = harnais.ContexteTerminal(
                             dossier=_dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
-                            arret=arret_commande, delai=harnais.DELAI_COMMANDE,
+                            arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,

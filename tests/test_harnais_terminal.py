@@ -7,7 +7,7 @@ Ce que cette suite prouve, pour l'outil « terminal » :
   2. la demande a la forme d'une commande ACP (`execute`) et passe par la
      décision ; refusée, rien ne tourne ; `sudo` est refusé sans question ;
   3. l'environnement est épuré : aucun secret du service ne passe ;
-  4. l'arrêt (bouton ou tour annulé) et le délai tuent la commande **et ses
+  4. l'arrêt (bouton ou tour annulé), le silence prolongé et le garde-fou total tuent la commande **et ses
      enfants**, et le modèle l'apprend ;
   5. la sortie se suit pendant que la commande tourne ;
   6. la règle des niveaux : une commande d'un modèle distant, venue du
@@ -47,9 +47,9 @@ def accorder(d):
     return True
 
 
-def lancer(commande, decision=accorder, arret=None, delai=30.0, suivi=None):
+def lancer(commande, decision=accorder, arret=None, delai=30.0, silence=30.0, suivi=None):
     contexte = harnais.ContexteTerminal(dossier=dossier, arret=arret or threading.Event(),
-                                        delai=delai, suivi=suivi or (lambda etat: None))
+                                        delai=delai, silence=silence, suivi=suivi or (lambda etat: None))
     return harnais.executer({"id": "c", "nom": "terminal", "arguments": json.dumps({"commande": commande})},
                             decision, dossier, terminal=contexte)
 
@@ -95,8 +95,13 @@ verifier("l'arrêt tue la commande vite, et le modèle l'apprend", duree < 6 and
 verifier("… ses enfants aussi", not os.path.exists(f"/proc/{enfant}"), enfant)
 
 debut = time.time()
-r = lancer("sleep 30", delai=1.0)
-verifier("le délai tue la commande, et le dit", time.time() - debut < 6 and "délai" in r, r)
+r = lancer("sleep 30", silence=1.0)
+verifier("une commande muette trop longtemps est tuée, et le dit", time.time() - debut < 6 and "silence" in r, r)
+r = lancer("for i in 1 2 3 4 5; do echo $i; sleep 0.5; done", silence=1.0)
+verifier("une commande qui parle dépasse le délai de silence sans être tuée", "Code de sortie 0" in r and "5" in r, r)
+debut = time.time()
+r = lancer("while true; do echo x; sleep 0.2; done", delai=1.0)
+verifier("le garde-fou total tue même une commande bavarde", time.time() - debut < 6 and "garde-fou" in r, r[:120])
 
 vus = []
 r = lancer("for i in 1 2 3; do echo ligne$i; sleep 0.4; done", suivi=lambda etat: vus.append(dict(etat)))

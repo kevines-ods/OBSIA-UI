@@ -80,10 +80,13 @@ OUTILS.append({
 
 #: Ce qu'une commande rend au plus au modèle, en caractères (la fin).
 LIMITE_SORTIE = 16_000
-#: Le délai d'une commande, en secondes : fixé d'après la mesure des suites
-#: de tests (journal de H4). Le bouton « arrêter » et l'arrêt du tour restent
-#: le vrai frein ; le délai n'attrape que l'oubli.
-DELAI_COMMANDE = 1800.0
+#: Une commande se juge à son **silence**, pas à sa durée (décision de
+#: l'utilisateur, 2026-11-15) : des suites de tests durent des heures. Muette
+#: plus de `SILENCE_COMMANDE` secondes, elle est tuée ; `DELAI_COMMANDE` n'est
+#: qu'un garde-fou contre l'oubli. Le bouton « arrêter » et l'arrêt du tour
+#: restent le vrai frein. Mesure : la suite d'OBSIA-UI dure ~16 min (969 s).
+SILENCE_COMMANDE = 1800.0
+DELAI_COMMANDE = 6 * 3600.0
 #: Ce que l'écran garde de la sortie pendant qu'elle tourne, en caractères.
 LIMITE_SUIVI = 8_000
 #: Les seules variables d'environnement qu'une commande reçoit : le service
@@ -109,11 +112,12 @@ OUTILS.append({
 @dataclass
 class ContexteTerminal:
     """Ce qu'une commande du harnais reçoit de la session : où tourner, quand
-    s'arrêter (bouton ou tour annulé), combien de temps au plus, et à qui
+    s'arrêter (bouton ou tour annulé), combien de silence et de temps au plus, et à qui
     montrer sa sortie pendant qu'elle tourne."""
     dossier: str
     arret: threading.Event = field(default_factory=threading.Event)
-    delai: float = 1800.0
+    delai: float = DELAI_COMMANDE
+    silence: float = SILENCE_COMMANDE
     suivi: Callable[[dict], None] = lambda etat: None
 
 
@@ -359,14 +363,20 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         with verrou:
             return "".join(morceaux)
 
-    debut = time.monotonic()
+    debut = derniere_sortie = time.monotonic()
     cause = ""
     dernier = ""
+    vu = 0
     while processus.poll() is None:
+        with verrou:
+            if taille[0] != vu:
+                vu, derniere_sortie = taille[0], time.monotonic()
         if contexte.arret.is_set():
             cause = "arrêtée par la personne"
+        elif time.monotonic() - derniere_sortie > contexte.silence:
+            cause = f"arrêtée : aucune sortie depuis {int(contexte.silence)} s (silence)"
         elif time.monotonic() - debut > contexte.delai:
-            cause = f"arrêtée : délai de {int(contexte.delai)} s dépassé"
+            cause = f"arrêtée : garde-fou de {int(contexte.delai)} s dépassé"
         if cause:
             _tuer(processus)
             break
