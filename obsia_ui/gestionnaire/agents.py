@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from .. import agents_cli, bac as module_bac, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import agents_cli, bac as module_bac, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -399,10 +399,10 @@ class AgentsMixin:
             "chemins": list(chemins or []),
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
-            # Bac à sable (2026-11-15) : le réseau est ouvert dans cette
-            # tranche (le relais viendra ensuite) — la carte le dit, la page
-            # Sous-agents aussi.
-            "reseau": "ouvert",
+            # Bac à sable (2026-11-15), relais en mode journal : le réseau
+            # passe par le relais, qui laisse tout passer et consigne — la
+            # carte le dit, la page Sous-agents aussi, sans équivoque.
+            "reseau": "relais",
         }
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
@@ -491,6 +491,12 @@ class AgentsMixin:
                 return True
 
             environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
+            # Réseau du bac (2026-11-15, relais en mode journal) : le bac
+            # ferme le réseau, tout sort par le relais — le pont reçoit ses
+            # adresses de proxy, son bruit coupé (claude), et le nom de la
+            # version, qui devient l'étiquette du journal.
+            environnement = module_relais.environnement(
+                version.get("outil", ""), version.get("nom", "")) | dict(environnement)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
             # shell, dangereux met tout à `allow`.
@@ -533,7 +539,8 @@ class AgentsMixin:
                 # tranche : la carte le dit. Et pour vibe, « ask » posé et
                 # vérifié dès l'ouverture.
                 bac={"racine": coffre_reel, "ouvert": ouvert,
-                     "outil": version.get("outil", "")},
+                     "outil": version.get("outil", ""),
+                     "etiquete": version.get("nom", "")},
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
             prompt, instruction = sous_agents.consigne(

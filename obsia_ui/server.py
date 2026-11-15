@@ -13,7 +13,9 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 
-from . import efforts as module_efforts, disposition as module_disposition, fournisseurs as module_fournisseurs, reserve_acp, sous_agents, terminal, versions as module_versions
+from . import (efforts as module_efforts, disposition as module_disposition,
+               fournisseurs as module_fournisseurs, relais as module_relais,
+               reserve_acp, sous_agents, terminal, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
 
@@ -64,6 +66,12 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
+    # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
+    # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
+    # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
+    # qui passe y est consigné, et sans lui aucun sous-agent ne part.
+    relais = module_relais.Relais(config.dossier_donnees)
+    relais.demarrer()
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
     pupitre = sous_agents.Pupitre()
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
@@ -97,6 +105,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     def server_close():
         pupitre.tout_arreter()
         reserve.tout_fermer()
+        relais.arreter()
         fermer_serveur()
 
     serveur.server_close = server_close

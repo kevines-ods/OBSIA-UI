@@ -582,8 +582,8 @@ function rendreSousAgent(c) {
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
   // Bac à sable (2026-11-15) : le réseau est ouvert dans cette tranche — la
   // carte le dit, comme la page Sous-agents.
-  const reseau = c.reseau === "ouvert"
-    ? `<div class="aide" data-sous-agent-reseau="1">Réseau ouvert : le sous-agent peut joindre Internet.</div>` : "";
+  const reseau = c.reseau === "relais"
+    ? `<div class="aide" data-sous-agent-reseau="1">Réseau : par le relais (journal, tout autorisé).</div>` : "";
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     <div>Tâche : ${echapper(c.tache || "")}</div>
     ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}${reseau}`;
