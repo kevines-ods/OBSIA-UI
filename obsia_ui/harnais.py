@@ -27,8 +27,8 @@ import json
 import os
 from typing import Callable, Iterator
 
-from . import masquage
-from .permissions import HorsZone, chemin_lisible
+from . import ecritures, masquage
+from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
 #: Ce qu'une lecture rend au plus, en caractères.
@@ -51,6 +51,31 @@ OUTILS = [
         },
     },
 ]
+
+#: Ce qu'une écriture porte au plus, en caractères.
+LIMITE_ECRITURE = 200_000
+
+OUTILS.append({
+    "type": "function",
+    "function": {
+        "name": "ecrire",
+        "description": "Écrit un fichier texte en entier (le crée ou le remplace). "
+                       "Chemin absolu, ou relatif à la racine du coffre.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "chemin": {"type": "string", "description": "Le fichier à écrire."},
+                "contenu": {"type": "string", "description": "Le contenu complet du fichier."},
+            },
+            "required": ["chemin", "contenu"],
+        },
+    },
+})
+
+#: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
+#: croit à un chemin faux et retente (essai réel lfm2.5, 2026-11-15).
+_SUITE_DU_REFUS = ("refusée par la personne ou par les règles de la session — "
+                   "ce n'est pas une erreur de chemin. Ne la retente pas : dis-le, ou demande.")
 
 #: Les options d'une demande : un accord valable une fois, ou un refus.
 _OPTIONS = [
@@ -84,7 +109,7 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         "options": _OPTIONS,
     }
     if demander(demande) is not True:
-        return f"Refusé : la lecture de « {cible} » n'a pas été accordée."
+        return f"Refusé : la lecture de « {cible} » est {_SUITE_DU_REFUS}"
     try:
         cible = chemin_lisible(chemin_coffre, cible)
     except HorsZone as exc:
@@ -129,15 +154,107 @@ def _voisins(chemin_coffre: str, cible: str) -> str:
     return "\nFichiers de ce dossier : " + ", ".join(noms[:LIMITE_VOISINS]) + reste
 
 
-def executer(appel: dict, demander, chemin_coffre: str) -> str:
+def _depot_de(chemin: str) -> str:
+    """La racine du dépôt git qui contient ce chemin, ou `""`."""
+    dossier = os.path.dirname(chemin)
+    while True:
+        if os.path.exists(os.path.join(dossier, ".git")):
+            return dossier
+        parent = os.path.dirname(dossier)
+        if parent == dossier:
+            return ""
+        dossier = parent
+
+
+def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str,
+           agent: str = "") -> str:
+    """Le résultat d'un appel `ecrire`. Dans le coffre — son dépôt de données —
+    une écriture accordée laisse ses témoins (§7.4) : copie datée ou note de
+    création, preview, journal, puis l'effet constaté. Dans un dépôt de code
+    (`code/`, son propre git) ou hors du coffre, git sert de retour arrière :
+    pas de copie (décision de l'utilisateur, 2026-11-15)."""
+    try:
+        valeurs = json.loads(arguments or "{}")
+    except ValueError:
+        return "Erreur : les arguments ne sont pas du JSON valide."
+    valeurs = valeurs if isinstance(valeurs, dict) else {}
+    chemin, contenu = valeurs.get("chemin"), valeurs.get("contenu")
+    if not isinstance(chemin, str) or not chemin.strip():
+        return "Erreur : l'argument « chemin » manque."
+    if not isinstance(contenu, str):
+        return "Erreur : l'argument « contenu » manque (le texte complet du fichier)."
+    if len(contenu) > LIMITE_ECRITURE:
+        return f"Erreur : le contenu dépasse {LIMITE_ECRITURE} caractères."
+    # Le chemin **résolu** est celui qu'on montre et qu'on juge ; après
+    # l'accord, il doit être le même — un lien posé entre-temps ne détourne
+    # pas l'écriture (revue #209).
+    cible = _candidat(_absolu(chemin_coffre, chemin.strip()))
+    if os.path.isdir(cible):
+        return f"Erreur : « {cible} » est un dossier."
+    racine = os.path.realpath(chemin_coffre)
+    dans_coffre = os.path.commonpath([racine, cible]) == racine
+    if dans_coffre and cible != racine:
+        premier = os.path.relpath(cible, racine).split(os.sep)[0]
+        if os.path.dirname(os.path.relpath(cible, racine)) and not os.path.isdir(os.path.join(racine, premier)):
+            return f"Erreur : « {premier} » n'existe pas — seule la personne crée un dossier de premier niveau du coffre."
+    diff = ecritures.diff_de(cible, contenu)
+    demande = {
+        "toolCall": {
+            "kind": "edit",
+            "title": f"Écrire {cible}",
+            "rawInput": {"path": cible, "content": contenu},
+            "locations": [{"path": cible}],
+            "content": [{"type": "content", "text": diff}],
+        },
+        "options": _OPTIONS,
+    }
+    if demander(demande) is not True:
+        return f"Refusé : l'écriture de « {cible} » est {_SUITE_DU_REFUS}"
+    reel = _candidat(cible)
+    if reel != cible or os.path.islink(cible):
+        return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
+    raison = _secret(reel, [racine], ecriture_en_zone=True)
+    if raison:
+        return f"Refusé : « {cible} » : {raison}."
+    temoins = dans_coffre and _depot_de(reel) in ("", racine)
+    avant = ecritures.empreinte(reel)
+    try:
+        os.makedirs(os.path.dirname(reel), exist_ok=True)
+        if temoins:
+            if os.path.exists(reel):
+                ecritures.copie_datee(racine, reel)
+            else:
+                ecritures.note_de_creation(racine, reel)
+            ecritures.ecrire_preview(racine, reel, agent or "modèle direct", diff)
+        temporaire = f"{reel}.harnais-tmp"
+        try:
+            with open(temporaire, "w", encoding="utf-8") as fichier:
+                fichier.write(contenu)
+            os.replace(temporaire, reel)
+        finally:
+            if os.path.exists(temporaire):
+                os.unlink(temporaire)
+    except OSError as exc:
+        return f"Erreur : « {cible} » ne s'écrit pas ({exc.strerror or exc})."
+    if temoins:
+        relatif = os.path.relpath(reel, racine)
+        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit {relatif}")
+    if not ecritures.constate(reel, avant, ecritures.empreinte_texte(contenu)):
+        return f"Erreur : l'écriture de « {cible} » n'a pas été constatée sur le disque."
+    return f"Écrit : « {cible} » ({len(contenu)} caractères)."
+
+
+def executer(appel: dict, demander, chemin_coffre: str, agent: str = "") -> str:
     if appel.get("nom") == "lire":
         return lire(appel.get("arguments", ""), demander, chemin_coffre)
+    if appel.get("nom") == "ecrire":
+        return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent)
     return f"Erreur : outil inconnu « {appel.get('nom')} »."
 
 
 def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[dict],
            demander: Callable[[dict], bool | None], chemin_coffre: str,
-           plafond: int = PLAFOND_DEFAUT, masquer: bool = True) -> Iterator[Morceau]:
+           plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "") -> Iterator[Morceau]:
     """Les morceaux d'un tour avec outils : le texte du modèle sort, ses appels
     s'exécutent ici et ne sortent pas tels quels. `masquer` (H2) : pour un
     modèle distant, ce qu'un outil rend part masqué, et l'écran dit combien —
@@ -171,7 +288,7 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
             if faits > plafond:
                 yield Morceau(type="avis", texte=f"Plafond de {plafond} appels d'outils atteint : tour arrêté.")
                 return
-            resultat = executer(appel, demander, chemin_coffre)
+            resultat = executer(appel, demander, chemin_coffre, agent)
             if masquer:
                 resultat, compte = masquage.masquer(resultat)
                 if compte:

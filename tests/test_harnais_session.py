@@ -49,7 +49,13 @@ class FauxModele(BaseHTTPRequestHandler):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         corps_recus.append(corps)
         resultats = [m["content"] for m in corps["messages"] if m.get("role") == "tool"]
-        if corps.get("tools") and not resultats:
+        demande = next((m["content"] for m in corps["messages"] if m.get("role") == "user"), "")
+        if corps.get("tools") and not resultats and demande.startswith("Écris"):
+            cible = demande.split(" ", 1)[1]
+            delta = {"tool_calls": [{"index": 0, "id": "e1", "type": "function",
+                                     "function": {"name": "ecrire",
+                                                  "arguments": json.dumps({"chemin": cible, "contenu": "écrit par le modèle\n"})}}]}
+        elif corps.get("tools") and not resultats:
             delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
                                      "function": {"name": "lire",
                                                   "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
@@ -138,6 +144,22 @@ finally:
 verifier("modèle distant : le jeton ne part pas, le reste oui",
          "banane" in (t.get("reponse") or "") and "ghp_A1b2" not in (t.get("reponse") or ""), t.get("reponse"))
 verifier("… et l'écran le dit", any("masquée" in a for a in t.get("avis") or []), t.get("avis"))
+
+# H3 : écrire, au niveau Autonome (écriture en zone accordée d'office) puis
+# au niveau Prudent (écriture hors zone refusée d'office).
+autonome = registre.creer("autonome", "assistant", "enregistre:loc", "m", niveau="autonome", outils_harnais=True)
+t = tour(base, autonome["id"], "Écris 0-PROJETS/demo/ecrit.md")
+ecrit = os.path.join(temp, "0-PROJETS", "demo", "ecrit.md")
+verifier("Autonome : l'écriture en zone est faite", os.path.exists(ecrit) and "écrit par le modèle" in open(ecrit).read(),
+         t.get("reponse"))
+perm = t.get("permission") or {}
+verifier("… par la décision de la session, diff à l'écran",
+         perm.get("statut") == "acceptee_auto" and perm.get("genre") == "edit" and "+écrit par le modèle" in (perm.get("apercu") or ""), perm)
+verifier("… avec ses témoins", os.path.isdir(os.path.join(temp, "_MAINTENANCE", "previews")))
+hors = os.path.join(tempfile.mkdtemp(prefix="obsia-hors-zone-"), "x.md")
+t = tour(base, cochee["id"], f"Écris {hors}")
+verifier("Confiance : une écriture hors zone est refusée, rien n'est écrit",
+         not os.path.exists(hors) and "Refusé" in (t.get("reponse") or ""), t.get("reponse"))
 
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")

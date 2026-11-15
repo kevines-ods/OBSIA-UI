@@ -333,6 +333,7 @@ jobs:
           lancer python3 tests/test_harnais_session.py
           lancer python3 tests/test_harnais_case_page.py
           lancer python3 tests/test_harnais_masquage.py
+          lancer python3 tests/test_harnais_ecrire.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).

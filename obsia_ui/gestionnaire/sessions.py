@@ -1289,7 +1289,8 @@ class SessionsMixin:
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
-                                              masquer=not modele_local(self.deps.config, fournisseur))
+                                              masquer=not modele_local(self.deps.config, fournisseur),
+                                              agent=tour.agent or session.agent)
                     else:
                         flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
                                                         historique=historique_direct)
