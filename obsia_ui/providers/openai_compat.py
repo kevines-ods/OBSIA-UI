@@ -67,8 +67,11 @@ class OpenAICompatProvider(Fournisseur):
             return []
 
     def repondre(
-        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None
+        self, prompt_systeme: str, instruction: str, historique: list[dict] | None = None,
+        outils: list[dict] | None = None, suite: list[dict] | None = None,
     ) -> Iterator[Morceau]:
+        """`outils` : le schéma `tools` offert au modèle (harnais, H1) ;
+        `suite` : les appels déjà faits et leurs résultats, après l'instruction."""
         corps = {
             "model": self.modele,
             "stream": True,
@@ -76,8 +79,14 @@ class OpenAICompatProvider(Fournisseur):
                 {"role": "system", "content": prompt_systeme},
                 *(historique or []),
                 {"role": "user", "content": instruction},
+                *(suite or []),
             ],
         }
+        if outils:
+            corps["tools"] = outils
+        #: Les appels du flux, recollés par `index` : le nom et l'identifiant
+        #: arrivent au premier morceau, les arguments par fragments.
+        appels: dict[int, dict] = {}
         if self.effort in VALEURS_EFFORT:
             corps["reasoning_effort"] = VALEURS_EFFORT[self.effort]
         # Étape 1 (plan optimisation) : demander l'usage réel en fin de stream.
@@ -130,6 +139,18 @@ class OpenAICompatProvider(Fournisseur):
                     texte = delta.get("content")
                     if texte:
                         yield Morceau(type="reponse", texte=texte)
+                    for fragment in delta.get("tool_calls") or []:
+                        if not isinstance(fragment, dict):
+                            continue
+                        appel = appels.setdefault(fragment.get("index", len(appels)),
+                                                  {"id": "", "nom": "", "arguments": ""})
+                        fonction = fragment.get("function") or {}
+                        appel["id"] = fragment.get("id") or appel["id"]
+                        appel["nom"] = fonction.get("name") or appel["nom"]
+                        appel["arguments"] += fonction.get("arguments") or ""
+                if appels:
+                    yield Morceau(type="appel", texte="",
+                                  donnees={"appels": [appels[i] for i in sorted(appels)]})
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError, ValueError) as exc:
             # Phase 29 : une connexion coupée par `annuler` n'est pas une panne
             # (une lecture sur une réponse fermée lève `ValueError`).
