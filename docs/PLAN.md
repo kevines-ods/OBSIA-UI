@@ -1346,6 +1346,16 @@ Version cochée → l'API reçoit l'outil → l'appel est classé, décidé, aff
 - Bornes : lecture plafonnée en taille, la troncature dite au modèle et à l'écran.
 - Focus de revue : fichier vide ; fichier énorme ; chemin inexistant ou illisible ; appel mal formé (arguments absents, JSON cassé) ; même lecture deux fois.
 
+#### Journal de H1
+
+- 2026-11-15 · filet · `chemin_lisible` non couverte → `test_lecture_des_secrets.py` · cf46f95
+- 2026-11-15 · pas 1 · le fournisseur porte `tools` et recolle les appels ; la boucle lit · 2ee3c16
+- 2026-11-15 · pas 2 · la case par version, le tour direct qui l'honore · 969c2b2
+- 2026-11-15 · pas 3 · la case à l'écran, « niveaux appliqués » dans la liste · 4890c00
+- 2026-11-15 · essai réel `lfm2.5-24b-a2b` (llama-swap, Confiance) : lecture accordée d'office et résumé juste ; un nom à tiret long mal recopié tourne jusqu'au plafond, qui arrête le tour
+- 2026-11-15 · pas 4 · une lecture en échec rend les fichiers du dossier parent · a0ec606
+- Reporté en H5 : une seule permission par tour à l'écran — la dernière lecture efface les précédentes.
+
 ### Tranche H2 — masquage des sorties vers un modèle API (après H1)
 
 Toute sortie d'outil destinée à un modèle API passe par le masquage avant de partir ; un modèle local la reçoit telle quelle.
