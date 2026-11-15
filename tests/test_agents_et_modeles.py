@@ -366,9 +366,10 @@ def main():
                  and set(panneau.get("champsTexte") or []) <= {"version-nom", "version-modele-libre"},
                  f"{panneau.get('agents')} {panneau.get('champsTexte')}")
         # 2026-11-14 : plus de case « peut écrire » — le niveau est le seul
-        # réglage de permission, et il n'y a plus aucune case dans le panneau.
-        verifier("plus aucune case dans le panneau : « peut écrire » est partie (2026-11-14)",
-                 panneau.get("cases") == [],
+        # réglage de permission. La seule case restante est celle du harnais
+        # d'outils (H1, 2026-11-15), qui n'est pas une permission.
+        verifier("plus de case de permission dans le panneau : « peut écrire » est partie (2026-11-14)",
+                 [c for c in panneau.get("cases") or [] if c != "version-outils-harnais"] == [],
                  f"{panneau.get('cases')}")
         oc, cl, vb = vu.get("outil-opencode", {}), vu.get("outil-claude", {}), vu.get("outil-vibe", {})
         verifier("les modèles proposés viennent de l'outil choisi, et changent avec lui",
