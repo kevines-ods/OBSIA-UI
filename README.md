@@ -322,6 +322,7 @@ python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégo
 python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, accord d'office de bout en bout
 python3 tests/test_niveau_version.py    # niveaux : défaut d'une version, isolement session ↔ version
 python3 tests/test_niveau_dangereux.py    # niveaux : Dangereux, confirmation, modèle local
+python3 tests/test_lecture_des_secrets.py  # lecture : chemins secrets refusés (filet du harnais)
 python3 tests/test_versions_utilisables.py    # des versions d'agent utilisables (US-81 à US-83)
 python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du contrat, secrets refusés
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés

@@ -327,6 +327,7 @@ jobs:
           lancer python3 tests/test_niveau_session.py
           lancer python3 tests/test_niveau_version.py
           lancer python3 tests/test_niveau_dangereux.py
+          lancer python3 tests/test_lecture_des_secrets.py
           # Phase 24, tranche E4 : le module Conversations est rétractable et
           # obligatoire (US-69/70) — serveur (refus sans conversations) puis
           # page (rétraction, fil prend la colonne, menu Apparence sans ✕).
