@@ -421,20 +421,23 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
     - prudent : tout à `deny` — la barrière mesurée en B0, elle reste seule ;
     - confiance : `write`/`edit`/`patch` à `ask` (chaque écriture validée),
       `shell` et `execute` à `deny` ;
-    - autonome : pareil, et `shell` passe à `ask` — chaque commande validée
-      sur la carte (`execute` reste à `deny` : le Code Mode appelle d'autres
-      outils, le juge ne le voit pas) ;
+    - autonome : l'écriture est **libre** (décision 2026-11-15 : `write`/
+      `edit`/`patch` à `allow` — plus de carte pour un fichier), et `shell`
+      passe à `ask` — chaque commande validée sur la carte (`execute` reste à
+      `deny` : le Code Mode appelle d'autres outils, le juge ne le voit pas) ;
     - dangereux : tout à `allow`, sans validation — c'est le niveau, assumé et
       confirmé par son mot écrit, qui le porte ; le juge n'a plus rien à voir.
 
     Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
-    qui borne les zones et montre la carte.
+    qui borne les zones et montre la carte. L'écriture `allow` de l'autonome
+    n'est pas « sans borne » : le juge de claude la refuse hors zone, et les
+    bornes de `permissions.classer` restent.
     """
     if niveau == "confiance":
         return barriere_ecriture_opencode(environnement)
     if niveau == "autonome":
-        return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
-                                                    "patch": "ask", "shell": "ask",
+        return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
+                                                    "patch": "allow", "shell": "ask",
                                                     "execute": "deny"})
     if niveau == "dangereux":
         return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
@@ -476,9 +479,9 @@ ROLES = {
     ),
     "autonome": (
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers et de lancer des commandes du terminal : "
-        "chaque écriture et chaque commande seront validées par la personne. Le "
-        "contrat de poche du coffre (extrait de son contrat, qui fait foi) "
+        "le droit d'écrire des fichiers librement et de lancer des commandes du "
+        "terminal : chaque commande sera validée par la personne, pas les écritures. "
+        "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
         "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
         "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
         "bref et sourcé."
@@ -501,10 +504,11 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
     niveau de la version est le seul réglage de permission) — prudent : lecture
     seule ; confiance : écritures validées, jamais de terminal ; autonome :
-    écritures et commandes, chacune validée sur la carte ; dangereux : écritures
-    et commandes sans validation. À partir de confiance, le sous-agent charge
-    le contrat du coffre et écrit **dans ses règles**. Le prompt annonce le
-    droit ; c'est le juge, côté serveur, qui le borne.
+    écritures **libres** et commandes validées sur la carte (décision
+    2026-11-15) ; dangereux : écritures et commandes sans validation. À partir
+    de confiance, le sous-agent charge le contrat du coffre et écrit **dans
+    ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
+    qui le borne.
     """
     role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
     lignes = [role, "", f"Tâche : {tache}"]

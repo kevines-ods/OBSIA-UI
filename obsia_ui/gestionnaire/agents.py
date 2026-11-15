@@ -64,8 +64,9 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
     - prudent : lire dans le coffre ;
     - confiance : et écrire dans une zone (l'écriture est ensuite **validée**
       par la carte, `Pupitre.demander_ecriture`) ;
-    - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées elles aussi
-      (`Pupitre.demander_commande`) ;
+    - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées sur la carte
+      (`Pupitre.demander_commande`) — les écritures, elles, y sont **libres**
+      (décision 2026-11-15 : plus de carte d'écriture en autonome) ;
     - dangereux : tout, sans validation — le niveau, confirmé par son mot écrit.
 
     Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
@@ -405,8 +406,9 @@ class AgentsMixin:
                 hors dossier, et respecte le refus ; opencode demande ce que sa
                 barrière met à `ask` ; vibe n'est pas encore lançable. Le
                 terminal n'est jamais accordé en prudent ni confiance ; les
-                écritures se valident sur la carte dès confiance, les
-                commandes dès autonome ; Dangereux ne valide plus rien.
+                écritures se valident sur la carte en confiance et sont
+                **libres** en autonome (décision 2026-11-15), les commandes dès
+                autonome ; Dangereux ne valide plus rien.
                 """
                 accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
@@ -423,9 +425,12 @@ class AgentsMixin:
                     return self.deps.pupitre.demander_commande(
                         demande, permission, agent=version["agent"],
                         delai=self.deps.config.delai_ecriture)
-                if genre in sous_agents.GENRES_D_ECRITURE and niveau in ("confiance", "autonome"):
+                if genre in sous_agents.GENRES_D_ECRITURE and niveau == "confiance":
                     # T3b : être dans une zone ne suffit pas — la personne voit
-                    # l'écriture et tranche.
+                    # l'écriture et tranche. (Décision 2026-11-15 : en autonome,
+                    # l'écriture est **libre** — pas de carte ; seules les
+                    # commandes se valident. `juge_la_demande` ci-dessus garde
+                    # les bornes : zones, secrets, dossier de données.)
                     if demande is None:
                         return False
                     return self.deps.pupitre.demander_ecriture(

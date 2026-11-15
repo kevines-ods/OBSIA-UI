@@ -209,6 +209,9 @@ def main():
              and perm(sous_agents.barriere_opencode_depuis_niveau(env0, "confiance")).get("write") == "ask")
     verifier("barrière autonome : shell ask",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get("shell") == "ask")
+    verifier("barrière autonome : l'écriture est allow (décision 2026-11-15)",
+             all(perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get(k) == "allow"
+                 for k in ("write", "edit", "patch")))
     verifier("barrière dangereux : tout allow",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "dangereux")).get("shell") == "allow")
     verifier("le terminal n'est jamais accordé en prudent ni confiance",
@@ -221,6 +224,16 @@ def main():
                        ("autonome", "terminal"), ("dangereux", "sans validation")):
         _, instruction = sous_agents.consigne("F", "appelant", "tâche", [], coffre, n)
         verifier(f"consigne {n} dit {attendu}", attendu in instruction, instruction[:120])
+    # Décision 2026-11-15 : en autonome l'écriture est **libre**, seule la
+    # commande se valide — la consigne doit le dire, et ne plus annoncer
+    # « chaque écriture validée ».
+    _, instruction_autonome = sous_agents.consigne("F", "appelant", "tâche", [], coffre, "autonome")
+    verifier("la consigne autonome dit l'écriture libre",
+             "librement" in instruction_autonome and "validée par la personne" in instruction_autonome,
+             instruction_autonome[:200])
+    verifier("la consigne autonome ne promet plus chaque écriture validée",
+             "chaque écriture et chaque commande" not in instruction_autonome,
+             instruction_autonome[:200])
 
     # ------------------------------ 7. carte : plus de « ecrire », le niveau dit
     pupitre = sous_agents.Pupitre()

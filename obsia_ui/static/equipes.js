@@ -517,7 +517,7 @@ function droitDEcrire(v) {
   const NIVEAUX = {
     prudent: "Prudent : lecture seule — rien ne s'écrit, aucune commande ne part.",
     confiance: "Confiance : écriture de fichiers, chaque écriture validée ici, sur la carte — jamais de terminal.",
-    autonome: "Autonome : écriture et terminal, chaque écriture et chaque commande validées ici, sur la carte.",
+    autonome: "Autonome : écriture de fichiers libre (dans les limites du contrat du coffre), terminal où chaque commande est validée ici, sur la carte.",
     dangereux: "Dangereux : écriture et terminal sans validation, dans les limites du contrat du coffre.",
   };
   return NIVEAUX[v.niveau] || NIVEAUX.prudent;

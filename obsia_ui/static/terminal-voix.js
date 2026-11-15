@@ -521,7 +521,7 @@ function libellerLeNiveau() {
   const LIBELLES = catalogue === "sous-agent" ? {
     prudent: "Prudent — lecture seule",
     confiance: "Confiance — écritures validées sur la carte",
-    autonome: "Autonome — écritures et commandes validées sur la carte",
+    autonome: "Autonome — écritures libres, commandes validées sur la carte",
     dangereux: "Dangereux — sans validation, sur mot écrit",
   } : {
     prudent: "Prudent — tout se demande",

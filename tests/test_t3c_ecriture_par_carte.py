@@ -11,7 +11,10 @@ Sur un faux pont `opencode` qui joue le sous-agent, cette suite prouve :
   3. le niveau traverse la file (#130) et le réveil (#131), et le lanceur
      **relit la version au départ** : une version rabaissée en prudent pendant
      l'attente repart en lecture seule, quoi qu'en dise la carte posée ;
-  4. un ancien « ecrire » dans le corps de la décision n'ouvre plus rien.
+  4. un ancien « ecrire » dans le corps de la décision n'ouvre plus rien ;
+  5. décision 2026-11-15 : en autonome, l'écriture est **libre** — aucune
+     carte d'écriture ne se pose, la barrière met `write`/`edit` à `allow` et
+     garde `shell` à `ask` (seule la commande se valide).
 
 Usage : python3 tests/test_t3c_ecriture_par_carte.py
 """
@@ -278,6 +281,38 @@ def main():
         verifier("la session garde le niveau : le tour le porte",
                  carte(dernier_tour(s3["id"])).get("niveau") == "confiance",
                  f"{carte(dernier_tour(s3['id'])).get('niveau')!r}")
+
+
+        # ================================================================
+        # Critère 3bis — décision 2026-11-15 : au niveau autonome, l'écriture
+        # est **libre** (plus de carte d'écriture), seule la commande se
+        # valide. La barrière opencode donne l'écriture (`allow`) et garde le
+        # shell à `ask` : libre veut dire sans question, pas sans borne —
+        # le juge garde zones et secrets.
+        # ================================================================
+        _, v_libre = appel("POST", "/versions", {"nom": "libre", "agent": "visionnaire",
+                                                  "outil": "acp:opencode", "modele": "",
+                                                  "niveau": "autonome", "catalogue": "sous-agent"})
+        appel("POST", f"/versions/{v_libre['id']}/mcp", {"mcp": ["alpha"]})
+        s4 = nouvelle_session()
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temoin_ecrit)
+        t0 = carte_proposee(s4["id"], "libre")
+        decider(s4["id"], t0, {"decision": "valider"})
+        # Personne n'accorde rien : au niveau autonome, l'écriture ne doit
+        # **pas** se poser sur la carte — elle passe seule.
+        t = attendre(s4["id"], lambda t: carte(t).get("statut") == "termine")
+        verifier("autonome : aucune écriture ne se pose sur la carte",
+                 not [e for e in carte(t).get("ecritures") or [] if e.get("genre") != "commande"],
+                 f"{carte(t).get('ecritures')}")
+        permission = permission_du_sous_agent()
+        verifier("autonome : write passe à allow (écriture libre)",
+                 permission.get("write") == "allow", f"{permission}")
+        verifier("autonome : edit passe à allow", permission.get("edit") == "allow", f"{permission}")
+        verifier("autonome : shell reste à ask (chaque commande validée)",
+                 permission.get("shell") == "ask", f"{permission}")
+        verifier("et le sous-agent a écrit le témoin sans validation",
+                 os.path.exists(temoin_ecrit))
 
 
         # ================================================================
