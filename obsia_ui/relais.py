@@ -318,10 +318,16 @@ class Relais:
                 pass
         # S4b : ne retirer que la socket qu'on a posée (même inode) —
         # jamais celle d'une autre instance qui aurait repris le chemin.
+        # PR #211 : le dossier d'empreinte vide part avec SA socket —
+        # `/run/user` est un tmpfs, 256 dossiers d'un seul tenant
+        # s'y étaient amassés ; on ne rmdir que si c'est le nôtre et vide.
         if self._ino and os.path.lexists(self.chemin):
             try:
                 if os.stat(self.chemin).st_ino == self._ino:
                     os.unlink(self.chemin)
+                    dossier = os.path.dirname(self.chemin)
+                    if os.path.basename(dossier) != "obsia-bac":
+                        os.rmdir(dossier)  # vide : nos seules affaires y vécurent
             except OSError:
                 pass
 

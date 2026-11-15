@@ -36,6 +36,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -514,6 +515,8 @@ def main():
                  r.get("cle_env") == "presente", str(r))
 
     le_relais.arreter()
+    # PR #211 : le XDG factice de la suite part avec la suite.
+    shutil.rmtree(faux_xdg, ignore_errors=True)
     if xdg_garde is not None:
         os.environ["XDG_RUNTIME_DIR"] = xdg_garde
     if ECHECS:

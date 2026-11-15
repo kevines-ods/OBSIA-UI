@@ -29,6 +29,7 @@ import os
 import socket
 import subprocess
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -40,6 +41,7 @@ sys.path.insert(0, RACINE)
 # temporaire par la suite : rien ne touche à la socket d'une interface réelle
 # qui tournerait, et chaque preuve repart de rien.
 FAUX_XDG = tempfile.mkdtemp(prefix="obsia-xdg-")
+os.environ["XDG_RUNTIME_DIR_ORIGINE"] = os.environ.get("XDG_RUNTIME_DIR") or ""
 os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
 DONNEES = os.path.join(FAUX_XDG, "donnees")
 CHANTIER = os.path.join(FAUX_XDG, "chantier")
@@ -470,6 +472,68 @@ print(json.dumps(r))
              or not os.path.exists(os.path.join(DONNEES, "relais-journal.jsonl")))
     relais_2.arreter()
 
+    # ------------------- 9. propreté : rien ne s'accumule dans le vrai XDG
+    # Un serveur qui part ne laisse ni socket ni dossier d'empreinte — pas
+    # dans le XDG de la suite, pas dans le vrai : `/run/user` est un tmpfs,
+    # 256 dossiers s'y étaient déjà amassés (constat de la PR #211).
+    tache = os.path.join(FAUX_XDG, "donnees-3")
+    relais_3 = relais.Relais(tache)
+    before_3 = os.listdir(os.path.join(FAUX_XDG, "obsia-bac"))
+    relais_3.demarrer()
+    verifier("propreté : l'empreinte de la troisième instance y est, vivante",
+             relais.vivant(relais_3.chemin)
+             and len(os.listdir(os.path.join(FAUX_XDG, "obsia-bac"))) == len(before_3) + 1)
+    ino_3 = os.stat(relais_3.chemin).st_ino
+    relais_3.arreter()
+    verifier("propreté : l'arrêt emporte SA socket et SON dossier vide",
+             not os.path.exists(relais_3.chemin)
+             and not os.path.exists(os.path.dirname(relais_3.chemin)))
+    verifier("propreté : la grande famille est toujours là",
+             os.path.isdir(os.path.join(FAUX_XDG, "obsia-bac")))
+
+    # Après une suite qui construit un serveur — sortie propre de process :
+    # le vrai `$XDG_RUNTIME_DIR` ne gagne rien. L'épreuve tourne en
+    # sous-process, XDG réel, dossier de données jetable.
+    VRAI_XDG = os.environ.get("XDG_RUNTIME_DIR_ORIGINE") or ""
+    if VRAI_XDG:
+        absente = os.path.join(VRAI_XDG, "obsia-bac")
+        avant_vrai = set(os.listdir(absente)) if os.path.isdir(absente) else set()
+        source = (
+            "import io, contextlib, os, sys\n"
+            "racine = os.environ['TACHE_PROPRETE']\n"
+            "coffre = os.path.join(racine, 'coffre')\n"
+            "donnees = os.path.join(racine, 'donnees')\n"
+            "os.makedirs(os.path.join(coffre, 'OBSIA', 'IA', 'agents'), exist_ok=True)\n"
+            "os.makedirs(donnees, exist_ok=True)\n"
+            "open(os.path.join(coffre, 'OBSIA', 'IA', 'agents', 'assistant.md'), 'w').write('---\\nmarque: agent\\n---\\nFiche\\n')\n"
+            "os.environ.update({'OBSIA_UI_TOKEN': 'j', 'OBSIA_VAULT_PATH': coffre,\n"
+            "                   'OBSIA_UI_HOST': '127.0.0.1', 'OBSIA_UI_PORT': '0',\n"
+            "                   'OBSIA_UI_DATA': donnees, 'HOME': racine})\n"
+            "sys.path.insert(0, " + repr(os.path.abspath(RACINE)) + ")\n"
+            "from obsia_ui import config, server\n"
+            "with contextlib.redirect_stderr(io.StringIO()):\n"
+            "    srv = server.construire_serveur(config.charger())\n"
+            "srv.server_close()\n"
+        )
+        tache_proprete = tempdir_proprete = None
+        import tempfile as _tempfile
+        tempdir_proprete = _tempfile.mkdtemp(prefix="obsia-proprete-")
+        env_sous = dict(os.environ)
+        env_sous["XDG_RUNTIME_DIR"] = VRAI_XDG
+        env_sous["TACHE_PROPRETE"] = tempdir_proprete
+        sous = subprocess.Popen(
+            [sys.executable, "-c", source], env=env_sous,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        erreur = sous.communicate(timeout=90)[1]
+        apres_vrai = set(os.listdir(absente)) if os.path.isdir(absente) else set()
+        import shutil as _shutil
+        _shutil.rmtree(tempdir_proprete, ignore_errors=True)
+        verifier("propreté : après une suite serveur, le vrai XDG ne gagne rien",
+                 apres_vrai == avant_vrai,
+                 f"+{sorted(apres_vrai - avant_vrai)[:3]} {erreur[-200:]!r}")
+    else:
+        verifier("propreté : vrai XDG absent ici, l'épreuve saute", True)
+
     # ----------------------------------------------------- arrêt et finition
     r.arreter()
     verifier("arrêté : la socket part, vivant dit non",
@@ -480,6 +544,9 @@ print(json.dumps(r))
              and os.path.commonpath([os.path.abspath(r.journal),
                                      os.path.abspath(COFFRE)]) != os.path.abspath(COFFRE))
 
+    # PR #211 : le XDG factice de la suite part avec la suite — le vrai
+    # tmpfs de l'utilisateur ne doit rien gagner d'une épreuve, même jetable.
+    shutil.rmtree(FAUX_XDG, ignore_errors=True)
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1
