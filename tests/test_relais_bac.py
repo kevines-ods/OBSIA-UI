@@ -534,6 +534,47 @@ print(json.dumps(r))
     else:
         verifier("propreté : vrai XDG absent ici, l'épreuve saute", True)
 
+    # ---------------- 10. revue PR #211 : saturé n'est pas « d'un autre »
+    # Un relais à son plafond répond 503 à la demande d'identité — c'est
+    # qu'il est VIVANT, pas que sa socket appartient à une autre instance.
+    # Le refus de départ doit le dire tel quel.
+    donnees_4 = os.path.join(FAUX_XDG, "donnees-4")
+    relais_4 = relais.Relais(donnees_4)
+    relais_4.demarrer()
+    muzzles = []
+    for _ in range(relais.PLAFOND_CONNEXIONS + 2):
+        bouche = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        bouche.settimeout(3)
+        for essai in range(40):
+            try:
+                bouche.connect(relais_4.chemin)
+                muzzles.append(bouche)  # tenue : la place reste prise
+                break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            break
+    time.sleep(0.5)
+    requireur = relais.Relais(os.path.join(FAUX_XDG, "donnees-5"),
+                             chemin=relais_4.chemin)
+    refuse_sature = ""
+    try:
+        requireur.demarrer()
+    except RuntimeError as exc:
+        refuse_sature = str(exc)
+    verifier("revue #211 : saturé se dit saturé — jamais « d'un autre »",
+             ("satur" in refuse_sature.lower() or "503" in refuse_sature)
+             and "instance tient" not in refuse_sature, refuse_sature)
+    for bouche in [b for b in ()]:  # les connexions muettes ferment seules
+        pass
+    # Les places se rendent : le relais revient à lui, et l'identité
+    # redevient lisible — un départ sur le même dossier reste idempotent.
+    time.sleep(16)
+    verifier("revue #211 : places rendues, le même relais répond son jeton",
+             relais_4.jeton_sur(relais_4.chemin) == relais_4.jeton,
+             relais_4.jeton_sur(relais_4.chemin))
+    relais_4.arreter()
+
     # ----------------------------------------------------- arrêt et finition
     r.arreter()
     verifier("arrêté : la socket part, vivant dit non",

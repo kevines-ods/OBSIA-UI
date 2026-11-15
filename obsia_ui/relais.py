@@ -167,6 +167,11 @@ os.execvp(sys.argv[4], sys.argv[4:])
 #: c'est ce qui distingue « ma socket » d'une socket d'une autre instance.
 DEMANDE_JETON = "X-Obsia-Relais-Jeton"
 
+#: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
+#: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
+#: PR #211 : seule l'échec de connexion vaut restant mort).
+SATURE = "sature-et-vivant"
+
 
 def empreinte(dossier: str) -> str:
     """Huit caractères du realpath d'un dossier de données : deux instances
@@ -264,9 +269,21 @@ class Relais:
         interface sur la même machine partage le premier relais. Morte ou
         absente : on la rebâtit (un restant de socket ne répond plus)."""
         if os.path.lexists(self.chemin):
+            # Revue PR #211 : trois issues, pas deux. Une réponse HTTP 503
+            # (relais à son plafond) veut dire « vivant mais sans place » —
+            # jamais « d'un autre ». Seul l'échec de connexion vaut restant
+            # mort. Cours du démarrage simultané : deux instances qui voient
+            # « rien » en même temps — l'une binde, l'autre échoue sur son
+            # propre bind (« adresse déjà utilisée ») : échec honnête, à
+            # l'opérateur de relire ; personne ne vole personne.
             le_sien = self.jeton_sur(self.chemin)
             if le_sien == self.jeton:
                 return  # nous : le relais de cette instance tourne déjà
+            if le_sien == SATURE:
+                raise RuntimeError(
+                    f"le relais sur {self.chemin} est vivant mais saturé "
+                    f"(503) — identité non vérifiable, et rien ne se bind "
+                    f"par-dessus : réessaie, ou arrête l'autre.")
             if le_sien:
                 raise RuntimeError(
                     f"une autre instance tient déjà la socket du relais "
@@ -302,7 +319,11 @@ class Relais:
         try:
             essai.connect(chemin)
             essai.sendall((DEMANDE_JETON + "\r\n\r\n").encode())
-            return essai.recv(64).decode("utf-8", "replace").strip()
+            bout = essai.recv(64)
+            if bout.startswith(b"HTTP/1.1 5"):
+                # vivant, sans place : la réponse à TOUT client saturé
+                return SATURE
+            return bout.decode("utf-8", "replace").strip()
         except OSError:
             return ""
         finally:
