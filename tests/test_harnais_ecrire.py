@@ -98,6 +98,25 @@ r = ecrire("0-PROJETS/demo/code/.git/config", "[core]\n")
 verifier("un secret (.git) est refusé même accordé", r.startswith("Refusé") and "[core]\n" != open(os.path.join(code, ".git", "config")).read(), r)
 r = ecrire("0-PROJETS/demo/code/.env", "CLE=x\n")
 verifier("un .env est refusé même accordé", r.startswith("Refusé") and not os.path.exists(os.path.join(code, ".env")), r)
+# Un lien posé entre la décision et l'écriture ne la détourne pas.
+dehors = os.path.realpath(tempfile.mkdtemp(prefix="obsia-dehors-"))
+piege = os.path.join(demo, "piege.md")
+
+
+def accorder_puis_detourner(d):
+    os.symlink(os.path.join(dehors, "vole.md"), piege)
+    return True
+
+
+r = ecrire("0-PROJETS/demo/piege.md", "détourné\n", accorder_puis_detourner)
+verifier("un lien posé après l'accord : refusé, rien hors zone",
+         r.startswith("Refusé") and not os.path.exists(os.path.join(dehors, "vole.md")), r)
+r = ecrire("NOUVEAU-DOSSIER/note.md", "x\n")
+verifier("un dossier de premier niveau du coffre ne se crée pas",
+         r.startswith("Erreur") and not os.path.exists(os.path.join(coffre, "NOUVEAU-DOSSIER")), r)
+r = ecrire("0-PROJETS/demo/sous/neuve.md", "x\n")
+verifier("un sous-dossier d'un dossier existant se crée", r.startswith("Écrit"), r)
+
 demandes.clear()
 r = ecrire(None, None, brut=json.dumps({"chemin": "x.md"}))
 verifier("sans contenu : erreur, aucune question", r.startswith("Erreur") and not demandes, r)

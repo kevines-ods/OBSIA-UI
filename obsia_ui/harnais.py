@@ -154,7 +154,7 @@ def _voisins(chemin_coffre: str, cible: str) -> str:
     return "\nFichiers de ce dossier : " + ", ".join(noms[:LIMITE_VOISINS]) + reste
 
 
-def _depot_de(chemin: str, chemin_coffre: str) -> str:
+def _depot_de(chemin: str) -> str:
     """La racine du dépôt git qui contient ce chemin, ou `""`."""
     dossier = os.path.dirname(chemin)
     while True:
@@ -185,9 +185,18 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         return "Erreur : l'argument « contenu » manque (le texte complet du fichier)."
     if len(contenu) > LIMITE_ECRITURE:
         return f"Erreur : le contenu dépasse {LIMITE_ECRITURE} caractères."
-    cible = _absolu(chemin_coffre, chemin.strip())
+    # Le chemin **résolu** est celui qu'on montre et qu'on juge ; après
+    # l'accord, il doit être le même — un lien posé entre-temps ne détourne
+    # pas l'écriture (revue #209).
+    cible = _candidat(_absolu(chemin_coffre, chemin.strip()))
     if os.path.isdir(cible):
         return f"Erreur : « {cible} » est un dossier."
+    racine = os.path.realpath(chemin_coffre)
+    dans_coffre = os.path.commonpath([racine, cible]) == racine
+    if dans_coffre and cible != racine:
+        premier = os.path.relpath(cible, racine).split(os.sep)[0]
+        if os.path.dirname(os.path.relpath(cible, racine)) and not os.path.isdir(os.path.join(racine, premier)):
+            return f"Erreur : « {premier} » n'existe pas — seule la personne crée un dossier de premier niveau du coffre."
     diff = ecritures.diff_de(cible, contenu)
     demande = {
         "toolCall": {
@@ -202,12 +211,12 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     if demander(demande) is not True:
         return f"Refusé : l'écriture de « {cible} » est {_SUITE_DU_REFUS}"
     reel = _candidat(cible)
-    racine = os.path.realpath(chemin_coffre)
+    if reel != cible or os.path.islink(cible):
+        return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
     raison = _secret(reel, [racine], ecriture_en_zone=True)
     if raison:
         return f"Refusé : « {cible} » : {raison}."
-    dans_coffre = os.path.commonpath([racine, reel]) == racine
-    temoins = dans_coffre and _depot_de(reel, racine) in ("", racine)
+    temoins = dans_coffre and _depot_de(reel) in ("", racine)
     avant = ecritures.empreinte(reel)
     try:
         os.makedirs(os.path.dirname(reel), exist_ok=True)

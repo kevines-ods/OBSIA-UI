@@ -1384,6 +1384,9 @@ Classée par zone et décidée par le niveau ; « demander » passe par le pupit
 - 2026-11-15 · essai réel `lfm2.5-24b-a2b` sur un coffre temporaire, niveau Confiance : demande en attente au pupitre avec le diff ; refusée → rien d'écrit, le refus revient au modèle ; nouvel essai accordé → écrit, copie datée, preview, journal
 - 2026-11-15 · après le refus, le modèle a cru à un chemin faux et a retenté : le refus dit désormais sa cause et demande de ne pas retenter
 
+- 2026-11-15 · revue #209 : chemin résolu jugé puis revérifié après l'accord (un lien posé entre-temps → refus) ; aucun dossier de premier niveau du coffre créé (§7.1)
+- Remarque laissée : `_MAINTENANCE/` est une zone d'écriture — un modèle en Autonome peut réécrire le journal ; chaque écriture du harnais s'y consigne après coup
+
 ### Tranche H4 — terminal en commandes isolées (après H2)
 
 Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau sur la carte, bornée en taille ; bouton « arrêter » ; annuler le tour ferme la commande et ses enfants. Le délai maximal est **mesuré avant d'être fixé** (durée réelle des suites de tests) et le flux vers la page reste vivant pendant une commande muette.
