@@ -341,6 +341,87 @@ print(json.dumps(r))
     verifier("revue #208 : un hôte qui n'est ni un nom ni une IP est refusé",
              invalide)
 
+    # c-bis) Correctif 2026-11-15 « hôte DNS » (régression #208 : le jeu de
+    #     caractères pensé IPv6 ne laissait passer que les lettres a-f —
+    #     registry.npmjs.org, api.mistral.ai, api.anthropic.com étaient
+    #     refusés 400, et aucun sous-agent réel ne joignait son API).
+    #     Validation stricte des labels, mesurée sur de vrais noms.
+    attendus_vrais = ["api.anthropic.com", "registry.npmjs.org",
+                      "api.mistral.ai", "models.opencode.ai", "cafe.de",
+                      # punycode : un label idn honnête
+                      "xn--filorg-mimble.example",
+                      # un label de 63 : la borne
+                      "a" * 63 + ".example.org",
+                      # un nom qui tient dans les 253 octets de la borne
+                      ("a" * 63 + ".") * 3 + "a" * 61]
+    for nom_dns in attendus_vrais:
+        verifier(f"hôte DNS accepté : {nom_dns[:40]}…"
+                 if len(nom_dns) > 40 else f"hôte DNS accepté : {nom_dns}",
+                 relais.Relais._hote_valide(nom_dns, 443))
+    refuses = ["a..b", "-a.com", "a-.com", "a/b", "a b", "..",
+               # un label de 64 : au-delà de la borne
+               "a" * 64 + ".example.org",
+               # un nom de plus de 253 octets
+               ("a" * 63 + ".") * 4 + "a",
+               # le point final n'est pas un label
+               "example.org."]
+    for nom_faux in refuses:
+        verifier(f"hôte refusé : {nom_faux[:40]}…"
+                 if len(nom_faux) > 40 else f"hôte refusé : {nom_faux}",
+                 not relais.Relais._hote_valide(nom_faux, 443))
+    verifier("IPv6 entre crochets acceptée (CONNECT la découpe ainsi)",
+             relais.Relais._hote_valide("[2001:db8::1]", 443))
+    verifier("IPv6 sans crochets refusée (ambiguë au découpage)",
+             not relais.Relais._hote_valide("2001:db8::1", 443))
+
+    # c-ter) La preuve de bout en bout : un vrai nom DNS — pas une IP —
+    #     traverse le relais, tunnel CONNECT vers un serveur local que
+    #     `localhost` résoud sans réseau.
+    servi = socket.socket()
+    servi.bind(("127.0.0.1", 0)); servi.listen(2)
+    port_servi = servi.getsockname()[1]
+
+    def servir():
+        try:
+            cnx, _ = servi.accept()
+            cnx.recv(4096)
+            cnx.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            cnx.close()
+        except OSError:
+            pass
+
+    fil_servi = threading.Thread(target=servir, daemon=True)
+    fil_servi.start()
+    par_nom = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    par_nom.settimeout(10)
+    dns_passe = False
+    try:
+        par_nom.connect(r.chemin)
+        par_nom.sendall(b"X-Obsia-Sous-Agent: ParNom\r\nCONNECT localhost:"
+                        + str(port_servi).encode() + b" HTTP/1.1\r\n\r\n")
+        bout = par_nom.recv(100)
+        if bout.startswith(b"HTTP/1.1 200"):
+            par_nom.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            corps = b""
+            while b"ok" not in corps:
+                morceau = par_nom.recv(4096)
+                if not morceau:
+                    break
+                corps += morceau
+            dns_passe = corps.endswith(b"ok")
+    except OSError:
+        dns_passe = False
+    finally:
+        par_nom.close()
+    attendre_le_journal(len(journal()) + 1)
+    verifier("correctif : un tunnel CONNECT vers un nom DNS passe de bout en bout",
+             dns_passe)
+    verifier("correctif : le journal consigne le nom, pas « 400 » muet",
+             any(l.get("hote") == "localhost" and l.get("port") == port_servi
+                 for l in journal()),
+             str([l.get("hote") for l in journal()][-4:]))
+
+
     # d) L'inactivité expire : un tunnel établi qui ne dit plus rien ferme
     garde = relais.DELAI_INACTIVITE
     relais.DELAI_INACTIVITE = 1.0
