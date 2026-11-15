@@ -1368,6 +1368,9 @@ Toute sortie d'outil destinée à un modèle API passe par le masquage avant de 
 - 2026-11-15 · masquage (motifs recopiés de `publier.py`/`garde_secrets.py` : clé privée entière, bloc base64 sans en-tête, jetons, clé AWS, secret affecté, jeton isolé) ; la boucle masque pour un modèle distant et dit le compte · c3888f4
 - 2026-11-15 · mesure sur 396 notes du coffre : le jeton isolé d'origine masquait 593 identifiants ; resserré (un morceau de 16 caractères, minuscules + majuscules + chiffres, entropie ≥ 3,5) → 3 faux positifs, 6 secrets affectés
 
+- 2026-11-15 · revue #207 : affectation en JSON (`"api_key": "…"`), valeur dès 8 caractères, base64 dès 24 caractères par ligne, clé age ajoutés ; remesure : 13 affectations masquées dont quelques phrases (« clé : <étape> »), 3 jetons isolés — coût accepté, un mot masqué de trop vaut mieux qu'un secret parti
+- Limites dites : une valeur de moins de 8 caractères passe ; un en-tête de clé privée sans fin masque toute la suite de la sortie (dans le doute, on masque)
+
 ### Tranche H3 — écrire (après H1)
 
 Classée par zone et décidée par le niveau ; « demander » passe par le pupitre et suspend le tour. Dans le coffre parent, une écriture accordée laisse copie datée, preview et ligne de journal, puis son effet est constaté ; dans `code/` (dépôt git), sans copie.

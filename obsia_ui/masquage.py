@@ -27,10 +27,12 @@ from collections import Counter
 _CLE_PRIVEE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
     re.DOTALL)
-#: Trois lignes consécutives ou plus de base64 seul, de 40 caractères au moins.
-_BLOC_BASE64 = re.compile(r"(?m)(?:^[ \t]*[A-Za-z0-9+/=]{40,}[ \t]*(?:\n|\Z)){3,}")
+#: Trois lignes consécutives ou plus de base64 seul, de 24 caractères au moins
+#: (40 chez la garde du coffre ; un corps de clé se recoupe aussi plus court —
+#: revue #207).
+_BLOC_BASE64 = re.compile(r"(?m)(?:^[ \t]*[A-Za-z0-9+/=]{24,}[ \t]*(?:\n|\Z)){3,}")
 _MOTIFS = (
-    ("jeton d'API", re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat|sk-ant|sk-proj|sk-live|AKIA|xox[abpr]|sk-(?=[A-Za-z0-9_-]{20}))"
+    ("jeton d'API", re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat|sk-ant|sk-proj|sk-live|AKIA|xox[abpr]|sk-(?=[A-Za-z0-9_-]{20})|(?i:age-secret-key-1))"
                                r"[-_A-Za-z0-9]{10,}")),
 )
 #: Une clé secrète AWS : quarante caractères base64, dont une majuscule, près
@@ -40,8 +42,8 @@ _AWS = re.compile(r"((?:[Aa][Ww][Ss]|[Ss]ecret|SECRET)[^\n]{0,40}?)"
 #: La valeur d'un secret affecté (`OPENAI_API_KEY=…`, `mot de passe : …`).
 _AFFECTE = re.compile(
     r"(?i)((?:[\w-]*[_-])?(?:password|passwd|api[_-]?key|secret|token|jeton|mdp"
-    r"|mot[ _-]de[ _-]passe|cl[ée])(?:[_-][A-Za-z0-9]+)?\b\s*[=:]\s*)"
-    r"([\"'][^\"']{12,}[\"']|[^\s\"'()\[\]{},]{12,}(?=\s|$))")
+    r"|mot[ _-]de[ _-]passe|cl[ée])(?:[_-][A-Za-z0-9]+)?\b[\"']?\s*[=:]\s*)"
+    r"([\"'][^\"']{8,}[\"']|[^\s\"'()\[\]{},]{8,}(?=[\s,}]|$))")
 _HEX = re.compile(r"^[0-9a-fA-F-]+$")
 
 

@@ -45,6 +45,10 @@ CAS = {
     "secret affecté": "OPENAI_API_KEY=une-valeur-tres-secrete-123",
     "jeton isolé": "le mot : Zq8#vR2!mK9@pL4$xN7&wT1*",
     "clé sk- générique": "cle sk-abcdEFGH1234ijklMNOP5678",
+    "secret affecté en JSON": '{"api_key": "0123456789abcdef0123456789abcdef"}',
+    "secret affecté court": "mdp: abc12345",
+    "base64 en lignes courtes": "\n".join(["QWxhZGRpbjpvcGVuIHNlc2FtZTEyMzQ1" + str(i) for i in range(5)]),
+    "clé age": "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQY",
 }
 SECRETS = {
     "clé privée entière": CORPS.splitlines()[0],
@@ -55,6 +59,10 @@ SECRETS = {
     "secret affecté": "une-valeur-tres-secrete-123",
     "jeton isolé": "Zq8#vR2!mK9@pL4$xN7&wT1*",
     "clé sk- générique": "sk-abcdEFGH1234ijklMNOP5678",
+    "secret affecté en JSON": "0123456789abcdef0123456789abcdef",
+    "secret affecté court": "abc12345",
+    "base64 en lignes courtes": "QWxhZGRpbjpvcGVuIHNlc2FtZTEyMzQ1" + "2",
+    "clé age": "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQY",
 }
 for nom, texte in CAS.items():
     masque, compte = masquage.masquer(texte)
