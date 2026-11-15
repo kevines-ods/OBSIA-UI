@@ -388,8 +388,37 @@ def main():
     verifier("revue #205 : après un lien retiré, le vrai dossier ouvre",
              os.path.isdir(bac.dossier_ouvert(coffre_liens, "Écrivain (claude)")))
 
+    # Sans XDG_RUNTIME_DIR utilisable, personne de lance (constat mineur de
+    # la contre-revue : le repli sur la maison contredirait les murs, qui
+    # refusent un chantier sous la maison) — raison claire, visible sur la
+    # page Sous-agents.
+    xdg_garde = os.environ.get("XDG_RUNTIME_DIR")
+    try:
+        del os.environ["XDG_RUNTIME_DIR"]
+    except KeyError:
+        pass
+    try:
+        ok_sans_xdg, raison_sans_xdg = sous_agents.lancable({"outil": "acp:claude"})
+        verifier("contre-revue #205 : sans XDG_RUNTIME_DIR, aucun sous-agent lançable",
+                 ok_sans_xdg is False, raison_sans_xdg)
+        verifier("contre-revue #205 : la raison nomme le dossier de travail et son absence",
+                 "XDG_RUNTIME_DIR" in raison_sans_xdg
+                 and "dossier de travail" in raison_sans_xdg, raison_sans_xdg)
+        try:
+            sous_agents.dossier_de_travail()
+            leve = False
+        except OSError:
+            leve = True
+        verifier("contre-revue #205 : sans XDG_RUNTIME_DIR, le chantier ne se crée pas",
+                 leve)
+    finally:
+        if xdg_garde is not None:
+            os.environ["XDG_RUNTIME_DIR"] = xdg_garde
+    verifier("contre-revue #205 : XDG_RUNTIME_DIR revenu, le chantier se crée",
+             os.path.isdir(sous_agents.dossier_de_travail()))
+
     # Le chantier ne dépend plus de TMPDIR : il naît dans une racine fixe
-    # hors coffre (XDG_RUNTIME_DIR, à défaut un dossier dédié).
+    # hors coffre (XDG_RUNTIME_DIR — pas de repli dans la maison).
     piege = os.path.join(coffre, "0-EN-VRAC", "piege-tmpdir")
     os.makedirs(piege, exist_ok=True)
     tmpdir_garde = os.environ.get("TMPDIR")

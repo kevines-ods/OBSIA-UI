@@ -320,16 +320,41 @@ def schema_avec_versions(propositions: list[dict]) -> dict:
     return schema
 
 
+# L'emplacement sûr d'un chantier : $XDG_RUNTIME_DIR, tmpfs par
+# utilisateur, en 0700 — rien d'autre. Le repli dans la maison est interdit
+# (contre-revue #205) : les murs de `bac.commande` refusent un chantier
+# sous la maison, un tel repli ferait partir personne.
+REFUS_XDG = ("XDG_RUNTIME_DIR absent : le dossier de travail du sous-agent "
+             "n'a pas d'emplacement sûr")
+
+
+def chantier_possible() -> tuple[bool, str]:
+    """`$XDG_RUNTIME_DIR` est-il utilisable comme racine des chantiers ?
+    Absent, pas un dossier, pas à l'utilisateur, pas en 0700 : non — et la
+    raison le dit (elle s'affiche sur la page Sous-agents)."""
+    base = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if not base or not os.path.isdir(base):
+        return False, REFUS_XDG
+    try:
+        etat = os.stat(base)
+    except OSError:
+        return False, REFUS_XDG
+    if etat.st_uid != os.getuid() or (etat.st_mode & 0o777) != 0o700:
+        return False, REFUS_XDG
+    return True, ""
+
+
 def dossier_de_travail() -> str:
     """Le chantier d'un sous-agent, né **hors TMPDIR** (revue #205) : un
     `TMPDIR` mal réglé — dans le coffre, par exemple — n'y change rien.
-    Racine fixe : `$XDG_RUNTIME_DIR/obsia-sous-agents` (tmpfs par
-    utilisateur), à défaut `~/.obsia-sous-agents` — hors du coffre dans les
-    deux cas, et les murs de `bac.commande` re-vérifient le realpath avant
-    de se bâtir."""
-    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~")
-    repertoire = os.path.join(base, ".obsia-sous-agents"
-                               if not os.environ.get("XDG_RUNTIME_DIR") else "obsia-sous-agents")
+    Racine fixe et unique : `$XDG_RUNTIME_DIR/obsia-sous-agents` (tmpfs
+    par utilisateur, en 0700). **Pas de repli dans la maison** (contre-revue
+    #205) : les murs de `bac.commande` refusent un chantier sous la maison —
+    un repli silencieux contredirait les murs. Racine inutilisable :
+    `chantier_possible` a déjà refusé, et lever ici garde la même ligne."""
+    if not chantier_possible()[0]:
+        raise bac.RefusBac(REFUS_XDG)
+    repertoire = os.path.join(os.environ["XDG_RUNTIME_DIR"], "obsia-sous-agents")
     os.makedirs(repertoire, exist_ok=True)
     return tempfile.mkdtemp(prefix="obsia-sous-agent-", dir=repertoire)
 
@@ -369,11 +394,17 @@ def lancable(version: dict) -> tuple[bool, str]:
       `tool_call` (mesuré) ;
     - tout le reste : rien n'est mesuré, donc rien ne se lance ;
     - **sans `bwrap`, personne ne lance** (fail-closed) : le bac est le socle
-      de la voie déléguée, pas une option.
+      de la voie déléguée, pas une option ;
+    - **sans `$XDG_RUNTIME_DIR` utilisable, personne non plus** (contre-revue
+      #205) : le dossier de travail n'a pas d'autre emplacement sûr — jamais
+      dans la maison, que les murs refusent de toute façon.
     """
     if not bac.disponible():
         return False, ("bwrap est absent : aucun sous-agent ne se lance, le "
                        "bac à sable est leur socle.")
+    possible, raison = chantier_possible()
+    if not possible:
+        return False, raison
     outil = version.get("outil") or ""
     if outil == "acp:opencode" or outil == "acp:claude":
         return True, ""
