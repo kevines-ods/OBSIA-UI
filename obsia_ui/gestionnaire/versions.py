@@ -82,7 +82,8 @@ class VersionsMixin:
                 # mot écrit (le même que les sessions).
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
                                                corps.get("niveau"), corps.get("catalogue"),
-                                               confirmation=corps.get("confirmation"))
+                                               confirmation=corps.get("confirmation"),
+                                               outils_harnais=corps.get("outils_harnais"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -152,7 +153,8 @@ class VersionsMixin:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
                                                   corps.get("modele"), corps.get("niveau"),
                                                   corps.get("catalogue"),
-                                                  confirmation=corps.get("confirmation"))
+                                                  confirmation=corps.get("confirmation"),
+                                                  outils_harnais=corps.get("outils_harnais"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return

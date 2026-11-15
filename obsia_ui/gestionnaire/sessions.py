@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -1267,22 +1267,29 @@ class SessionsMixin:
                 if memoire.est_direct(fournisseur):
                     # Un fournisseur direct ne garde rien : l'historique et le
                     # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
-                    flux = fournisseur_obj.repondre(
-                        memoire.prompt_systeme(self.deps.config.chemin_coffre, agent),
-                        tour.instruction,
-                        # US-83 : un contexte vierge commence au changement de version.
-                        historique=(
-                            # Tranche 2 (équipe par tickets) : un membre d'équipe
-                            # reçoit ses propres tours entiers + les comptes
-                            # rendus bornés des autres agents.
-                            # M2-2 : un membre remis à zéro repart de son repère.
-                            memoire.historique_equipe(
-                                session.tours[max(session.debut_contexte,
-                                                  session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
-                            if session.equipe else
-                            memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
-                        ),
+                    prompt_direct = memoire.prompt_systeme(self.deps.config.chemin_coffre, agent)
+                    # US-83 : un contexte vierge commence au changement de version.
+                    historique_direct = (
+                        # Tranche 2 (équipe par tickets) : un membre d'équipe
+                        # reçoit ses propres tours entiers + les comptes
+                        # rendus bornés des autres agents.
+                        # M2-2 : un membre remis à zéro repart de son repère.
+                        memoire.historique_equipe(
+                            session.tours[max(session.debut_contexte,
+                                              session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
+                        if session.equipe else
+                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
                     )
+                    if version and version.get("outils_harnais") is True:
+                        # Harnais d'outils (H1) : l'interface exécute les
+                        # outils du modèle, chaque appel passant par la même
+                        # décision qu'une demande d'agent ACP.
+                        flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
+                                              historique_direct, demander_permission,
+                                              self.deps.config.chemin_coffre)
+                    else:
+                        flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
+                                                        historique=historique_direct)
                 else:
                     instruction = tour.instruction
                     if (fournisseur == "acp" and session.reprise_en_attente
