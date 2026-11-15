@@ -25,6 +25,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import signal
+import subprocess
+import threading
+import time
+from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
 from . import ecritures, masquage
@@ -71,6 +77,45 @@ OUTILS.append({
         },
     },
 })
+
+#: Ce qu'une commande rend au plus au modèle, en caractères (la fin).
+LIMITE_SORTIE = 16_000
+#: Le délai d'une commande, en secondes : fixé d'après la mesure des suites
+#: de tests (journal de H4). Le bouton « arrêter » et l'arrêt du tour restent
+#: le vrai frein ; le délai n'attrape que l'oubli.
+DELAI_COMMANDE = 1800.0
+#: Ce que l'écran garde de la sortie pendant qu'elle tourne, en caractères.
+LIMITE_SUIVI = 8_000
+#: Les seules variables d'environnement qu'une commande reçoit : le service
+#: tourne sous `sops exec-env`, ses secrets sont dans son environnement.
+_ENV_PERMIS = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "SHELL", "TMPDIR", "TZ")
+_SUDO = re.compile(r"(?:^|[\s;&|()`$])sudo(?:\s|$)")
+
+OUTILS.append({
+    "type": "function",
+    "function": {
+        "name": "terminal",
+        "description": "Lance une commande shell (une par appel) dans le dossier du projet, "
+                       "et rend sa sortie et son code de sortie.",
+        "parameters": {
+            "type": "object",
+            "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
+            "required": ["commande"],
+        },
+    },
+})
+
+
+@dataclass
+class ContexteTerminal:
+    """Ce qu'une commande du harnais reçoit de la session : où tourner, quand
+    s'arrêter (bouton ou tour annulé), combien de temps au plus, et à qui
+    montrer sa sortie pendant qu'elle tourne."""
+    dossier: str
+    arret: threading.Event = field(default_factory=threading.Event)
+    delai: float = 1800.0
+    suivi: Callable[[dict], None] = lambda etat: None
+
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
 #: croit à un chemin faux et retente (essai réel lfm2.5, 2026-11-15).
@@ -244,7 +289,108 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     return f"Écrit : « {cible} » ({len(contenu)} caractères)."
 
 
-def executer(appel: dict, demander, chemin_coffre: str, agent: str = "") -> str:
+def _tuer(processus: subprocess.Popen) -> None:
+    """Le groupe entier : la commande et ses enfants."""
+    for sig, attente in ((signal.SIGTERM, 2.0), (signal.SIGKILL, 2.0)):
+        try:
+            os.killpg(processus.pid, sig)
+        except ProcessLookupError:
+            return
+        try:
+            processus.wait(timeout=attente)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def lancer(arguments: str, demander: Callable[[dict], bool | None],
+           contexte: "ContexteTerminal | None") -> str:
+    """Le résultat d'un appel `terminal`."""
+    try:
+        valeurs = json.loads(arguments or "{}")
+    except ValueError:
+        return "Erreur : les arguments ne sont pas du JSON valide."
+    commande = valeurs.get("commande") if isinstance(valeurs, dict) else None
+    if not isinstance(commande, str) or not commande.strip():
+        return "Erreur : l'argument « commande » manque."
+    if contexte is None:
+        return "Erreur : le terminal n'est pas disponible dans cette conversation."
+    if _SUDO.search(commande):
+        return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
+    demande = {
+        "toolCall": {
+            "kind": "execute",
+            "title": f"Lancer dans {contexte.dossier}",
+            "rawInput": {"command": commande},
+        },
+        "options": _OPTIONS,
+        # Marque du harnais : un modèle distant y voit ses commandes demandées
+        # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
+        "harnais": True,
+    }
+    if demander(demande) is not True:
+        return f"Refusé : la commande est {_SUITE_DU_REFUS}"
+    env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
+    env["TERM"] = "dumb"
+    try:
+        processus = subprocess.Popen(
+            ["/bin/bash", "-c", commande], cwd=contexte.dossier, env=env,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            start_new_session=True)
+    except OSError as exc:
+        return f"Erreur : la commande ne se lance pas ({exc.strerror or exc})."
+    morceaux: list[str] = []
+    taille = [0]
+    verrou = threading.Lock()
+
+    def pomper():
+        for octets in iter(lambda: processus.stdout.read1(4096), b""):
+            with verrou:
+                morceaux.append(octets.decode("utf-8", errors="replace"))
+                taille[0] += len(morceaux[-1])
+                # Le tampon reste borné : seule la fin compte.
+                while sum(len(m) for m in morceaux) > 4 * LIMITE_SORTIE and len(morceaux) > 1:
+                    morceaux.pop(0)
+
+    lecteur = threading.Thread(target=pomper, daemon=True)
+    lecteur.start()
+
+    def sortie() -> str:
+        with verrou:
+            return "".join(morceaux)
+
+    debut = time.monotonic()
+    cause = ""
+    dernier = ""
+    while processus.poll() is None:
+        if contexte.arret.is_set():
+            cause = "arrêtée par la personne"
+        elif time.monotonic() - debut > contexte.delai:
+            cause = f"arrêtée : délai de {int(contexte.delai)} s dépassé"
+        if cause:
+            _tuer(processus)
+            break
+        actuelle = sortie()[-LIMITE_SUIVI:]
+        if actuelle != dernier:
+            dernier = actuelle
+            contexte.suivi({"commande": commande, "sortie": actuelle, "en_cours": True})
+        time.sleep(0.2)
+    lecteur.join(timeout=2)
+    code = processus.wait()
+    texte = sortie()
+    complet = taille[0]
+    contexte.suivi({"commande": commande, "sortie": texte[-LIMITE_SUIVI:], "en_cours": False,
+                    "code": code, "cause": cause})
+    entete = f"Commande {cause}." if cause else f"Code de sortie {code}."
+    if complet > LIMITE_SORTIE:
+        texte = f"[… tronqué : seuls les {LIMITE_SORTIE} derniers caractères sur {complet}]\n" + texte[-LIMITE_SORTIE:]
+    return f"{entete}\n{texte}"
+
+
+def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
+             terminal: "ContexteTerminal | None" = None) -> str:
+    if appel.get("nom") == "terminal":
+        return lancer(appel.get("arguments", ""), demander, terminal)
     if appel.get("nom") == "lire":
         return lire(appel.get("arguments", ""), demander, chemin_coffre)
     if appel.get("nom") == "ecrire":
@@ -254,7 +400,8 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "") -> str:
 
 def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[dict],
            demander: Callable[[dict], bool | None], chemin_coffre: str,
-           plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "") -> Iterator[Morceau]:
+           plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "",
+           terminal: "ContexteTerminal | None" = None) -> Iterator[Morceau]:
     """Les morceaux d'un tour avec outils : le texte du modèle sort, ses appels
     s'exécutent ici et ne sortent pas tels quels. `masquer` (H2) : pour un
     modèle distant, ce qu'un outil rend part masqué, et l'écran dit combien —
@@ -288,7 +435,7 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
             if faits > plafond:
                 yield Morceau(type="avis", texte=f"Plafond de {plafond} appels d'outils atteint : tour arrêté.")
                 return
-            resultat = executer(appel, demander, chemin_coffre, agent)
+            resultat = executer(appel, demander, chemin_coffre, agent, terminal)
             if masquer:
                 resultat, compte = masquage.masquer(resultat)
                 if compte:

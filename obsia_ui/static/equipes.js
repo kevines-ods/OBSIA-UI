@@ -419,6 +419,19 @@ function rendreTour(tour, index, agentSession) {
     }
   }
 
+  // H4 (harnais d'outils) : la commande que l'interface fait tourner pour un
+  // modèle direct, sa sortie au fil de l'eau, et de quoi l'arrêter.
+  if (tour.terminal) {
+    const c = tour.terminal;
+    const etat = c.en_cours ? "en cours" : (c.cause ? c.cause : `code de sortie ${c.code}`);
+    html += `<div class="action-card commande-harnais">
+      <div>Commande — ${echapper(etat)}</div>
+      <pre class="action-apercu">${echapper(c.commande || "")}</pre>
+      <pre class="action-apercu sortie-commande">${echapper(c.sortie || "")}</pre>
+      ${c.en_cours ? `<div><button data-arreter-commande="1" type="button">Arrêter la commande</button></div>` : ""}
+    </div>`;
+  }
+
   if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
 
   // T2 du courrier : le bloc ```message du tour est devenu une carte. Elle

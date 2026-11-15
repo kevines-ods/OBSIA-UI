@@ -67,8 +67,14 @@ def est_une_elevation(ancien, nouveau) -> bool:
     return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
 
 
-def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool) -> str:
-    """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau."""
+def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
+            harnais: bool = False) -> str:
+    """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
+
+    `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
+    modèle **distant** fait lancer par le harnais d'outils se demande toujours,
+    sauf en Dangereux — le masquage ne reconnaît pas tout ce qu'une commande
+    peut sortir. Les agents ACP ne passent pas par là : rien ne change pour eux."""
     niveau = normaliser(niveau)
     if categorie == "refus":
         return REFUSER
@@ -76,6 +82,9 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
         return DEMANDER if niveau == "dangereux" and modele_local else REFUSER
     verdict = _TABLEAU[niveau].get(categorie, DEMANDER)
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
+        return DEMANDER
+    if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
+            and verdict == ACCORDER:
         return DEMANDER
     return verdict
 

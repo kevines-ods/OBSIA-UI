@@ -55,6 +55,10 @@ class FauxModele(BaseHTTPRequestHandler):
             delta = {"tool_calls": [{"index": 0, "id": "e1", "type": "function",
                                      "function": {"name": "ecrire",
                                                   "arguments": json.dumps({"chemin": cible, "contenu": "écrit par le modèle\n"})}}]}
+        elif corps.get("tools") and not resultats and demande.startswith("Lance "):
+            delta = {"tool_calls": [{"index": 0, "id": "t1", "type": "function",
+                                     "function": {"name": "terminal",
+                                                  "arguments": json.dumps({"commande": demande[len("Lance "):]})}}]}
         elif corps.get("tools") and not resultats:
             delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
                                      "function": {"name": "lire",
@@ -81,10 +85,12 @@ def requete(methode, url, corps=None):
         return exc.code, json.loads(exc.read())
 
 
-def tour(base, id_version, instruction):
+def tour(base, id_version, instruction, pendant=None):
     _, s = requete("POST", f"{base}/sessions", {"version": id_version})
     requete("POST", f"{base}/sessions/{s['id']}/tours", {"instruction": instruction})
-    fin = time.time() + 5
+    if pendant:
+        pendant(s["id"])
+    fin = time.time() + 15
     while time.time() < fin:
         _, etat = requete("GET", f"{base}/sessions/{s['id']}")
         if etat["tours"] and etat["tours"][-1]["termine"]:
@@ -160,6 +166,58 @@ hors = os.path.join(tempfile.mkdtemp(prefix="obsia-hors-zone-"), "x.md")
 t = tour(base, cochee["id"], f"Écris {hors}")
 verifier("Confiance : une écriture hors zone est refusée, rien n'est écrit",
          not os.path.exists(hors) and "Refusé" in (t.get("reponse") or ""), t.get("reponse"))
+
+# H4 : le terminal.
+t = tour(base, autonome["id"], "Lance echo bonjour-terminal; pwd")
+verifier("local, Autonome : la commande tourne, sa sortie revient au modèle",
+         "bonjour-terminal" in (t.get("reponse") or "") and os.path.realpath(temp) in (t.get("reponse") or ""), t.get("reponse"))
+verifier("… et l'écran la suit jusqu'au bout", (t.get("terminal") or {}).get("en_cours") is False
+         and "bonjour-terminal" in (t.get("terminal") or {}).get("sortie", ""), t.get("terminal"))
+
+
+def attendre_puis(geste):
+    def _(id_session):
+        fin = time.time() + 8
+        while time.time() < fin:
+            _, etat = requete("GET", f"{base}/sessions/{id_session}")
+            dernier = etat["tours"][-1] if etat["tours"] else {}
+            if geste(id_session, dernier):
+                return
+            time.sleep(0.2)
+    return _
+
+
+def refuser_la_demande(id_session, dernier):
+    p = dernier.get("permission") or {}
+    if p.get("statut") == "en_attente":
+        requete("POST", f"{base}/sessions/{id_session}/permission", {"id": p["id"], "accepte": False})
+        return True
+    return False
+
+
+vrai_juge = module_sessions.modele_local
+module_sessions.modele_local = lambda config, fournisseur: False
+try:
+    t = tour(base, autonome["id"], "Lance touch distant.txt", pendant=attendre_puis(refuser_la_demande))
+finally:
+    module_sessions.modele_local = vrai_juge
+verifier("distant, Autonome : la commande se demande ; refusée, rien ne tourne",
+         (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "distant.txt")),
+         t.get("permission"))
+
+
+def arreter_la_commande(id_session, dernier):
+    if (dernier.get("terminal") or {}).get("en_cours"):
+        requete("POST", f"{base}/sessions/{id_session}/arret-commande", {})
+        return True
+    return False
+
+
+debut = time.time()
+t = tour(base, autonome["id"], "Lance echo debut; sleep 30", pendant=attendre_puis(arreter_la_commande))
+verifier("le bouton arrête la commande, le tour continue et le modèle le sait",
+         time.time() - debut < 12 and "arrêtée par la personne" in (t.get("reponse") or "") and t.get("erreur") is None,
+         (round(time.time() - debut, 1), t.get("reponse")))
 
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")

@@ -1,0 +1,120 @@
+"""Harnais d'outils — tranche H4 : le terminal (2026-11-15).
+
+Ce que cette suite prouve, pour l'outil « terminal » :
+
+  1. une commande par appel, lancée dans le dossier donné ; sa sortie et son
+     code reviennent au modèle, bornés, la troncature dite ;
+  2. la demande a la forme d'une commande ACP (`execute`) et passe par la
+     décision ; refusée, rien ne tourne ; `sudo` est refusé sans question ;
+  3. l'environnement est épuré : aucun secret du service ne passe ;
+  4. l'arrêt (bouton ou tour annulé) et le délai tuent la commande **et ses
+     enfants**, et le modèle l'apprend ;
+  5. la sortie se suit pendant que la commande tourne ;
+  6. la règle des niveaux : une commande d'un modèle distant, venue du
+     harnais, se demande toujours sauf en Dangereux — les agents ACP ne
+     changent pas.
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RACINE)
+
+from obsia_ui import harnais, niveaux  # noqa: E402
+
+echecs = 0
+
+
+def verifier(libelle: str, condition: bool, detail="") -> None:
+    global echecs
+    if condition:
+        print(f"OK    {libelle}")
+    else:
+        echecs += 1
+        print(f"ÉCHEC {libelle} — {detail}")
+
+
+dossier = os.path.realpath(tempfile.mkdtemp(prefix="obsia-terminal-"))
+demandes = []
+
+
+def accorder(d):
+    demandes.append(d)
+    return True
+
+
+def lancer(commande, decision=accorder, arret=None, delai=30.0, suivi=None):
+    contexte = harnais.ContexteTerminal(dossier=dossier, arret=arret or threading.Event(),
+                                        delai=delai, suivi=suivi or (lambda etat: None))
+    return harnais.executer({"id": "c", "nom": "terminal", "arguments": json.dumps({"commande": commande})},
+                            decision, dossier, terminal=contexte)
+
+
+verifier("l'outil « terminal » est offert", any(o["function"]["name"] == "terminal" for o in harnais.OUTILS))
+
+r = lancer("pwd; echo bonjour; exit 3")
+verifier("la sortie et le code reviennent", dossier in r and "bonjour" in r and "code de sortie 3" in r.lower(), r)
+d = demandes[-1]
+verifier("la demande est une commande ACP", d["toolCall"]["kind"] == "execute"
+         and d["toolCall"]["rawInput"] == {"command": "pwd; echo bonjour; exit 3"}, d)
+verifier("… marquée comme venant du harnais", d.get("harnais") is True, d)
+
+r = lancer("touch refuse.txt", decision=lambda d: False)
+verifier("refusée : rien ne tourne", r.startswith("Refusé") and not os.path.exists(os.path.join(dossier, "refuse.txt")), r)
+demandes.clear()
+for c in ("sudo ls", "ls && sudo rm -rf /tmp/x", "echo; sudo -i"):
+    r = lancer(c)
+    verifier(f"sudo refusé sans question : {c}", r.startswith("Refusé") and not demandes, r)
+r = lancer("echo sudoku")
+verifier("… un mot qui commence par sudo passe", "sudoku" in r, r)
+demandes.clear()
+r = lancer("   ")
+verifier("une commande vide : erreur, aucune question", r.startswith("Erreur") and not demandes, r)
+
+os.environ["OBSIA_UI_TOKEN"] = "jeton-du-service"
+os.environ["CLE_SECRETE_DU_SERVICE"] = "ne-doit-pas-sortir"
+r = lancer("env")
+verifier("l'environnement est épuré", "jeton-du-service" not in r and "ne-doit-pas-sortir" not in r and "PATH=" in r, r[:300])
+
+r = lancer("seq 1 200000")
+verifier("une sortie énorme est bornée, la troncature dite",
+         len(r) < harnais.LIMITE_SORTIE + 500 and "tronqué" in r and "200000" in r, len(r))
+
+arret = threading.Event()
+threading.Timer(1.0, arret.set).start()
+debut = time.time()
+r = lancer(f"sleep 30 & echo $! > {dossier}/enfant.pid; wait", arret=arret)
+duree = time.time() - debut
+enfant = int(open(os.path.join(dossier, "enfant.pid")).read())
+time.sleep(0.5)
+verifier("l'arrêt tue la commande vite, et le modèle l'apprend", duree < 6 and "arrêtée" in r, (duree, r))
+verifier("… ses enfants aussi", not os.path.exists(f"/proc/{enfant}"), enfant)
+
+debut = time.time()
+r = lancer("sleep 30", delai=1.0)
+verifier("le délai tue la commande, et le dit", time.time() - debut < 6 and "délai" in r, r)
+
+vus = []
+r = lancer("for i in 1 2 3; do echo ligne$i; sleep 0.4; done", suivi=lambda etat: vus.append(dict(etat)))
+verifier("la sortie se suit pendant que la commande tourne",
+         any(e.get("en_cours") and "ligne1" in e.get("sortie", "") for e in vus) and vus[-1].get("en_cours") is False,
+         vus[-3:])
+
+# 6. la règle
+for niveau in ("prudent", "confiance", "autonome"):
+    verifier(f"distant, harnais, {niveau} : demandée",
+             niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False, harnais=True) == niveaux.DEMANDER)
+verifier("distant, harnais, dangereux : accordée",
+         niveaux.decider("dangereux", "commande", lecture_seule=False, modele_local=False, harnais=True) == niveaux.ACCORDER)
+verifier("local, harnais, autonome : accordée (inchangé)",
+         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=True, harnais=True) == niveaux.ACCORDER)
+verifier("ACP (distant, hors harnais), autonome : accordée (inchangé)",
+         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False) == niveaux.ACCORDER)
+
+print()
+print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
+sys.exit(1 if echecs else 0)
