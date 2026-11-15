@@ -476,11 +476,10 @@ function oublierPlis(idSession) {
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
 const choixSousAgent = {};
-// T3c : le droit d'écrire se choisit **sur la carte**, pas sur la version.
-// `choixSousAgent` dit quelle version, `choixEcriture` dit si la personne a
-// demandé l'écriture — absent veut dire lecture seule. `cartesSousAgent` garde
-// la dernière carte rendue pour que le clic sache à quelle version il parle.
-const choixEcriture = {};
+// Depuis la décision du 2026-11-14, le **niveau de la version** est
+// l'unique réglage de permission : plus de choix « peut écrire » sur la carte.
+// `cartesSousAgent` garde la dernière carte rendue pour que le clic sache à
+// quelle version il parle.
 const cartesSousAgent = {};
 const ISSUES_SOUS_AGENT = {
   termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
@@ -492,26 +491,13 @@ function versionChoisie(c) {
   return (c.versions || []).find((v) => v.id === id) || null;
 }
 
-// T3c : le choix effectif d'une carte. L'écriture n'est demandée que si la
-// personne l'a cochée **et** si la version choisie a le droit d'écrire : c'est
-// le plafond. Le serveur reborne de toute façon — ici, c'est ce que l'écran
-// montre, et ce que le clic envoie.
-function ecritureChoisie(c) {
-  const v = versionChoisie(c);
-  return Boolean(v && v.ecrire) && choixEcriture[c.id] === true;
-}
-
-// T3c : ce que la carte, une fois décidée, dit de son droit d'écrire. Le refus
-// du plafond se dit : une écriture demandée qui ne passe pas doit se voir, pas
-// se deviner.
+// Ce que la carte, une fois décidée, dit du droit : le niveau de la version
+// qui l'a courue, porté par la carte (décision du 2026-11-14). Une carte
+// refusée n'en dit pas — lui prêter un niveau serait raconter un tour qui n'a
+// pas eu lieu.
 function traceEcriture(c) {
-  if (c.ecrire_refuse) {
-    return "Écriture demandée, refusée : cette version n'a pas le droit d'écrire — le sous-agent tourne en lecture seule.";
-  }
-  if (c.ecrire) {
-    return "Écriture validée : le sous-agent écrit dans les règles du coffre, shell toujours refusé.";
-  }
-  return "Lecture seule : write, edit et patch sont refusés au sous-agent.";
+  if (c.statut === "refusee") return "";
+  return droitDEcrire({ niveau: c.niveau });
 }
 
 function mcpDeVersion(v) {
@@ -523,12 +509,18 @@ function mcpDeVersion(v) {
 // choisie. Cochée, le sous-agent charge le contrat du coffre et écrit dans ses
 // règles ; sinon, la barrière mesurée en B0 s'applique et le doute sur les MCP
 // et l'espace natif « execute » reste dit tel quel.
+// Décision du 2026-11-14 : le **niveau** de la version est le seul réglage de
+// permission d'un sous-agent — la case « peut écrire » disparaît. Le texte dit
+// ce que la personne valide avant de cliquer.
 function droitDEcrire(v) {
-  if (!v) return "choisissez une version pour voir son droit d'écrire.";
-  if (v.ecrire) {
-    return "Droit d'écrire : cette version peut écrire des fichiers (write, edit ; shell reste refusé) — le sous-agent charge le contrat du coffre (AGENTS.md) et écrit dans ses règles.";
-  }
-  return "Droit d'écrire : ses outils propres d'opencode (write, edit, shell) sont coupés — mais rien ne dit ici si un MCP coché (ci-dessus) écrit lui-même (à vérifier dans sa fiche), ni si l'espace natif « execute » d'opencode, resté exposé, peut ouvrir une session ou un worktree, donc écrire.";
+  if (!v) return "choisissez une version pour voir son niveau.";
+  const NIVEAUX = {
+    prudent: "Prudent : lecture seule — rien ne s'écrit, aucune commande ne part.",
+    confiance: "Confiance : écriture de fichiers, chaque écriture validée ici, sur la carte — jamais de terminal.",
+    autonome: "Autonome : écriture et terminal, chaque écriture et chaque commande validées ici, sur la carte.",
+    dangereux: "Dangereux : écriture et terminal sans validation, dans les limites du contrat du coffre.",
+  };
+  return NIVEAUX[v.niveau] || NIVEAUX.prudent;
 }
 
 // Tranche B2 : le suivi en direct d'un sous-agent en cours — fichiers lus,
@@ -569,14 +561,14 @@ function rendreEcritures(c) {
   if (!entrees.length) return "";
   const blocs = entrees.map((e) => {
     const tete = `<div><code>${echapper(e.chemin || "")}</code>
-      <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
+      <span class="aide">${e.genre === "commande" ? "commande du terminal" : `zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}`}</span></div>`;
     const diff = e.diff
       ? `<details><summary>Voir l'aperçu</summary><pre class="diff" data-ecriture-diff="${attribut(e.id)}">${echapper(e.diff)}</pre></details>`
       : "";
     const attente = e.etat === "attente"
       ? `<div class="aide" data-ecriture-attente="${attribut(e.id)}">Le sous-agent attend votre accord : il ne peut pas continuer tant que vous n'avez pas répondu.</div>
         <div class="ecriture-actions">
-          <button class="accent" data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="1">Écrire</button>
+          <button class="accent" data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="1">${e.genre === "commande" ? "Lancer" : "Écrire"}</button>
           <button data-ecriture-cle="${attribut(e.id)}" data-ecriture-carte="${attribut(c.id)}" data-ecriture-accord="0">Refuser</button>
         </div>`
       : `<div class="aide" data-ecriture-issue="${attribut(e.id)}">${echapper(ISSUES_ECRITURE[e.etat] || e.etat || "")}${e.raison ? ` — ${echapper(e.raison)}` : ""}</div>`;
@@ -612,11 +604,6 @@ function rendreSousAgent(c) {
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
-      <div class="choix-ecriture" role="radiogroup" aria-label="Droit d'écrire du sous-agent">
-        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="lecture"${ecritureChoisie(c) ? "" : " checked"}> Lecture seule</label>
-        <label><input type="radio" data-sous-agent-ecriture="${attribut(c.id)}" value="ecriture"${ecritureChoisie(c) ? " checked" : ""}${v && v.ecrire ? "" : " disabled"}> Écriture validée</label>
-        ${v && v.ecrire ? "" : `<div class="aide" data-sous-agent-plafond="${attribut(c.id)}">Cette version n'a pas le droit d'écrire : créez-en une avec le droit d'écrire pour pouvoir demander l'écriture.</div>`}
-      </div>
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>

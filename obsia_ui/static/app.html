@@ -157,11 +157,16 @@
         <select id="version-modele-choix" aria-label="Modèle" hidden></select>
         <input id="version-modele-libre" placeholder="modèle (vide : celui de l'outil)" autocomplete="off" hidden>
         <p class="aide" id="version-modeles-etat" aria-live="polite"></p>
-        <label class="case"><input type="checkbox" id="version-ecrire"> peut écrire comme sous-agent (dans les règles du coffre)</label>
-        <label class="ou">niveau d'autorisation par défaut <select id="version-niveau" aria-label="Niveau d'autorisation par défaut des conversations ouvertes sur cette version">
-          <option value="prudent">Prudent — tout se demande</option>
-          <option value="confiance">Confiance — lecture du coffre libre</option>
-          <option value="autonome">Autonome — coffre et commandes libres</option>
+        <!-- Décision 2026-11-14 : plus de case « peut écrire » — le niveau est
+             le seul réglage de permission. Les libellés suivent le catalogue
+             (agent : niveau d'ouverture des conversations ; sous-agent : droit
+             du sous-agent), et Dangereux demande son mot écrit au moment
+             d'enregistrer (terminal-voix.js). -->
+        <label class="ou">niveau d'autorisation <select id="version-niveau" aria-label="Niveau d'autorisation de la version">
+          <option value="prudent">Prudent</option>
+          <option value="confiance">Confiance</option>
+          <option value="autonome">Autonome</option>
+          <option value="dangereux">Dangereux</option>
         </select></label>
         <label class="ou">catalogue <select id="version-catalogue" aria-label="Catalogue de la version">
           <option value="agent">agent — ouvre une conversation</option>

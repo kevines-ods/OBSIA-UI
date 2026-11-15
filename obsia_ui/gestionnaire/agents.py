@@ -44,8 +44,10 @@ def interdite_a_cette_voie(racine: str, chemins) -> bool:
     return False
 
 
-def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tuple:
-    """Le sous-agent écrit-il ? — avec **le même juge que la boucle principale**.
+def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple:
+    """Ce que ce **niveau** de sous-agent accorde — avec le même juge que la
+    boucle principale (décision du 2026-11-14 : le niveau remplace la case
+    « peut écrire »).
 
     T3a. Le rappel du sous-agent n'accordait que « dans le coffre » : `OBSIA/`,
     le contrat et l'index des agents compris. Un agent n'y écrit pas (§7.3), et
@@ -55,30 +57,42 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
     Ici on réutilise `permissions.classer` — celle qui décide pour la boucle
     principale — pour que les deux voies ne puissent pas diverger : mêmes zones,
     mêmes secrets, mêmes refus. Ce qui change d'une voie à l'autre est seulement
-    **quelles catégories celle-ci accepte** : lire dans le coffre, et écrire dans
-    une zone si la version porte `ecrire`.
+    **quelles catégories ce niveau accepte** (claude, lançable depuis la mesure
+    du 2026-11-14, demande avant d'écrire, de commander et de lire hors dossier,
+    et respecte le refus — les niveaux s'appliquent en répondant à ses demandes) :
+
+    - prudent : lire dans le coffre ;
+    - confiance : et écrire dans une zone (l'écriture est ensuite **validée**
+      par la carte, `Pupitre.demander_ecriture`) ;
+    - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées elles aussi
+      (`Pupitre.demander_commande`) ;
+    - dangereux : tout, sans validation — le niveau, confirmé par son mot écrit.
 
     Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
     qu'un refus, sans texte) : elle sert au journal et aux cartes.
 
     Ce que cette fonction **ne** garantit pas, et qu'il faut dire plutôt que
-    laisser croire : elle ne juge que les demandes qu'opencode pose. La barrière
-    `write`/`edit` à `ask` (voir `sous_agents.barriere_ecriture_opencode`) fait
-    qu'une écriture nommée en pose une — mesuré sur v2.0.32 : la demande porte
-    `locations[].path`. Un outil MCP, lui, n'est pas jugé ici (la mesure n'a pas
-    pu établir qu'il passe par ce rappel) : aucun MCP n'est donc transmis au
-    sous-agent tant que T3b n'existe pas.
+    laisser croire : elle ne juge que les demandes que le pont pose. Sur
+    opencode, la barrière `write`/`edit`/`shell` à `ask` (voir
+    `sous_agents.barriere_opencode_depuis_niveau`) fait qu'une écriture ou une
+    commande en pose une ; sur claude, tout se demande (mesuré 2026-11-14). Un
+    outil MCP, lui, n'est pas jugé ici (la mesure n'a pas pu établir qu'il
+    passe par ce rappel) : aucun MCP n'est donc transmis au sous-agent.
     """
     outil = demande.get("toolCall") if isinstance(demande.get("toolCall"), dict) else {}
     genre = str(outil.get("kind") or "")
     # Le genre d'abord : une commande (`execute`) qui nomme un fichier se
-    # classerait « écriture en zone » alors que la barrière garde `shell` à
-    # `deny` — l'accorder ici élargirait ce que l'ancienne garde refusait.
-    genres = sous_agents.GENRES_DE_LECTURE
-    if ecrire:
-        genres = genres + sous_agents.GENRES_D_ECRITURE
+    # classerait « écriture en zone » alors que le niveau peut ne pas accorder
+    # le terminal — l'accorder ici élargirait ce que le niveau refuse.
+    niveau = module_niveaux.normaliser(niveau)
+    genres = list(sous_agents.GENRES_DE_LECTURE)
+    if niveau in ("confiance", "autonome", "dangereux"):
+        genres += sous_agents.GENRES_D_ECRITURE
+    if niveau in ("autonome", "dangereux"):
+        genres += sous_agents.GENRES_DE_COMMANDE
     if genre not in genres:
-        return False, f"le genre « {genre or 'inconnu'} » n'est pas accordé à un sous-agent."
+        return False, (f"le genre « {genre or 'inconnu'} » n'est pas accordé à un "
+                       f"sous-agent de niveau {niveau}.")
     chemins = permissions.chemins_demandes(demande)
     if genre in sous_agents.GENRES_D_ECRITURE and interdite_a_cette_voie(
         config.chemin_coffre, chemins
@@ -93,7 +107,7 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
         noms_agents = None
     try:
         categorie, raison = permissions.classer(
-            config.chemin_coffre, nom_agent, not ecrire,
+            config.chemin_coffre, nom_agent, niveau == "prudent",
             config.dossier_worktrees, chemins, genre,
             ecrit=permissions.porte_une_ecriture(demande),
             noms_agents=noms_agents,
@@ -102,7 +116,15 @@ def juge_la_demande(config, nom_agent: str, ecrire: bool, demande: dict) -> tupl
     except Exception:
         # Un juge qui lève n'accorde rien : le doute ne s'écrit pas.
         return False, "la demande n'a pas pu être jugée : refusée par précaution."
-    accordees = ("lecture_coffre",) if not ecrire else ("lecture_coffre", "ecriture_zone")
+    accordees = ["lecture_coffre"]
+    if niveau in ("confiance", "autonome", "dangereux"):
+        accordees += ["ecriture_zone", "commande"] if False else ["ecriture_zone"]
+    if genre in sous_agents.GENRES_DE_COMMANDE:
+        # Une commande validée (autonome) ou accordée d'office (dangereux) :
+        # la classe dit « commande » quand elle ne nomme pas de fichier.
+        return (niveau in ("autonome", "dangereux")
+                and categorie in ("commande", "ecriture_zone", "lecture_coffre")), raison
+    accordees += ["lecture_hors_coffre", "ecriture_hors_zone"] if niveau == "dangereux" else []
     return categorie in accordees, raison
 
 
@@ -321,7 +343,9 @@ class AgentsMixin:
                 versions.append({
                     "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
                     "mcp": mcp_coches,
-                    "ecrire": v.get("ecrire") is True,
+                    # Décision 2026-11-14 : le niveau est le seul réglage de
+                    # permission d'un sous-agent — pas de case « peut écrire ».
+                    "niveau": module_niveaux.normaliser(v.get("niveau")),
                     "lancable": ok, "raison": raison,
                 })
         except Exception:
@@ -352,8 +376,7 @@ class AgentsMixin:
             "versions": versions,
         }
 
-        def lancer(dossier: str, version_id: str, ecrire: bool = False,
-                   demande: Optional[dict] = None):
+        def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
                 raise ValueError("aucune version choisie sur la carte")
@@ -362,6 +385,9 @@ class AgentsMixin:
             ok, raison = sous_agents.lancable(version)
             if not ok:
                 raise ValueError(raison)
+            # Décision 2026-11-14 : le **niveau** de la version est le seul
+            # réglage de permission — la carte l'affiche, la version fait foi.
+            niveau = module_niveaux.normaliser(version.get("niveau"))
             fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
             _, nom_cli, modele_outil = module_versions.vers_session(version)
             # Aucun MCP de la version n'est transmis au sous-agent : le juge ne
@@ -371,57 +397,61 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
-            # T3c : la version est un **plafond**, le choix de la personne un
-            # plafond plus bas. Une version qui a le droit d'écrire ne suffit
-            # donc plus : il faut que la carte ait été validée en écriture. On
-            # reborne ici une seconde fois — le pupitre l'a déjà fait — pour
-            # qu'un appel direct ne promeuve rien non plus.
-            ecrire = ecrire is True and version.get("ecrire") is True
+            def juge(permission: dict) -> bool:
+                """Le juge du **niveau**, le même que la boucle principale.
 
-            def lecture_seule(demande: dict) -> bool:
-                # Une barrière de plus, jamais comptée seule (B0) : c'est le
-                # même juge que la boucle principale, avec les zones du §7.3.
-                return juge_la_demande(self.deps.config, version["agent"], False, demande)[0]
-
-            def lecture_ecriture(ecriture: dict) -> bool:
-                # T3a : le rappel accorde lire **et** écrire, mais seulement
-                # **dans les zones du §7.3**, pas « dans le coffre » : `OBSIA/`
-                # n'est pas une zone d'écriture pour un agent. Hors zone, le
-                # refus est immédiat et ne dérange personne (T3b, critère 5).
-                accorde, _ = juge_la_demande(self.deps.config, version["agent"], True, ecriture)
+                Décision 2026-11-14 (mesures ACP de la veille) : claude
+                lançable — il demande avant d'écrire, de commander et de lire
+                hors dossier, et respecte le refus ; opencode demande ce que sa
+                barrière met à `ask` ; vibe n'est pas encore lançable. Le
+                terminal n'est jamais accordé en prudent ni confiance ; les
+                écritures se valident sur la carte dès confiance, les
+                commandes dès autonome ; Dangereux ne valide plus rien.
+                """
+                accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
                     return False
-                # T3b : être dans une zone ne suffit plus — la personne voit
-                # l'écriture et tranche. Sans carte vivante (appel direct, test),
-                # il n'y a personne au bout du fil : pas d'écriture.
-                if demande is None:
-                    return False
-                return self.deps.pupitre.demander_ecriture(
-                    demande, ecriture,
-                    juger=lambda d: juge_la_demande(
-                        self.deps.config, version["agent"], True, d)[0],
-                    racine=coffre_reel,
-                    agent=version["agent"],
-                    delai=self.deps.config.delai_ecriture)
+                genre = ((permission.get("toolCall") or {}).get("kind")
+                         if isinstance(permission, dict) else "")
+                if genre in sous_agents.GENRES_DE_COMMANDE:
+                    if niveau == "dangereux":
+                        return True
+                    # Sans carte vivante (appel direct, test), personne ne
+                    # peut valider : pas de commande.
+                    if demande is None:
+                        return False
+                    return self.deps.pupitre.demander_commande(
+                        demande, permission, agent=version["agent"],
+                        delai=self.deps.config.delai_ecriture)
+                if genre in sous_agents.GENRES_D_ECRITURE and niveau in ("confiance", "autonome"):
+                    # T3b : être dans une zone ne suffit pas — la personne voit
+                    # l'écriture et tranche.
+                    if demande is None:
+                        return False
+                    return self.deps.pupitre.demander_ecriture(
+                        demande, permission,
+                        juger=lambda d: juge_la_demande(
+                            self.deps.config, version["agent"], niveau, d)[0],
+                        racine=coffre_reel,
+                        agent=version["agent"],
+                        delai=self.deps.config.delai_ecriture)
+                return True
 
             environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
-            if not ecrire:
-                # La barrière `write`/`edit`/`shell` à `deny` reste la
-                # barrière mesurée en B0 — et la seule qui compte.
-                environnement = sous_agents.barriere_opencode(environnement)
-            else:
-                # Droit d'écrire : `write`/`edit` passent, **`shell` reste
-                # à `deny`** — la barrière mesurée en B0 ne se lève pas.
-                environnement = sous_agents.barriere_ecriture_opencode(environnement)
-                # Avec le droit d'écrire, le sous-agent charge le contrat
-                # du coffre : il écrit **dans ses règles**, pas à côté.
+            # La barrière du niveau (opencode) : prudent trace le deny mesuré
+            # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
+            # shell, dangereux met tout à `allow`.
+            environnement = sous_agents.barriere_opencode_depuis_niveau(environnement, niveau)
+            if niveau != "prudent":
+                # Dès qu'un droit dépasse la lecture, le sous-agent charge le
+                # contrat du coffre : il écrit **dans ses règles**, pas à côté.
                 # Ligne A2 : pas l'`AGENTS.md` du coffre (≈ 8 Ko, et sa Méthode
                 # fait lire le noyau entier) mais le **contrat de poche**, ce
                 # qui protège l'acte d'écrire, engendré à chaque départ depuis
                 # le noyau (`generer_prompt.py --poche`). Il porte le nom
                 # `AGENTS.md` parce que c'est ce fichier qu'opencode charge
-                # (mesuré en B0). Sans contrat, pas de droit d'écrire : le
-                # sous-agent ne part pas plutôt que d'écrire sans règle.
+                # (mesuré en B0). Sans contrat, pas de droit : le sous-agent
+                # ne part pas plutôt que d'écrire sans règle.
                 contrat = sous_agents.contrat_de_poche(coffre_reel)
                 with open(os.path.join(dossier, "AGENTS.md"), "w", encoding="utf-8") as f:
                     f.write(contrat)
@@ -429,7 +459,7 @@ class AgentsMixin:
             fournisseur_sous = AcpProvider(
                 nom_cli,
                 dossier_travail=dossier,
-                demander_permission=lecture_ecriture if ecrire else lecture_seule,
+                demander_permission=juge,
                 serveurs_mcp=serveurs,
                 modele_outil=modele_outil,
                 environnement=environnement,
@@ -446,7 +476,7 @@ class AgentsMixin:
                 delai_reponse=self.deps.config.delai_reponse,
             )
             prompt, instruction = sous_agents.consigne(
-                fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, ecrire)
+                fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau)
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(
@@ -471,17 +501,10 @@ class AgentsMixin:
                 return
             elif len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"):
                 version = corps.get("version")
-                # T3c : le choix « lecture seule » (défaut) ou « écriture
-                # validée » vient de la carte. Un booléen, et rien d'autre : une
-                # chaîne « true » ou un 1 est refusé plutôt que deviné — c'est
-                # un droit d'écrire, pas un réglage.
-                ecrire = corps.get("ecrire", False)
-                if not isinstance(ecrire, bool):
-                    self._json(400, {"erreur": "« ecrire » attendu : true ou false"})
-                    return
+                # Décision 2026-11-14 : plus de choix « peut écrire » sur la
+                # carte — le niveau de la version choisie est le réglage.
                 self.deps.pupitre.decider(morceaux[1], morceaux[3], corps["decision"],
-                                version if isinstance(version, str) and version else None,
-                                ecrire=ecrire)
+                                version if isinstance(version, str) and version else None)
             else:
                 self._json(400, {"erreur": "décision attendue : « valider » ou « refuser »"})
                 return

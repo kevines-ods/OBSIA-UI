@@ -7,9 +7,9 @@ de la tranche B2 (docs/PLAN.md) :
   1. le bloc du fil montre **en direct** fichiers lus, outils appelés, modèle
      et consommation, Arrêter toujours visible, puis se replie sur le compte
      rendu — observé via les événements publiés dans la carte ;
-  2. une case « peut écrire comme sous-agent » à la création d'une version ;
-     cochée, le sous-agent charge le contrat (racine du coffre) et écrit dans
-     ses règles ; la carte le dit — vérifié ;
+  2. le **niveau** de la version (confiance) porte le droit depuis le
+     2026-11-14 : le sous-agent charge le contrat (racine du coffre) et écrit
+     dans ses règles ; la carte le dit — vérifié ;
   3. rien n'est écrit dans le coffre par l'interface (critère 16) — vérifié en
      relisant le coffre (empreintes avant/après).
 
@@ -207,16 +207,18 @@ def main():
         _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_lecteur['id']}/mcp", {"mcp": ["alpha"]})
         # Version avec droit d'écrire
-        st_ecrit, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "ecrire": True, "catalogue": "sous-agent"})
+        # 2026-11-14 : plus de case « peut écrire » — le niveau (confiance ici)
+        # porte le droit, et l'ancien champ est ignoré.
+        st_ecrit, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "niveau": "confiance", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrivain['id']}/mcp", {"mcp": ["alpha"]})
         _, s = appel("POST", "/sessions", {"version": v_app["id"]})
 
         # ================================================================
-        # Critère 2 — le champ `ecrire` existe sur la version
+        # Critère 2 — le niveau de la version dit le droit (2026-11-14)
         # ================================================================
-        verifier("créer une version avec ecrire=true est accepté", st_ecrit == 201, f"{st_ecrit}")
-        verifier("la version créée porte ecrire=true", v_ecrivain.get("ecrire") is True, f"{v_ecrivain}")
-        verifier("la version lecteur porte ecrire=false (défaut)", v_lecteur.get("ecrire") is False, f"{v_lecteur}")
+        verifier("créer une version de niveau confiance est accepté", st_ecrit == 201, f"{st_ecrit}")
+        verifier("la version créée porte niveau=confiance", v_ecrivain.get("niveau") == "confiance", f"{v_ecrivain}")
+        verifier("la version lecteur porte niveau=prudent (défaut)", v_lecteur.get("niveau") == "prudent", f"{v_lecteur}")
 
         # ================================================================
         # Critère 1 — le suivi en direct
@@ -276,12 +278,11 @@ def main():
         c = carte(t)
         # La carte doit dire que le sous-agent peut écrire
         v_choisie = next((v for v in c.get("versions", []) if v.get("id") == v_ecrivain["id"]), {})
-        verifier("la carte dit que la version choisie peut écrire",
-                 v_choisie.get("ecrire") is True, f"{v_choisie}")
-        # T3c : le choix « écriture validée » se porte désormais sur la carte ;
-        # la version n'est plus qu'un plafond. Ce scénario mesure ce plafond, il
-        # demande donc l'écriture explicitement.
-        decider(s2["id"], t, {"decision": "valider", "ecrire": True})
+        verifier("la carte dit le niveau de la version choisie",
+                 v_choisie.get("niveau") == "confiance", f"{v_choisie}")
+        # 2026-11-14 : plus de choix sur la carte — le niveau de confiance ouvre
+        # l'écriture, validée écrit par écrit sur la carte.
+        decider(s2["id"], t, {"decision": "valider"})
         # T3b : l'écriture est proposée, la personne l'accorde — c'est alors
         # seulement que le faux sous-agent l'applique.
         t = accorder(s2["id"])
@@ -294,9 +295,9 @@ def main():
         # lève pas. « allow » rendait T3a dormant : opencode n'aurait jamais
         # demandé pour écrire.
         permission = (json.loads(j_sous.get("_env_opencode") or "{}").get("permission") or {})
-        verifier("avec ecrire=true, write est à ask (l'écriture passe par le juge)",
+        verifier("en niveau confiance, write est à ask (l'écriture passe par le juge)",
                  permission.get("write") == "ask", f"{permission}")
-        verifier("avec ecrire=true, edit est à ask (l'écriture passe par le juge)",
+        verifier("en niveau confiance, edit est à ask (l'écriture passe par le juge)",
                  permission.get("edit") == "ask", f"{permission}")
         verifier("avec ecrire=true, shell RESTE à deny (la barrière mesurée en B0)",
                  permission.get("shell") == "deny", f"{permission}")
@@ -309,7 +310,7 @@ def main():
         # est nettoyé à la fin du sous-agent, c'est le journal (lu par l'agent
         # lui-même) qui le constate. On vérifie la première ligne lue, pas un
         # booléen : un fichier vide ou un pointeur ne doivent pas passer.
-        verifier("avec ecrire=true, le contrat de poche (pas l'AGENTS.md du coffre) est posé dans le dossier du sous-agent",
+        verifier("en niveau confiance, le contrat de poche (pas l'AGENTS.md du coffre) est posé dans le dossier du sous-agent",
                  j_sous.get("_contrat") == "CONTRAT-POCHE-77",
                  f"_contrat={j_sous.get('_contrat')!r} _cwd={j_sous.get('_cwd')}")
         # Le sous-agent a écrit (le faux agent écrit quand la permission est accordée)
@@ -331,7 +332,7 @@ def main():
         poser_appel({"tache": "Écris hors du coffre.", "chemins": [], "version": "écrivain"})
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s3["id"], t, {"decision": "valider", "ecrire": True})
+        decider(s3["id"], t, {"decision": "valider"})
         # T2 : la carte, pas le tour.
         attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
@@ -349,7 +350,7 @@ def main():
         poser_appel({"tache": "Écris dans la boîte d'arrivée.", "chemins": [], "version": "écrivain"})
         lancer_tour(s4["id"])
         t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s4["id"], t, {"decision": "valider", "ecrire": True})
+        decider(s4["id"], t, {"decision": "valider"})
         attendre(s4["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
         os.environ.pop("FAKE_ACP_SANS_ONCE", None)
@@ -366,16 +367,16 @@ def main():
         poser_appel({"tache": "Écris dans les notes.", "chemins": [], "version": "écrivain"})
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
-        decider(s3["id"], t, {"decision": "valider", "ecrire": True})
+        decider(s3["id"], t, {"decision": "valider"})
         attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
-        verifier("même avec le droit d'écrire, une cible dans le coffre mais hors zone §7.3 est refusée",
+        verifier("même de niveau confiance, une cible dans le coffre mais hors zone §7.3 est refusée",
                  not os.path.exists(hors_zone), f"{hors_zone} existe !")
 
         # ================================================================
         # Critère 2 (suite) — pas de droit d'écrire sans le contrat
         # ================================================================
-        # Le coffre n'a plus de AGENTS.md : un sous-agent avec ecrire=true
+        # Le coffre n'a plus de AGENTS.md : un sous-agent de niveau confiance
         # ne doit pas partir (il écrirait sans règle). La carte passe en
         # erreur avec le message. Le fichier est recréé identique après
         # (l'empreinte du critère 3 est un hash de contenu).
@@ -389,10 +390,10 @@ def main():
             poser_appel({"tache": "Écris un compte rendu.", "chemins": ["notes/"], "version": "écrivain"})
             lancer_tour(s4["id"])
             t = attendre(s4["id"], lambda t: carte(t).get("statut") == "proposee")
-            decider(s4["id"], t, {"decision": "valider", "ecrire": True})
+            decider(s4["id"], t, {"decision": "valider"})
             t = attendre(s4["id"], lambda t: carte(t).get("statut") == "erreur", essais=200)
             c = carte(t)
-            verifier("sans contrat de poche, un sous-agent ecrire=true ne part pas (carte en erreur)",
+            verifier("sans contrat de poche, un sous-agent de niveau confiance ne part pas (carte en erreur)",
                      c.get("statut") == "erreur" and "contrat de poche" in (c.get("compte_rendu") or ""),
                      f"{c.get('statut')} {c.get('compte_rendu')!r}")
         finally:

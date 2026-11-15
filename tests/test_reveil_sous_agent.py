@@ -485,8 +485,9 @@ def main():
     texte = pupitre_chaine.proposer(
         session_chaine.id, cartes.append,
         {"tache": "relire le plan", "agent": "contradicteur", "version_id": "v1"},
-        # T3c : le lanceur reçoit aussi le choix d'écriture (ici lecture seule).
-        lambda dossier, version_id, ecrire=False, demande=None: None,
+        # 2026-11-14 : le lanceur ne reçoit plus de choix d'écriture — le
+        # niveau de la version dit seul le droit.
+        lambda dossier, version_id, demande=None: None,
         reveiller=faux_chaine._reveiller_sur_sous_agent,
     )
     verifier("l'outil rend un accusé et pose la carte",

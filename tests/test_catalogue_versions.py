@@ -106,12 +106,12 @@ def main():
         # 1. Création avec et sans catalogue.
         st, va = requete("POST", f"{base}/versions", "j", {
             "nom": "conv", "agent": "assistant", "outil": "openai_compat",
-            "modele": "", "ecrire": False, "catalogue": "agent"})
+            "modele": "", "niveau": "prudent", "catalogue": "agent"})
         verifier("créer avec catalogue=agent accepté (201)", st == 201, f"HTTP {st} {va}")
         verifier("le catalogue est persisté", va.get("catalogue") == "agent", f"{va}")
         st, vs = requete("POST", f"{base}/versions", "j", {
             "nom": "sous", "agent": "assistant", "outil": "acp:opencode",
-            "modele": "", "ecrire": True, "catalogue": "sous-agent"})
+            "modele": "", "niveau": "confiance", "catalogue": "sous-agent"})
         verifier("créer avec catalogue=sous-agent accepté (201)", st == 201, f"HTTP {st} {vs}")
         st, vd = requete("POST", f"{base}/versions", "j", {
             "nom": "defaut", "agent": "assistant", "outil": "openai_compat", "modele": ""})
@@ -121,7 +121,7 @@ def main():
         # 4. Édition du catalogue + refus d'un catalogue inconnu.
         st, rep = requete("POST", f"{base}/versions/{vd['id']}/edition", "j", {
             "nom": "defaut", "agent": "assistant", "outil": "openai_compat",
-            "modele": "", "ecrire": False, "catalogue": "sous-agent"})
+            "modele": "", "niveau": "prudent", "catalogue": "sous-agent"})
         verifier("l'édition peut passer une version en sous-agent",
                  st == 200 and rep.get("catalogue") == "sous-agent", f"HTTP {st} {rep}")
         st, rep = requete("POST", f"{base}/versions/{vd['id']}/edition", "j", {
@@ -154,7 +154,7 @@ def main():
             data["versions"].append({"id": "vibe1", "nom": "sous-vibe", "agent": "assistant",
                                      "outil": "acp:vibe", "modele": "", "catalogue": "sous-agent",
                                      "mcp": [], "mcp_disparus": [], "effort": "normal",
-                                     "ecrire": False, "niveau": "prudent"})
+                                     "niveau": "prudent"})
             f.seek(0)
             json.dump(data, f)
             f.truncate()

@@ -59,10 +59,13 @@ def verifier(libelle, condition, detail=""):
 
 
 def accorde(ecrire, dem, nom="assistant"):
-    return juge_la_demande(FauxConfig(), nom, ecrire, dem)[0]
+    """Le troisième argument est le **niveau** depuis le 2026-11-14 : `True`
+    (l'ancien `ecrire`) vaut confiance, `False` vaut prudent."""
+    niveau = ecrire if isinstance(ecrire, str) else ("confiance" if ecrire else "prudent")
+    return juge_la_demande(FauxConfig(), nom, niveau, dem)[0]
 
 
-# ---- avec le droit d'écrire (version `ecrire`) ------------------------------
+# ---- avec le droit d'écrire (niveau confiance depuis le 2026-11-14) ----------
 verifier(
     "écrire dans 0-EN-VRAC est accordé",
     accorde(True, demande("write", chemin("0-EN-VRAC", "note.md"))),
