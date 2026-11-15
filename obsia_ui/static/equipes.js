@@ -580,9 +580,13 @@ function rendreEcritures(c) {
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
+  // Bac à sable (2026-11-15) : le réseau est ouvert dans cette tranche — la
+  // carte le dit, comme la page Sous-agents.
+  const reseau = c.reseau === "ouvert"
+    ? `<div class="aide" data-sous-agent-reseau="1">Réseau ouvert : le sous-agent peut joindre Internet.</div>` : "";
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     <div>Tâche : ${echapper(c.tache || "")}</div>
-    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}${reseau}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
     // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente

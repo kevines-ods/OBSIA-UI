@@ -53,6 +53,20 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
 sys.path.insert(0, RACINE)
 
+# Bac à sable (2026-11-15) : ces pipelines pilotent de **faux ponts système**
+# depuis des dossiers que le vrai bac ne monterait pas. Le bac est prouvé en
+# vrai dans `test_bac_sous_agents.py` (murs réels : EROFS hors dossier ouvert,
+# ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
+# vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
+# sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
+# juge, lui, garde sa zone : le dossier ouvert de la version.
+from obsia_ui import bac as _bac
+
+_bac.commande = lambda cible, **clefs: list(cible)
+_bac.epurer = (lambda env, supplement=None:
+               {k: v for k, v in {**(env or {}), **(supplement or {})}.items()
+                if not k.startswith("OBSIA_UI_")})
+
 ECHECS = []
 JOURNAL = io.StringIO()
 OUTIL = "proposer-un-sous-agent"
@@ -124,8 +138,9 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal_faux = os.path.join(racine, "journal.jsonl")
-    temoin = os.path.join(coffre, "0-EN-VRAC", "existant.md")
-    nouveau = os.path.join(coffre, "0-EN-VRAC", "nouveau.md")
+    dossier_ecrivain = os.path.join(coffre, "0-EN-VRAC", "ecrivain")
+    temoin = os.path.join(dossier_ecrivain, "existant.md")
+    nouveau = os.path.join(dossier_ecrivain, "nouveau.md")
     interdit = os.path.join(coffre, "0-PROJETS", "interdit.md")
     maintenance = os.path.join(coffre, "_MAINTENANCE")
     previews = os.path.join(maintenance, "previews")
@@ -134,6 +149,7 @@ def main():
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "0-EN-VRAC"),
+              dossier_ecrivain,
               os.path.join(coffre, "0-PROJETS"), maintenance):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
@@ -304,7 +320,7 @@ def main():
         t, e = attendre_ecriture(s)
         verifier("une écriture en zone est proposée, pas appliquée", e is not None,
                  f"carte {carte(t).get('statut')!r} — écritures {ecritures(t)!r}")
-        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == "0-EN-VRAC/existant.md",
+        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == "0-EN-VRAC/ecrivain/existant.md",
                  f"{e and e.get('chemin')!r}")
         verifier("l'aperçu dit la zone", bool(e) and e.get("zone") == "0-EN-VRAC",
                  f"{e and e.get('zone')!r}")
@@ -333,7 +349,7 @@ def main():
                  bool(apercus) and apercus[-1].endswith(".md")
                  and not apercus[-1].endswith(".md.md"), f"{apercus!r}")
         journal_t3b = lire(journal_coffre) or ""
-        verifier("le journal nomme l'écriture", "0-EN-VRAC/existant.md" in journal_t3b,
+        verifier("le journal nomme l'écriture", "0-EN-VRAC/ecrivain/existant.md" in journal_t3b,
                  journal_t3b[-300:])
         options = [j for j in lus(journal_faux) if j.get("ecriture_option")]
         verifier("l'accord n'est jamais un laissez-passer de session",
@@ -450,7 +466,7 @@ def main():
                 chemins.append(e.get("chemin"))
                 accords += 1
         verifier("les deux demandes ont été proposées l'une après l'autre",
-                 accords == 2 and chemins == ["0-EN-VRAC/existant.md", "0-EN-VRAC/nouveau.md"],
+                 accords == 2 and chemins == ["0-EN-VRAC/ecrivain/existant.md", "0-EN-VRAC/ecrivain/nouveau.md"],
                  f"{chemins!r}")
         t = attendre(s, lambda t: carte(t).get("statut") == "termine")
         verifier("les deux fichiers portent le contenu proposé",

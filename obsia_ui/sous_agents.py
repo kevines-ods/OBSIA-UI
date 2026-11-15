@@ -59,7 +59,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from . import ecritures as ecritures_temoin
+from . import bac, ecritures as ecritures_temoin
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -339,27 +339,32 @@ def plafond_fond() -> float:
 def lancable(version: dict) -> tuple[bool, str]:
     """Quels ponts peuvent être lancés en sous-agent, et pourquoi pas les autres.
 
-    Décision du 2026-11-14 (mesures de la veille, carnet versions-formulaire) :
+    Décision du 2026-11-14 (mesures de la veille, carnet versions-formulaire),
+    amandée le 2026-11-15 (bac à sable, décision du jour) :
 
     - `acp:opencode` : lançable depuis B0 (barrière mesurée
       `OPENCODE_CONFIG_CONTENT`) ;
     - `acp:claude` : lançable — mesuré, il émet `session/request_permission`
       **avant** d'écrire, de commander et de lire hors du dossier, et il
       respecte le refus : les niveaux s'appliquent en répondant à ses demandes ;
-    - `acp:vibe` : pas encore — son mode par défaut (`accept-edits`) écrit sans
-      demander, les demandes n'existent qu'en mode « ask » (que le serveur doit
-      imposer) et un refus de lecture s'y contourne par un shell : il attend le
-      bac à sable (tranche suivante) ;
-    - tout le reste : rien n'est mesuré, donc rien ne se lance.
+    - `acp:vibe` : lançable — le bac à sable le porte (décision 2026-11-15) :
+      le serveur pose `session/set_mode("ask")` à l'ouverture et le vérifie
+      par les modes que le pont annonce (vibe accepte un mode inconnu en
+      silence — mesuré), et sa demande de permission, qui ne porte que
+      `toolCallId`, reçoit son genre et son chemin de la notification
+      `tool_call` (mesuré) ;
+    - tout le reste : rien n'est mesuré, donc rien ne se lance ;
+    - **sans `bwrap`, personne ne lance** (fail-closed) : le bac est le socle
+      de la voie déléguée, pas une option.
     """
+    if not bac.disponible():
+        return False, ("bwrap est absent : aucun sous-agent ne se lance, le "
+                       "bac à sable est leur socle.")
     outil = version.get("outil") or ""
     if outil == "acp:opencode" or outil == "acp:claude":
         return True, ""
     if outil == "acp:vibe":
-        return False, ("le pont vibe n'est pas encore lançable : ses demandes de "
-                       "permission n'existent qu'en mode « ask » (à imposer), et "
-                       "un refus de lecture s'y contourne par un shell — il "
-                       "attend le bac à sable (tranche suivante)")
+        return True, ""
     return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
 
 
@@ -501,7 +506,7 @@ ROLES = {
 
 
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
-             niveau: str = "prudent") -> tuple[str, str]:
+             niveau: str = "prudent", dossier_ouvert: str = "") -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
@@ -512,9 +517,18 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     de confiance, le sous-agent charge le contrat du coffre et écrit **dans
     ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
     qui le borne.
+
+    `dossier_ouvert` (bac à sable, 2026-11-15) : **le** dossier où le
+    sous-agent écrit, seul inscriptible du coffre — la consigne le dit pour
+    que ses comptes rendus et ses fichiers tombent dedans, pas à côté (la
+    carte de la voie sous-agent y est attachée du même pas).
     """
     role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
     lignes = [role, "", f"Tâche : {tache}"]
+    if dossier_ouvert:
+        lignes += ["", f"Dossier où tu écris (le seul inscriptible du coffre) : {dossier_ouvert}"]
+        lignes.append("Écris-y tes comptes rendus et tout fichier produit : ailleurs, "
+                      "le coffre est monté en lecture seule.")
     if absolus:
         lignes += ["", f"Chemins à {'lire' if niveau == 'prudent' else 'traiter'} (racine du coffre : {coffre}) :"]
         lignes += [f"- {c}" for c in absolus]

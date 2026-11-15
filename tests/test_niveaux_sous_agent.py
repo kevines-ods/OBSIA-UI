@@ -170,8 +170,10 @@ def main():
     ok, raison = sous_agents.lancable({"outil": "acp:claude"})
     verifier("claude lançable", ok is True)
     ok, raison = sous_agents.lancable({"outil": "acp:vibe"})
-    verifier("vibe non lançable, la raison dit les deux manques",
-             ok is False and "ask" in raison and "bac à sable" in raison, raison)
+    # Bac à sable (2026-11-15) : vibe devient lançable — « ask » posé et
+    # vérifié à l'ouverture (le faux pont qui n'annonce pas ses modes ne
+    # part pas), sa demande recoupée avec la notification tool_call.
+    verifier("vibe lançable dans le bac (ask vérifié à l'ouverture)", ok is True, raison)
     ok, raison = sous_agents.lancable({"outil": "openai_compat"})
     verifier("outil inconnu non lançable", ok is False)
 
