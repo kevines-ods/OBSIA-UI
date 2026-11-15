@@ -40,6 +40,37 @@ import shutil
 import unicodedata
 from typing import Optional
 
+
+class RefusBac(OSError):
+    """Le bac refuse de se construire : un chemin du lancé ne satisfait pas
+    ses règles (revue #205). Le texte part tel quel sur la carte —
+    « le sous-agent n'a pas pu partir : … »."""
+
+
+def verifier_sans_lien(racine: str, cible: str) -> None:
+    """Aucun composant du chemin entre la racine du coffre et la cible ne
+    peut être un lien symbolique (revue #205) : sinon le bac monterait la
+    cible du lien — un dossier hors coffre, voire le dossier de données —
+    en écriture, et le juge, qui suit `realpath`, l'accepterait. `lstat` à
+    chaque composant, y compris la cible elle-même : un lien, même vers
+    l'intérieur du coffre, ne part pas."""
+    racine = os.path.realpath(racine)
+    cible = os.path.abspath(cible)
+    try:
+        relatif = os.path.relpath(cible, racine)
+    except ValueError as exc:
+        raise RefusBac(f"{cible} n'est pas dans le coffre : {exc}") from exc
+    morceaux = [m for m in relatif.split(os.sep) if m not in ("", ".")]
+    if ".." in morceaux:
+        raise RefusBac(f"le dossier ouvert ({cible}) n'est pas dans le coffre "
+                       f"({racine}) : le sous-agent ne part pas")
+    marche = racine
+    for morceau in morceaux:
+        marche = os.path.join(marche, morceau)
+        if os.path.islink(marche):
+            raise RefusBac(f"lien symbolique refusé : {marche} — "
+                           "le sous-agent ne part pas")
+
 #: Le binaire du bac. Cherché, pas supposé : une installation sans bwrap ne
 #: lance aucun sous-agent, la raison le dit.
 _BINAIRE = shutil.which("bwrap") or "/usr/bin/bwrap"
@@ -88,9 +119,19 @@ def assainir(nom: object) -> str:
 
 def dossier_ouvert(coffre: str, nom_version: str) -> str:
     """Le dossier du coffre ouvert en écriture pour cette version — créé s'il
-    manque. `os.makedirs` sans écraser : un dossier déjà là sert tel quel."""
-    chemin = os.path.join(os.path.realpath(coffre), VRAC, assainir(nom_version))
+    manque. `os.makedirs` sans écraser : un dossier déjà là sert tel quel.
+    Revue #205 : aucun composant du chemin (notamment `0-EN-VRAC/` lui-même)
+    ne peut être un lien symbolique — vérifié **avant** la création et
+    **après** coup (création atomique, puis re-lire), sans quoi le bac
+    monterait la cible du lien en écriture."""
+    coffre = os.path.realpath(coffre)
+    vrac = os.path.join(coffre, VRAC)
+    chemin = os.path.join(vrac, assainir(nom_version))
+    verifier_sans_lien(coffre, vrac)
+    verifier_sans_lien(coffre, chemin)
     os.makedirs(chemin, exist_ok=True)
+    verifier_sans_lien(coffre, vrac)
+    verifier_sans_lien(coffre, chemin)
     return chemin
 
 
@@ -117,21 +158,28 @@ def _maison() -> str:
     return os.path.expanduser("~")
 
 
-def _touches_de_maison(outil: str) -> list[list[str]]:
+def _touches_de_maison(outil: str, maison: str = "") -> list[list[str]]:
     """Les remontées en lecture que ce pont exige dans son `$HOME` jetable —
-    mesuré plutôt que deviné (2026-11-14) :
+    mesuré plutôt que deviné (2026-11-14, affiné 2026-11-15 revue #205) :
 
     - toutes : le `~/.npm` de npx (les ponts « à la demande » y vivent),
       les binaires de `~/.local/bin` ;
     - `claude` : ses crédentials et son `settings.json`, son paquet
       `~/.local/share/claude` ;
-    - `vibe` : son `~/.vibe` en lecture (laкое clé y vit), ses journaux
-      réinscriptibles dans un tmpfs, les venvs d'uv ;
+    - `vibe` : les venvs d'uv qui portent son binaire — et **rien** de
+      `~/.vibe`. Mesuré (2026-11-15, bac + `$HOME` vide + la clé du modèle
+      dans l'environnement) : le pont démarre, ouvre sa session et annonce
+      ses modes (« ask », « accept-edits », « auto-approve ») sans un seul
+      fichier de `~/.vibe` ; ses journaux, s'il en écrit, naissent dans le
+      tmpfs — perdus, c'est voulu. Si un jour un fichier de config devient
+      nécessaire, il se montera un par un — jamais le dossier entier, qui
+      porte l'historique ;
     - `opencode` : sa config `~/.config/opencode`, son auth `auth.json` — le
       reste de `~/.local/share/opencode` est jetable.
-    Rien d'inventé pour un outil inconnu : tmpfs seul.
+    Rien d'inventé pour un outil inconnu : tmpfs seul. `maison` ne sert
+    qu'à l'épreuve : le vrai lancé garde le `$HOME` de l'utilisateur.
     """
-    maison = _maison()
+    maison = maison or _maison()
     murs = [
         ["--ro-bind-try", f"{maison}/.npm", f"{maison}/.npm"],
         ["--ro-bind-try", f"{maison}/.local/bin", f"{maison}/.local/bin"],
@@ -148,8 +196,6 @@ def _touches_de_maison(outil: str) -> list[list[str]]:
         ]
     elif nom.endswith(":vibe"):
         murs += [
-            ["--ro-bind-try", f"{maison}/.vibe", f"{maison}/.vibe"],
-            ["--tmpfs", f"{maison}/.vibe/logs"],
             ["--ro-bind-try", f"{maison}/.local/share/uv", f"{maison}/.local/share/uv"],
         ]
     elif nom.endswith(":opencode"):
@@ -163,14 +209,31 @@ def _touches_de_maison(outil: str) -> list[list[str]]:
 
 
 def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
-             outil: str = "") -> list:
+             outil: str = "", maison: str = "") -> list:
     """L'argv complet du bac : `bwrap` + murs + la cible du pont, telle
     quelle. Aucune valeur d'environnement n'y entre — jamais de secret dans
     `ps`. La cible suit les murs : le dernier argv est le premier de `cible`.
+
+    Fail-closed au point unique des murs (revue #205) : le dossier ouvert
+    est re-vérifié lien par lien — les murs ne se construisent que sur un
+    chemin déjà garanti par `dossier_ouvert`, jamais sur une promesse — et
+    le chantier est refusé s'il vit dans le coffre, dans le dossier ouvert
+    ou dans la maison remontée (le chantier se crée par
+    `sous_agents.dossier_de_travail`, hors TMPDIR). `maison` ne sert qu'à
+    l'épreuve, sur une maison factice.
     """
     racine = os.path.realpath(racine)
     ouvert = os.path.realpath(ouvert)
-    maison = _maison()
+    maison = maison or _maison()
+    verifier_sans_lien(racine, ouvert)
+    for borne, legende in ((racine, "dans le coffre"),
+                           (ouvert, "dans le dossier ouvert"),
+                           (maison, "dans la maison remontée")):
+        reelle = os.path.realpath(dossier_travail or "")
+        if (dossier_travail and (reelle == os.path.realpath(borne)
+                                 or reelle.startswith(os.path.realpath(borne) + os.sep))):
+            raise RefusBac(f"le dossier de travail ({dossier_travail}) vit {legende} "
+                           "— le sous-agent ne part pas")
     murs_value = [
         _BINAIRE,
         "--ro-bind", "/usr", "/usr",
@@ -189,7 +252,7 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         "--unshare-pid",
         "--die-with-parent",
     ]
-    for mur in _touches_de_maison(outil):
+    for mur in _touches_de_maison(outil, maison=maison):
         murs_value += mur
     # Le coffre : lecture seulement ; le dossier de la version : écriture ;
     # le chantier du sous-agent (où vit son contrat) : écriture.

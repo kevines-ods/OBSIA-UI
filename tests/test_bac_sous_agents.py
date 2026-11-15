@@ -337,6 +337,141 @@ def main():
              and (jugements[0].get("toolCall") or {}).get("rawInput", {}).get("file_path") == CHEMIN,
              str(jugements[:1]))
 
+    # ------------------------ 6. revue #205 : liens, chantier, montages
+    # Aucun composant du chemin entre la racine du coffre et le dossier
+    # ouvert ne peut être un lien symbolique : sinon le bac monterait la
+    # cible en écriture et le juge la suivrait — le sous-agent ne part pas.
+    from obsia_ui.bac import RefusBac
+    # Un faux coffre frais : le cas « 0-EN-VRAC lui-même en lien » exige
+    # l'absence du vrai dossier.
+    coffre_liens = os.path.join(faux, "coffre-liens")
+    os.makedirs(coffre_liens)
+    dehors = os.path.join(faux, "hors-du-coffre")
+    donnees = os.path.join(faux, "donnees")
+    os.makedirs(dehors)
+    os.makedirs(donnees)
+    vrac_reel = os.path.join(coffre_liens, "0-EN-VRAC")
+    cas_de_lien = [
+        ("le lien sur 0-EN-VRAC/ lui-même (cible hors coffre)",
+         vrac_reel, dehors, "N'importe"),
+        ("le lien sur le dossier d'une version (cible hors coffre)",
+         os.path.join(coffre_liens, "0-EN-VRAC", "espion"), dehors, "Espion"),
+        ("le lien sur le dossier d'une version (cible = dossier de données)",
+         os.path.join(coffre_liens, "0-EN-VRAC", "cleptoman"), donnees, "Cleptoman"),
+    ]
+    for legende, nom_du_lien, cible_du_lien, nom_version in cas_de_lien:
+        # Le dossier d'une version vit sous 0-EN-VRAC/ : réel pour lier
+        # l'enfant ; le premier cas, lui, exige l'absence du parent.
+        if nom_du_lien != vrac_reel:
+            if os.path.islink(vrac_reel):
+                os.remove(vrac_reel)
+            os.makedirs(vrac_reel, exist_ok=True)
+        os.symlink(cible_du_lien, nom_du_lien)
+        try:
+            bac.dossier_ouvert(coffre_liens, nom_version)
+            refuse = False
+        except RefusBac:
+            refuse = True
+        verifier(f"revue #205 : dossier_ouvert refuse {legende}", refuse)
+        # Les murs eux-mêmes re-vérifient : la même attaque vue de
+        # `commande` ne part pas non plus (fail-closed au point unique).
+        try:
+            bac.commande([sys.executable, "-c", "pass"], racine=coffre_liens,
+                         ouvert=nom_du_lien, dossier_travail=travail)
+            refuse = False
+        except RefusBac:
+            refuse = True
+        verifier(f"revue #205 : les murs refusent {legende}", refuse)
+        os.remove(nom_du_lien)
+    # 0-EN-VRAC/ revient, réel : le lancement normal n'a pas changé.
+    os.makedirs(vrac_reel, exist_ok=True)
+    verifier("revue #205 : après un lien retiré, le vrai dossier ouvre",
+             os.path.isdir(bac.dossier_ouvert(coffre_liens, "Écrivain (claude)")))
+
+    # Le chantier ne dépend plus de TMPDIR : il naît dans une racine fixe
+    # hors coffre (XDG_RUNTIME_DIR, à défaut un dossier dédié).
+    piege = os.path.join(coffre, "0-EN-VRAC", "piege-tmpdir")
+    os.makedirs(piege, exist_ok=True)
+    tmpdir_garde = os.environ.get("TMPDIR")
+    os.environ["TMPDIR"] = piege
+    try:
+        essai_travail = sous_agents.dossier_de_travail()
+        reelle = os.path.realpath(essai_travail)
+        verifier("revue #205 : le chantier naît hors TMPDIR, même piégé dans le coffre",
+                 not reelle.startswith(os.path.realpath(coffre) + os.sep)
+                 and not reelle.startswith(os.path.realpath(piege) + os.sep)
+                 and reelle != os.path.realpath(piege), reelle)
+    finally:
+        if tmpdir_garde is None:
+            del os.environ["TMPDIR"]
+        else:
+            os.environ["TMPDIR"] = tmpdir_garde
+    # Et les murs refusent un chantier qui serait dans le coffre ou dans le
+    # dossier ouvert — la vérification vit en code, pas dans l'usage.
+    for mauvais, legende in ((piege, "chantier dans le coffre"),
+                            (os.path.join(dossier, "chantier"), "chantier dans le dossier ouvert")):
+        try:
+            bac.commande([sys.executable, "-c", "pass"], racine=coffre,
+                         ouvert=dossier, dossier_travail=mauvais)
+            refuse = False
+        except RefusBac:
+            refuse = True
+        verifier(f"revue #205 : les murs refusent un {legende}", refuse)
+
+    # Ce que le bac laisse voir de la maison : le cache npm, les binaires —
+    # jamais `~/.npmrc` (jeton de registre possible), jamais `~/.vibe`
+    # entier (la clé du service vit hors du HOME, l'environnement porte la
+    # clé du modèle). Preuve réelle sous bwrap, maison factice.
+    if bac.disponible():
+        maison_fausse = os.path.join(faux, "maison")
+        os.makedirs(os.path.join(maison_fausse, ".npm"))
+        os.makedirs(os.path.join(maison_fausse, ".local", "bin"))
+        with open(os.path.join(maison_fausse, ".npmrc"), "w", encoding="utf-8") as f:
+            f.write("//registry.npmjs.org/:_authToken=jeton-a-ne-pas-voir\n")
+        with open(os.path.join(maison_fausse, ".npm", "cache.txt"), "w") as f:
+            f.write("cache\n")
+        sonde_maison = os.path.join(travail, "sonde-maison.py")
+        essais = {".npmrc": os.path.join(maison_fausse, ".npmrc"),
+                  ".npm": os.path.join(maison_fausse, ".npm", "cache.txt"),
+                  ".vibe": os.path.join(maison_fausse, ".vibe", "config.toml"),
+                  ".vibe-racine": maison_fausse + "/.vibe",
+                  ".vibe-logs": maison_fausse + "/.vibe/logs"}
+        with open(sonde_maison, "w", encoding="utf-8") as f:
+            f.write("import json, os\n"
+                    "essais = " + json.dumps(essais) + "\n"
+                    "r = {}\n"
+                    "for nom, chemin in essais.items():\n"
+                    "    try:\n"
+                    "        r[nom] = os.path.isdir(chemin) or open(chemin, encoding='utf-8').read().strip()\n"
+                    "    except OSError as e:\n"
+                    "        r[nom] = type(e).__name__ + ':' + str(e.errno)\n"
+                    "r['cle_env'] = 'presente' if os.environ.get('MISTRAL_API_KEY') else 'absente'\n"
+                    "print(json.dumps(r))\n")
+        sous_maison = subprocess.run(
+            bac.commande(["/usr/bin/python3", sonde_maison], racine=coffre, ouvert=dossier,
+                         dossier_travail=travail, outil="acp:vibe",
+                         maison=maison_fausse),
+            capture_output=True, text=True,
+            env=bac.epurer({"PATH": os.environ.get("PATH", ""),
+                            "HOME": maison_fausse,
+                            "MISTRAL_API_KEY": "cle-du-modele"}),
+            timeout=60)
+        r = {}
+        try:
+            r = json.loads(sous_maison.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            pass
+        verifier("revue #205 : ~/.npmrc n'est pas visible dans le bac",
+                 "FileNotFoundError" in r.get(".npmrc", ""), str(r))
+        verifier("revue #205 : le cache npm reste lisible (les ponts à la demande en ont besoin)",
+                 r.get(".npm") == "cache", str(r))
+        verifier("revue #205 : rien de ~/.vibe n'est remonté (fichiers, racine, journaux)",
+                 "FileNotFoundError" in r.get(".vibe", "")
+                 and "FileNotFoundError" in r.get(".vibe-racine", "")
+                 and "FileNotFoundError" in r.get(".vibe-logs", ""), str(r))
+        verifier("revue #205 : la clé du modèle entre par l'environnement, pas par un fichier",
+                 r.get("cle_env") == "presente", str(r))
+
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1

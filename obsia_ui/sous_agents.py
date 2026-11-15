@@ -320,6 +320,20 @@ def schema_avec_versions(propositions: list[dict]) -> dict:
     return schema
 
 
+def dossier_de_travail() -> str:
+    """Le chantier d'un sous-agent, né **hors TMPDIR** (revue #205) : un
+    `TMPDIR` mal réglé — dans le coffre, par exemple — n'y change rien.
+    Racine fixe : `$XDG_RUNTIME_DIR/obsia-sous-agents` (tmpfs par
+    utilisateur), à défaut `~/.obsia-sous-agents` — hors du coffre dans les
+    deux cas, et les murs de `bac.commande` re-vérifient le realpath avant
+    de se bâtir."""
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~")
+    repertoire = os.path.join(base, ".obsia-sous-agents"
+                               if not os.environ.get("XDG_RUNTIME_DIR") else "obsia-sous-agents")
+    os.makedirs(repertoire, exist_ok=True)
+    return tempfile.mkdtemp(prefix="obsia-sous-agent-", dir=repertoire)
+
+
 def plafond_fond() -> float:
     """Le plafond d'un travail de fond : 4 h, réglable par l'environnement.
 
@@ -1119,11 +1133,12 @@ class Pupitre:
 
     def _executer(self, demande, carte, version_id, poser_carte, lancer) -> str:
         try:
-            # Même motif que C2 (relecture #82) : si `TMPDIR` est plein ou
-            # non inscriptible, cette exception sortirait avant toute carte
+            # Même motif que C2 (relecture #82) : si la racine fixe est pleine
+            # ou non inscriptible, cette exception sortirait avant toute carte
             # terminale — ce `try` la publie plutôt que de la laisser
-            # bloquer la carte sur « proposee » pour toujours.
-            dossier = tempfile.mkdtemp(prefix="obsia-sous-agent-")
+            # bloquer la carte sur « proposee » pour toujours. Hors TMPDIR
+            # depuis la revue #205 (`dossier_de_travail`).
+            dossier = dossier_de_travail()
         except OSError as exc:
             poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
             return f"le sous-agent n'a pas pu partir : {exc}"

@@ -427,9 +427,11 @@ class AgentsMixin:
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
             # Bac à sable (2026-11-15) : le dossier ouvert de cette version —
-            # créé s'il manque, au nom assaini. C'est la zone d'écriture de la
+            # créé s'il manque, au nom assaini, **sans lien symbolique sur
+            # le chemin** (revue #205 : un lien préexistant, le sous-agent ne
+            # part pas, la carte dit pourquoi). C'est la zone d'écriture de la
             # voie sous-agent (option A validée) : le juge et les murs de
-            # `module_bac.commande` disent la même chose.
+            # `module_bac.commande` disent la même chose, du même chemin vérifié.
             ouvert = module_bac.dossier_ouvert(coffre_reel, version["nom"])
             def juge(permission: dict) -> bool:
                 """Le juge du **niveau**, le même que la boucle principale.
