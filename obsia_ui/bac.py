@@ -212,22 +212,23 @@ def _touches_de_maison(outil: str, maison: str = "") -> list[list[str]]:
     return murs
 
 
-def transfereur(dossier_travail: str, etiquete: str = "") -> list:
+def transfereur(dossier_travail: str, socket_rela: str, etiquete: str = "") -> list:
     """L'argv du transféreur TCP→unix écrit dans le chantier, embarqué : le
-    bac n'a pas le dépôt sous les yeux. Rythme : le fil d'écoute, puis
-    `execvp` du pont à sa place. Relais mort : pas de transféreur — le départ
-    est refusé avant, dans `commande`."""
+    bac n'a pas le dépôt sous les yeux. Le chemin de la socket vient de
+    l'instance (S4b) — jamais recalculé ici : deux interfaces, deux sockets.
+    Relais mort : pas de départ, refusé avant, dans `commande`."""
     chem = os.path.join(dossier_travail, "relais-transfereur.py")
     if not os.path.exists(chem):
         with open(chem, "w", encoding="utf-8") as f:
             f.write(module_relais.SOURCE_TRANSFEREUR.format(
                 python="/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3",
             ))
-    return ["python3", chem, module_relais.chemin_socket(), etiquete, "3128"]
+    return ["python3", chem, socket_rela, etiquete, "3128"]
 
 
 def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
-             outil: str = "", maison: str = "", etiquete: str = "") -> list:
+             outil: str = "", maison: str = "", etiquete: str = "",
+             socket_rela: str = "") -> list:
     """L'argv complet du bac : `bwrap` + murs + la cible du pont, telle
     quelle. Aucune valeur d'environnement n'y entre — jamais de secret dans
     `ps`. La cible suit les murs : le dernier argv est le premier de `cible`.
@@ -247,7 +248,12 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
     # Réseau fermé (2026-11-15, relais en mode journal) : il ne reste que
     # `lo`, et tout ce qui sort passe par la socket du relais. Pas de relais
     # vivant : pas de départ — le sous-agent n'irait nulle part.
-    if not module_relais.vivant():
+    # S4b : la socket du relais vient de l'instance — c'est elle qui sait
+    # la sienne. Sans socket, personne ne recalcule rien : pas de départ.
+    if not socket_rela:
+        raise RefusBac("la socket du relais de cette instance est inconnue "
+                       "— le sous-agent ne part pas")
+    if not module_relais.vivant(socket_rela):
         raise RefusBac(module_relais.REFUS_RELAIS)
     # Le chantier doit exister pour porter le transféreur : sans lui, rien.
     if not (dossier_travail and os.path.isdir(dossier_travail)):
@@ -279,9 +285,10 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         "--unshare-pid",
         "--unshare-net",
         "--die-with-parent",
-        # La socket du relais, montée au même chemin : le transféreur du bac
-        # y connecte, le relais (hors bac) en tient l'autre bout.
-        "--ro-bind", module_relais.chemin_socket(), module_relais.chemin_socket(),
+        # La socket du relais **de cette instance**, montée au même chemin :
+        # le transféreur du bac y connecte, le relais (hors bac) en tient
+        # l'autre bout.
+        "--ro-bind", socket_rela, socket_rela,
     ]
     for mur in _touches_de_maison(outil, maison=maison):
         murs_value += mur
@@ -294,7 +301,7 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
                        os.path.realpath(dossier_travail)]
     # Le pont ne part pas seul : le transféreur l'ouvre en écoutant
     # 127.0.0.1:3128 dans le netns du bac, puis le remplace sur place.
-    return murs_value + transfereur(dossier_travail, etiquete) + list(cible)
+    return murs_value + transfereur(dossier_travail, socket_rela, etiquete) + list(cible)
 
 
 def lancer(cible: list, environ: dict, racine: str, ouvert: str,

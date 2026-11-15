@@ -538,9 +538,13 @@ class AgentsMixin:
                 # `$HOME` jetable, `/proc` isolé. Réseau ouvert dans cette
                 # tranche : la carte le dit. Et pour vibe, « ask » posé et
                 # vérifié dès l'ouverture.
+                # S4b : la socket du relais **de cette instance** — jamais
+                # recalculée dans le bac, c'est elle qui sait la sienne.
                 bac={"racine": coffre_reel, "ouvert": ouvert,
                      "outil": version.get("outil", ""),
-                     "etiquete": version.get("nom", "")},
+                     "etiquete": version.get("nom", ""),
+                     "socket": module_relais.chemin_socket(
+                         self.deps.config.dossier_donnees)},
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
             prompt, instruction = sous_agents.consigne(

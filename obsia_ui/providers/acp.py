@@ -458,7 +458,8 @@ class AcpProvider(Fournisseur):
                         ouvert=self.bac.get("ouvert", ""),
                         dossier_travail=self.dossier_travail,
                         outil=self.bac.get("outil", ""),
-                        etiquete=self.bac.get("etiquete", ""))
+                        etiquete=self.bac.get("etiquete", ""),
+                        socket_rela=self.bac.get("socket", ""))
                     env = module_bac.epurer(env, supplement=self.environnement)
                 processus = subprocess.Popen(
                     corps,

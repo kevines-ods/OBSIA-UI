@@ -36,6 +36,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -171,7 +172,7 @@ def main():
     verifier("le juge refuse une demande sans chemin", not est_dans_le_bac([], dossier))
 
     # ------------------------------------------- 3. les murs et l'environnement
-    murs = bac.commande([sys.executable, "-c", "pass"],
+    murs = bac.commande([sys.executable, "-c", "pass"], socket_rela=le_relais.chemin,
                         racine=coffre, ouvert=dossier, dossier_travail=travail)
     texte = " ".join(murs)
     verifier("la cible suit les murs, sans valeur d'environnement",
@@ -241,6 +242,7 @@ def main():
         interprete = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
         sous = subprocess.run(
             bac.commande([interprete, sonde], racine=coffre, ouvert=dossier,
+                         socket_rela=le_relais.chemin,
                           dossier_travail=travail),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": os.environ.get("PATH", ""),
@@ -386,7 +388,7 @@ def main():
         # Les murs eux-mêmes re-vérifient : la même attaque vue de
         # `commande` ne part pas non plus (fail-closed au point unique).
         try:
-            bac.commande([sys.executable, "-c", "pass"], racine=coffre_liens,
+            bac.commande([sys.executable, "-c", "pass"], racine=coffre_liens, socket_rela=le_relais.chemin,
                          ouvert=nom_du_lien, dossier_travail=travail)
             refuse = False
         except RefusBac:
@@ -450,7 +452,7 @@ def main():
     for mauvais, legende in ((piege, "chantier dans le coffre"),
                             (os.path.join(dossier, "chantier"), "chantier dans le dossier ouvert")):
         try:
-            bac.commande([sys.executable, "-c", "pass"], racine=coffre,
+            bac.commande([sys.executable, "-c", "pass"], racine=coffre, socket_rela=le_relais.chemin,
                          ouvert=dossier, dossier_travail=mauvais)
             refuse = False
         except RefusBac:
@@ -487,7 +489,8 @@ def main():
                     "r['cle_env'] = 'presente' if os.environ.get('MISTRAL_API_KEY') else 'absente'\n"
                     "print(json.dumps(r))\n")
         sous_maison = subprocess.run(
-            bac.commande(["/usr/bin/python3", sonde_maison], racine=coffre, ouvert=dossier,
+            bac.commande(["/usr/bin/python3", sonde_maison], racine=coffre,
+                         ouvert=dossier, socket_rela=le_relais.chemin,
                          dossier_travail=travail, outil="acp:vibe",
                          maison=maison_fausse),
             capture_output=True, text=True,
@@ -512,6 +515,8 @@ def main():
                  r.get("cle_env") == "presente", str(r))
 
     le_relais.arreter()
+    # PR #211 : le XDG factice de la suite part avec la suite.
+    shutil.rmtree(faux_xdg, ignore_errors=True)
     if xdg_garde is not None:
         os.environ["XDG_RUNTIME_DIR"] = xdg_garde
     if ECHECS:

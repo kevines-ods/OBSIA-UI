@@ -111,4 +111,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     serveur.server_close = server_close
     atexit.register(reserve.tout_fermer)
     atexit.register(pupitre.tout_arreter)
+    # PR #211 : sorti sans passer par `server_close` (une suite qui finit,
+    # notamment), le relais plie quand même ses affaires — socket et
+    # dossier d'empreinte. Le tmpfs de l'utilisateur ne se remplit pas
+    # d'un seul tenant à chaque passe de tests.
+    atexit.register(relais.arreter)
     return serveur

@@ -4,8 +4,10 @@ Le bac des sous-agents (`obsia_ui.bac`) ferme le réseau (`--unshare-net`) :
 il ne reste que `lo`. Ce qui sort passe par **ce relais**, qui vit sous
 l'utilisateur, hors du bac :
 
-- une socket unix en `0600` sous `$XDG_RUNTIME_DIR/obsia-bac/relais.sock`,
-  jamais un port TCP sur la machine ;
+- une socket unix en `0600` sous `$XDG_RUNTIME_DIR/obsia-bac/`, à
+  l'empreinte du dossier de données de **son instance** (S4b : une seconde
+  interface — un serveur de test, notamment — ne peut plus détourner la
+  socket du vrai service) ; jamais un port TCP sur la machine ;
 - la socket est montée dans le bac, où un transféreur TCP→unix écoute
   `127.0.0.1:3128` (netns du bac — invisible ailleurs) et porte tout vers
   elle ; `SOURCE_TRANSFEREUR` en est le source, embarqué : le bac n'a pas
@@ -39,6 +41,7 @@ sonne à travers le relais joint, et le journal en dit les octets.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import selectors
@@ -160,10 +163,33 @@ os.execvp(sys.argv[4], sys.argv[4:])
 """
 
 
-def chemin_socket() -> str:
-    """La socket du relais, sous `$XDG_RUNTIME_DIR` — tmpfs par utilisateur,
-    jamais dans le coffre ni dans la maison remontée."""
+#: La demande de jeton : un relais vivant dit qui il est à qui le demande —
+#: c'est ce qui distingue « ma socket » d'une socket d'une autre instance.
+DEMANDE_JETON = "X-Obsia-Relais-Jeton"
+
+#: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
+#: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
+#: PR #211 : seule l'échec de connexion vaut restant mort).
+SATURE = "sature-et-vivant"
+
+
+def empreinte(dossier: str) -> str:
+    """Huit caractères du realpath d'un dossier de données : deux instances
+    (le vrai service et un serveur de test, S4b) ne partagent pas la même
+    socket ; deux fois le même dossier, la même empreinte — et le conflit
+    attendu se dit, il ne se vole pas."""
+    reelle = os.path.realpath(os.path.abspath(dossier or ""))
+    return hashlib.sha256(reelle.encode("utf-8")).hexdigest()[:8]
+
+
+def chemin_socket(dossier_donnees: str = "") -> str:
+    """La socket **du relais de cette instance** : sous `$XDG_RUNTIME_DIR`
+    (tmpfs par utilisateur), à l'empreinte de SON dossier de données —
+    jamais dans le coffre ni dans la maison remontée. Sans dossier : un
+    dernier chemin qui reste aux vieilles épreuves et à rien d'autre."""
     base = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if dossier_donnees:
+        return os.path.join(base, "obsia-bac", empreinte(dossier_donnees), "relais.sock")
     return os.path.join(base, "obsia-bac", "relais.sock")
 
 
@@ -217,7 +243,16 @@ class Relais:
     et une seule ligne de journal par connexion — jamais le contenu."""
 
     def __init__(self, dossier_donnees: str, chemin: str = "") -> None:
-        self.chemin = chemin or chemin_socket()
+        # S4b : la socket vit à l'empreinte du dossier de données — deux
+        # instances, deux relais ; personne ne recalcule le chemin d'un
+        # autre. `chemin` ne sert qu'à l'épreuve du voleur.
+        self.chemin = chemin or chemin_socket(dossier_donnees)
+        #: Le jeton de cette instance : une socket vivante qui répond au
+        #: jeton d'un autre ne se retire pas et ne se rebind pas.
+        self.jeton = empreinte(dossier_donnees)
+        #: L'inode au moment du bind : à l'arrêt, on ne retire que SA
+        #: socket — jamais celle d'une autre instance.
+        self._ino = 0
         self.journal = os.path.join(os.path.abspath(dossier_donnees),
                                     "relais-journal.jsonl")
         self._verrou = threading.Lock()
@@ -233,8 +268,30 @@ class Relais:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
         interface sur la même machine partage le premier relais. Morte ou
         absente : on la rebâtit (un restant de socket ne répond plus)."""
-        if vivant(self.chemin):
-            return
+        if os.path.lexists(self.chemin):
+            # Revue PR #211 : trois issues, pas deux. Une réponse HTTP 503
+            # (relais à son plafond) veut dire « vivant mais sans place » —
+            # jamais « d'un autre ». Seul l'échec de connexion vaut restant
+            # mort. Cours du démarrage simultané : deux instances qui voient
+            # « rien » en même temps — l'une binde, l'autre échoue sur son
+            # propre bind (« adresse déjà utilisée ») : échec honnête, à
+            # l'opérateur de relire ; personne ne vole personne.
+            le_sien = self.jeton_sur(self.chemin)
+            if le_sien == self.jeton:
+                return  # nous : le relais de cette instance tourne déjà
+            if le_sien == SATURE:
+                raise RuntimeError(
+                    f"le relais sur {self.chemin} est vivant mais saturé "
+                    f"(503) — identité non vérifiable, et rien ne se bind "
+                    f"par-dessus : réessaie, ou arrête l'autre.")
+            if le_sien:
+                raise RuntimeError(
+                    f"une autre instance tient déjà la socket du relais "
+                    f"({self.chemin}, dossier {le_sien}) : deux interfaces "
+                    f"ne partagent pas un relais — choisis un autre dossier "
+                    f"de données, ou arrête l'autre.")
+            # personne ne répond : restant mort, on le remplace
+            os.unlink(self.chemin)
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
         os.makedirs(os.path.dirname(self.journal), exist_ok=True)
@@ -242,17 +299,35 @@ class Relais:
             os.chmod(dossier, 0o700)
         except OSError:
             pass
-        if os.path.lexists(self.chemin):
-            os.unlink(self.chemin)
         serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         serveur.bind(self.chemin)
         os.chmod(self.chemin, 0o600)
         serveur.listen(16)
         serveur.settimeout(0.2)
+        self._ino = os.stat(self.chemin).st_ino
         self._serveur = serveur
         self._stop.clear()
         threading.Thread(target=self._ecouter, daemon=True,
                         name="relais-bac").start()
+
+    def jeton_sur(self, chemin: str) -> str:
+        """Le jeton du relais vivant sur ce chemin, si quelqu'un répond ;
+        une socket morte ne répond pas (chaîne vide). Le jeton est
+        l'empreinte du dossier de données de l'instance qui l'a posée."""
+        essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        essai.settimeout(3)
+        try:
+            essai.connect(chemin)
+            essai.sendall((DEMANDE_JETON + "\r\n\r\n").encode())
+            bout = essai.recv(64)
+            if bout.startswith(b"HTTP/1.1 5"):
+                # vivant, sans place : la réponse à TOUT client saturé
+                return SATURE
+            return bout.decode("utf-8", "replace").strip()
+        except OSError:
+            return ""
+        finally:
+            essai.close()
 
     def arreter(self) -> None:
         """Refermé avec l'interface ; la socket part avec."""
@@ -262,9 +337,18 @@ class Relais:
                 self._serveur.close()
             except OSError:
                 pass
-        if os.path.lexists(self.chemin):
+        # S4b : ne retirer que la socket qu'on a posée (même inode) —
+        # jamais celle d'une autre instance qui aurait repris le chemin.
+        # PR #211 : le dossier d'empreinte vide part avec SA socket —
+        # `/run/user` est un tmpfs, 256 dossiers d'un seul tenant
+        # s'y étaient amassés ; on ne rmdir que si c'est le nôtre et vide.
+        if self._ino and os.path.lexists(self.chemin):
             try:
-                os.unlink(self.chemin)
+                if os.stat(self.chemin).st_ino == self._ino:
+                    os.unlink(self.chemin)
+                    dossier = os.path.dirname(self.chemin)
+                    if os.path.basename(dossier) != "obsia-bac":
+                        os.rmdir(dossier)  # vide : nos seules affaires y vécurent
             except OSError:
                 pass
 
@@ -318,6 +402,14 @@ class Relais:
                     self._refuser(client, "tete")
                 return  # la sonde de vie du bac, ou rien : on ne consigne pas
             sous_agent, lignes = self._l_etiquette(tete)
+            if lignes and lignes[0].strip() == DEMANDE_JETON:
+                # S4b : qui est-ce ? Sans journal — c'est une demande
+                # d'identité, pas une connexion.
+                try:
+                    client.sendall(self.jeton.encode() + b"\r\n")
+                except OSError:
+                    pass
+                return
             hote, port, a_ecrire = self._decortiquer(lignes[0].strip(), lignes)
             if not self._hote_valide(hote, port):
                 client.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
