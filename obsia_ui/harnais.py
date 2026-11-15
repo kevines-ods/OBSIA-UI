@@ -506,6 +506,10 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
                 # La liste reste dans la réponse : c'est le contexte que le tour
                 # suivant (« continuer ») retrouve dans l'historique.
                 liste = "; ".join(f"{t['nom']} {t['cible']} ({t['issue']})" for t in traces)
+                if masquer:
+                    # Ce texte entre dans l'historique du tour suivant : il part
+                    # vers le modèle comme un résultat d'outil (revue H5).
+                    liste, _ = masquage.masquer(liste)
                 yield Morceau(type="reponse", texte=(
                     f"\n\n[Plafond de {plafond} appels atteint. Appels faits ({len(traces)}) : {liste}]"))
                 return

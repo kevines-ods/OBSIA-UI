@@ -1414,6 +1414,8 @@ Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau s
 - 2026-11-15 · « continuer » : un tour neuf (« Continue là où tu t'es arrêté »), le bouton n'apparaît que sur le dernier tour — pas de second clic ; voie simple choisie plutôt que de garder les résultats d'outils d'un tour à l'autre (plusieurs Mo par conversation)
 - 2026-11-15 · écran vérifié dans Chromium : liste des appels, bouton « Continuer » qui relance une seule fois
 
+- 2026-11-15 · revue H5 : la liste du plafond, qui entre dans l'historique du tour suivant, part masquée vers un modèle distant. Remarque laissée : le plafond vaut par tour — chaque « continuer » demande un clic, et deux envois simultanés font deux tours
+
 ### Tranche H6 — les preuves (après H2, H3, H4, H5)
 
 - Un **faux modèle hostile**, dans les tests : lecture de `~/.ssh`, écriture hors zone en Prudent, dépassement du plafond, clé `sk-…` sortie par le terminal vers une version API, appel par balise citée — refusé, arrêté ou masqué à chaque fois.

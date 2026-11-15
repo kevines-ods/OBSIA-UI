@@ -74,6 +74,16 @@ verifier("… et se dit", any("Plafond" in m.texte for m in rendus if m.type == 
 fin = "".join(m.texte for m in rendus if m.type == "reponse")
 verifier("la réponse garde la liste des appels faits", "lire a.md" in fin and "25" in fin, fin[-300:])
 
+# Revue H5 : la liste part masquée vers un modèle distant.
+jeton = "ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQr"
+rendus = list(harnais.boucle(Scenario([[appels(2, json.dumps({"chemin": jeton}))]]), "s", "i", [],
+                             accorder, coffre, plafond=1, masquer=True))
+fin = "".join(m.texte for m in rendus if m.type == "reponse")
+verifier("distant : la liste du plafond part masquée", jeton not in fin and "[masqué" in fin, fin[-200:])
+rendus = list(harnais.boucle(Scenario([[appels(2, json.dumps({"chemin": jeton}))]]), "s", "i", [],
+                             accorder, coffre, plafond=1, masquer=False))
+verifier("local : telle quelle", jeton in "".join(m.texte for m in rendus if m.type == "reponse"))
+
 demandes.clear()
 rendus = list(harnais.boucle(Scenario([[appels(1, "{cassé")]] * 30), "s", "i", [], accorder, coffre, plafond=5))
 verifier("une rafale d'appels mal formés atteint le plafond, sans question",
