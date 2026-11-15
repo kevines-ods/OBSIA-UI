@@ -216,14 +216,8 @@ function rendreTache(etat, aucuneSession = false) {
 // La décision part avec l'IDENTIFIANT de la demande, pas un index de tour :
 // avec plusieurs tours en parallèle, un index désignerait le mauvais.
 document.getElementById("tache").addEventListener("change", (e) => {
-  // T3c : le choix « lecture seule » / « écriture validée ». Il ne décide rien
-  // à lui seul : la version reste un plafond, et `ecritureChoisie` le dit.
-  const droit = e.target.closest("[data-sous-agent-ecriture]");
-  if (droit && droit.dataset.sousAgentEcriture) {
-    choixEcriture[droit.dataset.sousAgentEcriture] = droit.value === "ecriture";
-    if (dernierEtat) rendreTache(dernierEtat);
-    return;
-  }
+  // Depuis la décision du 2026-11-14, le niveau de la version est l'unique
+  // réglage de permission : plus de radio « lecture seule / écriture validée ».
   const choix = e.target.closest("[data-sous-agent-version]");
   if (!choix || !choix.dataset.sousAgentVersion) return;
   const id = choix.dataset.sousAgentVersion;
@@ -261,11 +255,8 @@ document.getElementById("tache").addEventListener("click", (e) => {
       } else {
         const corps = { decision: geste };
         if (choixSousAgent[id]) corps.version = choixSousAgent[id];
-        // T3c : le choix d'écriture part **avec** la décision, toujours
-        // explicitement — le serveur ne devine rien, et la carte sait ensuite
-        // ce qui a été accordé. La carte garde le plafond de la version.
-        const carte = cartesSousAgent[id];
-        corps.ecrire = carte ? ecritureChoisie(carte) : false;
+        // Décision 2026-11-14 : la décision ne porte plus de choix d'écriture —
+        // le **niveau** de la version choisie dit seul le droit du sous-agent.
         await appel("POST", `/sessions/${idSessionCourante}/sous-agent/${id}`, corps);
       }
       await rafraichir();

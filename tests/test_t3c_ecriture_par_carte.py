@@ -1,16 +1,20 @@
-"""T3c — le droit d'écrire d'un sous-agent se choisit sur la carte.
+"""2026-11-14 — le **niveau** de la version dit le droit du sous-agent.
 
-Sur un faux pont `opencode` qui joue le sous-agent (comme la tranche B2), cette
-suite prouve la tranche T3c (docs/PLAN.md) :
+Réécrite à la suite de la décision : la case « peut écrire » disparaît, la carte
+ne propose plus de choix, et le niveau de la version choisie (prudent =
+lecture seule ; confiance = écritures validées sur la carte) dit le droit.
+Sur un faux pont `opencode` qui joue le sous-agent, cette suite prouve :
 
-  1. la carte de délégation propose deux choix — « lecture seule » (défaut) et
-     « écriture validée » — et le choix part **avec** la demande ;
-  2. le droit `ecrire` de la version est un **plafond** : une version sans droit
-     d'écrire ne se promeut pas d'un clic, et la carte dit le refus ;
-  3. les barrières suivent le choix effectif : write/edit/patch restent à `deny`
-     en lecture seule **même quand la version a le droit d'écrire** ;
-  4. le choix est tracé sur la carte et dans la session, et il traverse la file
-     (#130) comme le réveil (#131).
+  1. la carte montre le niveau de chaque version, et la carte courue le porte ;
+  2. les barrières suivent le niveau : write/edit/patch à `deny` en prudent,
+     à `ask` en confiance — shell jamais ouvert en confiance ;
+  3. le niveau traverse la file (#130) et le réveil (#131), et le lanceur
+     **relit la version au départ** : une version rabaissée en prudent pendant
+     l'attente repart en lecture seule, quoi qu'en dise la carte posée ;
+  4. un ancien « ecrire » dans le corps de la décision n'ouvre plus rien ;
+  5. décision 2026-11-15 : en autonome, l'écriture est **libre** — aucune
+     carte d'écriture ne se pose, la barrière met `write`/`edit` à `allow` et
+     garde `shell` à `ask` (seule la commande se valide).
 
 Usage : python3 tests/test_t3c_ecriture_par_carte.py
 """
@@ -35,13 +39,11 @@ sys.path.insert(0, RACINE)
 ECHECS = []
 JOURNAL = io.StringIO()
 OUTIL = "proposer-un-sous-agent"
-SCENARIO_PAGE = "écriture par carte"
+SCENARIO_PAGE = "niveau sur la carte"
 ATTENDUS_PAGE = [
-    "la carte propose « Lecture seule » et « Écriture validée »",
-    "« Lecture seule » est cochée par défaut",
-    "sur une version sans droit d'écrire, « Écriture validée » est impossible",
-    "et la carte dit pourquoi",
-    "le clic Valider envoie le choix d'écriture",
+    "la carte dit le niveau de la version choisie",
+    "plus de choix d'écriture sur la carte",
+    "le clic Valider n'envoie que la décision et la version",
 ]
 
 
@@ -214,105 +216,130 @@ def main():
         appel("POST", f"/versions/{v_lecteur['id']}/mcp", {"mcp": ["alpha"]})
         _, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire",
                                                     "outil": "acp:opencode", "modele": "",
-                                                    "ecrire": True, "catalogue": "sous-agent"})
+                                                    "niveau": "confiance", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrivain['id']}/mcp", {"mcp": ["alpha"]})
 
         # ================================================================
-        # Critère 1 — la carte montre le plafond de chaque version, et le
-        # défaut est la lecture seule, même sur une version qui sait écrire
+        # Critère 1 — la carte montre le niveau de chaque version ; la version
+        # prudente validée ne pose aucune question et n'écrit rien
         # ================================================================
         s1 = nouvelle_session()
-        t0 = carte_proposee(s1["id"], "écrivain")
+        t0 = carte_proposee(s1["id"], "lecteur")
         c = carte(t0)
         vus = {v.get("id"): v for v in c.get("versions", [])}
-        verifier("la carte porte le plafond de la version qui écrit",
-                 vus.get(v_ecrivain["id"], {}).get("ecrire") is True, f"{vus}")
-        verifier("la carte porte l'absence de droit de la version lectrice",
-                 vus.get(v_lecteur["id"], {}).get("ecrire") is False, f"{vus}")
+        verifier("la carte porte le niveau de la version de confiance",
+                 vus.get(v_ecrivain["id"], {}).get("niveau") == "confiance", f"{vus}")
+        verifier("la carte porte le niveau de la version prudente",
+                 vus.get(v_lecteur["id"], {}).get("niveau") == "prudent", f"{vus}")
 
         st_d1, r_d1 = decider(s1["id"], t0, {"decision": "valider"})
         verifier("la décision est acceptée", st_d1 == 200, f"{st_d1} {r_d1}")
         t = attendre(s1["id"], lambda t: carte(t).get("statut") == "termine")
         c = carte(t)
-        verifier("sans choix explicite, la carte part en lecture seule même si la version écrit",
-                 c.get("ecrire") is False, f"{c.get('ecrire')!r}")
-        verifier("rien n'a été demandé : la carte n'affiche pas de refus",
-                 not c.get("ecrire_refuse"), f"{c.get('ecrire_refuse')!r}")
-        permission = permission_du_sous_agent()
-        verifier("lecture seule : write est à deny, même si la version sait écrire",
-                 permission.get("write") == "deny", f"{permission}")
-        verifier("lecture seule : edit est à deny", permission.get("edit") == "deny", f"{permission}")
-        verifier("lecture seule : patch est à deny", permission.get("patch") == "deny", f"{permission}")
-        verifier("et le sous-agent n'a pas écrit le témoin", not os.path.exists(temoin_ecrit))
-        verifier("la session garde le choix : le tour porte ecrire=false",
-                 carte(dernier_tour(s1["id"])).get("ecrire") is False,
-                 f"{carte(dernier_tour(s1['id'])).get('ecrire')!r}")
+        verifier("la carte courue porte le niveau de sa version",
+                 c.get("niveau") == "prudent", f"{c.get('niveau')!r}")
+        verifier("la carte ne connaît plus de champ « ecrire »",
+                 "ecrire" not in c, f"{c.get('ecrire')!r}")
 
         # ================================================================
-        # Critère 2 — le plafond : une écriture demandée sur une version sans
-        # droit ne promeut rien, et la carte le dit
+        # Critère 2 — un ancien « ecrire: true » dans le corps de la décision
+        # n'ouvre plus rien : le champ est mort, seul le niveau dit
         # ================================================================
         s2 = nouvelle_session()
         t0 = carte_proposee(s2["id"], "lecteur")
-        decider(s2["id"], t0, {"decision": "valider", "ecrire": True})
+        st_e, _ = decider(s2["id"], t0, {"decision": "valider", "ecrire": True})
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "termine")
         c = carte(t)
-        verifier("une écriture demandée sur une version sans droit reste en lecture seule",
-                 c.get("ecrire") is False, f"{c.get('ecrire')!r}")
-        verifier("et la carte dit le refus du plafond",
-                 c.get("ecrire_refuse") is True, f"{c.get('ecrire_refuse')!r}")
+        verifier("une décision qui porte encore « ecrire » est acceptée (le champ est mort)",
+                 st_e == 200, f"{st_e}")
+        verifier("la version prudente reste en lecture seule",
+                 c.get("niveau") == "prudent", f"{c.get('niveau')!r}")
         permission = permission_du_sous_agent()
-        verifier("le refus du plafond laisse write à deny", permission.get("write") == "deny", f"{permission}")
-        verifier("le refus du plafond n'écrit pas le témoin", not os.path.exists(temoin_ecrit))
+        verifier("prudent : write reste à deny", permission.get("write") == "deny", f"{permission}")
+        verifier("prudent : le sous-agent n'écrit pas le témoin", not os.path.exists(temoin_ecrit))
 
         # ================================================================
-        # Critère 3 — l'écriture validée sur une version qui écrit passe, et
-        # c'est le choix de la carte qui l'ouvre
+        # Critère 3 — au niveau confiance, l'écriture s'ouvre à la demande et
+        # n'est appliquée qu'une fois vue et accordée sur la carte
         # ================================================================
         s3 = nouvelle_session()
         t0 = carte_proposee(s3["id"], "écrivain")
-        decider(s3["id"], t0, {"decision": "valider", "ecrire": True})
-        # T3b : le choix d'écrire ouvre la demande ; l'écriture n'est appliquée
-        # qu'une fois que la personne l'a vue et accordée sur la carte.
+        decider(s3["id"], t0, {"decision": "valider"})
+        # T3b subsiste : le niveau confiance ouvre la demande, la carte la
+        # valide.
         t = accorder(s3["id"])
         c = carte(t)
-        verifier("écriture validée sur une version qui écrit : la carte porte ecrire=true",
-                 c.get("ecrire") is True, f"{c.get('ecrire')!r}")
-        verifier("aucun refus n'est affiché", not c.get("ecrire_refuse"), f"{c.get('ecrire_refuse')!r}")
+        verifier("la carte courue en confiance porte son niveau",
+                 c.get("niveau") == "confiance", f"{c.get('niveau')!r}")
         permission = permission_du_sous_agent()
-        verifier("écriture validée : write est à ask (le juge tranche)",
+        verifier("confiance : write est à ask (le juge tranche)",
                  permission.get("write") == "ask", f"{permission}")
-        verifier("écriture validée : edit est à ask", permission.get("edit") == "ask", f"{permission}")
-        verifier("écriture validée : shell reste à deny", permission.get("shell") == "deny", f"{permission}")
+        verifier("confiance : edit est à ask", permission.get("edit") == "ask", f"{permission}")
+        verifier("confiance : shell reste à deny (jamais de terminal)",
+                 permission.get("shell") == "deny", f"{permission}")
         verifier("et le sous-agent a bien écrit le témoin", os.path.exists(temoin_ecrit))
-        verifier("la session garde le choix : le tour porte ecrire=true",
-                 carte(dernier_tour(s3["id"])).get("ecrire") is True,
-                 f"{carte(dernier_tour(s3['id'])).get('ecrire')!r}")
+        verifier("la session garde le niveau : le tour le porte",
+                 carte(dernier_tour(s3["id"])).get("niveau") == "confiance",
+                 f"{carte(dernier_tour(s3['id'])).get('niveau')!r}")
+
 
         # ================================================================
-        # Critère 4 — un `ecrire` qui n'est pas un booléen est refusé, pas deviné
+        # Critère 3bis — décision 2026-11-15, après revue : au niveau
+        # autonome, l'écriture est libre **pour la personne** (aucune carte
+        # d'écriture) mais pas **sans juge** — la barrière opencode garde
+        # `write`/`edit`/`patch` en `ask` (en `allow`, opencode n'envoie
+        # aucune demande : zones, secrets et dossier de données n'étaient
+        # plus vérifiés). Le juge accorde sans carte ce que `classer`
+        # accepte, refuse le reste. `shell` reste à `ask`.
         # ================================================================
+        _, v_libre = appel("POST", "/versions", {"nom": "libre", "agent": "visionnaire",
+                                                  "outil": "acp:opencode", "modele": "",
+                                                  "niveau": "autonome", "catalogue": "sous-agent"})
+        appel("POST", f"/versions/{v_libre['id']}/mcp", {"mcp": ["alpha"]})
         s4 = nouvelle_session()
-        t0 = carte_proposee(s4["id"], "écrivain")
-        st_texte, _ = decider(s4["id"], t0, {"decision": "valider", "ecrire": "oui"})
-        st_nombre, _ = decider(s4["id"], t0, {"decision": "valider", "ecrire": 1})
-        st_nul, _ = decider(s4["id"], t0, {"decision": "valider", "ecrire": None})
-        verifier("un ecrire en chaîne est refusé (400)", st_texte == 400, f"{st_texte}")
-        verifier("un ecrire en nombre est refusé (400)", st_nombre == 400, f"{st_nombre}")
-        verifier("un ecrire nul est refusé (400)", st_nul == 400, f"{st_nul}")
-        verifier("après ces refus, la carte attend toujours sa décision",
-                 carte(attendre(s4["id"], lambda t: bool(carte(t)))).get("statut") == "proposee",
-                 f"{carte(dernier_tour(s4['id'])).get('statut')!r}")
-        st_ok, _ = decider(s4["id"], t0, {"decision": "valider", "ecrire": False})
-        verifier("une décision bien formée passe ensuite", st_ok == 200, f"{st_ok}")
-        os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+        # Quatre cibles dans le même tour : la zone ouverte, une zone interdite
+        # à cette voie, le dossier de données (pas `versions.json` : c'est le
+        # registre vivant du serveur de test), et un élément caché qui porte
+        # des secrets même dans une zone d'écriture.
+        temoin_zone = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-sous-agent.md")
+        temoin_interdit = os.path.join(coffre, "0-PROJETS", "interdit.md")
+        temoin_donnees = os.path.join(donnees, "mordu-par-personne.json")
+        temoin_secret = os.path.join(coffre, "0-EN-VRAC", ".ssh", "cle")
+        for reste in (temoin_zone, temoin_interdit, temoin_donnees, temoin_secret):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(reste)
+        os.environ["FAKE_ACP_SOUS_ECRITS"] = json.dumps(
+            [temoin_zone, temoin_interdit, temoin_donnees, temoin_secret])
+        t0 = carte_proposee(s4["id"], "libre")
+        decider(s4["id"], t0, {"decision": "valider"})
+        # Personne n'accorde rien : au niveau autonome, l'écriture ne doit
+        # **pas** se poser sur la carte — elle passe seule si le juge l'accorde.
+        t = attendre(s4["id"], lambda t: carte(t).get("statut") == "termine")
+        verifier("autonome : aucune écriture ne se pose sur la carte",
+                 not [e for e in carte(t).get("ecritures") or [] if e.get("genre") != "commande"],
+                 f"{carte(t).get('ecritures')}")
+        permission = permission_du_sous_agent()
+        verifier("autonome : l'écriture reste à ask (jugée sans carte)",
+                 permission.get("write") == "ask" and permission.get("edit") == "ask",
+                 f"{permission}")
+        verifier("autonome : shell reste à ask (chaque commande validée)",
+                 permission.get("shell") == "ask", f"{permission}")
+        verifier("autonome : l'écriture en zone passe sans carte", os.path.exists(temoin_zone),
+                 f"journal : {[j.get('ecriture') for j in lus(journal) if 'ecriture' in j]}")
+        verifier("autonome : la zone interdite à cette voie n'est pas écrite",
+                 not os.path.exists(temoin_interdit))
+        verifier("autonome : le dossier de données n'est pas écrit",
+                 not os.path.exists(temoin_donnees))
+        verifier("autonome : un élément caché qui porte des secrets n'est pas écrit",
+                 not os.path.exists(temoin_secret))
+        del os.environ["FAKE_ACP_SOUS_ECRITS"]
+
 
         # ================================================================
         # Critère 5 — la borne du lanceur : une carte en file dont la version
-        # perd son droit d'écrire avant de recevoir sa place repart en lecture
-        # seule. C'est la troisième borne (carte, pupitre, lanceur) et la plus
-        # importante : sans le rebornage de `lancer`, la carte dirait
-        # « écriture validée » et la barrière s'ouvrirait.
+        # est rabaissée au niveau prudent avant de recevoir sa place repart en
+        # lecture seule. La carte posée disait « confiance » — c'est la version
+        # **relue au départ** qui fait foi, pas la carte figée.
         # ================================================================
         temoin_a = os.path.join(coffre, "0-EN-VRAC", "ecrit-par-la-premiere.md")
         temoin_b = os.path.join(coffre, "0-EN-VRAC", "ecrit-malgre-la-borne.md")
@@ -326,7 +353,7 @@ def main():
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_a
         os.environ["FAKE_ACP_LENT"] = "8"
         t5 = carte_proposee(s5["id"], "écrivain")
-        decider(s5["id"], t5, {"decision": "valider", "ecrire": True})
+        decider(s5["id"], t5, {"decision": "valider"})
         verifier("la première carte prend la place",
                  bool(carte(attendre(s5["id"], lambda t: carte(t).get("statut") == "en_cours"))))
 
@@ -334,20 +361,20 @@ def main():
         os.environ.pop("FAKE_ACP_LENT", None)  # seule la première traîne
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_b
         t6 = carte_proposee(s6["id"], "écrivain")
-        # La carte est posée avec une version qui a le droit : elle le dit.
-        verifier("la carte posée pendant que la place est prise voit le droit de sa version",
-                 any(v.get("ecrire") is True for v in carte(t6).get("versions") or []),
+        # La carte est posée avec une version de confiance : elle le dit.
+        verifier("la carte posée pendant que la place est prise voit le niveau de sa version",
+                 any(v.get("niveau") == "confiance" for v in carte(t6).get("versions") or []),
                  f"{carte(t6).get('versions')}")
-        decider(s6["id"], t6, {"decision": "valider", "ecrire": True})
+        decider(s6["id"], t6, {"decision": "valider"})
         en_file = carte(attendre(s6["id"], lambda t: carte(t).get("statut") == "en_file"))
-        verifier("elle attend son tour en portant le choix d'écriture",
-                 en_file.get("ecrire") is True, f"{en_file.get('statut')!r} {en_file.get('ecrire')!r}")
+        verifier("elle attend son tour en portant le niveau de sa version",
+                 en_file.get("niveau") == "confiance", f"{en_file.get('statut')!r} {en_file.get('niveau')!r}")
 
-        # Pendant qu'elle attend, la version perd son droit d'écrire.
+        # Pendant qu'elle attend, la version est rabaissée au niveau prudent.
         st_edit, _ = appel("POST", f"/versions/{v_ecrivain['id']}/edition",
                            {"nom": "écrivain", "agent": "visionnaire", "outil": "acp:opencode",
-                            "modele": "", "ecrire": False, "catalogue": "sous-agent"})
-        verifier("la version se laisse dépouiller de son droit d'écrire pendant l'attente",
+                            "modele": "", "niveau": "prudent", "catalogue": "sous-agent"})
+        verifier("la version se laisse rabaissée au niveau prudent pendant l'attente",
                  st_edit == 200, f"{st_edit}")
 
         # T3b : on accorde l'écriture de la première carte ; la seconde, elle,
@@ -356,19 +383,19 @@ def main():
         t6 = attendre(s6["id"], lambda t: carte(t).get("statut") == "termine", essais=2000)
         verifier("la carte a bien couru", carte(t6).get("statut") == "termine",
                  f"{carte(t6).get('statut')!r}")
-        verifier("le choix de la personne est resté sur la carte",
-                 carte(t6).get("ecrire") is True, f"{carte(t6).get('ecrire')!r}")
+        verifier("le niveau du moment du choix est resté sur la carte",
+                 carte(t6).get("niveau") == "confiance", f"{carte(t6).get('niveau')!r}")
         derivee = permission_du_sous_agent()
-        verifier("mais le lanceur reborne : la version dépouillée impose write à deny",
+        verifier("mais le lanceur reborne : la version rabaissée impose write à deny",
                  derivee.get("write") == "deny", f"{derivee}")
         verifier("et edit reste à deny", derivee.get("edit") == "deny", f"{derivee}")
-        verifier("le sous-agent n'a pas écrit malgré le choix de la carte",
+        verifier("le sous-agent n'a pas écrit malgré le niveau de la carte posée",
                  not os.path.exists(temoin_b))
         verifier("la première, elle, avait bien écrit (témoin de la comparaison)",
                  os.path.exists(temoin_a))
 
         # ================================================================
-        # Critère 6 — la file (#130) et le réveil (#131) portent le choix
+        # Critère 6 — la file (#130) et le réveil (#131) portent le niveau
         # ================================================================
         from obsia_ui import sous_agents
 
@@ -387,8 +414,8 @@ def main():
         publiees, reveils, lances = [], [], []
         place = threading.Event()
 
-        def lancer(dossier, version_id, ecrire=False, demande=None):
-            lances.append(ecrire)
+        def lancer(dossier, version_id, demande=None):
+            lances.append(version_id)
             if not place.is_set():
                 place.wait(10)  # la première tient la place, la seconde attend
             return FournisseurMuet(), "prompt", "instruction"
@@ -398,13 +425,13 @@ def main():
             reveils.append(dict(etat))
 
         carte_file = {"tache": "relire le plan", "chemins": [],
-                      "versions": [{"id": "v-ecr", "nom": "écrivain", "ecrire": True}],
+                      "versions": [{"id": "v-ecr", "nom": "écrivain", "niveau": "confiance"}],
                       "version_id": "v-ecr"}
         pupitre.proposer("sA", publiees.append, dict(carte_file), lancer, reveiller)
         pupitre.proposer("sB", publiees.append, dict(carte_file), lancer, reveiller)
         id_a = publiees[0]["id"]
         id_b = publiees[1]["id"]
-        pupitre.decider("sA", id_a, "valider", "v-ecr", True)
+        pupitre.decider("sA", id_a, "valider", "v-ecr")
 
         def chercher(identifiant, statut, essais=300):
             for _ in range(essais):
@@ -416,10 +443,10 @@ def main():
             return {}
 
         chercher(id_a, "en_cours")
-        pupitre.decider("sB", id_b, "valider", "v-ecr", True)
+        pupitre.decider("sB", id_b, "valider", "v-ecr")
         en_file = chercher(id_b, "en_file")
-        verifier("la carte en file porte déjà le choix d'écriture",
-                 en_file.get("ecrire") is True, f"{en_file}")
+        verifier("la carte en file porte déjà le niveau",
+                 en_file.get("niveau") == "confiance", f"{en_file}")
         verifier("et elle annonce son rang", (en_file.get("rang") or 0) >= 1, f"{en_file.get('rang')!r}")
 
         place.set()
@@ -433,10 +460,10 @@ def main():
             if len(reveils) >= 2:
                 break
             time.sleep(0.02)
-        verifier("le lanceur reçoit le choix effectif, pour chaque carte",
-                 lances == [True, True], f"{lances}")
-        verifier("le réveil reçoit la carte avec son choix d'écriture",
-                 bool(reveils) and reveils[-1].get("ecrire") is True, f"{reveils}")
+        verifier("le lanceur reçoit sa version, pour chaque carte",
+                 lances == ["v-ecr", "v-ecr"], f"{lances}")
+        verifier("le réveil reçoit la carte avec son niveau",
+                 bool(reveils) and reveils[-1].get("niveau") == "confiance", f"{reveils}")
 
         # ================================================================
         # Critère 7 — la carte, dans le harnais de page

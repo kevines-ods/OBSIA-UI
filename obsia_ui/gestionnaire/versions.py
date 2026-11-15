@@ -77,8 +77,12 @@ class VersionsMixin:
                 self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
                 return
             try:
+                # Décision 2026-11-14 : plus de case « peut écrire » — le
+                # niveau est le seul réglage de permission, et Dangereux son
+                # mot écrit (le même que les sessions).
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
-                                               corps.get("ecrire"), corps.get("niveau"), corps.get("catalogue"))
+                                               corps.get("niveau"), corps.get("catalogue"),
+                                               confirmation=corps.get("confirmation"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -146,8 +150,9 @@ class VersionsMixin:
                 return
             try:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
-                                                  corps.get("modele"), corps.get("ecrire"), corps.get("niveau"),
-                                                  corps.get("catalogue"))
+                                                  corps.get("modele"), corps.get("niveau"),
+                                                  corps.get("catalogue"),
+                                                  confirmation=corps.get("confirmation"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return

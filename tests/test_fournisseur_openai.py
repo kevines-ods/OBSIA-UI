@@ -101,7 +101,7 @@ def main() -> int:
         f.write("---\nnom: Vieille équipe\nagents:\n  - assistant | ollama | qwen3 | corriger\n---\n\nUne équipe.\n")
     from obsia_ui import versions as module_versions
     version_ollama = module_versions.Registre(os.environ["OBSIA_UI_DATA"]).creer(
-        "assistant (ollama)", "assistant", "ollama", "qwen3", False)
+        "assistant (ollama)", "assistant", "ollama", "qwen3", niveau="prudent")
 
     jeton = "jeton-de-test"
     cfg = config.charger()

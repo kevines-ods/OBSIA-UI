@@ -46,7 +46,6 @@ VERSIONS = {
         "agent": "disparu",
         "outil": "ollama",
         "modele": "",
-        "ecrire": False,
         "mcp": [],
         "mcp_disparus": [],
         "effort": "normal",

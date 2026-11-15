@@ -260,12 +260,16 @@ def main():
         _, rep = appel("POST", "/sessions", {"version": v_app["id"]})
         return rep["id"]
 
-    def proposer(sid, ecrire=True):
+    def proposer(sid, niveau="confiance", version=None):
+        """Décision 2026-11-14 : plus de choix « peut écrire » sur la carte —
+        c'est le **niveau de la version** qui dit (confiance : écritures
+        validées ici ; prudent : lecture seule)."""
         lancer_tour(sid)
         t = attendre(sid, lambda t: carte(t).get("statut") == "proposee"
                      and bool(carte(t).get("id")), essais=300)
         return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}",
-                     {"decision": "valider", "version": v_ecrivain["id"], "ecrire": ecrire})
+                     {"decision": "valider",
+                      "version": (version or v_ecrivain)["id"]})
 
     def lus(chemin):
         try:
@@ -285,7 +289,11 @@ def main():
                                                "outil": "acp:opencode", "modele": ""})
         appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL]})
         _, v_ecrivain = appel("POST", "/versions", {"nom": "écrivain", "agent": "visionnaire",
-                                                    "outil": "acp:opencode", "modele": "", "ecrire": True, "catalogue": "sous-agent"})
+                                                    "outil": "acp:opencode", "modele": "",
+                                                    "niveau": "confiance", "catalogue": "sous-agent"})
+        _, v_lecteur = appel("POST", "/versions", {"nom": "lecteur", "agent": "visionnaire",
+                                                  "outil": "acp:opencode", "modele": "",
+                                                  "niveau": "prudent", "catalogue": "sous-agent"})
 
         # ================================================================
         # Critères 1, 2, 10 — l'accord applique, garde et constate
@@ -508,11 +516,11 @@ def main():
             f.write("avant\n")
         vider()
         s = session(FAKE_ACP_SOUS_ECRIT=temoin)
-        proposer(s, ecrire=False)
+        proposer(s, version=v_lecteur)
         t = attendre(s, lambda t: carte(t).get("statut") == "termine", essais=300)
-        verifier("en lecture seule, aucune écriture n'est proposée", ecritures(t) == [],
+        verifier("au niveau prudent, aucune écriture n'est proposée", ecritures(t) == [],
                  f"{ecritures(t)!r}")
-        verifier("en lecture seule, le témoin reste intact", lire(temoin) == "avant\n",
+        verifier("au niveau prudent, le témoin reste intact", lire(temoin) == "avant\n",
                  repr(lire(temoin)))
 
         # ================================================================

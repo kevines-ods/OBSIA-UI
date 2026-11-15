@@ -1612,9 +1612,11 @@ async function scenarioFileSousAgents() {
 // T3c — le droit d'écrire se choisit sur la carte, et la version reste un
 // plafond : une version sans droit d'écrire ne se promeut pas d'un clic.
 async function scenarioEcritureParCarte() {
+  // Décision 2026-11-14 : plus de choix d'écriture sur la carte — le niveau de
+  // la version choisie dit seul le droit du sous-agent, et la carte le montre.
   const versions = [
-    { id: "v-lecteur", nom: "lecteur", ecrire: false },
-    { id: "v-ecrivain", nom: "écrivain", ecrire: true },
+    { id: "v-lecteur", nom: "lecteur", niveau: "prudent", lancable: true },
+    { id: "v-ecrivain", nom: "écrivain", niveau: "confiance", lancable: true },
   ];
   const plan = (versionId) => (methode, chemin) => {
     if (methode === "GET" && chemin === "/sessions/s1") {
@@ -1640,65 +1642,46 @@ async function scenarioEcritureParCarte() {
   };
   const resultats = [];
 
-  // 1) Version sans droit d'écrire : le choix existe, mais reste fermé et dit
-  //    pourquoi. Un bouton grisé sans raison se lirait comme une panne.
+  // 1) Version prudente : la carte le dit, sans proposer de choix.
   const p1 = await ouvrirEtLaisserFaire(plan("v-lecteur"));
   const fil = p1.htmlPanneau();
   resultats.push(
     verif(
-      "la carte propose « Lecture seule » et « Écriture validée »",
-      fil.includes("Lecture seule") && fil.includes("Écriture validée"),
+      "la carte dit le niveau de la version choisie",
+      fil.includes("Prudent : lecture seule"),
       "fil : « " + fil.slice(0, 240) + " »",
     ),
   );
   resultats.push(
     verif(
-      "« Lecture seule » est cochée par défaut",
-      /value="lecture"[^>]*checked/.test(fil),
+      "plus de choix d'écriture sur la carte",
+      !fil.includes("Écriture validée") && !/data-sous-agent-ecriture/.test(fil),
       "fil : « " + fil.slice(0, 240) + " »",
     ),
   );
-  resultats.push(
-    verif(
-      "sur une version sans droit d'écrire, « Écriture validée » est impossible",
-      /value="ecriture"[^>]*disabled/.test(fil),
-      "fil : « " + fil.slice(0, 240) + " »",
-    ),
+  await p1.evenement("tache", "click", {
+    target: { closest: () => ({ dataset: { sousAgent: "c1", geste: "valider" } }) },
+  });
+  const envois1 = p1.appels.filter(
+    (a) => a.methode === "POST" && String(a.chemin).includes("/sous-agent/"),
   );
+  const corps1 = envois1.length ? JSON.parse(envois1[envois1.length - 1].corps) : {};
   resultats.push(
     verif(
-      "et la carte dit pourquoi",
-      fil.includes("Cette version n'a pas le droit d'écrire"),
-      "fil : « " + fil.slice(0, 240) + " »",
+      "le clic Valider n'envoie que la décision et la version",
+      corps1.decision === "valider" && "ecrire" in corps1 === false,
+      "corps : " + JSON.stringify(corps1),
     ),
   );
 
-  // 2) Version qui écrit : le choix se voit, et il part avec la décision —
-  //    c'est la demande qui le porte, pas la version.
+  // 2) Version de confiance : la carte dit son niveau, mot pour mot.
   const p2 = await ouvrirEtLaisserFaire(plan("v-ecrivain"));
-  await p2.evenement("tache", "change", {
-    target: { closest: () => ({ dataset: { sousAgentEcriture: "c1" }, value: "ecriture" }) },
-  });
   const apres = p2.htmlPanneau();
   resultats.push(
     verif(
-      "le choix d'écriture se voit sur la carte",
-      /value="ecriture"[^>]*checked/.test(apres),
+      "la carte dit le niveau de confiance",
+      apres.includes("Confiance : écriture de fichiers"),
       "fil : « " + apres.slice(0, 240) + " »",
-    ),
-  );
-  await p2.evenement("tache", "click", {
-    target: { closest: () => ({ dataset: { sousAgent: "c1", geste: "valider" } }) },
-  });
-  const envois = p2.appels.filter(
-    (a) => a.methode === "POST" && String(a.chemin).includes("/sous-agent/"),
-  );
-  const corps = envois.length ? JSON.parse(envois[envois.length - 1].corps) : {};
-  resultats.push(
-    verif(
-      "le clic Valider envoie le choix d'écriture",
-      corps.ecrire === true,
-      "corps : " + JSON.stringify(corps),
     ),
   );
   return resultats;
@@ -2746,7 +2729,7 @@ async function main() {
     ["course des deux dispositions", scenarioCourseDesDispositions],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
-    ["écriture par carte", scenarioEcritureParCarte],
+    ["niveau sur la carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
     ["courrier traité", scenarioCourrierTraite],

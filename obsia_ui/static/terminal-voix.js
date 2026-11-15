@@ -502,9 +502,36 @@ function fermerFormulaireVersion() {
   document.getElementById("version-raison-outil").hidden = true;
   document.getElementById("version-nom").value = "";
   document.getElementById("version-modele-libre").value = "";
-  document.getElementById("version-ecrire").checked = false;
   document.getElementById("version-niveau").value = "prudent";
   document.getElementById("version-catalogue").value = "agent";
+  libellerLeNiveau();
+}
+
+// Les libellés du niveau suivent le catalogue de la version (décision
+// 2026-11-14) : « agent » dit le niveau d'ouverture des conversations,
+// « sous-agent » dit le droit du sous-agent.
+function libellerLeNiveau() {
+  // Le harnais de page ne porte pas tous les champs : un appel sur un
+  // formulaire absent ne doit pas lever.
+  // (le harnais de page fabrique des éléments sans .options non plus).
+  const selectNiveau = document.getElementById("version-niveau");
+  const selectCatalogue = document.getElementById("version-catalogue");
+  if (!selectNiveau || !selectCatalogue || !selectNiveau.options) return;
+  const catalogue = selectCatalogue.value;
+  const LIBELLES = catalogue === "sous-agent" ? {
+    prudent: "Prudent — lecture seule",
+    confiance: "Confiance — écritures validées sur la carte",
+    autonome: "Autonome — écritures libres, commandes validées sur la carte",
+    dangereux: "Dangereux — sans validation, sur mot écrit",
+  } : {
+    prudent: "Prudent — tout se demande",
+    confiance: "Confiance — lecture du coffre libre",
+    autonome: "Autonome — coffre et commandes libres",
+    dangereux: "Dangereux — hors du coffre aussi, sur confirmation",
+  };
+  for (const option of selectNiveau.options) {
+    option.textContent = LIBELLES[option.value] || option.textContent;
+  }
 }
 
 function basculerFormulaireVersion() {
@@ -551,8 +578,8 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   } else {
     document.getElementById("version-modele-libre").value = v.modele;
   }
-  document.getElementById("version-ecrire").checked = !!v.ecrire;
   document.getElementById("version-catalogue").value = v.catalogue === "sous-agent" ? "sous-agent" : "agent";
+  libellerLeNiveau();
   // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
   // sur un choix vide que l'enregistrement refuserait.
   const choixNiveauVersion = document.getElementById("version-niveau");
@@ -622,6 +649,7 @@ function chargerMcpDuFormulaire() {
 }
 
 document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); });
+document.getElementById("version-catalogue").addEventListener("change", () => libellerLeNiveau());
 document.getElementById("version-agent").addEventListener("change", () => chargerMcpDuFormulaire());
 
 document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
@@ -643,10 +671,15 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     agent: document.getElementById("version-agent").value,
     outil: document.getElementById("version-outil").value,
     modele,
-    ecrire: document.getElementById("version-ecrire").checked,
     niveau: document.getElementById("version-niveau").value,
     catalogue: document.getElementById("version-catalogue").value,
   };
+  // Dangereux ne s'enregistre pas sans son mot écrit (le même que pour une
+  // session) : un accident de select ne doit pas pouvoir l'armer.
+  if (corps.niveau === "dangereux") {
+    const mot = prompt("Niveau Dangereux : l'écriture et le terminal du sous-agent y passent sans validation.\nÉcrivez « dangereux » pour confirmer.");
+    if (mot && mot.trim().toLowerCase() === "dangereux") corps.confirmation = "dangereux";
+  }
   const mcpChoisis = mcpEnAttente();
   const enregistree = versionEnEdition
     ? await appel("POST", `/versions/${versionEnEdition}/edition`, corps)

@@ -175,8 +175,8 @@ COMPTE_RENDU_FIN = "---- fin du compte rendu"
 #: T3b — ce qu'une écriture montre sur la carte. Le reste de l'entrée
 #: (`reponse`, `avant`, `chemin_absolu`, `contenu`) reste dans le processus : un
 #: `Event` ne se sérialise pas, et le navigateur n'a que faire de l'empreinte.
-CHAMPS_ECRITURE = ("id", "chemin", "zone", "plus", "moins", "diff", "etat", "raison",
-                   "copie", "apercu", "quand")
+CHAMPS_ECRITURE = ("id", "chemin", "zone", "genre", "plus", "moins", "diff", "etat",
+                   "raison", "copie", "apercu", "quand")
 
 #: Plafond d'écritures proposées sur une même carte : au-delà, la demande est
 #: refusée sans être publiée (elle ne serait plus lisible) et le journal la nomme.
@@ -244,12 +244,22 @@ REFUSE = "refusé par l'utilisateur"
 ARRETE = "arrêté par l'utilisateur"
 DEPASSE = "délai dépassé"
 
-#: Les genres de demande qu'un sous-agent en lecture peut se voir accorder.
+#: Les genres de demande qu'un sous-agent peut se voir accorder **en lecture**,
+#: quel que soit son niveau.
 GENRES_DE_LECTURE = ("read", "search")
-#: Les genres qu'un sous-agent **avec le droit d'écrire** (case de la version,
-#: tranche B2) peut se voir accorder en plus — jamais `shell` : écrire un
-#: fichier n'est pas exécuter une commande.
+#: Les genres qu'un sous-agent de niveau **confiance ou plus** peut se voir
+#: accorder en plus (décision 2026-11-14 : la case « peut écrire » disparaît,
+#: le niveau dit). Écrire un fichier n'est pas exécuter une commande : le
+#: terminal n'est jamais accordé en prudent ni confiance.
 GENRES_D_ECRITURE = ("edit", "write", "move")
+#: Les genres d'une **commande** du terminal, accordés au seul niveau autonome
+#: et validés sur la carte, puis sans validation au niveau dangereux. La
+#: commande de claude arrive en `kind: "execute"` (mesure ACP 2026-11-14) ; celle
+#: d'opencode aussi : son outil s'appelle `shell`, mais c'est bien un
+#: `kind: "execute"` qu'il met dans sa demande (source opencode v2.0.32,
+#: packages/cli/src/acp/tool.ts — `toToolKind("shell")` retourne `"execute"` ;
+#: et le schéma ACP de son binaire n'a pas de kind « shell »).
+GENRES_DE_COMMANDE = ("execute",)
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
@@ -327,9 +337,29 @@ def plafond_fond() -> float:
 
 
 def lancable(version: dict) -> tuple[bool, str]:
-    """La lecture seule n'est mesurée que sur opencode (B0)."""
-    if version.get("outil") == "acp:opencode":
+    """Quels ponts peuvent être lancés en sous-agent, et pourquoi pas les autres.
+
+    Décision du 2026-11-14 (mesures de la veille, carnet versions-formulaire) :
+
+    - `acp:opencode` : lançable depuis B0 (barrière mesurée
+      `OPENCODE_CONFIG_CONTENT`) ;
+    - `acp:claude` : lançable — mesuré, il émet `session/request_permission`
+      **avant** d'écrire, de commander et de lire hors du dossier, et il
+      respecte le refus : les niveaux s'appliquent en répondant à ses demandes ;
+    - `acp:vibe` : pas encore — son mode par défaut (`accept-edits`) écrit sans
+      demander, les demandes n'existent qu'en mode « ask » (que le serveur doit
+      imposer) et un refus de lecture s'y contourne par un shell : il attend le
+      bac à sable (tranche suivante) ;
+    - tout le reste : rien n'est mesuré, donc rien ne se lance.
+    """
+    outil = version.get("outil") or ""
+    if outil == "acp:opencode" or outil == "acp:claude":
         return True, ""
+    if outil == "acp:vibe":
+        return False, ("le pont vibe n'est pas encore lançable : ses demandes de "
+                       "permission n'existent qu'en mode « ask » (à imposer), et "
+                       "un refus de lecture s'y contourne par un shell — il "
+                       "attend le bac à sable (tranche suivante)")
     return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
 
 
@@ -384,6 +414,41 @@ def barriere_ecriture_opencode(environnement: dict[str, str]) -> dict[str, str]:
                                                 "execute": "deny"})
 
 
+def barriere_opencode_depuis_niveau(environnement: dict[str, str],
+                                    niveau: str) -> dict[str, str]:
+    """La barrière opencode du **niveau** du sous-agent (décision 2026-11-14).
+
+    - prudent : tout à `deny` — la barrière mesurée en B0, elle reste seule ;
+    - confiance : `write`/`edit`/`patch` à `ask` (chaque écriture validée),
+      `shell` et `execute` à `deny` ;
+    - autonome : l'écriture reste en `ask` (décision 2026-11-15, après revue :
+      en `allow`, opencode n'envoie **aucune** demande — le juge ne tournait
+      plus, zones, secrets et dossier de données n'étaient plus vérifiés) ;
+      le juge l'accorde **sans carte** ce que `classer` accepte, refuse le
+      reste. Et `shell` passe à `ask` — chaque commande validée sur la carte
+      (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
+      juge ne le voit pas) ;
+    - dangereux : tout à `allow`, sans validation — c'est le niveau, assumé et
+      confirmé par son mot écrit, qui le porte ; le juge n'a plus rien à voir.
+
+    Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
+    qui borne les zones et montre la carte. « Libre » en autonome veut dire
+    sans question à la personne, jamais sans juge : l'écriture en `ask` reste
+    demandée à l'interface, c'est le juge qui y répond sans carte.
+    """
+    if niveau == "confiance":
+        return barriere_ecriture_opencode(environnement)
+    if niveau == "autonome":
+        return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
+                                                    "patch": "ask", "shell": "ask",
+                                                    "execute": "deny"})
+    if niveau == "dangereux":
+        return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
+                                                    "patch": "allow", "shell": "allow",
+                                                    "execute": "allow"})
+    return barriere_opencode(environnement)
+
+
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
     """`(absolus, erreur)` — chaque chemin doit rester sous la racine du coffre."""
     if chemins is None:
@@ -400,34 +465,58 @@ def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
     return absolus, ""
 
 
+ROLES = {
+    "prudent": (
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
+        "lecture seule : tu ne peux rien écrire, ni lancer de commande. Tu ne vois "
+        "pas sa conversation. Lis ce que demande la tâche, puis rends un compte "
+        "rendu bref et sourcé."
+    ),
+    "confiance": (
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
+        "le droit d'écrire des fichiers (jamais de terminal) : chaque écriture sera "
+        "validée par la personne. Le contrat de poche du coffre (extrait de son "
+        "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
+        "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
+        "puis rends un compte rendu bref et sourcé."
+    ),
+    "autonome": (
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
+        "le droit d'écrire des fichiers librement et de lancer des commandes du "
+        "terminal : chaque commande sera validée par la personne, pas les écritures. "
+        "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
+        "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
+        "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
+        "bref et sourcé."
+    ),
+    "dangereux": (
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », au "
+        "niveau Dangereux : tu peux écrire des fichiers et lancer des commandes du "
+        "terminal, sans validation. Le contrat de poche du coffre (extrait de son "
+        "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
+        "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
+        "puis rends un compte rendu bref et sourcé."
+    ),
+}
+
+
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
-             ecrire: bool = False) -> tuple[str, str]:
+             niveau: str = "prudent") -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
-    `ecrire` (tranche B2, revu par T3c) : ce que la personne a **demandé sur la
-    carte** — lecture seule ou écriture validée — borné par le droit de la
-    version. La version seule n'ouvre plus rien : ce drapeau est le choix
-    effectif, calculé par le pupitre puis reborne par le lanceur. Quand il est
-    vrai, le sous-agent charge le contrat du coffre et écrit **dans ses
-    règles**."""
-    if ecrire:
-        role = (
-            f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-            f"le droit d'écrire des fichiers (jamais de shell) : le contrat de poche du "
-            f"coffre (extrait de son contrat, qui fait foi) s'applique à toi, il est "
-            f"chargé dans ton dossier de travail. "
-            f"Tu ne vois pas sa conversation. Fais ce que demande la tâche, puis rends un "
-            f"compte rendu bref et sourcé."
-        )
-    else:
-        role = (
-            f"Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
-            f"lecture seule : tu ne peux rien écrire. Tu ne vois pas sa conversation. Lis "
-            f"ce que demande la tâche, puis rends un compte rendu bref et sourcé."
-        )
+    `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
+    niveau de la version est le seul réglage de permission) — prudent : lecture
+    seule ; confiance : écritures validées, jamais de terminal ; autonome :
+    écritures **libres** et commandes validées sur la carte (décision
+    2026-11-15) ; dangereux : écritures et commandes sans validation. À partir
+    de confiance, le sous-agent charge le contrat du coffre et écrit **dans
+    ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
+    qui le borne.
+    """
+    role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
     lignes = [role, "", f"Tâche : {tache}"]
     if absolus:
-        lignes += ["", f"Chemins à {'lire' if not ecrire else 'traiter'} (racine du coffre : {coffre}) :"]
+        lignes += ["", f"Chemins à {'lire' if niveau == 'prudent' else 'traiter'} (racine du coffre : {coffre}) :"]
         lignes += [f"- {c}" for c in absolus]
     return fiche, "\n".join(lignes)
 
@@ -523,10 +612,7 @@ class Pupitre:
             "id": identifiant, "session": id_session, "decidee": threading.Event(),
             "place": threading.Event(), "carte": None, "poser": None,
             "decision": None, "version": None, "arret": threading.Event(), "fournisseur": None,
-            # T3c : la demande porte le **choix de la personne**, pas la version.
-            # Lecture seule par défaut ; seule une écriture explicitement cochée
-            # sur la carte l'ouvre, et la version la borne encore (`ecrire`).
-            "ecrire": False,
+
             # T3b : les écritures demandées par le sous-agent pendant ce tour —
             # proposées, tranchées, puis constatées. Elles vivent hors de la
             # carte et y sont publiées à chaque fois (voir `_publiques`), parce
@@ -542,8 +628,8 @@ class Pupitre:
         with self._verrou:
             self._demandes.pop(demande["id"], None)
 
-    def decider(self, id_session: str, identifiant: str, decision: str, version: Optional[str],
-                ecrire: bool = False) -> None:
+    def decider(self, id_session: str, identifiant: str, decision: str,
+                version: Optional[str]) -> None:
         with self._verrou:
             demande = self._demandes.get(identifiant)
             if demande is None or demande["session"] != id_session:
@@ -551,11 +637,6 @@ class Pupitre:
             if demande["decidee"].is_set():
                 raise ValueError("cette proposition est déjà tranchée")
             demande["decision"], demande["version"] = decision, version
-            # T3c : « lecture seule » (défaut) ou « écriture validée ». Seul un
-            # vrai `True` l'ouvre — une chaîne, un 1 ou l'absence restent en
-            # lecture seule. La version, elle, n'est qu'un plafond (voir le
-            # déroulé et `gestionnaire/agents.py`).
-            demande["ecrire"] = ecrire is True
         demande["decidee"].set()
 
     def arreter(self, id_session: str, identifiant: str) -> None:
@@ -728,6 +809,62 @@ class Pupitre:
             entree["etat"] = "accordee" if entree["accorde"] else "refusee"
         entree["reponse"].set()
 
+    def demander_commande(self, demande: dict, permission: dict, racine: str,
+                          agent: str = "", delai: float = 600.0,
+                          publier: Optional[Callable[[dict], None]] = None) -> bool:
+        """Montre une **commande** du sous-agent (niveau autonome) et attend la
+        réponse de la personne (décision 2026-11-14 : « chaque commande validée
+        sur la carte »).
+
+        La commande vit dans la même liste que les écritures — les boutons de
+        la carte sont les mêmes, la route qui tranche aussi (`_post_sous_agent`,
+        `ecritures/<cle>`) — mais elle porte `genre: "commande"` : pas de
+        chemin, pas d'aperçu, **pas de constat** (rien à comparer sur le
+        disque). Refuser, expirer ou être arrêté rendent `False`, comme pour
+        une écriture.
+
+        La commande affichée est celle de l'agent (`permissions.commande_de`),
+        à défaut le titre de l'appel — jamais une reconstruction inventée.
+        """
+        from . import permissions as module_permissions
+        texte = module_permissions.commande_de(permission) \
+            or (permission.get("toolCall") or {}).get("title") or ""
+        entree = {
+            "id": f"cmd-{len(demande.get('ecritures') or []) + 1}",
+            "chemin": texte[:2000], "genre": "commande", "plus": 0, "moins": 0,
+            "diff": "", "zone": "terminal", "etat": "attente", "raison": "",
+            "copie": "", "apercu": "", "quand": ecritures_temoin.maintenant(),
+            "accorde": None, "reponse": threading.Event(),
+            "posee_le": time.monotonic(), "delai": delai,
+        }
+
+        def publier_etat() -> None:
+            poser = demande.get("poser")
+            if poser is None:
+                return
+            base = dict(demande.get("etat") or demande.get("carte") or {})
+            base.pop("ecritures", None)
+            poser(base)
+
+        publier_etat()
+        with self._verrou:
+            demande.setdefault("ecritures", []).append(entree)
+        limite = time.monotonic() + max(0.1, float(delai))
+        while not entree["reponse"].wait(0.2):
+            if demande["arret"].is_set():
+                entree["etat"], entree["raison"] = "expiree", "le sous-agent a été arrêté pendant l'attente"
+                publier_etat()
+                return False
+            if time.monotonic() >= limite:
+                entree["etat"], entree["raison"] = "expiree", f"personne n'a répondu en {float(delai):.0f} s"
+                publier_etat()
+                return False
+        accorde = entree.get("accorde") is True
+        entree["etat"] = "accordee" if accorde else "refusee"
+        entree["raison"] = "" if accorde else "refusée par la personne"
+        publier_etat()
+        return accorde
+
     def constater_ecritures(self, demande: dict) -> bool:
         """Après le tour : l'écriture accordée a-t-elle vraiment eu lieu ?
 
@@ -737,6 +874,10 @@ class Pupitre:
         change = False
         for entree in demande.get("ecritures") or []:
             if entree.get("etat") != "accordee":
+                continue
+            # Une commande validée (autonome) n'a pas de fichier à constater :
+            # elle vit et meurt sur la carte, sans témoin sur le disque.
+            if entree.get("genre") == "commande":
                 continue
             racine = entree.get("racine") or ""
             chemin = entree.get("chemin_absolu") or ""
@@ -785,11 +926,11 @@ class Pupitre:
         carte est désormais le seul canal du compte rendu, et l'agent reçoit
         `ACCUSE`.
 
-        `poser_carte` publie l'état de la carte ; `lancer(demande, version_id,
-        ecrire)` rend le fournisseur du sous-agent, prêt à `repondre`, et le
-        prompt. `ecrire` est le choix **effectif** (T3c) : ce que la personne a
-        demandé, borné par le droit de la version. Un lanceur qui l'ignore
-        rouvrirait ce que la carte vient de fermer.
+        `poser_carte` publie l'état de la carte ; `lancer(demande, version_id)`
+        rend le fournisseur du sous-agent, prêt à `repondre`, et le prompt. Le
+        **niveau** de la version (décision 2026-11-14 : le seul réglage de
+        permission) est relu par le lanceur — la carte l'affiche, mais c'est la
+        version enregistrée qui fait foi.
         `reveiller(id_session, etat_final)` (T2b) est appelé **une fois**, quand
         la carte atteint un état final : c'est lui qui fait revenir le compte
         rendu à l'agent, dans un tour suivant.
@@ -847,11 +988,12 @@ class Pupitre:
             # le réveil les portent sans rien ajouter. `ecrire_refuse` dit à
             # l'écran qu'une écriture a été demandée et n'a pas passé : un clic
             # qui ne promeut rien doit se voir, pas se deviner.
+            # Décision 2026-11-14 : plus de choix « peut écrire » sur la carte —
+            # le niveau de la version choisie est le seul réglage de permission,
+            # et la carte le dit avant que la file ne le prenne.
             choisie = next((v for v in carte.get("versions") or []
                             if v.get("id") == version_id), None)
-            demandee = demande.get("ecrire") is True
-            carte["ecrire"] = demandee and bool(choisie and choisie.get("ecrire") is True)
-            carte["ecrire_refuse"] = demandee and not carte["ecrire"]
+            carte["niveau"] = (choisie or {}).get("niveau", "prudent")
             if not self._prendre_place(demande):
                 poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
                 return
@@ -975,7 +1117,7 @@ class Pupitre:
         try:
             try:
                 fournisseur, prompt_systeme, instruction = lancer(
-                    dossier, version_id, carte.get("ecrire") is True, demande=demande)
+                    dossier, version_id, demande=demande)
             except Exception as exc:  # noqa: BLE001 — la réponse doit revenir
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": str(exc)})
                 return f"le sous-agent n'a pas pu partir : {exc}"
