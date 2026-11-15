@@ -366,7 +366,7 @@ function chargerVersions() {
           <ul class="sous-menu-agent" hidden>
             ${g.versions.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}</button>
         </li>`).join("")}
           </ul>
         </li>`).join("")
@@ -415,6 +415,15 @@ function chargerVersions() {
       else await chargerModelesDeLOutil();
     }
   });
+}
+
+// Harnais d'outils (H1) : la case ne vaut que pour une version directe — un
+// pont ACP (« acp:… ») a les outils de son harnais.
+function montrerCaseOutils() {
+  const bloc = document.getElementById("bloc-version-outils");
+  const outil = document.getElementById("version-outil");
+  if (!bloc || !outil) return;
+  bloc.hidden = !outil.value || outil.value.startsWith("acp:");
 }
 
 function chargerModelesDeLOutil() {
@@ -504,6 +513,9 @@ function fermerFormulaireVersion() {
   document.getElementById("version-modele-libre").value = "";
   document.getElementById("version-niveau").value = "prudent";
   document.getElementById("version-catalogue").value = "agent";
+  const caseOutils = document.getElementById("version-outils-harnais");
+  if (caseOutils) caseOutils.checked = false;
+  montrerCaseOutils();
   libellerLeNiveau();
 }
 
@@ -579,6 +591,9 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
     document.getElementById("version-modele-libre").value = v.modele;
   }
   document.getElementById("version-catalogue").value = v.catalogue === "sous-agent" ? "sous-agent" : "agent";
+  const caseOutilsVersion = document.getElementById("version-outils-harnais");
+  if (caseOutilsVersion) caseOutilsVersion.checked = v.outils_harnais === true;
+  montrerCaseOutils();
   libellerLeNiveau();
   // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
   // sur un choix vide que l'enregistrement refuserait.
@@ -648,7 +663,7 @@ function chargerMcpDuFormulaire() {
   });
 }
 
-document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); });
+document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); montrerCaseOutils(); });
 document.getElementById("version-catalogue").addEventListener("change", () => libellerLeNiveau());
 document.getElementById("version-agent").addEventListener("change", () => chargerMcpDuFormulaire());
 
@@ -674,6 +689,8 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     niveau: document.getElementById("version-niveau").value,
     catalogue: document.getElementById("version-catalogue").value,
   };
+  const blocOutils = document.getElementById("bloc-version-outils");
+  if (blocOutils && !blocOutils.hidden) corps.outils_harnais = document.getElementById("version-outils-harnais").checked;
   // Dangereux ne s'enregistre pas sans son mot écrit (le même que pour une
   // session) : un accident de select ne doit pas pouvoir l'armer.
   if (corps.niveau === "dangereux") {

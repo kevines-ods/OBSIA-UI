@@ -326,6 +326,7 @@ python3 tests/test_lecture_des_secrets.py  # lecture : chemins secrets refusés 
 python3 tests/test_harnais_lire.py         # harnais H1 : lire, boucle et fournisseur
 python3 tests/test_harnais_version.py      # harnais H1 : la case « outils du harnais »
 python3 tests/test_harnais_session.py      # harnais H1 : de bout en bout par le serveur
+python3 tests/test_harnais_case_page.py    # harnais H1 : la case à l'écran (Chromium)
 python3 tests/test_versions_utilisables.py    # des versions d'agent utilisables (US-81 à US-83)
 python3 tests/test_zones_du_coffre.py    # zones de lecture et d'écriture du contrat, secrets refusés
 python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : code, type et en-têtes de protection figés
