@@ -266,7 +266,7 @@ document.getElementById("tache").addEventListener("click", (e) => {
   // H4 : arrêter la commande du harnais — le tour continue, le modèle
   // apprend que la personne l'a arrêtée.
   const arretCommande = e.target.closest("[data-arreter-commande]");
-  if (arretCommande) {
+  if (arretCommande && arretCommande.dataset && arretCommande.dataset.arreterCommande) {
     tenter(async () => {
       await appel("POST", `/sessions/${idSessionCourante}/arret-commande`, {});
       await rafraichir();

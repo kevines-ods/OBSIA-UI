@@ -1288,9 +1288,9 @@ class SessionsMixin:
                         # distant ; un modèle local le reçoit tel quel.
                         # H4 : la commande s'arrête au bouton de sa carte ou
                         # à l'arrêt du tour, et sa sortie se suit à l'écran.
-                        arret_commande = _L_un_ou_l_autre(arretable["arret"], arretable["commande"])
+                        arret_commande = harnais.ArretMultiple(arretable["arret"], arretable["commande"])
                         terminal_du_tour = harnais.ContexteTerminal(
-                            dossier=_dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
+                            dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
@@ -2100,30 +2100,3 @@ class SessionsMixin:
                           journal=self.deps.journal_demandes)
         return self.deps.magasin.demander_permission(session, tour, permission, statut)
 
-
-class _L_un_ou_l_autre:
-    """Deux arrêts vus comme un seul (H4) : le bouton de la commande, ou
-    l'arrêt du tour."""
-
-    def __init__(self, *evenements):
-        self.evenements = evenements
-
-    def is_set(self) -> bool:
-        return any(e.is_set() for e in self.evenements)
-
-
-def _dossier_de_travail(chemin_coffre: str, chantier: str) -> str:
-    """Où tourne une commande du harnais (H4) : le `code/` du projet du
-    chantier s'il existe, sinon le dossier du projet, sinon la racine du
-    coffre. Le carnet est rangé sous `<projet>/carnets/` ou à la racine du
-    projet."""
-    racine = os.path.realpath(chemin_coffre)
-    if chantier:
-        projet = os.path.dirname(os.path.join(racine, chantier))
-        if os.path.basename(projet) == "carnets":
-            projet = os.path.dirname(projet)
-        projet = os.path.realpath(projet)
-        if os.path.commonpath([racine, projet]) == racine and os.path.isdir(projet):
-            code = os.path.join(projet, "code")
-            return code if os.path.isdir(code) else projet
-    return racine
