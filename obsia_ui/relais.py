@@ -1,0 +1,544 @@
+"""Le relais réseau des sous-agents (2026-11-15, tranche A1) — mode journal.
+
+Le bac des sous-agents (`obsia_ui.bac`) ferme le réseau (`--unshare-net`) :
+il ne reste que `lo`. Ce qui sort passe par **ce relais**, qui vit sous
+l'utilisateur, hors du bac :
+
+- une socket unix en `0600` sous `$XDG_RUNTIME_DIR/obsia-bac/relais.sock`,
+  jamais un port TCP sur la machine ;
+- la socket est montée dans le bac, où un transféreur TCP→unix écoute
+  `127.0.0.1:3128` (netns du bac — invisible ailleurs) et porte tout vers
+  elle ; `SOURCE_TRANSFEREUR` en est le source, embarqué : le bac n'a pas
+  le dépôt sous les yeux ;
+- les ponts reçoivent `HTTP_PROXY`/`HTTPS_PROXY` (`NODE_USE_ENV_PROXY=1`
+  pour claude, avec son bruit mesuré : télémétrie, mise à jour, rapports
+  d'erreur coupés) : c'est à eux de s'y tenir — la mesure dit qui le fait.
+
+**Mode journal** (décision de l'utilisateur, option A de l'Administrateur) :
+le relais **laisse tout passer** et consigne une ligne par connexion —
+horodatage, version du sous-agent, hôte, port, octets montants/descendants,
+durée. Rien d'autre : **aucune valeur d'en-tête, aucun contenu, aucune
+URL** — le tunnel TLS est opaque, et le journal ne sait pas lire dedans.
+Il vit dans le dossier de données d'OBSIA-UI, jamais dans le coffre ni
+dans le dépôt.
+
+Le `CONNECT hôte:port` des tunnels TLS n'est pas intercepté : le relais
+compose le numéro et recopie les octets. Le HTTP simple (requête absolue —
+les modèles locaux en HTTP, notamment) est réécrite en forme origine et
+relais mot pour mot. Les modèles locaux passent par là comme le reste.
+
+Fil de l'interface (`construire_serveur` le démarre, l'arrête avec elle) :
+`demarrer` est idempotent — socket vivante, rien à faire ; morte, on la
+rebâtit. Relais absent : `vivant` répond faux et le bac refuse le départ
+(`bac.RefusBac`, raison affichée) — fail-closed, comme le reste.
+
+Bibliothèque standard uniquement. Mesuré le 2026-11-15 : le bac sans
+réseau ne joint rien hors de lui (y compris sa propre machine), la même
+sonne à travers le relais joint, et le journal en dit les octets.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import selectors
+import socket
+import threading
+import time
+from typing import Optional
+
+#: L'adresse du transféreur **dans le bac** — le seul point de sortie que
+#: les ponts connaissent. Boucle locale du netns du bac : invisible ailleurs.
+PROXY = "127.0.0.1:3128"
+
+#: L'étiquette que le transféreur place en tête de chaque flux, pour que le
+#: journal dise **quelle version** a pris cette ligne. Le nom d'une version,
+#: jamais un secret.
+ETIQUETTE = "X-Obsia-Sous-Agent"
+
+#: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
+#: pouvoir faire tomber l'interface — ni saturer ses descripteurs, ni
+#: remplir son disque. Valeurs mesurées pour un interface qui ne tourne
+#: qu'un ou deux sous-agents à la fois.
+PLAFOND_CONNEXIONS = 64
+#: Combien un seul sous-agent peut tenir à la fois — les siennes comptent
+#: double : c'est lui qui a tout intérêt à ouvrir sans fin.
+PLAFOND_PAR_ETIQUETTE = 16
+#: Trop grand pour une tête HTTP honnête (quelques Ko, pas 64).
+TETE_MAX = 8 * 1024
+#: Un nom DNS complet, jamais 64 Ko (RFC 1035 : 253 en présentation).
+HOTE_MAX = 253
+#: Le temps de lire la tête : une connexion qui n'enverra jamais rien ne
+#: garde pas sa place bien longtemps.
+DELAI_LA_TETE = 15.0
+#: Le temps de joindre la cible, **résolution DNS comprise** —
+#: `socket.create_connection` couvre les deux.
+DELAI_CONNEXION = 15.0
+#: Un tunnel établi qui ne dit plus rien : quelques minutes et il ferme
+#: (une heure de silence ne va pas s'écrire tout seul).
+DELAI_INACTIVITE = 300.0
+#: Un tunnel ne vit pas plus d'une heure, même bavard.
+DUREE_MAX_TUNNEL = 3600.0
+#: Le journal tourne : quelques Mo par file, quelques files gardées.
+TAILLE_JOURNAL = 4 * 1024 * 1024
+TOURS_DE_JOURNAL = 3
+
+#: Refus opposé au départ d'un sous-agent sans relais vivant — le texte
+#: part sur la carte, mot pour mot.
+REFUS_RELAIS = ("relais réseau absent : le bac ferme le réseau, et sans lui "
+                "le sous-agent n'a nulle part où aller — il ne part pas")
+
+#: Le transféreur TCP→unix qui vit dans le bac : `{python}`, `{socket}`,
+#: `{etiquette}` sont les trous. Un process : fils du transféreur pour
+#: l'écoute, puis `execvp` le pont — il est remplacé, l'écoute survit
+#: (`--die-with-parent` la referme avec le bac). Les octets ne se lisent
+#: pas : ils se recopient, et l'étiquette part devant la tête HTTP.
+SOURCE_TRANSFEREUR = """#!{python}
+import os, socket, sys, threading
+
+SOCKET, ETIQUETTE, PORT = sys.argv[1], sys.argv[2], int(sys.argv[3])
+
+
+def ecouter():
+    serveur = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    serveur.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    serveur.bind(("127.0.0.1", PORT))
+    serveur.listen(16)
+    while True:
+        try:
+            client, _ = serveur.accept()
+        except OSError:
+            return
+        threading.Thread(target=relayer, args=(client,), daemon=True).start()
+
+
+def relayer(client):
+    relais = None
+    try:
+        relais = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        relais.connect(SOCKET)
+        relais.sendall(("X-Obsia-Sous-Agent: " + ETIQUETTE + "\\r\\n").encode("utf-8", "replace"))
+
+        def un_sens(source, destinataire, automatique):
+            while True:
+                try:
+                    bout = source.recv(65536)
+                except OSError:
+                    return
+                if not bout:
+                    try:
+                        destinataire.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
+                    return
+                try:
+                    destinataire.sendall(bout)
+                except OSError:
+                    return
+
+        fils = [threading.Thread(target=un_sens, args=(client, relais, True), daemon=True),
+                threading.Thread(target=un_sens, args=(relais, client, True), daemon=True)]
+        for f in fils:
+            f.start()
+        for f in fils:
+            f.join()
+    except OSError:
+        pass
+    finally:
+        for f in (client, relais):
+            if f is not None:
+                try:
+                    f.close()
+                except OSError:
+                    pass
+
+
+if os.fork() == 0:
+    ecouter()
+    os._exit(0)
+os.execvp(sys.argv[4], sys.argv[4:])
+"""
+
+
+def chemin_socket() -> str:
+    """La socket du relais, sous `$XDG_RUNTIME_DIR` — tmpfs par utilisateur,
+    jamais dans le coffre ni dans la maison remontée."""
+    base = os.environ.get("XDG_RUNTIME_DIR") or ""
+    return os.path.join(base, "obsia-bac", "relais.sock")
+
+
+def vivant(chemin: str = "") -> bool:
+    """Le relais répond-il sur sa socket ? Une `connect()` nue, rien d'autre —
+    le relais ferme cette poignée vide sans la consigner."""
+    cible = chemin or chemin_socket()
+    essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        essai.connect(cible)
+        return True
+    except OSError:
+        return False
+    finally:
+        essai.close()
+
+
+def environnement(outil: str, sous_agent: str = "") -> dict[str, str]:
+    """Ce que les ponts du bac reçoivent pour parler au relais : proxy sur le
+    transféreur (son adresse n'existe que dans le bac) et, pour claude, le
+    bruit coupé que l'Administrateur a conseillé. `sous_agent` : le nom de la
+    version, pour le journal — un nom, jamais un secret."""
+    env = {
+        "HTTP_PROXY": f"http://{PROXY}", "HTTPS_PROXY": f"http://{PROXY}",
+        "http_proxy": f"http://{PROXY}", "https_proxy": f"http://{PROXY}",
+        # La boucle locale du bac seulement : opencode s'y parle à lui-même
+        # (mesuré : sans elle, son serveur interne devient injoignable). Dans
+        # le netns du bac, rien d'autre n'y vit — pas d'échappatoire.
+        "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
+        "OBSIA_SOUS_AGENT": sous_agent,
+        # Le cache de npx : `~/.npm` est monté en lecture dans le bac et le
+        # pont « à la demande » de claude écrit dedans (mesuré 2026-11-15 :
+        # EROFS). Le cache vit dans le `$HOME` jetable du bac — même chemin
+        # dedans et dehors.
+        "npm_config_cache": os.path.join(os.environ.get("HOME") or "~", ".npm-cache"),
+    }
+    nom = (outil or "").strip().lower()
+    if nom == "acp:claude":
+        env.update({
+            "NODE_USE_ENV_PROXY": "1",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "DISABLE_TELEMETRY": "1",
+            "DISABLE_AUTOUPDATER": "1",
+            "DISABLE_ERROR_REPORTING": "1",
+        })
+    return env
+
+
+class Relais:
+    """La socket et le journal. Un fil de l'interface, un fil par connexion,
+    et une seule ligne de journal par connexion — jamais le contenu."""
+
+    def __init__(self, dossier_donnees: str, chemin: str = "") -> None:
+        self.chemin = chemin or chemin_socket()
+        self.journal = os.path.join(os.path.abspath(dossier_donnees),
+                                    "relais-journal.jsonl")
+        self._verrou = threading.Lock()
+        self._stop = threading.Event()
+        self._serveur: Optional[socket.socket] = None
+        # Revue #208 : les places occupées, comptées sous un verrou propre
+        # (le verrou du journal n'attend pas pour ça).
+        self._compteur = threading.Lock()
+        self._actives = 0
+        self._par_etiquette: dict[str, int] = {}
+
+    def demarrer(self) -> None:
+        """Idempotent : socket vivante, on ne touche à rien — une deuxième
+        interface sur la même machine partage le premier relais. Morte ou
+        absente : on la rebâtit (un restant de socket ne répond plus)."""
+        if vivant(self.chemin):
+            return
+        dossier = os.path.dirname(self.chemin)
+        os.makedirs(dossier, exist_ok=True)
+        os.makedirs(os.path.dirname(self.journal), exist_ok=True)
+        try:
+            os.chmod(dossier, 0o700)
+        except OSError:
+            pass
+        if os.path.lexists(self.chemin):
+            os.unlink(self.chemin)
+        serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        serveur.bind(self.chemin)
+        os.chmod(self.chemin, 0o600)
+        serveur.listen(16)
+        serveur.settimeout(0.2)
+        self._serveur = serveur
+        self._stop.clear()
+        threading.Thread(target=self._ecouter, daemon=True,
+                        name="relais-bac").start()
+
+    def arreter(self) -> None:
+        """Refermé avec l'interface ; la socket part avec."""
+        self._stop.set()
+        if self._serveur is not None:
+            try:
+                self._serveur.close()
+            except OSError:
+                pass
+        if os.path.lexists(self.chemin):
+            try:
+                os.unlink(self.chemin)
+            except OSError:
+                pass
+
+    # -------------------------------------------------------------- écoute
+    def _ecouter(self) -> None:
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._serveur.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            # Revue #208 : chaque place est comptée avant d'être prise — une
+            # armée de connexions hostiles n'ouvre pas un fil chacune.
+            with self._compteur:
+                complet = self._actives >= PLAFOND_CONNEXIONS
+            if complet:
+                self._refuser(conn, "plafond")
+                continue
+            threading.Thread(target=self._servir, args=(conn,), daemon=True).start()
+
+    def _refuser(self, client: socket.socket, raison: str,
+                  sous_agent: str = "", hote: str = "", port: int = 0) -> None:
+        """Un refus qui se dit : 503 au client, une ligne au journal —
+        champ `refus` — puis refermé. Jamais de fil ouvert pour attendre."""
+        try:
+            client.sendall(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+        except OSError:
+            pass
+        try:
+            client.close()
+        except OSError:
+            pass
+        self._consigner(sous_agent, hote, port, 0, 0, 0, refus=raison)
+
+    def _servir(self, client: socket.socket) -> None:
+        """Une connexion, un fil, des bornes partout : lire la tête bornée,
+        valider la cible, joindre sous délai, recopier sans jamais dormir
+        indéfiniment — et consigner une ligne, la seule."""
+        debut = time.monotonic()
+        sous_agent, hote, port = "", "", 0
+        compte = {"montants": 0, "descendants": 0}
+        cible: Optional[socket.socket] = None
+        with self._compteur:
+            self._actives += 1
+        try:
+            tete, reste, depassee = self._la_tete(client)
+            if not tete:
+                if depassee:
+                    # une tête qui dépasse la borne : refermée et consignée
+                    self._refuser(client, "tete")
+                return  # la sonde de vie du bac, ou rien : on ne consigne pas
+            sous_agent, lignes = self._l_etiquette(tete)
+            hote, port, a_ecrire = self._decortiquer(lignes[0].strip(), lignes)
+            if not self._hote_valide(hote, port):
+                client.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                return
+            with self._compteur:
+                occupes = self._par_etiquette.get(sous_agent, 0)
+                sature = occupes >= PLAFOND_PAR_ETIQUETTE
+                if not sature:
+                    self._par_etiquette[sous_agent] = occupes + 1
+            if sature:
+                self._refuser(client, "plafond_de_version",
+                              sous_agent=sous_agent, hote=hote, port=port)
+                return
+            try:
+                cible = socket.create_connection((hote, port), timeout=DELAI_CONNEXION)
+                cible.settimeout(None)
+                client.settimeout(None)
+                if a_ecrire is not None:
+                    # HTTP simple : la tête réécrite part, suivie du tampon lu
+                    cible.sendall(a_ecrire)
+                    compte["montants"] += len(a_ecrire)
+                    if reste:
+                        cible.sendall(reste)
+                        compte["montants"] += len(reste)
+                        reste = b""
+                else:
+                    # CONNECT : on acquiesce, la tête ne part pas
+                    client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                    if reste:
+                        cible.sendall(reste)
+                        compte["montants"] += len(reste)
+                        reste = b""
+                self._tuyau(client, cible, compte, debut)
+            finally:
+                with self._compteur:
+                    restant = self._par_etiquette.get(sous_agent, 1) - 1
+                    if restant > 0:
+                        self._par_etiquette[sous_agent] = restant
+                    else:
+                        self._par_etiquette.pop(sous_agent, None)
+        except OSError:
+            pass
+        finally:
+            with self._compteur:
+                self._actives -= 1
+            for ferme in (client, cible):
+                if ferme is not None:
+                    try:
+                        ferme.close()
+                    except OSError:
+                        pass
+        self._consigner(sous_agent, hote, port, compte["montants"],
+                        compte["descendants"],
+                        int((time.monotonic() - debut) * 1000))
+
+    # -------------------------------------------------------------- tuyaux
+    @staticmethod
+    def _la_tete(client: socket.socket) -> tuple[bytes, bytes]:
+        """La tête (jusqu'à la ligne vide) et ce qui la suit déjà dans le
+        tampon — un tunnel TLS peut y coller son premier paquet."""
+        morceau = b""
+        client.settimeout(DELAI_LA_TETE)
+        while b"\r\n\r\n" not in morceau and len(morceau) < TETE_MAX:
+            try:
+                bout = client.recv(65536)
+            except OSError:
+                return b"", b""
+            if not bout:
+                break
+            morceau += bout
+        tete, sep, reste = morceau.partition(b"\r\n\r\n")
+        if sep:
+            return tete + sep, reste, False
+        return b"", b"", len(morceau) >= TETE_MAX
+
+    @staticmethod
+    def _l_etiquette(tete: bytes) -> tuple[str, list[str]]:
+        """L'étiquette posée par le transféreur, et la tête sans elle."""
+        lignes = tete.decode("latin-1", "replace").split("\r\n")
+        sous_agent = ""
+        autres: list[str] = []
+        for ligne in lignes:
+            if ligne.lower().startswith(ETIQUETTE.lower() + ":"):
+                sous_agent = ligne.split(":", 1)[1].strip()[:80]
+            else:
+                autres.append(ligne)
+        return sous_agent, autres
+
+    @staticmethod
+    def _hote_valide(hote: str, port: int) -> bool:
+        """un nom DNS ou une IP — jamais 64 Ko, jamais un chemin, jamais
+        `..` — et un port dans son intervalle. Le journal ne sait donc
+        qu'écrire des cibles honnêtes, et dialer aussi."""
+        if not hote or len(hote) > HOTE_MAX or not (1 <= port <= 65535):
+            return False
+        if any(c in hote for c in "/\\?#@ 	"):
+            return False
+        chiffres = hote.split(".")
+        if all(m.isdigit() for m in chiffres) and len(chiffres) == 4:
+            # IPv4 : une adresse, pas un masque de trente Ko
+            return True
+        # IPv6 brute ou nom DNS : caractères licites, pas de point double
+        autorises = set("0123456789abcdefABCDEF.:-_.")
+        if all(c in autorises for c in hote) and ".." not in hote:
+            return True
+        return False
+
+    @staticmethod
+    def _decortiquer(requete: str, lignes: list[str]) -> tuple[str, int, Optional[bytes]]:
+        """La cible de deux formes : `CONNECT hôte:port` (tunnel — rien à
+        écrire, la tête ne part pas) ou `VERBE http://hôte:port/chemin` (HTTP
+        simple, réécrit en forme origine). Le reste de la tête part tel quel,
+        jamais l'étiquette."""
+        morceaux = requete.split()
+        if len(morceaux) >= 2 and morceaux[0].upper() == "CONNECT":
+            cible = morceaux[1]
+            if ":" in cible:
+                hote, brut = cible.rsplit(":", 1)
+                try:
+                    return hote, int(brut), None
+                except ValueError:
+                    return "", 0, None
+            return cible, 443, None
+        if len(morceaux) >= 2 and "://" in morceaux[1]:
+            schema, reste = morceaux[1].split("://", 1)
+            autorite, _, chemin = reste.partition("/")
+            port = 443 if schema.lower() == "https" else 80
+            hote = autorite
+            if ":" in autorite:
+                hote, brut = autorite.rsplit(":", 1)
+                try:
+                    port = int(brut)
+                except ValueError:
+                    return "", 0, None
+            protocol = morceaux[2] if len(morceaux) > 2 else "HTTP/1.1"
+            premiere = f"{morceaux[0]} /{chemin} {protocol}" if chemin else requete
+            tete = "\r\n".join([premiere]
+                               + [l for l in lignes[1:] if l.strip()]) + "\r\n\r\n"
+            return hote, port, tete.encode("latin-1", "replace")
+        return "", 0, None
+
+    @staticmethod
+    def _tuyau(client: socket.socket, cible: socket.socket, compte: dict,
+               debut: float) -> None:
+        """La tuyauterie **dans le fil de la connexion** (revue #208) : un
+        `selectors` regarde les deux bouts, pas de fil par sens — une
+        connexion coûte un fil, pas trois. Chaque octet est compté en
+        passant, jamais gardé. Trois raisons de finir : un bout qui se
+        referme, l'inactivité (aucun octet pendant `DELAI_INACTIVITE`), ou
+        l'âge (`DUREE_MAX_TUNNEL`). Le compte se **cumule**, il ne repart
+        jamais de zéro."""
+        selecteur = selectors.DefaultSelector()
+        selecteur.register(client, selectors.EVENT_READ, ("montants", client, cible))
+        selecteur.register(cible, selectors.EVENT_READ,
+                           ("descendants", cible, client))
+        derniere = time.monotonic()
+        try:
+            while True:
+                present = time.monotonic()
+                reste_vie = DUREE_MAX_TUNNEL - (present - debut)
+                if reste_vie <= 0:
+                    return
+                events = selecteur.select(min(DELAI_INACTIVITE, reste_vie))
+                if not events:
+                    if time.monotonic() - derniere >= DELAI_INACTIVITE:
+                        return
+                    continue
+                for cle, _ in events:
+                    nom, source, destinataire = cle.data
+                    try:
+                        bout = source.recv(65536)
+                        if not bout:
+                            try:
+                                destinataire.shutdown(socket.SHUT_WR)
+                            except OSError:
+                                pass
+                            return
+                        destinataire.sendall(bout)
+                    except OSError:
+                        return
+                    compte[nom] += len(bout)
+                    derniere = time.monotonic()
+        finally:
+            selecteur.close()
+
+    # -------------------------------------------------------------- journal
+    def _consigner(self, sous_agent: str, hote: str, port: int,
+                   montants: int, descendants: int, duree_ms: int,
+                   refus: str = "") -> None:
+        """Une ligne, une connexion : horodatage, version, hôte, port,
+        octets, durée — rien d'autre. Jamais une valeur d'en-tête, jamais un
+        contenu, jamais une URL. Sans cible et sans refus, rien (la sonde de
+        vie). Les champs se tronquent, le journal tourne par taille : le
+        disque ne se remplit pas d'un seul tenant (revue #208)."""
+        if not hote and not refus:
+            return  # le vide de la sonde de vie : on ne consigne pas le vide
+        entree = {
+            "horodatage": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "sous_agent": sous_agent[:80], "hote": hote[:HOTE_MAX],
+            "port": port,
+            "octets_montants": montants, "octets_descendants": descendants,
+            "duree_ms": duree_ms,
+        }
+        if refus:
+            entree["refus"] = refus[:40]
+        ligne = json.dumps(entree, ensure_ascii=False)
+        with self._verrou:
+            self._tourner_si_gros()
+            with open(self.journal, "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+
+    def _tourner_si_gros(self) -> None:
+        """La rotation : au-delà de `TAILLE_JOURNAL`, les anciens files se
+        décalent d'un cran (`.2` part au néant) et le nouveau repart."""
+        try:
+            if os.path.getsize(self.journal) < TAILLE_JOURNAL:
+                return
+        except OSError:
+            return
+        for tour in range(TOURS_DE_JOURNAL - 1, 0, -1):
+            ancien = f"{self.journal}.{tour}"
+            if os.path.exists(ancien):
+                os.replace(ancien, f"{self.journal}.{tour + 1}")
+        os.replace(self.journal, f"{self.journal}.1")

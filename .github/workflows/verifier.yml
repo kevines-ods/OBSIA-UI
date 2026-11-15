@@ -364,6 +364,7 @@ jobs:
           # Bac à sable (2026-11-15) : bwrap pour tout sous-agent lancé, murs
           # prouvés en vrai, vibe « ask » vérifié, fail-closed sans bwrap.
           lancer python3 tests/test_bac_sous_agents.py
+          lancer python3 tests/test_relais_bac.py
           # T3b : le sous-agent qui demande à écrire attend la personne. La
           # carte montre le chemin, la zone et l'aperçu ; rien ne s'écrit sans
           # réponse ; l'accord est un `allow-once`, l'acte rejugé, la copie

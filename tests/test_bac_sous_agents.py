@@ -6,7 +6,8 @@ monté en lecture seule, un seul dossier ouvert en écriture —
 `0-EN-VRAC/<nom-assaini-de-la-version>/` —, `$HOME` en tmpfs avec seulement
 ce que le pont exige en lecture, `/proc` isolé (`--unshare-pid`) et
 l'environnement épuré **avant** exec (jamais de valeur dans argv). Le réseau
-reste ouvert dans cette tranche : la carte et la page le disent.
+est fermé depuis le relais (mode journal) : tout passe par lui, tout y est
+consigné — la carte et la page le disent.
 
 Et : le juge de la voie sous-agent et le bac disent **la même chose** — la
 zone d'écriture devient le dossier ouvert, rien d'autre (option A validée).
@@ -18,8 +19,8 @@ Cette suite prouve :
      n'accorde l'écriture QUE dans ce dossier — le reste de `0-EN-VRAC/`
      compris ;
   3. les murs de la commande : coffre en lecture seule, dossier ouvert et
-     dossier de travail en écriture, `--unshare-pid`, pas de `--unshare-net`
-     (réseau ouvert), et l'environnement épuré ;
+     dossier de travail en écriture, `--unshare-pid`, réseau fermé (`--unshare-net`)
+     — réseau fermé, relais du jour — et l'environnement épuré ;
   4. preuve réelle dans un faux coffre : écrire dans le dossier ouvert
      réussit, écrire ailleurs dans le coffre échoue, lire un fichier hors
      bac échoue, lire le coffre marche ;
@@ -109,6 +110,15 @@ for ligne in sys.stdin:
 
 
 def main():
+    # Le relais du bac (réseau fermé depuis la tranche A1) : la suite vit
+    # sous un `$XDG_RUNTIME_DIR` jetable et démarre son propre relais — les
+    # murs refusent de se bâtir sans (fail-closed).
+    from obsia_ui import relais as module_relais
+    xdg_garde = os.environ.get("XDG_RUNTIME_DIR")
+    faux_xdg = tempfile.mkdtemp(prefix="obsia-xdg-")
+    os.environ["XDG_RUNTIME_DIR"] = faux_xdg
+    le_relais = module_relais.Relais(os.path.join(faux_xdg, "donnees"))
+    le_relais.demarrer()
     faux = tempfile.mkdtemp(prefix="obsia-bac-")
     coffre = os.path.join(faux, "coffre")
     travail = os.path.join(faux, "chantier")
@@ -174,7 +184,7 @@ def main():
     verifier("le dossier de travail reste inscriptible (le contrat y vit)",
              f"--bind {travail} {travail}" in texte)
     verifier("/proc est isolé", "--unshare-pid" in texte)
-    verifier("le réseau reste ouvert (pas de --unshare-net)", "--unshare-net" not in texte)
+    verifier("le réseau est fermé dans le bac", "--unshare-net" in texte)
     verifier("$HOME est jetable", f"--tmpfs {os.path.expanduser('~')}" in texte)
 
     env = {"PATH": "/usr/bin:/bin", "HOME": "/home/qqun", "MISTRAL_API_KEY": "cle-du-modele",
@@ -501,6 +511,9 @@ def main():
         verifier("revue #205 : la clé du modèle entre par l'environnement, pas par un fichier",
                  r.get("cle_env") == "presente", str(r))
 
+    le_relais.arreter()
+    if xdg_garde is not None:
+        os.environ["XDG_RUNTIME_DIR"] = xdg_garde
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1

@@ -16,8 +16,10 @@ harness. Les décisions du 2026-11-15 :
   tmpfs — perdus, c'est voulu ;
 - `/proc` est isolé (`--unshare-pid`) : le bac ne voit pas les autres
   processus ;
-- le **réseau reste ouvert** dans cette tranche (le relais viendra ensuite) :
-  la carte du sous-agent et la page Sous-agents le disent ;
+- le **réseau est fermé** (`--unshare-net`, relais du 2026-11-15) : tout ce
+  qui sort passe par le relais en mode journal (`obsia_ui.relais`) — tout y
+  est autorisé et consigné (hôte, port, octets, durée — jamais un contenu,
+  jamais une valeur d'en-tête). Sans relais vivant, aucun départ ;
 - l'environnement est **épuré avant exec** (`epurer`) : le jeton de
   l'interface (`OBSIA_UI_*`) n'y entre jamais, la clé du modèle y reste —
   le pont en a besoin pour joindre son API. Jamais de valeur dans argv :
@@ -39,6 +41,8 @@ import re
 import shutil
 import unicodedata
 from typing import Optional
+
+from . import relais as module_relais
 
 
 class RefusBac(OSError):
@@ -87,7 +91,7 @@ ENV_GARDEES = frozenset({
     "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
     "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
-    "NODE_ENV", "NODE_OPTIONS",
+    "NODE_ENV", "NODE_OPTIONS", "npm_config_cache",
 })
 
 #: Les jetons d'API : un pont en a besoin pour joindre son modèle. Le nom suffit
@@ -208,8 +212,22 @@ def _touches_de_maison(outil: str, maison: str = "") -> list[list[str]]:
     return murs
 
 
+def transfereur(dossier_travail: str, etiquete: str = "") -> list:
+    """L'argv du transféreur TCP→unix écrit dans le chantier, embarqué : le
+    bac n'a pas le dépôt sous les yeux. Rythme : le fil d'écoute, puis
+    `execvp` du pont à sa place. Relais mort : pas de transféreur — le départ
+    est refusé avant, dans `commande`."""
+    chem = os.path.join(dossier_travail, "relais-transfereur.py")
+    if not os.path.exists(chem):
+        with open(chem, "w", encoding="utf-8") as f:
+            f.write(module_relais.SOURCE_TRANSFEREUR.format(
+                python="/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3",
+            ))
+    return ["python3", chem, module_relais.chemin_socket(), etiquete, "3128"]
+
+
 def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
-             outil: str = "", maison: str = "") -> list:
+             outil: str = "", maison: str = "", etiquete: str = "") -> list:
     """L'argv complet du bac : `bwrap` + murs + la cible du pont, telle
     quelle. Aucune valeur d'environnement n'y entre — jamais de secret dans
     `ps`. La cible suit les murs : le dernier argv est le premier de `cible`.
@@ -226,6 +244,15 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
     ouvert = os.path.realpath(ouvert)
     maison = maison or _maison()
     verifier_sans_lien(racine, ouvert)
+    # Réseau fermé (2026-11-15, relais en mode journal) : il ne reste que
+    # `lo`, et tout ce qui sort passe par la socket du relais. Pas de relais
+    # vivant : pas de départ — le sous-agent n'irait nulle part.
+    if not module_relais.vivant():
+        raise RefusBac(module_relais.REFUS_RELAIS)
+    # Le chantier doit exister pour porter le transféreur : sans lui, rien.
+    if not (dossier_travail and os.path.isdir(dossier_travail)):
+        raise RefusBac("aucun dossier de travail pour le transféreur du "
+                       "relais — le sous-agent ne part pas")
     for borne, legende in ((racine, "dans le coffre"),
                            (ouvert, "dans le dossier ouvert"),
                            (maison, "dans la maison remontée")):
@@ -250,7 +277,11 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         "--tmpfs", "/var/tmp",
         "--tmpfs", maison,
         "--unshare-pid",
+        "--unshare-net",
         "--die-with-parent",
+        # La socket du relais, montée au même chemin : le transféreur du bac
+        # y connecte, le relais (hors bac) en tient l'autre bout.
+        "--ro-bind", module_relais.chemin_socket(), module_relais.chemin_socket(),
     ]
     for mur in _touches_de_maison(outil, maison=maison):
         murs_value += mur
@@ -261,7 +292,9 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
     if dossier_travail:
         murs_value += ["--bind", os.path.realpath(dossier_travail),
                        os.path.realpath(dossier_travail)]
-    return murs_value + list(cible)
+    # Le pont ne part pas seul : le transféreur l'ouvre en écoutant
+    # 127.0.0.1:3128 dans le netns du bac, puis le remplace sur place.
+    return murs_value + transfereur(dossier_travail, etiquete) + list(cible)
 
 
 def lancer(cible: list, environ: dict, racine: str, ouvert: str,
