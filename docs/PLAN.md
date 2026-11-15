@@ -1378,6 +1378,12 @@ Classée par zone et décidée par le niveau ; « demander » passe par le pupit
 - Critères : le carnet du chantier écrit avec ses témoins ; une écriture hors zone refusée au niveau Prudent ; refus au pupitre rendu au modèle.
 - Focus de revue : contenu vide ; fichier très long ; même écriture deux fois ; écriture sans chemin ; refus puis nouvel essai.
 
+#### Journal de H3
+
+- 2026-11-15 · `ecrire` : même décision (genre `edit`, diff à l'écran) ; garde des secrets reposée après l'accord ; témoins dans le dépôt de données du coffre, aucun dans un dépôt de code ; effet constaté · 4207ca9
+- 2026-11-15 · essai réel `lfm2.5-24b-a2b` sur un coffre temporaire, niveau Confiance : demande en attente au pupitre avec le diff ; refusée → rien d'écrit, le refus revient au modèle ; nouvel essai accordé → écrit, copie datée, preview, journal
+- 2026-11-15 · après le refus, le modèle a cru à un chemin faux et a retenté : le refus dit désormais sa cause et demande de ne pas retenter
+
 ### Tranche H4 — terminal en commandes isolées (après H2)
 
 Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau sur la carte, bornée en taille ; bouton « arrêter » ; annuler le tour ferme la commande et ses enfants. Le délai maximal est **mesuré avant d'être fixé** (durée réelle des suites de tests) et le flux vers la page reste vivant pendant une commande muette.

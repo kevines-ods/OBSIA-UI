@@ -72,6 +72,11 @@ OUTILS.append({
     },
 })
 
+#: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
+#: croit à un chemin faux et retente (essai réel lfm2.5, 2026-11-15).
+_SUITE_DU_REFUS = ("refusée par la personne ou par les règles de la session — "
+                   "ce n'est pas une erreur de chemin. Ne la retente pas : dis-le, ou demande.")
+
 #: Les options d'une demande : un accord valable une fois, ou un refus.
 _OPTIONS = [
     {"optionId": "allow_once", "name": "Autoriser une fois", "kind": "allow_once"},
@@ -104,7 +109,7 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         "options": _OPTIONS,
     }
     if demander(demande) is not True:
-        return f"Refusé : la lecture de « {cible} » n'a pas été accordée."
+        return f"Refusé : la lecture de « {cible} » est {_SUITE_DU_REFUS}"
     try:
         cible = chemin_lisible(chemin_coffre, cible)
     except HorsZone as exc:
@@ -195,7 +200,7 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         "options": _OPTIONS,
     }
     if demander(demande) is not True:
-        return f"Refusé : l'écriture de « {cible} » n'a pas été accordée."
+        return f"Refusé : l'écriture de « {cible} » est {_SUITE_DU_REFUS}"
     reel = _candidat(cible)
     racine = os.path.realpath(chemin_coffre)
     raison = _secret(reel, [racine], ecriture_en_zone=True)

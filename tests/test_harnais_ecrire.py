@@ -92,6 +92,7 @@ verifier("… sans copie ni preview", (fichiers("copies"), fichiers("previews"))
 
 # 4. refus
 r = ecrire("0-PROJETS/demo/carnet.md", "écrasé\n", refuser)
+verifier("le refus dit sa cause, pas un chemin faux", "ce n'est pas une erreur de chemin" in r, r)
 verifier("refusée : rien n'est écrit", r.startswith("Refusé") and open(carnet).read() == "ligne 1\nligne 2\n", r)
 r = ecrire("0-PROJETS/demo/code/.git/config", "[core]\n")
 verifier("un secret (.git) est refusé même accordé", r.startswith("Refusé") and "[core]\n" != open(os.path.join(code, ".git", "config")).read(), r)
