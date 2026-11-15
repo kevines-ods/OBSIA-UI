@@ -511,11 +511,30 @@ class Relais:
         if all(m.isdigit() for m in chiffres) and len(chiffres) == 4:
             # IPv4 : une adresse, pas un masque de trente Ko
             return True
-        # IPv6 brute ou nom DNS : caractères licites, pas de point double
-        autorises = set("0123456789abcdefABCDEF.:-_.")
-        if all(c in autorises for c in hote) and ".." not in hote:
-            return True
-        return False
+        if hote.startswith("[") and hote.endswith("]"):
+            # IPv6 entre crochets : c'est la forme que le découpage des
+            # `CONNECT` en laisse (`[2001:db8::1]:443` → crochets compris).
+            corps = hote[1:-1]
+            autorises = set("0123456789abcdefABCDEF:.")
+            return bool(corps) and all(c in autorises for c in corps) \
+                and ".." not in corps
+        if ":" in hote:
+            # IPv6 sans crochets : le découpage ne peut pas la séparer de son
+            # port — ambigüe, refusée.
+            return False
+        # Nom DNS, label par label (correctif du 2026-11-15, régression de la
+        # revue #208 : le jeu de caractères d'avant, pensé IPv6, ne laissait
+        # passer que les lettres a-f — `registry.npmjs.org` était refusé 400
+        # et aucun sous-agent ne joignait son API). Chaque label : 1 à 63
+        # caractères, alphanumériques et tiret, jamais de tiret en tête ni en
+        # queue — le punycode `xn--…` y entre tout seul.
+        lettres = set("abcdefghijklmnopqrstuvwxyz"
+                      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+        return all(etiquette and 1 <= len(etiquette) <= 63
+                   and all(c in lettres for c in etiquette)
+                   and not etiquette.startswith("-")
+                   and not etiquette.endswith("-")
+                   for etiquette in hote.split("."))
 
     @staticmethod
     def _decortiquer(requete: str, lignes: list[str]) -> tuple[str, int, Optional[bytes]]:
