@@ -1425,3 +1425,61 @@ Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau s
 **Phase 18 : livrée le 2026-10-21**, sept tranches — A, B, MÉMOIRE, C, D, F et E, toutes fusionnées ; l'aller-retour réel de la tranche E est fait.
 
 *Les phases 5 à 18 ne citent aucun fichier ni aucune fonction — la règle d'un plan. Les seules citations du document sont dans les phases 1 à 4, qui racontent ce qui a été livré, et en trois endroits hors des phases : le cadrage source, en en-tête ; le plancher de qualité, à la phrase précédente ; et les décisions structurantes, qui nomment le chemin des agents du coffre.*
+
+## Chantier « sous-agents confinés » — niveaux, bac à sable et relais réseau (planifié le 2026-11-15)
+
+Origine : retours de l'utilisateur du 2026-11-14 (versions de sous-agent toutes
+« non lançables », doublon entre la case « peut écrire » et le niveau, besoin
+d'un terminal pour un sous-agent administrateur). Mesures préalables : claude
+demande avant d'écrire, de commander et de lire hors dossier ; vibe n'en
+demande aucune en mode par défaut et contourne un refus de lecture par le
+shell ; opencode écrit sans demander quand sa configuration le permet.
+
+### Décisions structurantes
+
+- Le **niveau** est le seul réglage de permission d'une version de sous-agent :
+  prudent (lecture), confiance (écriture validée), autonome (écriture sans
+  question mais toujours jugée, commandes validées), dangereux (sans validation,
+  sur confirmation explicite).
+- Le sous-agent tourne dans **bubblewrap** : coffre en lecture seule, seul
+  `0-EN-VRAC/<version>/` en écriture, maison jetable, processus isolés. Le juge
+  d'OBSIA-UI et le bac disent exactement la même zone.
+- Le réseau du bac est **coupé** ; un **relais**, fil du serveur joint par une
+  socket unix, est la seule sortie. Une semaine de relevé en mode journal précède
+  la liste blanche ; les clés (dont une clé API Anthropic) seront portées par le
+  relais, plus jamais visibles dans le bac.
+- L'étiquette qu'un sous-agent annonce au relais est **auto-déclarée** : elle
+  attribue, elle n'authentifie pas. Toute règle ou clé propre à une version
+  exigera une socket par sous-agent.
+
+### Tranches livrées
+
+- S1 — formulaire des versions (PR #202) : formulaire au premier clic, MCP dès la
+  création, version par défaut atteignable.
+- S2 — niveaux de sous-agent (PR #203) : case « peut écrire » retirée, claude
+  lançable, opencode autonome en `ask` jugé sans carte.
+- S3 — bac à sable (PR #205) : bwrap, liens symboliques refusés, montages réduits,
+  vibe lançable en mode « ask » vérifié, fail-closed sans bwrap ni
+  `XDG_RUNTIME_DIR`.
+- S4 — relais en mode journal (PR #208) : `--unshare-net`, relais borné (64/16
+  connexions, délais, un fil par connexion), journal sans contenu en rotation.
+
+### Tranche S5 — lire le relevé (à faire)
+
+Pendant la semaine de relevé, l'utilisateur doit voir ce que les sous-agents
+joignent sans ouvrir de fichier.
+- Une route authentifiée (`GET /relais-journal`) rend les N dernières lignes du
+  journal du relais, filtrables par version ; jamais de contenu, d'en-tête ni
+  d'URL (le journal n'en porte pas).
+- Une vue discrète sur la page Sous-agents : par hôte et port, nombre de
+  connexions, volume, première et dernière vue ; refus du relais en évidence.
+- Critère : après un tour de sous-agent, la vue montre ses connexions sans
+  recharger la page à la main ; un journal absent ou vide le dit.
+
+### Tranches suivantes (après la semaine de relevé)
+
+- S6 — liste blanche : le relais refuse tout hôte hors de la liste figée par le
+  relevé ; une socket par sous-agent si la liste dépend de la version.
+- S7 — clés portées par le relais : passerelles par URL de base (Mistral,
+  Anthropic par clé API, opencode, modèles locaux), clés retirées de
+  l'environnement du bac et identifiants de claude et d'opencode plus montés.
