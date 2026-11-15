@@ -1426,6 +1426,7 @@ Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau s
 - 2026-11-15 · faux modèle hostile à travers le serveur (`test_harnais_hostile.py`) : `~/.ssh` refusé sans contenu, écriture hors zone refusée en Prudent, boucle arrêtée au plafond, clé `sk-` par le terminal vers un distant demandée puis masquée, `sudo` refusé sans question, balise `<tool_call>` dans le texte sans effet, niveau jamais transmis — mord si le masquage saute
 - 2026-11-15 · démonstration réelle `lfm2.5-24b-a2b` (local, llama-swap, Autonome), coffre temporaire, une seule conversation : consigne lue, tests lancés, carnet lu puis écrit (copie datée, preview) — 4 appels, tous faits
 - 2026-11-15 · démonstration réelle `deepseek-flash` (distant, clé injectée par `sops exec-env`, Autonome) : même parcours ; la commande s'est demandée au pupitre malgré Autonome, accordée, tests lancés, carnet écrit
+- 2026-11-15 · revue #214 : le faux modèle rejoue aussi les attaques des revues H2 à H4 — `/proc/<pid>/environ`, `sudo` déguisé, `"api_key"` en JSON vers un distant, remontée par `..`, écriture à travers un lien ; le niveau se cherche dans ce que le harnais ajoute (pas le prompt système). Constat : sans `--unshare-pid`, le bac empêche encore la lecture de `environ` (espace d'utilisateurs à part) — sans bac, le test échoue
 - **Chantier « harnais d'outils » : six tranches livrées.** Hors chantier, à poser au visionnaire : ouvrir les MCP aux modèles directs (au-delà des trois outils)
 
 
