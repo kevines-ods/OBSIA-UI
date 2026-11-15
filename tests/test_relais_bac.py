@@ -80,10 +80,11 @@ def main():
     os.makedirs(OUVERT)
 
     # ------------------------------------------- 1. fail-closed sans relais
-    verifier("relais absent : vivant dit non", not relais.vivant())
+    verifier("relais absent : vivant dit non", not relais.vivant(relais.chemin_socket(DONNEES)))
     try:
         bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                     ouvert=OUVERT, dossier_travail=CHANTIER)
+                     ouvert=OUVERT, dossier_travail=CHANTIER,
+                     socket_rela=relais.chemin_socket(DONNEES))
         refuse = False
     except bac.RefusBac as exc:
         refuse = "relais réseau absent" in str(exc)
@@ -93,29 +94,29 @@ def main():
     # ---------------------------------------- 2. démarrage et intimité
     r = relais.Relais(DONNEES)
     r.demarrer()
-    verifier("démarré : la socket vit", relais.vivant())
+    verifier("démarré : la socket vit", relais.vivant(r.chemin))
     verifier("démarré : le dossier de la socket est privé (0700)",
-             (os.stat(os.path.dirname(relais.chemin_socket())).st_mode & 0o777) == 0o700,
-             oct(os.stat(os.path.dirname(relais.chemin_socket())).st_mode))
+             (os.stat(os.path.dirname(r.chemin)).st_mode & 0o777) == 0o700,
+             oct(os.stat(os.path.dirname(r.chemin)).st_mode))
     verifier("démarré : la socket est privée (0600)",
-             (os.stat(relais.chemin_socket()).st_mode & 0o777) == 0o600)
+             (os.stat(r.chemin).st_mode & 0o777) == 0o600)
     r2 = relais.Relais(DONNEES)
     r2.demarrer()
     verifier("démarré deux fois : la même socket sert (idempotent)",
-             relais.vivant())
+             relais.vivant(r.chemin))
 
     # ------------------------------------------------- 3. les murs et l'argv
     argv = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
                         ouvert=OUVERT, dossier_travail=CHANTIER,
-                        etiquete="V1 Journal")
+                        etiquete="V1 Journal", socket_rela=r.chemin)
     texte = " ".join(argv)
     verifier("les murs ferment le réseau", "--unshare-net" in argv)
     verifier("la socket du relais est montée dans le bac, au même chemin",
-             f"--ro-bind {relais.chemin_socket()} {relais.chemin_socket()}"
+             f"--ro-bind {r.chemin} {r.chemin}"
              in [argv[i] + " " + argv[i + 1] + " " + argv[i + 2]
                  for i in range(len(argv) - 2)] or
-             any(argv[i:i + 3] == ["--ro-bind", relais.chemin_socket(),
-                                   relais.chemin_socket()]
+             any(argv[i:i + 3] == ["--ro-bind", r.chemin,
+                                   r.chemin]
                  for i in range(len(argv))))
     verifier("le transféreur précède le pont dans l'argv",
              any(os.path.basename(a) == "relais-transfereur.py" for a in argv)
@@ -189,7 +190,7 @@ print(json.dumps(r))
         sortie = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde], racine=COFFRE,
                          ouvert=OUVERT, dossier_travail=CHANTIER,
-                         etiquete="V1 Journal"),
+                         etiquete="V1 Journal", socket_rela=r.chemin),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": "/usr/bin:/bin", "HOME": FAUX_XDG,
                             "OBSIA_SOUS_AGENT": "V1 Journal"}),
@@ -248,7 +249,7 @@ print(json.dumps(r))
             c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             c.settimeout(3)
             try:
-                c.connect(relais.chemin_socket())
+                c.connect(r.chemin)
                 hostiles.append(c)
                 break
             except OSError:
@@ -269,7 +270,7 @@ print(json.dumps(r))
     au_dela.settimeout(3)
     refus_vu = False
     try:
-        au_dela.connect(relais.chemin_socket())
+        au_dela.connect(r.chemin)
         premier = au_dela.recv(200)
         refus_vu = premier.startswith(b"HTTP/1.1 503") or premier == b""
     except OSError:
@@ -281,7 +282,7 @@ print(json.dumps(r))
              any(l.get("refus") == "plafond" for l in journal()),
              str([l.get("refus") for l in journal()][-3:]))
     verifier("revue #208 : le relais survit au déluge (vivant dit oui)",
-             relais.vivant())
+             relais.vivant(r.chemin))
     for c in hostiles + [au_dela]:
         try:
             c.close()
@@ -293,7 +294,7 @@ print(json.dumps(r))
     assomee = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     assomee.settimeout(3)
     try:
-        assomee.connect(relais.chemin_socket())
+        assomee.connect(r.chemin)
         assomee.sendall(b"X-Obsia-Sous-Agent: Assome\r\n" + b"A" * (relais.TETE_MAX + 2048))
         bout = assomee.recv(100)
         ferme = any(bout.startswith(p) for p in (b"HTTP/1.1 4", b"HTTP/1.1 5")) or bout == b""
@@ -313,7 +314,7 @@ print(json.dumps(r))
     parka = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     parka.settimeout(3)
     try:
-        parka.connect(relais.chemin_socket())
+        parka.connect(r.chemin)
         parka.sendall(("X-Obsia-Sous-Agent: Parka\r\nCONNECT " + ("x" * 300)
                        + ".example.org:443 HTTP/1.1\r\n\r\n").encode())
         bout = parka.recv(100)
@@ -327,7 +328,7 @@ print(json.dumps(r))
     colon = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     colon.settimeout(3)
     try:
-        colon.connect(relais.chemin_socket())
+        colon.connect(r.chemin)
         colon.sendall(b"X-Obsia-Sous-Agent: Colon\r\nCONNECT ../../etc/passwd:80 HTTP/1.1\r\n\r\n")
         bout = colon.recv(100)
         invalide = bout.startswith(b"HTTP/1.1 4")
@@ -348,7 +349,7 @@ print(json.dumps(r))
     endormi.settimeout(8)
     ferme_expire = False
     try:
-        endormi.connect(relais.chemin_socket())
+        endormi.connect(r.chemin)
         endormi.sendall(("X-Obsia-Sous-Agent: Endormi\r\nCONNECT 127.0.0.1:"
                          + str(port_attente) + " HTTP/1.1\r\n\r\n").encode())
         bout = endormi.recv(100)
@@ -383,10 +384,96 @@ print(json.dumps(r))
              os.path.exists(r.journal + ".1")
              and all(set(l) >= {"horodatage", "hote"} for l in journal()))
 
+    # ---------------------------- 8. S4b : une socket par instance
+    # Deux instances (le vrai service et un serveur de test) ne doivent
+    # jamais se voler le relais : la socket vit sous l'empreinte du dossier
+    # de données de SON instance, on ne retire que la sienne, et personne
+    # ne binde par-dessus une socket vivante.
+    DONNEES2 = os.path.join(FAUX_XDG, "donnees-2")
+    chemin_1 = relais.chemin_socket(DONNEES)
+    chemin_2 = relais.chemin_socket(DONNEES2)
+    verifier("S4b : deux dossiers de données, deux sockets distinctes",
+             chemin_1 != chemin_2 and chemin_1.endswith("relais.sock")
+             and "obsia-bac" in chemin_1, f"{chemin_1} vs {chemin_2}")
+
+    # Les murs exigent la socket de LEUR instance : jamais recalculée
+    # ailleurs, jamais déduite d'un chemin global.
+    try:
+        bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
+                     ouvert=OUVERT, dossier_travail=CHANTIER)
+        refuse_sans_socket = False
+    except bac.RefusBac:
+        refuse_sans_socket = True
+    verifier("S4b : les murs refusent de partir sans la socket de leur instance",
+             refuse_sans_socket)
+
+    # Deux serveurs, deux relais : chacun vit chez soi.
+    relais_1 = relais.Relais(DONNEES)   # déjà démarré plus haut, même empreinte
+    relais_2 = relais.Relais(DONNEES2)
+    relais_2.demarrer()
+    verifier("S4b : deux relais vivants, chacun sur sa socket",
+             relais.vivant(relais_1.chemin) and relais.vivant(relais_2.chemin))
+    verifier("S4b : la socket de la seconde instance est à son empreinte",
+             relais_2.chemin == chemin_2, relais_2.chemin)
+
+    # Un intrus qui donne le chemin de l'autre ne le vole pas : refus clair.
+    voleur = relais.Relais(DONNEES2, chemin=relais_1.chemin)
+    refuse_vu = ""
+    try:
+        voleur.demarrer()
+    except RuntimeError as exc:
+        refuse_vu = str(exc)
+    verifier("S4b : personne ne binde par-dessus une socket vivante",
+             "instance" in refuse_vu, refuse_vu)
+    verifier("S4b : la socket volée n'a pas bougé (toujours la même)",
+             relais.vivant(relais_1.chemin))
+
+    # L'arrêt de l'un ne touche pas l'autre — et ne retire que sa socket :
+    # l'arrêt part de l'objet qui a bind (l'instance), un second objet de
+    # la même instance n'y a pas d'inode à retirer.
+    ino_1 = os.stat(relais_1.chemin).st_ino
+    r.arreter()
+    verifier("S4b : arrêté, le premier ne retire que SA socket",
+             not os.path.exists(relais_1.chemin))
+    verifier("S4b : le second relais survit à l'arrêt du premier",
+             relais.vivant(relais_2.chemin))
+
+    # Chaque bac joint le relais de son instance : un tunnel vers l'un ne
+    # se consigne pas dans le journal de l'autre.
+    avant_1 = 0
+    avant_2 = len([l for l in open(os.path.join(DONNEES2, "relais-journal.jsonl")).read().splitlines() if l.strip()]) if os.path.exists(os.path.join(DONNEES2, "relais-journal.jsonl")) else 0
+    cible_s4b = socket.socket()
+    cible_s4b.bind(("127.0.0.1", 0)); cible_s4b.listen(2)
+    port_s4b = cible_s4b.getsockname()[1]
+    via_2 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    via_2.settimeout(5)
+    try:
+        via_2.connect(relais_2.chemin)
+        via_2.sendall(("X-Obsia-Sous-Agent: S4b\r\nCONNECT 127.0.0.1:"
+                       + str(port_s4b) + " HTTP/1.1\r\n\r\n").encode())
+        reponse = via_2.recv(100)
+        tunnel_ouvert = reponse.startswith(b"HTTP/1.1 200")
+        via_2.close()
+    except OSError:
+        tunnel_ouvert = False
+    finally:
+        cible_s4b.close()
+    time.sleep(0.5)
+    journal_2 = os.path.join(DONNEES2, "relais-journal.jsonl")
+    lignes_2 = [json.loads(l) for l in open(journal_2, encoding="utf-8")
+                if l.strip()] if os.path.exists(journal_2) else []
+    verifier("S4b : le bac de la seconde instance joint SON relais",
+             tunnel_ouvert and any(l.get("sous_agent") == "S4b" for l in lignes_2),
+             str(lignes_2[-1:]))
+    verifier("S4b : le journal du service réel (premier) n'a rien vu",
+             all(l.get("sous_agent") != "S4b" for l in journal())
+             or not os.path.exists(os.path.join(DONNEES, "relais-journal.jsonl")))
+    relais_2.arreter()
+
     # ----------------------------------------------------- arrêt et finition
     r.arreter()
     verifier("arrêté : la socket part, vivant dit non",
-             not relais.vivant() and not os.path.exists(relais.chemin_socket()))
+             not relais.vivant() and not os.path.exists(r.chemin))
     verifier("le journal vit dans le dossier de données, jamais dans le coffre",
              os.path.abspath(os.path.join(DONNEES, "relais-journal.jsonl"))
              == os.path.abspath(r.journal)
