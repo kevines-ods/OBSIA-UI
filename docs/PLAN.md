@@ -1401,6 +1401,8 @@ Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau s
 - 2026-11-15 · délai : la commande se juge à son **silence** (30 min sans sortie) et non à sa durée ; garde-fou total de 6 h (décision de l'utilisateur)
 - 2026-11-15 · essai réel `lfm2.5-24b-a2b` (coffre temporaire, Autonome, local) : tests lancés, test en échec bien désigné ; boucle de 300 s arrêtée au bouton en 2 s, le modèle l'a su
 
+- 2026-11-15 · revue #212 : une commande lisait `/proc/<pid du service>/environ` (secrets du service) → chaque commande tourne dans un bac bubblewrap (`/proc` isolé, tout en lecture seule sauf le dossier de travail et `/tmp`, `$HOME` et `/run/user` masqués, `no_new_privs`, le bac tue tout son contenu même détaché) ; sans bubblewrap, aucune commande. Réseau ouvert. Remarque laissée : « Arrêter la commande » vise toutes les commandes de la conversation
+
 ### Tranche H5 — plafond et affichage (après H1)
 
 - Critères : au 26e appel le tour s'arrête et le dit ; « continuer » reprend ; une rafale d'appels mal formés atteint le plafond ; l'écran dit par version si les niveaux s'appliquent.

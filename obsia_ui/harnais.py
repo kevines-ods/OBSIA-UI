@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -307,6 +308,29 @@ def _tuer(processus: subprocess.Popen) -> None:
             continue
 
 
+def argv_du_bac(bwrap: str, dossier: str, maison: str) -> list[str]:
+    """Le bac d'une commande du harnais (revue #212, contrat §4) :
+
+    - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
+      ses secrets, injectés par `sops exec-env` — sont invisibles ;
+    - tout en lecture seule, sauf le dossier de travail et un `/tmp` jetable ;
+      `$HOME` et `/run/user` (sockets du bus utilisateur, du relais) masqués ;
+    - `no_new_privs` (posé par bwrap) : `sudo`, même déguisé, ne s'élève pas ;
+    - le bac est l'init de son espace de processus : le tuer tue tout ce qu'il
+      contient, même un petit-fils détaché par `setsid` (`--die-with-parent`
+      couvre la mort du service) ;
+    - `--new-session` : pas d'injection dans un terminal.
+
+    Le réseau reste ouvert : des tests en ont besoin, et un modèle distant
+    voit déjà tout ce qu'on lui rend."""
+    argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
+            "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/tmp", "--tmpfs", "/run/user"]
+    if maison and os.path.isdir(maison):
+        argv += ["--tmpfs", maison]
+    return argv + ["--bind", dossier, dossier, "--chdir", dossier]
+
+
 def lancer(arguments: str, demander: Callable[[dict], bool | None],
            contexte: "ContexteTerminal | None") -> str:
     """Le résultat d'un appel `terminal`."""
@@ -336,9 +360,14 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return f"Refusé : la commande est {_SUITE_DU_REFUS}"
     env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
     env["TERM"] = "dumb"
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        # Fail-closed : sans bac, pas de commande (contrat §4).
+        return "Erreur : le bac à sable (bubblewrap) manque sur cette machine : aucune commande ne se lance."
     try:
         processus = subprocess.Popen(
-            ["/bin/bash", "-c", commande], cwd=contexte.dossier, env=env,
+            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", "")) + ["/bin/bash", "-c", commande],
+            cwd=contexte.dossier, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True)
     except OSError as exc:
@@ -387,6 +416,12 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         time.sleep(0.2)
     lecteur.join(timeout=2)
     code = processus.wait()
+    # La pompe peut rester accrochée si un descendant garde la sortie ouverte :
+    # le descripteur se ferme ici, pas au ramasse-miettes (revue #212).
+    try:
+        processus.stdout.close()
+    except OSError:
+        pass
     texte = sortie()
     complet = taille[0]
     contexte.suivi({"commande": commande, "sortie": texte[-LIMITE_SUIVI:], "en_cours": False,

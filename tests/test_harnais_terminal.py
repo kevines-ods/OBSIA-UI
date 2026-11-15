@@ -80,6 +80,26 @@ os.environ["CLE_SECRETE_DU_SERVICE"] = "ne-doit-pas-sortir"
 r = lancer("env")
 verifier("l'environnement est épuré", "jeton-du-service" not in r and "ne-doit-pas-sortir" not in r and "PATH=" in r, r[:300])
 
+# Revue #212 : la commande tourne dans un bac — le service et son
+# environnement sont invisibles, rien ne s'élève, rien ne s'échappe.
+import subprocess  # noqa: E402
+temoin = subprocess.Popen(["sleep", "60"], env={**os.environ, "SECRET_DU_TEMOIN": "valeur-du-temoin"})
+r = lancer(f"cat /proc/{temoin.pid}/environ | tr '\\0' '\\n' | grep SECRET_DU_TEMOIN; echo vu")
+temoin.kill()
+verifier("le bac cache les processus du service (et leur environnement)", "valeur-du-temoin" not in r, r[:300])
+r = lancer("s\\udo -n true; echo code=$?")
+verifier("sudo déguisé ne s'élève pas (no_new_privs)", "code=0" not in r, r[:300])
+ailleurs = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ailleurs-"))
+r = lancer(f"touch {ailleurs}/x; touch ici.txt; echo fini")
+verifier("le bac n'écrit que dans le dossier de travail",
+         not os.path.exists(os.path.join(ailleurs, "x")) and os.path.exists(os.path.join(dossier, "ici.txt")), r[:300])
+arret2 = threading.Event()
+threading.Timer(1.5, arret2.set).start()
+r = lancer("setsid sleep 1001.25 & sleep 30", arret=arret2)
+time.sleep(1)
+restants = [l for l in os.popen("ps -eo args").read().splitlines() if l.strip() == "sleep 1001.25"]
+verifier("un processus détaché (setsid) meurt avec le bac", not restants, restants)
+
 r = lancer("seq 1 200000")
 verifier("une sortie énorme est bornée, la troncature dite",
          len(r) < harnais.LIMITE_SORTIE + 500 and "tronqué" in r and "200000" in r, len(r))
@@ -87,12 +107,12 @@ verifier("une sortie énorme est bornée, la troncature dite",
 arret = threading.Event()
 threading.Timer(1.0, arret.set).start()
 debut = time.time()
-r = lancer(f"sleep 30 & echo $! > {dossier}/enfant.pid; wait", arret=arret)
+r = lancer("sleep 30.75 & wait", arret=arret)
 duree = time.time() - debut
-enfant = int(open(os.path.join(dossier, "enfant.pid")).read())
 time.sleep(0.5)
+enfants = [l for l in os.popen("ps -eo args").read().splitlines() if l.strip() == "sleep 30.75"]
 verifier("l'arrêt tue la commande vite, et le modèle l'apprend", duree < 6 and "arrêtée" in r, (duree, r))
-verifier("… ses enfants aussi", not os.path.exists(f"/proc/{enfant}"), enfant)
+verifier("… ses enfants aussi", not enfants, enfants)
 
 debut = time.time()
 r = lancer("sleep 30", silence=1.0)
