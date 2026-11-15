@@ -1284,9 +1284,12 @@ class SessionsMixin:
                         # Harnais d'outils (H1) : l'interface exécute les
                         # outils du modèle, chaque appel passant par la même
                         # décision qu'une demande d'agent ACP.
+                        # H2 : ce qu'un outil rend part masqué chez un modèle
+                        # distant ; un modèle local le reçoit tel quel.
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
-                                              self.deps.config.chemin_coffre)
+                                              self.deps.config.chemin_coffre,
+                                              masquer=not modele_local(self.deps.config, fournisseur))
                     else:
                         flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
                                                         historique=historique_direct)

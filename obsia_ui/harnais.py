@@ -27,6 +27,7 @@ import json
 import os
 from typing import Callable, Iterator
 
+from . import masquage
 from .permissions import HorsZone, chemin_lisible
 from .providers.base import Morceau
 
@@ -136,9 +137,11 @@ def executer(appel: dict, demander, chemin_coffre: str) -> str:
 
 def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[dict],
            demander: Callable[[dict], bool | None], chemin_coffre: str,
-           plafond: int = PLAFOND_DEFAUT) -> Iterator[Morceau]:
+           plafond: int = PLAFOND_DEFAUT, masquer: bool = True) -> Iterator[Morceau]:
     """Les morceaux d'un tour avec outils : le texte du modèle sort, ses appels
-    s'exécutent ici et ne sortent pas tels quels."""
+    s'exécutent ici et ne sortent pas tels quels. `masquer` (H2) : pour un
+    modèle distant, ce qu'un outil rend part masqué, et l'écran dit combien —
+    dans le doute, on masque."""
     suite: list[dict] = []
     faits = 0
     while True:
@@ -168,5 +171,11 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
             if faits > plafond:
                 yield Morceau(type="avis", texte=f"Plafond de {plafond} appels d'outils atteint : tour arrêté.")
                 return
-            suite.append({"role": "tool", "tool_call_id": appel.get("id", ""),
-                          "content": executer(appel, demander, chemin_coffre)})
+            resultat = executer(appel, demander, chemin_coffre)
+            if masquer:
+                resultat, compte = masquage.masquer(resultat)
+                if compte:
+                    yield Morceau(type="avis", texte=(
+                        f"{compte} valeur{'s' if compte > 1 else ''} à forme de secret "
+                        f"masquée{'s' if compte > 1 else ''} avant l'envoi au modèle distant."))
+            suite.append({"role": "tool", "tool_call_id": appel.get("id", ""), "content": resultat})

@@ -93,7 +93,7 @@ with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", enco
     f.write("---\nschema: 1\nkind: agent\nname: assistant\ndescription: test\nskills: []\nread_only: false\n---\n\nAgent.\n")
 os.makedirs(os.path.join(temp, "0-PROJETS", "demo"))
 with open(os.path.join(temp, "0-PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
-    f.write("Le fruit du jour est la banane.")
+    f.write("Le fruit du jour est la banane. ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQr")
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
 threading.Thread(target=modele.serve_forever, daemon=True).start()
@@ -123,6 +123,21 @@ verifier("le contenu lu revient au modèle, sa réponse s'affiche", "banane" in 
 perm = t.get("permission") or {}
 verifier("la lecture passe par la décision de la session, écrite au fil",
          perm.get("statut") == "acceptee_auto" and perm.get("genre") == "read", perm)
+
+verifier("modèle local : rien n'est masqué", "ghp_A1b2" in (t.get("reponse") or ""), t.get("reponse"))
+
+# Le même fournisseur, jugé distant par la session : ce que l'outil rend part
+# masqué (la construction du fournisseur, elle, le garde local et sans clé).
+from obsia_ui.gestionnaire import sessions as module_sessions  # noqa: E402
+vrai_juge = module_sessions.modele_local
+module_sessions.modele_local = lambda config, fournisseur: False
+try:
+    t = tour(base, cochee["id"], "Lis la note de démo.")
+finally:
+    module_sessions.modele_local = vrai_juge
+verifier("modèle distant : le jeton ne part pas, le reste oui",
+         "banane" in (t.get("reponse") or "") and "ghp_A1b2" not in (t.get("reponse") or ""), t.get("reponse"))
+verifier("… et l'écran le dit", any("masquée" in a for a in t.get("avis") or []), t.get("avis"))
 
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")
