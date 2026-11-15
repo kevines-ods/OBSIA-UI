@@ -228,8 +228,9 @@ def main():
                     "    except OSError as e:\n"
                     "        r[nom] = type(e).__name__ + ':' + str(e.errno)\n"
                     "print(json.dumps(r))\n")
+        interprete = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
         sous = subprocess.run(
-            bac.commande([sys.executable, sonde], racine=coffre, ouvert=dossier,
+            bac.commande([interprete, sonde], racine=coffre, ouvert=dossier,
                           dossier_travail=travail),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": os.environ.get("PATH", ""),
