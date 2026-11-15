@@ -56,13 +56,18 @@ def _classes(texte: str) -> int:
 
 
 def _jeton_isole(mot: str) -> bool:
-    """Un mot seul de 20 à 200 caractères, de trois familles au moins, à forte
-    entropie ; ni chemin, ni URL, ni empreinte, ni nom de fichier."""
+    """Un mot seul de 20 à 200 caractères qui porte un **morceau tiré au
+    hasard** : 16 caractères au moins sans séparateur (`-_.:=/`), minuscules,
+    majuscules et chiffres mêlés, à forte entropie. Un identifiant (`chargerDispositionPourSession`,
+    `2026-10-08-modeles-locaux`, `OBSIA_UI_HOST=0.0.0.0`) est fait de mots
+    courts ou d'une ou deux familles : il reste (mesuré sur les notes du coffre,
+    2026-11-15). Ni chemin, ni empreinte."""
+    mot = mot.strip("`*_,.;:'\"()")
     if not 20 <= len(mot) <= 200 or "/" in mot or "\\" in mot or _HEX.match(mot):
         return False
-    if re.search(r"\.[A-Za-z]{1,5}$", mot) or "(" in mot:
-        return False
-    return _classes(mot) >= 3 and _entropie(mot) >= 3.5
+    return any(len(m) >= 16 and _entropie(m) >= 3.5
+               and any(c.islower() for c in m) and any(c.isupper() for c in m) and any(c.isdigit() for c in m)
+               for m in re.split(r"[-_.:=/]", mot))
 
 
 def masquer(texte: str) -> tuple[str, int]:
