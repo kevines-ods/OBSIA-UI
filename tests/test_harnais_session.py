@@ -1,0 +1,135 @@
+"""Harnais d'outils — tranche H1, à travers le vrai serveur (2026-11-15).
+
+Une conversation ouverte sur une version directe **cochée** : le modèle appelle
+`lire`, la demande passe par la décision de la session (niveau Confiance :
+lecture du coffre accordée d'office, écrite au fil), le contenu revient au
+modèle, et sa réponse finale s'affiche. Une version **décochée** n'envoie
+aucun outil.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+echecs = 0
+
+
+def verifier(libelle: str, condition: bool, detail="") -> None:
+    global echecs
+    if condition:
+        print(f"OK    {libelle}")
+    else:
+        echecs += 1
+        print(f"ÉCHEC {libelle} — {detail}")
+
+
+corps_recus = []
+
+
+class FauxModele(BaseHTTPRequestHandler):
+    """Appelle `lire` tant qu'il n'a pas de résultat, puis répond avec lui."""
+
+    def do_GET(self):
+        corps = json.dumps({"data": [{"id": "m"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def do_POST(self):
+        corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        corps_recus.append(corps)
+        resultats = [m["content"] for m in corps["messages"] if m.get("role") == "tool"]
+        if corps.get("tools") and not resultats:
+            delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
+                                     "function": {"name": "lire",
+                                                  "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
+        else:
+            delta = {"content": "J'ai lu : " + (resultats[0] if resultats else "rien")}
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(f"data: {json.dumps({'choices': [{'delta': delta}]})}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def log_message(self, *a):
+        pass
+
+
+def requete(methode, url, corps=None):
+    req = urllib.request.Request(url, data=json.dumps(corps).encode() if corps is not None else None, method=methode,
+                                 headers={"Authorization": "Bearer jeton-de-test", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as rep:
+            return rep.status, json.loads(rep.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+def tour(base, id_version, instruction):
+    _, s = requete("POST", f"{base}/sessions", {"version": id_version})
+    requete("POST", f"{base}/sessions/{s['id']}/tours", {"instruction": instruction})
+    fin = time.time() + 5
+    while time.time() < fin:
+        _, etat = requete("GET", f"{base}/sessions/{s['id']}")
+        if etat["tours"] and etat["tours"][-1]["termine"]:
+            return etat["tours"][-1]
+        time.sleep(0.1)
+    raise TimeoutError("le tour ne finit pas")
+
+
+temp = tempfile.mkdtemp(prefix="obsia-harnais-session-")
+os.makedirs(os.path.join(temp, "OBSIA", "IA", "agents"))
+with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nschema: 1\nkind: agent\nname: assistant\ndescription: test\nskills: []\nread_only: false\n---\n\nAgent.\n")
+os.makedirs(os.path.join(temp, "0-PROJETS", "demo"))
+with open(os.path.join(temp, "0-PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
+    f.write("Le fruit du jour est la banane.")
+
+modele = HTTPServer(("127.0.0.1", 0), FauxModele)
+threading.Thread(target=modele.serve_forever, daemon=True).start()
+donnees = os.path.join(temp, "data")
+os.makedirs(donnees)
+with open(os.path.join(donnees, "fournisseurs.json"), "w", encoding="utf-8") as f:
+    json.dump({"fournisseurs": [{"id": "loc", "nom": "local", "adresse": f"http://127.0.0.1:{modele.server_address[1]}/v1"}]}, f)
+
+os.environ.update(OBSIA_UI_TOKEN="jeton-de-test", OBSIA_VAULT_PATH=temp, OBSIA_UI_HOST="127.0.0.1",
+                  OBSIA_UI_PORT="0", OBSIA_UI_DATA=donnees)
+os.environ.pop("OBSIA_UI_OPENAI_API_KEY", None)
+from obsia_ui import config, server, versions  # noqa: E402
+
+registre = versions.Registre(donnees)
+cochee = registre.creer("avec outils", "assistant", "enregistre:loc", "m", niveau="confiance", outils_harnais=True)
+decochee = registre.creer("sans outils", "assistant", "enregistre:loc", "m", niveau="confiance")
+
+srv = server.construire_serveur(config.charger())
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+time.sleep(0.2)
+
+t = tour(base, cochee["id"], "Lis la note de démo.")
+verifier("le tour finit sans erreur", t.get("erreur") is None, t.get("erreur"))
+verifier("l'outil est offert au modèle", bool(corps_recus) and bool(corps_recus[0].get("tools")))
+verifier("le contenu lu revient au modèle, sa réponse s'affiche", "banane" in (t.get("reponse") or ""), t.get("reponse"))
+perm = t.get("permission") or {}
+verifier("la lecture passe par la décision de la session, écrite au fil",
+         perm.get("statut") == "acceptee_auto" and perm.get("genre") == "read", perm)
+
+corps_recus.clear()
+t = tour(base, decochee["id"], "Bonjour.")
+verifier("une version décochée n'envoie aucun outil", corps_recus and "tools" not in corps_recus[0], list(corps_recus[0]) if corps_recus else None)
+
+srv.shutdown()
+modele.shutdown()
+print()
+print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
+sys.exit(1 if echecs else 0)

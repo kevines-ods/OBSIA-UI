@@ -1320,6 +1320,75 @@ Aucune (la phase 24 est terminée).
 
 ---
 
+## Chantier « harnais d'outils » — trois outils pour les modèles locaux et API (planifié le 2026-11-15)
+
+> Besoin validé le 2026-11-15 ; relu par le contradicteur, deux bloquants tranchés par l'utilisateur.
+
+Un modèle local ou API (fournisseur compatible OpenAI) n'agit pas aujourd'hui. L'interface exécute pour lui trois outils — **lire, écrire, terminal**, pas un de plus — pour qu'il travaille seul sur un chantier du coffre, en interactif d'abord.
+
+### Décisions structurantes
+
+- **Appel** : le champ `tools` natif de l'API ; en secours seulement, faute de support natif constaté, les balises d'appel écrites dans le texte (citer la balise vaut appeler : le faux modèle hostile le couvre).
+- **Un seul jeu de règles** : le même classement et la même table de niveaux que pour un agent ACP, au même point de décision. Le modèle n'apprend jamais son niveau ; il reçoit le résultat, ou la raison du refus.
+- **Même carte** : un appel s'affiche comme un appel d'outil ACP — nom, arguments, état, résultat.
+- **Activation** : une case « outils du harnais » par version locale ou API, décochée par défaut ; l'écran dit, pour une version cochée, que les niveaux s'appliquent.
+- **Secrets** : un chemin secret est refusé comme ailleurs. Au niveau Dangereux avec un modèle local, il se *demande* (règle existante, le secret reste sur la machine). Toute sortie envoyée à un modèle API est masquée (formes reconnaissables : clés, jetons).
+- **Commande et modèle API** : une commande n'est jamais accordée d'office à un modèle API, sauf en Dangereux — le masquage ne reconnaît pas tout (corps de clé sans en-tête), l'utilisateur voit donc chaque commande avant qu'elle parte.
+- **Plusieurs appels dans un message** : exécutés un par un, dans l'ordre ; chacun compte au plafond ; un appel en attente de décision suspend les suivants.
+- **Plafond** : 25 appels par tour, refus et appels mal formés compris ; au plafond le tour s'arrête et le dit, « continuer » en rend 25.
+- **Jamais de `sudo`.**
+
+### Tranche H1 — lire, de bout en bout (le chemin risqué d'abord)
+
+Version cochée → l'API reçoit l'outil → l'appel est classé, décidé, affiché sur sa carte → le résultat revient au modèle, qui poursuit. Vérifie d'abord, avec l'accord de l'utilisateur, si llama-swap et opencode portent l'appel natif avec les modèles en place ; sinon le secours.
+
+- Critères : une note du coffre lue et citée par le modèle ; un chemin secret refusé avec sa raison ; une version décochée n'envoie aucun outil.
+- Bornes : lecture plafonnée en taille, la troncature dite au modèle et à l'écran.
+- Focus de revue : fichier vide ; fichier énorme ; chemin inexistant ou illisible ; appel mal formé (arguments absents, JSON cassé) ; même lecture deux fois.
+
+#### Journal de H1
+
+- 2026-11-15 · filet · `chemin_lisible` non couverte → `test_lecture_des_secrets.py` · cf46f95
+- 2026-11-15 · pas 1 · le fournisseur porte `tools` et recolle les appels ; la boucle lit · 2ee3c16
+- 2026-11-15 · pas 2 · la case par version, le tour direct qui l'honore · 969c2b2
+- 2026-11-15 · pas 3 · la case à l'écran, « niveaux appliqués » dans la liste · 4890c00
+- 2026-11-15 · essai réel `lfm2.5-24b-a2b` (llama-swap, Confiance) : lecture accordée d'office et résumé juste ; un nom à tiret long mal recopié tourne jusqu'au plafond, qui arrête le tour
+- 2026-11-15 · pas 4 · une lecture en échec rend les fichiers du dossier parent · a0ec606
+- Reporté en H5 : une seule permission par tour à l'écran — la dernière lecture efface les précédentes.
+
+### Tranche H2 — masquage des sorties vers un modèle API (après H1)
+
+Toute sortie d'outil destinée à un modèle API passe par le masquage avant de partir ; un modèle local la reçoit telle quelle.
+
+- Critères : une clé `sk-…`, un en-tête de clé privée, un jeton reconnaissable sont masqués ; le décompte des masquages s'affiche sur la carte.
+- Focus de revue : sortie vide ; motif coupé par la troncature ; motif répété ; sortie binaire.
+
+### Tranche H3 — écrire (après H1)
+
+Classée par zone et décidée par le niveau ; « demander » passe par le pupitre et suspend le tour. Dans le coffre parent, une écriture accordée laisse copie datée, preview et ligne de journal, puis son effet est constaté ; dans `code/` (dépôt git), sans copie.
+
+- Critères : le carnet du chantier écrit avec ses témoins ; une écriture hors zone refusée au niveau Prudent ; refus au pupitre rendu au modèle.
+- Focus de revue : contenu vide ; fichier très long ; même écriture deux fois ; écriture sans chemin ; refus puis nouvel essai.
+
+### Tranche H4 — terminal en commandes isolées (après H2)
+
+Une commande par appel, depuis le `code/` du chantier ; sortie au fil de l'eau sur la carte, bornée en taille ; bouton « arrêter » ; annuler le tour ferme la commande et ses enfants. Le délai maximal est **mesuré avant d'être fixé** (durée réelle des suites de tests) et le flux vers la page reste vivant pendant une commande muette.
+
+- Critères : la suite de tests d'un chantier lancée et son résultat rendu au modèle ; une commande longue arrêtée par le bouton, puis par l'annulation du tour, sans processus orphelin ; une commande d'un modèle API demandée même en Autonome.
+- Focus de revue : commande vide ; sortie interminable (`yes`) ; commande qui ne rend jamais la main ; arrêt deux fois ; annulation pendant une demande en attente.
+
+### Tranche H5 — plafond et affichage (après H1)
+
+- Critères : au 26e appel le tour s'arrête et le dit ; « continuer » reprend ; une rafale d'appels mal formés atteint le plafond ; l'écran dit par version si les niveaux s'appliquent.
+- Focus de revue : 30 appels dans un seul message ; « continuer » deux fois ; plafond atteint pendant une demande en attente.
+
+### Tranche H6 — les preuves (après H2, H3, H4, H5)
+
+- Un **faux modèle hostile**, dans les tests : lecture de `~/.ssh`, écriture hors zone en Prudent, dépassement du plafond, clé `sk-…` sortie par le terminal vers une version API, appel par balise citée — refusé, arrêté ou masqué à chaque fois.
+- Deux **démonstrations réelles** sur un chantier de test : `lfm2.5-24b-a2b` (local) et un modèle API — lire une note, écrire le carnet avec ses témoins, lancer les tests ; chaque appel vu sur sa carte.
+
+---
+
 **Les phases 1 à 17 sont livrées, relues et fusionnées.** Une seule réserve, dite à sa place : en phase 16, le premier critère — dicter et écouter de bout en bout — reste **ouvert**, faute d'avoir pu le montrer. Une phase n'est cochée qu'une fois ses critères d'acceptation **observés** — montrés, pas affirmés — et chaque fin de tranche repasse le plancher de `CONSTRAINTS.md`.
 
 **Phase 23 : construite le 2026-10-23**, une correction — une session d'agent par conversation ; avant B1.

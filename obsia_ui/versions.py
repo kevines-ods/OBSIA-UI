@@ -82,6 +82,15 @@ class VersionsIllisibles(Exception):
     que les fournisseurs, relecture de la PR #60)."""
 
 
+def _outils_harnais(valeur: object, outil: str, ancien: bool = False) -> bool:
+    """La case « outils du harnais » (H1, 2026-11-15) : seule une version
+    **directe** la prend — un pont ACP a les outils de son harnais. Absente
+    (`None`), elle garde l'ancienne valeur ; seul un vrai booléen coche."""
+    if outil.startswith(PREFIXE_ACP):
+        return False
+    return ancien if valeur is None else valeur is True
+
+
 def vers_session(version: dict) -> tuple[str, str, str]:
     """`(fournisseur, modele, modele_outil)` d'une session ouverte sur la
     version. Pour un pont ACP, le « modèle » d'une session est le nom de
@@ -215,7 +224,7 @@ class Registre:
 
     def creer(self, nom: object, agent: str, outil: str, modele: object,
               niveau: object = None, catalogue: object = None,
-              confirmation: object = None) -> dict:
+              confirmation: object = None, outils_harnais: object = None) -> dict:
         """`agent` et `outil` arrivent **déjà vérifiés** par le serveur. Le
         niveau d'autorisation (décision 2026-11-14) est le seul réglage de
         permission ; Dangereux exige son mot écrit — le même que pour une
@@ -231,7 +240,8 @@ class Registre:
                 raise VersionInvalide(f"Une version s'appelle déjà « {nom} » : choisissez un autre nom.")
             version = {"id": uuid.uuid4().hex[:12], "nom": nom, "agent": agent, "outil": outil, "modele": modele,
                        "mcp": [], "mcp_disparus": [], "effort": "normal",
-                       "niveau": niveau, "catalogue": _catalogue(catalogue)}
+                       "niveau": niveau, "catalogue": _catalogue(catalogue),
+                       "outils_harnais": _outils_harnais(outils_harnais, outil)}
             if niveau == "dangereux":
                 # La marque de confirmation : c'est elle qui, à la relecture,
                 # distingue un Dangereux **posé par l'API** d'un « dangereux »
@@ -265,7 +275,8 @@ class Registre:
 
     def editer(self, identifiant: str, nom: object, agent: str, outil: str,
                modele: object, niveau: object = None,
-               catalogue: object = None, confirmation: object = None) -> dict | None:
+               catalogue: object = None, confirmation: object = None,
+               outils_harnais: object = None) -> dict | None:
         """Mise à jour complète d'une version (phase 24, tranche E2, US-66) :
         le formulaire d'édition envoie les champs en une écriture. `agent` et
         `outil` arrivent **déjà vérifiés** par le serveur, comme à la création.
@@ -287,6 +298,8 @@ class Registre:
             version["agent"] = agent
             version["outil"] = outil
             version["modele"] = modele
+            version["outils_harnais"] = _outils_harnais(
+                outils_harnais, outil, version.get("outils_harnais") is True)
             ancien = version.get("niveau", "prudent")
             version["niveau"] = _niveau(niveau, ancien)
             self._confirmer_dangereux(

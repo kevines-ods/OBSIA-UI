@@ -31,7 +31,10 @@ class Morceau:
     # sous-agent — un outil appelé (ou sa mise à jour), la consommation du
     # modèle. Ce ne sont **ni** du raisonnement **ni** de la réponse : aucun
     # consommateur ne doit les prendre pour du texte de l'agent.
-    type: Literal["raisonnement", "reponse", "avis", "outil", "usage"]
+    # « appel » (harnais d'outils, H1) : les appels d'outils qu'un modèle
+    # direct a demandés, assemblés en fin de flux — la boucle du harnais les
+    # consomme, ils ne sortent jamais vers l'écran tels quels.
+    type: Literal["raisonnement", "reponse", "avis", "outil", "usage", "appel"]
     texte: str
     #: Les champs structurés d'un morceau « outil » ou « usage » (kind, status,
     # title, chemin, used, size…) — `None` pour les autres types.

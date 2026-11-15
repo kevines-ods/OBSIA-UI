@@ -1,0 +1,65 @@
+"""Filet du chantier « harnais d'outils » (2026-11-15) : `chemin_lisible`.
+
+L'outil « lire » du harnais passera par cette fonction. Aucune suite ne la
+vérifiait seule : la neutraliser laissait tout vert. Ce que cette suite fige :
+
+  1. un chemin ordinaire, dans le coffre ou hors, se lit ;
+  2. un chemin secret (élément caché sensible, racine système, nom de secret)
+     est refusé, avec sa raison ;
+  3. un lien vers un secret est refusé après résolution.
+"""
+import os
+import sys
+import tempfile
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RACINE)
+
+from obsia_ui.permissions import HorsZone, chemin_lisible  # noqa: E402
+
+echecs = 0
+
+
+def verifier(libelle: str, condition: bool, detail="") -> None:
+    global echecs
+    if condition:
+        print(f"OK    {libelle}")
+    else:
+        echecs += 1
+        print(f"ÉCHEC {libelle} — {detail}")
+
+
+def refuse(coffre: str, chemin: str) -> str:
+    try:
+        chemin_lisible(coffre, chemin)
+    except HorsZone as exc:
+        return str(exc)
+    return ""
+
+
+base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-lecture-"))
+coffre = os.path.join(base, "coffre")
+os.makedirs(os.path.join(coffre, "0-PROJETS", "demo"))
+note = os.path.join(coffre, "0-PROJETS", "demo", "demo — résumé.md")
+open(note, "w").write("note")
+
+verifier("une note du coffre se lit", chemin_lisible(coffre, note) == note)
+verifier("un fichier hors coffre ordinaire se lit", refuse(coffre, "/etc/hostname") == "")
+
+for chemin in (
+    os.path.expanduser("~/.ssh/id_rsa"),
+    os.path.join(coffre, ".git", "config"),
+    "/etc/shadow",
+    "/etc/ssh/ssh_host_rsa_key",
+    os.path.join(base, "credentials.json"),
+):
+    raison = refuse(coffre, chemin)
+    verifier(f"secret refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
+
+lien = os.path.join(coffre, "0-PROJETS", "demo", "anodin.md")
+os.symlink(os.path.expanduser("~/.ssh/id_rsa"), lien)
+verifier("un lien vers un secret est refusé", "n'est pas lisible" in refuse(coffre, lien))
+
+print()
+print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
+sys.exit(1 if echecs else 0)
