@@ -111,6 +111,33 @@ def main():
     verifier("un « dangereux » écrit à la main dans le fichier se relit prudent",
              m.get("niveau") == "prudent", f"{m}")
 
+    # Relecture des constats de la revue de la PR #203 : la marque de
+    # confirmation doit tenir à travers **tous** les gestes qui réécrivent le
+    # fichier — un renommage ou un MCP coché ne doit pas faire retomber un
+    # Dangereux confirmé en prudent. Une seule voie l'écrit : `_ecrire`.
+    gestes = [
+        ("renommer", lambda: reg.renommer(d["id"], "menace")),
+        ("regler_mcp", lambda: reg.regler_mcp(d["id"], ["un-mcp"])),
+        ("noter_disparus", lambda: reg.noter_disparus(d["id"], {"un-mcp": "plus là"})),
+        ("regler_effort", lambda: reg.regler_effort(d["id"], "eleve")),
+        ("fixer_defaut", lambda: reg.fixer_defaut(d["id"])),
+    ]
+    for nom_geste, geste in gestes:
+        geste()
+        relue = reg.obtenir(d["id"])
+        verifier(f"un dangereux confirmé reste dangereux après {nom_geste}",
+                 relue is not None and relue.get("niveau") == "dangereux"
+                 and "confirmation" not in relue,
+                 f"{relue}")
+        # Le fichier lui-même porte encore la marque : c'est elle qui
+        # distingue le Dangereux posé par l'API d'un « dangereux » édité.
+        with open(os.path.join(racine, "d1", "versions.json"), encoding="utf-8") as f:
+            brutes = {v["id"]: v for v in json.load(f)["versions"]}
+        verifier(f"la marque de confirmation tient dans le fichier après {nom_geste}",
+                 brutes[d["id"]].get("niveau") == "dangereux"
+                 and brutes[d["id"]].get("confirmation") == niveaux.CONFIRMATION_DANGEREUX,
+                 f"{brutes[d['id']]}")
+
     # ------------------------------------------- 2. migration à la lecture
     migre = [
         {"id": "a1", "nom": "ancien faux", "agent": "assistant", "outil": "acp:opencode",

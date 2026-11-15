@@ -172,8 +172,19 @@ class Registre:
         os.makedirs(dossier, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".versions.", suffix=".tmp")
         try:
+            # La marque de confirmation se repose **ici, la seule voie d'écriture**
+            # (relecture de la PR #203) : la lecture la retire, `creer`/`editer`
+            # la posaient, et chaque autre geste — renommer, MCP, effort, défaut
+            # — l'effaçait, faisant retomber un Dangereux confirmé en prudent.
+            # Elle n'est jamais exposée : la lecture la retire, et c'est elle
+            # que `lister` sert ; ici, seule la copie qui part au fichier la porte.
+            versions_ecrites = [
+                dict(v, confirmation=CONFIRMATION_DANGEREUX)
+                if v.get("niveau") == "dangereux" else v
+                for v in versions
+            ]
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"versions": versions, "defaut": defaut}, f, ensure_ascii=False, indent=2)
+                json.dump({"versions": versions_ecrites, "defaut": defaut}, f, ensure_ascii=False, indent=2)
             os.replace(temporaire, self.chemin)
         except BaseException:
             try:

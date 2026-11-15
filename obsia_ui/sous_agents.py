@@ -253,9 +253,12 @@ GENRES_DE_LECTURE = ("read", "search")
 #: terminal n'est jamais accordé en prudent ni confiance.
 GENRES_D_ECRITURE = ("edit", "write", "move")
 #: Les genres d'une **commande** du terminal, accordés au seul niveau autonome
-#: et validés sur la carte, puis sans validation au niveau dangereux. Mesuré
-#: le 2026-11-14 : la commande de claude arrive en `kind: "execute"` (mesure
-#: ACP), celle d'opencode passe par `shell` — tous les deux finissent ici.
+#: et validés sur la carte, puis sans validation au niveau dangereux. La
+#: commande de claude arrive en `kind: "execute"` (mesure ACP 2026-11-14) ; celle
+#: d'opencode aussi : son outil s'appelle `shell`, mais c'est bien un
+#: `kind: "execute"` qu'il met dans sa demande (source opencode v2.0.32,
+#: packages/cli/src/acp/tool.ts — `toToolKind("shell")` retourne `"execute"` ;
+#: et le schéma ACP de son binaire n'a pas de kind « shell »).
 GENRES_DE_COMMANDE = ("execute",)
 
 DESCRIPTION_OUTIL = (
