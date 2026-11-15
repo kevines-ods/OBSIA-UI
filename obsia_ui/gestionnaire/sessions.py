@@ -1362,7 +1362,10 @@ class SessionsMixin:
                         # compte (aucune carte, aucune permission, aucune place
                         # réservée), aucune validation rétroactive. Le nom n'est
                         # pas écrit ici — il vient du marquage du pont.
-                        if morceau.donnees.get("delegation_native"):
+                        if morceau.donnees.get("harnais"):
+                            # H5 : la trace d'un appel du harnais d'outils.
+                            self.deps.magasin.noter_appel_harnais(session, tour, morceau.donnees)
+                        elif morceau.donnees.get("delegation_native"):
                             self.deps.magasin.ajouter_delegation_non_conduite(
                                 session, tour, morceau.donnees)
                     elif morceau.type == "usage":

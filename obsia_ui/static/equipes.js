@@ -419,6 +419,21 @@ function rendreTour(tour, index, agentSession) {
     }
   }
 
+  // H5 (harnais d'outils) : une ligne par appel — la carte de permission ne
+  // garde que la dernière demande du tour.
+  if (tour.appels_harnais && tour.appels_harnais.length) {
+    html += `<div class="appels-harnais"><div>Outils du harnais (${tour.appels_harnais.length}) :</div><ul>${
+      tour.appels_harnais.map((a) => `<li>${echapper(a.nom)} <code>${echapper(a.cible)}</code> — ${echapper(a.issue)}</li>`).join("")
+    }</ul></div>`;
+  }
+  // Sur le dernier tour seulement : « continuer » deux fois ne relance pas
+  // deux tours (le bouton disparaît dès que le suivant existe).
+  const dernierTour = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
+  if (tour.plafond_harnais && tour.termine && dernierTour) {
+    html += `<div class="avis-tour" role="note">Plafond d'appels atteint.
+      <button type="button" data-continuer-harnais="1">Continuer</button></div>`;
+  }
+
   // H4 (harnais d'outils) : la commande que l'interface fait tourner pour un
   // modèle direct, sa sortie au fil de l'eau, et de quoi l'arrêter.
   if (tour.terminal) {

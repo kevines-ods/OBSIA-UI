@@ -66,6 +66,13 @@ def main():
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
     })
     from obsia_ui import config, server
+    from obsia_ui.session import MagasinDeSessions, Tour
+    magasin = MagasinDeSessions(donnees)
+    plafond = magasin.creer("assistant", "openai_compat", "m")
+    plafond.tours.append(Tour(instruction="Boucle", termine=True, plafond_harnais=True, reponse="…",
+                              appels_harnais=[{"nom": "lire", "cible": "a.md", "issue": "fait"},
+                                              {"nom": "ecrire", "cible": "b.md", "issue": "refusé"}]))
+    magasin._sauvegarder(plafond)
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             srv = server.construire_serveur(config.charger())
@@ -77,7 +84,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
         sortie = subprocess.run(
-            [node, os.path.join(ICI, "harnais_case.mjs"), f"{base}/?token=j"],
+            [node, os.path.join(ICI, "harnais_case.mjs"), f"{base}/?token=j", plafond.id],
             capture_output=True, text=True, timeout=240)
     finally:
         srv.shutdown()
@@ -106,6 +113,13 @@ def main():
     verifier("la case cochée est enregistrée", {"nom": "avec outils", "outils_harnais": True} in (c.get("versions") or []), c)
     verifier("la liste dit que les niveaux s'appliquent",
              any("niveaux appliqués" in e for e in c.get("etiquettes") or []), c.get("etiquettes"))
+    p = vu.get("plafond", {})
+    verifier("l'écran liste chaque appel du harnais", len((p.get("avant") or {}).get("lignes") or []) == 2
+             and "refusé" in " ".join(p["avant"]["lignes"]), p.get("avant"))
+    verifier("« continuer » relance un tour, et une seule fois",
+             (p.get("avant") or {}).get("boutons") == 1 and (p.get("apres") or {}).get("tours") == 2
+             and (p.get("apres") or {}).get("instruction", "").startswith("Continue")
+             and (p.get("apres") or {}).get("boutons") == 0, p)
     print()
     print("Tout est vert." if not ECHECS else f"{len(ECHECS)} échec(s).")
     return 1 if ECHECS else 0

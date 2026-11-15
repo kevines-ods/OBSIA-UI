@@ -263,6 +263,19 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // H5 : « continuer » après le plafond — un tour neuf ; la réponse du tour
+  // arrêté (liste des appels faits) est dans l'historique du modèle.
+  const continuer = e.target.closest("[data-continuer-harnais]");
+  if (continuer && continuer.dataset && continuer.dataset.continuerHarnais) {
+    continuer.disabled = true;
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/tours`, {
+        instruction: "Continue là où tu t'es arrêté : le plafond d'appels d'outils du tour précédent était atteint.",
+      });
+      await rafraichir();
+    });
+    return;
+  }
   // H4 : arrêter la commande du harnais — le tour continue, le modèle
   // apprend que la personne l'a arrêtée.
   const arretCommande = e.target.closest("[data-arreter-commande]");

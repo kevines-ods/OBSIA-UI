@@ -55,6 +55,11 @@ class FauxModele(BaseHTTPRequestHandler):
             delta = {"tool_calls": [{"index": 0, "id": "e1", "type": "function",
                                      "function": {"name": "ecrire",
                                                   "arguments": json.dumps({"chemin": cible, "contenu": "écrit par le modèle\n"})}}]}
+        elif corps.get("tools") and demande.startswith("Boucle"):
+            # H5 : un modèle qui n'en finit pas d'appeler.
+            delta = {"tool_calls": [{"index": 0, "id": f"b{len(resultats)}", "type": "function",
+                                     "function": {"name": "lire",
+                                                  "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
         elif corps.get("tools") and not resultats and demande.startswith("Lance "):
             delta = {"tool_calls": [{"index": 0, "id": "t1", "type": "function",
                                      "function": {"name": "terminal",
@@ -218,6 +223,13 @@ t = tour(base, autonome["id"], "Lance echo debut; sleep 30", pendant=attendre_pu
 verifier("le bouton arrête la commande, le tour continue et le modèle le sait",
          time.time() - debut < 12 and "arrêtée par la personne" in (t.get("reponse") or "") and t.get("erreur") is None,
          (round(time.time() - debut, 1), t.get("reponse")))
+
+# H5 : le plafond.
+t = tour(base, autonome["id"], "Boucle")
+verifier("au plafond, le tour s'arrête, se marque et garde une trace par appel",
+         t.get("plafond_harnais") is True and len(t.get("appels_harnais") or []) == 25
+         and t["appels_harnais"][0]["issue"] == "fait", (t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
+verifier("… la réponse liste les appels faits", "Appels faits (25)" in (t.get("reponse") or ""), (t.get("reponse") or "")[-200:])
 
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")
