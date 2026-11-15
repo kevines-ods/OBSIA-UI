@@ -65,6 +65,17 @@ class FauxAvecOutils(BaseHTTPRequestHandler):
         pass
 
 
+class FauxIndexBizarre(FauxAvecOutils):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        m = {"choices": [{"delta": {"tool_calls": [
+            {"index": "x", "function": {"name": "lire", "arguments": "{}"}},
+            {"function": {"name": "lire", "arguments": "{}"}}]}}]}
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(f"data: {json.dumps(m)}\n\ndata: [DONE]\n\n".encode())
+
+
 serveur = HTTPServer(("127.0.0.1", 0), FauxAvecOutils)
 threading.Thread(target=serveur.serve_forever, daemon=True).start()
 f = OpenAICompatProvider(f"http://127.0.0.1:{serveur.server_address[1]}/v1", "", "m", cle_requise=False)
@@ -80,6 +91,19 @@ verifier("le texte reste du texte", [m.texte for m in rendus if m.type == "repon
 list(f.repondre("sys", "bonjour"))
 verifier("sans outils, aucun `tools`", "tools" not in corps_recus[-1], list(corps_recus[-1]))
 serveur.shutdown()
+
+bizarre = HTTPServer(("127.0.0.1", 0), FauxIndexBizarre)
+threading.Thread(target=bizarre.serve_forever, daemon=True).start()
+fb = OpenAICompatProvider(f"http://127.0.0.1:{bizarre.server_address[1]}/v1", "", "m", cle_requise=False)
+try:
+    rendus = list(fb.repondre("sys", "i", outils=harnais.OUTILS))
+    recus = [a for m in rendus if m.type == "appel" for a in m.donnees["appels"]]
+    verifier("un index invalide ne fait pas tomber le tour", len(recus) == 2, recus)
+    verifier("chaque appel a un identifiant, même absent du flux",
+             all(a["id"] for a in recus) and len({a["id"] for a in recus}) == 2, recus)
+except Exception as exc:  # noqa: BLE001
+    verifier("un index invalide ne fait pas tomber le tour", False, repr(exc))
+bizarre.shutdown()
 
 
 # --- 2 à 5. la boucle, avec un fournisseur scénarisé -------------------------
@@ -174,6 +198,12 @@ verifier("… sans les éléments cachés", ".cache" not in resultat(s), resulta
 s = Scenario([[appel("0-PROJETS/nulle-part/absent.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un dossier absent : erreur sans liste", resultat(s).startswith("Erreur") and "Fichiers" not in resultat(s), resultat(s))
+hors = os.path.join(base, "hors-coffre")
+os.makedirs(hors)
+open(os.path.join(hors, "prive.txt"), "w").write("x")
+s = Scenario([[appel(os.path.join(hors, "absent.md"))], [Morceau(type="reponse", texte="ok")]])
+list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
+verifier("hors du coffre, aucun nom de fichier ne part", "prive.txt" not in resultat(s), resultat(s))
 
 # 4. borne
 s = Scenario([[appel("gros.txt")], [Morceau(type="reponse", texte="ok")]])

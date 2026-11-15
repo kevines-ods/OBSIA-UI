@@ -109,10 +109,16 @@ LIMITE_VOISINS = 50
 def _voisins(chemin_coffre: str, cible: str) -> str:
     """Les fichiers du dossier parent, pour qu'un petit modèle corrige un nom
     mal recopié (tiret long, accents) sans quatrième outil. Le dossier passe la
-    garde des secrets ; les éléments cachés ne sont jamais nommés."""
+    garde des secrets et reste dans le coffre ; les éléments cachés ne sont
+    jamais nommés."""
     parent = os.path.dirname(cible)
     try:
         parent = chemin_lisible(chemin_coffre, parent)
+        racine = os.path.realpath(chemin_coffre)
+        # Hors du coffre, aucun nom ne part : lire un fichier accordé
+        # n'accorde pas l'inventaire de son dossier (revue #206).
+        if os.path.commonpath([racine, os.path.realpath(parent)]) != racine:
+            return ""
         noms = sorted(n for n in os.listdir(parent) if not n.startswith("."))
     except (HorsZone, OSError):
         return ""

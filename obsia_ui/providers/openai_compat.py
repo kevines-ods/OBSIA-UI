@@ -142,13 +142,21 @@ class OpenAICompatProvider(Fournisseur):
                     for fragment in delta.get("tool_calls") or []:
                         if not isinstance(fragment, dict):
                             continue
-                        appel = appels.setdefault(fragment.get("index", len(appels)),
-                                                  {"id": "", "nom": "", "arguments": ""})
+                        # Un index absent ou qui n'est pas un entier ouvre un
+                        # appel neuf : un flux hostile ne fait pas tomber le tour.
+                        rang = fragment.get("index")
+                        if not isinstance(rang, int) or isinstance(rang, bool):
+                            rang = max(appels, default=-1) + 1
+                        appel = appels.setdefault(rang, {"id": "", "nom": "", "arguments": ""})
                         fonction = fragment.get("function") or {}
                         appel["id"] = fragment.get("id") or appel["id"]
                         appel["nom"] = fonction.get("name") or appel["nom"]
                         appel["arguments"] += fonction.get("arguments") or ""
                 if appels:
+                    # Une API stricte refuse un résultat sans `tool_call_id` :
+                    # un appel venu sans identifiant en reçoit un.
+                    for rang, appel in appels.items():
+                        appel["id"] = appel["id"] or f"appel-{rang}"
                     yield Morceau(type="appel", texte="",
                                   donnees={"appels": [appels[i] for i in sorted(appels)]})
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError, ValueError) as exc:
