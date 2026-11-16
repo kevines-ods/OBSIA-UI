@@ -553,6 +553,18 @@ function mcpDeVersion(v) {
   return v.mcp.join(", ");
 }
 
+// Bac selon le niveau (2026-11-16) : la carte dit, par version, où vit le
+// sous-agent et par où passe son réseau. Dans le bac : coffre en lecture
+// seule, un seul dossier en écriture, réseau par le relais (journal). Hors
+// bac : zones permises du contrat du coffre, réseau direct.
+function situationDuBac(v) {
+  if (!v) return "";
+  if (v.bac) {
+    return "Dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/<version>/, réseau par le relais)";
+  }
+  return "Hors bac (écrit dans les zones permises, réseau direct)";
+}
+
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
 // choisie. Cochée, le sous-agent charge le contrat du coffre et écrit dans ses
 // règles ; sinon, la barrière mesurée en B0 s'applique et le doute sur les MCP
@@ -628,13 +640,11 @@ function rendreEcritures(c) {
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
-  // Bac à sable (2026-11-15) : le réseau est ouvert dans cette tranche — la
-  // carte le dit, comme la page Sous-agents.
-  const reseau = c.reseau === "relais"
-    ? `<div class="aide" data-sous-agent-reseau="1">Réseau : par le relais (journal, tout autorisé).</div>` : "";
+  // Bac selon le niveau (2026-11-16) : la mention du réseau est **par
+  // version** (voir `situationDuBac`), plus une ligne global sur la carte.
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     <div>Tâche : ${echapper(c.tache || "")}</div>
-    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}${reseau}`;
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
     // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
@@ -656,6 +666,7 @@ function rendreSousAgent(c) {
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+      ${situationDuBac(v) ? `<div class="aide" data-sous-agent-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>` : ""}
       ${webBloque(v) ? `<div class="aide" data-sous-agent-web-bloque="${attribut(c.id)}">${echapper(webBloque(v))}</div>` : ""}
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
@@ -666,6 +677,7 @@ function rendreSousAgent(c) {
     const v = versionChoisie(c);
     return `<div class="action-card sous-agent">${tete}
       <div class="aide">En cours${v ? ` — ${echapper(v.nom)}` : ""}…</div>
+      ${situationDuBac(v) ? `<div class="aide" data-sous-agent-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>` : ""}
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       ${rendreEcritures(c)}
       ${rendreEvenements(c.evenements)}

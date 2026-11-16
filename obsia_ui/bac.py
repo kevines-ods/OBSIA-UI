@@ -1,7 +1,10 @@
 """Le bac à sable des sous-agents (2026-11-15) — bubblewrap.
 
-Tout sous-agent lancé par la voie déléguée (`claude`, `opencode`, `vibe`)
-tourne sous `bwrap` : c'est le **système** qui borne, pas la promesse d'un
+Tout sous-agent **prudent**, et tout sous-agent **vibe** quel que soit son
+niveau (correction de cap du 2026-11-16 : lui contourne un refus de lecture
+par le shell, mesuré — il ne sort jamais du bac) y tourne ; les claude et
+opencode de confiance / autonome / dangereux partent **hors bac**. C'est le
+**système** qui borne, pas la promesse d'un
 harness. Les décisions du 2026-11-15 :
 
 - le coffre monte en **lecture seule** ;

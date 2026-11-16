@@ -365,12 +365,17 @@ class AgentsMixin:
                     continue
                 ok, raison = sous_agents.lancable(v)
                 mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
+                au_bac = sous_agents.declenche_le_bac(v)
                 versions.append({
                     "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
                     "mcp": mcp_coches,
                     # Décision 2026-11-14 : le niveau est le seul réglage de
                     # permission d'un sous-agent — pas de case « peut écrire ».
                     "niveau": module_niveaux.normaliser(v.get("niveau")),
+                    # Bac selon le niveau (2026-11-16) : la carte dit, par
+                    # version, qui part dans le bac — et donc par quel réseau.
+                    "bac": au_bac,
+                    "reseau": "relais" if au_bac else "direct",
                     "lancable": ok, "raison": raison,
                 })
         except Exception:
@@ -399,10 +404,6 @@ class AgentsMixin:
             "chemins": list(chemins or []),
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
-            # Bac à sable (2026-11-15), relais en mode journal : le réseau
-            # passe par le relais, qui laisse tout passer et consigne — la
-            # carte le dit, la page Sous-agents aussi, sans équivoque.
-            "reseau": "relais",
         }
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
@@ -417,6 +418,10 @@ class AgentsMixin:
             # Décision 2026-11-14 : le **niveau** de la version est le seul
             # réglage de permission — la carte l'affiche, la version fait foi.
             niveau = module_niveaux.normaliser(version.get("niveau"))
+            # Bac selon le niveau (correction de cap, 2026-11-16) : prudent et
+            # vibe partent dans le bac ; claude/opencode en confiance, autonome
+            # ou dangereux, hors bac — zones habituelles, réseau direct.
+            au_bac = sous_agents.declenche_le_bac(version)
             fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
             _, nom_cli, modele_outil = module_versions.vers_session(version)
             # Aucun MCP de la version n'est transmis au sous-agent : le juge ne
@@ -447,20 +452,24 @@ class AgentsMixin:
                 autonome — sans carte, mais jugées (décision 2026-11-15, après
                 revue : opencode garde l'écriture en `ask`, sinon il ne
                 demande plus et le juge ne tourne pas) ; les commandes dès
-                autonome ; Dangereux ne valide plus rien. Et le bac borde tout :
+                autonome ; Dangereux ne valide plus rien. Et le bac borne ceux
+                qui y partent (correction de cap, 2026-11-16) : dans le bac,
                 la zone d'écriture de la voie sous-agent est le dossier ouvert
                 de la version — rien d'autre, `est_dans_le_bac` le dit à
-                l'identique des murs.
+                l'identique des murs ; hors bac (claude et opencode au-delà
+                de prudent), le juge des zones habituelles suffit —
+                `juge_la_demande` seul, qui porte `interdite_a_cette_voie`.
                 """
                 accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
                     return False
                 genre = ((permission.get("toolCall") or {}).get("kind")
                          if isinstance(permission, dict) else "")
-                if genre in sous_agents.GENRES_D_ECRITURE:
-                    # Le bac tranche d'abord : une écriture hors du dossier
-                    # ouvert n'arrive jamais à la carte (elle échouerait de
-                    # toute façon en lecture seule dans le bac).
+                if genre in sous_agents.GENRES_D_ECRITURE and au_bac:
+                    # Dans le bac, la zone d'écriture de la voie sous-agent
+                    # EST le dossier ouvert de la version (option A validée) :
+                    # une écriture ailleurs n'arrive jamais à la carte — elle
+                    # échouerait de toute façon en lecture seule dans le bac.
                     if not est_dans_le_bac(permissions.chemins_demandes(permission), ouvert):
                         return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
@@ -526,10 +535,13 @@ class AgentsMixin:
             # Réseau du bac (2026-11-15, relais en mode journal) : le bac
             # ferme le réseau, tout sort par le relais — le pont reçoit ses
             # adresses de proxy, son bruit coupé (claude), et le nom de la
-            # version, qui devient l'étiquette du journal.
-            environnement = module_relais.environnement(
-                version.get("outil", ""), version.get("nom", ""),
-                cache_npm=cache_pont) | dict(environnement)
+            # version, qui devient l'étiquette du journal. Hors bac
+            # (correction de cap, 2026-11-16) : réseau direct, aucun proxy —
+            # le relais ne consignerait rien, il n'est pas sur le chemin.
+            if au_bac:
+                environnement = module_relais.environnement(
+                    version.get("outil", ""), version.get("nom", ""),
+                    cache_npm=cache_pont) | dict(environnement)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
             # shell, dangereux met tout à `allow`.
@@ -568,24 +580,31 @@ class AgentsMixin:
                 delai_reponse=self.deps.config.delai_reponse,
                 # Bac à sable (2026-11-15) : les murs autour du pont — coffre
                 # en lecture seule, le dossier de la version seul inscriptible,
-                # `$HOME` jetable, `/proc` isolé. Réseau ouvert dans cette
-                # tranche : la carte le dit. Et pour vibe, « ask » posé et
-                # vérifié dès l'ouverture.
+                # `$HOME` jetable, `/proc` isolé. Réseau fermé, tout sort par
+                # le relais ; pour vibe, « ask » posé et vérifié dès l'ouverture.
                 # S4b : la socket du relais **de cette instance** — jamais
                 # recalculée dans le bac, c'est elle qui sait la sienne.
-                bac={"racine": coffre_reel, "ouvert": ouvert,
-                     "outil": version.get("outil", ""),
-                     "etiquete": version.get("nom", ""),
-                     "cache_npm": cache_pont,
-                     "socket": module_relais.chemin_socket(
-                         self.deps.config.dossier_donnees)},
+                # Correction de cap (2026-11-16) : ces murs ne concernent que
+                # les versions qui partent dans le bac — hors bac, `None` :
+                # pas de bwrap, réseau direct, zones habituelles du juge.
+                bac=({"racine": coffre_reel, "ouvert": ouvert,
+                      "outil": version.get("outil", ""),
+                      "etiquete": version.get("nom", ""),
+                      "cache_npm": cache_pont,
+                      "socket": module_relais.chemin_socket(
+                          self.deps.config.dossier_donnees)}
+                     if au_bac else None),
                 # Le binaire extrait du cache, pas l'interpréteur à la demande
                 argv_pont=argv_pont,
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
+            # Dans le bac, la consigne donne le dossier ouvert : c'est le seul
+            # inscriptible. Hors bac (2026-11-16), les zones permises ne se
+            # résument pas à un dossier — le droit se lit dans le niveau.
             prompt, instruction = sous_agents.consigne(
                 fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
-                dossier_ouvert=os.path.relpath(ouvert, coffre_reel) if niveau != "prudent" else "")
+                dossier_ouvert=(os.path.relpath(ouvert, coffre_reel)
+                                if au_bac and niveau != "prudent" else ""))
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(

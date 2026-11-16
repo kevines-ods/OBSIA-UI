@@ -1570,6 +1570,54 @@ const GESTES = [
   },
 ];
 
+// Bac selon le niveau (2026-11-16) : la carte dit, **par version**, si le
+// sous-agent part dans le bac (coffre en lecture, écrit dans son dossier du
+// bac, réseau par le relais) ou hors bac (zones permises, réseau direct).
+async function scenarioBacSelonNiveau() {
+  const versions = [
+    { id: "v-prudent", nom: "prudent", niveau: "prudent", bac: true, reseau: "relais",
+      lancable: true },
+    { id: "v-editeur", nom: "éditeur", niveau: "confiance", bac: false, reseau: "direct",
+      lancable: true },
+  ];
+  const plan = (versionId) => (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [
+            {
+              ...TOUR_DU_FIL, num: 1, reponse: "",
+              sous_agent: {
+                id: "c1", appelant: "assistant", tache: "rédiger une note", chemins: [],
+                statut: "proposee", version_id: versionId, versions,
+              },
+            },
+          ],
+        },
+      };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const resultats = [];
+  for (const [id, attendu] of [
+    ["v-prudent", "Dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/&lt;version&gt;/, réseau par le relais)"],
+    ["v-editeur", "Hors bac (écrit dans les zones permises, réseau direct)"],
+  ]) {
+    const p = await ouvrirEtLaisserFaire(plan(id));
+    const fil = p.htmlPanneau();
+    resultats.push(
+      verif(
+        `la version ${id === "v-prudent" ? "prudente" : "de confiance"} dit « ${attendu} »`,
+        fil.includes(attendu),
+        "fil : « " + fil.slice(0, 260) + " »",
+      ),
+    );
+  }
+  return resultats;
+}
+
 // T2 — la file des sous-agents. Depuis que l'appel ne bloque plus, un sous-agent
 // peut finir **après** son tour : son compte rendu doit donc s'afficher sur un tour
 // déjà terminé. Et une carte en file doit dire **son rang** — sans quoi une attente
@@ -2729,6 +2777,7 @@ async function main() {
     ["course des deux dispositions", scenarioCourseDesDispositions],
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["file des sous-agents", scenarioFileSousAgents],
+    ["bac selon le niveau", scenarioBacSelonNiveau],
     ["niveau sur la carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],

@@ -366,9 +366,15 @@ jobs:
           # effectif, et le choix traverse la file comme le réveil.
           lancer python3 tests/test_t3c_ecriture_par_carte.py
           lancer python3 tests/test_niveaux_sous_agent.py
-          # Bac à sable (2026-11-15) : bwrap pour tout sous-agent lancé, murs
-          # prouvés en vrai, vibe « ask » vérifié, fail-closed sans bwrap.
+          # Bac à sable (2026-11-15) : murs prouvés en vrai, juge et bac
+          # d'accord sur la zone, vibe « ask » vérifié, fail-closed sans bwrap
+          # ni XDG — les versions du bac.
           lancer python3 tests/test_bac_sous_agents.py
+          # Bac selon le niveau (correction de cap, 2026-11-16) : prudent et
+          # vibe dans le bac, claude/opencode hors bac dès confiance — zones
+          # habituelles, réseau direct ; fail-closed borné aux versions du
+          # bac, et la carte le dit par version.
+          lancer python3 tests/test_bac_selon_niveau.py
           lancer python3 tests/test_relais_bac.py
           # Le cache npm permanent du pont claude (2026-11-16) : préchauffé
           # hors bac, monté en lecture seule (plus de ~127 Mo par départ), et

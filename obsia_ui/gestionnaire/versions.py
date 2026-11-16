@@ -196,6 +196,10 @@ class VersionsMixin:
             **v,
             "lancable": lancable if v.get("catalogue") == "sous-agent" else None,
             "lancable_raison": lancable_raison if v.get("catalogue") == "sous-agent" else "",
+            # Bac selon le niveau (2026-11-16) : la page « Sous-agents » dit,
+            # par version, qui part dans le bac — et par quel réseau.
+            "au_bac": (sous_agents.declenche_le_bac(v)
+                       if v.get("catalogue") == "sous-agent" else None),
             "orpheline": orpheline,
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
