@@ -850,3 +850,71 @@ document.getElementById("sous-agents").addEventListener("click", (e) => {
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-version-defaut") && !e.target.closest("#bouton-version-defaut")) fermer(false); });
 })();
 
+
+// Le menu « + » de la barre de conversation (2026-11-16) : la version et le
+// niveau, hors de la vue tant qu'on ne les demande pas. Même motif que
+// « Version par défaut » — Échap, clic dehors, flèches entre les choix. Les
+// flèches passent d'un choix à l'autre ; un choix se déroule à Entrée ou Espace.
+(() => {
+  const bouton = document.getElementById("bouton-options");
+  const menu = document.getElementById("menu-options");
+  const fermer = (rendreFocus) => {
+    menu.hidden = true;
+    bouton.setAttribute("aria-expanded", "false");
+    // Le harnais exerce ce geste sur un élément sans `focus`.
+    if (rendreFocus && typeof bouton.focus === "function") bouton.focus();
+  };
+  bouton.onclick = (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    else fermer(true);
+  };
+  menu.addEventListener("keydown", (e) => {
+    const liste = [...menu.querySelectorAll("select")].filter((c) => !c.hidden && !c.disabled);
+    const i = liste.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    else if (!liste.length) return;
+    else if (e.key === "ArrowDown") { e.preventDefault(); liste[(i + 1) % liste.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); liste[(i - 1 + liste.length) % liste.length].focus(); }
+  });
+  bouton.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
+  // La question de reprise (US-83) suit un choix du menu et lui rend le focus :
+  // y répondre ne ferme pas le menu.
+  document.addEventListener("click", (e) => {
+    if (!menu.hidden && !e.target.closest("#menu-options") && !e.target.closest("#bouton-options")
+        && !e.target.closest("#reprise-version")) fermer(false);
+  });
+})();
+
+// Configuration → Voix (2026-11-16) : les adresses, modèles et voix des
+// services STT et TTS. Les champs montrent la valeur en vigueur (réglage
+// enregistré, sinon environnement) ; vider un champ revient à l'environnement.
+const CHAMPS_VOIX = { stt_url: "voix-stt-url", stt_modele: "voix-stt-modele", tts_url: "voix-tts-url",
+  tts_modele: "voix-tts-modele", tts_voix: "voix-tts-voix" };
+function chargerReglagesVoix() {
+  return tenter(async () => {
+    const r = await appel("GET", "/voix/reglages");
+    for (const [cle, id] of Object.entries(CHAMPS_VOIX)) {
+      const champ = document.getElementById(id);
+      champ.value = r[cle] || "";
+      // L'environnement, dit en clair : c'est là que revient un champ vidé.
+      champ.placeholder = (r.environnement && r.environnement[cle]) ? "environnement : " + r.environnement[cle] : (champ.dataset.aide || champ.placeholder);
+    }
+  });
+}
+document.getElementById("bouton-enregistrer-voix").onclick = () => tenter(async () => {
+  const corps = {};
+  for (const [cle, id] of Object.entries(CHAMPS_VOIX)) corps[cle] = document.getElementById(id).value.trim();
+  await appel("POST", "/voix/reglages", corps);
+  document.getElementById("voix-test-resultat").textContent = "Réglages enregistrés.";
+  await chargerReglagesVoix();
+  await chargerVoix();
+});
+document.getElementById("bouton-tester-voix").onclick = () => tenter(async () => {
+  const sortie = document.getElementById("voix-test-resultat");
+  sortie.textContent = "Test en cours…";
+  const r = await appel("POST", "/voix/test", {});
+  const dire = (s) => !s.configure ? `${s.nom} : non configurée`
+    : `${s.nom} (${s.service}) : ${s.joignable ? "joignable" : "injoignable"}`;
+  sortie.textContent = [r.dictee, r.ecoute].map(dire).join(" — ");
+});

@@ -373,21 +373,25 @@ def main():
         f"hors socle : {sorted(hors_socle)}",
     )
 
-    # -- 7. la page : les commandes naissent cachées --------------------
+    # -- 7. la page : le micro naît grisé ----------------------------------
+    # 2026-11-16 : le micro ne se cache plus — qui arrive doit savoir que la
+    # dictée existe. Il naît grisé (`aria-disabled`, pas `disabled`, pour que
+    # le survol et le toucher disent pourquoi), et ne s'active qu'avec un
+    # service configuré **et** un contexte sûr (tests/test_fil_mobile_page.py).
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from page_source import lire_page
     page = lire_page()
-    barre_cachee = 'class="voix" id="voix" hidden' in page
+    micro_grise = 'id="bouton-dicter" class="bouton-icone" aria-disabled="true"' in page
     verifier(
-        "la barre de la voix naît cachée",
-        barre_cachee,
-        preciser(barre_cachee, "hidden absent de la barre"),
+        "le micro naît grisé",
+        micro_grise,
+        preciser(micro_grise, "aria-disabled absent du micro"),
     )
-    bouton_cache = 'id="bouton-dicter" type="button" hidden' in page
+    garde_https = "!window.isSecureContext" in page and "La dictée demande HTTPS" in page
     verifier(
-        "le bouton Dicter naît caché",
-        bouton_cache,
-        preciser(bouton_cache, "hidden absent du bouton"),
+        "hors contexte sûr, le micro le dit au lieu d'enregistrer",
+        garde_https,
+        preciser(garde_https, "la garde isSecureContext a disparu"),
     )
     condition_ecoute = "tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible" in page
     # US-4 tient : l'interface n'offre **aucun** sélecteur de fichier, à aucun

@@ -12,18 +12,51 @@ let dernierFil = { tours: [] };
 
 async function chargerVoix() {
   // Une absence de voix n'est pas une panne : l'interface marche sans, donc
-  // l'échec de cette requête ne s'annonce pas. Au pire, aucun bouton.
+  // l'échec de cette requête ne s'annonce pas. Au pire, un micro grisé.
   try {
     voixEtat = await appel("GET", "/voix");
   } catch (e) {
     voixEtat = { dictee: { disponible: false }, ecoute: { disponible: false } };
   }
-  const barre = document.getElementById("voix");
   const dicter = document.getElementById("bouton-dicter");
-  if (!barre || !dicter) return;
-  // `hidden` et non un style : le bouton absent ne prend pas le focus clavier.
-  dicter.hidden = !(voixEtat.dictee && voixEtat.dictee.disponible);
-  barre.hidden = dicter.hidden;
+  if (!dicter) return;
+  // 2026-11-16 : le micro reste visible — qui arrive doit savoir que la dictée
+  // existe —, grisé avec sa raison quand elle ne peut pas marcher ici.
+  const raison = raisonSansDictee();
+  dicter.setAttribute("aria-disabled", raison ? "true" : "false");
+  dicter.title = raison || "Dicter";
+  direVoix("");
+}
+
+// Pourquoi la dictée ne peut pas marcher ici, ou "" si elle le peut. Le
+// service manquant passe d'abord : c'est le seul des deux qu'on règle depuis
+// l'interface (Configuration → Voix).
+function raisonSansDictee() {
+  if (!(voixEtat.dictee && voixEtat.dictee.disponible)) {
+    return "La dictée n'est pas configurée : aucun service de reconnaissance vocale — à régler dans Configuration → Voix.";
+  }
+  if (typeof window === "undefined" || !window.isSecureContext) {
+    return "La dictée demande HTTPS (ou localhost) : le navigateur n'ouvre pas le micro sur une page en HTTP.";
+  }
+  return "";
+}
+
+// Au toucher d'un micro grisé, la raison s'écrit sous la barre (un téléphone
+// n'a pas de survol) ; quand c'est la configuration qui manque, avec le lien
+// qui l'ouvre.
+function expliquerSansDictee(raison) {
+  const zone = document.getElementById("voix-etat");
+  if (!zone) return;
+  zone.textContent = raison + " ";
+  if (!(voixEtat.dictee && voixEtat.dictee.disponible)) {
+    const lien = document.createElement("button");
+    lien.type = "button";
+    lien.className = "lien";
+    lien.dataset.ouvrirVoix = "";
+    lien.textContent = "Régler la voix";
+    lien.onclick = () => basculerModule("voix-reglages");
+    zone.appendChild(lien);
+  }
 }
 
 // L'état de la voix se dit à côté de ses boutons : « Transcription en cours »
@@ -82,19 +115,23 @@ function envoyerDictee(blob, nom) {
 }
 
 // Le micro n'existe qu'en contexte sûr (HTTPS ou localhost) et l'interface est
-// servie en HTTP sur le réseau : là, dicter n'est pas possible, et le dire vaut
-// mieux que d'afficher un bouton qui ne fait rien. Une dictée par fichier
+// servie en HTTP sur le réseau : là, dicter n'est pas possible, et le micro
+// grisé le dit au lieu de faire semblant. Une dictée par fichier
 // rejoindra ce chemin quand l'interface sera servie en HTTPS — pas avant, parce
 // qu'un sélecteur de fichier dans cette page est interdit par l'US-4.
 async function dicter() {
+  const raison = raisonSansDictee();
+  if (raison) {
+    expliquerSansDictee(raison);
+    return;
+  }
   // `typeof` et non `navigator.` : cette page tourne aussi dans le harnais de
   // test, où il n'y a pas de navigateur — une référence nue y ferait un rejet
   // non attrapé, alors que l'absence de micro est un cas normal.
   const micro = typeof navigator !== "undefined" && navigator.mediaDevices
-    && navigator.mediaDevices.getUserMedia
-    && typeof window !== "undefined" && window.MediaRecorder && window.isSecureContext;
+    && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
   if (!micro) {
-    direVoix("Le micro n'est disponible qu'en HTTPS ou sur localhost : ici, dicter n'est pas possible.");
+    direVoix("Ce navigateur n'offre pas d'enregistrement du micro : ici, dicter n'est pas possible.");
     return;
   }
   let flux;
@@ -114,12 +151,14 @@ async function dicter() {
     envoyerDictee(blob, "dictee.webm");
   };
   enregistreur.start();
-  direVoix("Parlez… un second clic arrête et transcrit.");
+  direVoix("Parlez… un second appui sur le micro arrête et transcrit.");
   const bouton = document.getElementById("bouton-dicter");
   if (bouton) {
-    bouton.textContent = "Arrêter";
+    bouton.classList.add("enregistre");
+    bouton.setAttribute("aria-label", "Arrêter la dictée");
     bouton.onclick = () => {
-      bouton.textContent = "Dicter";
+      bouton.classList.remove("enregistre");
+      bouton.setAttribute("aria-label", "Dicter");
       bouton.onclick = dicter;
       enregistreur.stop();
     };

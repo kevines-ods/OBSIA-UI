@@ -3,7 +3,11 @@
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion] = process.argv.slice(2);
+// 2026-11-16 : le choix de version vit dans le menu « + » de la barre ; on
+// l'ouvre comme le ferait la personne avant de regarder ou de choisir.
+const OUVRIR = `(() => { const m = document.getElementById("menu-options"); if (m.hidden) document.getElementById("bouton-options").click(); })();`;
 const ETAT = `(() => {
+  ${OUVRIR}
   const c = document.getElementById("choix-version");
   const r = c.getBoundingClientRect();
   return {
@@ -21,7 +25,7 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1000);
   emettre({ scenario: "avant", ...(await n.evaluer(ETAT)) });
-  await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idCible)}; c.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idCible)}; c.dispatchEvent(new Event("change")); })()`);
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });
   await n.evaluer(`choisirSession(${JSON.stringify(idEquipe)})`);
@@ -34,7 +38,7 @@ try {
   // US-83 : sur un fil non vide, le changement demande « continuer ou vierge ».
   await n.evaluer(`choisirSession(${JSON.stringify(idFil)})`);
   await attendre(1000);
-  await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idVersionFil)}; c.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idVersionFil)}; c.dispatchEvent(new Event("change")); })()`);
   await attendre(300);
   emettre({ scenario: "reprise-demandee", panneau: await n.evaluer(`(() => { const p = document.getElementById("reprise-version"); return { vu: !p.hidden && p.getBoundingClientRect().height > 0, question: document.getElementById("reprise-version-question").textContent, focus: document.activeElement.id }; })()`) });
   await n.evaluer(`document.getElementById("reprise-continuer").click()`);
@@ -43,7 +47,7 @@ try {
   // Relecture PR #101 : « Annuler » rend le focus au sélecteur ; changer de
   // conversation referme la question.
   const choisir = async (v) => {
-    await n.evaluer(`(() => { const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event("change")); })()`);
+    await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event("change")); })()`);
     await attendre(400);
   };
   await choisir(idCible);
