@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -73,6 +73,15 @@ def titre_de_fin(tour, autoriser_delegation: bool,
         return "suite en échec" if tour.erreur else "suite terminée"
     return "tour en échec" if tour.erreur else "tour terminé"
 
+
+
+
+def _fermer_apres(flux, boite):
+    """Les morceaux du tour, puis les serveurs MCP fermés — même arrêté."""
+    try:
+        yield from flux
+    finally:
+        boite.fermer()
 
 
 class SessionsMixin:
@@ -1293,12 +1302,16 @@ class SessionsMixin:
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
+                        boite_mcp = self._ouvrir_mcp_direct(session, tour, version, arretable)
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
                                               agent=tour.agent or session.agent,
-                                              terminal=terminal_du_tour)
+                                              terminal=terminal_du_tour,
+                                              mcp=boite_mcp)
+                        if boite_mcp is not None:
+                            flux = _fermer_apres(flux, boite_mcp)
                     else:
                         flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
                                                         historique=historique_direct)
@@ -1988,7 +2001,41 @@ class SessionsMixin:
             return
         self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
 
-    def _demander_permission(self, session, tour, demande: dict) -> bool | None:
+    def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict):
+        """Les serveurs MCP cochés sur la version d'un modèle direct, ouverts
+        pour ce tour (T4), ou None. Un serveur qui ne s'ouvre pas est dit et
+        laissé de côté ; l'écran dit la liste exacte des outils envoyés."""
+        if not version.get("mcp"):
+            return None
+        valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
+        self.deps.registre_versions.noter_disparus(version["id"], disparus)
+        for nom, raison in a_regler.items():
+            self.deps.magasin.ajouter_avis(session, tour, f"MCP « {nom} » non envoyé : {raison}.")
+        ouverts = {}
+        for serveur in valides:
+            if serveur.nom == sous_agents.NOM_OUTIL_MCP:
+                continue  # l'outil de l'interface sert les agents ACP
+            try:
+                ouverts[serveur.nom] = (serveur, client_mcp.ouvrir(serveur.nom, serveur.lancement))
+            except client_mcp.McpInjoignable as exc:
+                self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
+
+        def decider(demande: dict, categorie: str) -> bool | None:
+            if arretable["arret"].is_set():
+                return False
+            return self._demander_permission(session, tour, demande, categorie_imposee=categorie)
+
+        boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider)
+        for echec in boite.echecs:
+            self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {echec}")
+        if not boite.clients:
+            return None
+        noms = ", ".join(o["function"]["name"] for o in boite.carte) or "aucun"
+        self.deps.magasin.ajouter_avis(session, tour, f"Outils MCP envoyés au modèle : {noms}.")
+        return boite
+
+    def _demander_permission(self, session, tour, demande: dict,
+                             categorie_imposee: str | None = None) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -2040,13 +2087,20 @@ class SessionsMixin:
         except Exception:
             noms_agents = None  # inconnus : aucun worktree accordé
         try:
-            categorie, raison = permissions.classer(
-                self.deps.config.chemin_coffre, tour.agent, lecture_seule,
-                self.deps.config.dossier_worktrees, chemins, genre,
-                ecrit=permissions.porte_une_ecriture(demande),
-                noms_agents=noms_agents,
-                interdits=[self.deps.config.dossier_donnees],
-            )
+            if categorie_imposee is not None:
+                # Outil MCP d'un modèle direct (T4) : la classe vient de la
+                # fiche, par la boucle du harnais — jamais de la demande, qu'un
+                # agent ACP pourrait remplir à sa guise. Inconnue : non déclaré.
+                categorie, raison = (categorie_imposee if categorie_imposee in mcp.CATEGORIES
+                                     else mcp.NON_DECLARE), ""
+            else:
+                categorie, raison = permissions.classer(
+                    self.deps.config.chemin_coffre, tour.agent, lecture_seule,
+                    self.deps.config.dossier_worktrees, chemins, genre,
+                    ecrit=permissions.porte_une_ecriture(demande),
+                    noms_agents=noms_agents,
+                    interdits=[self.deps.config.dossier_donnees],
+                )
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,

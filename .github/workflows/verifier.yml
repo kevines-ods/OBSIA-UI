@@ -196,6 +196,8 @@ jobs:
           lancer python3 tests/test_mcp_par_version.py
           lancer python3 tests/test_mcp_classes.py
           lancer python3 tests/test_client_mcp.py
+          lancer python3 tests/test_harnais_mcp.py
+          lancer python3 tests/test_harnais_mcp_session.py
           lancer python3 tests/test_effort_de_reflexion.py
           lancer python3 tests/test_session_par_conversation.py
           # Phase 24, tranche E6 (US-72) : le fournisseur par défaut à la

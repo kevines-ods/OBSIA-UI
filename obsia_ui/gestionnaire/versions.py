@@ -172,8 +172,9 @@ class VersionsMixin:
         et l'avis reste, jusqu'à ce que l'utilisateur recoche."""
         orpheline = v["agent"] not in declares
         acp = v["outil"].startswith(module_versions.PREFIXE_ACP)
+        recoit_mcp = acp or v.get("outils_harnais") is True
         proposes = []
-        if acp and not orpheline:
+        if recoit_mcp and not orpheline:
             _, disparus = _mcp_de_version(self.deps.config, v)
             if disparus:
                 self.deps.registre_versions.noter_disparus(v["id"], disparus)
@@ -213,7 +214,9 @@ class VersionsMixin:
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
             "mcp_interdits": interdits_lus,
-            "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
+            # Chantier MCP pour modèles directs (T4) : une version directe
+            # aux outils du harnais reçoit ses MCP, l'interface en est cliente.
+            "mcp_grise": "" if recoit_mcp else MCP_GRISE_DIRECT,
             "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
             "effort_niveaux": niveaux,
         }
@@ -254,7 +257,8 @@ class VersionsMixin:
         if not outil:
             self._json(400, {"erreur": "Outil inconnu sur cette machine."})
             return
-        if not outil.startswith(module_versions.PREFIXE_ACP):
+        harnais = requete.get("outils_harnais", [""])[0] == "1"
+        if not outil.startswith(module_versions.PREFIXE_ACP) and not harnais:
             self._json(200, {"mcp_proposes": [], "mcp_grise": MCP_GRISE_DIRECT})
             return
         try:

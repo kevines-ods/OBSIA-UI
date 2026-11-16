@@ -247,6 +247,19 @@ def main():
                  s == 400 and "alpha" in r.get("erreur", ""), f"{s} {r}")
         s, r = appel("POST", f"/versions/{v_dir['id']}/mcp", {"mcp": ["alpha"]})
         verifier("cocher un MCP sur un fournisseur direct est refusé", s == 400 and r.get("erreur"), f"{s} {r}")
+        # MCP pour modèles directs (T4) : aux outils du harnais, elle les reçoit.
+        _, v_dir_h = appel("POST", "/versions", {"nom": "assistant (local, outils)", "agent": "assistant",
+                                                 "outil": v_dir["outil"], "modele": v_dir.get("modele", ""),
+                                                 "outils_harnais": True})
+        verifier("une version directe aux outils du harnais propose ses MCP, sans griser",
+                 not version(v_dir_h["id"]).get("mcp_grise")
+                 and sorted(p["nom"] for p in version(v_dir_h["id"]).get("mcp_proposes", [])) == ["alpha", "beta", "delta", "gamma"],
+                 f"{version(v_dir_h['id'])}")
+        s, r = appel("POST", f"/versions/{v_dir_h['id']}/mcp", {"mcp": ["alpha"]})
+        verifier("… et y cocher un MCP est accepté", s == 200, f"{s} {r}")
+        s, r = appel("GET", f"/versions/mcp?agent=assistant&outil={v_dir['outil']}&outils_harnais=1")
+        verifier("le formulaire de création propose les MCP d'un direct aux outils du harnais",
+                 s == 200 and not r.get("mcp_grise") and r.get("mcp_proposes"), f"{s} {r}")
         s, r = appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": "alpha"})
         verifier("une liste mal formée est refusée", s == 400, f"{s} {r}")
         verifier("un refus ne coche rien", version(v_oc["id"]).get("mcp") == [])
