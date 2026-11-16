@@ -33,12 +33,51 @@ _libelle() {
   printf '%s' "${dernier##*/}"
 }
 
+# Sockets mortes (2026-11-16) : le XDG jetable d'une suite. Une suite qui
+# construit un serveur y démarre un relais, dont la socket vit sous
+# `$XDG_RUNTIME_DIR` ; tuée par `timeout` (SIGTERM), son `atexit` ne court
+# jamais et la socket reste dans le tmpfs **réel** de l'utilisateur. Chaque
+# suite reçoit donc un dossier temporaire à elle, en 0700, jamais sous le
+# coffre (`TMPDIR` peut y vivre, revue #205 — `/tmp` alors), retiré après la
+# suite — y compris tuée : c'est `lancer` qui tient le balai, il survit au
+# `timeout` qui a tué son enfant. Sans dossier possible : pas de XDG du tout
+# (fail-closed) plutôt que celui de l'utilisateur.
+_xdg_jetable() {
+  local xdg base
+  if ! xdg="$(mktemp -d 2>/dev/null)"; then
+    printf '%s\n' ""
+    return 0
+  fi
+  if [ -n "${OBSIA_VAULT_PATH:-}" ] && [ -d "${OBSIA_VAULT_PATH}" ]; then
+    local reel coffre
+    reel="$(cd "$xdg" 2>/dev/null && pwd -P)" || reel=""
+    coffre="$(cd "${OBSIA_VAULT_PATH}" 2>/dev/null && pwd -P)" || coffre=""
+    if [ -n "$reel" ] && [ -n "$coffre" ] \
+       && { [ "$reel" = "$coffre" ] || [ "${reel#"$coffre"/}" != "$reel" ]; }; then
+      rm -rf "$xdg"
+      if ! xdg="$(mktemp -d -p /tmp 2>/dev/null)"; then
+        printf '%s\n' ""
+        return 0
+      fi
+    fi
+  fi
+  printf '%s\n' "$xdg"
+}
+
 # lancer <commande...> : exécute la suite, retient son échec, continue.
 lancer() {
-  local etiquette
+  local etiquette xdg garde
   etiquette="$(_libelle "$@")"
   LANCEES=$((LANCEES + 1))
   echo "::group::$etiquette"
+  garde="${XDG_RUNTIME_DIR-}"
+  xdg="$(_xdg_jetable)"
+  if [ -n "$xdg" ]; then
+    chmod 700 "$xdg"
+    export XDG_RUNTIME_DIR="$xdg"
+  else
+    unset XDG_RUNTIME_DIR
+  fi
   if timeout "$DELAI_SUITE" "$@"; then
     echo "OK   $etiquette"
   else
@@ -49,6 +88,14 @@ lancer() {
     else
       echo "::error::$etiquette a échoué (code $code)"
     fi
+  fi
+  if [ -n "$xdg" ]; then
+    rm -rf "$xdg"
+  fi
+  if [ -n "${garde-}" ]; then
+    export XDG_RUNTIME_DIR="$garde"
+  else
+    unset XDG_RUNTIME_DIR
   fi
   echo "::endgroup::"
 }

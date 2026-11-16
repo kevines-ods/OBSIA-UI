@@ -27,6 +27,7 @@ Usage : python3 tests/test_relais_bac.py
 import json
 import os
 import socket
+import socket
 import subprocess
 import sys
 import shutil
@@ -655,6 +656,39 @@ print(json.dumps(r))
              relais_4.jeton_sur(relais_4.chemin) == relais_4.jeton,
              relais_4.jeton_sur(relais_4.chemin))
     relais_4.arreter()
+
+    # --------- 11. sockets mortes : le relais reprend SA place (2026-11-16)
+    # Une suite tuée par `timeout` meurt sous SIGTERM : son atexit ne court
+    # jamais et sa socket reste — morte (refus de connexion). Le relais qui
+    # démarre derrière remplace SA socket morte, et personne d'autre ; une
+    # socket qui répond (503 compris) ne se retire jamais — déjà éprouvé au
+    # §10 ci-dessus.
+    donnees_5 = os.path.join(FAUX_XDG, "donnees-5")
+    r5 = relais.Relais(donnees_5)
+    os.makedirs(os.path.dirname(r5.chemin), exist_ok=True)
+    epave = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    epave.bind(r5.chemin)
+    epave.close()  # le fichier reste, plus personne n'écoute : morte
+    verifier("une épave ne répond pas (jeton_sur rend vide)",
+             r5.jeton_sur(r5.chemin) == "")
+    r5.demarrer()
+    verifier("le relais remplace SA socket morte au démarrage",
+             relais.vivant(r5.chemin) and r5.jeton_sur(r5.chemin) == r5.jeton)
+    # L'épave d'une autre empreinte ne se touche pas : elle ne le regarde
+    # même pas — son chemin n'est pas le sien.
+    donnees_6 = os.path.join(FAUX_XDG, "donnees-6")
+    r6 = relais.Relais(donnees_6)
+    os.makedirs(os.path.dirname(r6.chemin), exist_ok=True)
+    epave_6 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    epave_6.bind(r6.chemin)
+    epave_6.close()
+    verifier("l'épave d'une autre empreinte ne répond pas non plus",
+             r6.jeton_sur(r6.chemin) == "")
+    r5.arreter()
+    verifier("au démarrage puis à l'arrêt d'un relais, l'épave d'une autre "
+             "empreinte n'a pas bougé",
+             os.path.exists(r6.chemin))
+    os.unlink(r6.chemin)
 
     # ----------------------------------------------------- arrêt et finition
     r.arreter()
