@@ -114,6 +114,7 @@ ROUTES_GET = {
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["sessions"]): "_get_sessions",
     tuple(["voix"]): "_get_voix",
+    tuple(["voix", "reglages"]): "_get_reglages_voix",
     tuple(["demandes"]): "_get_demandes",
 }
 
@@ -125,6 +126,8 @@ ROUTES_POST = {
     tuple(["sessions"]): "_post_sessions",
     tuple(["demandes"]): "_post_demandes",
     tuple(["voix", "ecoute"]): "_post_ecoute",
+    tuple(["voix", "reglages"]): "_post_reglages_voix",
+    tuple(["voix", "test"]): "_post_test_voix",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
 }

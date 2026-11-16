@@ -820,12 +820,20 @@ nommant.
   menu des conversations (US-85) : on les choisit au panneau Conversations, où un projet
   qui en a plusieurs les déplie sous lui. La barre ne porte **rien d'autre** : le choix de
   version en est sorti (US-82 amendée le 2026-11-04).
-- **Le choix « version : … » vit sous « Envoyer »**, dans la rangée `.lancer-choix`, à
-  côté du **niveau d'autorisation** — la place que US-65 a laissée en retirant le nom du
-  modèle. Deux champs côte à côte (`flex-wrap` de la rangée, `flex-basis: 100%` pour la
-  question de reprise qui, elle, prend toute la largeur). Il liste **toutes les versions
+- **Le choix « version : … » vit dans le menu « + »** (amendé le 2026-11-16), à gauche
+  d'« Envoyer », avec le **niveau d'autorisation** : une seule ligne sous la saisie —
+  « + », Envoyer, micro, Arrêter, carrés de 44 px autour d'Envoyer qui prend le reste —
+  et le fil gagne la hauteur de l'ancienne rangée (553 → 590 px visibles à 390×844). Le
+  menu suit le motif des autres (`aria-expanded`/`aria-controls`, Échap rend le focus au
+  « + », clic dehors, flèches d'un choix à l'autre) ; répondre à la question de reprise ne
+  le ferme pas. Il liste **toutes les versions
   de l'agent de la conversation, tous outils confondus** ; il est **caché** quand il n'y a
   rien à choisir (une seule version, déjà la version courante) et sur une équipe rappelée.
+- **Le micro est toujours visible**, entre Envoyer et Arrêter : grisé (`aria-disabled`,
+  pas `disabled`, pour que survol et toucher l'expliquent) quand aucun service de
+  reconnaissance vocale n'est configuré — avec le lien « Régler la voix » — ou hors
+  contexte sûr (« la dictée demande HTTPS »). Configuration → Voix règle STT et TTS ;
+  le texte du fil passe de .92 à .86rem.
   Sa visibilité réelle est vérifiée par une suite de page : la géométrie se mesurait en
   forçant le sélecteur visible, ce qui ne prouvait pas que la page l'affiche.
 - **Sur un fil non vide, choisir une version ouvre une question en pleine largeur sous la

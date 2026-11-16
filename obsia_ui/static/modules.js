@@ -152,6 +152,8 @@ for (const m of [
   // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
   { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, charger: () => chargerSousAgents() },
   { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer", charger: () => chargerAppairage() },
+  // 2026-11-16 : les services de la voix, réglés depuis l'écran.
+  { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
   { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
   // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.

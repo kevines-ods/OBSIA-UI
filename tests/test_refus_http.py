@@ -140,6 +140,8 @@ GESTES_ATTENDUS = [
     # carnet de la phase 16 dit où.
     "bouton-dicter:click",
     "bouton-enregistrer-fournisseur:click",
+    # 2026-11-16 : Configuration → Voix, enregistrer et tester.
+    "bouton-enregistrer-voix:click",
     "bouton-equipes:click",
     # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
     # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
@@ -154,6 +156,9 @@ GESTES_ATTENDUS = [
     # dossier de données de l'interface, jamais dans le coffre.
     "bouton-mcp:click",
     "bouton-nouvelle:click",
+    # 2026-11-16 : le « + » de la barre de conversation, local.
+    "bouton-options:click",
+    "bouton-options:keydown",
     "bouton-plus-session:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
@@ -184,8 +189,11 @@ GESTES_ATTENDUS = [
     # des gestes **locaux** (ouvrir, fermer à Échap, parcourir au clavier), qui
     # ne demandent rien au serveur ; ce qu'ils font est mesuré dans Chromium
     # par `tests/test_panneau_agents_page.py`.
+    "bouton-tester-voix:click",
     "bouton-version-defaut:click",
     "bouton-version-defaut:keydown",
+    # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).
+    "bouton-voix:click",
     "chantiers:click",
     # Niveaux, tranche B : régler le niveau de la conversation ouverte — une
     # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
@@ -211,6 +219,8 @@ GESTES_ATTENDUS = [
     "menu-apparence:keydown",
     "menu-configuration:click",
     "menu-configuration:keydown",
+    # 2026-11-16 : le menu « + » de la barre (version et niveau), local.
+    "menu-options:keydown",
     # Phase 24, tranche E2 (US-67) : choisir dans le sous-menu « Version par
     # défaut » ferme le menu ; le clic et le clavier y sont relevés comme pour
     # le menu Apparence.

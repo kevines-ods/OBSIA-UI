@@ -54,6 +54,7 @@ CONNUES = {
     ("mcp",), ("coffre",), ("coffre", "fichier"), ("agents",), ("versions",), ("versions", "mcp"), ("disposition",),
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     ("chantiers",), ("chantiers", "carnet"), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+    ("voix", "reglages"),
     ("coffre", "recherche"),
     ("demandes",),
 }

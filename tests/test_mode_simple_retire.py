@@ -137,8 +137,10 @@ def main():
         c = vu.get("contexte", {})
         verifier("3. la section Contexte garde le seuil, et plus aucune bascule",
                  c.get("ouvert") is True and c.get("seuil") is True and c.get("boutons") == ["bouton-seuil"], str(c))
-        verifier("4. le menu Configuration montre ses entrées (neuf : Sous-agents depuis le cadrage catalogues)",
-                 vu.get("menu", {}).get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Fournisseurs", "Fichiers", "Apparence ▾"],
+        # 2026-11-16 : « Voix » (réglages STT/TTS du fil) s'ajoute entre
+        # « Appairer » et « Fournisseurs ».
+        verifier("4. le menu Configuration montre ses entrées (dix : Sous-agents puis Voix depuis les cadrages)",
+                 vu.get("menu", {}).get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Fournisseurs", "Fichiers", "Apparence ▾"],
                  str(vu.get("menu")))
     finally:
         srv.shutdown()

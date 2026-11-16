@@ -28,7 +28,7 @@ class StatiqueMixin:
             self._json(400, {"erreur": "rien à lire : le texte est vide"})
             return
         try:
-            audio, type_audio = voix.synthetiser(self.deps.config, texte)
+            audio, type_audio = voix.synthetiser(self._config_voix(), texte)
         except voix.ServiceVocalInjoignable as exc:
             self._json(
                 503,

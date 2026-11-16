@@ -253,6 +253,8 @@ python3 tests/test_coque_grand_ecran.py         # la coque grand écran adaptée
 python3 tests/test_agents_et_modeles.py         # versions d'agents : outil et modèle choisis, demandés au pont ACP, orpheline gardée, panneau dans Chromium
 python3 tests/test_retours_serie_2_page.py              # série 2 : panneaux qui défilent, section Contexte, ↻ confirmé, titre OBSIA, corbeille du haut retirée
 python3 tests/test_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
+python3 tests/test_reglages_voix.py   # Configuration → Voix : réglages STT/TTS hors coffre, aucune clé, « tester »
+python3 tests/test_fil_mobile_page.py # le fil sur téléphone : menu « + », micro grisé ou actif, page Voix (Chromium)
 python3 tests/test_secrets.py    # le fichier de service sops+age : écriture par flux, refus dit, clé hors du registre
 python3 tests/test_lanceur_secrets.py    # le lanceur : noms des deux fichiers comparés (doublon refusé, jamais une valeur), fichier de service absent dit comment le créer, sops empilé autour du serveur
 python3 tests/test_ecoute_env.py   # l'écoute vient du .env (défaut sûr 127.0.0.1), l'adresse publique est une URL de configuration

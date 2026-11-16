@@ -76,6 +76,8 @@ STATUTS = {
     "/sessions": 201,
     "/sessions/inconnue/tours": 404,
     "/voix/ecoute": 400,
+    "/voix/reglages": 200,
+    "/voix/test": 200,
     "/sessions/inconnue/permission": 404,
     "/sessions/inconnue/version": 404,
     "/sessions/inconnue/arret": 404,
@@ -142,6 +144,8 @@ METHODES_POST = {
     ("sessions",): "_post_sessions",
     ("demandes",): "_post_demandes",
     ("voix", "ecoute"): "_post_ecoute",
+    ("voix", "reglages"): "_post_reglages_voix",
+    ("voix", "test"): "_post_test_voix",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
 }

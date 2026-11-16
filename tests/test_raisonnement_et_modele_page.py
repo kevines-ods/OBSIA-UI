@@ -6,9 +6,9 @@ Chromium.
   1. Le raisonnement déplié a une couleur de texte différente de la réponse.
   2. Le contraste entre le raisonnement et son fond est mesurable (≥ 4,5:1,
      seuil WCAG AA pour le texte normal).
-  3. Sous le bouton « Envoyer », la version de l'agent et le niveau
-     d'autorisation se trouvent côte à côte, et le nom du modèle n'est
-     plus affiché.
+  3. La version de l'agent et le niveau d'autorisation vivent dans le
+     menu « + » (DESIGN.md amendé le 2026-11-16), sur la ligne
+     d'« Envoyer » ; le nom du modèle n'est plus affiché.
   4. Sans session ouverte, le choix de version est caché.
   5. Le placeholder du textarea ne porte pas le modèle.
 
@@ -201,9 +201,9 @@ def main():
                 f"fond non mesurable: {c.get('fondRaisonnement')!r}",
             )
 
-        # 3. Sous le bouton « Envoyer », la version de l'agent et le niveau
-        #    d'autorisation partagent la même rangée, côte à côte, dans le bloc
-        #    de lancement ; le nom du modèle (US-65) n'est plus affiché.
+        # 3. Version et niveau d'autorisation vivent dans le menu « + »
+        #    (DESIGN.md amendé le 2026-11-16), qui partage la ligne
+        #    d'« Envoyer » ; le nom du modèle (US-65) n'est plus affiché.
         se = vu.get("sous-envoyer", {})
         verifier(
             "3. le nom du modèle n'est plus affiché (US-65 retiré)",
@@ -211,15 +211,15 @@ def main():
             str(se),
         )
         verifier(
-            "3. version et niveau d'autorisation sont dans la même rangée, sous « Envoyer »",
+            "3. version et niveau sont dans le menu « + », ouvert par le bouton qui le contrôle",
             se.get("memeRangee") is True
-            and se.get("dansLancerBloc") is True
-            and se.get("sousLeBouton") is True,
+            and se.get("dansMenuPlus") is True
+            and se.get("ouvertsParLePlus") is True,
             str(se),
         )
         verifier(
-            "3. les deux champs sont côte à côte, et le niveau est actif (session ouverte)",
-            se.get("coteACote") is True and se.get("niveauActif") is True,
+            "3. le « + » et « Envoyer » partagent la même ligne, et le niveau est actif (session ouverte)",
+            se.get("plusEtEnvoyerAlignes") is True and se.get("niveauActif") is True,
             str(se),
         )
         # La géométrie se mesure en forçant le sélecteur visible ; sans ce

@@ -115,7 +115,7 @@ def main():
                      ((vu.get(f"{cle}:panneau:mcp") or {}).get("mesure") or {}).get("tiroirsDefile") is True)
             entrees = vu.get(f"{cle}:menu", {}).get("entrees")
             verifier(f"{cle} : n°11, Configuration porte une section « Contexte »",
-                     entrees == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Fournisseurs", "Fichiers", "Apparence ▾"], str(entrees))
+                     entrees == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Fournisseurs", "Fichiers", "Apparence ▾"], str(entrees))
             verifier(f"{cle} : n°11, le seuil vit dans la section Contexte (la bascule est partie en phase 20)",
                      vu.get(f"{cle}:contexte", {}).get("ouvert") is True
                      and vu.get(f"{cle}:contexte", {}).get("dedans") == ["seuil", "bouton-seuil"],

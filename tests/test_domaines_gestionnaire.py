@@ -88,6 +88,8 @@ DOMAINES = {
         "_get_terminal", "_get_sortie_terminal", "_post_terminal", "_ouvrir_terminal",
         "_pilotage_du_terminal", "_post_pilotage_terminal", "_flux_du_terminal",
         "_get_voix", "_dicter", "_post_ecoute",
+        # 2026-11-16 : Configuration → Voix.
+        "_registre_voix", "_config_voix", "_get_reglages_voix", "_post_reglages_voix", "_post_test_voix",
     },
     "chantiers": {
         "_get_chantiers", "_get_carnet", "_chantier_json", "_get_equipes", "_equipe_json",
@@ -158,7 +160,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 123 méthodes du gestionnaire sont toutes réparties", len(tout) == 123, len(tout))
+    verifier("les 128 méthodes du gestionnaire sont toutes réparties", len(tout) == 128, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, les huit domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

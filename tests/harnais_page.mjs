@@ -1567,6 +1567,30 @@ const GESTES = [
     cible: null,
     declencher: (p) =>
       p.evenement("bouton-version-defaut", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },  // 2026-11-16 : la page Voix — deux écritures/lectures du serveur, refusées
+  // elles nomment leur route comme les autres.
+  { geste: "bouton-enregistrer-voix:click", cible: "POST /voix/reglages", declencher: (p) => p.cliquer("bouton-enregistrer-voix") },
+  { geste: "bouton-tester-voix:click", cible: "POST /voix/test", declencher: (p) => p.cliquer("bouton-tester-voix") },
+  // Le menu « + » de la barre : des gestes **locaux** (ouvrir, Échap, flèches),
+  // mesurés dans Chromium par `tests/test_fil_mobile_page.py`.
+  { geste: "bouton-options:click", cible: null, declencher: (p) => p.cliquer("bouton-options") },
+  {
+    geste: "bouton-options:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("bouton-options", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
+  {
+    geste: "menu-options:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-options", "keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} }),
+  },
+  {
+    geste: "menu-options:keydown",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("menu-options", "keydown", { key: "ArrowDown", preventDefault() {}, stopPropagation() {} }),
   },
 ];
 
