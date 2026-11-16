@@ -302,6 +302,81 @@ function heureDe(horodatage) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+// Les tableaux Markdown des réponses (2026-11-16) : `| a | b |` suivi d'une
+// ligne `|---|---|` se rend en vrai tableau HTML, sans dépendance — chaque
+// cellule passe par `echapper`, aucun balisage de la réponse ne devient du
+// HTML. Le texte qui n'est pas un tableau reste ce qu'il était : du texte
+// échappé, rendu par `white-space: pre-wrap`. Un tableau **incomplet** (sa
+// ligne de séparation n'est pas encore arrivée) reste du texte : pendant le
+// streaming, l'écran ne saute pas d'un rendu à l'autre, la bascule a lieu
+// quand l'en-tête est fermé — et l'alinéa `:---:`/`---:` y est lu.
+function cellulesDeLigne(ligne) {
+  let s = ligne.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  // `\\|` est la barre échappée de Markdown : elle protège sa cellule sans
+  // ouvrir la suivante — une substitution la garde en place le temps du
+  // partage, puis redevient une barre une fois la cellule isolée.
+  return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+function separateurDeLigne(ligne) {
+  // `| --- | :---: | ---: |` → un alignement par cellule ; une cellule qui
+  // n'est pas une rangée de tirets (avec au moins trois) valide ou rien.
+  if (!ligne.includes("-")) return null;
+  const cellules = cellulesDeLigne(ligne);
+  if (!cellules.length) return null;
+  const alignements = [];
+  for (const c of cellules) {
+    const m = /^(:?)(-{3,})(:?)$/.exec(c.replace(/\s+/g, ""));
+    if (!m) return null;
+    alignements.push(m[1] && m[3] ? "center" : m[3] ? "right" : m[1] ? "left" : "");
+  }
+  return alignements;
+}
+
+function tableauEnHtml(entete, alignements, lignes) {
+  const rangee = (cellules, balise) => cellules.map((c, i) => {
+    const align = (alignements[i] === "center" || alignements[i] === "right") ? alignements[i] : "left";
+    return `<${balise} style="text-align: ${align}">${echapper(c)}</${balise}>`;
+  }).join("");
+  return `<div class="tableau-md"><table><thead><tr>${rangee(entete, "th")}</tr></thead>`
+    + `<tbody>${lignes.map((l) => `<tr>${rangee(l, "td")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function reponseEnHtml(texte) {
+  const brut = String(texte || "");
+  if (!brut.includes("|")) return echapper(brut);
+  const lignes = brut.split("\n");
+  let html = "";
+  let tamponTexte = [];
+  const vider = () => {
+    if (tamponTexte.length) { html += echapper(tamponTexte.join("\n")); tamponTexte = []; }
+  };
+  let i = 0;
+  while (i < lignes.length) {
+    const courante = lignes[i];
+    const sep = (courante.includes("|") && i + 1 < lignes.length)
+      ? separateurDeLigne(lignes[i + 1]) : null;
+    if (sep) {
+      const entete = cellulesDeLigne(courante);
+      const corps = [];
+      i += 2;
+      while (i < lignes.length && lignes[i].includes("|") && lignes[i].trim()) {
+        corps.push(cellulesDeLigne(lignes[i]));
+        i += 1;
+      }
+      vider();
+      html += tableauEnHtml(entete, sep, corps);
+    } else {
+      tamponTexte.push(courante);
+      i += 1;
+    }
+  }
+  vider();
+  return html;
+}
+
 function rendreTour(tour, index, agentSession) {
   // US-84 (phase 27) : le fil est un dialogue — le message envoyé s'affiche
   // dans sa bulle, à gauche, avant celle de l'agent.
@@ -381,7 +456,7 @@ function rendreTour(tour, index, agentSession) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
 
-  html += `<div class="panel-body">${echapper(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
+  html += `<div class="panel-body">${reponseEnHtml(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
   // Phase 29 (US-86) : un tour arrêté n'est pas une erreur — ce qu'il a
   // produit reste au-dessus, et le fil dit pourquoi il s'est arrêté là.
   if (tour.arrete) {
