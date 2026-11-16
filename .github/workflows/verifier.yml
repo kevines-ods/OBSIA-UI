@@ -239,6 +239,12 @@ jobs:
           lancer python3 tests/test_catalogue_versions.py
           # Écrans des deux catalogues (Chromium) : entrées Configuration séparées.
           lancer python3 tests/test_catalogue_versions_page.py
+          # 2026-11-16 : un sous-agent ne lance pas de sous-agent — MCP
+          # interdits refusés, grisés, jamais transmis (liste unique).
+          lancer python3 tests/test_mcp_interdits_sous_agent.py
+          # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
+          # pris près du champ (Chromium, bureau et téléphone).
+          lancer python3 tests/test_interdits_nom_page.py
           # Étape 1 plan optimisation : usage en tokens réels (ACP + OpenAI).
           lancer python3 tests/test_usage_tokens.py
           # Tranche 1 équipe par tickets : statut de chaque tour transmis aux suivants.

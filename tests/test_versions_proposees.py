@@ -144,7 +144,17 @@ def version(nom, outil="acp:opencode"):
     # proposées à `proposer_sous_agent` — la fixture les crée dans ce catalogue.
     creee = appel("POST", "/versions", {"nom": nom, "agent": "assistant", "outil": outil,
                                         "modele": "oc/a", "catalogue": "sous-agent"})
-    appel("POST", f"/versions/{creee['id']}/mcp", {"mcp": [sous_agents.NOM_OUTIL_MCP]})
+    # 2026-11-16 : un sous-agent ne lance pas de sous-agent — cocher
+    # `proposer-un-sous-agent` sur une version du catalogue « sous-agent » est
+    # refusé à la coche. La suite le vérifie au lieu de le poser : le refus
+    # dit la raison, et la version reste cochable côté conversation.
+    refus = None
+    try:
+        appel("POST", f"/versions/{creee['id']}/mcp", {"mcp": [sous_agents.NOM_OUTIL_MCP]})
+    except urllib.error.HTTPError as exc:
+        refus = exc
+    assert refus is not None and refus.code == 400, \
+        f"cocher proposer-un-sous-agent sur « {nom} » : refus 400 attendu"
     return creee
 
 

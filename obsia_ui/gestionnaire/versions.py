@@ -178,7 +178,16 @@ class VersionsMixin:
             if disparus:
                 self.deps.registre_versions.noter_disparus(v["id"], disparus)
                 v = self.deps.registre_versions.obtenir(v["id"]) or v
-            proposes = self._mcp_proposes(v["agent"])
+            proposes = self._mcp_proposes(v["agent"], v.get("catalogue"))
+        # 2026-11-16 : un sous-agent ne lance pas de sous-agent — les interdits
+        # ne se lisent plus sur la version, ni cochés au lancement. Une version
+        # qui les portait avant la règle les voit dits ici, une fois, au lieu
+        # de disparaître en silence.
+        interdits_lus = []
+        if v.get("catalogue") == "sous-agent":
+            interdits_lus = [{"nom": m, "raison": sous_agents.raison_interdit_au_sous_agent(m)}
+                             for m in v.get("mcp", []) if m in sous_agents.INTERDITS_SOUS_AGENT]
+            v = {**v, "mcp": sous_agents.sans_interdits(v.get("mcp", []))}
         agent_cli = v["outil"][len(module_versions.PREFIXE_ACP):] if acp else ""
         # Un outil disparu (Ollama retiré, pont désinstallé) : la version ne
         # peut plus tourner, et le panneau le dit (relecture PR #98).
@@ -203,17 +212,29 @@ class VersionsMixin:
             "orpheline": orpheline,
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
+            "mcp_interdits": interdits_lus,
             "mcp_grise": "" if acp else MCP_GRISE_DIRECT,
             "mcp_avertissement": mcp_propres.avertissement(agent_cli) if acp else "",
             "effort_niveaux": niveaux,
         }
 
-    def _mcp_proposes(self, agent: str) -> list[dict]:
-        """Les MCP que l'agent `agent` déclare, chacun dit cochable ou non."""
+    def _mcp_proposes(self, agent: str, catalogue: str | None = None) -> list[dict]:
+        """Les MCP que l'agent `agent` déclare, chacun dit cochable ou non.
+        Pour une version de sous-agent (`catalogue == "sous-agent"`), les MCP
+        interdits viennent grisés, avec leur raison (liste unique dans
+        `sous_agents`)."""
+        interdits = sous_agents.INTERDITS_SOUS_AGENT if catalogue == "sous-agent" else ()
         serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}
         proposes = []
         for nom in vault.lire_agent(self.deps.config.chemin_coffre, agent).mcp:
             s = serveurs.get(nom)
+            if nom in interdits:
+                proposes.append({
+                    "nom": nom,
+                    "configurable": False,
+                    "raison": sous_agents.raison_interdit_au_sous_agent(nom),
+                })
+                continue
             proposes.append({
                 "nom": nom,
                 "configurable": bool(s and s.configurable),
@@ -229,6 +250,7 @@ class VersionsMixin:
         requete = parse_qs(urlparse(self.path).query)
         agent = requete.get("agent", [""])[0]
         outil = self._outil_valide(requete.get("outil", [""])[0])
+        catalogue = requete.get("catalogue", [""])[0]
         if not outil:
             self._json(400, {"erreur": "Outil inconnu sur cette machine."})
             return
@@ -236,7 +258,7 @@ class VersionsMixin:
             self._json(200, {"mcp_proposes": [], "mcp_grise": MCP_GRISE_DIRECT})
             return
         try:
-            proposes = self._mcp_proposes(agent)
+            proposes = self._mcp_proposes(agent, catalogue)
         except vault.AgentIntrouvable as exc:
             self._json(400, {"erreur": str(exc)})
             return

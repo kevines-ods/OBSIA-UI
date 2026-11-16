@@ -265,6 +265,18 @@
   .panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
   .panel-head { padding: var(--space-2) var(--space-3); background: var(--surface-2); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
   .panel-body { padding: var(--space-3); font-size: .92rem; white-space: pre-wrap; }
+  /* 2026-11-16 : un long jeton non sécable (un chemin du coffre dans la page
+     Sous-agents) forçait le panneau hors de l'écran du téléphone, champ du
+     formulaire compris. La page vit d'éléments qui portent leur mise en
+     page (listes, boutons) : le texte se coupe donc aux longs mots, comme
+     Agents, sans toucher aux conversations. */
+  #sous-agents .panel-body { white-space: normal; overflow-wrap: anywhere; }
+  /* 2026-11-16, correctif : le formulaire de version se déplace sur la page
+     Sous-agents, où il n'avait pas sa mise en page — ses champs gardaient
+     leur largeur native et débordaient du panneau, jusqu'à être coupés au
+     bord du téléphone. Même disposition que côté Agents, champs bornés. */
+  #sous-agents .lancer-bloc { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  #formulaire-version input, #formulaire-version select { box-sizing: border-box; max-width: 100%; }
 
   .reasoning-fold { margin: var(--space-3); border: 1px dashed var(--border); border-radius: 6px; background: var(--surface-2); }
   /* US-64 (phase 24, tranche E1) : le raisonnement déplié porte une teinte
@@ -486,9 +498,14 @@
   /* La description tient sur une ligne ; le texte entier reste au survol. */
   .serveurs-mcp .description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcp .note-mcp { margin: var(--space-2) var(--space-3) var(--space-3); }
-  /* Les MCP d'une version (phase 21) : des cases sur une ligne qui passe à la ligne. */
-  .mcp-version { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
-  .case-mcp { display: inline-flex; gap: var(--space-1); align-items: baseline; }
+  /* Les MCP d'une version (phase 21 ; raison rangée le 2026-11-16) : une
+     case par MCP, son nom sur une ligne à côté, la raison dessous — petite,
+     en retrait, alignée sous le nom, sur bureau comme sur téléphone. */
+  .mcp-version { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: start; }
+  .case-mcp { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: start; padding: 2px 0; }
+  .case-mcp input { grid-column: 1; grid-row: 1; margin: 2px 0; }
+  .case-mcp-nom { grid-column: 2; grid-row: 1; white-space: nowrap; }
+  .case-mcp-raison { grid-column: 2; grid-row: 2; font-size: .82rem; padding-left: var(--space-2); color: var(--text-muted); }
   .serveurs-mcp li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
   .serveurs-mcp li:first-child { border-top: 0; }
   .serveurs-mcp .nom { font-weight: 600; }

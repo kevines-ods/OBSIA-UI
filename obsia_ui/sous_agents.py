@@ -64,6 +64,24 @@ from . import bac, ecritures as ecritures_temoin, niveaux
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
 
+# Interdits aux versions de sous-agent (2026-11-16) : `proposer-un-sous-agent`
+# lancerait un sous-agent depuis un sous-agent, et `modele-local` délègue à un
+# autre modèle. **Liste unique** du dépôt : le refus à la coche, le grisé du
+# formulaire, la carte du tour et le lancement la lisent tous ici — jamais en
+# double.
+INTERDITS_SOUS_AGENT = (NOM_OUTIL_MCP, "modele-local")
+
+
+def raison_interdit_au_sous_agent(mcp: object) -> str:
+    """Pourquoi ce MCP ne se coche pas sur une version de sous-agent."""
+    return (f"« {mcp} » fait tourner un autre agent ou modèle : une version de "
+            "sous-agent ne le porte pas — un sous-agent ne lance pas de sous-agent.")
+
+
+def sans_interdits(presents: list) -> list:
+    """Les MCP cochés d'une version, moins ceux qu'un sous-agent ne lance pas."""
+    return [m for m in (presents or []) if m not in INTERDITS_SOUS_AGENT]
+
 
 def contrat_de_poche(coffre: str) -> str:
     """Ligne A2 : le contrat de poche du coffre, engendré par OBSIA
