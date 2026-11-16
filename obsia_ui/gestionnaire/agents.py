@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from .. import agents_cli, bac as module_bac, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import agents_cli, bac as module_bac, cache_npm, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -490,13 +490,46 @@ class AgentsMixin:
                         delai=self.deps.config.delai_ecriture)
                 return True
 
+            # Cache npm permanent (2026-11-16) : le pont claude pris à la
+            # demande rapatriait ~127 Mo de registry.npmjs.org à chaque
+            # départ (mesuré 2026-11-15). Le cache vit sous le dossier de
+            # données — hors coffre —, est préchauffé ici, hors bac, puis
+            # monté en lecture seule. Préchauffage défaillant : raison
+            # claire, pas de départ sur une promesse. Un pont **installé**
+            # n'est pas un paquet npx : rien à précharger.
+            cache_pont = ""
+            argv_pont = None
+            if version.get("outil") == "acp:claude":
+                cache_pont = cache_npm.chemin(self.deps.config.dossier_donnees)
+                try:
+                    pont_claude = agents_cli.trouver("claude")
+                    a_la_demande = pont_claude.mode_pont == "à la demande"
+                except agents_cli.AgentInconnu:
+                    a_la_demande = True  # pont absent : le repli npx serait pris
+                if a_la_demande:
+                    chaudi, raison_cache = cache_npm.prechauffer(
+                        self.deps.config.dossier_donnees)
+                    if not chaudi:
+                        raise ValueError(raison_cache)
+                    # Le départ lance le binaire extrait, jamais npx : mesuré
+                    # (2026-11-16), npx revalide son packument au registre à
+                    # chaque lancement — le binaire extrait ne le joint plus.
+                    pont_extrait = cache_npm.binaire(self.deps.config.dossier_donnees)
+                    if not pont_extrait:
+                        raise ValueError(
+                            "le pont claude n'est pas dans le cache préchauffé "
+                            "— le sous-agent ne part pas. Retentez : le "
+                            "préchauffage le posera.")
+                    argv_pont = [pont_extrait]
+
             environnement = mcp_propres.coupure(nom_cli, self.deps.config.chemin_coffre)
             # Réseau du bac (2026-11-15, relais en mode journal) : le bac
             # ferme le réseau, tout sort par le relais — le pont reçoit ses
             # adresses de proxy, son bruit coupé (claude), et le nom de la
             # version, qui devient l'étiquette du journal.
             environnement = module_relais.environnement(
-                version.get("outil", ""), version.get("nom", "")) | dict(environnement)
+                version.get("outil", ""), version.get("nom", ""),
+                cache_npm=cache_pont) | dict(environnement)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
             # shell, dangereux met tout à `allow`.
@@ -543,8 +576,11 @@ class AgentsMixin:
                 bac={"racine": coffre_reel, "ouvert": ouvert,
                      "outil": version.get("outil", ""),
                      "etiquete": version.get("nom", ""),
+                     "cache_npm": cache_pont,
                      "socket": module_relais.chemin_socket(
                          self.deps.config.dossier_donnees)},
+                # Le binaire extrait du cache, pas l'interpréteur à la demande
+                argv_pont=argv_pont,
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
             prompt, instruction = sous_agents.consigne(

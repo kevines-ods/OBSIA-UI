@@ -459,6 +459,19 @@ function chargerModelesDeLOutil() {
   });
 }
 
+// Mesuré 2026-11-15 (campagne de relevé) : les ponts claude (claude-agent-acp)
+// et vibe (vibe-acp) refusent tout serveur MCP **stdio** à l'ouverture — leur
+// schéma n'accepte que « http »/« sse ». La page le dit à côté des MCP
+// déclarés de la version ; opencode accepte stdio (inchangé).
+const PONTS_SANS_STDIO_PAGE = { "acp:claude": "claude", "acp:vibe": "vibe" };
+
+// Le complément MCP d'une version de sous-agent : « non transmis » pour les
+// ponts mesurés qui refusent stdio, rien pour les autres.
+function mcpNonTransmis(v) {
+  if (!v || !PONTS_SANS_STDIO_PAGE[v.outil] || !Array.isArray(v.mcp) || !v.mcp.length) return "";
+  return ` <span class="aide">MCP non transmis : ce pont n'accepte que des serveurs http/sse (mesuré) — ${echapper(v.mcp.join(", "))}</span>`;
+}
+
 // Cadrage 2026-11-06 : la page « Sous-agents » liste les versions du catalogue
 // « sous-agent », avec la raison quand `lancable` les refuse (même juge que
 // l'enum de proposer_sous_agent, exposé par GET /versions).
@@ -470,7 +483,7 @@ function chargerSousAgents() {
     document.getElementById("liste-sous-agents").innerHTML = sous.length
       ? sous.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${mcpNonTransmis(v)}</button>
         </li>`).join("")
       : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
   });

@@ -528,9 +528,20 @@ function traceEcriture(c) {
   return droitDEcrire({ niveau: c.niveau });
 }
 
+// Mesuré 2026-11-15 (campagne de relevé) : les ponts claude (claude-agent-acp)
+// et vibe (vibe-acp) refusent à l'ouverture tout serveur MCP **stdio** — leur
+// schéma n'accepte que « http »/« sse ». Aucun MCP stdio déclaré à ces deux
+// ponts n'est donc transmis ; opencode accepte stdio (inchangé).
+const PONTS_SANS_STDIO = { "acp:claude": "claude", "acp:vibe": "vibe" };
+
 function mcpDeVersion(v) {
   if (!v) return "choisissez une version";
-  return v.mcp && v.mcp.length ? v.mcp.join(", ") : "aucun";
+  if (!v.mcp || !v.mcp.length) return "aucun";
+  if (PONTS_SANS_STDIO[v.outil]) {
+    // « non transmis », pas « transmis » : la campagne l'a mesuré, la carte le dit.
+    return v.mcp.join(", ") + " — non transmis : ce pont n'accepte que des serveurs http/sse (mesuré), aucun MCP stdio ne lui est envoyé";
+  }
+  return v.mcp.join(", ");
 }
 
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
