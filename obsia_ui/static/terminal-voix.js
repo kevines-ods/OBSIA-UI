@@ -475,6 +475,16 @@ function mcpNonTransmis(v) {
 // Cadrage 2026-11-06 : la page « Sous-agents » liste les versions du catalogue
 // « sous-agent », avec la raison quand `lancable` les refuse (même juge que
 // l'enum de proposer_sous_agent, exposé par GET /versions).
+// Bac selon le niveau (2026-11-16) : chaque version dit où elle vit — dans le
+// bac (coffre en lecture, un dossier en écriture, réseau par le relais) ou
+// hors bac (zones permises, réseau direct).
+function bacDeVersionPage(v) {
+  if (!v || v.au_bac === null || v.au_bac === undefined) return "";
+  return v.au_bac
+    ? ` <span class="aide">dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/<version>/, réseau par le relais)</span>`
+    : ` <span class="aide">hors bac (écrit dans les zones permises, réseau direct)</span>`;
+}
+
 function chargerSousAgents() {
   return tenter(async () => {
     const { versions } = await appel("GET", "/versions");
@@ -483,7 +493,7 @@ function chargerSousAgents() {
     document.getElementById("liste-sous-agents").innerHTML = sous.length
       ? sous.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${mcpNonTransmis(v)}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${bacDeVersionPage(v)}${mcpNonTransmis(v)}</button>
         </li>`).join("")
       : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
   });

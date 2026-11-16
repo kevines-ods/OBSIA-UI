@@ -70,6 +70,13 @@ ETAT = {"modele": MODELES[0] if MODELES else "", "effort": ""}
 EFFORTS = [e for e in os.environ.get("FAKE_ACP_EFFORTS", "").split(",") if e]
 SANS_EFFORT_POUR = os.environ.get("FAKE_ACP_SANS_EFFORT_POUR", "")
 
+#: Bac selon le niveau (2026-11-16) : les modes que ce faux pont annonce dans
+#: sa réponse `initialize` (`availableModes`) — la forme que vibe présente et
+#: que l'interface vérifie en posant `session/set_mode` (un pont qui accepte
+#: un mode inconnu en silence ne prouve rien). Sans la variable : pas de
+#: `modes` — un pont qui n'annonce rien, comme opencode.
+MODES = [m for m in os.environ.get("FAKE_ACP_MODES", "").split(",") if m]
+
 
 def options_de_config() -> list:
     options = []
@@ -223,7 +230,15 @@ def journaliser(params) -> None:
                 contrat = f.readline().strip() or None
         except OSError:
             pass
-        params = {**params, "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
+        # Bac selon le niveau (2026-11-16) : ce que le pont a réellement reçu
+        # comme adresses de réseau — le relais dans le bac, rien hors bac.
+        # Jamais les jetons, jamais tout l'environnement.
+        clefs_reseau = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+                        "http_proxy", "https_proxy", "no_proxy",
+                        "OBSIA_SOUS_AGENT")
+        params = {**params,
+                  "_env": {k: os.environ[k] for k in clefs_reseau if os.environ.get(k)},
+                  "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
                   "_contrat": contrat}
     try:
         with open(chemin, "a", encoding="utf-8") as f:
@@ -259,7 +274,12 @@ def traiter(message: dict) -> None:
         journaliser({**(message.get("params") or {}), "_cwd": os.getcwd(), "_pid": os.getpid()})
         envoyer({
             "jsonrpc": "2.0", "id": identifiant,
-            "result": {"sessionId": "faux-session-1", "configOptions": options_de_config()},
+            "result": {"sessionId": "faux-session-1", "configOptions": options_de_config(),
+                       # Bac selon le niveau : les modes annoncés à l'ouverture
+                       # de la session — c'est Là que l'interface vérifie le
+                       # mode « ask » posé (revue du protocole, 2026-11-15).
+                       **({"modes": {"availableModes": [{"id": m} for m in MODES]}}
+                          if MODES else {})},
         })
     elif methode == "session/set_config_option":
         params = message.get("params") or {}
@@ -273,6 +293,12 @@ def traiter(message: dict) -> None:
             return
         ETAT["modele"] = params["value"]
         envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"configOptions": options_de_config()}})
+    elif methode == "session/set_mode":
+        # Mesuré (2026-11-14) : vibe rend `{}` quel que soit le mode — c'est
+        # pour ça que l'interface vérifie par les modes annoncés, pas par la
+        # réponse. Le faux pont se compare au vrai.
+        evenement("session/set_mode", str((message.get("params") or {}).get("modeId")))
+        envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {}})
     elif methode == "session/prompt":
         TOURS["n"] += 1
         texte = "".join(

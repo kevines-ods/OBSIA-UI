@@ -59,7 +59,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from . import bac, ecritures as ecritures_temoin
+from . import bac, ecritures as ecritures_temoin, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -375,42 +375,63 @@ def plafond_fond() -> float:
     return valeur if valeur > 0 else PLAFOND_FOND
 
 
+def declenche_le_bac(version: dict) -> bool:
+    """Cette version part-elle dans le bac à sable ? (correction de cap,
+    2026-11-16).
+
+    La décision du 2026-11-14 était « un coffre en lecture seule pour les
+    sous-agents **en lecture seule** » ; la tranche T-bac l'avait élargie à
+    « tout sous-agent dans bwrap ». Règle désormais, exactement :
+
+    - niveau **prudent** → bac : c'est le socle de la lecture seule, et c'est
+      là que le Visionnaire ou le Contradicteur déposent leurs rapports ;
+    - **vibe** → toujours dans le bac, quel que soit son niveau : il contourne
+      un refus de lecture par le shell (mesuré), le bac seul le borne ;
+    - claude et opencode en confiance / autonome / dangereux → **hors bac** :
+      ils demandent avant d'agir et respectent le refus (mesuré), le juge des
+      niveaux suffit, et la voie sous-agent retrouve ses zones habituelles.
+    """
+    if (version.get("outil") or "") == "acp:vibe":
+        return True
+    return niveaux.normaliser(version.get("niveau")) == "prudent"
+
+
 def lancable(version: dict) -> tuple[bool, str]:
     """Quels ponts peuvent être lancés en sous-agent, et pourquoi pas les autres.
 
     Décision du 2026-11-14 (mesures de la veille, carnet versions-formulaire),
-    amandée le 2026-11-15 (bac à sable, décision du jour) :
+    amendée le 2026-11-15 (bac à sable), puis corrigée le 2026-11-16 (le bac
+    selon le niveau) :
 
     - `acp:opencode` : lançable depuis B0 (barrière mesurée
       `OPENCODE_CONFIG_CONTENT`) ;
     - `acp:claude` : lançable — mesuré, il émet `session/request_permission`
       **avant** d'écrire, de commander et de lire hors du dossier, et il
       respecte le refus : les niveaux s'appliquent en répondant à ses demandes ;
-    - `acp:vibe` : lançable — le bac à sable le porte (décision 2026-11-15) :
-      le serveur pose `session/set_mode("ask")` à l'ouverture et le vérifie
-      par les modes que le pont annonce (vibe accepte un mode inconnu en
-      silence — mesuré), et sa demande de permission, qui ne porte que
-      `toolCallId`, reçoit son genre et son chemin de la notification
-      `tool_call` (mesuré) ;
+    - `acp:vibe` : lançable — le bac à sable le porte (décision 2026-11-15 ;
+      il n'en sort jamais, correction de cap du 2026-11-16) : le serveur pose
+      `session/set_mode("ask")` à l'ouverture et le vérifie par les modes que
+      le pont annonce (vibe accepte un mode inconnu en silence — mesuré), et
+      sa demande de permission, qui ne porte que `toolCallId`, reçoit son genre
+      et son chemin de la notification `tool_call` (mesuré) ;
     - tout le reste : rien n'est mesuré, donc rien ne se lance ;
-    - **sans `bwrap`, personne ne lance** (fail-closed) : le bac est le socle
-      de la voie déléguée, pas une option ;
-    - **sans `$XDG_RUNTIME_DIR` utilisable, personne non plus** (contre-revue
-      #205) : le dossier de travail n'a pas d'autre emplacement sûr — jamais
-      dans la maison, que les murs refusent de toute façon.
+    - **fail-closed borné au bac** (correction de cap, 2026-11-16) : sans
+      `bwrap`, ni `$XDG_RUNTIME_DIR` utilisable (contre-revue #205), seules
+      refusées sont les versions qui partiraient dans le bac
+      (`declenche_le_bac`) — un sous-agent hors bac n'en dépend pas, le
+      refuser serait appliquer une borne à qui ne la doit pas.
     """
-    if not bac.disponible():
-        return False, ("bwrap est absent : aucun sous-agent ne se lance, le "
-                       "bac à sable est leur socle.")
-    possible, raison = chantier_possible()
-    if not possible:
-        return False, raison
     outil = version.get("outil") or ""
-    if outil == "acp:opencode" or outil == "acp:claude":
-        return True, ""
-    if outil == "acp:vibe":
-        return True, ""
-    return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
+    if outil not in ("acp:opencode", "acp:claude", "acp:vibe"):
+        return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
+    if declenche_le_bac(version):
+        if not bac.disponible():
+            return False, ("bwrap est absent : ce sous-agent part dans le bac à sable, "
+                           "qui est son socle — il ne se lance pas sans lui.")
+        possible, raison = chantier_possible()
+        if not possible:
+            return False, raison
+    return True, ""
 
 
 #: Les catégories de recherche web d'opencode, mesurées sur le binaire
