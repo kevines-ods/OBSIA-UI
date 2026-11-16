@@ -413,12 +413,25 @@ def lancable(version: dict) -> tuple[bool, str]:
     return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
 
 
+#: Les catégories de recherche web d'opencode, mesurées sur le binaire
+#: installé (2026-11-16, v2.0.32 : `webfetch` et `websearch` y sont toutes
+#: deux des chaînes natives). Décision du jour (option A) : la recherche
+#: web d'un sous-agent est désactivée à **tous** les niveaux — le niveau
+#: ouvre l'écriture et le terminal, pas Internet.
+WEB_OUVERT = ("webfetch", "websearch")
+
+
 def _permission_opencode(environnement: dict[str, str], permission: dict) -> dict[str, str]:
     try:
         contenu = json.loads(environnement.get("OPENCODE_CONFIG_CONTENT") or "{}")
     except ValueError:
         contenu = {}
-    contenu["permission"] = permission
+    contenu["permission"] = {**permission}
+    # La recherche web ne se rouvre jamais : chaque barrière la redit `deny`,
+    # même « dangereux » (option A, 2026-11-16) — le barème par défaut
+    # laisserait `webfetch`/`websearch` au choix de l'outil sinon.
+    for cle_web in WEB_OUVERT:
+        contenu["permission"][cle_web] = "deny"
     return {**environnement, "OPENCODE_CONFIG_CONTENT": json.dumps(contenu, ensure_ascii=False)}
 
 

@@ -534,6 +534,15 @@ function traceEcriture(c) {
 // ponts n'est donc transmis ; opencode accepte stdio (inchangé).
 const PONTS_SANS_STDIO = { "acp:claude": "claude", "acp:vibe": "vibe" };
 
+// Décision 2026-11-16 (option A) : la recherche web d'opencode est bloquée
+// pour les sous-agents — la barrière met `webfetch`/`websearch` à `deny` à
+// tous les niveaux. La carte le dit pour une version de ce pont.
+function webBloque(v) {
+  return v && v.outil === "acp:opencode"
+    ? "Recherche web désactivée pour les sous-agents."
+    : "";
+}
+
 function mcpDeVersion(v) {
   if (!v) return "choisissez une version";
   if (!v.mcp || !v.mcp.length) return "aucun";
@@ -647,6 +656,7 @@ function rendreSousAgent(c) {
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+      ${webBloque(v) ? `<div class="aide" data-sous-agent-web-bloque="${attribut(c.id)}">${echapper(webBloque(v))}</div>` : ""}
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>

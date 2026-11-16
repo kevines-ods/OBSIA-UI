@@ -308,6 +308,12 @@ def main():
         verifier(f"la {nom} distingue les ponts (claude, vibe) d'opencode",
                  "claude" in texte and "vibe" in texte and "opencode" in texte,
                  fichier)
+    texte_carte = open(os.path.join(RACINE, "obsia_ui", "static", "equipes.js"),
+                       encoding="utf-8").read()
+    verifier("la carte dit la recherche web désactivée pour les sous-agents "
+             "d'opencode (option A)",
+             "Recherche web désactivée" in texte_carte
+             and "acp:opencode" in texte_carte)
     return fin()
 
 
