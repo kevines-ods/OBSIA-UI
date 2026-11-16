@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import ecritures, masquage
+from . import client_mcp, ecritures, masquage
 from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
@@ -92,7 +92,8 @@ DELAI_COMMANDE = 6 * 3600.0
 LIMITE_SUIVI = 8_000
 #: Les seules variables d'environnement qu'une commande reçoit : le service
 #: tourne sous `sops exec-env`, ses secrets sont dans son environnement.
-_ENV_PERMIS = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "SHELL", "TMPDIR", "TZ")
+# Source unique, partagée avec le client MCP (revue #222).
+_ENV_PERMIS = client_mcp.ENV_PERMIS
 _SUDO = re.compile(r"(?:^|[\s;&|()`$])sudo(?:\s|$)")
 
 OUTILS.append({
