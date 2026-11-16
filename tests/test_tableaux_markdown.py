@@ -137,10 +137,16 @@ def main():
     t = vu.get("telephone:fil", {})
     verifier("téléphone : le tiroir des modules est fermé, le fil à l'écran",
              t.get("tiroirFerme") and t.get("filVisible"), str(t))
-    verifier("téléphone : le tableau large défile dans son cadre",
-             t.get("cadreScrollable"), str(t))
+    verifier("téléphone : le tableau large défile dans son cadre, plus large que lui",
+             t.get("cadreScrollable") and t.get("tablePlusLargeQueCadre"), str(t))
+    verifier("téléphone : aucune cellule cassée lettre par lettre — en-têtes d'une ligne, mots entiers",
+             t.get("entetesUneLigne") and t.get("motLongEntier") and t.get("motsEntiers"), str(t))
     verifier("téléphone : le fil ne s'élargit pas — cadre et bulle dans l'écran",
              t.get("cadreDansLeFil") and t.get("filDansLEcran"), str(t))
+    # Bureau : même règle — le tableau ne s'écrase pas ; les colonnes gardent
+    # leurs mots.
+    verifier("bureau : en-têtes d'une ligne, mots entiers",
+             g.get("entetesUneLigne") and g.get("motLongEntier"), str(g))
 
     print()
     if ECHECS:

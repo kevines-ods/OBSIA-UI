@@ -92,11 +92,14 @@ Après.`)});
 
   // -- dans le fil, sur grand écran puis sur téléphone ---------------------
   for (const ecran of ["bureau", "telephone"]) {
-    if (ecran === "telephone") {
-      await s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    }
+    // Un grand écran affirmé : le viewport implicite du Chromium sans
+    // interface est trop bas pour que la bulle y tienne entière.
+    await s("Emulation.setDeviceMetricsOverride", ecran === "telephone"
+      ? { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }
+      : { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const colonnes = [...Array(12).keys()].map((i) => `col ${i + 1}`).join(" | ");
-    const corps = ["a", "b"].map((p) => `| ${[...Array(12).keys()].map((i) => `${p}${i}`).join(" | ")} |`).join("\n");
+    const corps = ["a", "b"].map((p) => `| ${[...Array(12).keys()].map((i) => `${p}${i}`).join(" | ")} |`)
+      + "\n| anniversaireanticonstitutionnel | une phrase bien plus large que la colonne, qui se replie par mots |";
     const reponse = `Voici le tableau :\n| ${colonnes} |\n|${" --- |".repeat(12)}\n${corps}\nEt la suite.`;
     const tour = JSON.stringify({ reponse, termine: true, agent: "assistant" });
     // Le fil doit être à l'écran, pas sous le tiroir des modules : la capture
@@ -138,6 +141,45 @@ Après.`)});
         geo.cadreDansLeFil = c.right <= Math.ceil(r.right) + 1;
         geo.filDansLEcran = r.right <= Math.ceil(innerWidth) + 1;
         geo.bordDroit = Math.round(c.right);
+      }
+      if (cadre && table) {
+        // Le tableau prend sa largeur naturelle : plus large que son cadre,
+        // c'est lui qui défile — pas les colonnes qui s'écrasent.
+        geo.tablePlusLargeQueCadre = table.getBoundingClientRect().width > cadre.getBoundingClientRect().width + 1;
+        // Aucun en-tête plié : une seule ligne chacun, la colonne garde son
+        // mot. (2026-11-16, correctif : la bulle hérite de sa césure à
+        // « anywhere », le tableau ne doit pas en hériter lettre par lettre.)
+        const hauteurLigne = parseFloat(getComputedStyle(table).lineHeight) || 18;
+        geo.entetesUneLigne = [...table.querySelectorAll("th")]
+          .every((th) => th.getBoundingClientRect().height <= hauteurLigne * 1.6);
+        // Une cellule garde son mot le plus long entier :_mesuré contre une
+        // portée de la même police, posée hors écran.
+        const mesurer = (texte, fonte) => {
+          const sonde = document.createElement("span");
+          sonde.style.font = fonte; sonde.style.position = "absolute"; sonde.style.visibility = "hidden";
+          sonde.textContent = texte; document.body.appendChild(sonde);
+          const w = sonde.getBoundingClientRect().width; sonde.remove(); return w;
+        };
+        const motLong = "anniversaireanticonstitutionnel";
+        const multiMots = "une phrase bien plus large que la colonne, qui se replie par mots";
+        const fonte = getComputedStyle(table.querySelector("td") || table).font;
+        const longDe = mesurer(motLong, fonte);
+        const largeDe = mesurer(multiMots, fonte);
+        const tdLong = [...table.querySelectorAll("td")].find((td) => td.textContent === motLong);
+        // La cellule du mot long : le mot entier tient dans sa largeur.
+        geo.motLongEntier = !!tdLong && tdLong.getBoundingClientRect().width + 0.5 >= longDe
+          && tdLong.scrollHeight <= tdLong.clientHeight + 1;
+        // La cellule multi-mots : ses mots sont entiers. À sa largeur
+        // naturelle, elle reste sur une ligne aussi large que son texte ;
+        // si une contrainte la replie, chaque mot l'est resté — la cellule
+        // n'est jamais plus étroite que son mot le plus long.
+        const tdMots = [...table.querySelectorAll("td")].find((td) => td.textContent === multiMots);
+        const motsDe = Math.max(...multiMots.split(" ").map((m) => mesurer(m, fonte)));
+        geo.motsEntiers = !!tdMots
+          && ((tdMots.getBoundingClientRect().height <= hauteurLigne * 1.6
+               && tdMots.getBoundingClientRect().width + 1 >= largeDe)
+              || (tdMots.getBoundingClientRect().height > hauteurLigne * 1.6
+                  && tdMots.getBoundingClientRect().width + 1 >= motsDe));
       }
       return geo;
     })()`);
