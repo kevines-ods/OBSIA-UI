@@ -151,6 +151,10 @@ def main():
                  not jetons_passes, str(sorted(jetons_passes)))
         verifier("préchauffage : le npx a reçu le cache comme npm_config_cache",
                  env_npx.get("npm_config_cache") == cache)
+        verifier("préchauffage : le npx tourne dans un HOME jetable "
+                 "(jamais le vrai, où vivrait un ~/.npmrc)",
+                 env_npx.get("HOME") not in (os.environ.get("HOME") or "",
+                                             os.path.expanduser("~")))
         verifier("préchauffage : l'argv du npx est celui du départ "
                  "(l'entrée _npx de npx est indexée par l'argv, mesuré)",
                  argv_npx[1:] == ["-y", cache_npm.PAQUET], str(argv_npx))

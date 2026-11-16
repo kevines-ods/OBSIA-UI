@@ -12,11 +12,13 @@ Le paquet est épinglé comme le pont lui-même : `VERSION_PONT_CLAUDE` de
 `agents_cli` (`@agentclientprotocol/claude-agent-acp@0.91.0`). Un paquet
 libre laisserait le préchauffage et le départ diverger.
 
-Aucun jeton ne passe : le préchauffage donne à npx `PATH`, `HOME` et le cache,
-rien d'autre — pas de clé d'API, pas de `OBSIA_UI_*`, et le `~/.npmrc` (jeton
-de registre possible) n'est ni lu ni monté : le cache ne vit que du
-préchauffage. Le bac monte ce cache **en lecture seule**, la maison du pont
-reste un tmpfs — aucun ticket de registre n'y entre.
+Aucun jeton ne passe : le préchauffage donne à npx `PATH`, un **HOME
+jetable** et le cache, rien d'autre — pas de clé d'API, pas de
+`OBSIA_UI_*`. Le `~/.npmrc` de l'utilisateur (jeton de registre possible)
+n'est donc **pas lu** (le HOME du préchauffage n'est pas le sien, revue
+#219), pas copié dans le cache, pas monté dans le bac. Le bac monte ce
+cache **en lecture seule**, la maison du pont reste un tmpfs — aucun
+ticket de registre n'y entre.
 
 Le pont reçoit aussi `npm_config_prefer_offline=true` (`relais.environnement`)
 : la mesure dit si npx s'y tient. Critère de la décision : un sous-agent
@@ -86,14 +88,25 @@ def prechauffer(dossier_donnees: str, delai: float = DELAI_PRECHAUFFAGE) -> tupl
                        "rapatrierait à chaque départ. Installez npx (Node).")
     base = chemin(dossier_donnees)
     os.makedirs(base, exist_ok=True)
+    # HOME jetable (revue #219) : le préchauffage ne lit pas le ~ de
+    # l'utilisateur — un `~/.npmrc` y serait lu par npx (jeton de registre
+    # possible). Le paquet est public : il se télécharge sans lui.
+    import tempfile
+    try:
+        home_jetable = tempfile.mkdtemp(prefix="obsia-prechauffage-npm-")
+    except OSError:
+        home_jetable = base  # repli de dernier rang : le cache lui-même
     env = {"PATH": os.environ.get("PATH") or "/usr/bin:/bin",
-           "HOME": os.environ.get("HOME") or os.path.expanduser("~"),
+           "HOME": home_jetable,
            "npm_config_cache": base}
     try:
         subprocess.run(["npx", "-y", PAQUET], env=env, stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=delai)
     except subprocess.TimeoutExpired:
         pass  # le silence du pont n'est pas un échec du préchauffage : dessous
+    finally:
+        if home_jetable != base and os.path.isdir(home_jetable):
+            shutil.rmtree(home_jetable, ignore_errors=True)
     if not chaud(dossier_donnees):
         return False, (f"le préchauffage du pont claude ({PAQUET}) a échoué : "
                        "le paquet n'est pas dans le cache — retentez, le "
