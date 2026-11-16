@@ -41,7 +41,7 @@ import os
 import shutil
 import socket
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 DOSSIER_FICHES = os.path.join("OBSIA", "IA", "MCP")
@@ -75,6 +75,8 @@ class ServeurMcp:
     transport: str
     permission: str
     lancement: dict | None
+    #: outil → classe déclarée par la fiche (OBSIA #276) ; absent = non déclaré.
+    classes: dict = field(default_factory=dict)
 
     @property
     def configurable(self) -> bool:
@@ -182,6 +184,28 @@ def _fusionner(gabarit: dict, local: dict) -> dict:
     return fusion
 
 
+#: Liste de la fiche → catégorie du tableau des niveaux.
+CLASSES = {"outils_lecture": "mcp_lecture",
+           "outils_ecriture_locale": "mcp_ecriture_locale",
+           "outils_effet_externe": "mcp_effet_externe"}
+NON_DECLARE = "mcp_non_declare"
+
+
+def _classes(champs: dict) -> dict:
+    """Outil → catégorie. Un outil dans deux listes est ambigu : non déclaré."""
+    classes: dict = {}
+    for liste, categorie in CLASSES.items():
+        outils = champs.get(liste)
+        for outil in outils if isinstance(outils, list) else []:
+            classes[outil] = NON_DECLARE if outil in classes else categorie
+    return classes
+
+
+def classe_outil(serveur: ServeurMcp, outil: str) -> str:
+    """La catégorie d'un outil de ce serveur ; non déclaré par défaut."""
+    return serveur.classes.get(outil, NON_DECLARE)
+
+
 def lister(chemin_coffre: str, dossier_donnees: str | None = None) -> list[ServeurMcp]:
     """Les serveurs que le coffre déclare, triés par nom.
 
@@ -217,6 +241,7 @@ def lister(chemin_coffre: str, dossier_donnees: str | None = None) -> list[Serve
                 transport=champs.get("transport") or champs.get("type") or "",
                 permission=champs.get("permission", ""),
                 lancement=gabarit.get(nom),
+                classes=_classes(champs),
             )
         )
     serveurs.sort(key=lambda s: s.nom)

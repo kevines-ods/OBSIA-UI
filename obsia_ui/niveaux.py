@@ -30,23 +30,33 @@ PAR_DEFAUT = "prudent"
 
 ACCORDER, DEMANDER, REFUSER = "accorder", "demander", "refuser"
 
+# Outils MCP d'un modèle direct (2026-11-16) : la classe vient de la fiche ;
+# effet externe et non déclaré se demandent à tous les niveaux, Dangereux compris.
 _TABLEAU = {
     #               lecture_coffre lecture_hors ecriture_zone ecriture_hors commande autre
     "prudent":   {"lecture_coffre": DEMANDER, "lecture_hors_coffre": DEMANDER,
                   "ecriture_zone": DEMANDER, "ecriture_hors_zone": REFUSER,
-                  "commande": DEMANDER, "autre": DEMANDER},
+                  "commande": DEMANDER, "autre": DEMANDER,
+                  "mcp_lecture": DEMANDER, "mcp_ecriture_locale": DEMANDER,
+                  "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
     "confiance": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
                   "ecriture_zone": DEMANDER, "ecriture_hors_zone": REFUSER,
-                  "commande": DEMANDER, "autre": DEMANDER},
+                  "commande": DEMANDER, "autre": DEMANDER,
+                  "mcp_lecture": ACCORDER, "mcp_ecriture_locale": DEMANDER,
+                  "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
     "autonome":  {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
                   "ecriture_zone": ACCORDER, "ecriture_hors_zone": DEMANDER,
-                  "commande": ACCORDER, "autre": DEMANDER},
+                  "commande": ACCORDER, "autre": DEMANDER,
+                  "mcp_lecture": ACCORDER, "mcp_ecriture_locale": ACCORDER,
+                  "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
     "dangereux": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": ACCORDER,
                   "ecriture_zone": ACCORDER, "ecriture_hors_zone": ACCORDER,
-                  "commande": ACCORDER, "autre": ACCORDER},
+                  "commande": ACCORDER, "autre": ACCORDER,
+                  "mcp_lecture": ACCORDER, "mcp_ecriture_locale": ACCORDER,
+                  "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
 }
 
-_LECTURES = ("lecture_coffre", "lecture_hors_coffre")
+_LECTURES = ("lecture_coffre", "lecture_hors_coffre", "mcp_lecture")
 
 
 def normaliser(niveau) -> str:
