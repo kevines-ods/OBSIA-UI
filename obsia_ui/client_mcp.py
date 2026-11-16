@@ -38,8 +38,8 @@ SEPARATEUR = "__"
 #: Taille maximale d'une réponse, en caractères : un serveur tiers ne vide pas
 #: la mémoire de l'interface (revue #222).
 LIMITE_REPONSE = 4_000_000
-#: Seules variables de l'interface transmises à un serveur stdio, celles du bac
-#: du harnais (`harnais._ENV_PERMIS`) : ses jetons ne sortent pas (revue #222).
+#: Seules variables de l'interface transmises à un serveur stdio — et au bac du
+#: harnais, qui la reprend d'ici (`harnais._ENV_PERMIS`) : ses jetons ne sortent pas.
 #: Ce dont le serveur a besoin vient de son entrée du gabarit (`env`).
 ENV_PERMIS = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "SHELL",
               "TMPDIR", "TZ")
