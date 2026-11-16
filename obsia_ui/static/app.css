@@ -373,6 +373,8 @@
   .menu-options-liste[hidden] { display: none; }
   .menu-options-liste .choix-version { max-width: none; }
   .voix-etat:empty { display: none; }
+  #voix-reglages label.ou { display: grid; gap: 4px; }
+  #voix-reglages label.ou input { width: 100%; box-sizing: border-box; }
   .voix-etat .lien { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
 
   /* Sous « Envoyer », la rangée des deux choix de la conversation : version de

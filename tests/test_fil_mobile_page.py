@@ -153,8 +153,8 @@ def main():
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
     print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")
-    sys.exit(1 if ECHECS else 0)
 
 
 if __name__ == "__main__":
     main()
+    sys.exit(1 if ECHECS else 0)

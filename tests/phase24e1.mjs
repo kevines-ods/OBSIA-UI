@@ -95,29 +95,34 @@ async function main() {
   //    et le niveau d'autorisation y sont, côte à côte ; le nom du modèle
   //    (US-65) n'est plus affiché.
   const sousEnvoyer = await evaluer(`(() => {
-    const bouton = document.getElementById("bouton-lancer");
-    const rb = bouton.getBoundingClientRect();
+    const envoyer = document.getElementById("bouton-lancer");
+    const plus = document.getElementById("bouton-options");
+    const menu = document.getElementById("menu-options");
     const version = document.getElementById("choix-version");
     const niveau = document.getElementById("choix-niveau");
-    const rangee = version && version.parentElement;
-    const rr = rangee ? rangee.getBoundingClientRect() : null;
-    // Le choix de version est caché quand il n'y a qu'une version possible :
-    // on le rend visible le temps de la mesure pour voir la rangée. On relève
-    // donc son état réel AVANT de forcer — sinon la mesure prouverait la
+    const re = envoyer ? envoyer.getBoundingClientRect() : null;
+    const rp = plus ? plus.getBoundingClientRect() : null;
+    // Le choix de version est caché quand il n'y a qu'une version
+    // possible, et le menu « + » l'abrite : on relève l'état réel AVANT
+    // de forcer l'ouverture du menu — sinon la mesure prouverait la
     // géométrie d'un sélecteur que la page n'affiche peut-être pas
     // (relecture #134).
     const versionVisible = version ? !version.hidden : false;
-    const sauvHidden = version ? version.hidden : null;
+    const sauvMenu = menu ? menu.hidden : null;
+    const sauvVersion = version ? version.hidden : null;
+    if (menu) menu.hidden = false;
     if (version) version.hidden = false;
     const rv = version ? version.getBoundingClientRect() : null;
-    if (version) version.hidden = sauvHidden;
     const rn = niveau ? niveau.getBoundingClientRect() : null;
+    if (menu) menu.hidden = sauvMenu;
+    if (version) version.hidden = sauvVersion;
     return {
       versionVisible,
       modeleCourantAbsent: !document.getElementById("modele-courant"),
-      memeRangee: !!rangee && rangee === (niveau && niveau.parentElement),
-      dansLancerBloc: !!rangee && !!rangee.closest(".lancer-bloc"),
-      sousLeBouton: !!rr && rr.top >= rb.bottom - 1,
+      memeRangee: !!version && !!niveau && version.parentElement === niveau.parentElement,
+      dansMenuPlus: !!version && !!menu && menu.contains(version),
+      ouvertsParLePlus: !!plus && plus.getAttribute("aria-controls") === "menu-options",
+      plusEtEnvoyerAlignes: !!re && !!rp && Math.abs(re.top - rp.top) < 2,
       coteACote: !!rv && !!rn && rv.width > 0 && rn.width > 0 && Math.abs(rv.top - rn.top) < 2,
       niveauActif: !!niveau && !niveau.disabled,
     };

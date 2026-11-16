@@ -136,6 +136,12 @@ jobs:
           # serveurs témoins ; éteints, le refus nomme le service. Aucune
           # dépendance n'est entrée dans le dépôt pour autant (critère 12).
           lancer python3 tests/test_voix.py
+          # 2026-11-16 : Configuration → Voix — réglages STT/TTS dans le dossier
+          # de données, l'environnement par défaut, aucune clé, « tester ».
+          lancer python3 tests/test_reglages_voix.py
+          # 2026-11-16 : le fil sur téléphone — menu « + », micro grisé ou
+          # actif, catalogue retiré, texte réduit, page Voix (Chromium).
+          lancer python3 tests/test_fil_mobile_page.py
           # T4-3 : le téléphone prévenu par ntfy — un POST JSON par urllib, le
           # jeton d'écriture lu dans un fichier 0600 hors coffre et hors dépôt,
           # jamais recopié. Adresse ou jeton absents, droits trop larges,
