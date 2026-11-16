@@ -99,6 +99,22 @@ Après.`)});
     const corps = ["a", "b"].map((p) => `| ${[...Array(12).keys()].map((i) => `${p}${i}`).join(" | ")} |`).join("\n");
     const reponse = `Voici le tableau :\n| ${colonnes} |\n|${" --- |".repeat(12)}\n${corps}\nEt la suite.`;
     const tour = JSON.stringify({ reponse, termine: true, agent: "assistant" });
+    // Le fil doit être à l'écran, pas sous le tiroir des modules : la capture
+    // ne prouve rien d'un tableau rendu derrière un panneau ouvert. La classe
+    // « ouvert » part quand la page accorde ses panneaux — on l'attend.
+    const tiroirFerme = await evaluer(`(async () => {
+      const t = document.getElementById("tiroirs");
+      if (t && t.classList.contains("ouvert")) {
+        const f = document.getElementById("fermer-tiroir");
+        if (f) f.click();
+      }
+      for (let i = 0; i < 40; i++) {
+        const t2 = document.getElementById("tiroirs");
+        if (!t2 || !t2.classList.contains("ouvert")) return { ferme: true };
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return { ferme: !document.getElementById("tiroirs").classList.contains("ouvert") };
+    })()`);
     const initial = await evaluer(`document.getElementById("tache").innerHTML`);
     const mesure = await evaluer(`(() => {
       const html = rendreTour(${tour}, 0, "assistant");
@@ -107,12 +123,15 @@ Après.`)});
       const cadre = tache.querySelector(".tableau-md");
       const table = tache.querySelector("table");
       const bulle = tache.querySelector(".bulle-agent");
-      const r = bulle ? bulle.getBoundingClientRect() : null;
+      bulle.scrollIntoView({ block: "center" });
+      const r = bulle.getBoundingClientRect();
       const geo = {
         tablePresente: !!table,
         teteTh: table ? table.querySelectorAll("th").length : 0,
         lignesTd: table ? table.querySelectorAll("tbody tr").length : 0,
         cadreScrollable: !!cadre && cadre.scrollWidth > cadre.clientWidth,
+        // La bulle du fil est réellement à l'écran, aucun panneau par-dessus.
+        filVisible: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0 && tache.offsetParent !== null,
       };
       if (cadre && r) {
         const c = cadre.getBoundingClientRect();
@@ -122,6 +141,15 @@ Après.`)});
       }
       return geo;
     })()`);
+    // Le tiroir était-il vraiment fermé quand la mesure et la capture ont eu
+    // lieu — la preuve d'un fil visible, pas seulement d'un DOM rendu.
+    mesure.tiroirFerme = tiroirFerme.ferme;
+    // Sur téléphone, la capture montre le défilement : le cadre est décalé
+    // quelque part au milieu, la barre horizontale n'étant pas parlante tête
+    // nulle sur une machine sans interface.
+    if (ecran === "telephone") {
+      await evaluer(`(() => { const c = document.querySelector("#tache .tableau-md"); if (c) c.scrollLeft = 80; })()`);
+    }
     // La preuve : le tableau rendu, dans le fil de l'écran mesuré.
     await capturer(`${ecran}-tableau-markdown`);
     // Le fil reprend son contenu : la page reste celle de l'ouverture.

@@ -125,12 +125,18 @@ def main():
     verifier("la barre échappée reste dans sa cellule",
              b.get("uneSeuleBarre") and (b.get("premiere") or "") == "x|y" and b.get("barreEncoreLa"), str(b))
 
+    # Le fil est visible, pas rendu sous le tiroir des modules : les mesures
+    # portent sur ce que l'écran montre, et la capture le prouve.
     g = vu.get("bureau:fil", {})
+    verifier("bureau : le tiroir des modules est fermé, le fil à l'écran",
+             g.get("tiroirFerme") and g.get("filVisible"), str(g))
     verifier("bureau : le tableau du fil a ses en-têtes et ses lignes",
              g.get("tablePresente") and g.get("teteTh") == 12 and g.get("lignesTd") == 2, str(g))
     verifier("bureau : le cadre reste dans la bulle, la bulle dans l'écran",
              g.get("cadreDansLeFil") and g.get("filDansLEcran"), str(g))
     t = vu.get("telephone:fil", {})
+    verifier("téléphone : le tiroir des modules est fermé, le fil à l'écran",
+             t.get("tiroirFerme") and t.get("filVisible"), str(t))
     verifier("téléphone : le tableau large défile dans son cadre",
              t.get("cadreScrollable"), str(t))
     verifier("téléphone : le fil ne s'élargit pas — cadre et bulle dans l'écran",
