@@ -248,6 +248,12 @@ class AcpProvider(Fournisseur):
         # voie déléguée — les conversations normales ne changent pas.
         imposer_mode: str = "",
         bac: Optional[dict] = None,
+        # Cache permanent du pont claude (2026-11-16) : binaire extrait du
+        # cache préchauffé, lancé **à la place** de l'interpréteur à la
+        # demande — mesuré, npx revalide son packument au registre à chaque
+        # lancement, `--offline` compris ; le binaire extrait ne le joint
+        # plus du tout. Vide : le repli habituel (`npx -y …`).
+        argv_pont: Optional[list] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -322,6 +328,10 @@ class AcpProvider(Fournisseur):
         #: `vibe`, c'est `vibe-acp`, un autre binaire ; pour `claude` sans son
         #: pont, c'est l'interpréteur qui va le prendre (docs/ACP.md).
         self.commande, *self.arguments = agent.commande_lancee
+        # Cache permanent (2026-11-16) : le binaire extrait écrase argv du
+        # pont — même binaire que npx l'aurait servi, sans son registre.
+        if argv_pont:
+            self.commande, self.arguments = argv_pont[0], list(argv_pont[1:])
         #: Le pont est-il une **sous-commande du binaire de l'agent**
         #: (aujourd'hui `opencode acp`, et lui seul) ? Alors la détection ne peut
         #: pas voir que la sous-commande manque : `shutil.which("opencode")`
@@ -459,7 +469,8 @@ class AcpProvider(Fournisseur):
                         dossier_travail=self.dossier_travail,
                         outil=self.bac.get("outil", ""),
                         etiquete=self.bac.get("etiquete", ""),
-                        socket_rela=self.bac.get("socket", ""))
+                        socket_rela=self.bac.get("socket", ""),
+                        cache_npm=self.bac.get("cache_npm", ""))
                     env = module_bac.epurer(env, supplement=self.environnement)
                 processus = subprocess.Popen(
                     corps,

@@ -205,7 +205,11 @@ def main():
         return json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}").get("permission", {})
     verifier("barrière prudent : tout deny",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "prudent"))
-             == {"write": "deny", "edit": "deny", "patch": "deny", "shell": "deny", "execute": "deny"})
+             == {"write": "deny", "edit": "deny", "patch": "deny", "shell": "deny",
+                 "execute": "deny",
+                 # décision 2026-11-16 : la recherche web, bloquée à tous les
+                 # niveaux, paraît aussi dans le deny de prudent
+                 "webfetch": "deny", "websearch": "deny"})
     verifier("barrière confiance : écriture ask, shell deny",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "confiance")).get("shell") == "deny"
              and perm(sous_agents.barriere_opencode_depuis_niveau(env0, "confiance")).get("write") == "ask")
@@ -223,6 +227,17 @@ def main():
              sous_agents.GENRES_DE_COMMANDE == ("execute",)
              and "execute" not in sous_agents.GENRES_DE_LECTURE
              and "execute" not in sous_agents.GENRES_D_ECRITURE)
+    # Décision du 2026-11-16 (option A) : la recherche web d'opencode est
+    # bloquée pour les sous-agents — `webfetch` et `websearch` (les deux
+    # catégories que la version installée connaît, v2.0.32 : deux chaînes
+    # du binaire) à `deny` à **tous** les niveaux, dangereux compris : le
+    # niveau ouvre l'écriture et le terminal, pas Internet.
+    for niveau_fermier in ("prudent", "confiance", "autonome", "dangereux"):
+        for cle_web in ("webfetch", "websearch"):
+            verifier(f"barrière {niveau_fermier} : {cle_web} deny "
+                     f"(recherche web désactivée)",
+                     perm(sous_agents.barriere_opencode_depuis_niveau(
+                         env0, niveau_fermier)).get(cle_web) == "deny")
 
     # --------------------------------------------------- 6. consignes par niveau
     for n, attendu in (("prudent", "lecture"), ("confiance", "écrire"),

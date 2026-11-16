@@ -91,7 +91,7 @@ ENV_GARDEES = frozenset({
     "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
     "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
-    "NODE_ENV", "NODE_OPTIONS", "npm_config_cache",
+    "NODE_ENV", "NODE_OPTIONS", "npm_config_cache", "npm_config_prefer_offline", "npm_config_offline",
 })
 
 #: Les jetons d'API : un pont en a besoin pour joindre son modèle. Le nom suffit
@@ -162,7 +162,8 @@ def _maison() -> str:
     return os.path.expanduser("~")
 
 
-def _touches_de_maison(outil: str, maison: str = "") -> list[list[str]]:
+def _touches_de_maison(outil: str, maison: str = "",
+                       cache_npm: str = "") -> list[list[str]]:
     """Les remontées en lecture que ce pont exige dans son `$HOME` jetable —
     mesuré plutôt que deviné (2026-11-14, affiné 2026-11-15 revue #205) :
 
@@ -198,6 +199,19 @@ def _touches_de_maison(outil: str, maison: str = "") -> list[list[str]]:
              f"{maison}/.claude/settings.json"],
             ["--ro-bind-try", f"{maison}/.local/share/claude", f"{maison}/.local/share/claude"],
         ]
+        if cache_npm:
+            # Cache permanent du pont (2026-11-16) : rempli hors bac par le
+            # préchauffage (`obsia_ui.cache_npm`), monté en lecture seule —
+            # le paquet n'est plus rapatrié par le départ, et le bac ne peut
+            # pas y écrire. Jamais `~/.npmrc` : aucun ticket de registre n'y
+            # entre, le cache ne vit que du préchauffage.
+            # Mesuré (2026-11-16) : dans le bac, le pont ne part pas par npx
+            # mais par son binaire extrait du cache (`argv_pont` de
+            # providers/acp.py) — npx revalide son packument au registre à
+            # chaque lancement, `--offline` même ne tient que sur un cache
+            # frais. Rien n'écrit ici : ro seul, pas de couche d'écriture.
+            vrai = os.path.realpath(cache_npm)
+            murs += [["--ro-bind", vrai, vrai]]
     elif nom.endswith(":vibe"):
         murs += [
             ["--ro-bind-try", f"{maison}/.local/share/uv", f"{maison}/.local/share/uv"],
@@ -228,7 +242,7 @@ def transfereur(dossier_travail: str, socket_rela: str, etiquete: str = "") -> l
 
 def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
              outil: str = "", maison: str = "", etiquete: str = "",
-             socket_rela: str = "") -> list:
+             socket_rela: str = "", cache_npm: str = "") -> list:
     """L'argv complet du bac : `bwrap` + murs + la cible du pont, telle
     quelle. Aucune valeur d'environnement n'y entre — jamais de secret dans
     `ps`. La cible suit les murs : le dernier argv est le premier de `cible`.
@@ -290,7 +304,7 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         # l'autre bout.
         "--ro-bind", socket_rela, socket_rela,
     ]
-    for mur in _touches_de_maison(outil, maison=maison):
+    for mur in _touches_de_maison(outil, maison=maison, cache_npm=cache_npm):
         murs_value += mur
     # Le coffre : lecture seulement ; le dossier de la version : écriture ;
     # le chantier du sous-agent (où vit son contrat) : écriture.

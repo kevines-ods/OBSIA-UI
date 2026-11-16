@@ -528,9 +528,29 @@ function traceEcriture(c) {
   return droitDEcrire({ niveau: c.niveau });
 }
 
+// Mesuré 2026-11-15 (campagne de relevé) : les ponts claude (claude-agent-acp)
+// et vibe (vibe-acp) refusent à l'ouverture tout serveur MCP **stdio** — leur
+// schéma n'accepte que « http »/« sse ». Aucun MCP stdio déclaré à ces deux
+// ponts n'est donc transmis ; opencode accepte stdio (inchangé).
+const PONTS_SANS_STDIO = { "acp:claude": "claude", "acp:vibe": "vibe" };
+
+// Décision 2026-11-16 (option A) : la recherche web d'opencode est bloquée
+// pour les sous-agents — la barrière met `webfetch`/`websearch` à `deny` à
+// tous les niveaux. La carte le dit pour une version de ce pont.
+function webBloque(v) {
+  return v && v.outil === "acp:opencode"
+    ? "Recherche web désactivée pour les sous-agents."
+    : "";
+}
+
 function mcpDeVersion(v) {
   if (!v) return "choisissez une version";
-  return v.mcp && v.mcp.length ? v.mcp.join(", ") : "aucun";
+  if (!v.mcp || !v.mcp.length) return "aucun";
+  if (PONTS_SANS_STDIO[v.outil]) {
+    // « non transmis », pas « transmis » : la campagne l'a mesuré, la carte le dit.
+    return v.mcp.join(", ") + " — non transmis : ce pont n'accepte que des serveurs http/sse (mesuré), aucun MCP stdio ne lui est envoyé";
+  }
+  return v.mcp.join(", ");
 }
 
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
@@ -636,6 +656,7 @@ function rendreSousAgent(c) {
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+      ${webBloque(v) ? `<div class="aide" data-sous-agent-web-bloque="${attribut(c.id)}">${echapper(webBloque(v))}</div>` : ""}
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>

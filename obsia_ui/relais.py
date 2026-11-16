@@ -207,11 +207,18 @@ def vivant(chemin: str = "") -> bool:
         essai.close()
 
 
-def environnement(outil: str, sous_agent: str = "") -> dict[str, str]:
+def environnement(outil: str, sous_agent: str = "", cache_npm: str = "") -> dict[str, str]:
     """Ce que les ponts du bac reçoivent pour parler au relais : proxy sur le
     transféreur (son adresse n'existe que dans le bac) et, pour claude, le
     bruit coupé que l'Administrateur a conseillé. `sous_agent` : le nom de la
-    version, pour le journal — un nom, jamais un secret."""
+    version, pour le journal — un nom, jamais un secret.
+
+    `cache_npm` (2026-11-16) : le cache permanent du pont claude, rempli hors
+    bac et monté en lecture seule — le pont ne rapatrie plus ~127 Mo de
+    `registry.npmjs.org` à chaque départ (mesuré 2026-11-15). L'adresse passe
+    par l'environnement **épuré**, jamais par argv. Avec elle,
+    `prefer-offline` : npx sert le paquet du cache, le registre ne voit rien.
+    """
     env = {
         "HTTP_PROXY": f"http://{PROXY}", "HTTPS_PROXY": f"http://{PROXY}",
         "http_proxy": f"http://{PROXY}", "https_proxy": f"http://{PROXY}",
@@ -220,13 +227,20 @@ def environnement(outil: str, sous_agent: str = "") -> dict[str, str]:
         # le netns du bac, rien d'autre n'y vit — pas d'échappatoire.
         "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
         "OBSIA_SOUS_AGENT": sous_agent,
-        # Le cache de npx : `~/.npm` est monté en lecture dans le bac et le
-        # pont « à la demande » de claude écrit dedans (mesuré 2026-11-15 :
-        # EROFS). Le cache vit dans le `$HOME` jetable du bac — même chemin
-        # dedans et dehors.
+        # Le cache de npx par défaut : `~/.npm` est monté en lecture dans le
+        # bac et le pont « à la demande » de claude écrit dedans (mesuré
+        # 2026-11-15 : EROFS). Le cache vit dans le `$HOME` jetable du bac —
+        # même chemin dedans et dehors. Le pont claude, lui, reçoit le cache
+        # permanent (`cache_npm`) et tourne `prefer-offline` dessus.
         "npm_config_cache": os.path.join(os.environ.get("HOME") or "~", ".npm-cache"),
     }
     nom = (outil or "").strip().lower()
+    if nom == "acp:claude" and cache_npm:
+        env.update({
+            "npm_config_cache": cache_npm,
+            "npm_config_prefer_offline": "true",
+            "npm_config_offline": "true",
+        })
     if nom == "acp:claude":
         env.update({
             "NODE_USE_ENV_PROXY": "1",
