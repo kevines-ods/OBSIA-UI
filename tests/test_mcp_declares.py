@@ -216,6 +216,20 @@ def main() -> int:
     )
     os.unlink(os.path.join(dossier_fiches, "casse.md"))
 
+    # Une fiche qui classe ses outils (OBSIA #276) : des listes à tirets.
+    with open(os.path.join(dossier_fiches, "listes.md"), "w", encoding="utf-8") as f:
+        f.write("---\nkind: mcp\nname: listes\ntransport: stdio\npermission: normal\n"
+                "outils_lecture:\n  - lire\n  - chercher\noutils_effet_externe:\n"
+                "  - envoyer\n---\n\nCorps.\n")
+    try:
+        listes = [s for s in mcp.lister(coffre) if s.nom == "listes"]
+        lue = bool(listes) and listes[0].transport == "stdio"
+        detail = f"lu : {listes}"
+    except mcp.McpIllisible as exc:
+        lue, detail = False, str(exc)
+    verifier("une fiche aux listes à tirets (classes d'outils) se lit", lue, preciser(lue, detail))
+    os.unlink(os.path.join(dossier_fiches, "listes.md"))
+
     # --- la traduction vers l'agent ------------------------------------------
     traduction_alpha = mcp.traduire(alpha.lancement, "alpha")
     attendu_alpha = {

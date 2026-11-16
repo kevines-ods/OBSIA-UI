@@ -87,15 +87,25 @@ def _lire_frontmatter(texte: str, chemin: str) -> dict:
     if not lignes or lignes[0].strip() != "---":
         raise McpIllisible(f"{chemin} : pas de frontmatter (la première ligne n'est pas « --- »).")
     champs: dict = {}
+    derniere = None
     for ligne in lignes[1:]:
         if ligne.strip() == "---":
             return champs
         if not ligne.strip() or ligne.lstrip().startswith("#"):
             continue
+        # Une liste à tirets (classes d'outils, OBSIA #276) suit une clé sans valeur.
+        if ligne.lstrip().startswith("- ") and (champs.get(derniere) == ""
+                                               or isinstance(champs.get(derniere), list)):
+            if champs[derniere] == "":
+                champs[derniere] = []
+            champs[derniere].append(ligne.lstrip()[2:].strip().strip('"').strip("'"))
+            continue
         if ":" not in ligne:
             raise McpIllisible(f"{chemin} : ligne de frontmatter incomprise « {ligne} ».")
         cle, valeur = ligne.split(":", 1)
-        champs[cle.strip()] = valeur.strip().strip('"').strip("'")
+        derniere = cle.strip()
+        valeur = valeur.strip().strip('"').strip("'")
+        champs[derniere] = valeur
     raise McpIllisible(f"{chemin} : frontmatter non refermé (pas de second « --- »).")
 
 
