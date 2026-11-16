@@ -200,6 +200,8 @@ Deux conséquences, toutes deux dans le bon sens :
   qu'elle remet à l'agent (cadrage, « Serveurs MCP »). Pas de protocole MCP, pas
   de boucle d'outils, pas de garde par outil à inventer — et le « valider ou
   refuser une action » du cadrage (US-14) arrive par `request_permission` d'ACP.
+  *Amendement du 2026-11-16 : vrai pour un agent ACP ; pour un modèle direct,
+  l'interface devient cliente des serveurs MCP déclarés (cadrage, « Serveurs MCP »).*
 - **Rien ne change pour l'hébergement** : toujours **un processus Python
   supervisé par systemd**, plus ses agents fils. Les harnesses sont convoqués,
   jamais requis.
