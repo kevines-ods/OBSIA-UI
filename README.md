@@ -306,6 +306,8 @@ python3 tests/test_consigne_delegation.py    # la délégation passe par propose
 python3 tests/test_versions_proposees.py     # l'outil énumère les versions qu'il peut réellement lancer (T5)
 python3 tests/test_catalogue_versions.py     # deux catalogues de versions (agent / sous-agent), migration sans perte, enum filtré
 python3 tests/test_catalogue_versions_page.py     # écrans des deux catalogues : entrées Configuration « Agents » / « Sous-agents » (Chromium)
+python3 tests/test_mcp_interdits_sous_agent.py     # un sous-agent ne lance pas de sous-agent : proposer-un-sous-agent et modele-local refusés, grisés, jamais transmis
+python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)
 python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/erreur/arrete/interrompu) exposé aux membres suivants (étape 4, tranche 1)

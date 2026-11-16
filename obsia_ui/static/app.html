@@ -175,6 +175,10 @@
       <div id="formulaire-version" class="lancer-bloc" style="margin-top: var(--space-3);" hidden>
         <p id="formulaire-version-titre">Créer une version</p>
         <input id="version-nom" placeholder="nom (ex. assistant (local))" autocomplete="off">
+        <!-- 2026-11-16 : un nom déjà pris se dit ici, près du champ — le
+             formulaire reste ouvert et le champ garde le focus, au lieu
+             d'un refus loin des yeux (visible sur téléphone aussi). -->
+        <p class="aide erreur" id="version-nom-erreur" role="alert" hidden></p>
         <select id="version-agent" aria-label="Agent de base"></select>
         <select id="version-outil" aria-label="Outil"></select>
         <select id="version-modele-choix" aria-label="Modèle" hidden></select>

@@ -126,6 +126,14 @@ class McpMixin:
         if not version["outil"].startswith(module_versions.PREFIXE_ACP):
             self._json(400, {"erreur": MCP_GRISE_DIRECT})
             return
+        # 2026-11-16 : un sous-agent ne lance pas de sous-agent —
+        # `proposer-un-sous-agent` et `modele-local` ne se cochent pas sur une
+        # version du catalogue « sous-agent », liste unique dans sous_agents.
+        if version.get("catalogue") == "sous-agent":
+            interdit = next((n for n in noms if n in sous_agents.INTERDITS_SOUS_AGENT), None)
+            if interdit is not None:
+                self._json(400, {"erreur": sous_agents.raison_interdit_au_sous_agent(interdit)})
+                return
         try:
             declares = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).mcp
             serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}

@@ -242,6 +242,8 @@ GESTES_ATTENDUS = [
     "version-agent:change",
     # 2026-11-14 : les libellés du niveau suivent le catalogue (sous-agent)
     "version-catalogue:change",
+    # 2026-11-16 : la frappe au champ nom efface l'alerte « nom déjà pris ».
+    "version-nom:input",
     # Tranche E : changer d'outil interroge le serveur sur ses modèles (et,
     # depuis le retour du 2026-11-14, sur les MCP proposés).
     "version-outil:change",

@@ -297,8 +297,13 @@ function blocMcpVersion(v) {
   const disparus = v.mcp_disparus.length
     ? `<div class="ou"><span class="raison">MCP retirés</span> ${v.mcp_disparus.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — décochés ; recochez-les quand ils seront revenus.</div>`
     : "";
+  // 2026-11-16 : un sous-agent ne lance pas de sous-agent — une version qui
+  // portait un interdit avant la règle le voit dit, une fois, décoché.
+  const interdits = (v.mcp_interdits && v.mcp_interdits.length)
+    ? `<div class="ou"><span class="raison">MCP interdits</span> ${v.mcp_interdits.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — retirés.</div>`
+    : "";
   const avertissement = v.mcp_avertissement ? `<div class="ou muet">${echapper(v.mcp_avertissement)}</div>` : "";
-  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${avertissement}`;
+  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${interdits}${avertissement}`;
 }
 
 // L'effort de réflexion d'une version (phase 21, tranche B, US-58) : quatre
@@ -533,6 +538,7 @@ function fermerFormulaireVersion() {
   document.getElementById("version-raison-orpheline").hidden = true;
   document.getElementById("version-raison-outil").hidden = true;
   document.getElementById("version-nom").value = "";
+  leverErreurNomDeVersion();
   document.getElementById("version-modele-libre").value = "";
   document.getElementById("version-niveau").value = "prudent";
   document.getElementById("version-catalogue").value = "agent";
@@ -667,7 +673,11 @@ function chargerMcpDuFormulaire() {
   if (!agent || !outil) { blocMcp.hidden = true; return undefined; }
   const gardes = new Set(mcpEnAttente() || (v ? v.mcp : []));
   return tenter(async () => {
-    const rep = await appel("GET", `/versions/mcp?agent=${encodeURIComponent(agent)}&outil=${encodeURIComponent(outil)}`);
+    // 2026-11-16 : le catalogue suit le panneau d'origine du formulaire —
+    // les MCP interdits à un sous-agent arrivent déjà grisés, avec leur
+    // raison (liste unique côté serveur).
+    const catalogue = document.getElementById("version-catalogue").value || "agent";
+    const rep = await appel("GET", `/versions/mcp?agent=${encodeURIComponent(agent)}&outil=${encodeURIComponent(outil)}&catalogue=${encodeURIComponent(catalogue)}`);
     if (document.getElementById("version-agent").value !== agent
         || document.getElementById("version-outil").value !== outil) return;
     if (rep.mcp_grise) {
@@ -687,7 +697,7 @@ function chargerMcpDuFormulaire() {
 }
 
 document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); montrerCaseOutils(); });
-document.getElementById("version-catalogue").addEventListener("change", () => libellerLeNiveau());
+document.getElementById("version-catalogue").addEventListener("change", () => { libellerLeNiveau(); chargerMcpDuFormulaire(); });
 document.getElementById("version-agent").addEventListener("change", () => chargerMcpDuFormulaire());
 
 document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
@@ -701,6 +711,27 @@ document.getElementById("bouton-supprimer-version").onclick = () => {
     fermerFormulaireVersion();
   });
 };
+// Un nom déjà pris se dit près du champ (2026-11-16) : le refus du serveur
+// (« Une version s'appelle déjà « X » ») s'affiche sous la saisie, le focus y
+// revient, et le formulaire reste ouvert — la prochaine frappe l'efface.
+function erreurNomDeVersion(message) {
+  const zone = document.getElementById("version-nom-erreur");
+  if (!zone) return;
+  zone.textContent = message;
+  zone.hidden = false;
+  // Surtout sur téléphone, où le formulaire vit sous le bas de l'écran :
+  // le refus s'affiche près du champ **et** s'y amène.
+  zone.scrollIntoView({ block: "center" });
+  document.getElementById("version-nom").focus();
+}
+
+function leverErreurNomDeVersion() {
+  const zone = document.getElementById("version-nom-erreur");
+  if (zone) { zone.textContent = ""; zone.hidden = true; }
+}
+
+document.getElementById("version-nom").addEventListener("input", leverErreurNomDeVersion);
+
 document.getElementById("bouton-creer-version").onclick = () => tenter(async () => {
   const choix = document.getElementById("version-modele-choix");
   const modele = choix.hidden ? document.getElementById("version-modele-libre").value : choix.value;
@@ -721,9 +752,17 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
     if (mot && mot.trim().toLowerCase() === "dangereux") corps.confirmation = "dangereux";
   }
   const mcpChoisis = mcpEnAttente();
-  const enregistree = versionEnEdition
-    ? await appel("POST", `/versions/${versionEnEdition}/edition`, corps)
-    : await appel("POST", "/versions", corps);
+  let enregistree = null;
+  try {
+    enregistree = versionEnEdition
+      ? await appel("POST", `/versions/${versionEnEdition}/edition`, corps)
+      : await appel("POST", "/versions", corps);
+  } catch (e) {
+    // Le refus le plus commun est le nom déjà pris : il se dit près du
+    // champ, focus compris — et le formulaire reste ouvert.
+    if (e instanceof Refus) erreurNomDeVersion(e.raison);
+    throw e;
+  }
   if (mcpChoisis && mcpChoisis.length && enregistree && enregistree.id) {
     // La version existe désormais : si l'envoi des MCP échoue, le formulaire
     // reste ouvert **en édition** de celle-ci — un nouveau clic réenvoie les

@@ -364,7 +364,10 @@ class AgentsMixin:
                 if v.get("catalogue") != "sous-agent":
                     continue
                 ok, raison = sous_agents.lancable(v)
-                mcp_coches = [m for m in v.get("mcp", []) if m != sous_agents.NOM_OUTIL_MCP]
+                # 2026-11-16 : la carte ne montre jamais les MCP interdits à un
+                # sous-agent (liste unique dans sous_agents) — et le lancement
+                # n'en transmet aucun de toute façon (`serveurs = []`).
+                mcp_coches = sous_agents.sans_interdits(v.get("mcp", []))
                 au_bac = sous_agents.declenche_le_bac(v)
                 versions.append({
                     "id": v["id"], "nom": v["nom"], "agent": v["agent"], "outil": v["outil"],
