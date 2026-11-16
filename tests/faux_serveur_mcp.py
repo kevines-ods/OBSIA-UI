@@ -5,6 +5,7 @@ premier argument, fait mal se conduire le serveur : `muet` ne répond jamais,
 `meurt` s'arrête après l'initialisation, `erreur` rend une erreur à l'appel.
 """
 import json
+import os
 import sys
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "normal"
@@ -42,6 +43,13 @@ for ligne in sys.stdin:
         repondre(ident, {"tools": OUTILS})
     elif methode == "tools/call":
         p = requete.get("params") or {}
+        if MODE == "env":
+            repondre(ident, {"content": [{"type": "text", "text": " ".join(sorted(os.environ))}]})
+            continue
+        if MODE == "geant":
+            sys.stdout.write("x" * 9_000_000)
+            sys.stdout.flush()
+            continue
         if MODE == "erreur":
             repondre(ident, erreur={"code": -32000, "message": "panne simulée"})
         else:

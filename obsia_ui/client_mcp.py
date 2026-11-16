@@ -35,6 +35,14 @@ VERSION_PROTOCOLE = "2025-06-18"
 DELAI = 30.0
 #: Séparateur entre serveur et outil dans un nom de la carte.
 SEPARATEUR = "__"
+#: Taille maximale d'une réponse, en caractères : un serveur tiers ne vide pas
+#: la mémoire de l'interface (revue #222).
+LIMITE_REPONSE = 4_000_000
+#: Seules variables de l'interface transmises à un serveur stdio, celles du bac
+#: du harnais (`harnais._ENV_PERMIS`) : ses jetons ne sortent pas (revue #222).
+#: Ce dont le serveur a besoin vient de son entrée du gabarit (`env`).
+ENV_PERMIS = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "SHELL",
+              "TMPDIR", "TZ")
 #: Lignes de sortie d'erreur gardées pour expliquer un échec.
 LIGNES_ERREUR = 20
 
@@ -114,10 +122,13 @@ def _resultat(nom: str, message: dict):
     return message.get("result")
 
 
+_TROP_LONGUE = object()
+
+
 class ClientStdio(Client):
     def __init__(self, nom: str, lancement: dict, delai: float):
         super().__init__(nom, delai)
-        env = dict(os.environ)
+        env = {k: v for k, v in os.environ.items() if k in ENV_PERMIS}
         env.update({k: str(v) for k, v in (lancement.get("env") or {}).items()})
         argv = [lancement.get("command", "")] + [str(a) for a in lancement.get("args") or []]
         try:
@@ -133,7 +144,14 @@ class ClientStdio(Client):
         self._fil_erreurs.start()
 
     def _lire(self):
-        for ligne in self._proc.stdout:
+        while True:
+            ligne = self._proc.stdout.readline(LIMITE_REPONSE + 1)
+            if not ligne:
+                break
+            if len(ligne) > LIMITE_REPONSE:
+                self._lignes.put(_TROP_LONGUE)
+                self._proc.kill()
+                break
             self._lignes.put(ligne)
         self._lignes.put(None)
 
@@ -169,8 +187,15 @@ class ClientStdio(Client):
                 raise McpInjoignable(
                     f"{self.nom} : le serveur ne répond pas à « {methode} » "
                     f"après {self.delai:g} s.") from None
+            if ligne is _TROP_LONGUE:
+                raise McpInjoignable(f"{self.nom} : réponse trop longue à « {methode} » "
+                                     f"(plus de {LIMITE_REPONSE} caractères) — serveur arrêté.")
             if ligne is None:
-                self._proc.wait(timeout=5)
+                try:
+                    self._proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._proc.kill()
+                    self._proc.wait()
                 raise McpInjoignable(self._arret())
             try:
                 message = json.loads(ligne)
@@ -217,7 +242,11 @@ class ClientHttp(Client):
                                  f"{self._url} ({exc}).") from exc
         with reponse:
             self._session = reponse.headers.get("Mcp-Session-Id") or self._session
-            return reponse.headers.get("Content-Type", ""), reponse.read().decode("utf-8", "replace")
+            corps = reponse.read(LIMITE_REPONSE + 1)
+            if len(corps) > LIMITE_REPONSE:
+                raise McpInjoignable(f"{self.nom} : réponse trop longue à « "
+                                     f"{message.get('method')} » (plus de {LIMITE_REPONSE} octets).")
+            return reponse.headers.get("Content-Type", ""), corps.decode("utf-8", "replace")
 
     def notifier(self, methode: str) -> None:
         self._poster({"jsonrpc": "2.0", "method": methode})

@@ -72,6 +72,24 @@ except client_mcp.McpInjoignable as exc:
     nomme = "absent" in str(exc)
 verifier("stdio : une commande absente est nommée", nomme)
 
+os.environ["OBSIA_SECRET_DE_TEST"] = "ne-doit-pas-sortir"
+lancement = stdio("env")
+lancement["env"] = {"CLE_DU_GABARIT": "v"}
+with client_mcp.ouvrir("faux", lancement) as client:
+    noms = client.appeler("lire_note", {}).split()
+verifier("stdio : l'environnement de l'interface ne passe pas au serveur",
+         "OBSIA_SECRET_DE_TEST" not in noms, f"{noms}")
+verifier("stdio : l'env du gabarit et PATH passent", "CLE_DU_GABARIT" in noms and "PATH" in noms, f"{noms}")
+
+try:
+    with client_mcp.ouvrir("faux", stdio("geant"), delai=10) as client:
+        client.appeler("lire_note", {})
+    borne, message = False, "aucune erreur"
+except client_mcp.McpInjoignable as exc:
+    message = str(exc)
+    borne = "faux" in message and "trop longue" in message
+verifier("stdio : une réponse géante est refusée en nommant le serveur", borne, message)
+
 # --- http -------------------------------------------------------------------
 recues = []
 
@@ -116,6 +134,30 @@ verifier("http : les en-têtes du gabarit partent", all(h.get("Authorization") =
 verifier("http : l'identifiant de session est renvoyé après l'initialisation",
          all(h.get("Mcp-Session-Id") == "session-42" for h, c in recues[1:]), f"{[h.get('Mcp-Session-Id') for h, _ in recues]}")
 serveur.shutdown()
+
+
+class Geant(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b"x" * 5_000_000)
+
+
+geant = ThreadingHTTPServer(("127.0.0.1", 0), Geant)
+threading.Thread(target=geant.serve_forever, daemon=True).start()
+try:
+    client_mcp.ouvrir("lourd", {"type": "http", "url": f"http://127.0.0.1:{geant.server_address[1]}/"})
+    message = "aucune erreur"
+except client_mcp.McpInjoignable as exc:
+    message = str(exc)
+verifier("http : une réponse géante est refusée en nommant le serveur",
+         "lourd" in message and "trop longue" in message, message)
+geant.shutdown()
 
 # --- la carte ---------------------------------------------------------------
 carte = client_mcp.carte({"faux": [{"name": "lire_note", "description": "Lit une note.",
