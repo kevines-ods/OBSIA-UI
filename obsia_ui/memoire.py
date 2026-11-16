@@ -9,11 +9,13 @@ concerne.
 
 Deux choses, donc :
 
-- **Le message système** : la fiche de l'agent, puis un **contexte OBSIA
-  compact** — les règles du contrat (titre et première phrase de chaque
-  section) et la liste des compétences de l'agent, une ligne chacune. Jamais le
-  contrat ni les index entiers : ils pèsent environ 61 000 caractères, trop
-  pour un modèle local. Ce contexte est **relu dans le coffre à chaque envoi**,
+- **Le message système** : les **blocs d'autorité du contrat** — écriture,
+  secrets, concision — recopiés tels quels entre leurs repères HTML, les mêmes
+  que `generer_prompt.py` extrait pour les `AGENTS.md` engendrés ; puis la
+  fiche de l'agent ; puis la liste de ses compétences, une ligne chacune.
+  Jamais le contrat ni les index entiers : ils pèsent environ 61 000
+  caractères, trop pour un modèle local. Ce contexte est **relu dans le coffre
+  à chaque envoi**,
   jamais figé dans l'interface : une compétence modifiée se voit au tour
   suivant (condition posée par le contrôle de cap du 2026-10-19).
 - **L'historique** : les tours précédents de la session, en messages
@@ -45,7 +47,8 @@ def est_direct(fournisseur: str) -> bool:
 #: outils qui n'existent pas (constaté sur la VM avec lfm2.5 : `write_note`).
 CONSIGNE_SANS_OUTILS = (
     "Dans cette conversation, tu n'as pas d'outils : tu ne peux ni lire ni écrire de fichier, "
-    "ni appeler de fonction. Réponds en texte, dans la langue de la conversation — en français "
+    "ni appeler de fonction. Décris donc la procédure à suivre, au lieu de la présenter comme "
+    "faite. Réponds en texte, dans la langue de la conversation — en français "
     "par défaut —, sauf si ta fiche en demande une autre."
 )
 
@@ -70,8 +73,63 @@ def _premiere_phrase(lignes: list[str]) -> str:
     return ""
 
 
+#: Les blocs du contrat qui font autorité dans le prompt d'un fournisseur
+#: direct, dans l'ordre où ils sont servis : (repère HTML, titre). Ce sont les
+#: mêmes repères que ceux que `generer_prompt.py` extrait pour les `AGENTS.md`
+#: engendrés — le texte n'est jamais recopié ici, il est lu dans le contrat
+#: (§5 : une seule copie vivante).
+BLOCS_DU_CONTRAT = (
+    ("regle-ecriture", "Écriture dans le coffre"),
+    ("regle-secrets", "Secrets"),
+    ("charte-concision", "Concision"),
+)
+
+#: `<!-- regle-ecriture: debut -->` … `<!-- regle-ecriture: fin -->`
+_REPERE = re.compile(r"^\s*<!--\s*([a-z0-9-]+)\s*:\s*(debut|fin)\s*-->\s*$")
+
+
+def blocs_du_contrat(chemin_coffre: str) -> list[tuple[str, str]]:
+    """Les blocs balisés du noyau — titre et texte, dans l'ordre de
+    `BLOCS_DU_CONTRAT`. Rend la liste vide si le noyau manque ou si les repères
+    n'y sont pas : l'appelant retombe alors sur `regles_du_contrat`.
+
+    Le premier paragraphe de chaque bloc est servi ; les marqueurs eux-mêmes ne
+    partent pas."""
+    chemin = os.path.join(chemin_coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md")
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            lignes = f.read().splitlines()
+    except OSError:
+        return []
+    trouves: dict[str, list[str]] = {}
+    courant = None
+    for ligne in lignes:
+        repere = _REPERE.match(ligne)
+        if repere:
+            nom, borne = repere.group(1), repere.group(2)
+            if borne == "debut":
+                courant = nom
+                trouves.setdefault(nom, [])
+            else:
+                courant = None
+            continue
+        if courant:
+            trouves[courant].append(ligne)
+    blocs = []
+    for repere, titre in BLOCS_DU_CONTRAT:
+        texte = "\n".join(trouves.get(repere, [])).strip()
+        if texte:
+            blocs.append((titre, texte))
+    return blocs
+
+
 def regles_du_contrat(chemin_coffre: str) -> list[str]:
-    """« titre : première phrase », une par section `## ` du contrat."""
+    """« titre : première phrase », une par section `## ` du contrat.
+
+    Repli quand les repères manquent (coffre minimal, contrat d'un autre
+    schéma). Ce sont des moignons — plusieurs s'arrêtent au milieu d'une
+    phrase, et la zone d'écriture du §2 n'y est pas : le banc des 7 pièges
+    donne 17/35 avec ce repli contre 35/35 avec `blocs_du_contrat`."""
     chemin = os.path.join(chemin_coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md")
     try:
         with open(chemin, encoding="utf-8") as f:
@@ -162,9 +220,17 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     # exige ; aucun gain de cache n'est revendiqué sans capture des champs
     # `cached_tokens` (OpenAI) / `prompt_cache_hit_tokens` (DeepSeek).
     parties = [CONSIGNE_SANS_OUTILS, CONSIGNE_LANGUE]
-    regles = regles_du_contrat(chemin_coffre)
-    if regles:
-        parties.append("Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md) :\n" + "\n".join(f"- {r}" for r in regles))
+    blocs = blocs_du_contrat(chemin_coffre)
+    if blocs:
+        parties.append(
+            "Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md), recopiées "
+            "telles quelles — elles font autorité :\n\n"
+            + "\n\n".join(f"### {titre}\n{texte}" for titre, texte in blocs)
+        )
+    else:
+        regles = regles_du_contrat(chemin_coffre)
+        if regles:
+            parties.append("Règles du contrat (OBSIA/IA/system/VAULT-CONTRACT.md) :\n" + "\n".join(f"- {r}" for r in regles))
     parties.append(agent.corps.strip())
     parties.append("---")
     parties.append("Contexte OBSIA, relu dans le coffre pour ce message (un résumé : le texte entier fait foi).")
@@ -177,8 +243,10 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
             else f"- {nom} — {_description_de_competence(chemin_coffre, nom)}"
             for nom in agent.skills
         ]
-        parties.append("Tes compétences (procédure complète dans OBSIA/IA/skills/ ; "
-                       "nom seul : ta fiche dit quand le charger) :\n" + "\n".join(lignes))
+        parties.append("Tes compétences — des procédures, pas des agents : tu ne "
+                       "t'adresses à aucune, tu la suis (procédure complète dans "
+                       "OBSIA/IA/skills/ ; nom seul : ta fiche dit quand la charger) :\n"
+                       + "\n".join(lignes))
     return "\n\n".join(p for p in parties if p)
 
 
