@@ -291,7 +291,7 @@ function blocMcpVersion(v) {
     ? v.mcp_proposes.map((m) => `
         <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
           <input type="checkbox" data-version-mcp="${attribut(v.id)}" value="${attribut(m.nom)}"${v.mcp.includes(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
-          ${echapper(m.nom)}${m.configurable ? "" : ` <span class="muet">(${echapper(m.raison)})</span>`}
+          <span class="case-mcp-nom">${echapper(m.nom)}</span>${m.configurable ? "" : ` <span class="case-mcp-raison">(${echapper(m.raison)})</span>`}
         </label>`).join("")
     : `<span class="muet">l'agent « ${echapper(v.agent)} » ne déclare aucun MCP</span>`;
   const disparus = v.mcp_disparus.length
@@ -687,7 +687,7 @@ function chargerMcpDuFormulaire() {
         ? rep.mcp_proposes.map((m) => `
         <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
           <input type="checkbox" value="${attribut(m.nom)}"${m.configurable && gardes.has(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
-          ${echapper(m.nom)}${m.configurable ? "" : ` <span class="muet">(${echapper(m.raison)})</span>`}
+          <span class="case-mcp-nom">${echapper(m.nom)}</span>${m.configurable ? "" : ` <span class="case-mcp-raison">(${echapper(m.raison)})</span>`}
         </label>`).join("")
         : `<span class="muet">l'agent « ${echapper(agent)} » ne déclare aucun MCP</span>`;
       blocMcp.innerHTML = `<div class="ou mcp-version" data-mcp-attente>MCP : ${cases}</div>`;

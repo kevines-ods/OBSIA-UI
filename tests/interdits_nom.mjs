@@ -76,6 +76,25 @@ try {
         alerteVideAuDepart: document.getElementById("version-nom-erreur").hidden,
         champNomVisible: champ.top >= 0 && champ.bottom <= innerHeight,
         interditVisible: !!r && r.top >= 0 && r.bottom <= innerHeight,
+        // 2026-11-16, correctif : le nom d'un MCP reste sur une ligne à côté
+        // de sa case, la raison en dessous — petite et en retrait —, et la
+        // case tient dans le panneau.
+        alignementCase: (() => {
+          if (!interdite) return {};
+          const label = interdite.closest("label").getBoundingClientRect();
+          const nom = interdite.closest("label").querySelector(".case-mcp-nom").getBoundingClientRect();
+          const raison = interdite.closest("label").querySelector(".case-mcp-raison");
+          const rr = raison ? raison.getBoundingClientRect() : null;
+          const panneau = document.getElementById("bloc-version-mcp").getBoundingClientRect();
+          return {
+            nomUneLigne: nom.height <= 2 * Math.ceil(parseFloat(getComputedStyle(document.getElementById("version-nom")).fontSize)),
+            caseEtNomMemeLigne: Math.abs(nom.top - label.top) < 4,
+            raisonDessous: !!rr && rr.top >= nom.bottom - 2,
+            raisonEnRetrait: !!rr && rr.left - label.left >= 20,
+            raisonPetite: !!rr && parseFloat(getComputedStyle(raison).fontSize) < parseFloat(getComputedStyle(document.getElementById("version-nom")).fontSize),
+            dansLePanneau: label.right <= panneau.right + 1 && panneau.right <= Math.ceil(innerWidth) + 1,
+          };
+        })(),
       };
     })()`);
     await capturer(`${ecran}-mcp-interdits-grises`);
@@ -94,8 +113,19 @@ try {
         // Sous-agents lui-même déborde de quelques px sur téléphone
         // (préexistant), l'alerte ne doit pas en ajouter.
         dansLaVue: r.top >= 0 && r.bottom <= innerHeight,
-        memesBordsQueLeChamp: Math.abs(r.left - document.getElementById("version-nom").getBoundingClientRect().left) < 2
-          && Math.abs(r.right - document.getElementById("version-nom").getBoundingClientRect().right) < 2,
+        // Le formulaire est en flex et le champ garde sa largeur propre :
+        // l'alerte commence au plus près du champ et ne dépasse pas le panneau
+        // (mesuré à part) — sa largeur est celle du formulaire, pas du champ.
+        aligneeAuChamp: Math.abs(r.left - document.getElementById("version-nom").getBoundingClientRect().left) < 12,
+        // 2026-11-16, correctif : le champ et l'alerte restent dans le
+        // panneau, bord droit compris — rien de coupé au bord du téléphone.
+        champEtAlerteDansLePanneau: (() => {
+          const panneau = document.getElementById("sous-agents").getBoundingClientRect();
+          const c = document.getElementById("version-nom").getBoundingClientRect();
+          return r.right <= panneau.right + 1 && r.left >= panneau.left - 1
+            && c.right <= panneau.right + 1 && c.left >= panneau.left - 1
+            && panneau.right <= Math.ceil(innerWidth) + 1;
+        })(),
         presDuChamp: Math.abs(r.left - document.getElementById("version-nom").getBoundingClientRect().left) < 8,
         ditDejaPris: zone.textContent.includes("s'appelle déjà"),
         formulaireOuvert: !document.getElementById("formulaire-version").hidden,

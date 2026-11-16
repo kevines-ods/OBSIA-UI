@@ -144,15 +144,28 @@ def main():
         verifier(f"{ecran} : searxng reste cochable", g.get("ordinaireCochable"), str(g))
         verifier(f"{ecran} : la case interdite est visible sans défilement",
                  g.get("interditVisible") and g.get("champNomVisible"), str(g))
+        # Correctif du 2026-11-16 : nom d'un MCP sur une ligne à côté de sa
+        # case, la raison dessous — petite et en retrait.
+        ac = g.get("alignementCase", {})
+        verifier(f"{ecran} : le nom « modele-local » tient sur une ligne à côté de sa case",
+                 ac.get("nomUneLigne") and ac.get("caseEtNomMemeLigne"), str(ac))
+        verifier(f"{ecran} : la raison est dessous, petite et en retrait",
+                 ac.get("raisonDessous") and ac.get("raisonEnRetrait") and ac.get("raisonPetite"), str(ac))
+        verifier(f"{ecran} : la case ne déborde pas du panneau",
+                 ac.get("dansLePanneau"), str(ac))
         verifier(f"{ecran} : pas d'alerte au départ", g.get("alerteVideAuDepart"), str(g))
         a = vu.get(f"{ecran}:alerte", {})
         verifier(f"{ecran} : nom déjà pris — alerte près du champ, dans la vue",
                  a.get("visible") and a.get("dansLaVue") and a.get("presDuChamp")
-                 and a.get("memesBordsQueLeChamp"), str(a))
+                 and a.get("aligneeAuChamp"), str(a))
         verifier(f"{ecran} : l'alerte dit « s'appelle déjà »",
                  a.get("ditDejaPris"), str(a))
         verifier(f"{ecran} : le formulaire reste ouvert, focus au champ, nom gardé",
                  a.get("formulaireOuvert") and a.get("focusAuChamp") and a.get("nomGarde"), str(a))
+        # Correctif du 2026-11-16 : le champ et l'alerte ne débordent plus à
+        # droite du panneau — rien de coupé au bord du téléphone.
+        verifier(f"{ecran} : le champ et l'alerte restent dans le panneau",
+                 a.get("champEtAlerteDansLePanneau"), str(a))
         e = vu.get(f"{ecran}:effacee", {})
         verifier(f"{ecran} : la frappe efface l'alerte", e.get("effaceeALaFrappe"), str(e))
     ea = vu.get("edition:alerte", {})
