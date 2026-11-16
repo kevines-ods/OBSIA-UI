@@ -151,6 +151,23 @@ class OutilsDuLanceur(unittest.TestCase):
         fake_sops.ecrire_fichier(self.service, {"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM})
         self.env.write_text(self._env_de_test(), encoding="utf-8")
         self.env.chmod(0o600)
+        # Le garde-fou du lanceur refuse un dossier qui n'est pas un dépôt
+        # git sur `main`, propre : le dossier du test devient le sien. Seul
+        # le script est suivi — .env, venv et faux sops restent non suivis,
+        # comme au vrai déploiement où .env n'est pas versionné.
+        subprocess.run(
+            ["git", "init", "-q", "-b", "main", str(self.dossier)], check=True, timeout=30
+        )
+        subprocess.run(
+            ["git", "-C", str(self.dossier), "add", "lancer-obsia-ui.sh"],
+            check=True, timeout=30,
+        )
+        subprocess.run(
+            ["git", "-C", str(self.dossier),
+             "-c", "user.name=tests", "-c", "user.email=tests@example.org",
+             "commit", "-qm", "copie du lanceur pour l'épreuve"],
+            check=True, timeout=30,
+        )
         # LIFO : l'arrêt du serveur passe avant l'effacement du dossier.
         self.addCleanup(self._arreter)
 

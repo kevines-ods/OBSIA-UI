@@ -259,6 +259,7 @@ python3 tests/test_tableaux_markdown.py # les tableaux Markdown des réponses : 
 python3 tests/test_secrets.py    # le fichier de service sops+age : écriture par flux, refus dit, clé hors du registre
 python3 tests/test_lanceur_secrets.py    # le lanceur : noms des deux fichiers comparés (doublon refusé, jamais une valeur), fichier de service absent dit comment le créer, sops empilé autour du serveur
 python3 tests/test_ecoute_env.py   # l'écoute vient du .env (défaut sûr 127.0.0.1), l'adresse publique est une URL de configuration
+python3 tests/test_garde_fou_lanceur.py  # hors de main, suivi modifié ou dépôt illisible : `lancer`/`installer-unite` refusent (incident du 2026-11-16), `statut` signale, l'attente éprouve l'adresse écoutée
 python3 tests/test_ntfy.py      # T4-3 : le téléphone prévenu par ntfy, jeton reçu par l'environnement (`sops exec-env`), éteint et dit quand adresse ou jeton manquent, faux serveur local
 python3 tests/test_mode_simple_retire.py          # le mode simple retiré : rien de caché, fil neuf sur assistant, largeur bornée à 390 px
 python3 tests/test_modules_et_disposition.py          # le socle des modules : disposition par défaut, tiroir temporaire, partage égal, absence dite (MCP, agents), un module à la fois au téléphone

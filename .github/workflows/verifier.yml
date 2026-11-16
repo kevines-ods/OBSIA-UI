@@ -165,6 +165,14 @@ jobs:
           # L'écoute vient du .env (OBSIA_UI_HOST, défaut sûr 127.0.0.1) et
           # l'adresse publique est une URL de configuration — jamais gravées.
           lancer python3 tests/test_ecoute_env.py
+          # 2026-11-16 : le garde-fou du déploiement — `lancer` et
+          # `installer-unite` refusent hors de `main`, sur des fichiers
+          # suivis modifiés ou sur un dépôt git illisible (l'incident du
+          # jour : un arbre principal basculé sur une branche de travail,
+          # que le prochain redémarrage aurait déployée) ; `statut` signale
+          # la branche sans refuser, et l'attente éprouve l'adresse écoutée
+          # ($HOTE) au lieu de la boucle locale.
+          lancer python3 tests/test_garde_fou_lanceur.py
           # Phase 20, tranche A : le mode simple retiré — plus de bascule, un
           # appareil qui l'avait retenu s'ouvre normalement, un fil neuf sans
           # chantier part sur `assistant` (US-53) ; et les deux règles CSS qui

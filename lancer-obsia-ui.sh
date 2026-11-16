@@ -623,6 +623,16 @@ statut)
     else
         echo "Rien ne répond sur le port $PORT."
     fi
+    # La branche se signale, jamais ne refuse ici : c'est au prochain
+    # `lancer` de refuser, pas à un constat de couper l'information.
+    branche="$(git -C "$REPERTOIRE" rev-parse --abbrev-ref HEAD 2>/dev/null)" || branche=""
+    if [ -z "$branche" ]; then
+        echo "ATTENTION : $REPERTOIRE n'est pas un dépôt git lisible — le prochain lancement refusera."
+    elif [ "$branche" = "main" ]; then
+        echo "Dépôt : branche main."
+    else
+        echo "ATTENTION : le dépôt est sur la branche « $branche » — le prochain « lancer » refusera (hors de main, incident du 2026-11-16)."
+    fi
     exit 0
     ;;
 lancer | nouveau-jeton | migrer-secrets | installer-unite | service)
@@ -630,6 +640,39 @@ lancer | nouveau-jeton | migrer-secrets | installer-unite | service)
 *)
     echo "Usage : $0 [lancer|stop|statut|installer-unite|service|nouveau-jeton|migrer-secrets]" >&2
     exit 1
+    ;;
+esac
+
+# 0bis. Le garde-fou du déploiement : `lancer` et `installer-unite`
+#       redémarrent le service depuis l'arbre où ce script vit — y
+#       déployerait telle quelle la branche qui s'y trouve. Incident du
+#       2026-11-16 : une séance avait basculé l'arbre principal sur une
+#       branche de travail, le prochain redémarrage l'aurait déployée.
+#       D'où le refus hors de `main`, ou sur des fichiers suivis modifiés,
+#       AVANT tout le reste : il ne touche à rien, ni l'unité ni les
+#       secrets, il peut se dire d'abord. Un dépôt git illisible refuse
+#       lui aussi — on ne déploie pas sans savoir quelle version part.
+#       `nouveau-jeton` relance par `lancer` : le garde-fou le couvre.
+#       `migrer-secrets` ne redémarre rien ; `service` reste libre —
+#       c'est systemd qui le lance, le refuser ne ferait que boucler.
+case "$commande" in
+lancer | installer-unite)
+    branche="$(git -C "$REPERTOIRE" rev-parse --abbrev-ref HEAD 2>/dev/null)" || branche=""
+    if [ -z "$branche" ]; then
+        echo "Refus : $REPERTOIRE n'est pas un dépôt git lisible — on ne déploie pas sans savoir quelle version part (incident du 2026-11-16)." >&2
+        echo "  Le retrouver : git -C \"$REPERTOIRE\" status" >&2
+        exit 1
+    fi
+    if [ "$branche" != "main" ]; then
+        echo "Refus : le dépôt est sur la branche « $branche », pas sur main — redémarrer déploierait cette branche (incident du 2026-11-16, une séance avait basculé l'arbre principal)." >&2
+        echo "  Revenir au déployé : git -C \"$REPERTOIRE\" checkout main" >&2
+        exit 1
+    fi
+    if [ -n "$(git -C "$REPERTOIRE" status --porcelain -uno 2>/dev/null)" ]; then
+        echo "Refus : des fichiers suivis sont modifiés sans être commités — redémarrer déployerait un arbre dont personne ne connaît l'état (incident du 2026-11-16, une séance avait basculé l'arbre principal)." >&2
+        echo "  Les voir : git -C \"$REPERTOIRE\" status --porcelain -uno" >&2
+        exit 1
+    fi
     ;;
 esac
 
@@ -1048,7 +1091,10 @@ echo "Coffre : $CHEMIN_COFFRE — modèles : $OBSIA_UI_OPENAI_BASE_URL"
 
 # Attendre la réponse locale — une unité qui meurt doit dire pourquoi, et un
 # 200 venu du processus d'un autre démarrage ne doit pas compter pour le nôtre.
-adresse="http://127.0.0.1:$PORT/"
+# L'adresse éprouvée est celle qui est écoutée : l'écoute peut être hors de la
+# boucle locale (OBSIA_UI_HOST, ex. une IP du tailnet), et 127.0.0.1 y
+# répondrait « ne répond pas » même service en marche (vu le 2026-11-16).
+adresse="http://$HOTE:$PORT/"
 repondu=""
 for _ in $(seq 1 160); do
     etat="$(systemctl --user is-active "$NOM_UNITE.service" 2>/dev/null || true)"
