@@ -271,6 +271,8 @@ python3 tests/test_course_des_dispositions.py  # les deux chargements de disposi
 python3 tests/test_mcp_par_version.py         # les MCP par version : cochés parmi ceux de l'agent, refus à la coche, disparition dite, MCP propres d'opencode coupés, version par défaut, page dans Chromium
 python3 tests/test_mcp_classes.py             # outils MCP des modèles directs : classe lue dans la fiche, tableau des niveaux (effet externe et non déclaré toujours demandés)
 python3 tests/test_client_mcp.py              # client MCP des modèles directs : stdio et http (SSE, session), carte factuelle, serveur muet ou mort nommé
+python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
+python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée

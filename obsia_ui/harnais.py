@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import client_mcp, ecritures, masquage
+from . import client_mcp, ecritures, masquage, mcp as module_mcp
 from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
@@ -433,14 +433,81 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     return f"{entete}\n{texte}"
 
 
+@dataclass
+class OutilsMcp:
+    """Les serveurs MCP d'un tour (chantier « MCP pour modèles directs », T4).
+
+    `decider(demande, categorie)` est le **seul** point de décision : la
+    session le fournit, et la catégorie vient de la fiche (`mcp.classe_outil`),
+    jamais du modèle ni d'un agent. `carte` est ce que le modèle reçoit — et ce
+    que l'écran dit avoir envoyé."""
+
+    serveurs: dict
+    clients: dict
+    decider: Callable[[dict, str], bool | None]
+    carte: list = field(default_factory=list)
+
+    echecs: list = field(default_factory=list)
+
+    @classmethod
+    def ouvrir_avec(cls, ouverts: dict, decider) -> "OutilsMcp":
+        """`ouverts` : nom → (ServeurMcp, client ouvert). Un serveur qui ne
+        liste pas ses outils est fermé, écarté, et sa raison va dans `echecs`."""
+        boite = cls({}, {}, decider)
+        publies = {}
+        for nom, (serveur, client) in ouverts.items():
+            try:
+                publies[nom] = client.outils()
+            except client_mcp.McpInjoignable as exc:
+                client.fermer()
+                boite.echecs.append(str(exc))
+                continue
+            boite.serveurs[nom], boite.clients[nom] = serveur, client
+        boite.carte = client_mcp.carte(publies)
+        return boite
+
+    def fermer(self) -> None:
+        for client in self.clients.values():
+            client.fermer()
+
+    def executer(self, nom: str, arguments: str) -> str:
+        cible = client_mcp.dechiffrer(nom)
+        noms = {o["function"]["name"] for o in self.carte}
+        if cible is None or nom not in noms:
+            return f"Erreur : outil inconnu « {nom} »."
+        serveur, outil = cible
+        try:
+            valeurs = json.loads(arguments or "{}")
+        except ValueError:
+            return "Erreur : les arguments ne sont pas du JSON valide."
+        if not isinstance(valeurs, dict):
+            return "Erreur : les arguments doivent être un objet JSON."
+        categorie = module_mcp.classe_outil(self.serveurs[serveur], outil)
+        demande = {
+            "toolCall": {"kind": "other", "title": f"MCP {serveur} · {outil}",
+                         "rawInput": valeurs},
+            "options": _OPTIONS,
+            "harnais": True,
+        }
+        if self.decider(demande, categorie) is not True:
+            return f"Refusé : l'outil « {serveur} · {outil} » est {_SUITE_DU_REFUS}"
+        try:
+            return self.clients[serveur].appeler(outil, valeurs)
+        except client_mcp.McpInjoignable as exc:
+            return f"Erreur : {exc}"
+
+
 def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
-             terminal: "ContexteTerminal | None" = None) -> str:
+             terminal: "ContexteTerminal | None" = None,
+             mcp: "OutilsMcp | None" = None) -> str:
     if appel.get("nom") == "terminal":
         return lancer(appel.get("arguments", ""), demander, terminal)
     if appel.get("nom") == "lire":
         return lire(appel.get("arguments", ""), demander, chemin_coffre)
     if appel.get("nom") == "ecrire":
         return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent)
+    if mcp is not None:
+        return mcp.executer(appel.get("nom", ""), appel.get("arguments", ""))
     return f"Erreur : outil inconnu « {appel.get('nom')} »."
 
 
@@ -467,19 +534,21 @@ def _issue(resultat: str) -> str:
 def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[dict],
            demander: Callable[[dict], bool | None], chemin_coffre: str,
            plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "",
-           terminal: "ContexteTerminal | None" = None) -> Iterator[Morceau]:
+           terminal: "ContexteTerminal | None" = None,
+           mcp: "OutilsMcp | None" = None) -> Iterator[Morceau]:
     """Les morceaux d'un tour avec outils : le texte du modèle sort, ses appels
     s'exécutent ici et ne sortent pas tels quels. `masquer` (H2) : pour un
     modèle distant, ce qu'un outil rend part masqué, et l'écran dit combien —
     dans le doute, on masque."""
     suite: list[dict] = []
+    outils = OUTILS + (mcp.carte if mcp is not None else [])
     faits = 0
     traces: list[dict] = []
     while True:
         appels: list[dict] = []
         texte = []
         for morceau in fournisseur.repondre(prompt_systeme, instruction, historique,
-                                            outils=OUTILS, suite=suite):
+                                            outils=outils, suite=suite):
             if morceau.type == "appel":
                 appels = (morceau.donnees or {}).get("appels") or []
                 continue
@@ -514,7 +583,7 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
                 yield Morceau(type="reponse", texte=(
                     f"\n\n[Plafond de {plafond} appels atteint. Appels faits ({len(traces)}) : {liste}]"))
                 return
-            resultat = executer(appel, demander, chemin_coffre, agent, terminal)
+            resultat = executer(appel, demander, chemin_coffre, agent, terminal, mcp)
             trace = {"harnais": True, "nom": appel.get("nom", ""), "cible": _cible(appel),
                      "issue": _issue(resultat)}
             traces.append(trace)

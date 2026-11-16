@@ -189,6 +189,7 @@ CLASSES = {"outils_lecture": "mcp_lecture",
            "outils_ecriture_locale": "mcp_ecriture_locale",
            "outils_effet_externe": "mcp_effet_externe"}
 NON_DECLARE = "mcp_non_declare"
+CATEGORIES = (*CLASSES.values(), NON_DECLARE)
 
 
 def _classes(champs: dict) -> dict:

@@ -106,9 +106,9 @@ NOTE_MCP = (
 )
 
 MCP_GRISE_DIRECT = (
-    "Seules les versions qui passent par ACP reçoivent des MCP : l'interface ne "
-    "fait pas le client MCP. Pour un modèle local outillé, créez une version sur "
-    "un agent ACP (opencode) réglé sur ce modèle."
+    "Un modèle direct ne reçoit des MCP que si la version coche « outils du "
+    "harnais » : l'interface est alors cliente des serveurs cochés. Sinon, "
+    "seules les versions qui passent par ACP en reçoivent."
 )
 
 def _mcp_de_version(config: Config, version: dict) -> tuple[list, dict[str, str]]:
