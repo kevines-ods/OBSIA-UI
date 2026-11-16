@@ -266,6 +266,7 @@ python3 tests/test_disposition_par_chantier.py          # une disposition par ch
 python3 tests/test_disposition_par_chantier_page.py     # une disposition par chantier, page : deux chantiers, bouton « Revenir au défaut », téléphone, alerte dite
 python3 tests/test_course_des_dispositions.py  # les deux chargements de disposition gagnés par le dernier parti : la réponse périmée ne s'applique plus (garde de séquence, sonde dansPage du harnais)
 python3 tests/test_mcp_par_version.py         # les MCP par version : cochés parmi ceux de l'agent, refus à la coche, disparition dite, MCP propres d'opencode coupés, version par défaut, page dans Chromium
+python3 tests/test_mcp_classes.py             # outils MCP des modèles directs : classe lue dans la fiche, tableau des niveaux (effet externe et non déclaré toujours demandés)
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée
