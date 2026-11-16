@@ -10,7 +10,7 @@ import base64
 import binascii
 import time
 from urllib.parse import parse_qs, urlparse
-from .. import terminal, voix
+from .. import reglages_voix, terminal, voix
 from .commun import CorpsInvalide, FRAPPE_MAX
 
 class TerminalMixin:
@@ -239,8 +239,30 @@ class TerminalMixin:
         # configuré ou non, sous quel nom, à quelle adresse. Il ne
         # sonde rien (voir voix.etat) — l'écran s'ouvre vite, et la
         # panne se dit au geste.
-        self._json(200, voix.etat(self.deps.config))
+        self._json(200, voix.etat(self._config_voix()))
         return
+
+    def _registre_voix(self) -> reglages_voix.Registre:
+        return reglages_voix.Registre(self.deps.config.dossier_donnees)
+
+    def _config_voix(self):
+        # Les réglages de Configuration → Voix par-dessus l'environnement, relus
+        # à chaque geste : un réglage enregistré vaut sans redémarrage.
+        return reglages_voix.appliquer(self.deps.config, self._registre_voix())
+
+    def _get_reglages_voix(self, chemin: str, morceaux: list[str]) -> None:
+        self._json(200, reglages_voix.decrire(self.deps.config, self._registre_voix()))
+
+    def _post_reglages_voix(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        try:
+            self._registre_voix().enregistrer(corps)
+        except reglages_voix.ReglageRefuse as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        self._json(200, reglages_voix.decrire(self.deps.config, self._registre_voix()))
+
+    def _post_test_voix(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._json(200, reglages_voix.tester(self.deps.config, self._registre_voix()))
 
     def _dicter(self) -> None:
         """Un fichier audio entre, du texte sort (US-28, phase 16).
@@ -262,7 +284,7 @@ class TerminalMixin:
         nom_fichier = self.headers.get("X-Nom-Fichier", "dictee.webm")
         type_mime = self.headers.get("Content-Type", "application/octet-stream")
         try:
-            texte = voix.transcrire(self.deps.config, contenu, nom_fichier, type_mime)
+            texte = voix.transcrire(self._config_voix(), contenu, nom_fichier, type_mime)
         except voix.ServiceVocalInjoignable as exc:
             # 503 : le service manque, pas la demande. L'écran lit `service`
             # pour dire **lequel** et ne perd pas la zone de message.
