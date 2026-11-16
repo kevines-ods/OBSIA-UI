@@ -267,6 +267,13 @@
   .panel-body { padding: var(--space-3); font-size: .92rem; white-space: pre-wrap; }
 
   .reasoning-fold { margin: var(--space-3); border: 1px dashed var(--border); border-radius: 6px; background: var(--surface-2); }
+  /* 2026-11-16 : les tableaux Markdown des réponses se rendent en vrai tableau.
+     Un tableau large défile dans son propre cadre — il n'élargit jamais le
+     fil, surtout pas sur téléphone. */
+  .tableau-md { overflow-x: auto; max-width: 100%; margin: var(--space-2) 0; }
+  .tableau-md table { border-collapse: collapse; }
+  .tableau-md th, .tableau-md td { border: 1px solid var(--border); padding: 4px 8px; font-size: .84rem; white-space: normal; }
+  .tableau-md th { background: var(--surface-2); }
   /* US-64 (phase 24, tranche E1) : le raisonnement déplié porte une teinte
      dédiée (--reasoning), distincte du texte de la réponse (--text). */
   .reasoning-fold summary { padding: 8px var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--reasoning); cursor: pointer; list-style: none; }
