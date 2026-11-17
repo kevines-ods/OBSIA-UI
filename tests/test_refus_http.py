@@ -226,6 +226,9 @@ GESTES_ATTENDUS = [
     # le menu Apparence.
     "menu-version-defaut:click",
     "menu-version-defaut:keydown",
+    # 2026-11-17 : une version choisie masque les champs agent, fournisseur et
+    # modèle du panneau « Nouvelle session » — un geste local.
+    "nouveau-version:change",
     "panneau-gauche:click",
     "reprise-annuler:click",
     "reprise-continuer:click",

@@ -329,6 +329,12 @@ def main():
         appel("POST", f"/versions/{rep.get('id', '')}/suppression", {})
 
         # -- 10. la page (le coffre est encore privé de `contradicteur`) ------
+        # Une version de sous-agent existe au moment de l'épreuve de la page :
+        # le choix de conversation n'a pas à la montrer — elle n'ouvre pas de
+        # conversation, le serveur la refuserait (2026-11-17).
+        _, v_sous = appel("POST", "/versions", {"nom": "Petite main (écran)", "agent": "assistant",
+                                                "outil": "acp:opencode", "modele": "oc/defaut",
+                                                "catalogue": "sous-agent"})
         node = shutil.which("node", path="/usr/bin:/usr/local/bin")
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
@@ -384,6 +390,14 @@ def main():
         verifier("les versions apparaissent dans le choix de la conversation, l'orpheline non choisissable",
                  any(o["texte"] == "assistant (écran)" and not o["desactivee"] for o in options)
                  and any("orpheline" in o["texte"] and o["desactivee"] for o in options), str(options))
+        verifier("une version de sous-agent n'apparaît pas dans le choix de conversation",
+                 all(o["texte"] != "Petite main (écran)" for o in options), str(options))
+        verifier("sans version choisie, les champs agent, fournisseur et modèle se voient",
+                 vu.get("champs-sans", {}).get("sansVersion") == [False, False, False], str(vu.get("champs-sans")))
+        verifier("une version choisie masque les champs agent, fournisseur et modèle — elle fait foi",
+                 vu.get("champs-avec", {}).get("avecVersion") == [True, True, True], str(vu.get("champs-avec")))
+        verifier("la version défaite, les trois champs reviennent",
+                 vu.get("champs-sans-apres", {}).get("sansVersionApres") == [False, False, False], str(vu.get("champs-sans-apres")))
         verifier("une conversation ouverte à l'écran sur une version tourne sur son modèle",
                  "[modèle v-moyen]" in vu.get("tour", {}).get("fil", ""), vu.get("tour", {}).get("fil", "")[-300:])
         verifier("l'avis d'un modèle non tenu s'affiche dans le fil",

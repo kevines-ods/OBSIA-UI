@@ -560,14 +560,30 @@ document.getElementById("bouton-nouvelle").onclick = () => {
       choix.appendChild(option);
     }
     // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
-    // se choisit pas : son agent a quitté le coffre.
+    // se choisit pas : son agent a quitté le coffre. Les versions du catalogue
+    // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
+    // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
+    // que `coque.js` pour le choix de version d'une conversation ouverte.
     const { versions, defaut } = await appel("GET", "/versions");
     document.getElementById("nouveau-version").innerHTML = `<option value="">— sans version, sans MCP —</option>`
-      + versions.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
+      + versions.filter((v) => (v.catalogue || "agent") !== "sous-agent").map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
     // Le formulaire part de la version par défaut (US-59), qu'on peut changer.
     document.getElementById("nouveau-version").value = defaut || "";
+    alignerChampsDeSession();
   });
 };
+
+// Une version choisie fait foi : elle porte son agent, son outil et son modèle
+// — les trois champs ne servent qu'à ouvrir une discussion sans version. Ils
+// se masquent dès qu'une version l'est, et reviennent si elle est défaite.
+function alignerChampsDeSession() {
+  const sans = !document.getElementById("nouveau-version").value;
+  for (const id of ["nouveau-agent", "nouveau-fournisseur", "nouveau-modele"]) {
+    document.getElementById(id).hidden = !sans;
+  }
+}
+
+document.getElementById("nouveau-version").addEventListener("change", alignerChampsDeSession);
 
 // Créer une session en désignant l'agent : le panneau ne se ferme qu'une fois la
 // session réellement ouverte. Un agent refusé (inconnu du coffre, hors de la zone

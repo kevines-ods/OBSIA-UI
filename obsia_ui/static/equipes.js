@@ -475,8 +475,10 @@ function rendreTour(tour, index, agentSession) {
         <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
         ${p.niveau ? `<div class="action-niveau">Demandée sous le niveau ${echapper(p.niveau)}${dernierEtat && dernierEtat.niveau && dernierEtat.niveau !== p.niveau ? ` — la conversation est maintenant en ${echapper(dernierEtat.niveau)}` : ""}.</div>` : ""}
         ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
-        ${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}
-        ${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}
+        ${p.commande || p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande",
+            `${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}`
+            + `${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}`,
+            `${p.commande || ""}\n${p.apercu || ""}`) : ""}
         <div>
           <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
           <button class="accent" data-decision="accepter" data-permission="${attribut(p.id)}">Accepter</button>
@@ -497,9 +499,9 @@ function rendreTour(tour, index, agentSession) {
   // H5 (harnais d'outils) : une ligne par appel — la carte de permission ne
   // garde que la dernière demande du tour.
   if (tour.appels_harnais && tour.appels_harnais.length) {
-    html += `<div class="appels-harnais"><div>Outils du harnais (${tour.appels_harnais.length}) :</div><ul>${
-      tour.appels_harnais.map((a) => `<li>${echapper(a.nom)} <code>${echapper(a.cible)}</code> — ${echapper(a.issue)}</li>`).join("")
-    }</ul></div>`;
+    html += pliInfos(`a${index}`, `Outils du harnais (${tour.appels_harnais.length})`,
+      `<ul class="appels-harnais">${tour.appels_harnais.map((a) => `<li>${echapper(a.nom)} <code>${echapper(a.cible)}</code> — ${echapper(a.issue)}</li>`).join("")}</ul>`,
+      tour.appels_harnais.map((a) => `${a.nom} ${a.cible} ${a.issue}`).join("\n"));
   }
   // Sur le dernier tour seulement : « continuer » deux fois ne relance pas
   // deux tours (le bouton disparaît dès que le suivant existe).
@@ -516,8 +518,10 @@ function rendreTour(tour, index, agentSession) {
     const etat = c.en_cours ? "en cours" : (c.cause ? c.cause : `code de sortie ${c.code}`);
     html += `<div class="action-card commande-harnais">
       <div>Commande — ${echapper(etat)}</div>
-      <pre class="action-apercu">${echapper(c.commande || "")}</pre>
-      <pre class="action-apercu sortie-commande">${echapper(c.sortie || "")}</pre>
+      ${pliInfos(`c${index}`, "La commande et sa sortie",
+        `<pre class="action-apercu">${echapper(c.commande || "")}</pre>`
+        + `<pre class="action-apercu sortie-commande">${echapper(c.sortie || "")}</pre>`,
+        `${c.commande || ""}\n${c.sortie || ""}`)}
       ${c.en_cours ? `<div><button data-arreter-commande="1" type="button">Arrêter la commande</button></div>` : ""}
     </div>`;
   }
@@ -561,19 +565,43 @@ function rendreTour(tour, index, agentSession) {
 // d'ouvrir. La clé porte la conversation : un index de tour n'a de sens que
 // dans la sienne — celle **rendue** à l'écran, pas la courante, qui peut avoir
 // changé pendant un appel. Le clic est traité par le routeur du fil, plus bas.
-const plisOuverts = new Set();
+const plisOuverts = new Map();
 let sessionRendue = "";
 function clePli(cle) { return `${sessionRendue}:${cle}`; }
-function ouvertSi(cle) { return plisOuverts.has(clePli(cle)) ? " open" : ""; }
+// `defaut` : l'état du pli à sa première apparition — les plis d'information
+// (2026-11-17) naissent ouverts quand ils sont courts. Un clic explicite le
+// remplace, dans un sens comme dans l'autre : fermé, il ne se rouvre pas au
+// rendu suivant, ouvert, il ne se referme pas.
+function ouvertSi(cle, defaut = false) {
+  if (plisOuverts.has(clePli(cle))) return plisOuverts.get(clePli(cle)) ? " open" : "";
+  return defaut ? " open" : "";
+}
 // Le clic, pas l'événement « toggle » : celui-ci arrive après coup, et un rendu
 // glissé entre les deux rouvrirait le pli qu'on vient de fermer.
 function basculerPli(pli) {
-  if (pli.open) plisOuverts.delete(clePli(pli.dataset.pli)); else plisOuverts.add(clePli(pli.dataset.pli));
+  plisOuverts.set(clePli(pli.dataset.pli), !pli.open);
 }
 // Une conversation réinitialisée repart du tour 0, une supprimée n'a plus de
 // tours : leurs plis s'oublient, sans quoi un tour neuf naîtrait ouvert.
 function oublierPlis(idSession) {
-  for (const cle of [...plisOuverts]) if (cle.startsWith(`${idSession}:`)) plisOuverts.delete(cle);
+  for (const cle of [...plisOuverts.keys()]) if (cle.startsWith(`${idSession}:`)) plisOuverts.delete(cle);
+}
+
+// Un pli d'information (2026-11-17) : Commande du harnais, outils appelés,
+// suivi d'un sous-agent, aperçus d'une demande — tout ce qui informe sans être
+// la parole de l'agent, et qui prend sur le fil une place que la personne fait
+// à peine mieux que deviner. Replié d'un clic ; replié **par défaut** dès que
+// le contenu est long (plus de six lignes, ou plus de 400 caractères), le
+// libellé reste seul visible. L'état survit aux rendus par `data-pli`.
+const PLI_LONG_LIGNES = 6;
+const PLI_LONG_CARACTERES = 400;
+function pliOuvertParDefaut(texte) {
+  if (!texte) return true;
+  return texte.split("\n").length <= PLI_LONG_LIGNES && texte.length <= PLI_LONG_CARACTERES;
+}
+function pliInfos(cle, resume, corpsHtml, texteBrut) {
+  return `<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle, pliOuvertParDefaut(texteBrut))}>`
+    + `<summary>${resume}</summary>${corpsHtml}</details>`;
 }
 
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
@@ -677,6 +705,17 @@ function rendreEvenements(evenements) {
   return `<ul class="suivi-sous-agent">${lignes.join("")}</ul>`;
 }
 
+// Le suivi d'un sous-agent en cours, en pli d'information : le fil garde sa
+// hauteur pour la réponse, le détail s'ouvre d'un clic et le libellé dit
+// combien d'événements attendent dedans.
+function suiviEnPli(c) {
+  const corps = rendreEvenements(c.evenements);
+  if (!corps) return "";
+  const texte = (c.evenements || []).map((e) =>
+    e.genre === "usage" ? `${e.used ?? "?"} jetons` : `${e.title || e.kind || "outil"} ${e.chemin || ""}`).join("\n");
+  return pliInfos(`${c.id}-e`, `Suivi du sous-agent (${c.evenements.length})`, corps, texte);
+}
+
 // T3b : les écritures demandées par le sous-agent. Chacune montre son chemin,
 // sa zone, son diff et sa réponse. Une demande **en attente** arrête le
 // sous-agent : la carte le dit, pour qu'une attente se lise comme une attente et
@@ -755,7 +794,7 @@ function rendreSousAgent(c) {
       ${situationDuBac(v) ? `<div class="aide" data-sous-agent-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>` : ""}
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       ${rendreEcritures(c)}
-      ${rendreEvenements(c.evenements)}
+      ${suiviEnPli(c)}
       <div>${arreter}</div></div>`;
   }
   const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
