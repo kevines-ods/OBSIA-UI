@@ -1489,18 +1489,12 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
   `XDG_RUNTIME_DIR`.
 - S4 — relais en mode journal (PR #208) : `--unshare-net`, relais borné (64/16
   connexions, délais, un fil par connexion), journal sans contenu en rotation.
-
-### Tranche S5 — lire le relevé (à faire)
-
-Pendant la semaine de relevé, l'utilisateur doit voir ce que les sous-agents
-joignent sans ouvrir de fichier.
-- Une route authentifiée (`GET /relais-journal`) rend les N dernières lignes du
-  journal du relais, filtrables par version ; jamais de contenu, d'en-tête ni
-  d'URL (le journal n'en porte pas).
-- Une vue discrète sur la page Sous-agents : par hôte et port, nombre de
-  connexions, volume, première et dernière vue ; refus du relais en évidence.
-- Critère : après un tour de sous-agent, la vue montre ses connexions sans
-  recharger la page à la main ; un journal absent ou vide le dit.
+- S5 — lire le relevé (PR #233) : route authentifiée `GET /relais-journal` (N
+  dernières lignes, filtre par version, champs du journal seuls — jamais de
+  contenu, d'en-tête ni d'URL ; journal absent ou vide le dit) et vue discrète
+  sur la page Sous-agents (cibles par hôte et port, connexions, volume,
+  première et dernière vue, refus en évidence), relue à la fin d'un tour sans
+  recharger la page.
 
 ### Tranches suivantes (après la semaine de relevé)
 

@@ -232,6 +232,10 @@
       <p class="aide">Une version de sous-agent n'ouvre pas de conversation : elle n'est proposée que par l'outil <span class="path">proposer_sous_agent</span>, et seulement si elle passe <span class="path">lancable</span>. Selon son niveau, un sous-agent part dans un bac à sable — coffre en lecture seule, son dossier <span class="path">0-EN-VRAC/&lt;nom de la version&gt;/</span> seul en écriture, réseau par le relais (journal, tout autorisé, aucune valeur d'en-tête ni contenu) : les sous-agents prudents et tous les sous-agents vibe ; au-delà de prudent, claude et opencode sortent du bac — écriture dans les zones permises, réseau direct. La liste dit, pour chaque version, où elle vit.</p>
       <button id="bouton-creer-sous-agent" type="button">Créer une version de sous-agent ▾</button>
       <ul class="serveurs-mcp" id="liste-sous-agents"></ul>
+      <!-- Tranche S5 — le relevé du relais : ce que les sous-agents ont joint,
+           sans ouvrir de fichier — jamais de contenu, jamais d'URL, le journal
+           n'en porte pas. -->
+      <div id="releve-relais" class="releve-relais"></div>
     </div>
   </div>
 
