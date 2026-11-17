@@ -665,12 +665,7 @@ function chargerMcpDuFormulaire() {
   const outil = document.getElementById("version-outil").value;
   const v = versionEnEdition ? dernieresVersions.find((x) => x.id === versionEnEdition) : null;
   const blocMcp = document.getElementById("bloc-version-mcp");
-  // MCP pour modèles directs : une version directe aux outils du harnais
-  // reçoit des MCP — la case suit le formulaire, pas la version enregistrée.
-  const blocOutils = document.getElementById("bloc-version-outils");
-  const caseOutils = document.getElementById("version-outils-harnais");
-  const harnais = !!(blocOutils && !blocOutils.hidden && caseOutils && caseOutils.checked);
-  if (v && v.agent === agent && v.outil === outil && (v.outils_harnais === true) === harnais) {
+  if (v && v.agent === agent && v.outil === outil) {
     blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
     blocMcp.hidden = v.orpheline;
     return undefined;
@@ -682,7 +677,7 @@ function chargerMcpDuFormulaire() {
     // les MCP interdits à un sous-agent arrivent déjà grisés, avec leur
     // raison (liste unique côté serveur).
     const catalogue = document.getElementById("version-catalogue").value || "agent";
-    const rep = await appel("GET", `/versions/mcp?agent=${encodeURIComponent(agent)}&outil=${encodeURIComponent(outil)}&catalogue=${encodeURIComponent(catalogue)}${harnais ? "&outils_harnais=1" : ""}`);
+    const rep = await appel("GET", `/versions/mcp?agent=${encodeURIComponent(agent)}&outil=${encodeURIComponent(outil)}&catalogue=${encodeURIComponent(catalogue)}`);
     if (document.getElementById("version-agent").value !== agent
         || document.getElementById("version-outil").value !== outil) return;
     if (rep.mcp_grise) {
@@ -704,7 +699,6 @@ function chargerMcpDuFormulaire() {
 document.getElementById("version-outil").addEventListener("change", () => { chargerModelesDeLOutil(); chargerMcpDuFormulaire(); montrerCaseOutils(); });
 document.getElementById("version-catalogue").addEventListener("change", () => { libellerLeNiveau(); chargerMcpDuFormulaire(); });
 document.getElementById("version-agent").addEventListener("change", () => chargerMcpDuFormulaire());
-if (document.getElementById("version-outils-harnais")) document.getElementById("version-outils-harnais").addEventListener("change", () => chargerMcpDuFormulaire());
 
 document.getElementById("bouton-creer-version-deplier").onclick = () => basculerFormulaireVersion();
 document.getElementById("bouton-annuler-version").onclick = () => fermerFormulaireVersion();

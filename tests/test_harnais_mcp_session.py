@@ -149,6 +149,8 @@ dangereux = registre.creer("dangereux", "assistant", "enregistre:loc", "m", nive
                            confirmation="dangereux")
 registre.regler_mcp(dangereux["id"], ["faux"])
 sans = registre.creer("sans MCP", "assistant", "enregistre:loc", "m", niveau="confiance", outils_harnais=True)
+seuls = registre.creer("MCP sans la case", "assistant", "enregistre:loc", "m", niveau="confiance")
+registre.regler_mcp(seuls["id"], ["faux"])
 
 srv = server.construire_serveur(config.charger())
 base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -178,6 +180,16 @@ t = tour(base, sans["id"], "Appelle faux__lire_note")
 envoyes = [o["function"]["name"] for o in corps_recus[0].get("tools") or []]
 verifier("une version sans MCP n'envoie que les outils natifs", envoyes == ["lire", "ecrire", "terminal"], f"{envoyes}")
 verifier("… et ne dit rien des MCP", "MCP" not in " ".join(t.get("avis") or []), t.get("avis"))
+
+# Retour de l'utilisateur (2026-11-17) : cocher un MCP suffit, sans la case
+# « outils du harnais » — et ne donne alors QUE les outils MCP, jamais écrire
+# ni le terminal en douce.
+corps_recus.clear()
+t = tour(base, seuls["id"], "Appelle faux__lire_note")
+envoyes = [o["function"]["name"] for o in corps_recus[0].get("tools") or []]
+verifier("un MCP coché sans la case : le modèle ne reçoit que les outils MCP",
+         envoyes == ["faux__lire_note", "faux__envoyer"], f"{envoyes}")
+verifier("… et l'appel aboutit", 'lire_note {"nom": "n"}' in (t.get("reponse") or ""), t.get("reponse"))
 
 print(f"\n{'Tranche 4 MCP (session) : tout passe' if not echecs else f'{echecs} échec(s).'}")
 srv.shutdown()

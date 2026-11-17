@@ -235,8 +235,8 @@ def main():
         verifier("un agent qui ne déclare aucun MCP n'en propose aucun",
                  ct.get("mcp_proposes") == [], f"{ct.get('mcp_proposes')}")
         dr = version(v_dir["id"])
-        verifier("une version à fournisseur direct a ses cases grisées, avec leur raison",
-                 bool(dr.get("mcp_grise")) and "ACP" in dr.get("mcp_grise", ""), f"{dr.get('mcp_grise')!r}")
+        verifier("une version à fournisseur direct propose ses MCP, sans case à cocher d'abord (2026-11-17)",
+                 not dr.get("mcp_grise") and len(dr.get("mcp_proposes", [])) == 4, f"{dr}")
 
         # -- 2. le refus à la coche --------------------------------------------
         s, r = appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": ["gamma"]})
@@ -246,7 +246,7 @@ def main():
         verifier("cocher un MCP que l'agent ne déclare pas est refusé",
                  s == 400 and "alpha" in r.get("erreur", ""), f"{s} {r}")
         s, r = appel("POST", f"/versions/{v_dir['id']}/mcp", {"mcp": ["alpha"]})
-        verifier("cocher un MCP sur un fournisseur direct est refusé", s == 400 and r.get("erreur"), f"{s} {r}")
+        verifier("cocher un MCP sur un fournisseur direct est accepté (2026-11-17)", s == 200, f"{s} {r}")
         # MCP pour modèles directs (T4) : aux outils du harnais, elle les reçoit.
         _, v_dir_h = appel("POST", "/versions", {"nom": "assistant (local, outils)", "agent": "assistant",
                                                  "outil": v_dir["outil"], "modele": v_dir.get("modele", ""),
@@ -257,7 +257,7 @@ def main():
                  f"{version(v_dir_h['id'])}")
         s, r = appel("POST", f"/versions/{v_dir_h['id']}/mcp", {"mcp": ["alpha"]})
         verifier("… et y cocher un MCP est accepté", s == 200, f"{s} {r}")
-        s, r = appel("GET", f"/versions/mcp?agent=assistant&outil={v_dir['outil']}&outils_harnais=1")
+        s, r = appel("GET", f"/versions/mcp?agent=assistant&outil={v_dir['outil']}")
         verifier("le formulaire de création propose les MCP d'un direct aux outils du harnais",
                  s == 200 and not r.get("mcp_grise") and r.get("mcp_proposes"), f"{s} {r}")
         s, r = appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": "alpha"})
@@ -367,8 +367,8 @@ def main():
                      and not cases["beta"]["coche"], f"{cases}")
             verifier("un MCP sans configuration a sa case inactive", cases.get("gamma", {}).get("inactif") is True, f"{cases.get('gamma')}")
             direct = vu.get("agents", {}).get("versions", {}).get(v_dir["id"], {})
-            verifier("une version à fournisseur direct n'a aucune case, et dit pourquoi",
-                     direct.get("cases") == [] and "ACP" in direct.get("texte", ""), f"{direct}")
+            verifier("une version à fournisseur direct montre ses cases MCP, à cocher directement (2026-11-17)",
+                     [c["nom"] for c in direct.get("cases", [])] == ["alpha", "beta", "gamma", "delta"], f"{direct}")
             verifier("le choix du défaut propose les versions", v_oc["id"] in vu.get("agents", {}).get("defaut", []))
             coche = {c["nom"]: c["coche"] for c in vu.get("coche", {}).get("versions", {}).get(v_oc["id"], {}).get("cases", [])}
             verifier("cocher une case à l'écran l'enregistre",
