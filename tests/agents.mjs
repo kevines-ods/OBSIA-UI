@@ -78,7 +78,18 @@ async function main() {
   await attendre(1500);
   const options = await evaluer(`[...document.querySelectorAll("#nouveau-version option")].map((o) => ({ texte: o.textContent, desactivee: o.disabled, valeur: o.value }))`);
   emettre({ scenario: "choix-conversation", options });
+  // 2026-11-17 : une version choisie fait foi — elle porte son agent, son
+  // outil et son modèle. Les champs agent, fournisseur et modèle ne servent
+  // qu'à ouvrir une discussion sans version : masqués quand une version est
+  // choisie, de retour quand elle est défaite.
+  const visibiliteDesChamps = () => evaluer(`(() => ["nouveau-agent", "nouveau-fournisseur", "nouveau-modele"].map((id) => document.getElementById(id).hidden))()`);
+  const choisirVersion = (valeur) => evaluer(`(() => { const c = document.getElementById("nouveau-version"); c.value = ${JSON.stringify(valeur)}; c.dispatchEvent(new Event("change")); })()`);
+  emettre({ scenario: "champs-sans", sansVersion: await visibiliteDesChamps() });
   const cible = options.find((o) => o.texte === "assistant (écran)");
+  await choisirVersion(cible ? cible.valeur : "");
+  emettre({ scenario: "champs-avec", avecVersion: await visibiliteDesChamps() });
+  await choisirVersion("");
+  emettre({ scenario: "champs-sans-apres", sansVersionApres: await visibiliteDesChamps() });
   await evaluer(`(() => { document.getElementById("nouveau-version").value = ${JSON.stringify(cible ? cible.valeur : "")}; document.getElementById("bouton-creer").click(); })()`);
   await attendre(1500);
   await evaluer(`(() => { document.getElementById("instruction").value = "Bonjour"; document.getElementById("bouton-lancer").click(); })()`);

@@ -289,6 +289,11 @@ jobs:
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           lancer python3 tests/test_replis_mobile.py
+          # 2026-11-17 : les blocs d'information du fil — commande du harnais,
+          # outils appelés, aperçu d'une demande, suivi d'un sous-agent — se
+          # replient d'un clic ; repliés par défaut quand ils sont longs,
+          # ouverts quand ils sont courts, leur état survit aux rendus.
+          lancer python3 tests/test_plis_information.py
           # Phase 29, US-86 : arrêter le tour en cours — ACP (session/cancel,
           # pont gardé), direct (connexion coupée, serveur qui cesse d'écrire),
           # permission refusée, pont sourd fermé au délai ; puis le bouton carré.
