@@ -482,6 +482,11 @@ jobs:
           # Un fournisseur direct n'a pas d'outils : la consigne ouvre son message
           # système, et un appel d'outil inventé se lit au lieu d'un marqueur brut.
           lancer python3 tests/test_directs_sans_outils.py
+          # Un modèle direct reçoit les blocs balisés du noyau — écriture,
+          # secrets, concision — recopiés en entier, et non leurs premières
+          # phrases ; la fiche de l'agent reste entière derrière, et un noyau
+          # sans repères retombe sur les phrases-clés au lieu de rendre vide.
+          lancer python3 tests/test_blocs_du_contrat.py
           # T1 : une délégation que l'interface n'a pas conduite — reconnue par
           # le profil de version (aucun nom de harness dans la logique), une
           # note hors du compte, une phrase à l'écran, ni carte ni bouton.

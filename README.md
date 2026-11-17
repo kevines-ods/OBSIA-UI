@@ -248,6 +248,7 @@ python3 tests/test_reglages_modele.py     # délai d'attente du modèle et modè
 python3 tests/test_delai_reponse.py     # le silence toléré d'un harness avant erreur, 300 s par défaut, réglable dans .env
 python3 tests/test_fournisseurs_enregistres.py         # fournisseurs : clé enregistrée une fois, fichier 600, jamais rendue ni journalisée
 python3 tests/test_directs_sans_outils.py # fournisseurs directs : consigne « pas d'outils, en français », appels d'outils inventés rendus lisibles
+python3 tests/test_blocs_du_contrat.py # modèle direct : les blocs balisés du noyau servis en entier, pas leurs moignons ; repli si les repères manquent
 python3 tests/test_delegation_non_conduite.py # T1 : le harness a délégué lui-même — reconnu par le profil de version, consigné hors du compte, dit à l'écran sans carte ni bouton
 python3 tests/test_coque_grand_ecran.py         # la coque grand écran adaptée au téléphone, mesurée dans Chromium de 2560 à 390 px
 python3 tests/test_agents_et_modeles.py         # versions d'agents : outil et modèle choisis, demandés au pont ACP, orpheline gardée, panneau dans Chromium
