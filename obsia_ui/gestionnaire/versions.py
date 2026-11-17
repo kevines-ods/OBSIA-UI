@@ -172,7 +172,9 @@ class VersionsMixin:
         et l'avis reste, jusqu'à ce que l'utilisateur recoche."""
         orpheline = v["agent"] not in declares
         acp = v["outil"].startswith(module_versions.PREFIXE_ACP)
-        recoit_mcp = acp or v.get("outils_harnais") is True
+        # Retour du 2026-11-17 : toute version reçoit ses MCP — ACP, ou direct
+        # (l'interface en est alors cliente, sans case à cocher d'abord).
+        recoit_mcp = True
         proposes = []
         if recoit_mcp and not orpheline:
             _, disparus = _mcp_de_version(self.deps.config, v)
@@ -256,10 +258,6 @@ class VersionsMixin:
         catalogue = requete.get("catalogue", [""])[0]
         if not outil:
             self._json(400, {"erreur": "Outil inconnu sur cette machine."})
-            return
-        harnais = requete.get("outils_harnais", [""])[0] == "1"
-        if not outil.startswith(module_versions.PREFIXE_ACP) and not harnais:
-            self._json(200, {"mcp_proposes": [], "mcp_grise": MCP_GRISE_DIRECT})
             return
         try:
             proposes = self._mcp_proposes(agent, catalogue)

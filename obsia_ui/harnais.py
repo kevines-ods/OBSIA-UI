@@ -433,6 +433,9 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     return f"{entete}\n{texte}"
 
 
+NOMS_NATIFS = frozenset(o["function"]["name"] for o in OUTILS)
+
+
 @dataclass
 class OutilsMcp:
     """Les serveurs MCP d'un tour (chantier « MCP pour modèles directs », T4).
@@ -535,13 +538,15 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
            demander: Callable[[dict], bool | None], chemin_coffre: str,
            plafond: int = PLAFOND_DEFAUT, masquer: bool = True, agent: str = "",
            terminal: "ContexteTerminal | None" = None,
-           mcp: "OutilsMcp | None" = None) -> Iterator[Morceau]:
+           mcp: "OutilsMcp | None" = None, natifs: bool = True) -> Iterator[Morceau]:
     """Les morceaux d'un tour avec outils : le texte du modèle sort, ses appels
     s'exécutent ici et ne sortent pas tels quels. `masquer` (H2) : pour un
     modèle distant, ce qu'un outil rend part masqué, et l'écran dit combien —
     dans le doute, on masque."""
     suite: list[dict] = []
-    outils = OUTILS + (mcp.carte if mcp is not None else [])
+    # `natifs` (retour du 2026-11-17) : une version qui ne coche que des MCP
+    # ne reçoit ni lire, ni écrire, ni le terminal.
+    outils = (OUTILS if natifs else []) + (mcp.carte if mcp is not None else [])
     faits = 0
     traces: list[dict] = []
     while True:
@@ -583,7 +588,10 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
                 yield Morceau(type="reponse", texte=(
                     f"\n\n[Plafond de {plafond} appels atteint. Appels faits ({len(traces)}) : {liste}]"))
                 return
-            resultat = executer(appel, demander, chemin_coffre, agent, terminal, mcp)
+            if not natifs and appel.get("nom") in NOMS_NATIFS:
+                resultat = f"Erreur : outil inconnu « {appel.get('nom')} »."
+            else:
+                resultat = executer(appel, demander, chemin_coffre, agent, terminal, mcp)
             trace = {"harnais": True, "nom": appel.get("nom", ""), "cible": _cible(appel),
                      "issue": _issue(resultat)}
             traces.append(trace)

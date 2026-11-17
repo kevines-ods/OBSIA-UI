@@ -247,9 +247,6 @@ GESTES_ATTENDUS = [
     # Tranche E : changer d'outil interroge le serveur sur ses modèles (et,
     # depuis le retour du 2026-11-14, sur les MCP proposés).
     "version-outil:change",
-    # MCP pour modèles directs (T4) : cocher « outils du harnais » recharge
-    # les MCP proposés.
-    "version-outils-harnais:change",
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne

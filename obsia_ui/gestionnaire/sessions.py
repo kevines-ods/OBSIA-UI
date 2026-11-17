@@ -1289,7 +1289,12 @@ class SessionsMixin:
                         if session.equipe else
                         memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
                     )
-                    if version and version.get("outils_harnais") is True:
+                    natifs = bool(version) and version.get("outils_harnais") is True
+                    # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
+                    # le modèle ne reçoit que les outils MCP.
+                    boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable)
+                                 if version else None)
+                    if natifs or boite_mcp is not None:
                         # Harnais d'outils (H1) : l'interface exécute les
                         # outils du modèle, chaque appel passant par la même
                         # décision qu'une demande d'agent ACP.
@@ -1302,14 +1307,13 @@ class SessionsMixin:
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
-                        boite_mcp = self._ouvrir_mcp_direct(session, tour, version, arretable)
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
                                               agent=tour.agent or session.agent,
                                               terminal=terminal_du_tour,
-                                              mcp=boite_mcp)
+                                              mcp=boite_mcp, natifs=natifs)
                         if boite_mcp is not None:
                             flux = _fermer_apres(flux, boite_mcp)
                     else:

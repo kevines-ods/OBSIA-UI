@@ -126,6 +126,16 @@ verifier("un serveur tombé rend une erreur au modèle, le tour continue",
 verifier("un serveur absent de la carte est un outil inconnu",
          rendus_outils[1].startswith("Erreur") and "inconnu" in rendus_outils[1], f"{rendus_outils}")
 
+# --- MCP sans les outils natifs (retour du 2026-11-17) ------------------------
+boite = outils(accorder)
+modele = Scenario([[appel("terminal", {"commande": "id"})]])
+list(harnais.boucle(modele, "s", "i", [], lambda d: True, "/", mcp=boite, natifs=False))
+boite.fermer()
+verifier("sans les natifs, la carte n'a que les outils MCP",
+         modele.outils_vus[0] == ["faux__lire_note", "faux__envoyer"], f"{modele.outils_vus[0]}")
+rendu = [m["content"] for m in modele.suite if m.get("role") == "tool"][0]
+verifier("… et un outil natif appelé quand même est inconnu", "inconnu" in rendu, rendu)
+
 # --- sans MCP : rien ne change -----------------------------------------------
 modele = Scenario([[Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(modele, "s", "i", [], lambda d: True, "/"))

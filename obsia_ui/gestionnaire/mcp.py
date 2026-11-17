@@ -123,10 +123,6 @@ class McpMixin:
         if not isinstance(noms, list) or not all(isinstance(n, str) for n in noms):
             self._json(400, {"erreur": "Les MCP d'une version s'envoient en liste de noms."})
             return
-        if not (version["outil"].startswith(module_versions.PREFIXE_ACP)
-                or version.get("outils_harnais") is True):
-            self._json(400, {"erreur": MCP_GRISE_DIRECT})
-            return
         # 2026-11-16 : un sous-agent ne lance pas de sous-agent —
         # `proposer-un-sous-agent` et `modele-local` ne se cochent pas sur une
         # version du catalogue « sous-agent », liste unique dans sous_agents.
