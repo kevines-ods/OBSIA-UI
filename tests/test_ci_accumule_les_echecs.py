@@ -292,6 +292,88 @@ def main() -> int:
             f"passages : {passages}",
         )
 
+    # ---- sockets mortes (2026-11-16) : le XDG d'une suite est jetable.
+    # Le mécanisme donne à chaque suite un `$XDG_RUNTIME_DIR` temporaire, 0700,
+    # jamais sous le coffre, supprimé après — même quand `timeout` tue la
+    # suite sous SIGTERM (le cas qui laissait des sockets mortes dans le vrai
+    # tmpfs). L'étape tourne ici avec le VRAI XDG : un XDG non isolé se verrait.
+    vrai_xdg = os.environ.get("XDG_RUNTIME_DIR") or ""
+    if vrai_xdg:
+        obsia_bac = os.path.join(vrai_xdg, "obsia-bac")
+        avant_vrai = set(os.listdir(obsia_bac)) if os.path.isdir(obsia_bac) else set()
+        with tempfile.TemporaryDirectory() as tmp:
+            coffre = os.path.join(tmp, "coffre")
+            os.makedirs(coffre)
+            signature = os.path.join(tmp, "xdg-vu.txt")
+            tueur = os.path.join(tmp, "tueur.py")
+            # La fausse suite : elle démarre un relais (socket sous le XDG
+            # qu'on lui donne), rend la main de son état, puis pend — `timeout`
+            # la tue sous SIGTERM, son atexit ne court pas.
+            with open(tueur, "w", encoding="utf-8") as f:
+                f.write(
+                    "import os, sys, time\n"
+                    "sys.path.insert(0, " + repr(RACINE) + ")\n"
+                    "xdg = os.environ.get('XDG_RUNTIME_DIR', '')\n"
+                    "with open(" + repr(signature) + ", 'w') as f:\n"
+                    "    f.write(xdg + ' ' + oct(os.stat(xdg).st_mode)[-3:])\n"
+                    "os.makedirs(os.path.join(" + repr(tmp) + ", 'donnees'))\n"
+                    "from obsia_ui import relais\n"
+                    "r = relais.Relais(os.path.join(" + repr(tmp) + ", 'donnees'))\n"
+                    "r.demarrer()\n"
+                    "time.sleep(600)\n"
+                )
+            # TMPDIR au cœur du coffre : mktemp ne doit pas y suivre (jamais
+            # un XDG sous le coffre, revue #205).
+            tmpdir_coffre = os.path.join(coffre, "tmp")
+            os.makedirs(tmpdir_coffre)
+            essai = lancer_mecanisme(
+                tmp, [f"python3 {tueur}"], None,
+                {"DELAI_SUITE": "3",
+                 "XDG_RUNTIME_DIR": vrai_xdg,
+                 "OBSIA_VAULT_PATH": coffre,
+                 "TMPDIR": tmpdir_coffre},
+            )
+            # avant l'échange, replacer un XDG réel cohérent pour les étapes suivantes
+            passe = lire_si_present(signature).split()
+            verifier(
+                "la suite tuée tournait sous un XDG temporaire, pas le vrai",
+                len(passe) >= 2 and passe[0] != vrai_xdg and os.path.isabs(passe[0]),
+                lire_si_present(signature) or "(rien écrit : suite morte trop tôt ?)",
+            )
+            verifier(
+                "le XDG temporaire était en 0700",
+                len(passe) >= 2 and passe[1] == "700",
+                lire_si_present(signature),
+            )
+            verifier(
+                "le XDG temporaire ne vit jamais sous le coffre (TMPDIR y vit)",
+                len(passe) >= 2
+                and os.path.commonpath([os.path.abspath(passe[0]),
+                                        os.path.abspath(coffre)])
+                != os.path.abspath(coffre),
+                lire_si_present(signature),
+            )
+            verifier(
+                "le XDG temporaire part après la suite tuée — la socket morte avec",
+                len(passe) >= 2 and not os.path.exists(passe[0]),
+                passe[0] if passe else "?",
+            )
+        apres_vrai = set(os.listdir(obsia_bac)) if os.path.isdir(obsia_bac) else set()
+        verifier(
+            "le vrai obsia-bac ne gagne rien d'une suite tuée par timeout",
+            apres_vrai == avant_vrai,
+            f"+{sorted(apres_vrai - avant_vrai)[:3]}",
+        )
+        verifier(
+            "une suite coupée au délai est dite dépassée — et l'étape échoue",
+            essai.returncode != 0 and "a dépassé le délai de 3s" in essai.stdout,
+            f"code {essai.returncode}",
+        )
+    else:
+        verifier(
+            "sockets mortes : pas de XDG réel ici, l'épreuve du tmpfs saute", True
+        )
+
     print()
     if ECHECS:
         print(f"{len(ECHECS)} vérification(s) en échec : {ECHECS}")
