@@ -19,6 +19,9 @@ Routes :
                                    "niveau"?} — crée la session, poste le premier
                                    tour, répond sans attendre ; niveau plafonné
   GET  /demandes                  la file des demandes, avec leur état
+  GET  /relais-journal?n=…&version=…  les N dernières lignes du journal du relais (S5) :
+                                  horodatage, version, hôte, port, octets, durée, refus — jamais
+                                  de contenu, d'en-tête ni d'URL ; un journal absent ou vide le dit
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
@@ -116,6 +119,7 @@ ROUTES_GET = {
     tuple(["voix"]): "_get_voix",
     tuple(["voix", "reglages"]): "_get_reglages_voix",
     tuple(["demandes"]): "_get_demandes",
+    tuple(["relais-journal"]): "_get_relais_journal",
 }
 
 ROUTES_POST = {

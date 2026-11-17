@@ -401,7 +401,11 @@ jobs:
           # habituelles, réseau direct ; fail-closed borné aux versions du
           # bac, et la carte le dit par version.
           lancer python3 tests/test_bac_selon_niveau.py
-          lancer python3 tests/test_relais_bac.py
+          lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
+          # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
+          # vue discrète sur la page Sous-agents (après un tour, sans recharger).
+          lancer python3 tests/test_relais_journal_route.py
+          lancer python3 tests/test_releve_relais_page.py
           # Le cache npm permanent du pont claude (2026-11-16) : préchauffé
           # hors bac, monté en lecture seule (plus de ~127 Mo par départ), et
           # les MCP stdio que claude et vibe refusent (http/sse, mesuré) dits

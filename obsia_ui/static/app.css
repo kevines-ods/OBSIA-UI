@@ -510,6 +510,14 @@
   /* La description tient sur une ligne ; le texte entier reste au survol. */
   .serveurs-mcp .description { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcp .note-mcp { margin: var(--space-2) var(--space-3) var(--space-3); }
+  /* Le relevé du relais (S5) : discret, sous la liste des versions — une
+     cible par ligne, ses connexions, son volume, sa première et sa dernière
+     vue. Le refus du relais, lui, se voit avant tout. */
+  .releve-relais { margin: var(--space-3) 0 0; padding: 0 var(--space-3); }
+  .releve-relais ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .releve-relais li { font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); word-break: break-all; }
+  .releve-relais li.refus-relais { color: var(--warn); border: 1px solid var(--warn); border-radius: 3px; padding: 2px 4px; }
+  .releve-relais .ou { font-size: .76rem; color: var(--text-muted); }
   /* Les MCP d'une version (phase 21 ; raison rangée le 2026-11-16) : une
      case par MCP, son nom sur une ligne à côté, la raison dessous — petite,
      en retrait, alignée sous le nom, sur bureau comme sur téléphone. */

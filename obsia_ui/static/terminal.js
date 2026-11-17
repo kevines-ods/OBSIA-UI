@@ -335,8 +335,10 @@ function choisirSession(id) {
     const mordu = (type === "reponse" || type === "raisonnement")
       && appliquerMorceau(type, evenement && evenement.morceau);
     if (!mordu) rafraichir();
-    // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet.
-    if (type === "tour_termine") relireListesEnFond();
+    // Fin d'un tour : un agent a pu ouvrir, clore ou toucher un carnet — et un
+    // sous-agent vient de passer par le relais : le relevé se relit de lui-même
+    // (S5), sans que la page se recharge à la main.
+    if (type === "tour_termine") { relireListesEnFond(); rechargerReleveRelais(); }
   };
   // Le flux s'est coupé : le navigateur rouvre seul et rejoue `open`, sans rejouer
   // les événements manqués. C'est donc ici qu'on relit l'état complet — la première
@@ -405,6 +407,7 @@ function relireListesEnFond() {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   relireListesEnFond();
+  rechargerReleveRelais();
   // La conversation ouverte se relit aussi : l'onglet a pu rester caché pendant une
   // coupure du flux, et rater du même coup sa réouverture — les listes seules ne
   // ramèneraient jamais le tour terminé pendant ce temps.

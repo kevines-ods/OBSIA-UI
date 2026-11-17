@@ -491,7 +491,7 @@ function bacDeVersionPage(v) {
 }
 
 function chargerSousAgents() {
-  return tenter(async () => {
+  return Promise.all([tenter(async () => {
     const { versions } = await appel("GET", "/versions");
     const sous = (Array.isArray(versions) ? versions : [])
       .filter((v) => (v.catalogue || "agent") === "sous-agent");
@@ -501,7 +501,67 @@ function chargerSousAgents() {
           <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${bacDeVersionPage(v)}${mcpNonTransmis(v)}</button>
         </li>`).join("")
       : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
+  }), chargerReleveRelais()]);
+}
+
+// Tranche S5 — le relevé du relais, discret sous la liste : par hôte et port,
+// le nombre de connexions, le volume, la première et la dernière vue ; le refus
+// du relais en évidence. Le journal ne porte jamais de contenu, jamais
+// d'en-tête, jamais d'URL — la vue ne peut donc pas en montrer.
+function chargerReleveRelais() {
+  return tenter(async () => {
+    const conteneur = document.getElementById("releve-relais");
+    if (!conteneur) return;
+    const { journal, lignes } = await appel("GET", "/relais-journal");
+    if (journal !== "present") {
+      conteneur.innerHTML = `<div class="ou">${journal === "absent"
+        ? "Relevé du relais absent — aucune connexion consignée pour l'instant : aucun journal du relais n'existe."
+        : "Relevé du relais vide — le journal existe, mais aucune connexion n'y est consignée."}</div>`;
+      return;
+    }
+    const cibles = new Map();
+    const refus = new Map();
+    for (const l of (Array.isArray(lignes) ? lignes : [])) {
+      const vue = (l.horodatage || "").slice(11, 16) || "?";
+      // Un refus n'est pas une connexion établie : il ne se compte pas dans
+      // les cibles, il se dit dans sa ligne, en évidence — avec son hôte si
+      // le journal en porte un.
+      if (l.refus) {
+        const f = refus.get(`${l.refus}|${l.hote || ""}`) || { raison: l.refus, hote: l.hote || "", fois: 0, derniere: vue };
+        f.fois += 1;
+        f.derniere = vue;
+        refus.set(`${l.refus}|${l.hote || ""}`, f);
+        continue;
+      }
+      if (!l.hote) continue;
+      const cle = `${l.hote}:${l.port}`;
+      const c = cibles.get(cle) || { connexions: 0, octets: 0, premiere: vue, derniere: vue };
+      c.connexions += 1;
+      c.octets += (l.octets_montants || 0) + (l.octets_descendants || 0);
+      c.derniere = vue;
+      cibles.set(cle, c);
+    }
+    const lignesVue = [];
+    for (const [cible, c] of cibles) {
+      lignesVue.push(`<li data-cible="${attribut(cible)}">${echapper(cible)} — ${c.connexions} connexion${c.connexions > 1 ? "s" : ""}, ${c.octets} octets, vue de ${c.premiere} à ${c.derniere}</li>`);
+    }
+    for (const [, f] of refus) {
+      const ou = f.hote ? ` vers ${echapper(f.hote)}` : "";
+      lignesVue.push(`<li class="refus-relais" data-cible="${attribut(f.raison)}">refus du relais (${echapper(f.raison)})${ou} — ${f.fois} fois, dernière vue à ${f.derniere}</li>`);
+    }
+    conteneur.innerHTML = lignesVue.length
+      ? `<ul>${lignesVue.join("")}</ul>`
+      : `<div class="ou">Relevé du relais : aucune connexion à montrer dans les dernières lignes.</div>`;
   });
+}
+
+// Après un tour — un sous-agent vient de passer par le relais —, la vue se
+// relit seule : l'utilisateur ne recharge pas sa page à la main. Seulement si
+// la page Sous-agents est ouverte : les autres vues n'ont pas à en payer le prix.
+function rechargerReleveRelais() {
+  const panneau = document.getElementById("sous-agents");
+  if (panneau && panneau.style.display === "block") return chargerReleveRelais();
+  return Promise.resolve();
 }
 
 // Le formulaire partagé vit dans le panneau d'où part le geste : créer/éditer
