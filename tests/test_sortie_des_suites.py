@@ -68,7 +68,8 @@ PORT_DEVTOOLS = "port DevTools"
 #: échoue), la règle syntaxique ci-dessous ne peut pas le prouver.
 EXEMPTEES = {"test_nouveau_jeton.py", "test_adresse_appairage.py",
              "test_lanceur_secrets.py", "test_migration_secrets.py",
-             "test_unite_sops.py", "test_ecoute_env.py"}
+             "test_unite_sops.py", "test_ecoute_env.py",
+             "test_garde_fou_lanceur.py"}
 
 
 def verifier(nom, condition, detail=""):
