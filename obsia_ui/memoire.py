@@ -52,6 +52,17 @@ CONSIGNE_SANS_OUTILS = (
     "par défaut —, sauf si ta fiche en demande une autre."
 )
 
+#: Sa remplaçante quand l'interface envoie des outils au modèle (natifs ou MCP
+#: cochés sur la version). Constat du 2026-11-17 (qwen3.8-27b sur la VM) : les
+#: outils partaient, mais la consigne ci-dessus disait « pas d'outils » et le
+#: modèle obéissait — il décrivait au lieu d'agir.
+CONSIGNE_AVEC_OUTILS = (
+    "Dans cette conversation, tu disposes des outils joints à ce message — leur liste fait "
+    "foi, n'en invente aucun autre. Appelle-les quand la demande l'exige, et ne présente "
+    "comme fait que ce qu'un outil a rendu. Réponds en texte, dans la langue de la "
+    "conversation — en français par défaut —, sauf si ta fiche en demande une autre."
+)
+
 #: Une première phrase plus longue est coupée : le contexte doit rester compact.
 PHRASE_MAX = 240
 #: Une description de compétence plus longue est coupée, pour la même raison.
@@ -196,22 +207,23 @@ _CACHE: dict[tuple, tuple] = {}
 _VERROU_CACHE = threading.Lock()
 
 
-def prompt_systeme(chemin_coffre: str, agent: vault.Agent) -> str:
+def prompt_systeme(chemin_coffre: str, agent: vault.Agent, outils: bool = False) -> str:
     """La fiche de l'agent, puis le contexte OBSIA compact — relu dès qu'un des
-    fichiers dont il dépend a changé."""
+    fichiers dont il dépend a changé. `outils` : l'interface joint des outils
+    au message, la consigne de tête le dit."""
     empreinte = _empreinte(chemin_coffre, agent)
-    cle = (chemin_coffre, agent.nom)
+    cle = (chemin_coffre, agent.nom, outils)
     with _VERROU_CACHE:
         connu = _CACHE.get(cle)
     if connu and connu[0] == empreinte:
         return connu[1]
-    message = _composer(chemin_coffre, agent)
+    message = _composer(chemin_coffre, agent, outils)
     with _VERROU_CACHE:
         _CACHE[cle] = (empreinte, message)
     return message
 
 
-def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
+def _composer(chemin_coffre: str, agent: vault.Agent, outils: bool = False) -> str:
     # Étape 2 (plan optimisation, cache de préfixe) : ordre garanti — les deux
     # consignes d'abord (identiques pour tous les agents et toutes les sessions,
     # donc le meilleur préfixe partageable), puis contrat, fiche, contexte OBSIA,
@@ -219,7 +231,7 @@ def _composer(chemin_coffre: str, agent: vault.Agent) -> str:
     # identique d'un tour à l'autre, ce qui est ce que le cache de préfixe
     # exige ; aucun gain de cache n'est revendiqué sans capture des champs
     # `cached_tokens` (OpenAI) / `prompt_cache_hit_tokens` (DeepSeek).
-    parties = [CONSIGNE_SANS_OUTILS, CONSIGNE_LANGUE]
+    parties = [CONSIGNE_AVEC_OUTILS if outils else CONSIGNE_SANS_OUTILS, CONSIGNE_LANGUE]
     blocs = blocs_du_contrat(chemin_coffre)
     if blocs:
         parties.append(

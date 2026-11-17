@@ -1276,7 +1276,6 @@ class SessionsMixin:
                 if memoire.est_direct(fournisseur):
                     # Un fournisseur direct ne garde rien : l'historique et le
                     # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
-                    prompt_direct = memoire.prompt_systeme(self.deps.config.chemin_coffre, agent)
                     # US-83 : un contexte vierge commence au changement de version.
                     historique_direct = (
                         # Tranche 2 (équipe par tickets) : un membre d'équipe
@@ -1294,6 +1293,11 @@ class SessionsMixin:
                     # le modèle ne reçoit que les outils MCP.
                     boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable)
                                  if version else None)
+                    # La consigne de tête suit ce qui part vraiment : « pas
+                    # d'outils » à un modèle qui en reçoit le fait décrire au
+                    # lieu d'agir (constat du 2026-11-17).
+                    prompt_direct = memoire.prompt_systeme(self.deps.config.chemin_coffre, agent,
+                                                           outils=natifs or boite_mcp is not None)
                     if natifs or boite_mcp is not None:
                         # Harnais d'outils (H1) : l'interface exécute les
                         # outils du modèle, chaque appel passant par la même
