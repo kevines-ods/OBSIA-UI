@@ -509,6 +509,55 @@ class UniteSystemd(OutilsDuLanceur):
         # Le message seul : rien n'a été installé en coulisses.
         self.assertFalse(self.chemin_unite().exists())
 
+    def test_l_intermediaire_n_empêche_pas_de_reconnaitre_le_serveur(self):
+        """MainPID = l'intermédiaire, le petit-fils écoute : ça doit répondre.
+
+        Constat du 2026-11-16, au déploiement : le vrai `sops exec-env` ne se
+        remplace pas — il lance le serveur et l'attend. MainPID est donc
+        l'intermédiaire, jamais le pid qui écoute, et le contrôle d'identité
+        disait « Le serveur ne répond pas » même service en marche, HTTP 200.
+        Le faux sops, lui, `exec` : c'est pourquoi aucune épreuve ne le voyait.
+        Celle-ci retire l'`exec` du faux sops — l'intermédiaire reste MainPID
+        et son enfant écoute — et éprouve que le lanceur reconnaît quand même
+        le serveur, par son cgroup.
+        """
+        # Le faux sops lance et attend, au lieu de se remplacer : c'est le
+        # comportement du vrai, celui qui a fait mentir le lanceur.
+        sops = Path(self.sops.bacs) / "sops"
+        programme = sops.read_text(encoding="utf-8")
+        programme, combien = re.subn(
+            r"os\.execvpe\(\"/bin/sh\", \[\"sh\", \"-c\", sys\.argv\[3\]\], env\)",
+            "pid = os.spawnve(os.P_NOWAIT, \"/bin/sh\", [\"sh\", \"-c\", sys.argv[3]], env); "
+            "code = os.waitpid(pid, 0)[1]; sys.exit(0 if code == 0 else 1)",
+            programme,
+            count=1,
+        )
+        self.assertEqual(combien, 1, "le faux sops a dérivé — le test est à refaire")
+        sops.write_text(programme, encoding="utf-8")
+
+        resultat = self.lancer("lancer")
+        sortie = resultat.stdout + resultat.stderr
+        self.assertEqual(resultat.returncode, 0, sortie)
+        self.assertIn("Le serveur répond", sortie)
+
+        # Ce que l'épreuve éprouvait vraiment : MainPID est l'intermédiaire,
+        # pas l'écouteur — sinon rien ne distingue ce test des autres.
+        pid_unite = self.pid_du_service()
+        ecouteur = subprocess.run(
+            ["ss", "-tlnpH", f"sport = :{self.port}"],
+            capture_output=True, text=True, timeout=15,
+        )
+        pid_ecouteur = re.search(r"pid=(\d+)", ecouteur.stdout)
+        self.assertIsNotNone(pid_ecouteur, "aucun pid ne référence l'écouteur du test")
+        self.assertNotEqual(int(pid_ecouteur.group(1)), pid_unite,
+                            "l'intermédiaire du test ne joue pas son rôle : MainPID "
+                            "est l'écouteur, rien n'éprouve la descendance")
+        # Le cgroup de l'écouteur est celui de l'unité : c'est lui, et lui
+        # seul, qui autorise « c'est notre serveur qui répond ».
+        cgroup = Path(f"/proc/{pid_ecouteur.group(1)}/cgroup").read_text(encoding="utf-8")
+        self.assertIn(f"{self.nom_unite}.service", cgroup)
+        self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
+
     def test_le_serveur_horodate_ses_bannieres(self):
         """Une fenêtre de mort doit se dater au journal (bannière horodatée)."""
         self.assertEqual(self.lancer().returncode, 0)

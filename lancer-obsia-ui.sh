@@ -1104,11 +1104,14 @@ for _ in $(seq 1 160); do
         exit 1
     fi
     if curl -m 1 -s -o /dev/null "$adresse"; then
-        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire,
-        # et l'unité dit le sien : ils doivent être le même.
-        pid_unite="$(systemctl --user show "$NOM_UNITE.service" -p MainPID --value)"
+        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire —
+        # et son cgroup dit qui le commande. MainPID ne suffit pas : le service
+        # passe par `sops exec-env`, MainPID est l'intermédiaire tandis que
+        # c'est son petit-fils qui écoute (constat du 2026-11-16 : jamais
+        # égaux, donc « Le serveur ne répond pas » même service en marche,
+        # HTTP 200). Le cgroup, lui, est le même pour toute la descendance.
         notre_pid="$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
-        if [ -n "$pid_unite" ] && [ -n "$notre_pid" ] && [ "$pid_unite" = "$notre_pid" ]; then
+        if [ -n "$notre_pid" ] && grep -qF "$NOM_UNITE.service" "/proc/$notre_pid/cgroup" 2>/dev/null; then
             repondu=1
             break
         fi
