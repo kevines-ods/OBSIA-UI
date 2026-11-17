@@ -521,8 +521,14 @@ function chargerReleveRelais() {
     }
     const cibles = new Map();
     const refus = new Map();
+    // Revue de la PR n°233 : une ligne forgée par un dessous (horodatage non
+    // chaîne, octets non nombres) ne doit jamais faire disparaître les autres.
+    // Chaque champ mensonger se borne : pas d'horodatage, vue inconnue « ? » ;
+    // pas de nombre fini, volume nul — jamais de concaténation de chaînes.
+    const vueLisible = (brut) => (typeof brut === "string" ? brut.slice(11, 16) : "") || "?";
+    const octetsLisibles = (brut) => (typeof brut === "number" && Number.isFinite(brut) ? brut : 0);
     for (const l of (Array.isArray(lignes) ? lignes : [])) {
-      const vue = (l.horodatage || "").slice(11, 16) || "?";
+      const vue = vueLisible(l.horodatage);
       // Un refus n'est pas une connexion établie : il ne se compte pas dans
       // les cibles, il se dit dans sa ligne, en évidence — avec son hôte si
       // le journal en porte un.
@@ -537,7 +543,7 @@ function chargerReleveRelais() {
       const cle = `${l.hote}:${l.port}`;
       const c = cibles.get(cle) || { connexions: 0, octets: 0, premiere: vue, derniere: vue };
       c.connexions += 1;
-      c.octets += (l.octets_montants || 0) + (l.octets_descendants || 0);
+      c.octets += octetsLisibles(l.octets_montants) + octetsLisibles(l.octets_descendants);
       c.derniere = vue;
       cibles.set(cle, c);
     }

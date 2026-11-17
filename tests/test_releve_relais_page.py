@@ -8,7 +8,10 @@ joignent sans ouvrir de fichier (critère écrit avant le code) :
   2. le refus du relais y est en évidence ;
   3. après un tour (événement `tour_termine` du flux de la conversation), la
      vue montre la connexion nouvelle **sans recharger la page à la main** ;
-  4. un journal absent se dit.
+  4. un journal absent se dit ;
+  5. une ligne forgée (horodatage non chaîne, octets non nombres) ne fait
+     jamais disparaître les autres : les lignes valides restent, avec leur
+     volume juste (revue de la PR n°233).
 
 Usage : python3 tests/test_releve_relais_page.py
 """
@@ -73,6 +76,15 @@ def main():
         f.write(ligne("semainiere", "api.mistral.ai", 443, 50, 80, "10:05") + "\n")
         f.write(ligne("semainiere", "api.anthropic.com", 443, 30, 40, "10:10") + "\n")
         f.write(ligne("semainiere", "", 0, 0, 0, "10:15", refus="plafond_de_version") + "\n")
+        # Revue #233 : des lignes forgées par un dessous (types mensongers).
+        # La vue doit les tenir — vue inconnue, volume nul — sans jamais faire
+        # disparaître les lignes valides autour d'elles.
+        f.write(json.dumps({"horodatage": 123, "sous_agent": "forge", "hote": "forge.example",
+                            "port": 443, "octets_montants": "12", "octets_descendants": "34",
+                            "duree_ms": 5}) + "\n")
+        f.write(json.dumps({"horodatage": [1], "sous_agent": "forge", "hote": "forge.example",
+                            "port": 443, "octets_montants": {"n": 7}, "octets_descendants": float("nan"),
+                            "duree_ms": 1, "refus": "tete"}) + "\n")
 
     avant_env = dict(os.environ)
     os.environ.update({
@@ -129,6 +141,13 @@ def main():
     verifier("le refus du relais est en évidence",
              panneau.get("refusEnEvidence", 0) >= 1 and "plafond_de_version" in texte,
              (panneau.get("refusEnEvidence"), texte[:200]))
+
+    verifier("la ligne forgée ne fait pas disparaître les valides : la cible la plus vue est là avec ses 2 connexions",
+             "api.mistral.ai:443" in texte and "2 connexions, 430 octets" in texte, texte[:300])
+    verifier("la ligne forgée ne grossit aucun volume : 430 + 70 octets, pas plus",
+             "1234" not in texte and "340" not in texte.replace("4430", ""), texte[:300])
+    verifier("la ligne forgée se tient : vue inconnue, volume nul, sans disparaître",
+             "forge.example:443" in texte and "??" not in texte, texte[:300])
 
     apres = mesures["apres-tour"]
     verifier("après le tour, la connexion nouvelle se voit sans recharger la page",

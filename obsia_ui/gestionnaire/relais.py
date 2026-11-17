@@ -13,6 +13,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 from __future__ import annotations
 
 import json
+import math
 import os
 from urllib.parse import parse_qs, urlparse
 
@@ -65,7 +66,11 @@ class RelaisMixin:
 def lire_relais_journal(journal: str) -> list[dict]:
     """Toutes les lignes lisibles du journal — les yeux bandés : seuls les
     champs du journal traversent, une ligne illisible est ignorée, le vide
-    de la sonde de vie n'est pas une connexion."""
+    de la sonde de vie n'est pas une connexion. Et une **valeur que le
+    journal n'écrit jamais** — un flottant non fini, forgé par un dessous —
+    ne traverse pas non plus : le champ part, la ligne reste (revue de la PR
+    n°233 — `json.dumps` écrirait « NaN », que le strict JSON du navigateur
+    refuse, et la vue entière en disparaîtrait)."""
     with open(journal, encoding="utf-8") as f:
         retenues = []
         for brut in f:
@@ -77,5 +82,7 @@ def lire_relais_journal(journal: str) -> list[dict]:
                 continue
             if not entree.get("hote", "") and not entree.get("refus", ""):
                 continue
-            retenues.append({c: entree[c] for c in CHAMPS if c in entree})
+            retenues.append({c: entree[c] for c in CHAMPS if c in entree
+                             and not (isinstance(entree[c], float)
+                                      and not math.isfinite(entree[c]))})
         return retenues
