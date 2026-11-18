@@ -397,6 +397,25 @@ def main():
              and not os.path.exists(os.path.join(xdg, "systemd", "user", "obsia-ui-deploiement.service")),
              f"rc={r.returncode} {r.stderr[-200:]}")
 
+    # Le PATH porté suit le même régime que les chemins du lanceur (relecture
+    # de #242) : `%` est un spécificateur systemd — un PATH qui en porte ne
+    # s'écrit pas dans l'unité, l'installation le refuse bruyamment.
+    stub_sops = os.path.join(travail, "sops-stub")
+    os.makedirs(stub_sops)
+    with open(os.path.join(stub_sops, "sops"), "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\nexit 0\n")
+    os.chmod(os.path.join(stub_sops, "sops"), 0o755)
+    r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
+                       env={**os.environ, **env,
+                            "PATH": shims + os.pathsep + stub_sops + os.pathsep
+                                    + "/usr/bin:/bin" + os.pathsep + travail + "/cent%borne"},
+                       capture_output=True, text=True, timeout=120)
+    verifier("installer-timer avec un % dans le PATH : refus bruyant, pas d'unité écrite",
+             r.returncode == 1 and "%" in r.stderr and "PATH" in r.stderr
+             and not os.path.exists(os.path.join(xdg, "systemd", "user", "obsia-ui-deploiement.service"))
+             and not os.path.exists(os.path.join(xdg, "systemd", "user", "obsia-ui-deploiement.timer")),
+             f"rc={r.returncode} {r.stderr[-200:]}")
+
     # -- flock absent -------------------------------------------------------
     sans_flock = os.path.join(travail, "sans-flock-lock")
     os.makedirs(sans_flock)

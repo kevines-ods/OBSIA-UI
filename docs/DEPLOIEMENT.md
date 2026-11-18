@@ -113,6 +113,14 @@ Deux protections tiennent au moment de l'installation (vérification du
   garde attrape l'installation où sops n'existe nulle part, le PATH porté
   attrape l'installation où sops existe mais hors du PATH accordé à l'unité.
 
+Le service lui-même suit le même régime depuis l'épreuve VM du 2026-11-18 :
+`lancer-obsia-ui.sh installer-unite` **porte aussi le PATH du shell qui
+installe dans `obsia-ui.service`** — même mécanisme, mêmes échappements
+(antislash, guillemet, `$` doublé ; `%` spécificateur refusé). L'unité du
+service ne doit plus son PATH au `DefaultEnvironment` d'un `user.conf` posé à
+la main : après re-install de l'unité, plus rien ne dépend d'un réglage
+extérieur au dépôt.
+
 Arrêt du déploiement automatique :
 
     systemctl --user disable --now obsia-ui-deploiement.timer

@@ -250,6 +250,18 @@ installer_timer() {
         echo "sops est absent du PATH — le lanceur du déploiement ne saurait pas relancer le service (jeton illisible). L'installer, ou fixer le PATH, avant d'installer le timer." >&2
         exit 1
     fi
+    # Même garde que le lanceur (relecture de #242) : le PATH porté à
+    # l'unité suit le même régime que les chemins qui y voyagent — `%` est un
+    # spécificateur systemd qui ne s'échappe pas dans Environment= ; un PATH
+    # qui en porte un se refuse bruyamment, il ne s'écrit pas. Sans cette
+    # garde, une unité timer invalide attendrait son premier passage.
+    case "$PATH" in
+    *%*)
+        echo "Le PATH contient « % », que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce PATH." >&2
+        echo "  Régler un PATH sans ce caractère, puis relancer : $0 installer-timer" >&2
+        exit 1
+        ;;
+    esac
     mkdir -p "$CHEMIN_UNITES"
     # La trace (et l'adresse, si l'installeur la fixe) suit l'installation :
     # réglées dans le shell qui installe, elles sont portées par l'unité —
