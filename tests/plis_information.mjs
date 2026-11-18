@@ -22,6 +22,8 @@ const [url, idSession] = process.argv.slice(2);
 const sortieLongue = Array.from({ length: 12 }, (_, i) => `ligne ${i + 1} de la sortie`).join("\n");
 const appels = Array.from({ length: 8 }, (_, i) => ({ nom: `outil ${i + 1}`, cible: `chemin/${i}`, issue: "fait" }));
 const avisLong = `MCP « coffre-parent » non envoyé : <b>ceci n'est pas du gras</b> — ` + Array.from({ length: 40 }, (_, i) => `raison ${i + 1}`).join(", ");
+const commandeLongue = `cd "/srv/mon-coffre"; f="0-PROJETS/x/carnets/c.md"; echo '- 2026-11-18 — résumé mis à jour' >> "$f"; git add "$f"; git commit -q -m "consigne" && git log -1 --format=%h; git status --short | grep -i optimisation`;
+const tacheLongue = "Lecture seule : les 88 % de M0 sont-ils des jetons ou du coût facturé ? " + Array.from({ length: 30 }, (_, i) => `ligne ${i + 1} du journal brut de M0 recopié dans la consigne`).join(" ");
 const etat = JSON.stringify({
   id: idSession, agent: "assistant", tours: [
     { agent: "assistant", instruction: "lance", reponse: "voilà", termine: true,
@@ -51,6 +53,17 @@ const etat = JSON.stringify({
         tache: "lire le contrat pour moi", chemins: ["OBSIA/IA/system/VAULT-CONTRACT.md"], version_id: "v9",
         versions: [{ id: "v9", nom: "lecture (claude)", outil: "acp:claude", modele: "claude",
                      mcp: ["coffre-parent", "searxng", "modele-local", "gmail", "obsidian", "chrome-devtools", "proposer-un-sous-agent"], niveau: "autonome", bac: true, lancable: true }] } },
+    // 2026-11-18 (capture du fil de Kev) : une commande autorisée dont le
+    // titre est la commande elle-même, et un sous-agent fini sur une longue
+    // tâche, suivi du tour de réveil qui la recopie.
+    { agent: "assistant", instruction: "consigne", reponse: "fait", termine: true,
+      permission: { id: "p3", statut: "acceptee_auto", genre: "commande", niveau: "autonome",
+        titre: commandeLongue, commande: commandeLongue } },
+    { agent: "assistant", instruction: "délègue la lecture", reponse: "j'attends", termine: true,
+      sous_agent: { id: "sa3", statut: "termine", appelant: "assistant", tache: tacheLongue,
+        compte_rendu: "les 88 % sont des jetons, pas du coût" } },
+    { agent: "assistant", instruction: `Compte rendu du sous-agent. Tâche : ${tacheLongue}\n\nRésultat : les 88 % sont des jetons.`,
+      reponse: "merci", termine: true, reveil: { tache: tacheLongue } },
   ],
 });
 
@@ -76,6 +89,14 @@ const MESURE = `(() => {
     diffEcriture: (() => { const s = document.querySelector("#tache .ecriture details summary"); return s ? s.textContent : null; })(),
     boutonsPermission: [...document.querySelectorAll("#tache .action-card button")].map((b) => b.textContent),
     plisInfo: document.querySelectorAll("#tache .pli-info").length,
+    pastilleCommande: (() => { const p = [...document.querySelectorAll("#tache .action-decidee")].filter((a) => a.textContent.includes("Accordée automatiquement")).pop(); return p ? p.textContent : null; })(),
+    tacheVisible: (() => {
+      // Le texte de la tâche visible sans rien déplier : hors des plis fermés.
+      const vu = [...document.querySelectorAll("#tache *")].filter((el) => !el.closest("details:not([open]) > :not(summary)") && el.children.length === 0)
+        .map((el) => el.textContent).join(" ");
+      return (vu.match(/journal brut de M0 recopié/g) || []).length;
+    })(),
+    enteteReveil: (() => { const q = document.querySelector("#tache .bulle-reveil .qui"); return q ? q.textContent : null; })(),
   };
 })()`;
 // 2026-11-18 (retour de Kev sur #236/#238) : un pli posé directement dans le

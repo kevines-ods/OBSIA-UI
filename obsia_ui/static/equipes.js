@@ -395,11 +395,11 @@ function rendreTour(tour, index, agentSession) {
   const quiReveil = courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
-      ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(String(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+      ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
   const etiquetteReveil = courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
-    : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${reveil.tache}` : ""}`;
+    : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
   // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
   // la personne, ou la relance du gestionnaire par la boucle —, jamais la
   // consigne complète envoyée au modèle.
@@ -412,7 +412,12 @@ function rendreTour(tour, index, agentSession) {
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
     : reveil
     ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
-      + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
+      // 2026-11-18 : le message remis à l'agent recopie la tâche, déjà portée
+      // par la carte du sous-agent — long, il se replie, né replié.
+      + (pliOuvertParDefaut(tour.instruction || "")
+        ? `<div class="bulle-texte">${echapper(tour.instruction || "")}</div>`
+        : pliInfos(`w${index}`, "Le compte rendu remis à l'agent", `<div class="bulle-texte">${echapper(tour.instruction || "")}</div>`, tour.instruction))
+      + `</div>`
     : delegue
       ? `<div class="demande-deleguee" role="group" aria-label="${attribut(`${agentSession} a demandé à ${tour.agent}`)}"><div class="qui">${echapper(agentSession)} a demandé à ${echapper(tour.agent)}${heure ? ` · ${heure}` : ""}</div>`
         + `<div class="bulle-texte">${echapper(tour.instruction || "")}</div></div>`
@@ -493,7 +498,7 @@ function rendreTour(tour, index, agentSession) {
       // la rend illisible. La pastille garde la décision ; la commande vit
       // sous un pli, **né replié** (elle est longue par nature), cliquable,
       // son état mémorisé comme les autres plis (`data-pli`).
-      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(p.titre)}${chemins ? ` sur ${chemins}` : ""}</div>`
+      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(titreDeDecision(p))}${chemins ? ` sur ${chemins}` : ""}</div>`
         + (p.commande
           ? `<details class="pli-info" data-pli="${attribut(`z${index}`)}"${ouvertSi(`z${index}`)}><summary>La commande autorisée</summary><pre class="action-apercu">${echapper(p.commande)}</pre></details>`
           : "");
@@ -606,6 +611,27 @@ const PLI_LONG_CARACTERES = 400;
 function pliOuvertParDefaut(texte) {
   if (!texte) return true;
   return texte.split("\n").length <= PLI_LONG_LIGNES && texte.length <= PLI_LONG_CARACTERES;
+}
+
+// 2026-11-18 (retour de Kev, capture du fil) : le titre d'une commande
+// autorisée **est** souvent la commande elle-même — la pastille l'étalait,
+// puis le pli la redonnait. La pastille garde une ligne : le titre s'il est
+// court et dit autre chose que la commande, sinon « une commande (N lignes) ».
+const TITRE_COURT = 100;
+function titreDeDecision(p) {
+  const titre = String(p.titre || "").trim();
+  const commande = String(p.commande || "").trim();
+  if (titre && titre !== commande && titre.length <= TITRE_COURT && !titre.includes("\n")) return titre;
+  if (!commande) return titre.length > TITRE_COURT ? titre.slice(0, TITRE_COURT) + "…" : titre;
+  const lignes = commande.split("\n").length;
+  return lignes > 1 ? `une commande (${lignes} lignes)` : "une commande";
+}
+
+// Une ligne courte tirée d'un long texte : l'en-tête d'une bulle ou d'une
+// carte ne répète jamais une tâche entière (2026-11-18).
+function enUneLigne(texte, max = 80) {
+  const t = String(texte || "").replace(/\s+/g, " ").trim();
+  return t.length > max ? t.slice(0, max) + "…" : t;
 }
 
 // Un avis du tour (2026-11-17) : court, il reste la pastille d'entre les bulles
@@ -783,13 +809,21 @@ function rendreEcritures(c) {
   return `<div class="ecritures">${blocs}</div>`;
 }
 
+// 2026-11-18 : la tâche confiée peut faire des milliers de caractères (le
+// journal recopié dans la consigne) — longue, elle se replie sous son début.
+function tacheDeLaCarte(c) {
+  const tache = String(c.tache || "");
+  if (pliOuvertParDefaut(tache)) return `<div>Tâche : ${echapper(tache)}</div>`;
+  return pliInfos(`${c.id}-t`, `Tâche : ${enUneLigne(tache)}`, `<div class="bulle-texte">${echapper(tache)}</div>`, tache);
+}
+
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
   // Bac selon le niveau (2026-11-16) : la mention du réseau est **par
   // version** (voir `situationDuBac`), plus une ligne global sur la carte.
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
-    <div>Tâche : ${echapper(c.tache || "")}</div>
+    ${tacheDeLaCarte(c)}
     ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
@@ -847,7 +881,7 @@ function rendreSousAgent(c) {
     ? ""
     : `<div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>`;
   return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
-    <div class="aide">Tâche : ${echapper(c.tache || "")}</div>
+    ${tacheDeLaCarte(c)}
     ${traceFin}
     ${nonRemis}
     ${rendreEcritures(c)}
