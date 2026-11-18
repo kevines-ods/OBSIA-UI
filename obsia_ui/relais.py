@@ -126,10 +126,23 @@ def cle_de_vibe(maison: str = "") -> tuple[str, str]:
             for ligne in f:
                 if "=" not in ligne:
                     continue
+                # Les .env honnêtes portent aussi « export » devant le nom et
+                # un commentaire en ligne derrière la valeur (relecture de la
+                # PR n°237) : l'un se retire du nom, l'autre de la valeur —
+                # sauf un « # » entre guillemets, qui fait partie de la valeur.
+                ligne = ligne.strip()
+                if ligne.startswith("export "):
+                    ligne = ligne[len("export "):].lstrip()
                 nom, _, valeur = ligne.partition("=")
-                if nom.strip() == "MISTRAL_API_KEY":
-                    valeur = valeur.strip().strip('"').strip("'").strip()
-                    return (valeur, "") if valeur else ("", MESSAGE_CLE_VIBE)
+                if nom.strip() != "MISTRAL_API_KEY":
+                    continue
+                nue = valeur.strip()
+                if nue.startswith('"') and nue.endswith('"') and len(nue) >= 2:
+                    valeur = nue[1:-1]
+                else:
+                    valeur = nue.split(" #", 1)[0].rstrip()
+                valeur = valeur.strip()
+                return (valeur, "") if valeur else ("", MESSAGE_CLE_VIBE)
     except OSError:
         return "", MESSAGE_CLE_VIBE
     return "", MESSAGE_CLE_VIBE

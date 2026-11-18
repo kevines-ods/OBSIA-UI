@@ -71,6 +71,17 @@ try:
     verifier("le message ne porte jamais de valeur",
              "factice" not in message, message[:120])
 
+    # Revue de la PR n°237 : les .env honnêtes portent aussi « export » et
+    # des commentaires en ligne — l'un et l'autre se lisent.
+    cle, _ = relais.cle_de_vibe(home_avec_env("export MISTRAL_API_KEY=factice-exportee\n"))
+    verifier("le préfixe « export » se lit", cle == "factice-exportee", cle[:40] if cle else "")
+    cle, _ = relais.cle_de_vibe(home_avec_env("MISTRAL_API_KEY=factice-avec-commentaire # un mot d'env\n"))
+    verifier("un commentaire en ligne hors guillemets est retiré",
+             cle == "factice-avec-commentaire", cle[:60] if cle else "")
+    cle, _ = relais.cle_de_vibe(home_avec_env('MISTRAL_API_KEY="factice # dièse entre guillemets"\n'))
+    verifier("un dièse entre guillemets reste dans la valeur",
+             cle == "factice # dièse entre guillemets", cle[:60] if cle else "")
+
     # variable absente : même loi.
     cle, message = relais.cle_de_vibe(home_avec_env("AUTRE_CHOSE=1\n"))
     verifier("variable absente : le même message clair",
