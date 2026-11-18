@@ -123,12 +123,16 @@ os.makedirs(os.path.join(temp, "OBSIA", "IA", "agents"))
 os.makedirs(fiches)
 with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: agent\nname: assistant\ndescription: test\nskills: []\n"
-            "mcp:\n  - faux\nread_only: false\n---\n\nAgent.\n")
+            "mcp:\n  - faux\n  - vide\nread_only: false\n---\n\nAgent.\n")
 with open(os.path.join(fiches, "faux.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: mcp\nname: faux\ndescription: Faux.\ntype: tool\n"
             "transport: stdio\npermission: normal\noutils_lecture:\n  - lire_note\n---\n\nCorps.\n")
+with open(os.path.join(fiches, "vide.md"), "w", encoding="utf-8") as f:
+    f.write("---\nschema: 1\nkind: mcp\nname: vide\ndescription: Vide.\ntype: tool\n"
+            "transport: stdio\npermission: normal\n---\n\nCorps.\n")
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
-    json.dump({"mcpServers": {"faux": {"type": "stdio", "command": sys.executable, "args": [FAUX]}}}, f)
+    json.dump({"mcpServers": {"faux": {"type": "stdio", "command": sys.executable, "args": [FAUX]},
+                              "vide": {"type": "stdio", "command": sys.executable, "args": [FAUX, "vide"]}}}, f)
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
 threading.Thread(target=modele.serve_forever, daemon=True).start()
@@ -152,6 +156,8 @@ sans = registre.creer("sans MCP", "assistant", "enregistre:loc", "m", niveau="co
 seuls = registre.creer("MCP sans la case", "assistant", "enregistre:loc", "m", niveau="confiance")
 registre.regler_mcp(seuls["id"], ["faux"])
 aucun = registre.creer("ni case ni MCP", "assistant", "enregistre:loc", "m", niveau="confiance")
+vide = registre.creer("MCP sans outil", "assistant", "enregistre:loc", "m", niveau="confiance")
+registre.regler_mcp(vide["id"], ["vide"])
 
 
 def systeme_recu() -> str:
@@ -194,6 +200,8 @@ verifier("une version sans MCP n'envoie que les outils natifs", envoyes == ["lir
 verifier("… et ne dit rien des MCP", "MCP" not in " ".join(t.get("avis") or []), t.get("avis"))
 verifier("outils natifs seuls : la consigne dit aussi qu'il a des outils",
          systeme_recu().startswith(memoire.CONSIGNE_AVEC_OUTILS), systeme_recu()[:160])
+verifier("… sans la précision réservée aux MCP seuls",
+         not systeme_recu().startswith(memoire.CONSIGNE_MCP_SEULS), systeme_recu()[:300])
 
 # Retour de l'utilisateur (2026-11-17) : cocher un MCP suffit, sans la case
 # « outils du harnais » — et ne donne alors QUE les outils MCP, jamais écrire
@@ -204,12 +212,21 @@ envoyes = [o["function"]["name"] for o in corps_recus[0].get("tools") or []]
 verifier("un MCP coché sans la case : le modèle ne reçoit que les outils MCP",
          envoyes == ["faux__lire_note", "faux__envoyer"], f"{envoyes}")
 verifier("… et l'appel aboutit", 'lire_note {"nom": "n"}' in (t.get("reponse") or ""), t.get("reponse"))
-verifier("MCP seuls : la consigne dit qu'il a des outils",
-         systeme_recu().startswith(memoire.CONSIGNE_AVEC_OUTILS), systeme_recu()[:160])
+verifier("MCP seuls : la consigne dit qu'il a des outils, et qu'il n'a ni fichiers ni terminal à lui",
+         systeme_recu().startswith(memoire.CONSIGNE_MCP_SEULS), systeme_recu()[:300])
 
 corps_recus.clear()
 t = tour(base, aucun["id"], "Bonjour")
 verifier("ni case ni MCP : aucun outil envoyé", not corps_recus[0].get("tools"), f"{corps_recus[0].get('tools')}")
+verifier("… et la consigne « pas d'outils » reste",
+         systeme_recu().startswith(memoire.CONSIGNE_SANS_OUTILS), systeme_recu()[:160])
+
+# Relecture #235 : un serveur qui s'ouvre sans publier d'outil laisse une
+# boîte non nulle mais vide — la consigne ne doit pas promettre d'outils.
+corps_recus.clear()
+t = tour(base, vide["id"], "Bonjour")
+verifier("MCP coché qui ne publie aucun outil : aucun outil envoyé",
+         not corps_recus[0].get("tools"), f"{corps_recus[0].get('tools')}")
 verifier("… et la consigne « pas d'outils » reste",
          systeme_recu().startswith(memoire.CONSIGNE_SANS_OUTILS), systeme_recu()[:160])
 

@@ -1295,9 +1295,11 @@ class SessionsMixin:
                                  if version else None)
                     # La consigne de tête suit ce qui part vraiment : « pas
                     # d'outils » à un modèle qui en reçoit le fait décrire au
-                    # lieu d'agir (constat du 2026-11-17).
+                    # lieu d'agir (constat du 2026-11-17) ; à l'inverse, une
+                    # boîte ouverte sans aucun outil n'en promet pas (relecture #235).
+                    outils_mcp = boite_mcp is not None and bool(boite_mcp.carte)
                     prompt_direct = memoire.prompt_systeme(self.deps.config.chemin_coffre, agent,
-                                                           outils=natifs or boite_mcp is not None)
+                                                           outils="natifs" if natifs else ("mcp" if outils_mcp else ""))
                     if natifs or boite_mcp is not None:
                         # Harnais d'outils (H1) : l'interface exécute les
                         # outils du modèle, chaque appel passant par la même
@@ -1909,7 +1911,10 @@ class SessionsMixin:
         session : il est recalculé à chaque lecture, donc il ne peut pas mentir.
 
         Le corps de l'agent est relu du coffre, comme la présence : c'est le texte
-        qui part vraiment comme message système à chaque tour. S'il ne se lit pas
+        qui part vraiment comme message système à chaque tour — à la consigne de
+        tête près : la jauge compte celle « sans outils », alors qu'un tour qui
+        joint des outils en sert une autre, de quelques dizaines de mots
+        (relecture #235 ; ce qui part n'est connu qu'à l'ouverture des MCP). S'il ne se lit pas
         — agent retiré, fiche cassée, coffre absent — le compte vaut `None` plutôt
         que zéro : un zéro se lirait « contexte vide » et n'avertirait jamais.
 
