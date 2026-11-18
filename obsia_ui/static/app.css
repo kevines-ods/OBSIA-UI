@@ -106,6 +106,14 @@
   #tache, .lancer-bloc { max-width: none; }
   #tache { display: flex; flex-direction: column; gap: 14px; }
   #tache > .panel:not(.bulle-agent) { align-self: stretch; }
+  /* 2026-11-18 (retour de Kev sur #236/#238) : un bloc du fil garde sa hauteur
+     de contenu. `.pli-info` porte `flex-basis: 100%`, pensé pour la largeur
+     dans une carte ; posé directement dans cette colonne flexible (avis ou
+     erreur longs), il réclamait toute la **hauteur** du fil — vide sous un pli
+     replié, et les bulles de l'agent écrasées à quelques pixels, raisonnement
+     compris. Rien ne rétrécit dans le fil : il défile. */
+  #tache > * { flex-shrink: 0; }
+  #tache > .pli-info { flex-basis: auto; align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
   .bulle-vous { align-self: flex-start; max-width: min(72%, 560px); padding: 10px 14px; border-radius: 14px; border-bottom-left-radius: 4px; background: var(--bulle-vous); border: 1px solid var(--bulle-vous-bord); font-size: .86rem; line-height: 1.45; }
   .bulle-vous .bulle-texte, .demande-deleguee .bulle-texte { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* Un tour délégué : la sous-tâche vient de l'agent délégant, pas de vous —
@@ -127,7 +135,7 @@
   #tache > .avis-tour { align-self: center; margin: 0; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .75rem; }
   @media (max-width: 600px) { .demande-deleguee { margin-right: 4%; max-width: 92%; } }
   #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone, #tache > .delegation-info, #tache > .delegation-refusee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
-  @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent { margin-right: 4%; max-width: 92%; } }
+  @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent, #tache > .pli-info { margin-right: 4%; max-width: 92%; } }
   @media (min-width: 900px) {
     main { max-width: none; }
     /* Tranche UX 2026-11-05 : le tiroir n'est plus un calque posé sur le fil,

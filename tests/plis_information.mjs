@@ -37,6 +37,7 @@ const etat = JSON.stringify({
         ecritures: [{ id: "e1", chemin: "0-EN-VRAC/note.md", zone: "0-EN-VRAC", plus: 2, moins: 1,
                       diff: "> du texte ajouté", etat: "constatee" }] } },
     { agent: "assistant", instruction: "envoie", reponse: "voilà", termine: true,
+      raisonnement: "je pèse les deux options avant d'envoyer",
       avis: [avisLong],
       erreur: Array.from({ length: 10 }, (_, i) => `trace ${i + 1} de l'erreur`).join("\n"),
       courrier: { statut: "en_attente", de: "assistant", pour: "contradicteur", projet: "OBSIA-UI",
@@ -77,6 +78,34 @@ const MESURE = `(() => {
     plisInfo: document.querySelectorAll("#tache .pli-info").length,
   };
 })()`;
+// 2026-11-18 (retour de Kev sur #236/#238) : un pli posé directement dans le
+// fil — avis ou erreur longs — héritait de `flex-basis: 100%`, pensé pour la
+// largeur dans une carte ; dans la colonne flexible du fil, c'est la hauteur
+// qu'il réclamait : vide sous un pli replié, voisins chevauchés, raisonnement
+// recouvert. On mesure la disposition, pas le style.
+const DISPOSITION = `(() => {
+  const enfants = [...document.querySelectorAll("#tache > *")].filter((e) => e.getClientRects().length);
+  const chevauchements = [];
+  for (let i = 1; i < enfants.length; i++) {
+    const a = enfants[i - 1].getBoundingClientRect(), b = enfants[i].getBoundingClientRect();
+    if (a.bottom > b.top + 1) chevauchements.push(enfants[i - 1].className + " / " + enfants[i].className);
+  }
+  const replies = [...document.querySelectorAll("#tache > .pli-info:not([open])")]
+    .map((d) => ({ hauteur: Math.round(d.getBoundingClientRect().height), resume: Math.round(d.querySelector("summary").getBoundingClientRect().height) }));
+  const r = document.querySelector("#tache .reasoning-fold summary");
+  let raisonnementVisible = null;
+  if (r) {
+    r.scrollIntoView({ block: "center" });
+    const b = r.getBoundingClientRect();
+    const ici = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    raisonnementVisible = !!ici && r.contains(ici);
+  }
+  // Un bloc écrasé sous sa propre hauteur ne chevauche rien : il déborde ou
+  // se rogne. C'est ce qui avalait la bulle de l'agent et son raisonnement.
+  const ecrases = enfants.filter((e) => e.scrollHeight > e.clientHeight + 1 && e.clientHeight > 0)
+    .map((e) => e.className + " " + e.clientHeight + "/" + e.scrollHeight);
+  return { chevauchements, replies, raisonnementVisible, ecrases };
+})()`;
 const rendre = `dernierEtat = ${etat}; rendreTache(dernierEtat)`;
 
 const n = await ouvrirNavigateur();
@@ -99,6 +128,16 @@ try {
   await n.evaluer(`[...document.querySelectorAll("#tache .pli-info summary")].find((s) => s.textContent.includes("Suivi")).click()`);
   await n.evaluer(`[...document.querySelectorAll("#tache .pli-info summary")].find((s) => s.textContent.includes("Suivi")).click(); rendreTache(dernierEtat)`);
   emettre({ scenario: "referme", ...(await n.evaluer(MESURE)) });
+  // Une fenêtre basse : c'est quand le fil manque de place que les plis
+  // réclamant toute sa hauteur se faisaient écraser sur leurs voisins.
+  await n.s("Emulation.setDeviceMetricsOverride", { width: 1100, height: 700, deviceScaleFactor: 1, mobile: false });
+  await n.evaluer(`document.querySelectorAll("#tache > .pli-info[open]").forEach((d) => { d.open = false; })`);
+  await attendre(200);
+  emettre({ scenario: "disposition", ...(await n.evaluer(DISPOSITION)) });
+  if (process.env.OBSIA_CAPTURE) {
+    const { data } = await n.s("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    (await import("node:fs")).writeFileSync(process.env.OBSIA_CAPTURE, Buffer.from(data, "base64"));
+  }
 } finally {
   n.fermer();
 }
