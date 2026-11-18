@@ -1499,7 +1499,12 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
 ### Tranches suivantes (après la semaine de relevé)
 
 - S6 — liste blanche : le relais refuse tout hôte hors de la liste figée par le
-  relevé ; une socket par sous-agent si la liste dépend de la version.
+  relevé ; une socket par sous-agent si la liste dépend de la version. Périmètre
+  (décision du 2026-11-18) : la liste ne gouverne que le **bac** — sous-agents
+  de niveau prudent et tous les vibe, les seuls dont le réseau passe par le
+  relais et le journal. Claude et opencode hors bac (confiance et au-delà)
+  sortent en réseau direct : invisibles du relevé, hors liste blanche — dit tel
+  quel sur la page Sous-agents, au-dessus de la vue du relevé.
 - S7 — clés portées par le relais : passerelles par URL de base (Mistral,
   Anthropic par clé API, opencode, modèles locaux), clés retirées de
   l'environnement du bac et identifiants de claude et d'opencode plus montés.

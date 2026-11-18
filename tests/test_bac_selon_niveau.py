@@ -136,6 +136,13 @@ def pipeline():
     journal = os.path.join(racine, "journal.jsonl")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
+    # La clé d'abonnement de vibe (2026-11-18) : le service la lit dans le
+    # `~/.vibe/.env` du HOME — factice ici, valeur inventée, jamais la vraie.
+    # Sans elle, un vibe en bac est refusé avec le message qui dit où la
+    # ranger : c'est le comportement, pas un accident du test.
+    os.makedirs(os.path.join(racine, ".vibe"), exist_ok=True)
+    with open(os.path.join(racine, ".vibe", ".env"), "w", encoding="utf-8") as f:
+        f.write("MISTRAL_API_KEY=factice-du-test-jamais-vraie\n")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "OBSIA", "scripts"),
               os.path.join(coffre, "OBSIA", "IA", "system"),
               os.path.join(coffre, "0-EN-VRAC")):
@@ -398,6 +405,29 @@ def pipeline():
         verifier("vibe dans le bac reçoit le relais (proxy)",
                  (j.get("_env") or {}).get("HTTPS_PROXY", "").startswith("http://"),
                  json.dumps(j.get("_env"), ensure_ascii=False)[:300])
+        verifier("vibe dans le bac reçoit la clé d'abonnement (présence seule, jamais la valeur)",
+                 j.get("_cle_vibe") is True, j.get("_cle_vibe"))
+
+        # ============== sans la clé : refus dit sur la carte, jamais un
+        # plantage (décision du 2026-11-18). Fichier retiré du HOME factice —
+        # la carte doit dire où la ranger, pas « Missing API key » de vibe.
+        os.remove(os.path.join(racine, ".vibe", ".env"))
+        temoin_sans = os.path.join(coffre, "0-EN-VRAC", "veille", "sans-cle.md")
+        os.environ["FAKE_ACP_APPEL"] = json.dumps(
+            {"tache": "Écris le témoin.", "chemins": [], "version": "veille"},
+            ensure_ascii=False)
+        lancer_tour(s3["id"])
+        t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
+        decider(s3["id"], t, {"decision": "valider"})
+        t = attendre(s3["id"], lambda tour: carte(tour).get("statut") == "erreur", essais=60)
+        derniere = carte(t)
+        os.environ.pop("FAKE_ACP_APPEL", None)
+        verifier("vibe en bac sans la clé : refus clair sur la carte, pas de plante",
+                 "vibe --setup" in str(derniere.get("compte_rendu"))
+                 and "MISTRAL_API_KEY" in str(derniere.get("compte_rendu")),
+                 (derniere.get("statut"), str(derniere.get("compte_rendu"))[:150]))
+        verifier("vibe en bac sans la clé : rien n'a été écrit",
+                 not os.path.exists(temoin_sans))
     finally:
         arreter()
         for cle in ("FAKE_ACP_SOUS_ECRIT", "FAKE_ACP_APPEL", "FAKE_ACP_MODES"):

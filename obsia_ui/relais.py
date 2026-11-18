@@ -91,6 +91,49 @@ TOURS_DE_JOURNAL = 3
 REFUS_RELAIS = ("relais réseau absent : le bac ferme le réseau, et sans lui "
                 "le sous-agent n'a nulle part où aller — il ne part pas")
 
+#: Refus opposé au départ d'un **vibe** en bac sans la clé d'abonnement —
+#: le texte part sur la carte, mot pour mot. Décision du 2026-11-18 : le bac
+#: monte un `$HOME` jetable et rien de `~/.vibe` (mesuré 2026-11-15), donc le
+#: pont ne voit pas la clé de `vibe --setup` ; le service la lit dans
+#: `~/.vibe/.env` à chaque départ et la passe au processus. La clé ne se
+#: recopie **jamais** — pas ici, pas dans un journal, pas sur la carte.
+MESSAGE_CLE_VIBE = (
+    "la clé d'abonnement de vibe manque : ~/.vibe/.env ne porte pas "
+    "MISTRAL_API_KEY, et le bac ne monte pas ~/.vibe — le pont vibe ne peut "
+    "pas joindre l'abonnement. Relancez « vibe --setup » sur la machine "
+    "(connexion par navigateur, plan chat), puis retentez le départ.")
+
+
+def cle_de_vibe(maison: str = "") -> tuple[str, str]:
+    """La clé d'abonnement de vibe, lue dans `~/.vibe/.env` — (valeur, message).
+
+    Décision du 2026-11-18 : au départ de vibe **dans le bac**, le service lit
+    la clé (rangée par `vibe --setup`, plan chat) et la passe au processus — le
+    bac ne monte justement rien de `~/.vibe`. Lecture à chaque départ, pas de
+    copie : une nouvelle connexion vibe est prise d'office. La valeur ne sort
+    jamais d'ici — ni dans le message, ni dans le journal. Fichier absent ou
+    variable absente : ``(“”, message)`` — le message dit où la ranger, il ne
+    dit rien d'elle.
+
+    La clé d'abonnement ne marche **que dans vibe lui-même** (annexe
+    vibe-code-cli §7 : vibe l'échange à l'exécution contre un jeton d'accès) :
+    la passer au processus vibe est son seul emploi honnête.
+    """
+    maison = maison or os.path.expanduser("~")
+    fichier = os.path.join(maison, ".vibe", ".env")
+    try:
+        with open(fichier, encoding="utf-8") as f:
+            for ligne in f:
+                if "=" not in ligne:
+                    continue
+                nom, _, valeur = ligne.partition("=")
+                if nom.strip() == "MISTRAL_API_KEY":
+                    valeur = valeur.strip().strip('"').strip("'").strip()
+                    return (valeur, "") if valeur else ("", MESSAGE_CLE_VIBE)
+    except OSError:
+        return "", MESSAGE_CLE_VIBE
+    return "", MESSAGE_CLE_VIBE
+
 #: Le transféreur TCP→unix qui vit dans le bac : `{python}`, `{socket}`,
 #: `{etiquette}` sont les trous. Un process : fils du transféreur pour
 #: l'écoute, puis `execvp` le pont — il est remplacé, l'écoute survit
@@ -207,11 +250,15 @@ def vivant(chemin: str = "") -> bool:
         essai.close()
 
 
-def environnement(outil: str, sous_agent: str = "", cache_npm: str = "") -> dict[str, str]:
+def environnement(outil: str, sous_agent: str = "", cache_npm: str = "",
+                 maison: str = "") -> dict[str, str]:
     """Ce que les ponts du bac reçoivent pour parler au relais : proxy sur le
     transféreur (son adresse n'existe que dans le bac) et, pour claude, le
     bruit coupé que l'Administrateur a conseillé. `sous_agent` : le nom de la
     version, pour le journal — un nom, jamais un secret.
+
+    `maison` ne sert qu'à l'épreuve, sur un HOME factice (la clé de vibe,
+    2026-11-18, se lit à chaque départ).
 
     `cache_npm` (2026-11-16) : le cache permanent du pont claude, rempli hors
     bac et monté en lecture seule — le pont ne rapatrie plus ~127 Mo de
@@ -249,6 +296,15 @@ def environnement(outil: str, sous_agent: str = "", cache_npm: str = "") -> dict
             "DISABLE_AUTOUPDATER": "1",
             "DISABLE_ERROR_REPORTING": "1",
         })
+    if nom == "acp:vibe":
+        # Décision du 2026-11-18 : la clé d'abonnement de vibe, lue à chaque
+        # départ dans `~/.vibe/.env` (le bac ne monte rien de `~/.vibe`,
+        # $HOME y est jetable). Elle passe par l'environnement épuré, jamais
+        # par argv : `ps` ne dit que des chemins. Absente : l'environnement
+        # part sans elle, le refus se dit sur la carte (`MESSAGE_CLE_VIBE`).
+        cle, _ = cle_de_vibe(maison or "")
+        if cle:
+            env["MISTRAL_API_KEY"] = cle
     return env
 
 

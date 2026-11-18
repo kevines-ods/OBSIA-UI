@@ -545,6 +545,13 @@ class AgentsMixin:
                 environnement = module_relais.environnement(
                     version.get("outil", ""), version.get("nom", ""),
                     cache_npm=cache_pont) | dict(environnement)
+                # Décision du 2026-11-18 : sans la clé d'abonnement, le pont
+                # vibe en bac ne peut rien joindre (le bac ne monte rien de
+                # `~/.vibe`). Plutôt que de laisser partir un échec bavard,
+                # la carte dit où la ranger — mot pour mot, sans la clé.
+                if (version.get("outil", "").strip().lower() == "acp:vibe"
+                        and not environnement.get("MISTRAL_API_KEY")):
+                    raise ValueError(module_relais.MESSAGE_CLE_VIBE)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
             # shell, dangereux met tout à `allow`.

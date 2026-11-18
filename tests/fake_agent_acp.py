@@ -236,8 +236,11 @@ def journaliser(params) -> None:
         clefs_reseau = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
                         "http_proxy", "https_proxy", "no_proxy",
                         "OBSIA_SOUS_AGENT")
+        # La clé d'abonnement de vibe (2026-11-18) : sa présence seule,
+        # jamais sa valeur — un booléen dit si le pont l'a reçue.
         params = {**params,
                   "_env": {k: os.environ[k] for k in clefs_reseau if os.environ.get(k)},
+                  "_cle_vibe": bool(os.environ.get("MISTRAL_API_KEY")),
                   "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
                   "_contrat": contrat}
     try:
