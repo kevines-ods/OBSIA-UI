@@ -29,18 +29,30 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
 
 ## Ce qu'un passage fait
 
-1. `git fetch origin`, lecture de `origin/main` ;
-2. égal au HEAD local → **rien** : pas de redémarrage, pas de trace (le cas le
+1. **rien ne se devine** (correction du 2026-11-18, après l'aperçu
+   d'installation) : l'adresse éprouvée et la trace se résolvent **avant tout
+   geste**, avec refus net (`OBSIA_UI_URL_TEST` prioritaire, sinon le `.env` du
+   service ; `OBSIA_UI_TRACE` **exigée**) — un passage qui ne sait pas où
+   éprouver ni où consigner ne tente rien ;
+2. `git fetch origin`, lecture de `origin/main` ;
+3. égal au HEAD local → **rien** : pas de redémarrage, pas de trace (le cas le
    plus fréquent sur cinq passages sur six) ;
-3. arbre sale ou hors de `main` → **refus net** : le clone de service n'est pas
+4. arbre sale ou hors de `main` → **refus net** : le clone de service n'est pas
    un espace de travail ;
-4. avance **ff-only**, puis `requirements.txt` changé sur le saut → les
-   dépendances du venv sont réinstallées (le venv ne se recrée pas : il survit,
-   `lancer-obsia-ui.sh` le crée s'il manque) ;
-5. redémarrage par `./lancer-obsia-ui.sh lancer` ;
-6. vérification minimale : `systemctl --user is-active obsia-ui` **et** la page
-   racine servie en **200** (le `/` des statiques ne demande pas de jeton) ;
-7. échec à l'une des deux → **retour arrière** : `git reset --hard` au sommet
+5. avance **ff-only**, puis `requirements.txt` changé sur le saut → les
+   dépendances du venv sont réinstallées : le pip du venv s'il est là, sinon —
+   un venv `uv` n'a pas de pip — `uv pip install --python "$VENV/bin/python"`,
+   sinon `python -m pip` dans le venv ; **aucun des trois** : refus bruyant et
+   retour arrière, jamais un échec silencieux au milieu d'une fusion ;
+6. redémarrage par `./lancer-obsia-ui.sh lancer` ;
+7. vérification minimale : `systemctl --user is-active obsia-ui` **et** la page
+   racine servie en **200** — l'adresse, si `OBSIA_UI_URL_TEST` ne la fixe pas,
+   se compose **sans rien deviner** : l'hôte vient du `.env` du service
+   (`OBSIA_UI_HOST`, défaut 127.0.0.1), le **port effectif** du réglage du
+   lanceur (`PORT="…"` — le lanceur écrase `OBSIA_UI_PORT`, le `.env` n'y fait
+   qu'avertir) ; deux `.env` à la fois refusent comme le lanceur les refuse
+   déjà, et un port illisible refuse net — jamais déduit
+8. échec à l'une des deux → **retour arrière** : `git reset --hard` au sommet
    d'avant, dépendances réinstallées si elles l'avaient été, redémarrage —
    consigné dans la trace, sortie 1.
 
@@ -88,14 +100,24 @@ Arrêt du déploiement automatique :
 Tout ce qui est propre à une autre installation se règle par l'environnement de
 l'unité : `OBSIA_UI_DEPOT` (le clone de service), `OBSIA_UI_LANCEUR` (le
 pilotage), `OBSIA_UI_UNIT` (l'unité à éprouver), `OBSIA_UI_VENV` (le venv des
-dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200),
-`OBSIA_UI_TRACE` (le fichier de trace), `OBSIA_UI_VERROU` (le lockfile du
-verrou).
+dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200 — sinon l'hôte du `.env`
+désigné par `OBSIA_UI_ENV` et le port du lanceur), `OBSIA_UI_TRACE` (**le fichier de
+trace, exigé** — elle n'a plus de valeur devinée depuis la correction du
+2026-11-18 : la racine du coffre ne se déduit pas du chemin du clone, le service
+de `ia` tourne depuis `~/.local/share`), `OBSIA_UI_UV` (le binaire uv des
+dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou).
+
+`installer-timer` porte, dans l'unité qu'il écrit, la trace et l'adresse
+réglées dans le shell qui installe (`Environment=OBSIA_UI_TRACE=…`,
+`Environment=OBSIA_UI_URL_TEST=…`) — le drop-in de rattrapage de la première
+installation n'est plus nécessaire ; un environnement réglé plus tard (drop-in,
+shell d'un run manuel) reste toujours prioritaire sur l'unité installée.
 
 ## La trace
 
-Une ligne par tentative, dans `_MAINTENANCE/deploiements-ia.md` du coffre
-(surchargeable par `OBSIA_UI_TRACE`) :
+Une ligne par tentative, dans le fichier désigné par `OBSIA_UI_TRACE`
+(`_MAINTENANCE/deploiements-ia.md` du coffre sur `ia`) — **exigée** : sans elle,
+le passage refuse net, jamais une ligne écrite hors du coffre :
 
     2026-11-18 09:12:03 déployé 931697b → c4438ac (3 commit(s) franchi(s), dépendances intactes)
     2026-11-18 09:41:17 retour arrière c4438ac → 931697b (vérification de service échouée)
@@ -106,6 +128,11 @@ l'écriture de l'Administrateur quand il regarde un déploiement de près ; la
 trace automatique ne remplace pas cette lecture — elle empêche qu'une fusion
 reste **non déployée sans que personne ne le voie** (arrivé entre #236 et
 #238, consigné dans l'aperçu du 2026-11-18).
+
+`tests/test_deploiement.py` éprouve aussi les trois corrections du 2026-11-18 :
+l'adresse lue du `.env` quand la surcharge manque, le refus net sans
+`OBSIA_UI_TRACE`, l'installation par `uv` d'un venv sans pip, et le refus
+bruyant — retour arrière — quand aucun moyen n'est disponible.
 
 ## Éprouvé par
 
