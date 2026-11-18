@@ -69,6 +69,14 @@ def main():
     ouvert = memoire.neutraliser_appels_outils("Début <|tool_call_start|>[x(a=1)")
     verifier("un marqueur ouvert jamais refermé est neutralisé jusqu'à la fin, le texte d'avant gardé",
              "<|tool_call" not in ouvert and ouvert.startswith("Début") and "« x »" in ouvert, ouvert)
+    # Relecture #235 : une faute de frappe (« natif ») recréerait en silence le
+    # défaut du 2026-11-17 — elle doit lever.
+    try:
+        memoire.prompt_systeme(coffre, agent, outils="natif")
+        leve = False
+    except ValueError:
+        leve = True
+    verifier("une valeur d'outils inconnue lève au lieu de retomber sur « pas d'outils »", leve)
     verifier("la consigne ne contredit pas une fiche qui demande une autre langue",
              "sauf si ta fiche en demande une autre" in memoire.CONSIGNE_SANS_OUTILS)
 

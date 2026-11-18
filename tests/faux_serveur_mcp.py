@@ -2,7 +2,8 @@
 
 Deux outils : `lire_note` (lecture) et `envoyer` (effet externe). Le mode,
 premier argument, fait mal se conduire le serveur : `muet` ne répond jamais,
-`meurt` s'arrête après l'initialisation, `meurt_appel` au premier appel, `erreur` rend une erreur à l'appel.
+`meurt` s'arrête après l'initialisation, `meurt_appel` au premier appel, `erreur` rend une erreur à l'appel,
+`vide` ne publie aucun outil.
 """
 import json
 import os
@@ -40,7 +41,7 @@ for ligne in sys.stdin:
             sys.stderr.flush()
             sys.exit(3)
     elif methode == "tools/list":
-        repondre(ident, {"tools": OUTILS})
+        repondre(ident, {"tools": [] if MODE == "vide" else OUTILS})
     elif methode == "tools/call":
         p = requete.get("params") or {}
         if MODE == "meurt_appel":
