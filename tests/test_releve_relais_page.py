@@ -149,6 +149,10 @@ def main():
     verifier("la ligne forgée se tient : vue inconnue, volume nul, sans disparaître",
              "forge.example:443" in texte and "??" not in texte, texte[:300])
 
+    verifier("la limite du relevé se dit, discrète et telle quelle : le bac seul",
+             "ne couvre que le bac" in panneau.get("note", "")
+             and "réseau direct" in panneau.get("note", ""), panneau.get("note", "")[:150])
+
     apres = mesures["apres-tour"]
     verifier("après le tour, la connexion nouvelle se voit sans recharger la page",
              apres.get("apres", {}).get("texte", "") != apres.get("avant", {}).get("texte", "")

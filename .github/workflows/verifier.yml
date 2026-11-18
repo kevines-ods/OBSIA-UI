@@ -417,6 +417,10 @@ jobs:
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).
           lancer python3 tests/test_relais_journal_route.py
           lancer python3 tests/test_releve_relais_page.py
+          # La clé d'abonnement de vibe en bac (2026-11-18) : lue dans
+          # ~/.vibe/.env à chaque départ, passée au processus ; jamais recopiée.
+          lancer python3 tests/test_cle_vibe_bac.py
+
           # Le cache npm permanent du pont claude (2026-11-16) : préchauffé
           # hors bac, monté en lecture seule (plus de ~127 Mo par départ), et
           # les MCP stdio que claude et vibe refusent (http/sse, mesuré) dits

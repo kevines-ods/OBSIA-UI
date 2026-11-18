@@ -21,6 +21,9 @@ async function mesurer() {
         enEvidence: li.className.includes("refus-relais"),
       })) : [],
       refusEnEvidence: panneau ? panneau.querySelectorAll(".refus-relais").length : 0,
+      note: document.querySelector(".releve-relais-note")
+        ? document.querySelector(".releve-relais-note").textContent.trim()
+        : "",
     };
   })()`);
 }
