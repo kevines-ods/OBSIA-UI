@@ -13,6 +13,7 @@ import http.server
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -108,8 +109,10 @@ def main():
                 "exit 0\n")
     os.chmod(os.path.join(shims, "systemctl"), 0o755)
 
+    verrou = os.path.join(travail, "deploiement.lock")
     env = {"OBSIA_UI_DEPOT": clone, "OBSIA_UI_LANCEUR": lanceur, "OBSIA_UI_UNIT": "obsia-ui",
            "OBSIA_UI_VENV": venv, "OBSIA_UI_URL_TEST": url, "OBSIA_UI_TRACE": trace,
+           "OBSIA_UI_VERROU": verrou,
            "PATH": shims + os.pathsep + os.environ["PATH"]}
 
     def passer():
@@ -138,8 +141,23 @@ def main():
              r.returncode == 0 and not os.path.exists(os.path.join(marqueurs, "redemarrages.log")) and trace_lue() == "",
              f"rc={r.returncode} trace={trace_lue()!r}")
 
+    # Un verrou tenu : le passage s'en va sans rien toucher (relecture #239).
+    # Deux runs qui se chevauchent feraient dire « déployé » à la trace d'un
+    # état annulé par le retour arrière de l'autre.
     pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# deuxième état\n"))
     deuxieme = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
+    # Groupe de sa propre session : à la libération, `flock` ET son `sleep`
+    # meurent ensemble — sinon l'enfant garde le descripteur et le verrou.
+    teneur = subprocess.Popen(["flock", verrou, "sleep", "15"], start_new_session=True)
+    time.sleep(0.5)
+    r = passer()
+    verifier("un déploiement en cours refuse le passage : rien ne bouge, la trace le dit",
+             r.returncode == 0 and tete() == premier
+             and "déjà en cours" in trace_lue()
+             and not os.path.exists(os.path.join(marqueurs, "redemarrages.log")),
+             f"rc={r.returncode} head={tete()[:7]} trace={trace_lue()!r}")
+    os.killpg(os.getpgid(teneur.pid), signal.SIGTERM)
+    teneur.wait()
     r = passer()
     verifier("un sommet nouveau se déploie : ff-only, redémarrage, trace écrite",
              r.returncode == 0 and tete() == deuxieme and "déployé" in trace_lue() and premier[:7] in trace_lue() and deuxieme[:7] in trace_lue(),

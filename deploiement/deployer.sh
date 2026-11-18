@@ -48,6 +48,7 @@
 #   OBSIA_UI_VENV      le venv dont on réinstalle les dépendances
 #   OBSIA_UI_URL_TEST  l'adressé à éprouver en 200 (défaut : 127.0.0.1:8081)
 #   OBSIA_UI_TRACE     le fichier de trace (défaut : cf. plus bas)
+#   OBSIA_UI_VERROU    le fichier-verrou qui interdit deux runs (défaut : cf. plus bas)
 #   OBSIA_UI_DEPOT     le clone de service (défaut : le dossier parent)
 
 set -euo pipefail
@@ -59,6 +60,7 @@ VENV="${OBSIA_UI_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui/venv}"
 URL_TEST="${OBSIA_UI_URL_TEST:-http://127.0.0.1:8081}"
 COFFRE="$(cd "$DEPOT/../../.." && pwd)"
 TRACE="${OBSIA_UI_TRACE:-$COFFRE/_MAINTENANCE/deploiements-ia.md}"
+VERROU="${OBSIA_UI_VERROU:-${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-deploiement.lock}"
 CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 NOM_TIMER="obsia-ui-deploiement"
 
@@ -147,7 +149,20 @@ installer-timer)
     installer_timer
     exit 0
     ;;
-passer) ;;
+passer)
+    # Relecture de la PR #239 : un run manuel peut démarrer pendant que le timer
+    # déploye — ou pire, pendant son retour arrière. Deux runs qui se
+    # chevauchent feraient dire à la trace « déployé » d'un état annulé
+    # aussitôt après. Le verrou est pris AVANT tout geste, et un passage qui
+    # le trouve pris s'en va : le run en cours voit le même sommet à la
+    # prochaine sonnerie, cinq minutes plus tard — il ne perd rien, il
+    # n'empêche rien. Non-bloquant : attendre son tour ne sert personne.
+    exec 9>"$VERROU" || exit 1
+    if ! flock -n 9; then
+        consigner "contrôle abandonné : un déploiement est déjà en cours"
+        exit 0
+    fi
+    ;;
 *)
     echo "Usage : $0 [passer|installer-timer]" >&2
     exit 2
