@@ -63,7 +63,6 @@ async function ouvrirChantierSansVerrou(carnet) {
   await chargerSessions();
   choisirSession(session.id);
   await envoyerAmorce(session.id, frais.amorce);
-  }
 }
 
 // Le premier tour d'une conversation de chantier. S'il ne part pas, la
