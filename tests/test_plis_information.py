@@ -134,8 +134,17 @@ try:
         autorisee = etat.get("autorisee") or {}
         verifier("la commande d'une autorisation automatique vit sous un pli né replié",
                  autorisee.get("ouvert") is False and autorisee.get("visibleSansDeplier") is True, str(autorisee))
-        verifier("le fil compte ses plis : neuf blocs d'information repliables",
-                 etat.get("plisInfo") == 9, str(etat.get("plisInfo")))
+        verifier("le fil compte ses plis : douze blocs d'information repliables",
+                 etat.get("plisInfo") == 12, str(etat.get("plisInfo")))
+        # 2026-11-18 (capture du fil) : la pastille d'une commande autorisée
+        # ne recopie plus la commande quand son titre est la commande.
+        pc = etat.get("pastilleCommande") or ""
+        verifier("la pastille d'une commande autorisée tient en une ligne courte",
+                 "une commande" in pc and "git commit" not in pc and len(pc) < 120, repr(pc))
+        verifier("la longue tâche d'un sous-agent n'est visible nulle part sans déplier",
+                 etat.get("tacheVisible") == 0, str(etat.get("tacheVisible")))
+        er = etat.get("enteteReveil") or ""
+        verifier("l'en-tête du réveil cite la tâche en une ligne courte", len(er) < 160 and "…" in er, repr(er))
 finally:
     srv.shutdown()
     srv.server_close()
