@@ -36,14 +36,34 @@ function chargerChantiers() {
 // serveur refuse d'ailleurs tout identifiant qui n'est pas un chantier du coffre,
 // et la liste se ferme **après** l'accord du serveur : un chantier refusé laisse
 // la liste ouverte, sinon on croirait l'avoir ouvert.
+//
+// 2026-11-18 : ouvrir un chantier envoie aussi l'amorce — les chemins du
+// carnet et du résumé du projet — comme « Lancer une discussion » depuis le
+// carnet : l'agent sait sur quoi il travaille sans qu'on le lui réexplique.
 function ouvrirChantier(carnet) {
   return tenter(async () => {
+    const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
     const session = await appel("POST", "/sessions", { chantier: carnet });
     document.getElementById("nouvelle-session").style.display = "none";
     document.getElementById("chantiers").style.display = "none";
     await chargerSessions();
     choisirSession(session.id);
+    await envoyerAmorce(session.id, frais.amorce);
   });
+}
+
+// Le premier tour d'une conversation de chantier. S'il ne part pas, la
+// conversation existe déjà : l'amorce reste dans la zone de saisie, prête à
+// repartir par « Envoyer » — rouvrir créerait une seconde conversation vide
+// (relecture PR #199).
+async function envoyerAmorce(idSession, amorce) {
+  try {
+    await appel("POST", `/sessions/${idSession}/tours`, { instruction: amorce });
+  } catch (erreur) {
+    const champ = document.getElementById("instruction");
+    if (champ) champ.value = amorce;
+    throw erreur;
+  }
 }
 
 
@@ -101,16 +121,7 @@ function lancerDepuisCarnet(carnet) {
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);
-      try {
-        await appel("POST", `/sessions/${session.id}/tours`, { instruction: frais.amorce });
-      } catch (erreur) {
-        // La conversation existe déjà : l'amorce reste dans sa zone de saisie,
-        // prête à repartir par « Envoyer » — recliquer sur le carnet créerait
-        // une seconde conversation vide (relecture PR #199).
-        const champ = document.getElementById("instruction");
-        if (champ) champ.value = frais.amorce;
-        throw erreur;
-      }
+      await envoyerAmorce(session.id, frais.amorce);
     } finally {
       if (bouton) bouton.disabled = false;
     }

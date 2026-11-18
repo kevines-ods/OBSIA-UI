@@ -76,6 +76,8 @@ def main() -> None:
     os.makedirs(os.path.dirname(fichier))
     with open(fichier, "w", encoding="utf-8") as f:
         f.write(CARNET)
+    with open(os.path.join(coffre, "0-PROJETS", "alpha", "alpha — résumé.md"), "w", encoding="utf-8") as f:
+        f.write("---\ntype: projet\n---\n\n# alpha\n")
 
     import fake_openai
     serveur_openai, port_openai = fake_openai.demarrer()
@@ -138,6 +140,12 @@ def main() -> None:
              e.get("nombre") == (e.get("avant") or 0) + 1 and (e.get("saisie") or "").startswith("Reprise depuis le carnet"),
              f"{ {k: e.get(k) for k in ('avant', 'nombre')} } saisie={(e.get('saisie') or '')[:40]!r}")
     erreurs = (vu.get("console") or {}).get("erreurs")
+    o = vu.get("ouvrir") or {}
+    verifier("I8 « Ouvrir » un chantier crée une conversation dont le premier message est l'amorce",
+             o.get("nombre") == (o.get("avant") or 0) + 1 and o.get("instruction", "").startswith("Reprise depuis le carnet")
+             and CARNET_ID in o.get("instruction", ""), f"{o}")
+    verifier("I9 l'amorce d'« Ouvrir » cite le résumé du projet",
+             "Résumé du projet : `0-PROJETS/alpha/alpha — résumé.md`." in o.get("instruction", ""), f"{o}")
     verifier("I6 aucune exception dans la page", erreurs == [], f"{erreurs}")
     print(f"\n{len(ECHECS)} échec(s)")
 
