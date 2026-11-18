@@ -488,7 +488,15 @@ function rendreTour(tour, index, agentSession) {
       html += `<div class="action-hors-zone">Demande refusée d'office — ${echapper(p.raison || "elle sort des zones autorisées pour cet agent.")}</div>`;
     } else if (p.statut === "acceptee_auto") {
       const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
-      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(p.titre)}${chemins ? ` sur ${chemins}` : ""}${p.commande ? ` : <code>${echapper(p.commande)}</code>` : ""}</div>`;
+      // 2026-11-17 (retour de Kev sur #236) : la commande autorisée du niveau
+      // autonome peut être un heredoc multi-lignes — l'étaler dans la pastille
+      // la rend illisible. La pastille garde la décision ; la commande vit
+      // sous un pli, **né replié** (elle est longue par nature), cliquable,
+      // son état mémorisé comme les autres plis (`data-pli`).
+      html += `<div class="action-decidee">Accordée automatiquement (niveau ${echapper(p.niveau || "")}) — ${echapper(p.titre)}${chemins ? ` sur ${chemins}` : ""}</div>`
+        + (p.commande
+          ? `<details class="pli-info" data-pli="${attribut(`z${index}`)}"${ouvertSi(`z${index}`)}><summary>La commande autorisée</summary><pre class="action-apercu">${echapper(p.commande)}</pre></details>`
+          : "");
     } else if (p.statut === "expiree") {
       html += `<div class="action-decidee">Demande expirée — personne n'a tranché, donc l'agent n'a pas eu le droit d'agir.</div>`;
     } else {
