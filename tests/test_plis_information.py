@@ -121,8 +121,11 @@ try:
                  (etat.get("boutonsSousAgentPropose") or []).count("Valider") == 1
                  and (etat.get("boutonsSousAgentPropose") or []).count("Refuser") == 1,
                  str(etat.get("boutonsSousAgentPropose")))
-        verifier("le fil compte ses plis : huit blocs d'information repliables",
-                 etat.get("plisInfo") == 8, str(etat.get("plisInfo")))
+        autorisee = etat.get("autorisee") or {}
+        verifier("la commande d'une autorisation automatique vit sous un pli né replié",
+                 autorisee.get("ouvert") is False and autorisee.get("visibleSansDeplier") is True, str(autorisee))
+        verifier("le fil compte ses plis : neuf blocs d'information repliables",
+                 etat.get("plisInfo") == 9, str(etat.get("plisInfo")))
 finally:
     srv.shutdown()
     srv.server_close()

@@ -42,6 +42,9 @@ const etat = JSON.stringify({
       courrier: { statut: "en_attente", de: "assistant", pour: "contradicteur", projet: "OBSIA-UI",
         sujet: "Relecture", date: "2026-11-17", chemin: "0-MEMOIRES/courrier/message.md",
         apercu: Array.from({ length: 20 }, (_, i) => `ligne ${i + 1} du message à envoyer`).join("\n") } },
+    { agent: "assistant", instruction: "lance seul", reponse: "voilà", termine: true,
+      permission: { id: "p2", statut: "acceptee_auto", genre: "commande", titre: "Livrer la consigne",
+        niveau: "autonome", commande: `bash <<'EOF'\ngit add -A && git commit -m "Consigne"\ngh pr comment 236 --body-file /srv/mon-coffre/0-PROJETS/OBSIA-UI/carnets/carnet.md\nEOF` } },
     { agent: "assistant", instruction: "propose", reponse: "…", termine: false,
       sous_agent: { id: "sa2", statut: "proposee", appelant: "assistant",
         tache: "lire le contrat pour moi", chemins: ["OBSIA/IA/system/VAULT-CONTRACT.md"], version_id: "v9",
@@ -63,6 +66,11 @@ const MESURE = `(() => {
     courrier: (() => { const d = resume("Aperçu du message"); return d ? { ouvert: d.open } : null; })(),
     ouIlVit: (() => { const d = resume("Où vit ce sous-agent"); return d ? { ouvert: d.open, bac: !!d.querySelector("[data-sous-agent-bac]") } : null; })(),
     boutonsSousAgentPropose: (() => { const d = [...document.querySelectorAll("#tache .action-card.sous-agent")].pop(); return d ? [...d.querySelectorAll(":scope > div > button, :scope > div button")].map((b) => b.textContent) : null; })(),
+    autorisee: (() => {
+      const d = resume("La commande autorisée");
+      const p = [...document.querySelectorAll("#tache .action-decidee")].find((a) => a.textContent.includes("Accordée automatiquement"));
+      return d && p ? { ouvert: d.open, visibleSansDeplier: d.querySelector("pre").textContent.length > 0 } : null;
+    })(),
     grasiDansLePli: (() => { const d = resume("Où vit ce sous-agent"); return d ? d.innerHTML.includes("<b") : null; })(),
     diffEcriture: (() => { const s = document.querySelector("#tache .ecriture details summary"); return s ? s.textContent : null; })(),
     boutonsPermission: [...document.querySelectorAll("#tache .action-card button")].map((b) => b.textContent),
