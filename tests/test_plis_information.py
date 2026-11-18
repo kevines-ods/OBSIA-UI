@@ -71,6 +71,16 @@ try:
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
+        dispo = m.get("disposition", {})
+        verifier("aucun bloc du fil n'en chevauche un autre",
+                 dispo.get("chevauchements") == [], str(dispo.get("chevauchements")))
+        verifier("un pli replié posé dans le fil ne garde que la hauteur de son libellé",
+                 bool(dispo.get("replies")) and all(x["hauteur"] <= x["resume"] + 4 for x in dispo["replies"]),
+                 str(dispo.get("replies")))
+        verifier("aucun bloc du fil n'est écrasé sous la hauteur de son contenu",
+                 dispo.get("ecrases") == [], str(dispo.get("ecrases")))
+        verifier("le raisonnement reste visible, rien ne le recouvre",
+                 dispo.get("raisonnementVisible") is True, str(dispo.get("raisonnementVisible")))
         etat = m.get("etat", {})
         # Nés repliés : la commande (12 lignes de sortie) et la liste des
         # outils (8 lignes). Né ouvert : l'aperçu court de la demande, le
