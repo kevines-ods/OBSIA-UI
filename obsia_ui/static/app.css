@@ -135,7 +135,7 @@
   #tache > .avis-tour { align-self: center; margin: 0; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .75rem; }
   @media (max-width: 600px) { .demande-deleguee { margin-right: 4%; max-width: 92%; } }
   #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone, #tache > .delegation-info, #tache > .delegation-refusee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
-  @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent { margin-right: 4%; max-width: 92%; } }
+  @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent, #tache > .pli-info { margin-right: 4%; max-width: 92%; } }
   @media (min-width: 900px) {
     main { max-width: none; }
     /* Tranche UX 2026-11-05 : le tiroir n'est plus un calque posé sur le fil,
