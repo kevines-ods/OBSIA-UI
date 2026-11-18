@@ -174,6 +174,29 @@ const GRAND_ECRAN = matchMedia("(min-width: 900px)");
 // le fil prenne visuellement la première colonne — le panneau reste visible
 // (sa barre d'en-tête), seul son contenu est caché. Le module « conversations »
 // reste dans sa colonne : on ne le retire pas, on réduit la piste.
+// 2026-11-18 (retour de Kev) : le tiroir des modules s'ouvrait toujours dans
+// la colonne du fil, qu'il coupait en deux — même quand la disposition garde
+// une colonne libre à droite. Sur grand écran, s'il existe une colonne **après**
+// celle du fil, le tiroir se pose par-dessus la dernière : il ne masque que les
+// modules qui y vivent, et le fil garde sa largeur. Sinon (deux colonnes, fil
+// seul, téléphone), il reste dans la colonne du fil, comme avant.
+function placerLeTiroir(conteneur, tiroirs, fil) {
+  conteneur.querySelectorAll(".colonne.porte-tiroir").forEach((c) => c.classList.remove("porte-tiroir"));
+  const colonnes = [...conteneur.querySelectorAll(":scope > .colonne")];
+  const iFil = colonnes.findIndex((c) => c.contains(fil));
+  const derniere = colonnes[colonnes.length - 1];
+  if (GRAND_ECRAN.matches && iFil >= 0 && colonnes.length - 1 > iFil) {
+    derniere.classList.add("porte-tiroir");
+    if (tiroirs.parentElement !== derniere) derniere.appendChild(tiroirs);
+  } else if (tiroirs.parentElement !== fil) {
+    fil.appendChild(tiroirs);
+  }
+  // Déplacer le tiroir ne réveille pas `accorder()` (rien ne change dans son
+  // contenu) : le partage du fil se recalcule ici, sinon il resterait celui
+  // de l'ancienne place.
+  fil.classList.toggle("tiroir-ouvert", tiroirs.classList.contains("ouvert") && tiroirs.parentElement === fil);
+}
+
 function appliquerDisposition(disposition) {
   dispositionCourante = disposition;
   // US-69 : si les conversations sont rétractées, le panneau reste dans sa
@@ -255,6 +278,7 @@ function appliquerDisposition(disposition) {
     if (gauche.parentElement !== conteneur) conteneur.appendChild(gauche);
   }
   if (!places.has("fil")) conteneur.appendChild(fil);
+  placerLeTiroir(conteneur, tiroirs, fil);
   // Après le placement, pour qu'un chargeur trouve son module en place ; en
   // microtâche (une promesse résolue), pour que les fonctions qu'il appelle soient prêtes au premier
   // passage, quand la page n'a pas fini de se lire.

@@ -148,6 +148,13 @@
       padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius);
     }
   }
+  @media (min-width: 900px) {
+    /* 2026-11-18 : posé sur la dernière colonne (une colonne existe après le
+       fil), le tiroir la recouvre entièrement — il masque ses modules, jamais
+       le fil. */
+    .colonne.porte-tiroir { position: relative; }
+    .colonne.porte-tiroir > #tiroirs.ouvert { position: absolute; inset: 0; z-index: 5; grid-row: auto; grid-column: auto; }
+  }
   @media (max-width: 899px) {
     /* Tranche UX 2026-11-05 : sur téléphone, le tiroir prend la fenêtre
        entière — au-dessus de la barre et de la saisie — et le fond ne défile

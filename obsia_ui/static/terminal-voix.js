@@ -91,7 +91,9 @@ function chargerAppairage() {
     const choisi = nouveaux[0] || (ouverts.length ? ouverts[ouverts.length - 1] : null);
     visiblesAvant = ouverts;
     tiroirs.classList.toggle("ouvert", ouvert);
-    fil.classList.toggle("tiroir-ouvert", ouvert);
+    // Le fil ne se partage que s'il porte le tiroir (2026-11-18 : posé sur la
+    // dernière colonne, le tiroir laisse au fil toute sa largeur).
+    fil.classList.toggle("tiroir-ouvert", ouvert && tiroirs.parentElement === fil);
     document.body.classList.toggle("tiroir-ouvert", ouvert);
     // Le focus se lit **avant** `inert` : poser `inert` sur la zone qui le
     // porte le renvoie sur `body`, et l'on ne saurait plus d'où l'on vient.
