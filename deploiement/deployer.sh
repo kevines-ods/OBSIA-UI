@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# OBSIA-UI — déployer la VM `ia` au sommet de `main`, sans GitHub Actions.
+#
+# Décision de Kev (2026-11-18) : chaque fusion sur `main` d'OBSIA-UI doit être
+# servie par la VM **automatiquement**, sans réflexe d'équipe. Le déclencheur
+# ne peut pas être la CI GitHub (webhook Actions bloqué jusqu'au 30 novembre) :
+# c'est une unité **timer systemd utilisateur** qui interroge le sommet distant
+# de `main` et ne déploie que s'il diffère du HEAD du clone de service.
+#
+# Le clone de service est celui où vit ce script — sur `ia`,
+# `/srv/mon-coffre/0-PROJETS/OBSIA-UI/code` (méthode constante depuis la
+# première trace de déploiement). Le service, l'écoute, le venv et les
+# vérifications relèvent de `lancer-obsia-ui.sh`, qui reste l'unique pilotage :
+# ce script ne fait que décider **si** l'instance doit suivre `main`, et
+# l'atteindre par le chemin le plus court : ff-only.
+#
+# Ce qu'il fait à chaque passage :
+#   1. lit le sommet distant (`git fetch` + `rev-parse origin/main`) — égal au
+#      HEAD local : rien, sortie 0, aucune trace ;
+#   2. refuse de déployer un arbre sale ou sur une autre branche : le clone de
+#      service n'est pas un espace de travail, et un ff par-dessus une modification
+#      locale serait une perte silencieuse ;
+#   3. avance en ff-only, note les commits franchis ;
+#   4. `requirements.txt` a changé sur le saut → les dépendances du venv sont
+#      réinstallées (le venv survit au redéploiement, il ne se recrée pas) ;
+#   5. redémarre par `./lancer-obsia-ui.sh lancer` (unité `--user`, jeton par
+#      sops : ce script ne touche à aucun secret) ;
+#   6. vérifie le minimum : l'unité **active**, la page racine en **200** ;
+#   7. échec à l'une de ces deux conditions : **retour arrière** — `reset --hard`
+#      au sommet d'avant, dépendances réinstallées si elles l'avaient été,
+#      redémarrage — le tout consigné dans la trace, sortie 1.
+#
+# La trace : une ligne par tentative (déploiement ou retour arrière), ajoutée
+# à $OBSIA_UI_TRACE — par défaut `_MAINTENANCE/deploiements-ia.md` du coffre.
+# Aucun jeton, aucune adresse ne s'y écrit : des sommets Git et un verdict.
+#
+# Usage :
+#   ./deploiement/deployer.sh                contrôle et déploie s'il y a lieu
+#   ./deploiement/deployer.sh installer-timer
+#                                           écrit les deux unités --user
+#                                           (service oneshot + timer 5 min),
+#                                           active le timer et le montre —
+#                                           une fois par installation
+#
+# Tout ce qui est propre à une installation se règle par l'environnement :
+#   OBSIA_UI_LANCEUR   le pilotage (défaut : ./lancer-obsia-ui.sh du dépôt)
+#   OBSIA_UI_UNIT      l'unité à éprouver (défaut : obsia-ui)
+#   OBSIA_UI_VENV      le venv dont on réinstalle les dépendances
+#   OBSIA_UI_URL_TEST  l'adressé à éprouver en 200 (défaut : 127.0.0.1:8081)
+#   OBSIA_UI_TRACE     le fichier de trace (défaut : cf. plus bas)
+#   OBSIA_UI_DEPOT     le clone de service (défaut : le dossier parent)
+
+set -euo pipefail
+
+DEPOT="${OBSIA_UI_DEPOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+LANCEUR="${OBSIA_UI_LANCEUR:-$DEPOT/lancer-obsia-ui.sh}"
+UNITE="${OBSIA_UI_UNIT:-obsia-ui}"
+VENV="${OBSIA_UI_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui/venv}"
+URL_TEST="${OBSIA_UI_URL_TEST:-http://127.0.0.1:8081}"
+COFFRE="$(cd "$DEPOT/../../.." && pwd)"
+TRACE="${OBSIA_UI_TRACE:-$COFFRE/_MAINTENANCE/deploiements-ia.md}"
+CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+NOM_TIMER="obsia-ui-deploiement"
+
+commande="${1:-passer}"
+
+# Une ligne de trace : jamais un secret (un sommet, un verdict), et si le
+# fichier ne se laisse pas écrire, le déploiement reste acquitté — il a réussi.
+consigner() {
+    if printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$TRACE" 2>/dev/null; then
+        return 0
+    fi
+    echo "Déploiement fait, mais la trace $TRACE ne se laisse pas écrire." >&2
+    return 0
+}
+
+# Les dépendances du venv : réinstallées quand requirements.txt a changé sur le
+# saut. Le venv ne se recrée pas — il survit (lancer-obsia-ui.sh le crée s'il
+# manque, par uv).
+reinstaller_dependances() {
+    if [ ! -x "$VENV/bin/pip" ]; then
+        echo "Le venv $VENV n'a pas de pip — dépendances non réinstallées." >&2
+        return 1
+    fi
+    "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$DEPOT/requirements.txt"
+}
+
+# Les deux conditions du déploiement : l'unité active, la page servie. Le « / »
+# se lit sans jeton (les statiques ne le demandent pas) — c'est l'épreuve la
+# plus proche de « l'interface est là ».
+verification() {
+    if ! systemctl --user is-active "$UNITE.service" >/dev/null 2>&1; then
+        echo "L'unité $UNITE.service n'est pas active." >&2
+        return 1
+    fi
+    if ! curl -fsS --max-time 10 "$URL_TEST/" >/dev/null 2>&1; then
+        echo "La page $URL_TEST/ ne répond pas en 200." >&2
+        return 1
+    fi
+    return 0
+}
+
+# Le pilotage du service passe par le lanceur — lui seul sait le venv, le jeton
+# (sops) et l'unité. Le relancement échoué n'est pas fatale ici : la
+# vérification qui suit décide du retour arrière.
+relancer() {
+    "$LANCEUR" lancer || return 1
+}
+
+installer_timer() {
+    mkdir -p "$CHEMIN_UNITES"
+    cat >"$CHEMIN_UNITES/$NOM_TIMER.service" <<UNITE
+# OBSIA-UI — déploiement automatique au sommet de main (écrit par deployer.sh).
+[Unit]
+Description=OBSIA-UI — déployer le sommet de main sur la VM (deploiement/deployer.sh)
+
+[Service]
+Type=oneshot
+WorkingDirectory=$DEPOT
+ExecStart=$DEPOT/deploiement/deployer.sh
+UNITE
+    cat >"$CHEMIN_UNITES/$NOM_TIMER.timer" <<UNITE
+# OBSIA-UI — le déploiement se déclenche seul à chaque fusion sur main
+# (décision du 2026-11-18). Le contrôle ne déploie que si le sommet distant
+# diffère du HEAD du clone de service : les cinq autres passages sur six ne
+# font qu'un fetch. Indépendant de GitHub Actions par construction.
+[Unit]
+Description=OBSIA-UI — contrôler le sommet de main toutes les cinq minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNITE
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$NOM_TIMER.timer"
+    echo "Timer installé : systemctl --user list-timers $NOM_TIMER.timer"
+    echo "Arrêter le déploiement automatique : systemctl --user disable --now $NOM_TIMER.timer"
+}
+
+case "$commande" in
+installer-timer)
+    installer_timer
+    exit 0
+    ;;
+passer) ;;
+*)
+    echo "Usage : $0 [passer|installer-timer]" >&2
+    exit 2
+    ;;
+esac
+
+cd "$DEPOT"
+
+# Passer par un fichier de trace et un venv avant de toucher à Git : le dépôt
+# de service se tient là où il est — un appel à la mode locale ne doit pas
+# déployer autre chose.
+git fetch --quiet origin
+
+BRANCHE=$(git rev-parse --abbrev-ref HEAD)
+if [ "$BRANCHE" != "main" ]; then
+    echo "Le clone de service est sur « $BRANCHE », pas « main » — pas de déploiement." >&2
+    exit 1
+fi
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "L'arbre du clone de service n'est pas propre — pas de déploiement." >&2
+    exit 1
+fi
+
+ICI=$(git rev-parse HEAD)
+LOIN=$(git rev-parse origin/main)
+if [ "$ICI" = "$LOIN" ]; then
+    # Rien à faire : le cas le plus fréquent, et il ne laisse pas de trace.
+    exit 0
+fi
+
+# L'échec du ff-only ne déplace rien (arbre non tenu, untracked en travers) :
+# rien n'est à rattraper, mais le refus se dit — une fusion non déployée doit se
+# voir, même quand c'est l'arbre local qui l'empêche.
+if ! git merge --ff-only origin/main >/dev/null; then
+    echo "La fusion ff-only de origin/main a échoué (arbre non tenu) — pas de déploiement." >&2
+    consigner "refus $LOIN (fusion ff-only impossible : arbre du clone non tenu)"
+    exit 1
+fi
+
+DEPENDANCES_CHANGEES=0
+if ! git diff --quiet "$ICI" "$LOIN" -- requirements.txt; then
+    DEPENDANCES_CHANGEES=1
+fi
+
+if [ "$DEPENDANCES_CHANGEES" = "1" ]; then
+    # Échec d'installation des dépendances : retour arrière tout de suite —
+    # partir sur un redémarrage qui s'appuierait sur des
+    # dépendances non installées serait déployer un état non tenu.
+    if ! reinstaller_dependances; then
+        git reset --hard --quiet "$ICI"
+        consigner "retour arrière $LOIN → $ICI (dépendances : le venv n'a pas suivi requirements.txt)"
+        exit 1
+    fi
+fi
+
+if ! relancer || ! verification; then
+    git reset --hard --quiet "$ICI"
+    [ "$DEPENDANCES_CHANGEES" = "1" ] && reinstaller_dependances || true
+    relancer || echo "Le retour arrière n'a pas pu relancer le service — à la main : $LANCEUR lancer" >&2
+    consigner "retour arrière $LOIN → $ICI (vérification de service échouée)"
+    exit 1
+fi
+
+SOMMETS=$(git rev-list --count "$ICI".."$LOIN")
+consigner "déployé $ICI → $LOIN ($SOMMETS commit(s) franchi(s), dépendances $([ "$DEPENDANCES_CHANGEES" = "1" ] && echo réinstallées || echo intactes))"
+echo "Déployé : $ICI → $LOIN ($SOMMETS commits)."

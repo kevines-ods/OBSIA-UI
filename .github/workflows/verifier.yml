@@ -295,6 +295,11 @@ jobs:
           # replient d'un clic ; repliés par défaut quand ils sont longs,
           # ouverts quand ils sont courts, leur état survit aux rendus.
           lancer python3 tests/test_plis_information.py
+          # 2026-11-18 : déploiement automatique de la VM (décision de Kev) —
+          # deployer.sh ne déploie que si le sommet distant diffère, avance en
+          # ff-only, réinstalle les dépendances changées, vérifie, revient en
+          # arrière ; tout éprouvé sans réseau (amputé local, shims, page).
+          lancer python3 tests/test_deploiement.py
           # Phase 29, US-86 : arrêter le tour en cours — ACP (session/cancel,
           # pont gardé), direct (connexion coupée, serveur qui cesse d'écrire),
           # permission refusée, pont sourd fermé au délai ; puis le bouton carré.
