@@ -70,7 +70,8 @@ async function main() {
     if (bloc.style.display !== "block") document.getElementById("bouton-chantiers").click();
   })()`);
   await attendre(800);
-  await evaluer(`document.querySelector('#chantiers button[data-chantier="${carnet}"]').click()`);
+  // Deux clics rapides : une seule conversation (relecture #245).
+  await evaluer(`(() => { const b = document.querySelector('#chantiers button[data-chantier="${carnet}"]'); b.click(); b.click(); })()`);
   await attendre(2500);
   emettre({ scenario: "ouvrir", avant: avantOuvrir, ...(await evaluer(`(async () => {
     const a = ${appel};

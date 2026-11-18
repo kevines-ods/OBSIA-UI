@@ -40,16 +40,30 @@ function chargerChantiers() {
 // 2026-11-18 : ouvrir un chantier envoie aussi l'amorce — les chemins du
 // carnet et du résumé du projet — comme « Lancer une discussion » depuis le
 // carnet : l'agent sait sur quoi il travaille sans qu'on le lui réexplique.
+// Un second clic pendant l'ouverture ne crée pas une seconde conversation
+// (relecture #245) : la liste est un écouteur délégué, le verrou est ici.
+let ouvertureEnCours = false;
 function ouvrirChantier(carnet) {
+  if (ouvertureEnCours) return undefined;
+  ouvertureEnCours = true;
   return tenter(async () => {
-    const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
-    const session = await appel("POST", "/sessions", { chantier: carnet });
-    document.getElementById("nouvelle-session").style.display = "none";
-    document.getElementById("chantiers").style.display = "none";
-    await chargerSessions();
-    choisirSession(session.id);
-    await envoyerAmorce(session.id, frais.amorce);
+    try {
+      await ouvrirChantierSansVerrou(carnet);
+    } finally {
+      ouvertureEnCours = false;
+    }
   });
+}
+
+async function ouvrirChantierSansVerrou(carnet) {
+  const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
+  const session = await appel("POST", "/sessions", { chantier: carnet });
+  document.getElementById("nouvelle-session").style.display = "none";
+  document.getElementById("chantiers").style.display = "none";
+  await chargerSessions();
+  choisirSession(session.id);
+  await envoyerAmorce(session.id, frais.amorce);
+  }
 }
 
 // Le premier tour d'une conversation de chantier. S'il ne part pas, la
