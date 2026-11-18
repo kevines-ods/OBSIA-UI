@@ -482,8 +482,10 @@ class AgentsMixin:
                     # peut valider : pas de commande.
                     if demande is None:
                         return False
+                    # `racine` manquait (2026-11-18) : toute commande d'un
+                    # sous-agent plantait — tests/test_appels_du_pupitre.py.
                     return self.deps.pupitre.demander_commande(
-                        demande, permission, agent=version["agent"],
+                        demande, permission, racine=coffre_reel, agent=version["agent"],
                         delai=self.deps.config.delai_ecriture)
                 if genre in sous_agents.GENRES_D_ECRITURE and niveau == "confiance":
                     # T3b : être dans une zone ne suffit pas — la personne voit
