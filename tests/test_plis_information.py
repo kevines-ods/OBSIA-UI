@@ -99,6 +99,30 @@ try:
         ref = m.get("referme", {})
         verifier("un pli refermé après un premier dépliage ne se rouvre pas au rendu",
                  ref.get("suivi", {}).get("ouvert") is False, str(ref))
+        # Passe du soir (2026-11-17) : avis et erreurs longs, aperçu d'un
+        # message de courrier, et les lignes « où vit ce sous-agent » de la
+        # carte proposée — tout bloc d'information verbeux se replie.
+        verifier("un avis court reste la pastille d'entre les bulles",
+                 etat.get("avisCourt") == "tour terminé sans erreur", str(etat.get("avisCourt")))
+        avis = etat.get("avisLong") or {}
+        verifier("un avis long devient un pli né replié, son début seul visible",
+                 avis.get("ouvert") is False and (avis.get("libelle") or "").startswith("MCP « coffre-parent » non envoyé"),
+                 str(avis))
+        verifier("le libellé du pli échappe le texte : <b> n'y est jamais du gras",
+                 "&lt;b&gt;" in (avis.get("corps") or "") and "<b>" not in (avis.get("corps") or ""), str(avis.get("corps")))
+        verifier("une erreur longue se replie sous son libellé",
+                 etat.get("erreur") == {"ouvert": False}, str(etat.get("erreur")))
+        verifier("l'aperçu complet d'un message à envoyer devient un pli né replié",
+                 etat.get("courrier") == {"ouvert": False}, str(etat.get("courrier")))
+        vivre = etat.get("ouIlVit") or {}
+        verifier("les lignes MCP/droit/bac d'un sous-agent proposé forment un pli né replié",
+                 vivre.get("ouvert") is False and vivre.get("bac") is True, str(vivre))
+        verifier("la carte proposée garde Valider et Refuser hors du pli",
+                 (etat.get("boutonsSousAgentPropose") or []).count("Valider") == 1
+                 and (etat.get("boutonsSousAgentPropose") or []).count("Refuser") == 1,
+                 str(etat.get("boutonsSousAgentPropose")))
+        verifier("le fil compte ses plis : huit blocs d'information repliables",
+                 etat.get("plisInfo") == 8, str(etat.get("plisInfo")))
 finally:
     srv.shutdown()
     srv.server_close()

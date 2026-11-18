@@ -425,7 +425,7 @@ function rendreTour(tour, index, agentSession) {
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
     && !(tour.delegations_non_conduites || []).length) {
-    return vous + `<div class="erreur">${echapper(tour.erreur)}</div>`;
+    return vous + erreurEnHtml(tour.erreur, `e${index}`);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -439,9 +439,9 @@ function rendreTour(tour, index, agentSession) {
   // Ce que l'interface dit du tour (changement de version, reprise…) passe
   // entre les bulles, en pastille centrée : ce n'est la parole de personne.
   let html = vous;
-  for (const avis of tour.avis || []) {
-    html += `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
-  }
+  (tour.avis || []).forEach((avis, i) => {
+    html += avisEnHtml(String(avis), `v${index}-${i}`);
+  });
   html += `<div class="panel bulle-agent" role="group" aria-label="${attribut(tour.agent || agentSession || "agent")}"><div class="panel-head">${entete}`;
   // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
   // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
@@ -464,7 +464,7 @@ function rendreTour(tour, index, agentSession) {
   }
 
   if (tour.erreur) {
-    html += `<div class="erreur">${echapper(tour.erreur)}</div>`;
+    html += erreurEnHtml(tour.erreur, `e${index}`);
   }
 
   if (tour.permission) {
@@ -599,9 +599,33 @@ function pliOuvertParDefaut(texte) {
   if (!texte) return true;
   return texte.split("\n").length <= PLI_LONG_LIGNES && texte.length <= PLI_LONG_CARACTERES;
 }
+
+// Un avis du tour (2026-11-17) : court, il reste la pastille d'entre les bulles
+// — rien ne change pour lui. Long, il devient un pli d'information : son début
+// seul reste visible, le reste se déplie d'un clic. Les avis reviennent à
+// chaque tour (modèle non tenu, MCP non transmis…) et c'est leur répétition
+// qui pollue le fil.
+const AVIS_COURT = 160;
+function avisEnHtml(avis, cle) {
+  if (pliOuvertParDefaut(avis)) {
+    return `<div class="avis-tour" role="note">${echapper(avis)}</div>`;
+  }
+  const debut = avis.length > AVIS_COURT ? avis.slice(0, AVIS_COURT) + "…" : avis;
+  return pliInfos(cle, debut, `<div class="avis-tour" role="note">${echapper(avis)}</div>`, avis);
+}
+
+// Une erreur du tour, même règle : longue, elle se replie sous son libellé.
+function erreurEnHtml(erreur, cle) {
+  const texte = String(erreur || "");
+  if (pliOuvertParDefaut(texte)) return `<div class="erreur">${echapper(texte)}</div>`;
+  return pliInfos(cle, "Erreur", `<div class="erreur">${echapper(texte)}</div>`, texte);
+}
+// Le libellé est **échappé ici** (dette relevée par le contradicteur à la
+// relecture de #234) : un résumé forgé plus tard avec du texte venu d'un tour
+// ne doit pas y mettre du HTML. Les appelants passent du texte, pas du balisage.
 function pliInfos(cle, resume, corpsHtml, texteBrut) {
   return `<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle, pliOuvertParDefaut(texteBrut))}>`
-    + `<summary>${resume}</summary>${corpsHtml}</details>`;
+    + `<summary>${echapper(resume)}</summary>${corpsHtml}</details>`;
 }
 
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
@@ -775,13 +799,19 @@ function rendreSousAgent(c) {
     const options = (c.versions || []).map((x) =>
       `<option value="${attribut(x.id)}"${v && v.id === x.id ? " selected" : ""}${x.lancable ? "" : " disabled"}>`
       + `${echapper(x.nom)}${x.lancable ? "" : ` — ${echapper(x.raison)}`}</option>`).join("");
+    // 2026-11-17 : les quatre lignes qui disent où vit le sous-agent choisi
+    // (MCP, droit, bac, web) forment un pli d'information — le message du pont
+    // sans stdio, à lui seul, dépasse une ligne d'écran. Choix de version et
+    // boutons restent hors du pli : décider ne doit pas demander de déplier.
+    const ouIlVit = [mcpDeVersion(v), droitDEcrire(v), situationDuBac(v), webBloque(v)].filter(Boolean).join("\n");
     return `<div class="action-card sous-agent">${tete}
       <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
+      ${pliInfos(`${c.id}-o`, "Où vit ce sous-agent", `
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
       ${situationDuBac(v) ? `<div class="aide" data-sous-agent-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>` : ""}
-      ${webBloque(v) ? `<div class="aide" data-sous-agent-web-bloque="${attribut(c.id)}">${echapper(webBloque(v))}</div>` : ""}
+      ${webBloque(v) ? `<div class="aide" data-sous-agent-web-bloque="${attribut(c.id)}">${echapper(webBloque(v))}</div>` : ""}`, ouIlVit)}
       <div>
         <button data-sous-agent="${attribut(c.id)}" data-geste="refuser">Refuser</button>
         <button class="accent" data-sous-agent="${attribut(c.id)}" data-geste="valider">Valider</button>
