@@ -290,7 +290,8 @@ jobs:
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           lancer python3 tests/test_replis_mobile.py
           # 2026-11-17 : les blocs d'information du fil — commande du harnais,
-          # outils appelés, aperçu d'une demande, suivi d'un sous-agent — se
+          # outils appelés, avis et erreurs longs, aperçu d'une demande ou
+          # d'un message, suivi d'un sous-agent, « où vit ce sous-agent » — se
           # replient d'un clic ; repliés par défaut quand ils sont longs,
           # ouverts quand ils sont courts, leur état survit aux rendus.
           lancer python3 tests/test_plis_information.py

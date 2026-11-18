@@ -30,7 +30,10 @@ function carteDeMessage(courrier, tourId) {
   if (c.chemin) {
     html += `<div>Fichier : <span class="path">${echapper(c.chemin)}</span></div>`;
   }
-  if (c.apercu) html += `<pre class="action-apercu">${echapper(c.apercu)}</pre>`;
+  // 2026-11-17 : l'aperçu complet du fichier devient un pli d'information —
+  // il peut compter des dizaines de lignes et c'est lui qui polluait le fil.
+  if (c.apercu) html += pliInfos(`m${tourId}`, "Aperçu du message",
+    `<pre class="action-apercu">${echapper(c.apercu)}</pre>`, c.apercu);
   if (statut === "en_attente") {
     html += `<div>
       <button data-courrier-decision="renoncer" data-courrier-tour="${attribut(tourId)}">Ne pas envoyer</button>

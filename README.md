@@ -363,7 +363,7 @@ python3 tests/test_courrier_traite_page.py  # T3b du courrier : la carte et le g
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
-python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
+python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent ») se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_arreter_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
 python3 tests/test_reprise_du_fil.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
