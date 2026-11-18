@@ -101,11 +101,17 @@ def main():
     # Le pont et son journal vivent dans le dossier de travail : seul (avec
     # le dossier ouvert) il est visible **dans** le bac — /tmp du harnais,
     # lui, n'y est pas (tmpfs privé de bwrap).
+    # Le faux pont sur le PATH : le binaire compte, pas les arguments. Son
+    # interprète **du système** : le pont tourne dans le bac, qui ne monte ni
+    # le venv du harnais ni son python — `sys.executable` pourrait y être
+    # invisible (/srv, venv), et le shebang suivrait.
+    interprete = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") \
+        else sys.executable
     binaires = os.path.join(travail, "bin")
     os.makedirs(binaires)
     pont = os.path.join(binaires, "opencode")
     with open(pont, "w", encoding="utf-8") as f:
-        f.write(PONT.format(python=sys.executable))
+        f.write(PONT.format(python=interprete))
     os.chmod(pont, 0o755)
     os.environ["PATH"] = binaires + os.pathsep + os.environ.get("PATH", "")
 
