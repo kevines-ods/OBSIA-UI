@@ -71,6 +71,9 @@ CONSIGNE_MCP_SEULS = CONSIGNE_AVEC_OUTILS + (
     "terminal à toi, en dehors de ce qu'ils offrent."
 )
 
+#: La consigne de tête selon ce que l'interface joint au message.
+_CONSIGNES = {"": CONSIGNE_SANS_OUTILS, "natifs": CONSIGNE_AVEC_OUTILS, "mcp": CONSIGNE_MCP_SEULS}
+
 #: Une première phrase plus longue est coupée : le contexte doit rester compact.
 PHRASE_MAX = 240
 #: Une description de compétence plus longue est coupée, pour la même raison.
@@ -220,6 +223,9 @@ def prompt_systeme(chemin_coffre: str, agent: vault.Agent, outils: str = "") -> 
     fichiers dont il dépend a changé. `outils` dit ce que l'interface joint au
     message, et la consigne de tête le suit : "" aucun outil, "natifs" les
     outils du harnais (MCP compris s'il y en a), "mcp" les outils MCP seuls."""
+    if outils not in _CONSIGNES:
+        # Une faute de frappe retomberait sur « pas d'outils » sans un bruit.
+        raise ValueError(f"outils inconnu : {outils!r} (attendu : '', 'natifs' ou 'mcp')")
     empreinte = _empreinte(chemin_coffre, agent)
     cle = (chemin_coffre, agent.nom, outils)
     with _VERROU_CACHE:
@@ -240,8 +246,7 @@ def _composer(chemin_coffre: str, agent: vault.Agent, outils: str = "") -> str:
     # identique d'un tour à l'autre, ce qui est ce que le cache de préfixe
     # exige ; aucun gain de cache n'est revendiqué sans capture des champs
     # `cached_tokens` (OpenAI) / `prompt_cache_hit_tokens` (DeepSeek).
-    consigne = {"natifs": CONSIGNE_AVEC_OUTILS, "mcp": CONSIGNE_MCP_SEULS}.get(outils, CONSIGNE_SANS_OUTILS)
-    parties = [consigne, CONSIGNE_LANGUE]
+    parties = [_CONSIGNES[outils], CONSIGNE_LANGUE]
     blocs = blocs_du_contrat(chemin_coffre)
     if blocs:
         parties.append(

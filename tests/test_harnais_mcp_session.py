@@ -225,6 +225,8 @@ verifier("… et la consigne « pas d'outils » reste",
 # boîte non nulle mais vide — la consigne ne doit pas promettre d'outils.
 corps_recus.clear()
 t = tour(base, vide["id"], "Bonjour")
+verifier("MCP coché qui ne publie aucun outil : la boîte s'est bien ouverte, vide",
+         "Outils MCP envoyés au modèle : aucun." in " ".join(t.get("avis") or []), t.get("avis"))
 verifier("MCP coché qui ne publie aucun outil : aucun outil envoyé",
          not corps_recus[0].get("tools"), f"{corps_recus[0].get('tools')}")
 verifier("… et la consigne « pas d'outils » reste",
