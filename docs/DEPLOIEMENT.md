@@ -143,8 +143,11 @@ le passage refuse net, jamais une ligne écrite hors du coffre :
     2026-11-18 09:12:03 déployé 931697b → c4438ac (3 commit(s) franchi(s), dépendances intactes)
     2026-11-18 09:41:17 retour arrière c4438ac → 931697b (vérification de service échouée) — service relancé et vérifié sur le sommet d'avant
     2026-11-18 10:03:44 retour arrière INCOMPLET ab12cd3 → c4438ac (échec du retour arrière lui-même : relance échouée — le lanceur a dit : …)
+    2026-11-18 10:17:02 retour arrière IMPOSSIBLE ab12cd3 → c4438ac (le reset a échoué) — l'arbre est resté sur ab12cd3
 
-Jamais de jeton, jamais d'adresse : des sommets Git et un verdict. Les aperçus
+Jamais de jeton, jamais d'adresse : des sommets Git et un verdict — et la
+parole du lanceur retenue dans la trace passe une barrière à formes de secret
+(mêmes formes que `garde_des_secrets.py`, masquées plutôt que refusées). Les aperçus
 détaillés par PR (`2026-11-18-apercu-deploiement-PR238.md`, etc.) restent
 l'écriture de l'Administrateur quand il regarde un déploiement de près ; la
 trace automatique ne remplace pas cette lecture — elle empêche qu'une fusion

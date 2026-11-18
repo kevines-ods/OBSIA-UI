@@ -209,11 +209,25 @@ relancer() {
     if ! RELANCE_SORTIE="$("$LANCEUR" lancer 2>&1)"; then
         echo "relance échouée — le lanceur a dit :" >&2
         printf '%s\n' "$RELANCE_SORTIE" >&2
-        DERNIERE_PAROLE_LANCEUR=$(printf '%s\n' "$RELANCE_SORTIE" | head -n 1)
+        DERNIERE_PAROLE_LANCEUR=$(printf '%s\n' "$RELANCE_SORTIE" | head -n 1 | masquer_formes_de_secret)
         return 1
     fi
     DERNIERE_PAROLE_LANCEUR=""
     return 0
+}
+
+# La barrière anti-secret de la trace (relecture de #241) : le serveur refuse
+# d'écrire ce qui porte une forme de secret (garde_des_secrets.py) ; la trace
+# de déploiement, elle, **masque** au lieu de refuser — le diagnostic ne doit
+# pas coûter un déploiement. Mêmes formes que la garde du serveur, par un
+# équivalent shell : clé d'âge, clé privée PEM, jeton GitHub, clé sk-, clé AWS.
+masquer_formes_de_secret() {
+    sed -E \
+        -e 's/age-secret-key-1[^[:space:]]*/[secret masqué]/g' \
+        -e 's/-----BEGIN [A-Z ]*PRIVATE KEY-----.*/[secret masqué]/g' \
+        -e 's/(ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}/[secret masqué]/g' \
+        -e 's/sk-[A-Za-z0-9_-]{20,}/[secret masqué]/g' \
+        -e 's/AKIA[0-9A-Z]{16}/[secret masqué]/g'
 }
 
 # Une valeur pour une ligne Environment= de l'unité (relecture de #240) :
@@ -370,14 +384,27 @@ if [ "$DEPENDANCES_CHANGEES" = "1" ]; then
     # partir sur un redémarrage qui s'appuierait sur des
     # dépendances non installées serait déployer un état non tenu.
     if ! reinstaller_dependances; then
-        git reset --hard --quiet "$ICI"
-        consigner "retour arrière $LOIN → $ICI (dépendances : le venv n'a pas suivi requirements.txt)"
+        # Le reset se garde aussi ici (relecture de #241) : un reset qui échoue
+        # sous set -euo pipefail interromprait sans rien consigner.
+        if git reset --hard --quiet "$ICI"; then
+            consigner "retour arrière $LOIN → $ICI (dépendances : le venv n'a pas suivi requirements.txt)"
+        else
+            echo "Le retour arrière n'a pas rejoint $ICI — l'arbre est resté sur $LOIN : à la main : git -C $DEPOT reset --hard $ICI" >&2
+            consigner "retour arrière IMPOSSIBLE $LOIN → $ICI (le reset a échoué) — l'arbre est resté sur $LOIN"
+        fi
         exit 1
     fi
 fi
 
 if ! relancer || ! verification; then
-    git reset --hard --quiet "$ICI"
+    # Le reset se garde (relecture de #241) : sous set -euo pipefail, un reset
+    # qui échoue (verrou Git, disque plein) interromprait sans rien consigner
+    # — l'arbre resterait déployé et la trace muette.
+    if ! git reset --hard --quiet "$ICI"; then
+        echo "Le retour arrière n'a pas rejoint $ICI — l'arbre est resté sur $LOIN : à la main : git -C $DEPOT reset --hard $ICI, puis relancer : $LANCEUR lancer" >&2
+        consigner "retour arrière IMPOSSIBLE $LOIN → $ICI (le reset a échoué) — l'arbre est resté sur $LOIN"
+        exit 1
+    fi
     [ "$DEPENDANCES_CHANGEES" = "1" ] && reinstaller_dependances || true
     # Le retour arrière se vérifie lui-même (relecture de #241) : reset,
     # relance, puis les deux épreuves de verification(). Un retour arrière

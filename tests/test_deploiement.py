@@ -29,6 +29,9 @@ import time
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 DEPLOYER = os.path.join(RACINE, "deploiement", "deployer.sh")
+# Le git vrai pour le shim qui simule un reset refusé (relecture de #241) :
+# capturé avant tout PATH modifié.
+GIT_VRAI = shutil.which("git")
 
 ECHECS = []
 
@@ -337,6 +340,50 @@ def main():
              r.returncode == 1 and "INCOMPLET" in trace_lue().splitlines()[-1]
              and "le retour arrière ne relance pas" in r.stderr,
              f"rc={r.returncode} trace={trace_lue().splitlines()[-1]!r}")
+
+    # -- la barrière anti-secret de la trace (relecture de #241) ------------
+    # La garantie que le lanceur n'imprime jamais le jeton est structurelle ;
+    # la trace pose pourtant sa barrière : une valeur à forme de secret dans
+    # la première ligne du lanceur s'y masque — le diagnostic ne cède pas
+    # au secret, il le barre.
+    apres_secret = tete()
+    pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# état secret\n"))
+    lanceur_secret = os.path.join(travail, "lanceur-secret.sh")
+    with open(lanceur_secret, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                "echo 'échec : jeton ghp_abcdefghijklmnopqrstuvwxyz123456 refusé' >&2\n"
+                "exit 1\n")
+    os.chmod(lanceur_secret, 0o755)
+    r = passer(OBSIA_UI_LANCEUR=lanceur_secret)
+    verifier("une forme de secret dans la parole du lanceur se masque dans la trace — jamais recopiée",
+             r.returncode == 1 and tete() == apres_secret
+             and "ghp_" in r.stderr
+             and "ghp_" not in trace_lue().splitlines()[-1]
+             and "[secret masqué]" in trace_lue().splitlines()[-1],
+             f"rc={r.returncode} trace={trace_lue().splitlines()[-1]!r}")
+
+    # -- le reset du retour arrière échoue : rien ne se tait (relecture #241)
+    # Un verrou Git sur l'index ferait échouer le reset sous set -e, sans
+    # consigner — l'arbre resterait déployé et la trace muette. Le shim git
+    # simule ce refus : la trace doit dire « IMPOSSIBLE » et l'état réel.
+    avant_reset = tete()
+    pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# état coincé\n"))
+    coince = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
+    git_shim = os.path.join(shims, "git")
+    with open(git_shim, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                'case "$1" in reset) echo "simulons : index verrouillé" >&2; exit 3 ;; esac\n'
+                f'exec {GIT_VRAI} "$@"\n')
+    os.chmod(git_shim, 0o755)
+    r = passer(OBSIA_UI_LANCEUR=lanceur_fantome)
+    os.remove(git_shim)
+    verifier("reset du retour arrière échoué : trace « IMPOSSIBLE », sortie non nulle, état réel dit",
+             r.returncode == 1 and tete() == coince
+             and "IMPOSSIBLE" in trace_lue().splitlines()[-1]
+             and coince[:7] in trace_lue().splitlines()[-1]
+             and "l'arbre est resté sur" in trace_lue().splitlines()[-1]
+             and "n'a pas rejoint" in r.stderr,
+             f"rc={r.returncode} head={tete()[:7]} trace={trace_lue().splitlines()[-1]!r}")
 
     # -- sops absent : le timer refuse de s'installer en silence -----------
     # Le PATH de systemd --user ne voit pas ~/.local/bin : l'installation
