@@ -113,6 +113,48 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
         self.assertIn(str(perilleux), sortie)
         self.assertFalse(unite.exists(), f"unité écrite malgré le refus : {unite}")
 
+    def test_l_unite_porte_le_path_du_shell_qui_installe(self):
+        """Le service ne doit son PATH à personne d'extérieur (épreuve VM du
+        2026-11-18 : le DefaultEnvironment du user.conf était la seule raison
+        que l'unité trouvait sops). Le PATH du shell qui installe suit l'unité,
+        quoté pour systemd : un chemin avec espace reste entier, un `$` y est
+        doublé — `$` seul subirait l'expansion systemd.
+        """
+        avec_espace = self.dossier / "un dossier avec espace$chose"
+        avec_espace.mkdir(parents=True, exist_ok=True)
+        path_instal = (
+            f"{avec_espace}{os.pathsep}"
+            f"{self.binaire_sops().parent}{os.pathsep}{PATH_MINIMAL}"
+        )
+        resultat, unite = self.installer_unite(env={"PATH": path_instal})
+
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        texte = unite.read_text(encoding="utf-8")
+        ligne_path = [
+            l for l in texte.splitlines() if l.startswith('Environment="PATH=')
+        ]
+        self.assertEqual(len(ligne_path), 1, str(ligne_path))
+        # Le dossier avec espace reste entier (guillemets), le `$` y est
+        # doublé — `$` seul subirait l'expansion systemd.
+        attendu = f"{avec_espace}".replace("$chose", "$$chose")
+        self.assertIn(attendu, ligne_path[0])
+        # Le sops du shell d'installation reste visible de l'unité : c'est
+        # le but du portage (le PATH minimal ne voit pas ~/.local/bin).
+        self.assertIn(f"{self.binaire_sops().parent}:", ligne_path[0])
+
+    def test_un_path_avec_un_pour_cent_est_refuse(self):
+        """`%` est un spécificateur systemd : un PATH qui en porte ne s'écrit pas."""
+        path = f"{self.dossier}/cent%borne{os.pathsep}{PATH_MINIMAL}"
+        resultat, unite = self.installer_unite(
+            env={"PATH": path, "OBSIA_UI_SOPS": str(self.binaire_sops())}
+        )
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("PATH", sortie)
+        self.assertIn("%", sortie)
+        self.assertFalse(unite.exists(), f"unité écrite malgré le refus : {unite}")
+
     def test_un_chemin_avec_un_pour_cent_est_refuse(self):
         """`%` est un spécificateur systemd : `%i` deviendrait autre chose."""
         self._refus_du_chemin("%")

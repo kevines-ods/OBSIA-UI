@@ -959,6 +959,14 @@ if [ "$commande" = service ]; then
     exec bash -c "$interne"
 fi
 
+# Une valeur pour une ligne Environment= de l'unité (épreuve VM du 2026-11-18,
+# même mécanisme que le installer-timer de deployer.sh, PR #241) : entre
+# guillemets doubles, avec les échappements que systemd y honore — antislash,
+# guillemet, et le dollar doublé (`$` seul subirait l'expansion systemd).
+valeur_pour_unite() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\$\$/g'
+}
+
 # ── installer-unite : écrire l'unité, l'activer, la lancer ────────────────
 # Aucun secret n'y entre : le mode `service` relit .env à chaque démarrage.
 # Régénérer au même endroit après un démarrage du dossier — l'unité garde les
@@ -1014,6 +1022,17 @@ if [ "$commande" = installer-unite ]; then
         exit 1
         ;;
     esac
+    # Le PATH porté suit le même régime (épreuve VM du 2026-11-18) : `%` y est
+    # un spécificateur systemd qui ne s'échappe pas dans Environment= — un PATH
+    # qui en porte un se refuse, il ne s'écrit pas. L'antislash et le guillemet,
+    # eux, s'échappent par valeur_pour_unite.
+    case "$PATH" in
+    *%*)
+        echo "Le PATH contient « % », que systemd interpréterait dans Environment= : l'unité ne démarrerait pas sur ce PATH." >&2
+        echo "  Régler un PATH sans ce caractère, puis relancer : ./$(basename "$0") installer-unite" >&2
+        exit 1
+        ;;
+    esac
     mkdir -p "$CHEMIN_UNITES"
     # Ce que l'unité porte comme environnement. `OBSIA_UI_VENV` n'y entre que
     # s'il est réglé : un venv posé ailleurs que le défaut (`/srv/venvs/obsia-ui`)
@@ -1035,6 +1054,14 @@ Environment=\"OBSIA_UI_SOPS=${SOPS_ABSOLU}\""
         lignes_env="${lignes_env}
 Environment=\"OBSIA_UI_VENV=${OBSIA_UI_VENV}\""
     fi
+    # Le service ne doit son PATH à personne d'extérieur (épreuve VM du
+    # 2026-11-18 : le DefaultEnvironment du user.conf était la seule raison que
+    # l'unité trouvait sops) : le PATH du shell qui installe suit l'unité —
+    # `claude`, `vibe`, `vibe-acp` et `sops` vivent dans ~/.local/bin,
+    # invisible d'une unité --user. Même mécanisme que le installer-timer de
+    # deployer.sh : la valeur échappée pour systemd.
+    lignes_env="${lignes_env}
+Environment=\"PATH=$(valeur_pour_unite "$PATH")\""
     neuve=$(mktemp "$CHEMIN_UNITES/.$NOM_UNITE.XXXXXX")
     cat >"$neuve" <<FIN
 # OBSIA-UI — unité utilisateur, générée par lancer-obsia-ui.sh installer-unite.
