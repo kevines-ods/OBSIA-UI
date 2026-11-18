@@ -44,7 +44,10 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
    un venv `uv` n'a pas de pip — `uv pip install --python "$VENV/bin/python"`,
    sinon `python -m pip` dans le venv ; **aucun des trois** : refus bruyant et
    retour arrière, jamais un échec silencieux au milieu d'une fusion ;
-6. redémarrage par `./lancer-obsia-ui.sh lancer` ;
+6. redémarrage par `./lancer-obsia-ui.sh lancer` — **la sortie du lanceur se
+   voit** (vérification du 2026-11-18) : un redémarrage qui échoue ne meurt
+   jamais en silence ; sa sortie va sur stderr du passage et sa première ligne
+   dans la trace, avec le verdict ;
 7. vérification minimale : `systemctl --user is-active obsia-ui` **et** la page
    racine servie en **200** — l'adresse, si `OBSIA_UI_URL_TEST` ne la fixe pas,
    se compose **sans rien deviner** : l'hôte vient du `.env` du service
@@ -54,7 +57,11 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
    déjà, et un port illisible refuse net — jamais déduit
 8. échec à l'une des deux → **retour arrière** : `git reset --hard` au sommet
    d'avant, dépendances réinstallées si elles l'avaient été, redémarrage —
-   consigné dans la trace, sortie 1.
+   puis **le retour arrière se vérifie lui-même** : unité active et page en 200
+   sur le sommet d'avant, sinon trace distincte
+   (« retour arrière INCOMPLET … ») et sortie non nulle — jamais un état à
+   moitié déployé en silence. Réussi, le service relancé et vérifié se consigne
+   dans la trace, sortie 1 pour le déploiement lui-même.
 
 ## Le verrou
 
@@ -93,6 +100,19 @@ C'est tout : l'unité service et le timer sont écrits dans
 de l'utilisateur `kevines` persiste par *linger* — le timer bat sans session
 ouverte (même régime que l'unité `obsia-ui.service`).
 
+Deux protections tiennent au moment de l'installation (vérification du
+2026-11-18, une unité `--user` ne voit pas `~/.local/bin` dans son PATH) :
+
+- **garde sops** : `installer-timer` refuse bruyamment (sortie non nulle) si
+  `sops` est absent du PATH — le lanceur du déploiement décode le jeton par
+  sops, une unité sans lui est condamnée à faire des retours arrière muets ;
+- **PATH porté** : l'unité écrite reçoit
+  `Environment="PATH=<le PATH du shell qui installe>"` (quoté et échappé pour
+  systemd) — `sops` peut exister au shell d'installation et rester invisible à
+  l'unité : c'était le cas d'`ia`, mesuré. L'arbitrage est à deux filets : la
+  garde attrape l'installation où sops n'existe nulle part, le PATH porté
+  attrape l'installation où sops existe mais hors du PATH accordé à l'unité.
+
 Arrêt du déploiement automatique :
 
     systemctl --user disable --now obsia-ui-deploiement.timer
@@ -109,7 +129,8 @@ dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou).
 
 `installer-timer` porte, dans l'unité qu'il écrit, la trace et l'adresse
 réglées dans le shell qui installe (`Environment=OBSIA_UI_TRACE=…`,
-`Environment=OBSIA_UI_URL_TEST=…`) — le drop-in de rattrapage de la première
+`Environment=OBSIA_UI_URL_TEST=…`), **et le PATH de ce même shell**
+(`Environment="PATH=…"`) — le drop-in de rattrapage de la première
 installation n'est plus nécessaire ; un environnement réglé plus tard (drop-in,
 shell d'un run manuel) reste toujours prioritaire sur l'unité installée.
 
@@ -120,7 +141,8 @@ Une ligne par tentative, dans le fichier désigné par `OBSIA_UI_TRACE`
 le passage refuse net, jamais une ligne écrite hors du coffre :
 
     2026-11-18 09:12:03 déployé 931697b → c4438ac (3 commit(s) franchi(s), dépendances intactes)
-    2026-11-18 09:41:17 retour arrière c4438ac → 931697b (vérification de service échouée)
+    2026-11-18 09:41:17 retour arrière c4438ac → 931697b (vérification de service échouée) — service relancé et vérifié sur le sommet d'avant
+    2026-11-18 10:03:44 retour arrière INCOMPLET ab12cd3 → c4438ac (échec du retour arrière lui-même : relance échouée — le lanceur a dit : …)
 
 Jamais de jeton, jamais d'adresse : des sommets Git et un verdict. Les aperçus
 détaillés par PR (`2026-11-18-apercu-deploiement-PR238.md`, etc.) restent
@@ -129,14 +151,18 @@ trace automatique ne remplace pas cette lecture — elle empêche qu'une fusion
 reste **non déployée sans que personne ne le voie** (arrivé entre #236 et
 #238, consigné dans l'aperçu du 2026-11-18).
 
-`tests/test_deploiement.py` éprouve aussi les trois corrections du 2026-11-18 :
+`tests/test_deploiement.py` éprouve aussi les corrections du 2026-11-18 :
 l'adresse lue du `.env` quand la surcharge manque, le refus net sans
-`OBSIA_UI_TRACE`, l'installation par `uv` d'un venv sans pip, et le refus
-bruyant — retour arrière — quand aucun moyen n'est disponible.
+`OBSIA_UI_TRACE`, l'installation par `uv` d'un venv sans pip, le refus
+bruyant — retour arrière — quand aucun moyen n'est disponible ; et la
+vérification du même jour : la sortie d'un lanceur qui meurt (stderr **et**
+trace, « INCOMPLET »), la relance du retour arrière qui meurt, le retour
+arrière vérifié, et la garde sops de `installer-timer`.
 
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,
 un lanceur factice, un serveur de page : rien à déployer, déploiement à
 l'identique, dépendances réinstallées, retour arrière sur échec de
-vérification, refus d'arbre sale.
+vérification (vérifié), lanceur qui meurt (sortie visible, « INCOMPLET »),
+refus d'arbre sale, garde sops de l'installation.

@@ -265,16 +265,90 @@ def main():
              f"rc={r.returncode} head={tete()[:7]} {r.stderr[-200:]}")
 
     # -- retour arrière sur échec de vérification ---------------------------
-    page.shutdown()
-    page.server_close()
+    # L'échec est propre au sommet déployé, pas à la page (relecture de #241 :
+    # le retour arrière se vérifie lui aussi) : l'unité s'annonce inactive au
+    # premier contrôle, puis redevient active — le sommet d'avant relancé
+    # doit passer les deux épreuves, et la trace le dire.
+    marqueur_inactive = os.path.join(marqueurs, "inactive-une-fois")
+    compteur_inactive = os.path.join(marqueurs, "inactive-vu")
+    with open(os.path.join(shims, "systemctl"), "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                f"mkdir -p {marqueurs}\n"
+                'case "$*" in *is-active*) '
+                f'if [ -f {marqueur_inactive} ] && [ ! -f {compteur_inactive} ]; then '
+                f'touch {compteur_inactive}; echo inactive; exit 1; fi; '
+                "echo active; exit 0 ;; esac\n"
+                "exit 0\n")
+    os.chmod(os.path.join(shims, "systemctl"), 0o755)
     avant = tete()
     pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# état rompu\n"))
     rompu = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
+    open(marqueur_inactive, "w").close()
     r = passer()
-    verifier("vérification échouée : retour arrière au sommet d'avant, trace de retour",
-             r.returncode == 1 and tete() == avant and "retour arrière" in trace_lue() and rompu[:7] in trace_lue(),
-             f"rc={r.returncode} head={tete()[:7]}")
+    os.remove(marqueur_inactive)
+    verifier("vérification échouée : retour arrière au sommet d'avant, vérifié, trace de retour",
+             r.returncode == 1 and tete() == avant and "retour arrière" in trace_lue() and rompu[:7] in trace_lue()
+             and "service relancé et vérifié sur le sommet d'avant" in trace_lue().splitlines()[-1]
+             and "INCOMPLET" not in trace_lue().splitlines()[-1],
+             f"rc={r.returncode} head={tete()[:7]} trace={trace_lue().splitlines()[-1]!r}")
+    # La suite n'a plus besoin de la page : les épreuves qui suivent échouent
+    # au redémarrage, avant toute adresse éprouvée.
+    page.shutdown()
+    page.server_close()
     page.socket.close()
+
+    # -- le lanceur meurt : sa sortie se voit, pas d'échec muet -----------
+    # (aperçu de vérification du 2026-11-18 : sops absent du PATH de l'unité,
+    # le lanceur mourait en silence — six essais pour le diagnostic.)
+    guardes_avant = tete()
+    pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# état fantôme\n"))
+    fantome = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
+    lanceur_fantome = os.path.join(travail, "lanceur-fantome.sh")
+    with open(lanceur_fantome, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                "echo 'le lanceur meurt : sops introuvable' >&2\n"
+                "exit 1\n")
+    os.chmod(lanceur_fantome, 0o755)
+    r = passer(OBSIA_UI_LANCEUR=lanceur_fantome)
+    verifier("lanceur mort : sa sortie se voit sur stderr et dans la trace — retour arrière INCOMPLET",
+             r.returncode == 1 and tete() == guardes_avant
+             and "relance échouée — le lanceur a dit :" in r.stderr
+             and "le lanceur meurt : sops introuvable" in r.stderr
+             and "INCOMPLET" in r.stderr
+             and "INCOMPLET" in trace_lue().splitlines()[-1]
+             and "le lanceur a dit" in trace_lue().splitlines()[-1]
+             and "le lanceur meurt : sops introuvable" in trace_lue().splitlines()[-1],
+             f"rc={r.returncode} head={tete()[:7]} stderr={r.stderr[-200:]!r} trace={trace_lue().splitlines()[-1]!r}")
+
+    # Même verdict quand c'est la relance du retour arrière qui meurt :
+    # la première passe relance bien, la vérification échoue, et la seconde
+    # relance (celle du retour arrière) meurt — INCOMPLET, pas de silence.
+    lanceur_mourant = os.path.join(travail, "lanceur-mourant.sh")
+    marqueur_relances = os.path.join(marqueurs, "relances-mourant")
+    with open(lanceur_mourant, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                f"mkdir -p {marqueurs}\n"
+                f"printf '%s\\n' \"$*\" >> {marqueur_relances}\n"
+                'if [ -f "$0.voici" ]; then echo "le retour arrière ne relance pas" >&2; exit 1; fi\n'
+                f'touch "$0.voici"\n')
+    os.chmod(lanceur_mourant, 0o755)
+    r = passer(OBSIA_UI_LANCEUR=lanceur_mourant)
+    verifier("la relance du retour arrière qui meurt : trace « INCOMPLET », sortie non nulle",
+             r.returncode == 1 and "INCOMPLET" in trace_lue().splitlines()[-1]
+             and "le retour arrière ne relance pas" in r.stderr,
+             f"rc={r.returncode} trace={trace_lue().splitlines()[-1]!r}")
+
+    # -- sops absent : le timer refuse de s'installer en silence -----------
+    # Le PATH de systemd --user ne voit pas ~/.local/bin : l'installation
+    # doit exiger sops ici, avant d'écrire une unité condamnée.
+    r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
+                       env={**os.environ, **env,
+                            "PATH": shims + os.pathsep + "/usr/bin:/bin"},
+                       capture_output=True, text=True, timeout=120)
+    verifier("installer-timer sans sops dans le PATH : refus bruyant, sortie non nulle, pas d'unité écrite",
+             r.returncode == 1 and "sops est absent du PATH" in r.stderr
+             and not os.path.exists(os.path.join(xdg, "systemd", "user", "obsia-ui-deploiement.service")),
+             f"rc={r.returncode} {r.stderr[-200:]}")
 
     # -- flock absent -------------------------------------------------------
     sans_flock = os.path.join(travail, "sans-flock-lock")
@@ -320,6 +394,16 @@ def main():
              'Environment="OBSIA_UI_TRACE=/srv/mon coffre/_MAINTENANCE/deploiements-$$chose.md"' in unites_contenu
              and 'Environment="OBSIA_UI_URL_TEST=http://100.64.0.6:8081"' in unites_contenu,
              str([l for l in unites_contenu.splitlines() if "Environment=" in l]))
+    # Le PATH du shell qui installe suit l'unité (relecture de #241) : sans lui,
+    # systemd --user ne voit pas ~/.local/bin, où vit sops — le lanceur mourait
+    # en silence à chaque passage (aperçu de vérification du 2026-11-18).
+    lignes_path = [l for l in unites_contenu.splitlines() if l.startswith("Environment=\"PATH=")]
+    path_instal = os.environ.get("PATH", "")
+    verifier("l'unité porte le PATH de l'installation, quoté — sops y reste visible",
+             len(lignes_path) == 1 and lignes_path[0].startswith("Environment=\"PATH=")
+             and path_instal.split(os.pathsep)[0] in lignes_path[0]
+             and lignes_path[0].endswith('"'),
+             str(lignes_path))
 
     shutil.rmtree(travail, ignore_errors=True)
     print()

@@ -199,10 +199,21 @@ verification() {
 }
 
 # Le pilotage du service passe par le lanceur — lui seul sait le venv, le jeton
-# (sops) et l'unité. Le relancement échoué n'est pas fatale ici : la
-# vérification qui suit décide du retour arrière.
+# (sops) et l'unité. Le relancement échoué n'est pas fatal ici : la
+# vérification qui suit décide du retour arrière. L'échec muet, si : le lanceur
+# dit pourquoi (l'aperçu de vérification du 2026-11-18 a coûté six essais pour
+# un sops absent du PATH de l'unité) — sa sortie va sur stderr, et la trace
+# retient au moins sa première ligne.
+RELANCE_SORTIE=""
 relancer() {
-    "$LANCEUR" lancer || return 1
+    if ! RELANCE_SORTIE="$("$LANCEUR" lancer 2>&1)"; then
+        echo "relance échouée — le lanceur a dit :" >&2
+        printf '%s\n' "$RELANCE_SORTIE" >&2
+        DERNIERE_PAROLE_LANCEUR=$(printf '%s\n' "$RELANCE_SORTIE" | head -n 1)
+        return 1
+    fi
+    DERNIERE_PAROLE_LANCEUR=""
+    return 0
 }
 
 # Une valeur pour une ligne Environment= de l'unité (relecture de #240) :
@@ -214,6 +225,17 @@ valeur_pour_unite() {
 }
 
 installer_timer() {
+    # Garde sops, arbitrage à deux filets (aperçu de vérification du
+    # 2026-11-18) : la garde attrape ici l'installation où sops n'existe
+    # nulle part — refus bruyant avant même d'écrire l'unité ; le PATH porté
+    # ci-dessous attrape l'installation où sops existe, mais hors du PATH
+    # que systemd --user accorde à l'unité — ~/.local/bin n'y figure pas,
+    # c'était le cas d'ia, mesuré. Aucun des deux ne laisse l'unité mourir
+    # en silence.
+    if ! command -v sops >/dev/null 2>&1; then
+        echo "sops est absent du PATH — le lanceur du déploiement ne saurait pas relancer le service (jeton illisible). L'installer, ou fixer le PATH, avant d'installer le timer." >&2
+        exit 1
+    fi
     mkdir -p "$CHEMIN_UNITES"
     # La trace (et l'adresse, si l'installeur la fixe) suit l'installation :
     # réglées dans le shell qui installe, elles sont portées par l'unité —
@@ -228,6 +250,11 @@ Environment=\"OBSIA_UI_TRACE=$(valeur_pour_unite "$OBSIA_UI_TRACE")\""
         IMPLICITES="$IMPLICITES
 Environment=\"OBSIA_UI_URL_TEST=$(valeur_pour_unite "$OBSIA_UI_URL_TEST")\""
     fi
+    # Le PATH du shell qui installe suit l'unité : systemd --user n'accorde
+    # pas ~/.local/bin, où vit souvent sops — sans ce portage, le lanceur
+    # mourait en silence à chaque passage (aperçu du 2026-11-18).
+    IMPLICITES="$IMPLICITES
+Environment=\"PATH=$(valeur_pour_unite "$PATH")\""
     cat >"$CHEMIN_UNITES/$NOM_TIMER.service" <<UNITE
 # OBSIA-UI — déploiement automatique au sommet de main (écrit par deployer.sh).
 [Unit]
@@ -352,8 +379,23 @@ fi
 if ! relancer || ! verification; then
     git reset --hard --quiet "$ICI"
     [ "$DEPENDANCES_CHANGEES" = "1" ] && reinstaller_dependances || true
-    relancer || echo "Le retour arrière n'a pas pu relancer le service — à la main : $LANCEUR lancer" >&2
-    consigner "retour arrière $LOIN → $ICI (vérification de service échouée)"
+    # Le retour arrière se vérifie lui-même (relecture de #241) : reset,
+    # relance, puis les deux épreuves de verification(). Un retour arrière
+    # qui échoue laisse la VM à moitié déployée — jamais en silence : trace
+    # distincte (« INCOMPLET ») et sortie non nulle. Quand il réussit, la
+    # trace le dit : le sommet d'avant est servi, pas seulement atteint.
+    MOTIF_INCOMPLET=""
+    if ! relancer; then
+        MOTIF_INCOMPLET="relance échouée — le lanceur a dit : $DERNIERE_PAROLE_LANCEUR"
+    elif ! verification; then
+        MOTIF_INCOMPLET="le service relancé ne vérifie pas sur le sommet d'avant"
+    fi
+    if [ -n "$MOTIF_INCOMPLET" ]; then
+        echo "Retour arrière INCOMPLET ($MOTIF_INCOMPLET) — à la main : $LANCEUR lancer, puis reprendre." >&2
+        consigner "retour arrière INCOMPLET $LOIN → $ICI (échec du retour arrière lui-même : $MOTIF_INCOMPLET)"
+        exit 1
+    fi
+    consigner "retour arrière $LOIN → $ICI (vérification de service échouée) — service relancé et vérifié sur le sommet d'avant"
     exit 1
 fi
 
