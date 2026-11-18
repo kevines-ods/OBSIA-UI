@@ -131,6 +131,11 @@ class McpMixin:
             if interdit is not None:
                 self._json(400, {"erreur": sous_agents.raison_interdit_au_sous_agent(interdit)})
                 return
+        reserve = next((n for n in module_versions.reserves_coches({**version, "mcp": noms})), None)
+        if reserve is not None:
+            self._json(400, {"erreur": module_versions.raison_reserve_sans_shell(
+                reserve, version["outil"].startswith(module_versions.PREFIXE_ACP))})
+            return
         try:
             declares = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).mcp
             serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}

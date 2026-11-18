@@ -316,6 +316,7 @@ python3 tests/test_versions_proposees.py     # l'outil énumère les versions qu
 python3 tests/test_catalogue_versions.py     # deux catalogues de versions (agent / sous-agent), migration sans perte, enum filtré
 python3 tests/test_catalogue_versions_page.py     # écrans des deux catalogues : entrées Configuration « Agents » / « Sous-agents » (Chromium)
 python3 tests/test_mcp_interdits_sous_agent.py     # un sous-agent ne lance pas de sous-agent : proposer-un-sous-agent et modele-local refusés, grisés, jamais transmis
+python3 tests/test_gmail_sans_shell.py            # gmail réservé sans shell : refusé, grisé et jamais transmis sur une version ACP ou aux outils du harnais ; « MCP à régler » dit à l'écran Agents
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)

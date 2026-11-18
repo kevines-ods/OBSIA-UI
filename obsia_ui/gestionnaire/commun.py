@@ -137,7 +137,10 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
     serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
     valides, disparus, a_regler = [], {}, {}
     for nom in version["mcp"]:
-        if nom not in declares:
+        if nom in module_versions.reserves_coches(version):
+            disparus[nom] = module_versions.raison_reserve_sans_shell(
+                nom, str(version.get("outil", "")).startswith(module_versions.PREFIXE_ACP))
+        elif nom not in declares:
             disparus[nom] = f"l'agent « {version['agent']} » ne le déclare plus"
         elif nom not in serveurs:
             disparus[nom] = f"sa fiche n'existe plus dans {mcp.DOSSIER_FICHES}/"

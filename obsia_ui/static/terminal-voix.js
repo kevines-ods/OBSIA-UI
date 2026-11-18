@@ -290,7 +290,7 @@ function blocMcpVersion(v) {
   const cases = v.mcp_proposes.length
     ? v.mcp_proposes.map((m) => `
         <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
-          <input type="checkbox" data-version-mcp="${attribut(v.id)}" value="${attribut(m.nom)}"${v.mcp.includes(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
+          <input type="checkbox" data-version-mcp="${attribut(v.id)}" value="${attribut(m.nom)}"${v.mcp.includes(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}${m.configurable && m.reserve_sans_shell ? " data-reserve-sans-shell" : ""}>
           <span class="case-mcp-nom">${echapper(m.nom)}</span>${m.configurable ? "" : ` <span class="case-mcp-raison">(${echapper(m.raison)})</span>`}
         </label>`).join("")
     : `<span class="muet">l'agent « ${echapper(v.agent)} » ne déclare aucun MCP</span>`;
@@ -303,7 +303,12 @@ function blocMcpVersion(v) {
     ? `<div class="ou"><span class="raison">MCP interdits</span> ${v.mcp_interdits.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — retirés.</div>`
     : "";
   const avertissement = v.mcp_avertissement ? `<div class="ou muet">${echapper(v.mcp_avertissement)}</div>` : "";
-  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${interdits}${avertissement}`;
+  // 2026-11-18 : un MCP coché mais à régler se dit ici, là où on le coche —
+  // il ne part pas tant que sa configuration garde une valeur d'exemple.
+  const aRegler = (v.mcp_a_regler && v.mcp_a_regler.length)
+    ? `<div class="ou" data-mcp-a-regler="${attribut(v.id)}"><span class="raison">MCP à régler</span> ${v.mcp_a_regler.map((d) => `${echapper(d.nom)} <span class="muet">(${echapper(d.raison)})</span>`).join(", ")} — coché, mais il ne partira pas tant que ce n'est pas réglé.</div>`
+    : "";
+  return `<div class="ou mcp-version" data-mcp-de="${attribut(v.id)}">MCP : ${cases}</div>${disparus}${interdits}${aRegler}${avertissement}`;
 }
 
 // L'effort de réflexion d'une version (phase 21, tranche B, US-58) : quatre
@@ -705,6 +710,7 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   const blocMcp = document.getElementById("bloc-version-mcp");
   blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
   blocMcp.hidden = v.orpheline;
+  accorderShellEtReserves();
   // Une version orpheline le dit dans le formulaire aussi : le diagnostic ne
   // vivait pas que dans la liste (relecture #91, FAIBLE 7).
   const raisonOrpheline = document.getElementById("version-raison-orpheline");
@@ -717,6 +723,30 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   document.getElementById("formulaire-version").dataset.versionEdition = id;
   document.getElementById("bouton-creer-version-deplier").setAttribute("aria-expanded", "true");
 }
+
+// 2026-11-18 : un MCP réservé sans shell (gmail) et « outils du harnais » ne
+// se cochent pas ensemble — la fiche du MCP l'interdit, et le serveur refuse
+// de toute façon. L'un coché grise l'autre, raison au survol : on ne peut pas
+// atteindre l'état interdit d'un clic. Les cases grisées par le serveur
+// (version ACP) ne passent pas par ici : elles n'ont pas l'attribut.
+const RAISON_RESERVE_SANS_SHELL = "réservé à une session sans shell (fiche du MCP) : décochez « outils du harnais »";
+const RAISON_HARNAIS_BLOQUE = "un MCP réservé sans shell est coché (gmail) : décochez-le d'abord";
+function accorderShellEtReserves() {
+  const caseHarnais = document.getElementById("version-outils-harnais");
+  const blocHarnais = document.getElementById("bloc-version-outils");
+  if (!caseHarnais) return;
+  const reserves = [...document.querySelectorAll("#bloc-version-mcp input[data-reserve-sans-shell]")];
+  const harnais = !!blocHarnais && !blocHarnais.hidden && caseHarnais.checked;
+  const reserveCochee = reserves.some((c) => c.checked);
+  caseHarnais.disabled = reserveCochee && !harnais;
+  if (blocHarnais) blocHarnais.title = caseHarnais.disabled ? RAISON_HARNAIS_BLOQUE : "";
+  for (const c of reserves) {
+    c.disabled = harnais && !c.checked;
+    c.closest("label").title = c.disabled ? RAISON_RESERVE_SANS_SHELL : "";
+  }
+}
+document.getElementById("version-outils-harnais")?.addEventListener("change", accorderShellEtReserves);
+document.getElementById("bloc-version-mcp").addEventListener("change", accorderShellEtReserves);
 
 // Les MCP d'une version pas encore enregistrée sous ce couple agent × outil
 // (création, ou agent/outil changé en édition) : proposés tout de suite,
@@ -734,6 +764,7 @@ function chargerMcpDuFormulaire() {
   if (v && v.agent === agent && v.outil === outil) {
     blocMcp.innerHTML = v.orpheline ? "" : blocMcpVersion(v);
     blocMcp.hidden = v.orpheline;
+    accorderShellEtReserves();
     return undefined;
   }
   if (!agent || !outil) { blocMcp.hidden = true; return undefined; }
@@ -752,13 +783,14 @@ function chargerMcpDuFormulaire() {
       const cases = rep.mcp_proposes.length
         ? rep.mcp_proposes.map((m) => `
         <label class="case-mcp"${m.configurable ? "" : ` title="${attribut(m.raison)}"`}>
-          <input type="checkbox" value="${attribut(m.nom)}"${m.configurable && gardes.has(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}>
+          <input type="checkbox" value="${attribut(m.nom)}"${m.configurable && gardes.has(m.nom) ? " checked" : ""}${m.configurable ? "" : " disabled"}${m.configurable && m.reserve_sans_shell ? " data-reserve-sans-shell" : ""}>
           <span class="case-mcp-nom">${echapper(m.nom)}</span>${m.configurable ? "" : ` <span class="case-mcp-raison">(${echapper(m.raison)})</span>`}
         </label>`).join("")
         : `<span class="muet">l'agent « ${echapper(agent)} » ne déclare aucun MCP</span>`;
       blocMcp.innerHTML = `<div class="ou mcp-version" data-mcp-attente>MCP : ${cases}</div>`;
     }
     blocMcp.hidden = false;
+    accorderShellEtReserves();
   });
 }
 
