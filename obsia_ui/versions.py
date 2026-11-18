@@ -38,6 +38,33 @@ from .niveaux import CONFIRMATION_DANGEREUX
 FICHIER = "versions.json"
 #: Préfixe d'un outil qui est un pont ACP : `acp:opencode`.
 PREFIXE_ACP = "acp:"
+
+# MCP réservés à une session **sans shell** (2026-11-18) : la fiche `gmail` le
+# dit — un shell lirait le jeton OAuth ou réécrirait la configuration des MCP.
+# Une version a un shell dès qu'elle passe par un pont ACP (son harnais porte
+# son propre terminal) ou qu'elle coche « outils du harnais ». **Liste unique**
+# du dépôt : le refus à la coche, le refus d'enregistrer, les cases grisées et
+# le lancement la lisent tous ici.
+RESERVES_SANS_SHELL = ("gmail",)
+
+
+def a_un_shell(version: dict) -> bool:
+    """Vrai si une session ouverte sur `version` dispose d'un terminal."""
+    return str(version.get("outil", "")).startswith(PREFIXE_ACP) or version.get("outils_harnais") is True
+
+
+def raison_reserve_sans_shell(mcp: object, acp: bool = False) -> str:
+    """Pourquoi ce MCP ne se coche pas sur une version qui a un shell."""
+    pourquoi = "un pont ACP porte le terminal de son harnais" if acp else "« outils du harnais » donne un terminal"
+    return (f"« {mcp} » est réservé à une session sans shell (fiche du MCP) : {pourquoi}. "
+            "Créez une version directe sans « outils du harnais » pour lui.")
+
+
+def reserves_coches(version: dict) -> list[str]:
+    """Les MCP réservés sans shell cochés sur une version qui a un shell."""
+    if not a_un_shell(version):
+        return []
+    return [m for m in version.get("mcp", []) or [] if m in RESERVES_SANS_SHELL]
 NOM_MAX = 60
 
 
@@ -300,6 +327,13 @@ class Registre:
             version["modele"] = modele
             version["outils_harnais"] = _outils_harnais(
                 outils_harnais, outil, version.get("outils_harnais") is True)
+            # 2026-11-18 : un MCP réservé sans shell déjà coché interdit de
+            # donner un shell à la version — le dire, ne rien écrire.
+            reserves = reserves_coches(version)
+            if reserves:
+                raise VersionInvalide(
+                    raison_reserve_sans_shell(reserves[0], outil.startswith(PREFIXE_ACP))
+                    + " Décochez-le d'abord.")
             ancien = version.get("niveau", "prudent")
             version["niveau"] = _niveau(niveau, ancien)
             self._confirmer_dangereux(

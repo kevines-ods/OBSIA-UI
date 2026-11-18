@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import boucle as module_boucle, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
-from .commun import MCP_GRISE_DIRECT, _mcp_de_version, _outils_connus
+from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
 
 class VersionsMixin:
     """Les versions d'agent : lecture, réglages, renommage, suppression,"""
@@ -176,12 +176,16 @@ class VersionsMixin:
         # (l'interface en est alors cliente, sans case à cocher d'abord).
         recoit_mcp = True
         proposes = []
+        # 2026-11-18 : un MCP coché mais à régler (valeur d'exemple au
+        # gabarit) se dit ici, à l'écran Agents — pas seulement au premier
+        # tour d'une session, où on le découvrait trop tard.
+        a_regler = {}
         if recoit_mcp and not orpheline:
-            _, disparus = _mcp_de_version(self.deps.config, v)
+            _, disparus, a_regler = _mcp_de_version_detail(self.deps.config, v)
             if disparus:
                 self.deps.registre_versions.noter_disparus(v["id"], disparus)
                 v = self.deps.registre_versions.obtenir(v["id"]) or v
-            proposes = self._mcp_proposes(v["agent"], v.get("catalogue"))
+            proposes = self._mcp_proposes(v["agent"], v.get("catalogue"), v["outil"], v.get("outils_harnais") is True)
         # 2026-11-16 : un sous-agent ne lance pas de sous-agent — les interdits
         # ne se lisent plus sur la version, ni cochés au lancement. Une version
         # qui les portait avant la règle les voit dits ici, une fois, au lieu
@@ -216,6 +220,7 @@ class VersionsMixin:
             "outil_disparu": outil_disparu,
             "mcp_proposes": proposes,
             "mcp_interdits": interdits_lus,
+            "mcp_a_regler": [{"nom": n, "raison": r} for n, r in a_regler.items()],
             # Chantier MCP pour modèles directs (T4) : une version directe
             # aux outils du harnais reçoit ses MCP, l'interface en est cliente.
             "mcp_grise": "" if recoit_mcp else MCP_GRISE_DIRECT,
@@ -223,12 +228,18 @@ class VersionsMixin:
             "effort_niveaux": niveaux,
         }
 
-    def _mcp_proposes(self, agent: str, catalogue: str | None = None) -> list[dict]:
+    def _mcp_proposes(self, agent: str, catalogue: str | None = None,
+                      outil: str = "", outils_harnais: bool = False) -> list[dict]:
         """Les MCP que l'agent `agent` déclare, chacun dit cochable ou non.
         Pour une version de sous-agent (`catalogue == "sous-agent"`), les MCP
         interdits viennent grisés, avec leur raison (liste unique dans
         `sous_agents`)."""
         interdits = sous_agents.INTERDITS_SOUS_AGENT if catalogue == "sous-agent" else ()
+        # 2026-11-18 : un MCP réservé sans shell vient grisé sur une version
+        # qui a un shell ; `reserve_sans_shell` laisse le formulaire le griser
+        # aussi quand on coche « outils du harnais » sans enregistrer.
+        acp = outil.startswith(module_versions.PREFIXE_ACP)
+        avec_shell = acp or outils_harnais
         serveurs = {s.nom: s for s in mcp.lister(self.deps.config.chemin_coffre, self.deps.config.dossier_donnees)}
         proposes = []
         for nom in vault.lire_agent(self.deps.config.chemin_coffre, agent).mcp:
@@ -240,8 +251,17 @@ class VersionsMixin:
                     "raison": sous_agents.raison_interdit_au_sous_agent(nom),
                 })
                 continue
+            if avec_shell and nom in module_versions.RESERVES_SANS_SHELL:
+                proposes.append({
+                    "nom": nom,
+                    "configurable": False,
+                    "reserve_sans_shell": True,
+                    "raison": module_versions.raison_reserve_sans_shell(nom, acp),
+                })
+                continue
             proposes.append({
                 "nom": nom,
+                "reserve_sans_shell": nom in module_versions.RESERVES_SANS_SHELL,
                 "configurable": bool(s and s.configurable),
                 "raison": "" if s and s.configurable else (
                     f"aucune entrée dans {mcp.GABARIT}" if s else f"aucune fiche dans {mcp.DOSSIER_FICHES}/"),
@@ -260,7 +280,7 @@ class VersionsMixin:
             self._json(400, {"erreur": "Outil inconnu sur cette machine."})
             return
         try:
-            proposes = self._mcp_proposes(agent, catalogue)
+            proposes = self._mcp_proposes(agent, catalogue, outil)
         except vault.AgentIntrouvable as exc:
             self._json(400, {"erreur": str(exc)})
             return
