@@ -150,6 +150,15 @@ installer-timer)
     exit 0
     ;;
 passer)
+    # Relecture b : sans flock, refus bruyant — un déploiement qui tournerait
+    # sans verrou pourrait se chevaucher avec son propre retour arrière, et
+    # l'absence de l'outil ne doit jamais passer pour un déploiement désactivé
+    # calmement : la sonnerie suivante échouerait pareil, et personne ne le
+    # verrait. Pas de trace : rien n'a été tenté, il n'y a rien à consigner.
+    if ! command -v flock >/dev/null 2>&1; then
+        echo "flock est absent — le déploiement automatique refuse de courir sans verrou." >&2
+        exit 1
+    fi
     # Relecture de la PR #239 : un run manuel peut démarrer pendant que le timer
     # déploye — ou pire, pendant son retour arrière. Deux runs qui se
     # chevauchent feraient dire à la trace « déployé » d'un état annulé

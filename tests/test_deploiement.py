@@ -184,6 +184,21 @@ def main():
              f"rc={r.returncode} head={tete()[:7]} trace={trace_lue()!r}")
     page.socket.close()
 
+    # flock absent : refus bruyant, sortie non nulle, rien tenté ni consigné
+    # (relecture b de #239) — jamais un déploiement silencieusement désactivé.
+    # Le PATH de l'épreuve ne contient ni le vrai flock ni git : la garde est
+    # la première chose que fait « passer », elle ne peut être contournée par
+    # un outil trouvé plus loin.
+    sans_flock = os.path.join(travail, "sans-flock-lock")
+    os.makedirs(sans_flock)
+    trace_flock = trace_lue()
+    r = subprocess.run([shutil.which("bash"), DEPLOYER],
+                       env={**os.environ, **env, "PATH": sans_flock + os.pathsep + shims},
+                       capture_output=True, text=True, timeout=120)
+    verifier("flock absent : refus bruyant, sortie non nulle, pas de trace",
+             r.returncode == 1 and "flock est absent" in r.stderr and trace_lue() == trace_flock,
+             f"rc={r.returncode} {r.stderr[-200:]}")
+
     # Un arbre sale refuse de déployer — même sommet, il n'y a rien à fusionner.
     trace_avant = trace_lue()
     with open(os.path.join(clone, "app.py"), "a", encoding="utf-8") as f:

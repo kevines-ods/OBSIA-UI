@@ -44,6 +44,23 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
    d'avant, dépendances réinstallées si elles l'avaient été, redémarrage —
    consigné dans la trace, sortie 1.
 
+## Le verrou
+
+Un passage tient un **verrou** (`flock -n`) du début à la fin — pris avant tout
+geste, sur un lockfile : `${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-deploiement.lock`,
+posé par `OBSIA_UI_VERROU` pour une autre installation. **Deux passages ne se
+chevauchent jamais** : un run manuel lancé pendant que le timer déploie — ou
+pire, pendant son retour arrière — partirait sinon, et la trace pourrait dire
+« déployé » d'un état annulé aussitôt après. Un passage qui trouve le verrou
+pris **s'en va** : sortie 0, rien touché, une ligne dans la trace —
+
+    contrôle abandonné : un déploiement est déjà en cours
+
+Le passage suivant, cinq minutes plus tard, voit le même sommet — il ne perd
+rien et n'empêche rien. Et `flock` lui-même absent de la machine : **refus
+bruyant, sortie non nulle** — jamais un déploiement silencieusement désactivé :
+la sonnerie suivante échouerait pareil, et personne ne le verrait.
+
 ## L'intervalle
 
 Le timer contrôle le sommet **toutes les cinq minutes** (`OnUnitActiveSec=5min`,
@@ -69,8 +86,11 @@ Arrêt du déploiement automatique :
     systemctl --user disable --now obsia-ui-deploiement.timer
 
 Tout ce qui est propre à une autre installation se règle par l'environnement de
-l'unité : `OBSIA_UI_DEPOT`, `OBSIA_UI_LANCEUR`, `OBSIA_UI_UNIT`, `OBSIA_UI_VENV`,
-`OBSIA_UI_URL_TEST`, `OBSIA_UI_TRACE`.
+l'unité : `OBSIA_UI_DEPOT` (le clone de service), `OBSIA_UI_LANCEUR` (le
+pilotage), `OBSIA_UI_UNIT` (l'unité à éprouver), `OBSIA_UI_VENV` (le venv des
+dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200),
+`OBSIA_UI_TRACE` (le fichier de trace), `OBSIA_UI_VERROU` (le lockfile du
+verrou).
 
 ## La trace
 
