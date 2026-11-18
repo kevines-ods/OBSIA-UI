@@ -42,12 +42,31 @@
 #                                           active le timer et le montre —
 #                                           une fois par installation
 #
+# Règle de la PR qui suit #239 : **le script ne devine plus rien**. L'installation
+# de la VM `ia` (aperçu du 2026-11-18) a montré trois suppositions fausses —
+# l'adresse de vérification, la racine du coffre de la trace, et le pip du venv —
+# qui ne tenaient que par un drop-in systemd. Ce qui ne se sait pas d'avance se
+# lit, ou se refuse :
+#   - l'adresse éprouvée : `OBSIA_UI_URL_TEST` d'abord, sinon **le .env du
+#     service** (`OBSIA_UI_HOST`/`OBSIA_UI_PORT`, défauts 127.0.0.1/8080) —
+#     jamais une boucle locale supposée : `ia` n'écoute que son adresse tailnet ;
+#   - la trace : `OBSIA_UI_TRACE`, **exigée** — une racine de coffre déduite
+#     du chemin du clone est fausse dès que le clone vit hors du coffre
+#     (le service de `ia` tourne depuis ~/.local/share) ; sans elle : refus
+#     net, jamais une ligne écrite hors du coffre ;
+#   - les dépendances : le venv peut être un venv **uv**, sans pip — uv
+#     essaie pip, puis `uv pip install --python`, puis `python -m pip` ;
+#     aucuns des trois : refus bruyant, retour arrière — jamais un échec
+#     silencieux au milieu d'une fusion.
+#
 # Tout ce qui est propre à une installation se règle par l'environnement :
 #   OBSIA_UI_LANCEUR   le pilotage (défaut : ./lancer-obsia-ui.sh du dépôt)
 #   OBSIA_UI_UNIT      l'unité à éprouver (défaut : obsia-ui)
 #   OBSIA_UI_VENV      le venv dont on réinstalle les dépendances
-#   OBSIA_UI_URL_TEST  l'adressé à éprouver en 200 (défaut : 127.0.0.1:8081)
-#   OBSIA_UI_TRACE     le fichier de trace (défaut : cf. plus bas)
+#   OBSIA_UI_URL_TEST  l'adresse à éprouver en 200 (sinon : le .env du service)
+#   OBSIA_UI_ENV       le .env du service, lu pour l'adresse (défaut : cf. lancer-obsia-ui.sh)
+#   OBSIA_UI_TRACE     le fichier de trace — exigé, aucune valeur devinée
+#   OBSIA_UI_UV        le binaire uv des dépendances (défaut : celui du PATH)
 #   OBSIA_UI_VERROU    le fichier-verrou qui interdit deux runs (défaut : cf. plus bas)
 #   OBSIA_UI_DEPOT     le clone de service (défaut : le dossier parent)
 
@@ -57,14 +76,61 @@ DEPOT="${OBSIA_UI_DEPOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 LANCEUR="${OBSIA_UI_LANCEUR:-$DEPOT/lancer-obsia-ui.sh}"
 UNITE="${OBSIA_UI_UNIT:-obsia-ui}"
 VENV="${OBSIA_UI_VENV:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui/venv}"
-URL_TEST="${OBSIA_UI_URL_TEST:-http://127.0.0.1:8081}"
-COFFRE="$(cd "$DEPOT/../../.." && pwd)"
-TRACE="${OBSIA_UI_TRACE:-$COFFRE/_MAINTENANCE/deploiements-ia.md}"
+# Après l'aperçu d'installation du 2026-11-18 : ni l'adresse, ni la trace ne se
+# devinent — les deux se résolvent dans « passer », avec refus net si rien ne se
+# laisse lire. L'installation ne tient plus à un drop-in de rattrapage.
+URL_TEST=""
+TRACE=""
 VERROU="${OBSIA_UI_VERROU:-${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-deploiement.lock}"
 CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 NOM_TIMER="obsia-ui-deploiement"
 
 commande="${1:-passer}"
+
+# L'adresse éprouvée en 200 : OBSIA_UI_URL_TEST d'abord (surcharge prioritaire),
+# sinon le .env du service — OBSIA_UI_HOST et OBSIA_UI_PORT, mêmes défauts que
+# config.py (127.0.0.1/8080). Le .env se cherche aux mêmes endroits que
+# lancer-obsia-ui.sh : OBSIA_UI_ENV, puis ~/.config/obsia-ui/.env, puis à
+# côté du clone de service. Une valeur entre guillemets y est lue comme le
+# serveur la lirait.
+resoudre_url() {
+    if [ -n "${OBSIA_UI_URL_TEST:-}" ]; then
+        URL_TEST="$OBSIA_UI_URL_TEST"
+        return 0
+    fi
+    local fichier=""
+    if [ -n "${OBSIA_UI_ENV:-}" ]; then
+        fichier="$OBSIA_UI_ENV"
+    elif [ -f "$DEPOT/.env" ]; then
+        fichier="$DEPOT/.env"
+    else
+        fichier="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
+    fi
+    if [ ! -r "$fichier" ]; then
+        echo "Ni OBSIA_UI_URL_TEST, ni un .env lisible ($fichier) : le déploiement refuse d'éprouver une adresse devinée." >&2
+        return 1
+    fi
+    local hote port
+    hote=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_HOST=["\'"'"']\{0,1\}\([^"'"'"'[:space:]]*\).*/\2/p' "$fichier" | tail -1)
+    port=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_PORT=["\'"'"']\{0,1\}\([^"'"'"'[:space:]]*\).*/\2/p' "$fichier" | tail -1)
+    [ -n "$hote" ] || hote=127.0.0.1
+    [ -n "$port" ] || port=8080
+    URL_TEST="http://$hote:$port"
+    return 0
+}
+
+# La trace vit dans le coffre, et le coffre ne se déduit pas du chemin du clone —
+# le service de ia tourne depuis ~/.local/share. Sans OBSIA_UI_TRACE : refus net.
+# Jamais une ligne écrite hors du coffre d'après un ../../.. deviné.
+resoudre_trace() {
+    if [ -z "${OBSIA_UI_TRACE:-}" ]; then
+        echo "OBSIA_UI_TRACE manque : le déploiement ne peut pas consigner sans écrire hors du coffre." >&2
+        echo "  La régler dans l'unité (ou son drop-in), par exemple vers _MAINTENANCE/deploiements-ia.md du coffre." >&2
+        return 1
+    fi
+    TRACE="$OBSIA_UI_TRACE"
+    return 0
+}
 
 # Une ligne de trace : jamais un secret (un sommet, un verdict), et si le
 # fichier ne se laisse pas écrire, le déploiement reste acquitté — il a réussi.
@@ -80,11 +146,27 @@ consigner() {
 # saut. Le venv ne se recrée pas — il survit (lancer-obsia-ui.sh le crée s'il
 # manque, par uv).
 reinstaller_dependances() {
-    if [ ! -x "$VENV/bin/pip" ]; then
-        echo "Le venv $VENV n'a pas de pip — dépendances non réinstallées." >&2
-        return 1
+    # Un venv uv n'a pas de pip (aperçu du 2026-11-18) : pip s'il est là, sinon
+    # uv vers ce même venv, sinon le python du venv et son module pip. Aucun des
+    # trois : refus bruyant — l'appelant fait le retour arrière.
+    if [ -x "$VENV/bin/pip" ]; then
+        "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$DEPOT/requirements.txt"
+        return $?
     fi
-    "$VENV/bin/pip" install --quiet --disable-pip-version-check -r "$DEPOT/requirements.txt"
+    local uv_bin="${OBSIA_UI_UV:-}"
+    if [ -z "$uv_bin" ]; then
+        uv_bin="$(command -v uv 2>/dev/null || true)"
+    fi
+    if [ -n "$uv_bin" ] && [ -x "$uv_bin" ]; then
+        "$uv_bin" pip install --quiet --python "$VENV/bin/python" -r "$DEPOT/requirements.txt"
+        return $?
+    fi
+    if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
+        "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -r "$DEPOT/requirements.txt"
+        return $?
+    fi
+    echo "Ni pip dans le venv ($VENV), ni uv, ni python -m pip : les dépendances de requirements.txt ne peuvent pas être installées." >&2
+    return 1
 }
 
 # Les deux conditions du déploiement : l'unité active, la page servie. Le « / »
@@ -111,6 +193,19 @@ relancer() {
 
 installer_timer() {
     mkdir -p "$CHEMIN_UNITES"
+    # La trace (et l'adresse, si l'installeur la fixe) suit l'installation :
+    # réglées dans le shell qui installe, elles sont portées par l'unité —
+    # la trace n'y est jamais écrite en dur si elle manque : le passage la
+    # réclamera bruyamment, et l'unité reste celle du dépôt.
+    IMPLICITES=""
+    if [ -n "${OBSIA_UI_TRACE:-}" ]; then
+        IMPLICITES="$IMPLICITES
+Environment=OBSIA_UI_TRACE=$OBSIA_UI_TRACE"
+    fi
+    if [ -n "${OBSIA_UI_URL_TEST:-}" ]; then
+        IMPLICITES="$IMPLICITES
+Environment=OBSIA_UI_URL_TEST=$OBSIA_UI_URL_TEST"
+    fi
     cat >"$CHEMIN_UNITES/$NOM_TIMER.service" <<UNITE
 # OBSIA-UI — déploiement automatique au sommet de main (écrit par deployer.sh).
 [Unit]
@@ -119,7 +214,7 @@ Description=OBSIA-UI — déployer le sommet de main sur la VM (deploiement/depl
 [Service]
 Type=oneshot
 WorkingDirectory=$DEPOT
-ExecStart=$DEPOT/deploiement/deployer.sh
+ExecStart=$DEPOT/deploiement/deployer.sh$IMPLICITES
 UNITE
     cat >"$CHEMIN_UNITES/$NOM_TIMER.timer" <<UNITE
 # OBSIA-UI — le déploiement se déclenche seul à chaque fusion sur main
@@ -150,6 +245,11 @@ installer-timer)
     exit 0
     ;;
 passer)
+    # Rien ne se devine (aperçu d'installation du 2026-11-18) : résoudre
+    # l'adresse et la trace AVANT le verrou et tout geste — un refus ici ne
+    # laisse ni trace, ni déploiement à moitié fait.
+    resoudre_url || exit 1
+    resoudre_trace || exit 1
     # Relecture b : sans flock, refus bruyant — un déploiement qui tournerait
     # sans verrou pourrait se chevaucher avec son propre retour arrière, et
     # l'absence de l'outil ne doit jamais passer pour un déploiement désactivé
