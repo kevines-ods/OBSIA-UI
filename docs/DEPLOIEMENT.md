@@ -1,0 +1,115 @@
+# Déploiement automatique de la VM `ia`
+
+Décision de Kev du 2026-11-18 : **chaque fusion sur `main` d'OBSIA-UI est servie
+par la VM `ia` automatiquement**, sans que personne n'ait à le demander. Le
+déploiement manuel — celui des traces `_MAINTENANCE/apercu-deploiement-*.md` —
+est l'exception qui garde son nom ; la règle est le mécanisme ci-dessous.
+
+## Pourquoi pas la CI GitHub
+
+La CI (webhook Actions) est bloquée jusqu'au 30 novembre 2026. Le déclencheur
+est donc **local à la VM** : une unité *timer* systemd **utilisateur** interroge
+le sommet distant de `main` et ne déploie que s'il diffère du HEAD du clone de
+service. Aucun secret n'y circule : le clone lit son amont `https` comme le fait
+n'importe quel `git fetch`.
+
+## Les trois pièces
+
+| Fichier | Rôle |
+|---|---|
+| `deploiement/deployer.sh` | le contrôle : fetch, ff-only, dépendances, redémarrage, vérification, retour arrière, trace |
+| `obsia-ui-deploiement.timer` (+ `.service`) | écrits sur la VM par `deployer.sh installer-timer` dans `~/.config/systemd/user` |
+| `_MAINTENANCE/deploiements-ia.md` | le journal : une ligne par déploiement et par retour arrière |
+
+Le clone de service est celui où vit ce script sur `ia` —
+`/srv/mon-coffre/0-PROJETS/OBSIA-UI/code` — la méthode constante depuis la
+première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entier à
+`lancer-obsia-ui.sh` : `deployer.sh` ne sait pas lancer le serveur, il sait le
+**faire suivre**.
+
+## Ce qu'un passage fait
+
+1. `git fetch origin`, lecture de `origin/main` ;
+2. égal au HEAD local → **rien** : pas de redémarrage, pas de trace (le cas le
+   plus fréquent sur cinq passages sur six) ;
+3. arbre sale ou hors de `main` → **refus net** : le clone de service n'est pas
+   un espace de travail ;
+4. avance **ff-only**, puis `requirements.txt` changé sur le saut → les
+   dépendances du venv sont réinstallées (le venv ne se recrée pas : il survit,
+   `lancer-obsia-ui.sh` le crée s'il manque) ;
+5. redémarrage par `./lancer-obsia-ui.sh lancer` ;
+6. vérification minimale : `systemctl --user is-active obsia-ui` **et** la page
+   racine servie en **200** (le `/` des statiques ne demande pas de jeton) ;
+7. échec à l'une des deux → **retour arrière** : `git reset --hard` au sommet
+   d'avant, dépendances réinstallées si elles l'avaient été, redémarrage —
+   consigné dans la trace, sortie 1.
+
+## Le verrou
+
+Un passage tient un **verrou** (`flock -n`) du début à la fin — pris avant tout
+geste, sur un lockfile : `${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-deploiement.lock`,
+posé par `OBSIA_UI_VERROU` pour une autre installation. **Deux passages ne se
+chevauchent jamais** : un run manuel lancé pendant que le timer déploie — ou
+pire, pendant son retour arrière — partirait sinon, et la trace pourrait dire
+« déployé » d'un état annulé aussitôt après. Un passage qui trouve le verrou
+pris **s'en va** : sortie 0, rien touché, une ligne dans la trace —
+
+    contrôle abandonné : un déploiement est déjà en cours
+
+Le passage suivant, cinq minutes plus tard, voit le même sommet — il ne perd
+rien et n'empêche rien. Et `flock` lui-même absent de la machine : **refus
+bruyant, sortie non nulle** — jamais un déploiement silencieusement désactivé :
+la sonnerie suivante échouerait pareil, et personne ne le verrait.
+
+## L'intervalle
+
+Le timer contrôle le sommet **toutes les cinq minutes** (`OnUnitActiveSec=5min`,
+`RandomizedDelaySec=60`, `Persistent=true` — un arrêt de la VM rattrape le
+contrôle manqué au boot). Un contrôle qui n'a rien à déployer ne coûte qu'un
+`git fetch` : quelques requêtes, aucun déploiement, aucune trace.
+
+## Installation (une fois, sur la VM, par l'Administrateur)
+
+Le clone de service étant à jour de `main` (la PR fusionnée) :
+
+    cd /srv/mon-coffre/0-PROJETS/OBSIA-UI/code
+    ./deploiement/deployer.sh installer-timer
+    systemctl --user list-timers obsia-ui-deploiement.timer
+
+C'est tout : l'unité service et le timer sont écrits dans
+`~/.config/systemd/user`, `daemon-reload` et `enable --now` inclus. La session
+de l'utilisateur `kevines` persiste par *linger* — le timer bat sans session
+ouverte (même régime que l'unité `obsia-ui.service`).
+
+Arrêt du déploiement automatique :
+
+    systemctl --user disable --now obsia-ui-deploiement.timer
+
+Tout ce qui est propre à une autre installation se règle par l'environnement de
+l'unité : `OBSIA_UI_DEPOT` (le clone de service), `OBSIA_UI_LANCEUR` (le
+pilotage), `OBSIA_UI_UNIT` (l'unité à éprouver), `OBSIA_UI_VENV` (le venv des
+dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200),
+`OBSIA_UI_TRACE` (le fichier de trace), `OBSIA_UI_VERROU` (le lockfile du
+verrou).
+
+## La trace
+
+Une ligne par tentative, dans `_MAINTENANCE/deploiements-ia.md` du coffre
+(surchargeable par `OBSIA_UI_TRACE`) :
+
+    2026-11-18 09:12:03 déployé 931697b → c4438ac (3 commit(s) franchi(s), dépendances intactes)
+    2026-11-18 09:41:17 retour arrière c4438ac → 931697b (vérification de service échouée)
+
+Jamais de jeton, jamais d'adresse : des sommets Git et un verdict. Les aperçus
+détaillés par PR (`2026-11-18-apercu-deploiement-PR238.md`, etc.) restent
+l'écriture de l'Administrateur quand il regarde un déploiement de près ; la
+trace automatique ne remplace pas cette lecture — elle empêche qu'une fusion
+reste **non déployée sans que personne ne le voie** (arrivé entre #236 et
+#238, consigné dans l'aperçu du 2026-11-18).
+
+## Éprouvé par
+
+`tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,
+un lanceur factice, un serveur de page : rien à déployer, déploiement à
+l'identique, dépendances réinstallées, retour arrière sur échec de
+vérification, refus d'arbre sale.
