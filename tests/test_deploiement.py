@@ -108,10 +108,18 @@ def main():
     # Le lanceur factice : un redémarrage = une ligne.
     lanceur = os.path.join(travail, "lanceur.sh")
     with open(lanceur, "w", encoding="utf-8") as f:
-        f.write("#!/usr/bin/env bash\n"
+        f.write(f'PORT="{port}"\n'
+                "#!/usr/bin/env bash\n"
                 f"mkdir -p {marqueurs}\n"
                 f"printf '%s\\n' \"$*\" >> {marqueurs}/redemarrages.log\n")
     os.chmod(lanceur, 0o755)
+    # Un lanceur sans réglage de port : le déploiement doit refuser de deviner.
+    lanceur_sans_port = os.path.join(travail, "lanceur-sans-port.sh")
+    with open(lanceur_sans_port, "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\n"
+                f"mkdir -p {marqueurs}\n"
+                f"printf '%s\\n' \"$*\" >> {marqueurs}/redemarrages.log\n")
+    os.chmod(lanceur_sans_port, 0o755)
 
     # Le systemctl factice : actif.
     with open(os.path.join(shims, "systemctl"), "w", encoding="utf-8") as f:
@@ -132,8 +140,11 @@ def main():
     with open(uv_casse, "w", encoding="utf-8") as f:
         f.write("# pas un exécutable\n")
 
+    xdg = os.path.join(travail, "xdg")
+    os.makedirs(xdg)
     env = {"OBSIA_UI_DEPOT": clone, "OBSIA_UI_LANCEUR": lanceur, "OBSIA_UI_UNIT": "obsia-ui",
            "OBSIA_UI_VENV": venv, "OBSIA_UI_URL_TEST": url, "OBSIA_UI_TRACE": trace,
+           "XDG_CONFIG_HOME": xdg,
            "PATH": shims + os.pathsep + os.environ["PATH"]}
 
     def passer(**variantes):
@@ -207,15 +218,32 @@ def main():
              and "dépendances réinstallées" in trace_lue(),
              f"rc={r.returncode} pip={os.path.exists(os.path.join(marqueurs, 'pip.log'))}")
 
-    # -- l'adresse depuis le .env du service --------------------------------
+    # -- l'adresse depuis le .env (hôte) et du lanceur (port effectif) ------
+    # Le .env porte l'hôte et PAS le port : le port effectif se lit du réglage
+    # du lanceur — lire OBSIA_UI_PORT du .env ferait éprouver 8080 à un service
+    # qui écoute 8081 (relecture de #240). Un .env avec un port divergent ne doit
+    # pas tromper le déploiement.
     with open(os.path.join(clone, ".env"), "w", encoding="utf-8") as f:
-        f.write(f"OBSIA_UI_HOST=127.0.0.1\nOBSIA_UI_PORT={port}\n")
+        f.write("OBSIA_UI_HOST=127.0.0.1\nOBSIA_UI_PORT=9999\n")
     pousser(lambda p: open(os.path.join(p, "app.py"), "a").write("# troisième état\n"))
     quatrieme = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
     r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=None)
-    verifier("sans surcharge, l'adresse se lit du .env du service (HOTE/PORT)",
+    verifier("sans surcharge : l'hôte vient du .env, le port du lanceur — jamais celui du .env",
              r.returncode == 0 and tete() == quatrieme,
              f"rc={r.returncode} {r.stderr[-300:]}")
+    r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=None, OBSIA_UI_LANCEUR=lanceur_sans_port)
+    verifier("port effectif illisible du lanceur : refus net, jamais deviné",
+             r.returncode == 1 and "refuse de deviner" in r.stderr and tete() == quatrieme,
+             f"rc={r.returncode} {r.stderr[-200:]}")
+    # Deux fichiers de réglages : même refus que le lanceur, pas de choix en silence.
+    os.makedirs(os.path.join(xdg, "obsia-ui"), exist_ok=True)
+    with open(os.path.join(xdg, "obsia-ui", ".env"), "w", encoding="utf-8") as f:
+        f.write("OBSIA_UI_HOST=127.0.0.1\n")
+    r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=None)
+    verifier("deux .env à la fois : refus, comme le lanceur qui ne choisit pas en silence",
+             r.returncode == 1 and "Deux fichiers" in r.stderr and tete() == quatrieme,
+             f"rc={r.returncode} {r.stderr[-200:]}")
+    os.remove(os.path.join(xdg, "obsia-ui", ".env"))
 
     # -- requirements par uv (venv uv sans pip) ----------------------------
     pousser(lambda p: open(os.path.join(p, "requirements.txt"), "a").write("encore-une==2\n"))
@@ -273,6 +301,25 @@ def main():
     r = passer()
     verifier("hors de main, pas de déploiement",
              r.returncode == 1 and "main" in r.stderr, f"rc={r.returncode} {r.stderr[-200:]}")
+
+    # -- installer-timer : les Environment= sont quotés --------------------
+    r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
+                       env={**os.environ, **env,
+                            "OBSIA_UI_TRACE": "/srv/mon coffre/_MAINTENANCE/deploiements-$chose.md",
+                            "OBSIA_UI_URL_TEST": "http://100.64.0.6:8081"},
+                       capture_output=True, text=True, timeout=120)
+    unites = os.path.join(xdg, "systemd", "user")
+    service_ecrit = os.path.join(unites, "obsia-ui-deploiement.service")
+    timer_ecrit = os.path.join(unites, "obsia-ui-deploiement.timer")
+    with open(service_ecrit, encoding="utf-8") as f:
+        unites_contenu = f.read()
+    verifier("installer-timer écrit l'unité et le timer",
+             r.returncode == 0 and os.path.exists(service_ecrit) and os.path.exists(timer_ecrit),
+             f"rc={r.returncode} {r.stderr[-200:]}")
+    verifier("les Environment= sont quotés : un chemin avec espace et un $ échappés pour systemd",
+             'Environment="OBSIA_UI_TRACE=/srv/mon coffre/_MAINTENANCE/deploiements-$$chose.md"' in unites_contenu
+             and 'Environment="OBSIA_UI_URL_TEST=http://100.64.0.6:8081"' in unites_contenu,
+             str([l for l in unites_contenu.splitlines() if "Environment=" in l]))
 
     shutil.rmtree(travail, ignore_errors=True)
     print()

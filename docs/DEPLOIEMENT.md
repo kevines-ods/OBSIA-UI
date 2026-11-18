@@ -47,9 +47,11 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
 6. redémarrage par `./lancer-obsia-ui.sh lancer` ;
 7. vérification minimale : `systemctl --user is-active obsia-ui` **et** la page
    racine servie en **200** — l'adresse, si `OBSIA_UI_URL_TEST` ne la fixe pas,
-   se lit du `.env` du service (`OBSIA_UI_HOST`/`OBSIA_UI_PORT`, défauts
-   127.0.0.1/8080) : `ia` n'écoute que son adresse tailnet, la boucle locale
-   refuse ;
+   se compose **sans rien deviner** : l'hôte vient du `.env` du service
+   (`OBSIA_UI_HOST`, défaut 127.0.0.1), le **port effectif** du réglage du
+   lanceur (`PORT="…"` — le lanceur écrase `OBSIA_UI_PORT`, le `.env` n'y fait
+   qu'avertir) ; deux `.env` à la fois refusent comme le lanceur les refuse
+   déjà, et un port illisible refuse net — jamais déduit
 8. échec à l'une des deux → **retour arrière** : `git reset --hard` au sommet
    d'avant, dépendances réinstallées si elles l'avaient été, redémarrage —
    consigné dans la trace, sortie 1.
@@ -98,8 +100,8 @@ Arrêt du déploiement automatique :
 Tout ce qui est propre à une autre installation se règle par l'environnement de
 l'unité : `OBSIA_UI_DEPOT` (le clone de service), `OBSIA_UI_LANCEUR` (le
 pilotage), `OBSIA_UI_UNIT` (l'unité à éprouver), `OBSIA_UI_VENV` (le venv des
-dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200 — sinon le `.env`
-du service, désigné par `OBSIA_UI_ENV`), `OBSIA_UI_TRACE` (**le fichier de
+dépendances), `OBSIA_UI_URL_TEST` (l'adresse éprouvée en 200 — sinon l'hôte du `.env`
+désigné par `OBSIA_UI_ENV` et le port du lanceur), `OBSIA_UI_TRACE` (**le fichier de
 trace, exigé** — elle n'a plus de valeur devinée depuis la correction du
 2026-11-18 : la racine du coffre ne se déduit pas du chemin du clone, le service
 de `ia` tourne depuis `~/.local/share`), `OBSIA_UI_UV` (le binaire uv des

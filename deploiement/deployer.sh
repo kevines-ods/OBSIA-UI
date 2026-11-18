@@ -88,23 +88,34 @@ NOM_TIMER="obsia-ui-deploiement"
 commande="${1:-passer}"
 
 # L'adresse éprouvée en 200 : OBSIA_UI_URL_TEST d'abord (surcharge prioritaire),
-# sinon le .env du service — OBSIA_UI_HOST et OBSIA_UI_PORT, mêmes défauts que
-# config.py (127.0.0.1/8080). Le .env se cherche aux mêmes endroits que
-# lancer-obsia-ui.sh : OBSIA_UI_ENV, puis ~/.config/obsia-ui/.env, puis à
-# côté du clone de service. Une valeur entre guillemets y est lue comme le
-# serveur la lirait.
+# sinon elle se compose — mais **sans rien deviner** (relecture de #240) :
+#   - le fichier des réglages se choisit comme lancer-obsia-ui.sh le refuse
+#     lui-même : OBSIA_UI_ENV fait foi ; deux fichiers à la fois (celui de
+#     ~/.config et celui du clone) refusent — le lanceur ne choisit pas en
+#     silence, le déploiement non plus ; sinon .env du clone, sinon ~/.config ;
+#   - l'hôte vient du .env (OBSIA_UI_HOST, défaut 127.0.0.1 comme config.py) :
+#     c'est le seul des deux que le lanceur laisse à .env ;
+#   - le **port effectif** se lit du réglage du lanceur (`PORT="…"` en tête de
+#     $LANCEUR) : le lanceur écrase OBSIA_UI_PORT, le .env n'y fait qu'avertir
+#     de sa divergence — lire le .env ferait éprouver 8080 à un service qui
+#     écoute 8081, et le retour ar battre à chaque sonnerie. Port illisible :
+#     refus net, le fixer par OBSIA_UI_URL_TEST.
 resoudre_url() {
     if [ -n "${OBSIA_UI_URL_TEST:-}" ]; then
         URL_TEST="$OBSIA_UI_URL_TEST"
         return 0
     fi
     local fichier=""
+    local xdg="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
     if [ -n "${OBSIA_UI_ENV:-}" ]; then
         fichier="$OBSIA_UI_ENV"
+    elif [ -f "$xdg" ] && [ -f "$DEPOT/.env" ]; then
+        echo "Deux fichiers de réglages : $xdg et $DEPOT/.env — comme le lanceur, le déploiement refuse de choisir en silence." >&2
+        return 1
     elif [ -f "$DEPOT/.env" ]; then
         fichier="$DEPOT/.env"
     else
-        fichier="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
+        fichier="$xdg"
     fi
     if [ ! -r "$fichier" ]; then
         echo "Ni OBSIA_UI_URL_TEST, ni un .env lisible ($fichier) : le déploiement refuse d'éprouver une adresse devinée." >&2
@@ -112,9 +123,12 @@ resoudre_url() {
     fi
     local hote port
     hote=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_HOST=["\'"'"']\{0,1\}\([^"'"'"'[:space:]]*\).*/\2/p' "$fichier" | tail -1)
-    port=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_PORT=["\'"'"']\{0,1\}\([^"'"'"'[:space:]]*\).*/\2/p' "$fichier" | tail -1)
     [ -n "$hote" ] || hote=127.0.0.1
-    [ -n "$port" ] || port=8080
+    port=$(grep -oE '^PORT="[0-9]+"' "$LANCEUR" | head -1 | grep -oE '[0-9]+')
+    if [ -z "$port" ]; then
+        echo "Le port effectif ne se laisse pas lire du lanceur ($LANCEUR, réglage PORT=\"…\") : le déploiement refuse de deviner — le fixer par OBSIA_UI_URL_TEST." >&2
+        return 1
+    fi
     URL_TEST="http://$hote:$port"
     return 0
 }
@@ -191,6 +205,14 @@ relancer() {
     "$LANCEUR" lancer || return 1
 }
 
+# Une valeur pour une ligne Environment= de l'unité (relecture de #240) :
+# entre guillemets doubles — un chemin avec espace casse l'unité sans eux — et
+# avec les trois échappements que systemd y honore : backslash, guillemet,
+# et le dollar double (\$ subit l'expansion systemd).
+valeur_pour_unite() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\$\$/g'
+}
+
 installer_timer() {
     mkdir -p "$CHEMIN_UNITES"
     # La trace (et l'adresse, si l'installeur la fixe) suit l'installation :
@@ -200,11 +222,11 @@ installer_timer() {
     IMPLICITES=""
     if [ -n "${OBSIA_UI_TRACE:-}" ]; then
         IMPLICITES="$IMPLICITES
-Environment=OBSIA_UI_TRACE=$OBSIA_UI_TRACE"
+Environment=\"OBSIA_UI_TRACE=$(valeur_pour_unite "$OBSIA_UI_TRACE")\""
     fi
     if [ -n "${OBSIA_UI_URL_TEST:-}" ]; then
         IMPLICITES="$IMPLICITES
-Environment=OBSIA_UI_URL_TEST=$OBSIA_UI_URL_TEST"
+Environment=\"OBSIA_UI_URL_TEST=$(valeur_pour_unite "$OBSIA_UI_URL_TEST")\""
     fi
     cat >"$CHEMIN_UNITES/$NOM_TIMER.service" <<UNITE
 # OBSIA-UI — déploiement automatique au sommet de main (écrit par deployer.sh).
