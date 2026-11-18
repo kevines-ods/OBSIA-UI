@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, bac as module_bac, profil_de_version
+from .. import agents_cli, bac as module_bac, profil_de_version, sous_agents as module_sous_agents
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -472,6 +472,18 @@ class AcpProvider(Fournisseur):
                         socket_rela=self.bac.get("socket", ""),
                         cache_npm=self.bac.get("cache_npm", ""))
                     env = module_bac.epurer(env, supplement=self.environnement)
+                    # Fail-closed (mesuré 2026-11-18) : pour opencode, la
+                    # barrière vit dans la configuration en ligne — or
+                    # `epurer` ne la garde que du supplément, et une absence
+                    # rendrait le pont seul maître de ses droits (écritures
+                    # sans demande, juge aveugle). L'environnement final la
+                    # porte-t-il ? Non : pas de départ ; le message se dit
+                    # sur la carte. Hors bac : réseau direct, le juge de la
+                    # session reste sur le chemin, rien ne change ici.
+                    if (str(self.bac.get("outil", "")).strip().lower()
+                            == "acp:opencode"
+                            and not module_sous_agents.barriere_opencode_presente(env)):
+                        raise ValueError(module_sous_agents.REFUS_BARRIERE_OPENCODE)
                 processus = subprocess.Popen(
                     corps,
                     stdin=subprocess.PIPE,

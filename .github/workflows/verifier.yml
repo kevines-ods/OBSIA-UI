@@ -413,6 +413,11 @@ jobs:
           # habituelles, réseau direct ; fail-closed borné aux versions du
           # bac, et la carte le dit par version.
           lancer python3 tests/test_bac_selon_niveau.py
+          # La barrière opencode doit se retrouver dans le bac (2026-11-18) :
+          # sans elle, opencode décide seul de ses droits — écritures sans
+          # demande, juge aveugle. Le départ d'un pont opencode en bac est
+          # refusé quand l'environnement final ne la porte pas.
+          lancer python3 tests/test_barriere_opencode_bac.py
           lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).

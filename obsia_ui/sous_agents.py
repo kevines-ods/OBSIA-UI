@@ -551,6 +551,45 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
     return barriere_opencode(environnement)
 
 
+# Mesuré le 2026-11-18 (anomalie de la campagne du 15/11) : sans les clés de
+# la barrière dans `OPENCODE_CONFIG_CONTENT`, opencode décide seul de ses
+# droits — il écrivait dans le dossier ouvert sans jamais poser de
+# `session/request_permission`, le juge ne voyait rien. La barrière doit donc
+# se retrouver dans l'environnement **final** du bac ; ce message dit le
+# refus de partir. Les cinq clés comptent, pas « une » : la barrière de
+# délégation native (profil_de_version) pose `subagent`/`task` seule, elle ne
+# régit pas `write` — une `permission` sans les cinq clés de niveau n'est
+# pas la barrière du niveau.
+REFUS_BARRIERE_OPENCODE = (
+    "la barrière opencode (OPENCODE_CONFIG_CONTENT, clé « permission » avec "
+    "write/edit/patch/shell/execute) ne se retrouve pas dans l'environnement "
+    "final du bac : sans elle, opencode déciderait seul de ses droits et le "
+    "juge ne verrait aucune écriture — le sous-agent ne part pas."
+)
+
+#: Les clés que chaque niveau pose — `barriere_opencode_depuis_niveau` les
+#: régle à `deny`, `ask` ou `allow` selon le niveau, mais **les pose
+#: toujours**. Leur absence veut dire « pas de barrière du niveau ».
+CLES_BARRIERE_OPENCODE = ("write", "edit", "patch", "shell", "execute")
+
+
+def barriere_opencode_presente(environnement: dict) -> bool:
+    """L'environnement **final** d'un pont opencode en bac porte-t-il la
+    barrière de son niveau ? Les cinq clés comptent, pas leurs valeurs :
+    chaque niveau en pose une (`prudent` tout deny, `dangereux` tout allow)
+    et c'est ce règlement-là — pas une absence laissée à opencode — qui doit
+    atteindre le bac. Une configuration absente, vide, sans `permission`,
+    ou dont la `permission` ne porte pas les cinq clés du niveau : non."""
+    try:
+        contenu = json.loads(environnement.get("OPENCODE_CONFIG_CONTENT") or "")
+    except ValueError:
+        return False
+    permission = contenu.get("permission")
+    if not isinstance(permission, dict):
+        return False
+    return all(cle in permission for cle in CLES_BARRIERE_OPENCODE)
+
+
 def chemins_valides(coffre: str, chemins) -> tuple[list[str], str]:
     """`(absolus, erreur)` — chaque chemin doit rester sous la racine du coffre."""
     if chemins is None:
