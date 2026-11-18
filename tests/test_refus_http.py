@@ -89,6 +89,9 @@ GESTES_ATTENDUS = [
     # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
     "bilan-ecrire:click",
     "bilan-refuser:click",
+    # 2026-11-18 (#244) : geste **local** — cocher un MCP réservé sans shell
+    # grise « outils du harnais » (éprouvé par tests/test_gmail_sans_shell.py).
+    "bloc-version-mcp:change",
     # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
     "boucle-abandonner:click",
     "boucle-approuver:click",
@@ -250,6 +253,10 @@ GESTES_ATTENDUS = [
     # Tranche E : changer d'outil interroge le serveur sur ses modèles (et,
     # depuis le retour du 2026-11-14, sur les MCP proposés).
     "version-outil:change",
+    # 2026-11-18 (#244) : gestes **locaux** — gmail et « outils du harnais »
+    # se grisent l'un l'autre ; rien n'est demandé au serveur. Ce qu'ils font
+    # est éprouvé dans Chromium par `tests/test_gmail_sans_shell.py`.
+    "version-outils-harnais:change",
     # Phase 18 : un geste **local** — faire défiler le fil retient seulement si
     # l'on est en bas, pour que le fil n'y redescende pas pendant qu'on relit.
     # Il ne demande rien au serveur ; éprouvé ici pour qu'aucune exception ne

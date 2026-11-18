@@ -57,7 +57,8 @@ class ChantiersMixin:
             "corps": corps, "modifie_le": trouve.modifie_le,
             # le premier message d'une discussion lancée d'ici (US-89) : le
             # serveur l'écrit, la page l'envoie tel quel (Q8)
-            "amorce": chantiers.amorce(trouve.carnet, texte),
+            "amorce": chantiers.amorce(trouve.carnet, texte,
+                                       chantiers.resume_du_chantier(self.deps.config.chemin_coffre, trouve)),
         })
 
     def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None) -> dict:

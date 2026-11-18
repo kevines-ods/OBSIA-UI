@@ -62,6 +62,24 @@ async function main() {
       carnetFerme: document.getElementById("carnet").style.display === "none",
     };
   })()`)), avant });
+  // 2026-11-18 : « Ouvrir » dans la liste des chantiers envoie la même
+  // amorce — l'agent sait sur quoi il travaille sans qu'on le lui dise.
+  const avantOuvrir = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);
+  await evaluer(`(() => {
+    const bloc = document.getElementById("chantiers");
+    if (bloc.style.display !== "block") document.getElementById("bouton-chantiers").click();
+  })()`);
+  await attendre(800);
+  // Deux clics rapides : une seule conversation (relecture #245).
+  await evaluer(`(() => { const b = document.querySelector('#chantiers button[data-chantier="${carnet}"]'); b.click(); b.click(); })()`);
+  await attendre(2500);
+  emettre({ scenario: "ouvrir", avant: avantOuvrir, ...(await evaluer(`(async () => {
+    const a = ${appel};
+    const liste = (await a("GET", "/sessions")).sessions;
+    const detail = await a("GET", "/sessions/" + idSessionCourante);
+    const premier = (detail.tours || [])[0] || {};
+    return { nombre: liste.length, chantier: detail.chantier, instruction: premier.instruction || "" };
+  })()`)) });
   // Relecture PR #199 : le premier tour refusé laisse l'amorce dans la saisie
   // de la conversation créée, sans en créer une seconde.
   await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
