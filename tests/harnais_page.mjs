@@ -500,6 +500,10 @@ function ouvrirPage(plan, depart = {}) {
     nombreDeSources() {
       return sourcesOuvertes.length;
     },
+    // Les sources du terminal seulement (2026-11-19) : leur adresse les dit.
+    sourcesTerminal() {
+      return sourcesOuvertes.filter((s) => String(s.url).includes("/terminal/"));
+    },
     // --- Les minuteries et la visibilité ------------------------------------
     // Horloge grossière : un saut de `ms` déclenche une fois chaque minuterie active
     // dont la période est inférieure ou égale à ce saut (60000 ne part pas sur 15000).
@@ -2430,6 +2434,36 @@ async function scenarioFluxMuet() {
   return resultats;
 }
 
+// 2026-11-19 — **le flux du terminal mort sans se fermer est rouvert**, comme
+// celui du fil : un battement remet la veille à zéro ; sans lui, au troisième
+// passage de 20 s, une nouvelle source part, depuis le début du tampon.
+async function scenarioTerminalMuet() {
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({ statut: 200, corps: donneesPlausibles(methode, chemin) }),
+    { stockage: { "obsia.session": "s1" } });
+  await page.cliquer("bouton-terminal");
+  await laisserFaire();
+  const avant = page.sourcesTerminal().length;
+  const derniere = () => page.sourcesTerminal()[page.sourcesTerminal().length - 1];
+  page.avancerMinuteurs(20000);
+  page.avancerMinuteurs(20000);
+  const s = derniere();
+  if (s && s.ecoutes && s.ecoutes.ping) s.ecoutes.ping({ type: "ping", data: "{}" });
+  page.avancerMinuteurs(20000);
+  page.avancerMinuteurs(20000);
+  await laisserFaire();
+  const apresBattement = page.sourcesTerminal().length;
+  page.avancerMinuteurs(20000);
+  await laisserFaire();
+  const rouverte = derniere();
+  return [
+    verif("le terminal ouvert a son flux", avant === 1, `${avant} source(s) du terminal`),
+    verif("un battement remet la veille à zéro : rien n'est rouvert", apresBattement === avant, `${avant} puis ${apresBattement}`),
+    verif("sans nouvelle au troisième passage, le flux du terminal est rouvert depuis le début",
+      page.sourcesTerminal().length === avant + 1 && String(rouverte && rouverte.url).includes("depuis=0"),
+      `${page.sourcesTerminal().length} source(s), dernière : ${rouverte && rouverte.url}`),
+  ];
+}
+
 // 2026-11-19 (retour de Kev) — **après un redémarrage, rien ne se perd en
 // silence** : le dernier tour coupé offre « Reprendre », qui relance la même
 // demande en disant ce qui s'est passé ; et une réponse signée d'une autre
@@ -2907,6 +2941,7 @@ async function main() {
     ["envoi sans flux", scenarioEnvoiSansFlux],
     ["flux muet", scenarioFluxMuet],
     ["redémarrage", scenarioRedemarrage],
+    ["terminal muet", scenarioTerminalMuet],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
