@@ -63,6 +63,25 @@ def _dossiers_de_carnets(racine: str) -> list[str]:
     return trouves
 
 
+def titre_de_secours(chemin_carnet: str, projet: str) -> str:
+    """Un titre lisible pour un carnet qui n'a pas de `titre:` (2026-11-19).
+
+    23 carnets sur 57 n'en ont pas : l'écran montrait alors le nom de fichier
+    brut. On le lit comme il est formé — `AAAA-MM-JJ-<projet>-<sujet>.md` — et
+    on garde le sujet : « batterie 33 epreuves ornith et qwen35 ». Rien n'est
+    écrit dans le carnet : c'est un affichage, le carnet reste la source.
+    """
+    nom = os.path.basename(chemin_carnet)
+    if nom.endswith(".md"):
+        nom = nom[:-3]
+    if len(nom) > 11 and nom[:4].isdigit() and nom[4] == "-" and nom[7] == "-" and nom[10] == "-":
+        nom = nom[11:]
+    if projet and nom.startswith(projet + "-"):
+        nom = nom[len(projet) + 1:]
+    nom = nom.replace("-", " ").replace("_", " ").strip()
+    return nom[:1].upper() + nom[1:]
+
+
 def lire_chantier(chemin_coffre: str, chemin_carnet: str) -> Chantier | None:
     """Le chantier que ce carnet décrit, ou None si ce n'en est pas un.
 
@@ -85,13 +104,14 @@ def lire_chantier(chemin_coffre: str, chemin_carnet: str) -> Chantier | None:
 
     chemin_carnet = os.path.abspath(chemin_carnet)
     dossier = os.path.dirname(os.path.dirname(chemin_carnet))
+    nom = str(entete.get("projet", "")).strip() or os.path.basename(dossier)
     return Chantier(
-        nom=str(entete.get("projet", "")).strip() or os.path.basename(dossier),
+        nom=nom,
         agent=agent,
         dossier=dossier,
         carnet=os.path.relpath(chemin_carnet, os.path.abspath(chemin_coffre)),
         modifie_le=os.path.getmtime(chemin_carnet),
-        titre=str(entete.get("titre", "")).strip().strip('"'),
+        titre=str(entete.get("titre", "")).strip().strip('"') or titre_de_secours(chemin_carnet, nom),
     )
 
 
