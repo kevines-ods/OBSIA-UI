@@ -94,6 +94,15 @@ LIMITE_SUIVI = 8_000
 #: tourne sous `sops exec-env`, ses secrets sont dans son environnement.
 # Source unique, partagée avec le client MCP (revue #222).
 _ENV_PERMIS = client_mcp.ENV_PERMIS
+#: La configuration git qui lance un programme, coupée par l'environnement
+#: (GIT_CONFIG_COUNT, git ≥ 2.31) : elle l'emporte sur les fichiers du dépôt.
+_GIT_NEUTRE = (("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
+               ("core.pager", "cat"), ("diff.external", ""), ("core.editor", "true"),
+               ("core.sshCommand", "false"))
+ENV_GIT_SANS_EXECUTION = {"GIT_CONFIG_COUNT": str(len(_GIT_NEUTRE)), "GIT_PAGER": "cat",
+                          "GIT_EXTERNAL_DIFF": "", **{
+    k: v for i, (cle, valeur) in enumerate(_GIT_NEUTRE)
+    for k, v in ((f"GIT_CONFIG_KEY_{i}", cle), (f"GIT_CONFIG_VALUE_{i}", valeur))}}
 _SUDO = re.compile(r"(?:^|[\s;&|()`$])sudo(?:\s|$)")
 
 OUTILS.append({
@@ -361,6 +370,11 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return f"Refusé : la commande est {_SUITE_DU_REFUS}"
     env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
     env["TERM"] = "dumb"
+    # Relecture de #256 : une commande git de la liste blanche passe sans
+    # carte — la configuration de git qui **exécute** (hooks, diff ou pager
+    # externes, fsmonitor) est donc neutralisée pour toute commande du
+    # harnais, quoi qu'un fichier du dépôt en dise.
+    env.update(ENV_GIT_SANS_EXECUTION)
     bwrap = shutil.which("bwrap")
     if not bwrap:
         # Fail-closed : sans bac, pas de commande (contrat §4).
