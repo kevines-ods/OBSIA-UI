@@ -263,6 +263,19 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // 2026-11-19 : « Reprendre » un tour coupé par un redémarrage — un tour
+  // neuf, sur la même demande, que la personne a décidé.
+  const reprise = e.target.closest("[data-reprendre-tour]");
+  if (reprise && reprise.dataset && reprise.dataset.reprendreTour !== undefined) {
+    const tour = dernierEtat && (dernierEtat.tours || [])[Number(reprise.dataset.reprendreTour)];
+    if (!tour) return;
+    reprise.disabled = true;
+    tenter(async () => {
+      await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: instructionDeReprise(tour) });
+      await rafraichir();
+    });
+    return;
+  }
   // H5 : « continuer » après le plafond — un tour neuf ; la réponse du tour
   // arrêté (liste des appels faits) est dans l'historique du modèle.
   const continuer = e.target.closest("[data-continuer-harnais]");

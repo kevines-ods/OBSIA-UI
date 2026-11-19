@@ -371,6 +371,31 @@ class Refus extends Error {
 // d'un refus n'est jamais rendu comme un résultat, donc aucun code en aval ne peut
 // le prendre pour une réussite et continuer. C'est ce qui rend le défaut corrigé
 // impossible à réintroduire par distraction : il n'y a plus de « faux résultat ».
+// 2026-11-19 (retour de Kev) : une page ouverte avant un déploiement garde son
+// ancien code en mémoire, et rien ne le disait. Le serveur signe chaque
+// réponse de la version qu'il sert ; la première reçue est celle de la page,
+// et dès qu'une autre arrive, un bandeau propose de recharger.
+let versionDeLaPage = null;
+let bandeauVersionMontre = false;
+function noterVersionServie(version) {
+  if (!version) return;
+  if (versionDeLaPage === null) { versionDeLaPage = version; return; }
+  if (version === versionDeLaPage || bandeauVersionMontre) return;
+  bandeauVersionMontre = true;
+  const bandeau = document.createElement("div");
+  bandeau.id = "bandeau-version";
+  bandeau.setAttribute("role", "status");
+  bandeau.textContent = "Une nouvelle version de l'interface est en service. ";
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className = "accent";
+  bouton.id = "recharger-la-page";
+  bouton.textContent = "Recharger la page";
+  bouton.onclick = () => location.reload();
+  bandeau.appendChild(bouton);
+  document.body.appendChild(bandeau);
+}
+
 async function appel(methode, chemin, corps) {
   let rep;
   try {
@@ -387,6 +412,7 @@ async function appel(methode, chemin, corps) {
   }
   // Un corps qui n'est pas du JSON — la page d'erreur d'un proxy, par exemple — ne
   // doit pas effacer le statut : on lit ce qu'on peut, et le refus se dit quand même.
+  noterVersionServie(rep.headers && rep.headers.get ? rep.headers.get("X-Obsia-Version") : null);
   const donnees = await rep.json().catch(() => null);
   if (!rep.ok) {
     throw new Refus(rep.status, donnees && donnees.erreur

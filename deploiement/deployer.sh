@@ -377,6 +377,28 @@ if [ "$ICI" = "$LOIN" ]; then
     exit 0
 fi
 
+# Ne pas redémarrer sous un tour en cours (2026-11-19, retour de Kev : la
+# fusion de #250 a coupé un tour en plein travail). Le service dit s'il est
+# occupé (GET /occupation, sans jeton, rien d'autre que ce booléen) ; tant
+# qu'il l'est, le passage se reporte au suivant — cinq minutes plus tard — et
+# le dit. Un tour bloqué ne fige pas les déploiements : passé
+# OBSIA_UI_ATTENTE_MAX (une heure par défaut), on déploie quand même, et on le
+# dit. Un service qui ne répond pas à la route (version d'avant, ou à
+# l'arrêt) ne retient rien : c'est la vérification qui suit qui tranche.
+ATTENTE_MAX="${OBSIA_UI_ATTENTE_MAX:-3600}"
+MARQUE_ATTENTE="${VERROU}.attente"
+OCCUPATION=$(curl -fsS --max-time 5 "$URL_TEST/occupation" 2>/dev/null || true)
+if printf '%s' "$OCCUPATION" | grep -q '"occupe": *true'; then
+    [ -f "$MARQUE_ATTENTE" ] || date +%s >"$MARQUE_ATTENTE"
+    ATTENDU=$(( $(date +%s) - $(cat "$MARQUE_ATTENTE") ))
+    if [ "$ATTENDU" -lt "$ATTENTE_MAX" ]; then
+        consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)"
+        exit 0
+    fi
+    consigner "attente dépassée (${ATTENDU} s) : déploiement de $LOIN malgré un tour en cours"
+fi
+rm -f "$MARQUE_ATTENTE"
+
 # L'échec du ff-only ne déplace rien (arbre non tenu, untracked en travers) :
 # rien n'est à rattraper, mais le refus se dit — une fusion non déployée doit se
 # voir, même quand c'est l'arbre local qui l'empêche.

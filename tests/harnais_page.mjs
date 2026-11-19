@@ -405,6 +405,8 @@ function ouvrirPage(plan, depart = {}) {
       const rendre = () => ({
         ok: reponse.statut >= 200 && reponse.statut < 300,
         status: reponse.statut,
+        // Les en-têtes d'une réponse (2026-11-19) : `X-Obsia-Version` surtout.
+        headers: { get: (nom) => (reponse.entetes || {})[nom] ?? null },
         json: async () => {
           if (reponse.brut !== undefined) throw new SyntaxError("Unexpected token B in JSON");
           return reponse.corps;
@@ -2428,6 +2430,43 @@ async function scenarioFluxMuet() {
   return resultats;
 }
 
+// 2026-11-19 (retour de Kev) — **après un redémarrage, rien ne se perd en
+// silence** : le dernier tour coupé offre « Reprendre », qui relance la même
+// demande en disant ce qui s'est passé ; et une réponse signée d'une autre
+// version que celle de la page fait paraître le bandeau « Recharger ».
+async function scenarioRedemarrage() {
+  const etat = { version: "v1", envoye: null };
+  const session = {
+    ...donneesPlausibles("GET", "/sessions/s1"),
+    tours: [{ id: "t1", instruction: "lis les tests de qwen", termine: true, interrompu: true,
+      erreur: "Interrompu par un redémarrage de l'interface : ce qui était en attente (une permission comprise) est abandonné, pas rejoué." }],
+  };
+  const page = await ouvrirEtLaisserFaire((methode, chemin, options) => {
+    const entetes = { "X-Obsia-Version": etat.version };
+    if (chemin === "/sessions/s1" && methode === "GET") return { statut: 200, corps: session, entetes };
+    if (chemin === "/sessions/s1/tours" && methode === "POST") return { statut: 200, corps: {}, entetes };
+    return { statut: 200, corps: donneesPlausibles(methode, chemin), entetes };
+  }, { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  resultats.push(verif("le dernier tour coupé offre « Reprendre »", page.htmlPanneau().includes("data-reprendre-tour"),
+    "panneau : " + page.htmlPanneau().slice(-300)));
+  await page.evenement("tache", "click", { target: { closest: (sel) =>
+    sel === "[data-reprendre-tour]" ? { dataset: { reprendreTour: "0" }, disabled: false } : null } });
+  await laisserFaire();
+  const envoi = [...page.appels].reverse().find((a) => a.methode === "POST" && String(a.chemin).endsWith("/tours"));
+  const instruction = envoi ? JSON.parse(envoi.corps).instruction : "";
+  resultats.push(verif("« Reprendre » relance la même demande, en disant le redémarrage",
+    instruction.includes("lis les tests de qwen") && instruction.includes("redémarré"), JSON.stringify(instruction).slice(0, 200)));
+  resultats.push(verif("pas de bandeau tant que la version ne change pas", !page.el("bandeau-version"), ""));
+  etat.version = "v2";
+  page.avancerMinuteurs(60000);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(verif("une réponse d'une autre version fait paraître « Recharger la page »",
+    !!page.el("bandeau-version") && !!page.el("recharger-la-page"), ""));
+  return resultats;
+}
+
 // PR #128, relecture du Contradicteur — **une relecture plus ancienne ne doit pas
 // écraser une plus récente**. Deux relectures de la même conversation se
 // chevauchent (le filet, un `open`, un message du flux) : rien ne garantit que le
@@ -2867,6 +2906,7 @@ async function main() {
     ["filet pendant un tour", scenarioFiletPendantUnTour],
     ["envoi sans flux", scenarioEnvoiSansFlux],
     ["flux muet", scenarioFluxMuet],
+    ["redémarrage", scenarioRedemarrage],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],

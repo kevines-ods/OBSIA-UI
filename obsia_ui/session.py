@@ -49,6 +49,9 @@ class Tour:
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    # 2026-11-19 : coupé par un redémarrage de l'interface — la page offre
+    # « Reprendre » (un tour neuf, décidé par la personne, jamais rejoué seul).
+    interrompu: bool = False
     # Phase 29 (US-86) : l'utilisateur a arrêté ce tour. Ce n'est pas une
     # erreur — ce qui a été produit reste, et le fil le dit.
     arrete: bool = False
@@ -192,6 +195,7 @@ class Session:
         for tour in tours:
             if not tour.termine:
                 tour.termine = True
+                tour.interrompu = True
                 tour.erreur = tour.erreur or (
                     "Interrompu par un redémarrage de l'interface : ce qui était en "
                     "attente (une permission comprise) est abandonné, pas rejoué.")

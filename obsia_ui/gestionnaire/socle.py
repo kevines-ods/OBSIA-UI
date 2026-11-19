@@ -13,7 +13,7 @@ import json
 import os
 import traceback
 from urllib.parse import parse_qs, urlparse
-from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES, TAILLE_MAX_JSON
+from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES, TAILLE_MAX_JSON, VERSION_SERVIE
 from .routage import ROUTES_GET, ROUTES_POST, SESSIONS_POST
 
 class SocleMixin:
@@ -36,11 +36,25 @@ class SocleMixin:
     def log_message(self, format, *args):
         pass
 
+    def _occupe(self) -> bool:
+        """Vrai si un tour, ou un sous-agent, travaille encore quelque part."""
+        for session in self.deps.magasin.lister():
+            for tour in session.tours:
+                if not tour.termine:
+                    return True
+                sous_agent = tour.sous_agent if isinstance(tour.sous_agent, dict) else {}
+                if sous_agent.get("statut") in ("en_file", "en_cours"):
+                    return True
+        return False
+
     def _json(self, code: int, contenu: dict) -> None:
         corps = json.dumps(contenu, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(corps)))
+        # 2026-11-19 : la version du code servi, pour qu'une page ouverte avant
+        # un déploiement sache qu'elle tourne sur l'ancien et propose de recharger.
+        self.send_header("X-Obsia-Version", VERSION_SERVIE)
         self.end_headers()
         self.wfile.write(corps)
 
@@ -185,6 +199,13 @@ class SocleMixin:
         # Les fichiers servis sans jeton (`FICHIERS_SANS_JETON`) : la page,
         # son style, son script, l'icône et les polices.
         if self._servir_sans_jeton(chemin, morceaux):
+            return
+
+        # 2026-11-19 : le déployeur demande, sans jeton, si un tour est en
+        # cours avant de redémarrer. Un booléen, rien d'autre : ni nom de
+        # conversation, ni agent, ni contenu.
+        if chemin == "/occupation":
+            self._json(200, {"occupe": self._occupe()})
             return
 
         if not self._autorise():

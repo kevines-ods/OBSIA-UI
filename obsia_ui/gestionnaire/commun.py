@@ -364,3 +364,23 @@ def _outils_connus(dependances: Dependances) -> list[dict]:
     except module_fournisseurs.FournisseursIllisibles:
         pass  # le panneau Fournisseurs le dit déjà ; ses outils manquent ici
     return outils
+
+
+def _version_servie() -> str:
+    """L'empreinte du code que la page exécute (2026-11-19) : les fichiers du
+    dossier statique, lus une fois au démarrage. Un déploiement qui touche la
+    page change l'empreinte ; une page ouverte avant le voit à l'en-tête
+    `X-Obsia-Version` de sa prochaine réponse."""
+    import hashlib
+    empreinte = hashlib.sha1()
+    for racine, dossiers, fichiers in os.walk(DOSSIER_STATIQUE):
+        dossiers.sort()
+        for nom in sorted(fichiers):
+            chemin = os.path.join(racine, nom)
+            empreinte.update(os.path.relpath(chemin, DOSSIER_STATIQUE).encode())
+            with open(chemin, "rb") as f:
+                empreinte.update(f.read())
+    return empreinte.hexdigest()[:12]
+
+
+VERSION_SERVIE = _version_servie()

@@ -321,6 +321,7 @@ python3 tests/test_mcp_interdits_sous_agent.py     # un sous-agent ne lance pas 
 python3 tests/test_gmail_sans_shell.py            # gmail réservé sans shell : refusé, grisé et jamais transmis sur une version ACP ou aux outils du harnais ; « MCP à régler » dit à l'écran Agents
 python3 tests/test_appels_du_pupitre.py          # chaque appel au pupitre des sous-agents respecte sa signature (racine manquait : toute commande de sous-agent plantait)
 python3 tests/test_tiroir_derniere_colonne.py    # le tiroir des modules recouvre la dernière colonne quand une colonne suit le fil ; sinon il partage le fil
+python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur attend la fin des tours), tour interrompu repris d'un geste, bandeau « nouvelle version »
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)
