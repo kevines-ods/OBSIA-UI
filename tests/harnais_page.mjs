@@ -150,6 +150,10 @@ class FauxEventSource {
   close() {
     this.fermee = true;
   }
+  // Les événements nommés (2026-11-18) : le battement `ping` du serveur.
+  addEventListener(type, fn) {
+    (this.ecoutes ||= {})[type] = fn;
+  }
 }
 
 // Les réponses plausibles : une route qu'un geste ne vise pas doit répondre
@@ -486,6 +490,14 @@ function ouvrirPage(plan, depart = {}) {
       const source = sourcesOuvertes[sourcesOuvertes.length - 1];
       if (source && source.onmessage) source.onmessage({ data: JSON.stringify(donnees) });
     },
+    // Le battement nommé du serveur (`event: ping`), qui ne passe pas par onmessage.
+    battementDuFlux() {
+      const source = sourcesOuvertes[sourcesOuvertes.length - 1];
+      if (source && source.ecoutes && source.ecoutes.ping) source.ecoutes.ping({ type: "ping", data: "{}" });
+    },
+    nombreDeSources() {
+      return sourcesOuvertes.length;
+    },
     // --- Les minuteries et la visibilité ------------------------------------
     // Horloge grossière : un saut de `ms` déclenche une fois chaque minuterie active
     // dont la période est inférieure ou égale à ce saut (60000 ne part pas sur 15000).
@@ -777,7 +789,9 @@ async function scenarioSaisieMultiLignes() {
   const interception = page.gestes().filter((g) => g.startsWith("instruction:"));
   page.el("instruction").value = INSTRUCTION_MULTILIGNE;
   await page.cliquer("bouton-lancer");
-  const appel = page.appels[page.appels.length - 1];
+  // L'envoi est suivi d'une relecture (2026-11-18) : on lit l'appel d'envoi
+  // lui-même, pas le dernier parti.
+  const appel = [...page.appels].reverse().find((a) => String(a.chemin).endsWith("/tours"));
   let recue = "(aucun appel parti)";
   if (appel && typeof appel.corps === "string") {
     try {
@@ -2358,6 +2372,62 @@ async function scenarioFiletPendantUnTour() {
   return resultats;
 }
 
+// 2026-11-18 (retour de Kev) — **un message envoyé s'affiche même si le flux est
+// muet**. Le flux ne rend rien : seul l'envoi peut faire relire la conversation,
+// et le tour en cours qu'il fait voir doit armer le filet.
+async function scenarioEnvoiSansFlux() {
+  const drapeaux = { envoye: false, lectures: 0 };
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1/tours" && methode === "POST") { drapeaux.envoye = true; return { statut: 200, corps: {} }; }
+    if (chemin === "/sessions/s1" && methode === "GET") {
+      drapeaux.lectures += 1;
+      if (drapeaux.envoye) return { statut: 200, corps: sessionSansFlux(false) };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  }, { stockage: { "obsia.session": "s1" } });
+  const avant = drapeaux.lectures;
+  page.el("instruction").value = "corrige le bug";
+  await page.cliquer("bouton-lancer");
+  await laisserFaire();
+  await laisserFaire();
+  return [
+    verif("l'envoi relit la conversation sans attendre le flux", drapeaux.lectures > avant,
+      `${avant} lectures avant, ${drapeaux.lectures} après`),
+    verif("le tour en cours ainsi vu arme le filet", page.minuteriesActives().includes(15000),
+      "minuteries actives : " + JSON.stringify(page.minuteriesActives())),
+  ];
+}
+
+// 2026-11-18 — **un flux mort sans se fermer est rouvert**. Le battement du
+// serveur remet la veille à zéro ; sans lui, au troisième passage de 20 s, la
+// page rouvre le flux et relit la conversation.
+async function scenarioFluxMuet() {
+  const drapeaux = { lectures: 0 };
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (chemin === "/sessions/s1" && methode === "GET") drapeaux.lectures += 1;
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  }, { stockage: { "obsia.session": "s1" } });
+  const resultats = [];
+  const sources0 = page.nombreDeSources();
+  page.avancerMinuteurs(20000);
+  page.avancerMinuteurs(20000);
+  page.battementDuFlux();
+  page.avancerMinuteurs(20000);
+  page.avancerMinuteurs(20000);
+  await laisserFaire();
+  resultats.push(verif("un battement remet la veille à zéro : rien n'est rouvert", page.nombreDeSources() === sources0,
+    `${sources0} source(s) avant, ${page.nombreDeSources()} après`));
+  const lectures = drapeaux.lectures;
+  page.avancerMinuteurs(20000);
+  await laisserFaire();
+  await laisserFaire();
+  resultats.push(verif("sans nouvelle au troisième passage, le flux est rouvert", page.nombreDeSources() === sources0 + 1,
+    `${sources0} source(s) avant, ${page.nombreDeSources()} après`));
+  resultats.push(verif("et la conversation est relue", drapeaux.lectures > lectures,
+    `${lectures} lectures avant, ${drapeaux.lectures} après`));
+  return resultats;
+}
+
 // PR #128, relecture du Contradicteur — **une relecture plus ancienne ne doit pas
 // écraser une plus récente**. Deux relectures de la même conversation se
 // chevauchent (le filet, un `open`, un message du flux) : rien ne garantit que le
@@ -2795,6 +2865,8 @@ async function main() {
     ["flux coupé", scenarioFluxCoupe],
     ["retour sur l'onglet", scenarioRetourSurLOnglet],
     ["filet pendant un tour", scenarioFiletPendantUnTour],
+    ["envoi sans flux", scenarioEnvoiSansFlux],
+    ["flux muet", scenarioFluxMuet],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
