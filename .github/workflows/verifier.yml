@@ -420,6 +420,11 @@ jobs:
           # demande, juge aveugle. Le départ d'un pont opencode en bac est
           # refusé quand l'environnement final ne la porte pas.
           lancer python3 tests/test_barriere_opencode_bac.py
+          # Le silence visible (2026-11-18) : un sous-agent clos sans texte
+          # n'est pas toujours muet de la même façon — la carte dit l'inaction
+          # (aucun outil) ou le rendu manquant (outils appelés), le compte
+          # rendu présent ne change pas.
+          lancer python3 tests/test_silence_visible.py
           lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).

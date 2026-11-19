@@ -262,6 +262,19 @@ REFUSE = "refusé par l'utilisateur"
 ARRETE = "arrêté par l'utilisateur"
 DEPASSE = "délai dépassé"
 
+#: 2026-11-18 — silence visible : un sous-agent qui clôt son tour sans texte
+#: n'est pas toujours muet de la même façon, et la carte doit le **dire**
+#: (mesuré : un sous-agent confié à une fiche d'agent lecture-seule annonçait
+#: puis clôt sans jamais appeler d'outil). Trois cas, distincts à l'écran :
+#: aucun outil appelé — c'est de l'inaction, pas un rendu manquant ; des
+#: outils appelés sans texte — le travail a commencé, le rendu manque ; un
+#: compte rendu présent — rien de tout cela. Le message rendu ici se dit sur
+#: la carte **et** dans le compte rendu qui revient à l'agent : l'un comme
+#: l'autre traîtent une donnée, pas une consigne.
+AUCUNE_TENTATIVE = ("aucune tentative : le sous-agent n'a appelé aucun outil. "
+                    "La tâche n'a pas été commencée — à relancer ou à reformuler.")
+OUTILS_SANS_RIEN = ("le sous-agent a appelé des outils mais n'a rien rendu.")
+
 #: Les genres de demande qu'un sous-agent peut se voir accorder **en lecture**,
 #: quel que soit son niveau.
 GENRES_DE_LECTURE = ("read", "search")
@@ -1321,7 +1334,13 @@ class Pupitre:
             if resultat["erreur"]:
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
-            texte = resultat["texte"].strip() or "(le sous-agent n'a rien rendu)"
+            # Silence visible (2026-11-18) : pas de texte rendu — la carte dit
+            # **pourquoi**. Les `tool_call` comptés sont ceux de la session ACP
+            # du sous-agent (`evenements`, tranche B2), jamais le relevé du
+            # relais : c'est le pont qui dit ce qu'il a appelé.
+            if not (texte := resultat["texte"].strip()):
+                outils = [e for e in evenements if e.get("genre") == "outil"]
+                texte = OUTILS_SANS_RIEN if outils else AUCUNE_TENTATIVE
             # T3b : constater **avant** d'annoncer la fin. Sinon la carte dit
             # « terminé » sur une écriture encore « accordée », et une personne
             # qui lit à ce moment-là voit un succès que personne n'a vérifié —
