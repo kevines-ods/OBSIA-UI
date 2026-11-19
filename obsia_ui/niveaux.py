@@ -23,6 +23,8 @@ serveur. La borne des secrets ne vaut que pour les chemins nommés.
 from __future__ import annotations
 
 import ipaddress
+import shlex
+import re
 from urllib.parse import urlparse
 
 NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
@@ -77,8 +79,54 @@ def est_une_elevation(ancien, nouveau) -> bool:
     return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
 
 
+# Liste blanche des commandes qu'un modèle **distant** fait lancer par le
+# harnais sans carte, au niveau où le tableau les accorde (autonome) —
+# décision de Kev, 2026-11-20. **Liste unique** du dépôt. SSH n'y est pas :
+# il exécute n'importe quoi ailleurs, sa sortie échappe au masquage — il reste
+# demandé. Le masquage s'applique toujours à la sortie.
+GIT_SANS_CARTE = ("status", "diff", "log", "show", "add", "commit", "push", "pull", "fetch")
+COMMANDES_SANS_CARTE = ("ls", "pwd", "cd")
+_SEPARATEURS = re.compile(r"&&|\|\||;|\||\n")
+_INTERDITS_DANS_UNE_COMMANDE = re.compile(r"[<>`]|\$\(")
+
+
+def _morceau_permis(morceau: str) -> bool:
+    try:
+        mots = shlex.split(morceau)
+    except ValueError:
+        return False
+    if not mots or "=" in mots[0]:
+        return False
+    tete = mots[0]
+    if tete in COMMANDES_SANS_CARTE:
+        return True
+    if tete == "git":
+        sous = next((m for m in mots[1:] if not m.startswith("-")), "")
+        return sous in GIT_SANS_CARTE
+    # Les tests du projet : `python3 tests/<suite>.py`, `pytest`, `python3 -m pytest`.
+    if tete == "pytest":
+        return True
+    if tete in ("python", "python3") and len(mots) >= 2:
+        if mots[1:3] == ["-m", "pytest"]:
+            return True
+        return mots[1].startswith("tests/") and mots[1].endswith(".py") and ".." not in mots[1]
+    return False
+
+
+def commande_sans_carte(commande: str) -> bool:
+    """Vrai si **chaque** morceau d'une commande (séparée par `;`, `&&`, `||`,
+    `|` ou une fin de ligne) est sur la liste blanche. Une redirection, une
+    substitution (`$(…)`, accent grave) : non — elle peut écrire ou lancer
+    autre chose que ce qu'elle montre."""
+    texte = str(commande or "").strip()
+    if not texte or _INTERDITS_DANS_UNE_COMMANDE.search(texte):
+        return False
+    morceaux = [m.strip() for m in _SEPARATEURS.split(texte)]
+    return all(m and _morceau_permis(m) for m in morceaux)
+
+
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False) -> str:
+            harnais: bool = False, commande: str = "") -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -94,7 +142,7 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
     if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER:
+            and verdict == ACCORDER and not commande_sans_carte(commande):
         return DEMANDER
     return verdict
 
