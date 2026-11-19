@@ -51,8 +51,19 @@ def commander(cwd, *args, env=None):
     return subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
 
 
+OCCUPATION = {"occupe": False}
+
+
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        # 2026-11-19 : le service dit s'il est occupé — le déployeur attend.
+        if self.path == "/occupation":
+            corps = ('{"occupe": %s}' % ("true" if OCCUPATION["occupe"] else "false")).encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         self.send_response(200)
         self.send_header("content-length", "0")
         self.end_headers()
@@ -180,6 +191,31 @@ def main():
     verifier("amont à jour : rien à faire, sortie 0, pas de trace",
              r.returncode == 0 and not os.path.exists(os.path.join(marqueurs, "redemarrages.log")) and trace_lue() == "",
              f"rc={r.returncode} trace={trace_lue()!r}")
+
+    # -- un tour en cours retient le redémarrage (2026-11-19) ------------------
+    # La fusion de #250 a coupé un tour en plein travail : le déployeur demande
+    # désormais au service s'il est occupé, et reporte tant qu'il l'est — dans
+    # la limite d'OBSIA_UI_ATTENTE_MAX, au-delà de laquelle il déploie quand même.
+    pousser(lambda d: open(os.path.join(d, "attente.txt"), "w").write("un sommet à servir\n"))
+    avant_attente = tete()
+    OCCUPATION["occupe"] = True
+    r = passer()
+    verifier("un tour en cours : le déploiement se reporte, sortie 0, l'arbre ne bouge pas",
+             r.returncode == 0 and tete() == avant_attente and "reporté" in trace_lue(),
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r} stderr={r.stderr[-200:]!r}")
+    r = passer(OBSIA_UI_ATTENTE_MAX=0)
+    verifier("attente dépassée : on déploie quand même, et on le dit",
+             r.returncode == 0 and tete() != avant_attente and "attente dépassée" in trace_lue(),
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r} stderr={r.stderr[-200:]!r}")
+    OCCUPATION["occupe"] = False
+    # Les cas qui suivent partent du premier sommet, d'une trace et d'un
+    # journal de redémarrages vides : on y ramène le clone (l'amont garde le
+    # sommet servi ici, le prochain ff-only le franchira avec les autres).
+    commander(clone, "git", "reset", "--hard", "-q", premier)
+    for chemin in (trace, os.path.join(marqueurs, "redemarrages.log")):
+        if os.path.exists(chemin):
+            os.remove(chemin)
+
 
     # -- rien ne se devine (aperçu d'installation du 2026-11-18) -----------
     r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=env_inconnu)

@@ -430,7 +430,7 @@ function rendreTour(tour, index, agentSession) {
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
     && !(tour.delegations_non_conduites || []).length) {
-    return vous + erreurEnHtml(tour.erreur, `e${index}`);
+    return vous + erreurEnHtml(tour.erreur, `e${index}`) + boutonReprise(tour, index);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -519,6 +519,7 @@ function rendreTour(tour, index, agentSession) {
   // Sur le dernier tour seulement : « continuer » deux fois ne relance pas
   // deux tours (le bouton disparaît dès que le suivant existe).
   const dernierTour = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
+  html += boutonReprise(tour, index);
   if (tour.plafond_harnais && tour.termine && dernierTour) {
     html += `<div class="avis-tour" role="note">Plafond d'appels atteint.
       <button type="button" data-continuer-harnais="1">Continuer</button></div>`;
@@ -632,6 +633,25 @@ function titreDeDecision(p) {
 function enUneLigne(texte, max = 80) {
   const t = String(texte || "").replace(/\s+/g, " ").trim();
   return t.length > max ? t.slice(0, max) + "…" : t;
+}
+
+// 2026-11-19 (retour de Kev) : un tour coupé par un redémarrage ne se rejoue
+// pas seul — en niveau autonome, refaire des commandes sans décision serait
+// un risque. Sur le **dernier** tour seulement, un bouton relance l'agent
+// sur la même demande, en lui disant ce qui s'est passé.
+function boutonReprise(tour, index) {
+  const dernier = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
+  if (!tour.interrompu || !dernier) return "";
+  return `<div class="avis-tour" role="note">Ce tour a été coupé par un redémarrage.
+    <button type="button" data-reprendre-tour="${attribut(String(index))}">Reprendre</button></div>`;
+}
+
+// Le message d'un tour repris : la demande d'origine, et ce qui l'a coupée —
+// l'agent vérifie ce qui est déjà fait plutôt que de tout refaire.
+function instructionDeReprise(tour) {
+  return "L'interface a redémarré pendant ton tour précédent : il a été coupé avant la fin. "
+    + "Reprends cette demande là où tu en étais — vérifie d'abord ce qui est déjà fait, ne le refais pas.\n\n"
+    + "Demande d'origine :\n" + String(tour.instruction || "");
 }
 
 // Un avis du tour (2026-11-17) : court, il reste la pastille d'entre les bulles
