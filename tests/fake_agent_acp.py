@@ -49,6 +49,12 @@ import sys
 REPONSE = os.environ.get("FAKE_ACP_REPONSE") or "Bonjour, c'est le faux agent."
 RAISONNEMENT = "Je réfléchis à la demande."
 
+#: 2026-11-18 — silence visible : `FAKE_ACP_SANS_REPONSE` fait un tour qui
+#: clôt **sans aucun** `agent_message_chunk` — le sous-agent meurt de faim de
+#: texte, avec ou sans outils appelés (`FAKE_ACP_SOUS_OUTILS` décide). La
+#: variable absente change rien.
+SANS_REPONSE = bool(os.environ.get("FAKE_ACP_SANS_REPONSE"))
+
 #: La panne demandée, ou la chaîne vide (comportement normal).
 PANNE = os.environ.get("FAKE_ACP_PANNE", "")
 
@@ -572,6 +578,11 @@ def traiter(message: dict) -> None:
                   + (f" [tour {TOURS['n']}]" if EVENEMENTS else "")
                   + (f" [outil : {resultat_outil}]" if resultat_outil else "")}
         )
+        if SANS_REPONSE:
+            # Le tour clôt sans texte : la carte doit dire le silence, pas le
+            # générique « n'a rien rendu ».
+            envoyer({"jsonrpc": "2.0", "id": identifiant, "result": {"stopReason": "end_turn"}})
+            return
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
             "params": {"sessionId": session, "update": {
