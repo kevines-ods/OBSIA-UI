@@ -44,6 +44,10 @@ ATTENDUS = {
     "flux coupé": 2,
     "retour sur l'onglet": 1,
     "filet pendant un tour": 4,
+    # 2026-11-18 : un message envoyé s'affiche même flux muet ; un flux mort
+    # sans se fermer est rouvert par la veille.
+    "envoi sans flux": 2,
+    "flux muet": 3,
     "relectures dans le désordre": 5,
 }
 

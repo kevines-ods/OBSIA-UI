@@ -178,7 +178,11 @@ class SessionsMixin:
                 try:
                     evenement = q.get(timeout=15)
                 except queue.Empty:
-                    self.wfile.write(b": ping\n\n")  # garde la connexion vivante
+                    # Un battement **nommé** (2026-11-18) : un commentaire `: ping`
+                    # gardait la connexion mais n'atteignait jamais la page, qui
+                    # ne pouvait donc pas voir un flux mort. `event: ping` ne
+                    # passe pas par `onmessage` : il ne relit rien, il rassure.
+                    self.wfile.write(b"event: ping\ndata: {}\n\n")
                     self.wfile.flush()
                     continue
                 self._envoyer_evenement(evenement)

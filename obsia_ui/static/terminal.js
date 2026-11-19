@@ -322,8 +322,40 @@ function choisirSession(id) {
   document.getElementById("choix-niveau").disabled = false;
   if (source) source.close();
   rangerLeFilet();
+  ouvrirFlux(id);
+  rafraichir();
+}
+
+// 2026-11-18 (retour de Kev) : un flux peut mourir sans se fermer — veille du
+// téléphone, réseau qui change, connexion acceptée qui ne rend plus rien. Le
+// serveur pousse un battement nommé `ping` toutes les 15 s ; la veille compte
+// ses passages sans nouvelle, et au troisième (≥ 60 s de silence) rouvre le
+// flux et relit la conversation. Des passages comptés plutôt qu'une horloge :
+// la veille suit les minuteurs de la page, rien d'autre.
+const VEILLE_FLUX_MS = 20000;
+const PASSAGES_MUETS_MAX = 3;
+let passagesMuets = 0;
+let veilleFlux = null;
+function nouvelleDuFlux() { passagesMuets = 0; }
+function veillerLeFlux(id) {
+  if (veilleFlux !== null) clearInterval(veilleFlux);
+  passagesMuets = 0;
+  veilleFlux = setInterval(() => {
+    if (id !== idSessionCourante || document.hidden) return;
+    passagesMuets += 1;
+    if (passagesMuets < PASSAGES_MUETS_MAX) return;
+    if (source) source.close();
+    ouvrirFlux(id);
+    rafraichir();
+  }, VEILLE_FLUX_MS);
+}
+
+function ouvrirFlux(id) {
   source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
+  veillerLeFlux(id);
+  source.addEventListener("ping", nouvelleDuFlux);
   source.onmessage = (e) => {
+    nouvelleDuFlux();
     let type = "";
     let evenement = null;
     try { evenement = JSON.parse(e.data); type = evenement.type || ""; } catch { /* événement sans corps */ }
@@ -345,10 +377,10 @@ function choisirSession(id) {
   // ouverture, elle, est déjà suivie du `rafraichir()` de la fin de fonction.
   let ouverteUneFois = false;
   source.onopen = () => {
+    nouvelleDuFlux();
     if (ouverteUneFois) rafraichir();
     ouverteUneFois = true;
   };
-  rafraichir();
 }
 
 // Relit conversations et chantiers et redessine le panneau — sans rien ouvrir
@@ -738,6 +770,10 @@ document.getElementById("bouton-lancer").onclick = () => {
     if (!champ.value.trim()) return;
     await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
     champ.value = "";
+    // 2026-11-18 (retour de Kev) : le message n'apparaissait qu'au retour dans
+    // la conversation quand le flux était muet. On relit tout de suite : le
+    // message s'affiche, et le tour en cours arme le filet de 15 s.
+    await rafraichir();
   });
 };
 
