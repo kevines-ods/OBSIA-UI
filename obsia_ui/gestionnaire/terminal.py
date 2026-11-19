@@ -225,7 +225,9 @@ class TerminalMixin:
                     )
                     return
                 if time.monotonic() - dernier_envoi > 15:
-                    self.wfile.write(b": ping\n\n")
+                    # Battement nommé (2026-11-19), comme le flux du fil : la
+                    # page l'écoute et voit ainsi un flux mort sans fermeture.
+                    self.wfile.write(b"event: ping\ndata: {}\n\n")
                     self.wfile.flush()
                     dernier_envoi = time.monotonic()
                 time.sleep(0.05)

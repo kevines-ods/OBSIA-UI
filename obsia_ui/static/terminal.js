@@ -250,6 +250,34 @@ function terminalCouperFlux() {
   }
 }
 
+// 2026-11-19 : le flux du terminal a le même angle mort que celui du fil — mort
+// sans se fermer, il laissait l'écran figé. Même remède : le serveur pousse un
+// battement nommé `ping`, et la veille rouvre le flux au troisième passage de
+// 20 s sans nouvelle. On rouvre depuis le début du tampon, écran vidé — comme
+// à l'ouverture : aucune ligne ne s'affiche deux fois.
+const VEILLE_TERMINAL_MS = 20000;
+let passagesMuetsTerminal = 0;
+let veilleTerminal = null;
+function nouvelleDuTerminal() { passagesMuetsTerminal = 0; }
+function ouvrirFluxTerminal() {
+  terminalRaz();
+  terminalRedessiner();
+  sourceTerminal = new EventSource(`/terminal/sortie?depuis=0&token=${encodeURIComponent(jeton)}`);
+  sourceTerminal.onmessage = (e) => { nouvelleDuTerminal(); return terminalRecevoir(e); };
+  sourceTerminal.addEventListener("ping", nouvelleDuTerminal);
+  passagesMuetsTerminal = 0;
+  if (veilleTerminal !== null) clearInterval(veilleTerminal);
+  veilleTerminal = setInterval(() => {
+    // Terminal fermé ou rangé : la veille s'arrête avec lui.
+    if (!sourceTerminal) { clearInterval(veilleTerminal); veilleTerminal = null; return; }
+    if (document.hidden) return;
+    passagesMuetsTerminal += 1;
+    if (passagesMuetsTerminal < 3) return;
+    sourceTerminal.close();
+    ouvrirFluxTerminal();
+  }, VEILLE_TERMINAL_MS);
+}
+
 // Le chargeur du module terminal : le shell est lancé (ou retrouvé), l'écran
 // repart vide et se rejoue depuis le début du tampon.
 function terminalOuvrir() {
@@ -261,10 +289,7 @@ function terminalOuvrir() {
     // s'est dit pendant qu'elle n'était pas là, pas seulement la suite. Comme on
     // rejoue **tout**, l'écran doit repartir vide — sinon un fermer/rouvrir
     // afficherait deux fois chaque ligne.
-    terminalRaz();
-    terminalRedessiner();
-    sourceTerminal = new EventSource(`/terminal/sortie?depuis=0&token=${encodeURIComponent(jeton)}`);
-    sourceTerminal.onmessage = terminalRecevoir;
+    ouvrirFluxTerminal();
     const saisie = document.getElementById("terminal-saisie");
     if (saisie && saisie.focus) saisie.focus();
     return undefined;

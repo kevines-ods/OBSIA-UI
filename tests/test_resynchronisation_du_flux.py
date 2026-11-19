@@ -48,6 +48,8 @@ ATTENDUS = {
     # sans se fermer est rouvert par la veille.
     "envoi sans flux": 2,
     "flux muet": 3,
+    # 2026-11-19 : le flux du panneau terminal, même veille.
+    "terminal muet": 3,
     "relectures dans le désordre": 5,
 }
 
