@@ -1508,3 +1508,66 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
 - S7 — clés portées par le relais : passerelles par URL de base (Mistral,
   Anthropic par clé API, opencode, modèles locaux), clés retirées de
   l'environnement du bac et identifiants de claude et d'opencode plus montés.
+
+## Chantier « autonome sans cartes inutiles » — lecture bornée, worktree, sous-agents alignés (planifié le 2026-11-20)
+
+Origine : retour de l'utilisateur du 2026-11-20. En autonome, un modèle distant
+piloté directement et un sous-agent posent une carte pour presque chaque
+commande, lecture comprise ; les séances du matin (un modèle distant, un modèle
+local, sur un même dépôt) l'ont montré. Un outil MCP que sa fiche ne classe pas
+est demandé à tous les niveaux. Contrôle de cap du visionnaire : cap tenu, Q9
+rapprochée.
+
+### Décisions structurantes
+
+- **Lecture bornée** : en autonome, une commande de lecture seule d'un modèle
+  distant passe sans carte si chaque chemin qu'elle nomme reste dans le coffre
+  ou un worktree d'agent, hors élément caché et hors secret. Redirection,
+  substitution, arrière-plan, chemin illisible ou hors zone : demandée.
+- **Worktree propre** : en autonome, dans son propre worktree, toute commande
+  d'un agent passe sans carte, tests et construction compris — l'utilisateur
+  accepte que ce soit exécuter le code écrit par le modèle, avec ses droits.
+  Restent demandés partout : élévation de droits, accès à une autre machine,
+  chemin nommé hors du worktree (sauf lecture bornée).
+- **Sous-agents alignés** : une version de sous-agent suit les décisions de la
+  boucle principale à niveau égal ; ses écritures sous les projets du coffre
+  passent par la carte à tout niveau, au lieu d'un refus d'office, et un refus
+  dit son motif sur la carte.
+- **Classement des outils MCP** : il vit dans la fiche du catalogue, jamais dans
+  l'interface ; un outil non classé reste demandé à tous les niveaux, l'effet
+  externe reste demandé en autonome.
+- **Q9 à l'écran** : ce qu'un modèle distant fait sans carte se voit, marqué
+  comme distant, dans le fil.
+
+### Tranches
+
+- N1 — lecture bornée par chemins. *Livre* : les commandes de lecture d'un
+  modèle distant en autonome passent sans carte dans les zones ; chaque commande
+  passée sans carte par un modèle distant est marquée « modèle distant » dans le
+  fil. *Critères* : une lecture dans le coffre ou un worktree passe ; la même
+  hors zone, sur un caché, sur un secret, avec redirection ou substitution est
+  demandée ; un modèle local n'obtient jamais moins qu'un distant ; chaque test
+  échoue quand sa règle est retirée. *Focus de revue* : commande vide, chemin
+  relatif ou à tilde, lien symbolique sortant de la zone, option qui écrit
+  (`-o`, `--output`, `-exec`), la même commande enchaînée deux fois.
+  *Bloquée par* : rien.
+- N2 — worktree propre. *Livre* : en autonome, toute commande d'un agent dans
+  son propre worktree passe sans carte, sauf élévation, accès distant, chemin
+  hors du worktree. *Critères* : tests lancés dans le worktree sans carte ; la
+  même commande dans le worktree d'un autre agent, dans le coffre ou hors coffre
+  est demandée. *Focus de revue* : changement de dossier en cours de commande,
+  worktree d'un autre agent au nom voisin, lien symbolique, commande sans
+  dossier courant connu. *Consomme* : la lecture des chemins d'une commande de
+  N1. *Bloquée par* : N1.
+- N3 — sous-agents alignés. *Livre* : un sous-agent obtient, à niveau égal, ce
+  que N1 et N2 accordent à la boucle principale ; ses écritures sous les projets
+  passent par la carte ; un refus dit son motif. *Critères* : écriture d'un
+  sous-agent sous les projets montrée sur la carte en confiance comme en
+  autonome ; plus aucun refus muet ; une séance autonome type ne pose de carte
+  que pour un effet externe, une élévation ou un accès distant. *Focus de
+  revue* : carte expirée, deux écritures à la suite, sous-agent arrêté pendant
+  l'attente, version au bac. *Bloquée par* : N1, N2.
+- N4 — fiches MCP classées (PR sur le dépôt OBSIA). *Livre* : chaque outil des
+  fiches utilisées est classé ; les noms périmés sont corrigés. *Critères* : les
+  outils de lecture de la séance du matin passent sans carte en autonome ;
+  l'effet externe reste demandé. *Bloquée par* : rien.
