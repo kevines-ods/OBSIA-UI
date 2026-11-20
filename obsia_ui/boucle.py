@@ -110,6 +110,7 @@ class Boucle:
     remises: int = 0  # M2-2 : remises à zéro déjà faites
     blocage: str = ""  # M2-2 : la cause du dernier blocage, en une phrase
     reprise: bool = False  # M2-3 : le plan en cours est celui d'une reprise
+    travail: bool = False  # M3 : le tour attendu est le travail du gestionnaire, son registre suit
 
     def vue(self) -> dict:
         return {"phase": self.phase, "demande": self.demande, "plan": self.plan,
@@ -185,9 +186,18 @@ def consigne_de_progression(demande: str) -> str:
     )
 
 
-def consigne_de_suite(demande: str, membre: str) -> str:
-    """Ce que reçoit le gestionnaire quand un membre a rendu son compte rendu."""
-    return f"« {membre} » a rendu son compte rendu.\n\n{consigne_de_progression(demande)}"
+def consigne_de_travail(demande: str, membre: str = "") -> str:
+    """M3 : le tour de travail du gestionnaire, avant son registre. Le registre
+    se rend outils interdits (schéma imposé) : ce que le plan confie au
+    gestionnaire se fait ici, avec ses outils (skill : « ce qui relève de lui,
+    il le fait »)."""
+    rendu = f"« {membre} » a rendu son compte rendu.\n\n" if membre else ""
+    return (
+        f"{rendu}Demande : {demande}\n\n"
+        "Le plan est approuvé. Fais maintenant, avec tes outils, ce que le plan te "
+        "confie à toi à ce stade ; s'il ne te confie rien, dis-le en une ligne. Pas "
+        "encore de registre : il te sera demandé au tour suivant, sans outils."
+    )
 
 
 def consigne_de_replan(demande: str, plan: str, blocage: str) -> str:

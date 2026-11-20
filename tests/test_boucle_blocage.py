@@ -64,6 +64,9 @@ REPONSES = []
 
 
 def _sequence_scriptee():
+    import fake_openai
+    if fake_openai.tour_de_travail(fake_openai.DERNIER_CORPS):
+        return [{"choices": [{"delta": {"content": fake_openai.TRAVAIL}}]}]
     texte = REPONSES.pop(0) if REPONSES else "plus rien de prévu"
     return [{"choices": [{"delta": {"content": texte}}]}]
 
@@ -156,13 +159,16 @@ def main():
         verifier("2. les tours de membres ne repartent pas à zéro (la limite compte toute la boucle)",
                  b.get("tours") == 1, f"{b}")
         agents = [t.get("agent") for t in e.get("tours", [])]
-        verifier("1. tours : plan, registre, membre, registre, replan (aucun ticket après le blocage)",
-                 agents == ["assistant", "assistant", "visionnaire", "assistant", "assistant"], f"{agents}")
+        # M3 : un tour de travail du gestionnaire précède chacun de ses registres.
+        verifier("1. tours : plan, travail, registre, membre, travail, registre, replan "
+                 "(aucun ticket après le blocage)",
+                 agents == ["assistant", "assistant", "assistant", "visionnaire", "assistant", "assistant",
+                            "assistant"], f"{agents}")
         verifier("1. le replan tourne sans délégation", vus[-1] == ("assistant", "gest-boucle", False), f"{vus}")
         with open(os.path.join(donnees, f"{sid}.json")) as f:
             stockee = json.load(f)
         verifier("2. membres remis à zéro, repère persisté ; pas le gestionnaire",
-                 stockee.get("debut_membres") == {"visionnaire": 4}, f"{stockee.get('debut_membres')}")
+                 stockee.get("debut_membres") == {"visionnaire": 6}, f"{stockee.get('debut_membres')}")
         with open(os.path.join(coffre, CARNET)) as f:
             lignes = [l for l in f.read().splitlines() if l.startswith("- tour ")]
         verifier("3. le replan a sa ligne, les lignes se suivent",

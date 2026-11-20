@@ -556,10 +556,20 @@ class SessionsMixin:
         if (tour.agent or session.agent) != session.agent:
             if not self._boucle_ligne_de_tour(session, boucle, tour):
                 return
+            # M3 : le registre se rend outils interdits ; la part du gestionnaire
+            # se fait d'abord, dans un tour de travail libre (essai du 2026-11-20).
+            boucle.travail = True
             self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent),
-                f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.",
-                registre_attendu=True)
+                session, boucle, module_boucle.consigne_de_travail(boucle.demande, tour.agent),
+                f"« {tour.agent} » a rendu son compte rendu : au gestionnaire de faire sa part.")
+            return
+        if boucle.travail:
+            # M3 : le travail fait, le registre suit, schéma imposé. Le travail
+            # n'a pas de ligne : sa trace est le registre qu'il précède.
+            boucle.travail = False
+            self._boucle_tour_du_gestionnaire(
+                session, boucle, module_boucle.consigne_de_progression(boucle.demande),
+                "Registre de progression demandé.", registre_attendu=True)
             return
         membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
         try:
@@ -1039,9 +1049,10 @@ class SessionsMixin:
             boucle.phase, boucle.reprise = module_boucle.EN_COURS, False
             self._personne_a_agi(session.id)
             self._json(200, {"boucle": boucle.vue()})
+            boucle.travail = True  # M3 : la part du gestionnaire avant son registre
             self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_progression(boucle.demande),
-                "Plan approuvé : registre de progression demandé.", registre_attendu=True)
+                session, boucle, module_boucle.consigne_de_travail(boucle.demande),
+                "Plan approuvé : au gestionnaire de faire sa part.")
             return
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
