@@ -5,8 +5,11 @@ c'est tout l'intérêt de ce contrat étroit.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Iterator, Literal
+
+from ..masquage import masquer
 
 
 class FournisseurInjoignable(Exception):
@@ -74,9 +77,70 @@ class Fournisseur:
         return []
 
 
-def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> FournisseurInjoignable:
+#: Longueur au-delà de laquelle la raison citée d'un refus est coupée.
+LONGUEUR_RAISON = 300
+
+
+#: Octets lus au plus dans le corps d'une erreur : assez pour qu'un JSON
+#: d'erreur bavard se lise encore en entier (relecture de #258, constat 8).
+LECTURE_CORPS = 16384
+
+
+def _message_json(donnees) -> str | None:
+    """Le message d'un corps d'erreur JSON, pris **dans ses seuls champs de
+    message** (`error`, `error.message`, `detail`, `detail[].msg`, `message`) :
+    jamais le JSON entier, qui peut recopier la requête et le prompt (FastAPI,
+    `detail[].input`). `None` : pas de message reconnu."""
+    if not isinstance(donnees, dict):
+        return None
+    erreur = donnees.get("error")
+    if isinstance(erreur, str):
+        return erreur
+    if isinstance(erreur, dict) and isinstance(erreur.get("message"), str):
+        return erreur["message"]
+    detail = donnees.get("detail")
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, list):
+        msgs = [d["msg"] for d in detail if isinstance(d, dict) and isinstance(d.get("msg"), str)]
+        return " ; ".join(msgs) or None
+    return donnees["message"] if isinstance(donnees.get("message"), str) else None
+
+
+def _raison_du_serveur(exc: BaseException, cle: str = "") -> dict | str:
+    """Ce que le corps d'une erreur HTTP dit de sa cause : le dict de l'erreur
+    s'il s'agit d'un contexte dépassé, sinon son message — masqué (la clé de
+    l'appelant comprise, quelle que soit sa forme) **avant** d'être mis sur
+    une ligne et coupé à `LONGUEUR_RAISON`. Rien (`""`) si illisible ou si un
+    JSON ne porte aucun message reconnu. La réponse est fermée après lecture."""
+    try:
+        brut = exc.read(LECTURE_CORPS).decode("utf-8", "replace").strip()
+    except Exception:
+        return ""
+    finally:
+        try:
+            exc.close()
+        except Exception:
+            pass
+    try:
+        donnees = json.loads(brut)
+    except ValueError:
+        texte = brut
+    else:
+        erreur = donnees.get("error") if isinstance(donnees, dict) else None
+        if isinstance(erreur, dict) and erreur.get("type") == "exceed_context_size_error":
+            return erreur
+        texte = _message_json(donnees) or ""
+    if cle:
+        texte = texte.replace(cle, "[masqué : clé du fournisseur]")
+    texte = " ".join(masquer(texte)[0].split())
+    return texte if len(texte) <= LONGUEUR_RAISON else texte[:LONGUEUR_RAISON] + "…"
+
+
+def serveur_muet(adresse: str, exc: BaseException, modele: str = "", cle: str = "") -> FournisseurInjoignable:
     """Le message lisible d'un serveur de modèles qui ne répond pas (phase 18) :
-    l'adresse, puis la cause en mots — jamais `<urlopen error [Errno 111] …>`."""
+    l'adresse, puis la cause en mots — jamais `<urlopen error [Errno 111] …>`.
+    `cle` : la clé d'API de l'appelant, masquée si le serveur la recopie."""
     pour = f" (modèle « {modele} »)" if modele else ""
     code = getattr(exc, "code", None)
     if isinstance(code, int):
@@ -91,6 +155,19 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> Fourniss
             sens = "il est en difficulté (surcharge ou erreur interne) — réessayez dans un instant"
         else:
             sens = "la demande a été refusée"
+        dit = _raison_du_serveur(exc, cle)
+        if isinstance(dit, dict) and code != 400:
+            dit = ""  # contexte dépassé hors 400 : le sens du code prime
+        if isinstance(dit, dict):
+            # llama.cpp : la conversation (prompt système, outils, lectures
+            # comprises) ne tient plus dans la fenêtre du modèle (2026-11-20).
+            n, ctx = dit.get("n_prompt_tokens"), dit.get("n_ctx")
+            jetons = (f" ({n} jetons pour {ctx})"
+                      if type(n) is int and type(ctx) is int and n > 0 and ctx > 0 else "")
+            sens = (f"la conversation dépasse le contexte du modèle{jetons} — ouvrez une nouvelle "
+                    "conversation, ou demandez des lectures plus courtes")
+        elif dit:
+            sens += f" — le serveur dit : « {dit} »"
         return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
     cause = getattr(exc, "reason", exc)
     if isinstance(cause, ConnectionRefusedError):

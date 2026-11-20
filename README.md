@@ -218,6 +218,7 @@ python3 tests/test_ecriture_par_permission.py
 python3 tests/test_sessions_multiples.py
 python3 tests/test_fournisseur_openai.py
 python3 tests/test_fournisseur_local_sans_cle.py  # fournisseur local : sans clé, modèles listés
+python3 tests/test_corps_erreur_http.py           # refus HTTP du serveur de modèles : sa raison citée, masquée ; contexte dépassé dit en mots
 python3 tests/test_fil_des_tours.py
 python3 tests/test_delegation.py
 python3 tests/test_agents_cli_acp.py

@@ -52,6 +52,7 @@ jobs:
           lancer python3 tests/test_sessions_multiples.py
           lancer python3 tests/test_fournisseur_openai.py
           lancer python3 tests/test_fournisseur_local_sans_cle.py
+          lancer python3 tests/test_corps_erreur_http.py
           lancer python3 tests/test_fil_des_tours.py
           lancer python3 tests/test_delegation.py
           lancer python3 tests/test_agents_cli_acp.py
