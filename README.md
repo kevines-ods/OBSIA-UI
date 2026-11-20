@@ -325,6 +325,7 @@ python3 tests/test_tiroir_derniere_colonne.py    # le tiroir des modules recouvr
 python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur attend la fin des tours), tour interrompu repris d'un geste, bandeau « nouvelle version »
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
 python3 tests/test_liste_blanche_commandes.py    # liste blanche des commandes d'un modèle distant en autonome (git, ls, tests) ; ssh et le reste demandés
+python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
