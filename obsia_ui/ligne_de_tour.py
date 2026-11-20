@@ -60,7 +60,10 @@ def formater(tour, membre, statut, compteur, equipe) -> str:
 
 
 def _git(coffre: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True, timeout=30)
+    # Git écrit les chemins en UTF-8 (`core.quotePath=false`) : on les lit
+    # ainsi, quelle que soit la locale du service (relecture #263).
+    return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=30)
 
 
 def _noms(coffre: str, *args: str) -> list[str]:
