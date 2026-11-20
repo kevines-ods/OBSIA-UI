@@ -156,7 +156,9 @@ _OPTIONS_LONGUES = {"head": re.compile(r"--(lines|bytes)=\d+|--(quiet|verbose)")
                     "grep": re.compile(r"--color=(never|auto)|--(ignore-case|line-number|count|"
                                        r"files-with-matches|word-regexp|invert-match|fixed-strings|"
                                        r"extended-regexp|no-filename|with-filename|only-matching|recursive)"
-                                       r"|--(include|exclude|exclude-dir)=.+")}
+                                       # Pas `--include` : grep retient le dernier motif qui
+                                       # correspond, il rouvrirait ce que le harnais exclut.
+                                       r"|--(exclude|exclude-dir)=.+")}
 #: L'expression de `find` : prédicats suivis d'une valeur, puis ceux sans.
 #: Rien qui exécute (`-exec`, `-ok`), écrive (`-delete`, `-fprint`) ou lise
 #: un autre chemin (`-newer`, `-L`).
@@ -255,8 +257,9 @@ def _morceau_permis(morceau: str) -> bool:
     if tete in LECTURES_SANS_CARTE:
         return _lecture_permise(tete, mots[1:])
     if tete == "cd":
-        # Confiné, sans quoi `cd /ailleurs && cat x` lirait hors du dossier.
-        return len(mots) <= 2 and all(_chemin_confine(m) for m in mots[1:])
+        # Confiné, sans quoi `cd /ailleurs && cat x` lirait hors du dossier ;
+        # un argument, sans quoi `cd` seul mènerait au dossier personnel.
+        return len(mots) == 2 and _chemin_confine(mots[1])
     if tete in COMMANDES_SANS_CARTE:
         return all(not m.startswith("-") or re.fullmatch(r"-[a-zA-Z]+", m) for m in mots[1:])
     if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
@@ -264,14 +267,21 @@ def _morceau_permis(morceau: str) -> bool:
     return False
 
 
+def _sans_casse(motif: str) -> str:
+    """Le motif de grep, insensible à la casse comme `_chemin_confine` :
+    `*.key` devient `*.[kK][eE][yY]`, sans quoi `Server.KEY` serait lu."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in motif)
+
+
 #: Ce que tout grep récursif d'une commande de la liste blanche saute : les
-#: cachés (`.env`, `.git/`) et les noms secrets de `permissions`. `.?*` et
-#: non `.*` : grep applique l'exclusion au `.` de la ligne de commande aussi.
+#: cachés (`.env`, `.git/`) et les noms secrets de `permissions`. `.[!/]*` et
+#: non `.*` : grep applique l'exclusion aux chemins de la ligne de commande
+#: aussi, et `.*` sauterait `.`, `.?*` sauterait `./src`.
 _EXCLUSIONS_DU_GREP = " ".join(
-    ["--exclude='.?*'", "--exclude-dir='.?*'"]
-    + [f"--exclude='{n}'" for n in permissions._NOMS_SECRETS]
-    + [f"--exclude='{p}*'" for p in permissions._PREFIXES_SECRETS]
-    + [f"--exclude='*{s}'" for s in permissions._SUFFIXES_SECRETS])
+    ["--exclude='.[!/]*'", "--exclude-dir='.[!/]*'"]
+    + [f"--exclude='{_sans_casse(n)}'" for n in permissions._NOMS_SECRETS]
+    + [f"--exclude='{_sans_casse(p)}*'" for p in permissions._PREFIXES_SECRETS]
+    + [f"--exclude='*{_sans_casse(s)}'" for s in permissions._SUFFIXES_SECRETS])
 
 
 def exclusions_du_grep(commande: str) -> str:

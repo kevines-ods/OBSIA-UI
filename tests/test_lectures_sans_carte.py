@@ -43,13 +43,13 @@ PERMISES = [
     "ls -la && wc -l x.py",
     # grep récursif (2026-11-20) : le harnais exclut d'office cachés et clés.
     "grep -r motif .", "grep -rn motif src", "grep --recursive x .", "grep -rInE 'a+' src | head -80",
-    "grep -rn --include='*.py' def .", "grep -r --exclude-dir='node_modules' x .", "grep -r x",
+    "grep -r --exclude-dir='node_modules' x .", "grep -r x", "grep -r x ./src",
 ]
 DEMANDEES = [
     # Hors du dossier
     "cat /etc/passwd", "cat ../voisin/x", "cat docs/../../x", "head ~/x", "grep x /srv/autre/y",
     "find / -name x", "find .. -name x", "wc -l /etc/hosts",
-    "cd /etc && cat passwd", "cd .. && cat x", "cd ~ && cat x", "cd /tmp", "cd docs/.. && cd .. && ls",
+    "cd /etc && cat passwd", "cd .. && cat x", "cd", "cd && cat x", "cd && grep -r x .", "cd ~ && cat x", "cd /tmp", "cd docs/.. && cd .. && ls",
     # Cachés et secrets
     "cat .env", "cat config/.env", "cat .git/config", "grep x .ssh/id_rsa", "head .vibe/x",
     "cat server.key", "cat certs/a.pem", "cat id_ed25519", "cat credentials.json", "cat secrets.yaml",
@@ -61,6 +61,8 @@ DEMANDEES = [
     "grep -R motif", "grep -Rn motif src", "grep --dereference-recursive x .", "grep -f /etc/x y",
     "grep --file=x y", "grep -d recurse x .", "grep --include=*.py -r x .", "grep -r x /etc",
     "grep -r x ..", "grep -r x .git", "grep -rn x ~",
+    # `--include` l'emporterait sur les exclusions du harnais (relecture #262).
+    "grep -rn --include='*.py' def .", "grep -r --include='*' x .", "grep -r --include='.env' x .",
     "wc --files0-from=liste", "head -n x y", "cat --unknown x",
     "find . -exec cat {} \\;", "find . -execdir sh \\;", "find . -delete", "find . -fprint out",
     "find . -ok rm {} \\;", "find -L . -name x", "find . -newer /etc/x", "find . -fls out",
@@ -89,8 +91,9 @@ verifier("autonome + local + cat /etc/hosts : inchangé (accordée)",
 # la liste blanche (ailleurs le découpage n'est pas sûr : rien ne change).
 ex = getattr(niveaux, "exclusions_du_grep", lambda c: c)
 r = ex("git status && grep -rn motif src | head")
-verifier("grep récursif : cachés exclus", "--exclude='.?*'" in r and "--exclude-dir='.?*'" in r, r)
-verifier("grep récursif : clés exclues", "--exclude='*.key'" in r and "--exclude='id_rsa*'" in r, r)
+verifier("grep récursif : cachés exclus", "--exclude='.[!/]*'" in r and "--exclude-dir='.[!/]*'" in r, r)
+verifier("grep récursif : clés exclues, sans casse",
+         "--exclude='*.[kK][eE][yY]'" in r and "--exclude='[iI][dD]_[rR][sS][aA]*'" in r, r)
 verifier("grep récursif : le reste intact", r.startswith("git status && grep ") and r.endswith(" -rn motif src | head"), r)
 verifier("grep non récursif : intact", ex("grep -n x a.py") == "grep -n x a.py")
 verifier("commande hors liste : intacte", ex("grep -rn x /etc") == "grep -rn x /etc")
@@ -99,13 +102,17 @@ verifier("grep -r encore permis une fois réécrit", niveaux.commande_sans_carte
 # Bout à bout, avec le vrai grep : rien de caché ni de secret n'est lu.
 import subprocess, tempfile  # noqa: E401,E402
 with tempfile.TemporaryDirectory() as tmp:
-    for nom in (".env", "server.key", "id_rsa", "secrets.yaml", ".git/config", "src/a.py", "src/.cache/b"):
+    for nom in (".env", "server.key", "Server.KEY", "id_rsa", "ID_RSA", "secrets.yaml", ".git/config",
+                "src/a.py", "src/.cache/b", "src/.env"):
         os.makedirs(os.path.join(tmp, os.path.dirname(nom)), exist_ok=True)
         with open(os.path.join(tmp, nom), "w") as f:
             f.write("MOTIF\n")
     sortie = subprocess.run(["/bin/bash", "-c", ex("grep -rl MOTIF .")], cwd=tmp,
                             capture_output=True, text=True).stdout.split()
     verifier("bout à bout : seul src/a.py est lu", sortie == ["./src/a.py"], str(sortie))
+    sortie = subprocess.run(["/bin/bash", "-c", ex("grep -rl MOTIF ./src")], cwd=tmp,
+                            capture_output=True, text=True).stdout.split()
+    verifier("bout à bout : ./src est cherché, pas exclu", sortie == ["./src/a.py"], str(sortie))
 
 # Le modèle connaît la liste : elle est dite dans la description de l'outil.
 desc = next(o["function"]["description"] for o in harnais.OUTILS if o["function"]["name"] == "terminal")
