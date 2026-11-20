@@ -60,12 +60,21 @@ def formater(tour, membre, statut, compteur, equipe) -> str:
 
 
 def _git(coffre: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True, timeout=30)
+    # Git écrit les chemins en UTF-8 (`core.quotePath=false`) : on les lit
+    # ainsi, quelle que soit la locale du service (relecture #263).
+    return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=30)
+
+
+def _noms(coffre: str, *args: str) -> list[str]:
+    """Les chemins que liste `git <args> --name-only`, tels quels : séparés par
+    NUL (`-z`), jamais cités — un carnet du coffre a souvent espaces et accents."""
+    return [n for n in _git(coffre, "-c", "core.quotePath=false", *args, "--name-only", "-z").stdout.split("\0") if n]
 
 
 def _commit_conforme(coffre: str, sha: str, relatif: str, ligne: str, derniere: str | None) -> bool:
     """Ce commit ne porte que le carnet, et n'y ajoute que la ligne."""
-    noms = _git(coffre, "show", "--name-only", "--format=", sha).stdout.split()
+    noms = _noms(coffre, "show", "--format=", sha)
     if noms != [relatif]:
         return False
     return _ajout_seul(_git(coffre, "show", "--format=", "-U0", sha).stdout, ligne, derniere)
@@ -147,7 +156,7 @@ def _sous_verrou(racine: str, relatif: str, absolu: str, ligne: str, precedente:
             f.write(avant)
 
     ajout = _git(racine, "add", "--", relatif)
-    indexes = _git(racine, "diff", "--cached", "--name-only").stdout.split()
+    indexes = _noms(racine, "diff", "--cached")
     if ajout.returncode != 0 or indexes != [relatif] or not _ajout_seul(
             _git(racine, "diff", "--cached", "-U0", "--", relatif).stdout, ligne, derniere):
         retablir()
