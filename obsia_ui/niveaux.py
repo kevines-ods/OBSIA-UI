@@ -27,6 +27,8 @@ import shlex
 import re
 from urllib.parse import urlparse
 
+from . import permissions
+
 NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
 PAR_DEFAUT = "prudent"
 
@@ -137,6 +139,111 @@ def _arguments_git_permis(sous: str, args: list[str]) -> bool:
     return all(not p.startswith("-") for p in positionnels)
 
 
+#: Les lectures qu'un modèle distant lance sans carte en autonome, confinées
+#: au dossier de travail (décision de Kev, 2026-11-20) : ce qu'elles lisent
+#: part chez le fournisseur du modèle, comme avec l'outil `lire`. Limites
+#: assumées : un lien symbolique du dossier qui pointe dehors est suivi par
+#: `cat`, `head`, `wc` et `grep` ; `find` montre les noms des fichiers cachés.
+#: `grep -r` passe aussi (2026-11-20) : `exclusions_du_grep` lui fait sauter
+#: cachés et clés ; `-R`, qui suit les liens, reste demandé.
+LECTURES_SANS_CARTE = ("cat", "head", "wc", "grep", "find")
+_DRAPEAUX = {"cat": "AbeEnsTtuv", "wc": "clmwL", "head": "qv", "grep": "iInEFGPwvxclLhHoqsTZzr"}
+#: Options suivies d'une valeur : un nombre, ou un motif libre (`-e`).
+_OPTIONS_A_VALEUR = {"head": {"-n": "nombre", "-c": "nombre"},
+                     "grep": {"-e": "motif", "-m": "nombre", "-A": "nombre", "-B": "nombre",
+                              "-C": "nombre"}}
+_OPTIONS_LONGUES = {"head": re.compile(r"--(lines|bytes)=\d+|--(quiet|verbose)"),
+                    "grep": re.compile(r"--color=(never|auto)|--(ignore-case|line-number|count|"
+                                       r"files-with-matches|word-regexp|invert-match|fixed-strings|"
+                                       r"extended-regexp|no-filename|with-filename|only-matching|recursive)"
+                                       # Pas `--include` : grep retient le dernier motif qui
+                                       # correspond, il rouvrirait ce que le harnais exclut.
+                                       r"|--(exclude|exclude-dir)=.+")}
+#: L'expression de `find` : prédicats suivis d'une valeur, puis ceux sans.
+#: Rien qui exécute (`-exec`, `-ok`), écrive (`-delete`, `-fprint`) ou lise
+#: un autre chemin (`-newer`, `-L`).
+_FIND_A_VALEUR = {"-name", "-iname", "-path", "-ipath", "-wholename", "-type", "-maxdepth",
+                  "-mindepth", "-size", "-mtime", "-mmin"}
+_FIND_SEULS = {"-print", "-prune", "-empty", "-not", "!", "-o", "-a", "-or", "-and", "(", ")",
+               "-true", "-false", "-depth"}
+_SEGMENTS = re.compile(r"'[^']*'|\"[^\"]*\"|[^'\"]+")
+
+
+def _rien_a_developper(morceau: str) -> bool:
+    """Bash ne développe rien dans ce morceau : hors apostrophes, ni glob, ni
+    variable, ni `~`, ni échappement — sans quoi le texte lu ne serait pas ce
+    que bash lance (`cat *` lirait un `.key`, `grep $X` des fichiers). Seuls
+    `\\(`, `\\)` et `\\;` de `find` s'échappent."""
+    for seg in _SEGMENTS.findall(morceau):
+        if seg.startswith("'"):
+            continue
+        if seg.startswith('"'):
+            interdits = r"[$\\]"
+        else:
+            seg = re.sub(r"\\[()]", "", seg)
+            interdits = r"[*?\[\]{}~$\\]"
+        if re.search(interdits, seg):
+            return False
+    return True
+
+
+def _chemin_confine(chemin: str) -> bool:
+    """Un chemin relatif qui reste dans le dossier de travail, sans élément
+    caché ni nom de fichier secret (`permissions`, la même liste que `lire`)."""
+    if not chemin or chemin.startswith(("/", "~", "-")):
+        return False
+    parties = [p for p in chemin.split("/") if p not in ("", ".")]
+    if any(p == ".." or p.startswith(".") for p in parties):
+        return False
+    nom = parties[-1].lower() if parties else ""
+    return not (nom in permissions._NOMS_SECRETS or nom.startswith(permissions._PREFIXES_SECRETS)
+                or nom.endswith(permissions._SUFFIXES_SECRETS))
+
+
+def _lecture_permise(tete: str, args: list[str]) -> bool:
+    if tete == "find":
+        i = 0
+        while i < len(args) and not args[i].startswith("-") and args[i] not in ("(", "!"):
+            if not _chemin_confine(args[i]):
+                return False
+            i += 1
+        while i < len(args):
+            if args[i] in _FIND_A_VALEUR and i + 1 < len(args):
+                i += 2
+            elif args[i] in _FIND_SEULS:
+                i += 1
+            else:
+                return False
+        return True
+    a_valeur, longues = _OPTIONS_A_VALEUR.get(tete, {}), _OPTIONS_LONGUES.get(tete)
+    positionnels, motif_donne, i = [], False, 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            positionnels += args[i + 1:]
+            break
+        if a in a_valeur:
+            if i + 1 >= len(args) or (a_valeur[a] == "nombre" and not args[i + 1].isdigit()):
+                return False
+            motif_donne = motif_donne or a == "-e"
+            i += 2
+            continue
+        if (tete == "head" and re.fullmatch(r"-\d+", a)) or \
+                (tete == "grep" and re.fullmatch(r"-[ABCm]\d+", a)):
+            pass
+        elif longues and longues.fullmatch(a):
+            pass
+        elif a.startswith("-") and len(a) > 1:
+            if not all(c in _DRAPEAUX[tete] for c in a[1:]):
+                return False
+        else:
+            positionnels.append(a)
+        i += 1
+    if tete == "grep" and not motif_donne:
+        positionnels = positionnels[1:]  # le motif, libre
+    return all(_chemin_confine(p) for p in positionnels)
+
+
 def _morceau_permis(morceau: str) -> bool:
     try:
         mots = shlex.split(morceau)
@@ -145,11 +252,52 @@ def _morceau_permis(morceau: str) -> bool:
     if not mots or "=" in mots[0]:
         return False
     tete = mots[0]
+    if (tete in LECTURES_SANS_CARTE or tete == "cd") and not _rien_a_developper(morceau):
+        return False
+    if tete in LECTURES_SANS_CARTE:
+        return _lecture_permise(tete, mots[1:])
+    if tete == "cd":
+        # Confiné, sans quoi `cd /ailleurs && cat x` lirait hors du dossier ;
+        # un argument, sans quoi `cd` seul mènerait au dossier personnel.
+        return len(mots) == 2 and _chemin_confine(mots[1])
     if tete in COMMANDES_SANS_CARTE:
         return all(not m.startswith("-") or re.fullmatch(r"-[a-zA-Z]+", m) for m in mots[1:])
     if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
         return _arguments_git_permis(mots[1], mots[2:])
     return False
+
+
+def _sans_casse(motif: str) -> str:
+    """Le motif de grep, insensible à la casse comme `_chemin_confine` :
+    `*.key` devient `*.[kK][eE][yY]`, sans quoi `Server.KEY` serait lu."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in motif)
+
+
+#: Ce que tout grep récursif d'une commande de la liste blanche saute : les
+#: cachés (`.env`, `.git/`) et les noms secrets de `permissions`. `.[!/]*` et
+#: non `.*` : grep applique l'exclusion aux chemins de la ligne de commande
+#: aussi, et `.*` sauterait `.`, `.?*` sauterait `./src`.
+_EXCLUSIONS_DU_GREP = " ".join(
+    ["--exclude='.[!/]*'", "--exclude-dir='.[!/]*'"]
+    + [f"--exclude='{_sans_casse(n)}'" for n in permissions._NOMS_SECRETS]
+    + [f"--exclude='{_sans_casse(p)}*'" for p in permissions._PREFIXES_SECRETS]
+    + [f"--exclude='*{_sans_casse(s)}'" for s in permissions._SUFFIXES_SECRETS])
+
+
+def exclusions_du_grep(commande: str) -> str:
+    """La commande que le harnais lance : chaque `grep -r` y reçoit
+    `_EXCLUSIONS_DU_GREP`, sans quoi il lirait `.env`, `.git/` et les clés
+    du dossier. Seule une commande de la liste blanche est touchée : ailleurs
+    le découpage, qui ignore les apostrophes, ne serait pas sûr."""
+    if not commande_sans_carte(commande):
+        return commande
+    parties = re.split(f"({_SEPARATEURS.pattern})", str(commande))
+    for i in range(0, len(parties), 2):
+        mots = shlex.split(parties[i])
+        if mots and mots[0] == "grep" and any(
+                m == "--recursive" or (re.fullmatch(r"-[a-zA-Z]+", m) and "r" in m) for m in mots[1:]):
+            parties[i] = re.sub(r"grep", "grep " + _EXCLUSIONS_DU_GREP, parties[i], count=1)
+    return "".join(parties)
 
 
 def commande_sans_carte(commande: str) -> bool:

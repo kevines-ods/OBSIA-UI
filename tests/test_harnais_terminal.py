@@ -93,6 +93,17 @@ ailleurs = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ailleurs-"))
 r = lancer(f"touch {ailleurs}/x; touch ici.txt; echo fini")
 verifier("le bac n'écrit que dans le dossier de travail",
          not os.path.exists(os.path.join(ailleurs, "x")) and os.path.exists(os.path.join(dossier, "ici.txt")), r[:300])
+# 2026-11-20 : un `grep -r` de la liste blanche saute cachés et clés ; la
+# demande montre la commande du modèle, telle qu'il l'a écrite.
+for nom in (".env", "serveur.key", "src/a.txt"):
+    os.makedirs(os.path.join(dossier, os.path.dirname(nom)), exist_ok=True)
+    with open(os.path.join(dossier, nom), "w") as f:
+        f.write("TEMOIN_GREP\n")
+r = lancer("grep -rl TEMOIN_GREP .")
+verifier("grep -r dans le bac : seul le fichier ordinaire est lu",
+         "src/a.txt" in r and ".env" not in r and "serveur.key" not in r, r[:300])
+verifier("… la demande porte la commande du modèle",
+         demandes[-1]["toolCall"]["rawInput"] == {"command": "grep -rl TEMOIN_GREP ."}, demandes[-1])
 arret2 = threading.Event()
 threading.Timer(1.5, arret2.set).start()
 r = lancer("setsid sleep 1001.25 & sleep 30", arret=arret2)
