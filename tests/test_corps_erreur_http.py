@@ -45,7 +45,7 @@ CONTEXTE = json.dumps({"error": {
 }}).encode()
 
 
-def main() -> int:
+def main() -> None:
     m = str(serveur_muet("http://x/v1", erreur(400, CONTEXTE), "qwen3.8-27b"))
     verifier("contexte dépassé : dit en mots", "contexte" in m and "dépass" in m, m)
     verifier("contexte dépassé : les nombres de jetons", "41233" in m and "32768" in m, m)
@@ -145,8 +145,8 @@ def main() -> int:
         serveur.server_close()
 
     print(f"\n{len(ECHECS)} échec(s)")
-    return 1 if ECHECS else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit(1 if ECHECS else 0)
