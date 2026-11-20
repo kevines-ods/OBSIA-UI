@@ -279,6 +279,7 @@ jobs:
           lancer python3 tests/test_boucle_moteur.py
           lancer python3 tests/test_boucle_plan.py
           lancer python3 tests/test_boucle_tours.py
+          lancer python3 tests/test_registre_impose.py
           lancer python3 tests/test_boucle_bilan.py
           lancer python3 tests/test_ligne_de_tour.py
           lancer python3 tests/test_boucle_blocage.py
