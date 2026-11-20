@@ -389,6 +389,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         "git_executant": "git" in commande and git_declare_un_executant(contexte.dossier),
         "options": _OPTIONS,
         # Marque du harnais : un modèle distant y voit ses commandes demandées
+        # hors liste blanche, un modèle local ses accès distants (ssh…)
         # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
         "harnais": True,
     }
