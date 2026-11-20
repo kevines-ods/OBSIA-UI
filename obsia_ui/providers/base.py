@@ -5,8 +5,11 @@ c'est tout l'intérêt de ce contrat étroit.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Iterator, Literal
+
+from ..masquage import masquer
 
 
 class FournisseurInjoignable(Exception):
@@ -74,6 +77,33 @@ class Fournisseur:
         return []
 
 
+#: Longueur au-delà de laquelle la raison citée d'un refus est coupée.
+LONGUEUR_RAISON = 300
+
+
+def _raison_du_serveur(exc: BaseException) -> dict | str:
+    """Ce que le corps d'une erreur HTTP dit de sa cause : le dict de l'erreur
+    s'il s'agit d'un contexte dépassé, sinon son message — lu au plus sur
+    4 Kio, masqué, borné à `LONGUEUR_RAISON`. Rien (`""`) si illisible."""
+    try:
+        brut = exc.read(4096).decode("utf-8", "replace").strip()
+    except Exception:
+        return ""
+    texte = brut
+    try:
+        erreur = json.loads(brut).get("error")
+        if isinstance(erreur, dict):
+            if erreur.get("type") == "exceed_context_size_error":
+                return erreur
+            texte = str(erreur.get("message") or brut)
+        elif isinstance(erreur, str):
+            texte = erreur
+    except (ValueError, AttributeError):
+        pass
+    texte = masquer(" ".join(texte.split()))[0]
+    return texte if len(texte) <= LONGUEUR_RAISON else texte[:LONGUEUR_RAISON] + "…"
+
+
 def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> FournisseurInjoignable:
     """Le message lisible d'un serveur de modèles qui ne répond pas (phase 18) :
     l'adresse, puis la cause en mots — jamais `<urlopen error [Errno 111] …>`."""
@@ -91,6 +121,16 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "") -> Fourniss
             sens = "il est en difficulté (surcharge ou erreur interne) — réessayez dans un instant"
         else:
             sens = "la demande a été refusée"
+        dit = _raison_du_serveur(exc)
+        if isinstance(dit, dict):
+            # llama.cpp : la conversation (prompt système, outils, lectures
+            # comprises) ne tient plus dans la fenêtre du modèle (2026-11-20).
+            jetons = (f" ({dit['n_prompt_tokens']} jetons pour {dit['n_ctx']})"
+                      if dit.get("n_prompt_tokens") and dit.get("n_ctx") else "")
+            sens = (f"la conversation dépasse le contexte du modèle{jetons} — ouvrez une nouvelle "
+                    "conversation, ou demandez des lectures plus courtes")
+        elif dit:
+            sens += f" — le serveur dit : « {dit} »"
         return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
     cause = getattr(exc, "reason", exc)
     if isinstance(cause, ConnectionRefusedError):
