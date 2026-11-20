@@ -655,14 +655,14 @@ class SessionsMixin:
         `resume` est ce que montre la bulle : la consigne complète ne va qu'au modèle.
         `registre_attendu` (M3) : ce tour rend un registre, son schéma est imposé
         au modèle — un plan, lui, reste libre. Un schéma illisible n'est pas
-        imposé : `decider` dira la cause au retour du tour.
+        imposé : au retour du tour, son rechargement arrête la boucle, cause dite.
         """
         format_reponse = None
         if registre_attendu:
             try:
                 format_reponse = registre.charger_schema(self.deps.config.chemin_coffre)
             except registre.SchemaIntrouvable:
-                format_reponse = None
+                pass
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
             tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True,

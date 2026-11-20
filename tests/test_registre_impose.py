@@ -19,6 +19,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,6 +183,9 @@ def main():
     finally:
         serveur_openai.shutdown()
         serveur_openai.server_close()
+        # Le coffre jetable part avec le test : les restes des suites ont
+        # saturé les inodes de /tmp le 2026-11-20.
+        shutil.rmtree(racine, ignore_errors=True)
 
     print()
     if ECHECS:
