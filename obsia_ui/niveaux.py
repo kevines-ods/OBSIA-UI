@@ -23,6 +23,8 @@ serveur. La borne des secrets ne vaut que pour les chemins nommés.
 from __future__ import annotations
 
 import ipaddress
+import shlex
+import re
 from urllib.parse import urlparse
 
 NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
@@ -77,8 +79,96 @@ def est_une_elevation(ancien, nouveau) -> bool:
     return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
 
 
+# Liste blanche des commandes qu'un modèle **distant** fait lancer par le
+# harnais sans carte, au niveau où le tableau les accorde (autonome) —
+# décision de Kev, 2026-11-20, resserrée après relecture adverse (#256).
+# **Liste unique** du dépôt. Pas de SSH (il exécute n'importe quoi ailleurs),
+# pas de tests (un modèle qui écrit peut piéger un conftest ou une suite) :
+# ils restent demandés. Chaque argument est contrôlé, pas seulement la
+# sous-commande ; la configuration de git qui exécute (hooks, diff externe,
+# pager…) est neutralisée à l'exécution (`harnais.ENV_GIT_SANS_EXECUTION`).
+# Le masquage s'applique toujours à la sortie.
+COMMANDES_SANS_CARTE = ("ls", "pwd", "cd")
+#: Sous-commandes git et les options qu'elles acceptent sans carte. Un
+#: argument qui ne commence pas par « - » est un chemin ou une révision ;
+#: pour push/pull/fetch, seuls `origin` et un nom de branche simple.
+GIT_SANS_CARTE = {
+    "status": {"-s", "--short", "-b", "--branch"},
+    "diff": {"--stat", "--cached", "--staged", "--name-only", "--name-status"},
+    "log": {"--oneline", "--stat", "--graph", "--decorate"},
+    "show": {"--stat", "--name-only"},
+    "add": {"-A", "--all", "-u"},
+    "commit": {"-m", "-a"},
+    "push": {"-u", "--set-upstream"},
+    "pull": {"--ff-only"},
+    "fetch": {"--prune"},
+}
+_DISTANTS = ("push", "pull", "fetch")
+_BRANCHE = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
+_SEPARATEURS = re.compile(r"&&|\|\||;|\||\n")
+#: Redirection, substitution, et tout caractère de contrôle (dont \r).
+_INTERDITS_DANS_UNE_COMMANDE = re.compile(r"[<>`\x00-\x09\x0b-\x1f\x7f]|\$\(")
+
+
+def _arguments_git_permis(sous: str, args: list[str]) -> bool:
+    options = GIT_SANS_CARTE[sous]
+    i = 0
+    positionnels = []
+    while i < len(args):
+        a = args[i]
+        if re.fullmatch(r"-n?[0-9]+", a) and sous == "log":
+            i += 1
+            continue
+        if a.startswith("-"):
+            if a not in options:
+                return False
+            if a == "-m":  # le message du commit : un seul argument, libre
+                i += 2
+                continue
+            i += 1
+            continue
+        positionnels.append(a)
+        i += 1
+    if sous in _DISTANTS:
+        # Jamais une adresse ou un chemin de dépôt : `origin` et une branche.
+        if positionnels and positionnels[0] != "origin":
+            return False
+        return all(_BRANCHE.fullmatch(p) and ":" not in p for p in positionnels[1:])
+    return all(not p.startswith("-") for p in positionnels)
+
+
+def _morceau_permis(morceau: str) -> bool:
+    try:
+        mots = shlex.split(morceau)
+    except ValueError:
+        return False
+    if not mots or "=" in mots[0]:
+        return False
+    tete = mots[0]
+    if tete in COMMANDES_SANS_CARTE:
+        return all(not m.startswith("-") or re.fullmatch(r"-[a-zA-Z]+", m) for m in mots[1:])
+    if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
+        return _arguments_git_permis(mots[1], mots[2:])
+    return False
+
+
+def commande_sans_carte(commande: str) -> bool:
+    """Vrai si **chaque** morceau d'une commande (séparée par `;`, `&&`, `||`,
+    `|` ou une fin de ligne) est sur la liste blanche, arguments compris. Un
+    `&` seul (arrière-plan), une redirection, une substitution (`$(…)`, accent
+    grave) ou un caractère de contrôle : non — la commande peut alors lancer
+    autre chose que ce qu'elle montre."""
+    texte = str(commande or "").strip()
+    if not texte or _INTERDITS_DANS_UNE_COMMANDE.search(texte):
+        return False
+    if "&" in texte.replace("&&", ""):
+        return False
+    morceaux = [m.strip() for m in _SEPARATEURS.split(texte)]
+    return all(m and _morceau_permis(m) for m in morceaux)
+
+
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False) -> str:
+            harnais: bool = False, commande: str = "") -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -94,7 +184,7 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
     if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER:
+            and verdict == ACCORDER and not commande_sans_carte(commande):
         return DEMANDER
     return verdict
 

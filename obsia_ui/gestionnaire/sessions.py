@@ -2123,6 +2123,9 @@ class SessionsMixin:
                 niveau, categorie, lecture_seule=lecture_seule,
                 modele_local=modele_local(self.deps.config, session.fournisseur),
                 harnais=demande.get("harnais") is True,
+                # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
+                commande="" if demande.get("git_executant") else
+                str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
