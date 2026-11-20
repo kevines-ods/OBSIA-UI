@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import client_mcp, ecritures, masquage, mcp as module_mcp
+from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux
 from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
@@ -130,8 +130,20 @@ OUTILS.append({
     "type": "function",
     "function": {
         "name": "terminal",
+        # La liste blanche dite au modèle (2026-11-20), tirée de `niveaux` :
+        # sans elle il tombe sur des cartes qu'il ne peut pas éviter. Le
+        # niveau, lui, ne part pas.
         "description": "Lance une commande shell (une par appel) dans le dossier du projet, "
-                       "et rend sa sortie et son code de sortie.",
+                       "et rend sa sortie et son code de sortie. Peuvent passer sans attendre "
+                       "l'accord de la personne : git " + ", ".join(niveaux.GIT_SANS_CARTE)
+                       + " (git status, git diff…) ; ls, pwd ; cd, "
+                       + ", ".join(niveaux.LECTURES_SANS_CARTE)
+                       + " sur des chemins relatifs du dossier, sans « .. », sans fichier caché "
+                       "ni de clé, grep -r (fichiers cachés et clés sautés d'office) mais pas -R, find "
+                       "sans -exec ni -delete, motifs entre "
+                       "apostrophes et sans glob hors apostrophes ; enchaînées par &&, ; ou |, "
+                       "sans redirection. Toute autre commande attend son accord : préfère "
+                       "celles-ci quand elles suffisent.",
         "parameters": {
             "type": "object",
             "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
@@ -408,7 +420,9 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return "Erreur : le bac à sable (bubblewrap) manque sur cette machine : aucune commande ne se lance."
     try:
         processus = subprocess.Popen(
-            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", "")) + ["/bin/bash", "-c", commande],
+            # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
+            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""))
+            + ["/bin/bash", "-c", niveaux.exclusions_du_grep(commande)],
             cwd=contexte.dossier, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True)
