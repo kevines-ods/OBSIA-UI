@@ -169,14 +169,27 @@ def commande_sans_carte(commande: str) -> bool:
 
 #: Les commandes qui ouvrent un accès à une autre machine : demandées même à
 #: un modèle **local** en autonome (décision de Kev, 2026-11-20). Liste unique.
-COMMANDES_ACCES_DISTANT = ("ssh", "scp", "sftp", "rsync", "sshfs", "mosh")
-_ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) + r")(?![\w.-])")
+COMMANDES_ACCES_DISTANT = ("ssh", "scp", "sftp", "rsync", "sshfs", "mosh",
+                           "autossh", "sshuttle", "pssh", "ansible")
+#: Le mot, suivi ou non d'un tiret (`ssh-copy-id`, `ansible-playbook`) ; et la
+#: configuration qui fait lancer ssh à git (`core.sshCommand`, `GIT_SSH…`).
+_ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) + r")(?![\w.])"
+                            r"|(?i:sshcommand|\bgit_ssh)")
 
 
 def acces_distant(commande: str) -> bool:
     """Vrai si l'une des `COMMANDES_ACCES_DISTANT` paraît comme un mot, n'importe
-    où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh` compris). Détection
-    lexicale : une commande chiffrée ou fabriquée à l'exécution lui échappe."""
+    où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh`, `env ssh` compris),
+    ou si git est réglé pour lancer ssh. Détection **lexicale**, limites
+    assumées (relecture de #259) :
+    - faux positifs : le mot en argument (`git commit -m "fix ssh"`,
+      `grep ssh`) pose une carte pour rien — préféré à une détection par
+      position, que `bash -c` contourne ;
+    - lui échappent : le mot recollé ou fabriqué (`s''sh`, `${S}h`, un glob,
+      `base64 -d | sh`, `$(…)`), un outil qui lance ssh sans le nommer, git sur
+      un dépôt distant en `git@hote:` ;
+    - hors décision : `nc`, `curl`, `socat`… joignent aussi une autre machine,
+      et le terminal du harnais n'est pas coupé du réseau."""
     return bool(_ACCES_DISTANT.search(str(commande or "")))
 
 

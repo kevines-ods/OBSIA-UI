@@ -210,6 +210,13 @@ verifier("distant, Autonome : la commande se demande ; refusée, rien ne tourne"
          (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "distant.txt")),
          t.get("permission"))
 
+# SSH demandé aussi à un modèle local (2026-11-20) : la commande traverse
+# bien la session jusqu'à `niveaux.decider`.
+t = tour(base, autonome["id"], "Lance ssh -V; touch local-ssh.txt", pendant=attendre_puis(refuser_la_demande))
+verifier("local, Autonome : ssh se demande ; refusée, rien ne tourne",
+         (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "local-ssh.txt")),
+         t.get("permission"))
+
 
 def arreter_la_commande(id_session, dernier):
     if (dernier.get("terminal") or {}).get("en_cours"):
