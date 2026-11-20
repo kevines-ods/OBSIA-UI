@@ -261,6 +261,7 @@ jobs:
           lancer python3 tests/test_redemarrage_sans_perte.py
           lancer python3 tests/test_titre_de_secours.py
           lancer python3 tests/test_liste_blanche_commandes.py
+          lancer python3 tests/test_delai_permission.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
           # pris près du champ (Chromium, bureau et téléphone).
           lancer python3 tests/test_interdits_nom_page.py

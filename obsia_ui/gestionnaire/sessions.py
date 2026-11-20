@@ -2175,5 +2175,6 @@ class SessionsMixin:
                           tour.instruction or permission["commande"] or permission["titre"],
                           session.agent, niveau, titre="accord attendu",
                           journal=self.deps.journal_demandes)
-        return self.deps.magasin.demander_permission(session, tour, permission, statut)
+        return self.deps.magasin.demander_permission(session, tour, permission, statut,
+                                                      delai=self.deps.config.delai_permission)
 

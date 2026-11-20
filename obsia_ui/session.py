@@ -22,10 +22,11 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 #: Combien de temps un tour accepte d'attendre une décision humaine avant de
-#: refuser de lui-même. Doit rester **plus court** que `DELAI_REPONSE`
-#: (providers/acp.py, 300 s) : au-delà, ce n'est plus la décision qui manque,
-#: c'est le tour qui est perdu — et l'erreur finirait par accuser l'agent de
-#: s'être tu, alors qu'il attendait sagement qu'on lui réponde.
+#: la dire expirée — la valeur par défaut ; le serveur passe
+#: `config.delai_permission` (`OBSIA_UI_DELAI_PERMISSION`, 2026-11-20). Le
+#: silence du pont ACP (`DELAI_REPONSE`) ne court pas pendant cette attente :
+#: la réponse à `session/request_permission` se fait dans la boucle de
+#: lecture, qui ne compte rien tant qu'elle attend la personne.
 DELAI_PERMISSION = 180.0
 
 
