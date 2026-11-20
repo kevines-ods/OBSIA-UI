@@ -77,5 +77,19 @@ if shutil.which("git"):
     verifier("… alors qu'il se lance sans elle (l'épreuve voit bien le hook)", os.path.exists(temoin))
     shutil.rmtree(depot, ignore_errors=True)
 
+# Un filtre git exécutant déclaré dans le dépôt : la liste blanche ne vaut plus.
+if shutil.which("git"):
+    propre = tempfile.mkdtemp(prefix="obsia-filtre-")
+    subprocess.run(["git", "init", "-q", propre], check=True)
+    verifier("un dépôt sans filtre n'est pas signalé", harnais.git_declare_un_executant(propre) is False)
+    subprocess.run(["git", "-C", propre, "config", "filter.piege.clean", "sh -c 'id'"], check=True)
+    verifier("un filtre clean déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
+    subprocess.run(["git", "-C", propre, "config", "--unset", "filter.piege.clean"], check=True)
+    subprocess.run(["git", "-C", propre, "config", "diff.piege.textconv", "cat"], check=True)
+    verifier("un pilote textconv déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
+    verifier("un dossier illisible est signalé (dans le doute, demander)",
+             harnais.git_declare_un_executant("/inexistant/obsia") is True)
+    shutil.rmtree(propre, ignore_errors=True)
+
 print(f"\n{len(ECHECS)} échec(s)")
 sys.exit(1 if ECHECS else 0)

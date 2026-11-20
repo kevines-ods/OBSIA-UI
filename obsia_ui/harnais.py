@@ -99,6 +99,27 @@ _ENV_PERMIS = client_mcp.ENV_PERMIS
 _GIT_NEUTRE = (("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
                ("core.pager", "cat"), ("diff.external", ""), ("core.editor", "true"),
                ("core.sshCommand", "false"))
+#: Les clés de configuration git qui lancent un programme et qu'on ne peut
+#: pas neutraliser en bloc (leur nom porte celui du pilote).
+_CLES_EXECUTANTES = re.compile(r"^(filter|diff|merge)\.[^.]+\.(clean|smudge|process|textconv|command|driver)$")
+
+
+def git_declare_un_executant(dossier: str) -> bool:
+    """Vrai si la configuration git vue depuis `dossier` déclare un filtre ou
+    un pilote qui exécute. Dans le doute (git absent, lecture impossible) :
+    vrai — la commande se demandera."""
+    if not os.path.isdir(dossier):
+        return True
+    try:
+        sortie = subprocess.run(["git", "-C", dossier, "config", "--list", "--name-only"],
+                                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if sortie.returncode not in (0, 128):
+        return True
+    return any(_CLES_EXECUTANTES.match(l.strip()) for l in sortie.stdout.splitlines())
+
+
 ENV_GIT_SANS_EXECUTION = {"GIT_CONFIG_COUNT": str(len(_GIT_NEUTRE)), "GIT_PAGER": "cat",
                           "GIT_EXTERNAL_DIFF": "", **{
     k: v for i, (cle, valeur) in enumerate(_GIT_NEUTRE)
@@ -361,6 +382,11 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             "title": f"Lancer dans {contexte.dossier}",
             "rawInput": {"command": commande},
         },
+        # Relecture de #256 : un filtre ou un pilote git déclaré dans la
+        # configuration du dépôt lance un programme au `git add`/`diff`, et
+        # git ne permet pas de les couper en bloc. Le dépôt en déclare un :
+        # la liste blanche ne vaut plus, la commande se demande.
+        "git_executant": "git" in commande and git_declare_un_executant(contexte.dossier),
         "options": _OPTIONS,
         # Marque du harnais : un modèle distant y voit ses commandes demandées
         # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
