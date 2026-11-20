@@ -64,6 +64,8 @@ SCENARIOS = {
 #: Le dernier corps de requête reçu, tel quel. Pour les tests qui doivent vérifier
 #: **ce qui part réellement** vers le modèle, et non ce qu'on croit envoyer.
 DERNIER_CORPS: dict = {}
+#: Tous les corps reçus, dans l'ordre — pour suivre une suite de tours (boucle).
+CORPS: list = []
 #: Phase 29 : posé quand un client a coupé un flux « boucle » en cours.
 COUPE = threading.Event()
 
@@ -89,6 +91,7 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
         corps = json.loads(self.rfile.read(longueur) or b"{}")
         DERNIER_CORPS.clear()
         DERNIER_CORPS.update(corps)
+        CORPS.append(corps)
         fabrique = SCENARIOS.get(corps.get("model", ""))
         sequence = fabrique() if fabrique else SEQUENCE
 

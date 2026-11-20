@@ -28,7 +28,7 @@ VALEURS_EFFORT = {"aucun": "none", "faible": "low", "eleve": "high"}
 
 class OpenAICompatProvider(Fournisseur):
     def __init__(self, base_url: str, cle_api: str, modele: str, delai_connexion: float = 10.0,
-                 effort: str = "normal", cle_requise: bool = True):
+                 effort: str = "normal", cle_requise: bool = True, format_reponse: dict | None = None):
         if not cle_api and cle_requise:
             # vérifié AVANT toute tentative de connexion — jamais une
             # erreur réseau qui masquerait qu'il manque juste une clé
@@ -43,6 +43,9 @@ class OpenAICompatProvider(Fournisseur):
         #: (`ReasoningEffort`, défaut `medium`). « Normal » n'envoie rien : le
         #: défaut du service, comme avant la phase.
         self.effort = effort
+        #: M3 : un schéma JSON imposé à la réponse (`response_format`
+        #: json_schema strict) — le registre du gestionnaire d'une boucle.
+        self.format_reponse = format_reponse
         self.modele = modele
         self.delai_connexion = delai_connexion
         #: Phase 29 : la réponse en cours de lecture, et l'arrêt demandé.
@@ -84,6 +87,13 @@ class OpenAICompatProvider(Fournisseur):
         }
         if outils:
             corps["tools"] = outils
+        if self.format_reponse:
+            corps["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "reponse", "strict": True, "schema": self.format_reponse}}
+            if outils:
+                # Mesuré sur llama-swap le 2026-11-20 : outils offerts et schéma
+                # imposé dans le même appel, la grammaire est refusée (400).
+                corps["tool_choice"] = "none"
         #: Les appels du flux, recollés par `index` : le nom et l'identifiant
         #: arrivent au premier morceau, les arguments par fragments.
         appels: dict[int, dict] = {}

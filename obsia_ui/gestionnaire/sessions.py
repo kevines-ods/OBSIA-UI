@@ -558,7 +558,8 @@ class SessionsMixin:
                 return
             self._boucle_tour_du_gestionnaire(
                 session, boucle, module_boucle.consigne_de_suite(boucle.demande, tour.agent),
-                f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.")
+                f"« {tour.agent} » a rendu son compte rendu : registre de progression demandé.",
+                registre_attendu=True)
             return
         membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
         try:
@@ -586,7 +587,7 @@ class SessionsMixin:
         elif decision.action == module_boucle.REDEMANDER:
             self._boucle_tour_du_gestionnaire(
                 session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""),
-                f"Seconde demande du registre : {decision.cause or ''}")
+                f"Seconde demande du registre : {decision.cause or ''}", registre_attendu=True)
         else:
             fiche = membres[decision.membre]
             try:
@@ -647,11 +648,21 @@ class SessionsMixin:
         boucle.lignes.append(ligne)
         return True
 
-    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str) -> None:
+    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str,
+                                     registre_attendu: bool = False) -> None:
         """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite.
 
         `resume` est ce que montre la bulle : la consigne complète ne va qu'au modèle.
+        `registre_attendu` (M3) : ce tour rend un registre, son schéma est imposé
+        au modèle — un plan, lui, reste libre. Un schéma illisible n'est pas
+        imposé : au retour du tour, son rechargement arrête la boucle, cause dite.
         """
+        format_reponse = None
+        if registre_attendu:
+            try:
+                format_reponse = registre.charger_schema(self.deps.config.chemin_coffre)
+            except registre.SchemaIntrouvable:
+                pass
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
             tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True,
@@ -662,7 +673,8 @@ class SessionsMixin:
             return
         boucle.tour, boucle.depart = tour.id, time.monotonic()
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
-                            autoriser_delegation=False, modele_outil=session.modele_outil)
+                            autoriser_delegation=False, modele_outil=session.modele_outil,
+                            format_reponse=format_reponse)
 
     def _boucle_cloturer(self, session) -> None:
         """M1b-4 : une boucle close laisse une ligne au journal et un bilan en attente.
@@ -1029,7 +1041,7 @@ class SessionsMixin:
             self._json(200, {"boucle": boucle.vue()})
             self._boucle_tour_du_gestionnaire(
                 session, boucle, module_boucle.consigne_de_progression(boucle.demande),
-                "Plan approuvé : registre de progression demandé.")
+                "Plan approuvé : registre de progression demandé.", registre_attendu=True)
             return
         try:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
@@ -1064,6 +1076,7 @@ class SessionsMixin:
     def _executer_tour(
         self, session, tour, agent, fournisseur: str, modele: str, autoriser_delegation: bool,
         modele_outil: str = "", mcp_demandes: list[str] | None = None,
+        format_reponse: dict | None = None,
     ) -> None:
         """Fait vraiment tourner un tour — sur son propre thread, pour
         l'appel direct (un tour lancé par l'utilisateur) comme pour un
@@ -1231,6 +1244,7 @@ class SessionsMixin:
                         serveurs_mcp=serveurs_mcp,
                         effort=effort,
                         noter_effort=noter_effort,
+                        format_reponse=format_reponse,
                     )
 
                 # Phase 23 : le tour de l'agent d'une conversation reprend sa

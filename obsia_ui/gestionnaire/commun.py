@@ -184,6 +184,7 @@ def _construire_fournisseur(
     serveurs_mcp: list[dict] | None = None,
     effort: str = "normal",
     noter_effort: Callable[[list[str]], None] | None = None,
+    format_reponse: dict | None = None,
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -198,7 +199,8 @@ def _construire_fournisseur(
     `demander_permission` n'a de sens que pour ACP, le seul fournisseur dont
     l'agent agit de lui-même (Phase 6, US-14) : on le lui passe, et on ne le
     passe pas aux autres — plutôt que de leur donner un rappel qu'ils ne
-    sauraient pas appeler.
+    sauraient pas appeler. De même pour `format_reponse` (M3) : seule l'API
+    compatible OpenAI sait imposer un schéma à la réponse.
     """
     if fournisseur == "ollama":
         # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
@@ -210,7 +212,7 @@ def _construire_fournisseur(
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(
             config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele,
-            effort=effort,
+            effort=effort, format_reponse=format_reponse,
         )
     if fournisseur.startswith(module_fournisseurs.PREFIXE):
         # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
@@ -237,7 +239,7 @@ def _construire_fournisseur(
                 "panneau Fournisseurs."
             )
         return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele,
-                                    effort=effort, cle_requise=not local)
+                                    effort=effort, cle_requise=not local, format_reponse=format_reponse)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier
         # de travail est **la racine du coffre**, et rien d'autre.
