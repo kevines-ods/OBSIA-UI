@@ -98,7 +98,7 @@ _ENV_PERMIS = client_mcp.ENV_PERMIS
 #: (GIT_CONFIG_COUNT, git ≥ 2.31) : elle l'emporte sur les fichiers du dépôt.
 _GIT_NEUTRE = (("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
                ("core.pager", "cat"), ("diff.external", ""), ("core.editor", "true"),
-               ("core.sshCommand", "false"))
+               ("core.sshCommand", "false"), ("core.gitProxy", ""))
 #: Les clés de configuration git qui lancent un programme et qu'on ne peut
 #: pas neutraliser en bloc (leur nom porte celui du pilote).
 _CLES_EXECUTANTES = re.compile(r"^(filter|diff|merge)\.[^.]+\.(clean|smudge|process|textconv|command|driver)$")

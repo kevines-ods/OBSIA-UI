@@ -76,6 +76,8 @@ if shutil.which("git"):
     subprocess.run(["git", "-C", depot, "commit", "-q", "--allow-empty", "-m", "y"], env=env_brut, check=True)
     verifier("… alors qu'il se lance sans elle (l'épreuve voit bien le hook)", os.path.exists(temoin))
     shutil.rmtree(depot, ignore_errors=True)
+    cles = [harnais.ENV_GIT_SANS_EXECUTION[k] for k in harnais.ENV_GIT_SANS_EXECUTION if k.startswith("GIT_CONFIG_KEY_")]
+    verifier("core.gitProxy est neutralisé aussi (relecture #256)", "core.gitProxy" in cles, str(cles))
 
 # Un filtre git exécutant déclaré dans le dépôt : la liste blanche ne vaut plus.
 if shutil.which("git"):
