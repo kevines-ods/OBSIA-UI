@@ -13,6 +13,8 @@ suite n'est pas verte sur main, l'exception n'est pas en vigueur.
   6. Un commit marqué ne portant que la ligne, sur la branche courante.
   7. Commit faux reconnu après coup ⇒ `git revert` de lui seul.
   8. Copie datée du carnet, ligne au journal, échec consigné.
+  9. Chemin du carnet à espaces et accents (essai réel du 2026-11-20 : Git
+     cite ces chemins, `split()` les coupait, toute ligne était refusée).
 
 Usage : python3 tests/test_ligne_de_tour.py
 """
@@ -44,11 +46,11 @@ def git(coffre, *args):
     return subprocess.run(["git", "-C", coffre, *args], capture_output=True, text=True)
 
 
-def coffre_neuf():
+def coffre_neuf(carnet=CARNET):
     coffre = tempfile.mkdtemp(prefix="obsia-ldt-")
-    os.makedirs(os.path.join(coffre, os.path.dirname(CARNET)))
+    os.makedirs(os.path.join(coffre, os.path.dirname(carnet)))
     os.makedirs(os.path.join(coffre, "_MAINTENANCE"))
-    with open(os.path.join(coffre, CARNET), "w") as f:
+    with open(os.path.join(coffre, carnet), "w") as f:
         f.write("# Carnet\n\n## Registre de la boucle d'équipe — 2026-11-11\n\n1. [visionnaire] relire\n")
     git(coffre, "init", "-q", "-b", "main")
     git(coffre, "config", "user.name", "essai")
@@ -168,6 +170,17 @@ def main():
     ldt.inscrire(sans, CARNET, ligne, precedente=None)
     verifier("6. carnet sans saut de ligne final : la ligne s'ajoute, la dernière reste intacte",
              lire(sans).endswith("- dernière ligne sans saut\n" + ligne + "\n"), lire(sans)[-120:])
+
+    # 9. chemin à espaces et accents, deux tours de suite
+    accents = "0-PROJETS/Optimisation écosystèmes X/carnets/2026-11-20-Optimisation écosystèmes X-essai.md"
+    ea = coffre_neuf(accents)
+    try:
+        ldt.inscrire(ea, accents, ligne, precedente=None)
+        ldt.inscrire(ea, accents, ligne2, precedente=ligne)
+        verifier("9. chemin à espaces et accents : deux lignes commitées",
+                 lire(ea, accents).endswith(ligne + "\n" + ligne2 + "\n"), lire(ea, accents)[-120:])
+    except ldt.LigneRefusee as exc:
+        verifier("9. chemin à espaces et accents : deux lignes commitées", False, str(exc))
 
     # 3. le verrou sérialise vraiment (un autre détenteur fait attendre)
     import fcntl
