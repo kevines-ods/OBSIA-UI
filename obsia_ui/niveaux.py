@@ -167,14 +167,31 @@ def commande_sans_carte(commande: str) -> bool:
     return all(m and _morceau_permis(m) for m in morceaux)
 
 
+#: Les commandes qui ouvrent un accès à une autre machine : demandées même à
+#: un modèle **local** en autonome (décision de Kev, 2026-11-20). Liste unique.
+COMMANDES_ACCES_DISTANT = ("ssh", "scp", "sftp", "rsync", "sshfs", "mosh")
+_ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) + r")(?![\w.-])")
+
+
+def acces_distant(commande: str) -> bool:
+    """Vrai si l'une des `COMMANDES_ACCES_DISTANT` paraît comme un mot, n'importe
+    où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh` compris). Détection
+    lexicale : une commande chiffrée ou fabriquée à l'exécution lui échappe."""
+    return bool(_ACCES_DISTANT.search(str(commande or "")))
+
+
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False, commande: str = "") -> str:
+            harnais: bool = False, commande: str = "", git_executant: bool = False) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
     modèle **distant** fait lancer par le harnais d'outils se demande toujours,
     sauf en Dangereux — le masquage ne reconnaît pas tout ce qu'une commande
-    peut sortir. Les agents ACP ne passent pas par là : rien ne change pour eux."""
+    peut sortir. Un modèle **local** se voit demander les seules commandes
+    d'accès à une autre machine (`acces_distant`, décision du 2026-11-20).
+    `git_executant` : le dépôt déclare un filtre git qui exécute — pas de
+    liste blanche, mais la commande reste lue pour l'accès distant.
+    Les agents ACP ne passent pas par là : rien ne change pour eux."""
     niveau = normaliser(niveau)
     if categorie == "refus":
         return REFUSER
@@ -184,7 +201,10 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
     if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER and not commande_sans_carte(commande):
+            and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande)):
+        return DEMANDER
+    if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
+            and verdict == ACCORDER and acces_distant(commande):
         return DEMANDER
     return verdict
 
