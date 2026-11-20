@@ -69,6 +69,53 @@ def main() -> int:
     m = str(serveur_muet("http://x/v1", erreur(400, b""), "m"))
     verifier("corps vide : message d'avant", m.endswith("la demande a été refusée."), m)
 
+    # Relecture adverse de #258.
+    cle = "3f9a" * 8
+    m = str(serveur_muet("http://x/v1", erreur(400, f"Authorization: Bearer {cle} invalide".encode()), "m", cle=cle))
+    verifier("la clé exacte de l'appelant est masquée, même sans forme reconnue", cle not in m and "invalide" in m, m)
+
+    corps_cle = "\n".join(["MIIEvQIBADANBgkqhkiG9w0BAQEFAASC/+abcdefghijklmnopqrstuvwxyz0123"] * 4)
+    m = str(serveur_muet("http://x/v1", erreur(400, f"clé lue :\n{corps_cle}\nfin".encode()), "m"))
+    verifier("bloc base64 sur plusieurs lignes : masqué avant la mise sur une ligne", "MIIEvQIBADAN" not in m, m)
+
+    secret = "ghp_" + "Z" * 36
+    m = str(serveur_muet("http://x/v1", erreur(400, ("x " * 140 + secret + " y" * 50).encode()), "m"))
+    verifier("secret à cheval sur la coupe : aucun morceau ne paraît", "ZZZZZZZZZZ" not in m and "ghp_Z" not in m, m)
+
+    fastapi = json.dumps({"detail": [{"msg": "Field required", "input": {"messages": [{"role": "system", "content": "PROMPT-PRIVE du coffre"}]}}]})
+    m = str(serveur_muet("http://x/v1", erreur(422, fastapi.encode()), "m"))
+    verifier("FastAPI : le msg est cité, jamais la requête recopiée", "Field required" in m and "PROMPT-PRIVE" not in m, m)
+
+    m = str(serveur_muet("http://x/v1", erreur(400, b'{"inconnu": {"messages": "PROMPT-PRIVE"}}'), "m"))
+    verifier("JSON sans message reconnu : rien n'est cité", "PROMPT-PRIVE" not in m and m.endswith("refusée."), m)
+
+    m = str(serveur_muet("http://x/v1", erreur(400, b'{"error": "modele inconnu"}'), "m"))
+    verifier("error en chaîne : cité", "modele inconnu" in m, m)
+
+    m = str(serveur_muet("http://x/v1", erreur(400, b'[1, 2]'), "m"))
+    verifier("JSON liste : message d'avant", m.endswith("refusée."), m)
+
+    bizarre = json.dumps({"error": {"type": "exceed_context_size_error", "message": "trop long",
+                                    "n_prompt_tokens": "A" * 2000, "n_ctx": 32768}})
+    m = str(serveur_muet("http://x/v1", erreur(400, bizarre.encode()), "m"))
+    verifier("jetons non entiers : pas recopiés", "AAAA" not in m and "contexte" in m, m)
+
+    m = str(serveur_muet("http://x/v1", erreur(503, CONTEXTE), "m"))
+    verifier("contexte dépassé hors 400 : le sens du code reste", "en difficulté" in m, m)
+
+    long_ctx = json.dumps({"error": {"type": "exceed_context_size_error", "message": "x" * 6000,
+                                     "n_prompt_tokens": 41233, "n_ctx": 32768}})
+    m = str(serveur_muet("http://x/v1", erreur(400, long_ctx.encode()), "m"))
+    verifier("corps de plus de 4 Kio : le JSON se lit encore", "41233" in m, m)
+
+    sans_corps = urllib.error.HTTPError("http://x", 400, "Bad Request", {}, None)
+    m = str(serveur_muet("http://x/v1", sans_corps, "m"))
+    verifier("HTTPError sans corps (fp=None) : message d'avant", m.endswith("refusée."), m)
+
+    lu = erreur(400, b'{"error":{"message":"un"}}')
+    serveur_muet("http://x/v1", lu, "m")
+    verifier("la réponse d'erreur est fermée après lecture", lu.fp is None or getattr(lu.fp, "closed", True), str(lu.fp))
+
     # Bout à bout : le corps se lit bien sur l'exception que lève urlopen.
     class Refus(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
@@ -82,6 +129,7 @@ def main() -> int:
         def log_message(self, *a):
             pass
 
+    os.environ["no_proxy"] = os.environ["NO_PROXY"] = "127.0.0.1"
     serveur = ThreadingHTTPServer(("127.0.0.1", 0), Refus)
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
     try:
@@ -94,6 +142,7 @@ def main() -> int:
         verifier("bout à bout : contexte dépassé remonté", "41233" in m and "contexte" in m, m)
     finally:
         serveur.shutdown()
+        serveur.server_close()
 
     print(f"\n{len(ECHECS)} échec(s)")
     return 1 if ECHECS else 0

@@ -62,7 +62,7 @@ class OpenAICompatProvider(Fournisseur):
             with urllib.request.urlopen(requete, timeout=self.delai_connexion) as reponse:
                 return [m.get("id", "") for m in json.loads(reponse.read()).get("data", []) if m.get("id")]
         except (urllib.error.URLError, OSError) as exc:
-            raise serveur_muet(self.base_url, exc) from exc
+            raise serveur_muet(self.base_url, exc, cle=self.cle_api) from exc
         except ValueError:
             return []
 
@@ -106,7 +106,7 @@ class OpenAICompatProvider(Fournisseur):
         try:
             reponse = urllib.request.urlopen(requete, timeout=self.delai_connexion)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
-            raise serveur_muet(self.base_url, exc, self.modele) from exc
+            raise serveur_muet(self.base_url, exc, self.modele, cle=self.cle_api) from exc
 
         self._reponse = reponse
         try:
