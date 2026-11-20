@@ -91,6 +91,12 @@ class Config:
     # infinie ou au-delà d'une heure est refusée au démarrage, comme
     # `OBSIA_UI_DELAI_REPONSE`.
     delai_ecriture: float = 600.0
+    # Combien de temps un tour attend la réponse de la personne à une demande
+    # d'accord avant de la dire expirée, en secondes (2026-11-20, retour de
+    # Kev : travaillant depuis son téléphone, il voyait ses demandes expirer
+    # avant même de les apercevoir). `OBSIA_UI_DELAI_PERMISSION` ; 180 par
+    # défaut, plafonné à une heure comme `OBSIA_UI_DELAI_ECRITURE`.
+    delai_permission: float = 180.0
     # Le modèle d'une session ouverte sans en préciser un, avant « le premier
     # que le serveur annonce » — qui peut être le plus lourd de la machine.
     # `OBSIA_UI_MODELE_PAR_DEFAUT`, vide par défaut.
@@ -293,6 +299,19 @@ def charger() -> Config:
             file=sys.stderr,
         )
         sys.exit(1)
+    brut_permission = os.environ.get("OBSIA_UI_DELAI_PERMISSION", "").strip()
+    try:
+        delai_permission = float(brut_permission) if brut_permission else 180.0
+    except ValueError:
+        delai_permission = -1.0
+    if not math.isfinite(delai_permission) or delai_permission <= 0 \
+            or delai_permission > PLAFOND_DELAI_ECRITURE:
+        print(
+            f"OBSIA_UI_DELAI_PERMISSION vaut {brut_permission!r} : il faut un nombre de "
+            f"secondes entre 1 et {PLAFOND_DELAI_ECRITURE:.0f} (une heure ; 180 par défaut).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if delai_ecriture > PLAFOND_DELAI_ECRITURE:
         # Un sous-agent est arrêté pendant toute l'attente : au-delà d'une
         # heure, une valeur tapée trop large (6000 au lieu de 600) tiendrait
@@ -333,6 +352,7 @@ def charger() -> Config:
         delai_modele=delai_modele,
         delai_reponse=delai_reponse,
         delai_ecriture=delai_ecriture,
+        delai_permission=delai_permission,
         modele_par_defaut=os.environ.get("OBSIA_UI_MODELE_PAR_DEFAUT", "").strip(),
         stt_url=os.environ.get("OBSIA_UI_STT_URL", ""),
         tts_url=os.environ.get("OBSIA_UI_TTS_URL", ""),
