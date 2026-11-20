@@ -34,12 +34,23 @@ A, D = niveaux.ACCORDER, niveaux.DEMANDER
 DISTANTES = ["ssh hote ls", "ssh -p 22 root@10.0.0.2", "scp a.txt hote:/tmp", "sftp hote",
              "rsync -a code/ hote:/srv/", "sshfs hote:/ /mnt", "mosh hote",
              "cd code && ssh hote", "bash -c \"ssh hote uptime\"", "/usr/bin/ssh hote",
-             "git status; ssh hote", "env ssh hote"]
-LOCALES = ["git status", "ls -la", "python3 tests/test_x.py", "cat ssh-notes.md",
+             "git status; ssh hote", "env ssh hote",
+             # Relecture adverse de #259 :
+             "ssh-copy-id hote", "ssh-keyscan hote", "autossh -M 0 hote", "sshuttle -r hote 0/0",
+             "pssh -h hotes uptime", "ansible all -m ping", "ansible-playbook site.yml",
+             "git -c core.sshCommand='ssh -i k' fetch", "GIT_SSH_COMMAND='ssh -i k' git push",
+             "GIT_SSH=/tmp/x git fetch", "git -c core.sshCommand=/tmp/x fetch",
+             "GIT_SSH_COMMAND=/tmp/x git push"]
+#: Faux positifs assumés : le mot paraît en argument, la carte se pose pour
+#: rien — préféré à une détection par position, que `bash -c` contourne.
+FAUX_POSITIFS = ["git commit -m \"fix ssh config\"", "grep ssh notes.md", "ls docs/ssh/", "cat ssh-notes.md"]
+LOCALES = ["git status", "ls -la", "python3 tests/test_x.py", "ls ~/.ssh",
            "grep -r sshd_config docs", "git push origin main", "echo rsynchro"]
 
 for c in DISTANTES:
     verifier(f"local, autonome : demandée — {c}", local(c) == D, local(c))
+for c in FAUX_POSITIFS:
+    verifier(f"faux positif assumé : demandée — {c}", local(c) == D, local(c))
 for c in LOCALES:
     verifier(f"local, autonome : accordée — {c}", local(c) == A, local(c))
 
@@ -57,8 +68,12 @@ verifier("filtre git exécutant : ssh d'un local reste demandé",
 verifier("filtre git exécutant : pas de liste blanche pour un distant",
          niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False,
                          harnais=True, commande="git status", git_executant=True) == D)
+verifier("filtre git exécutant : git status d'un local reste accordé",
+         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=True,
+                         harnais=True, commande="git status", git_executant=True) == A)
 verifier("liste unique des commandes distantes",
-         sorted(niveaux.COMMANDES_ACCES_DISTANT) == ["mosh", "rsync", "scp", "sftp", "ssh", "sshfs"],
+         sorted(niveaux.COMMANDES_ACCES_DISTANT) == ["ansible", "autossh", "mosh", "pssh", "rsync", "scp",
+                                                     "sftp", "ssh", "sshfs", "sshuttle"],
          str(getattr(niveaux, "COMMANDES_ACCES_DISTANT", None)))
 
 print(f"\n{len(ECHECS)} échec(s)")
