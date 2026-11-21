@@ -218,6 +218,12 @@ function appliquerDisposition(disposition) {
   const gauche = document.getElementById("panneau-gauche");
   const places = new Set();
   const arrivants = [];
+  // Un élément détaché perd son défilement (2026-11-20) : le fil d'un chantier
+  // à disposition propre se rouvrait au tout début. Sa place se relève avant
+  // le déplacement et se rend après — en bas s'il y était.
+  const zoneFil = document.getElementById("zone-fil");
+  const filEnBas = zoneFil.scrollHeight - zoneFil.scrollTop - zoneFil.clientHeight < 8;
+  const filHaut = zoneFil.scrollTop;
   // Les modules sortent de leurs colonnes **avant** que celles-ci ne partent :
   // retirer une colonne emporterait les modules qu'elle porte hors de la page.
   conteneur.querySelectorAll(".colonne").forEach((c) => {
@@ -279,6 +285,7 @@ function appliquerDisposition(disposition) {
   }
   if (!places.has("fil")) conteneur.appendChild(fil);
   placerLeTiroir(conteneur, tiroirs, fil);
+  zoneFil.scrollTop = filEnBas ? zoneFil.scrollHeight : filHaut;
   // Après le placement, pour qu'un chargeur trouve son module en place ; en
   // microtâche (une promesse résolue), pour que les fonctions qu'il appelle soient prêtes au premier
   // passage, quand la page n'a pas fini de se lire.
