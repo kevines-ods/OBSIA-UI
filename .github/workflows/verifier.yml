@@ -277,6 +277,7 @@ jobs:
           lancer python3 tests/test_equipe_historique_borne.py
           lancer python3 tests/test_equipe_version_tour.py
           lancer python3 tests/test_equipe_ligne_version.py
+          lancer python3 tests/test_permission_du_membre.py
           lancer python3 tests/test_compte_rendu_attendu.py
           lancer python3 tests/test_registre_de_progression.py
           lancer python3 tests/test_boucle_moteur.py
