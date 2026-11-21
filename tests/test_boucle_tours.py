@@ -61,6 +61,9 @@ REPONSES = []
 
 
 def _sequence_scriptee():
+    import fake_openai
+    if fake_openai.tour_de_travail(fake_openai.DERNIER_CORPS):
+        return [{"choices": [{"delta": {"content": fake_openai.TRAVAIL}}]}]
     texte = REPONSES.pop(0) if REPONSES else "plus rien de prévu"
     return [{"choices": [{"delta": {"content": texte}}]}]
 
@@ -143,16 +146,19 @@ def main():
         e, b = phase(base, sid)
         tours = e.get("tours", [])
         agents = [t.get("agent") for t in tours]
-        verifier("1-3. tours : plan, registre, membre, registre",
-                 agents == ["assistant", "assistant", "visionnaire", "assistant"], f"{agents}")
+        # M3 : un tour de travail du gestionnaire précède chacun de ses registres.
+        verifier("1-3. tours : plan, travail, registre, membre, travail, registre",
+                 agents == ["assistant", "assistant", "assistant", "visionnaire", "assistant", "assistant"],
+                 f"{agents}")
         verifier("2. le membre reçoit la consigne du registre",
-                 len(tours) > 2 and "relis le cadrage" in tours[2]["instruction"], f"{tours[2:3]}")
+                 len(tours) > 3 and "relis le cadrage" in tours[3]["instruction"], f"{tours[3:4]}")
         verifier("2. le membre tourne sous son modèle, sans délégation",
                  ("visionnaire", "test-model", False) in vus, f"{vus}")
         verifier("1. tout tour de gestionnaire sans délégation",
                  all(not d for a, _, d in vus if a == "assistant"), f"{vus}")
         verifier("1-3. les relances du gestionnaire sont étiquetées « boucle »",
-                 [(t.get("affichage") or {}).get("qui") for t in tours] == ["vous", "boucle", None, "boucle"],
+                 [(t.get("affichage") or {}).get("qui") for t in tours] == ["vous", "boucle", "boucle", None,
+                                                                             "boucle", "boucle"],
                  f"{[t.get('affichage') for t in tours]}")
         with open(os.path.join(coffre, CARNET)) as f:
             lignes = [l for l in f.read().splitlines() if l.startswith("- tour ")]
@@ -178,10 +184,10 @@ def main():
         e2, b2 = phase(base, sid2)
         verifier("4. la cause est dite", "seconde réponse inutilisable" in (b2.get("cause") or ""), f"{b2}")
         tours2 = e2.get("tours", [])
-        verifier("4. plan, registre, seconde demande : trois tours du gestionnaire",
-                 [t.get("agent") for t in tours2] == ["assistant"] * 3, f"{[t.get('agent') for t in tours2]}")
-        verifier("4. la seconde demande porte la cause",
-                 len(tours2) == 3 and "registre" in tours2[2]["instruction"].lower(), f"{tours2[-1:]}")
+        verifier("4. plan, travail, registre, seconde demande : quatre tours du gestionnaire",
+                 [t.get("agent") for t in tours2] == ["assistant"] * 4, f"{[t.get('agent') for t in tours2]}")
+        verifier("4. la seconde demande porte la cause, sans tour de travail avant elle",
+                 len(tours2) == 4 and "pas un registre utilisable" in tours2[3]["instruction"], f"{tours2[-1:]}")
         verifier("4. aucun tour de membre", all(a == "assistant" for a, _, _ in vus[n:]), f"{vus[n:]}")
 
         def parcours_jusqu_a_revue(equipe):
@@ -203,7 +209,7 @@ def main():
         e5, b5 = phase(base, sid5)
         verifier("5. cause : arrêtée par la personne", "personne" in (b5.get("cause") or ""), f"{b5}")
         verifier("5. aucun gestionnaire relancé après l'arrêt",
-                 [t.get("agent") for t in e5.get("tours", [])] == ["assistant", "assistant", "visionnaire"],
+                 [t.get("agent") for t in e5.get("tours", [])] == ["assistant", "assistant", "assistant", "visionnaire"],
                  f"{[t.get('agent') for t in e5.get('tours', [])]}")
 
         # 5 bis. arrêt pendant un membre, mais la ligne du tour arrêté est refusée

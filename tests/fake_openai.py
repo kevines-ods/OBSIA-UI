@@ -66,6 +66,18 @@ SCENARIOS = {
 DERNIER_CORPS: dict = {}
 #: Tous les corps reçus, dans l'ordre — pour suivre une suite de tours (boucle).
 CORPS: list = []
+#: M3 : la réponse d'un tour de travail du gestionnaire de boucle — servie hors
+#: des files scriptées, pour que leurs registres restent dans l'ordre.
+TRAVAIL = "rien à faire de mon côté"
+
+
+def tour_de_travail(corps: dict) -> bool:
+    """Le corps est-il celui d'un tour de travail du gestionnaire (M3) ?"""
+    messages = corps.get("messages") or []
+    dernier = messages[-1].get("content") if messages else ""
+    return isinstance(dernier, str) and "Pas encore de registre" in dernier
+
+
 #: Phase 29 : posé quand un client a coupé un flux « boucle » en cours.
 COUPE = threading.Event()
 

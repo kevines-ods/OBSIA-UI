@@ -66,6 +66,9 @@ REPONSES = []
 
 
 def _sequence_scriptee():
+    import fake_openai
+    if fake_openai.tour_de_travail(fake_openai.DERNIER_CORPS):
+        return [{"choices": [{"delta": {"content": fake_openai.TRAVAIL}}]}]
     texte = REPONSES.pop(0) if REPONSES else "plus rien de prévu"
     return [{"choices": [{"delta": {"content": texte}}]}]
 

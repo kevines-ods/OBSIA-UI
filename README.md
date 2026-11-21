@@ -339,7 +339,7 @@ python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression 
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours
 python3 tests/test_boucle_plan.py             # M1b-3 : départ de la boucle, pause et revue du plan, écriture au carnet à l accord
 python3 tests/test_boucle_tours.py            # M1b-2b : la boucle — ticket au membre, relance du gestionnaire, fin, seconde demande puis arrêt
-python3 tests/test_registre_impose.py         # M3 : schéma du registre imposé au gestionnaire (response_format), outils interdits sur ces tours. Mesuré sur llama-swap seulement : un fournisseur enregistré qui refuse `response_format` json_schema fait échouer ces tours ; ACP ne reçoit pas le schéma
+python3 tests/test_registre_impose.py         # M3 : schéma du registre imposé au gestionnaire (response_format), outils interdits sur ces tours ; avant chaque registre (sauf la seconde demande), un tour de travail libre où le gestionnaire fait sa part du plan avec ses outils, sans ligne de tour. Mesuré sur llama-swap seulement : un fournisseur enregistré qui refuse `response_format` json_schema fait échouer ces tours ; ACP ne reçoit pas le schéma
 python3 tests/test_boucle_bilan.py            # M1b-4 : le bilan — journal à la clôture, bilan en attente, aperçu, écriture, refus, réinitialisation avec accord
 python3 tests/test_ligne_de_tour.py           # M2-1 : la ligne de tour au carnet — un cas par geste exigé par l exception au preview (OBSIA #267)
 python3 tests/test_boucle_blocage.py         # M2-2 : blocage au-delà du seuil — replan, revue, membres remis à zéro, limite de remises

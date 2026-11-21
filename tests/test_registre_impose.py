@@ -11,6 +11,11 @@ offerts dans le même appel la grammaire est refusée (400) ; avec
   2. Dans une boucle, les tours du gestionnaire qui rendent un registre
      portent le schéma — après l'approbation du plan, après le compte rendu
      d'un membre, à la seconde demande ; le plan et le tour du membre, non.
+  3. Essai réel du 2026-11-20 : outils interdits, le gestionnaire ne peut
+     pas faire les étapes que le plan lui confie (skill : « ce qui relève de
+     lui, il le fait »). Avant chaque registre — sauf la seconde demande —,
+     il a donc un tour de travail libre : sans schéma, outils permis, sans
+     ligne de tour au carnet.
 
 Usage : python3 tests/test_registre_impose.py
 """
@@ -108,7 +113,9 @@ def boucle(port, coffre, donnees, racine):
     fake_openai.SCENARIOS["gest-impose"] = _sequence_scriptee
     REPONSES[:] = [
         "1. [visionnaire] relire -> un avis",
+        "rien à faire de mon côté",
         registre_json(membre="visionnaire", consigne="relis le cadrage"),
+        "j'ai relu l'avis",
         "pas de registre ici",
         registre_json(satisfaite=True, membre="", consigne=""),
     ]
@@ -137,12 +144,25 @@ def boucle(port, coffre, donnees, racine):
             lambda: (requete("GET", f"{base}/sessions/{sid}")[1].get("boucle") or {}).get("phase") == "finie"),
             f"{requete('GET', f'{base}/sessions/{sid}')[1].get('boucle')}")
         vus = [(c.get("model"), impose(c) is not None) for c in fake_openai.CORPS]
-        verifier("2. plan libre ; registre imposé après l'approbation ; membre libre ; "
-                 "registre imposé après le membre et à la seconde demande",
-                 vus == [("gest-impose", False), ("gest-impose", True), ("membre-impose", False),
-                         ("gest-impose", True), ("gest-impose", True)], f"{vus}")
+        verifier("2-3. plan libre ; travail libre puis registre imposé après l'approbation ; "
+                 "membre libre ; travail libre puis registre imposé après le membre ; "
+                 "seconde demande imposée, sans travail",
+                 vus == [("gest-impose", False), ("gest-impose", False), ("gest-impose", True),
+                         ("membre-impose", False), ("gest-impose", False), ("gest-impose", True),
+                         ("gest-impose", True)], f"{vus}")
         verifier("2. le schéma imposé est celui du coffre",
                  all(impose(c) == SCHEMA for c in fake_openai.CORPS if impose(c) is not None))
+        if len(fake_openai.CORPS) == 7:
+            plan, travaux = fake_openai.CORPS[0], (fake_openai.CORPS[1], fake_openai.CORPS[4])
+            verifier("3. le tour de travail garde les outils du gestionnaire, sans tool_choice",
+                     all(("tools" in c) == ("tools" in plan) and "tool_choice" not in c for c in travaux),
+                     f"{[sorted(c) for c in travaux]}")
+            verifier("3. le tour de travail ne demande pas de registre",
+                     all("Rends le registre" not in json.dumps(c["messages"][-1], ensure_ascii=False)
+                         for c in travaux), f"{[c['messages'][-1] for c in travaux]}")
+        lignes = (requete("GET", f"{base}/sessions/{sid}")[1].get("boucle") or {}).get("lignes")
+        verifier("3. pas de ligne de tour pour un tour de travail : registre, membre, "
+                 "registre invalide, seconde demande", lignes == 4, f"{lignes}")
     finally:
         srv.shutdown()
         srv.server_close()
