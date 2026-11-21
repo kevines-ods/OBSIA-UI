@@ -164,9 +164,12 @@ def zones_de_lecture(config: Config) -> tuple:
     """Où un chemin absolu d'une lecture sans carte peut tomber (N1 du
     chantier « autonome sans cartes inutiles ») : le coffre et le dossier des
     worktrees d'agents, résolus. Le dossier de données de l'interface n'y est
-    jamais : il vit hors des deux."""
-    zones = [config.chemin_coffre, config.dossier_worktrees]
-    return tuple(os.path.realpath(z) for z in zones if z and os.path.isdir(z))
+    jamais : une zone qui le contiendrait est retirée plutôt que supposée sans
+    lui (relecture adverse de #266)."""
+    donnees = os.path.realpath(config.dossier_donnees or "data")
+    zones = [os.path.realpath(z) for z in (config.chemin_coffre, config.dossier_worktrees)
+             if z and os.path.isdir(z)]
+    return tuple(z for z in zones if donnees != z and not donnees.startswith(z + os.sep))
 
 
 def modele_local(config: Config, fournisseur: str) -> bool:

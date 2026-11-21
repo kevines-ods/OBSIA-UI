@@ -142,6 +142,18 @@ verifier("bac : les worktrees montés en lecture seule, après la maison",
 sans = harnais.argv_du_bac("/usr/bin/bwrap", coffre, maison)
 verifier("bac : sans worktrees donnés, rien de plus", wt_maison not in sans, str(sans))
 
+# Le dossier de données de l'interface n'est jamais dans une zone : la zone
+# qui le contiendrait est retirée.
+from types import SimpleNamespace  # noqa: E402
+from obsia_ui.gestionnaire import commun  # noqa: E402
+os.makedirs(os.path.join(coffre, "donnees"), exist_ok=True)
+zc = lambda donnees: commun.zones_de_lecture(SimpleNamespace(
+    chemin_coffre=coffre, dossier_worktrees=worktrees, dossier_donnees=donnees))
+verifier("zones : données hors zone, coffre et worktrees gardés",
+         zc(os.path.join(racine, "ailleurs")) == (os.path.realpath(coffre), os.path.realpath(worktrees)))
+verifier("zones : données dans le coffre, le coffre est retiré",
+         zc(os.path.join(coffre, "donnees")) == (os.path.realpath(worktrees),))
+
 # Q9 à l'écran : ce qu'un modèle distant fait se voit comme tel dans le fil.
 equipes = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "obsia_ui", "static", "equipes.js"), encoding="utf-8").read()
