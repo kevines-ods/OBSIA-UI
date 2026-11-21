@@ -289,19 +289,46 @@ def _construire_fournisseur(
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
-def _agent_equipe_json(a: equipes.AgentEquipe) -> dict:
+def version_de_ligne(registre: module_versions.Registre, nom: str) -> dict | None:
+    """La version qu'une ligne d'équipe `version:<nom>` désigne, ou None.
+
+    Comparée sans casse, comme le registre juge un nom déjà pris
+    (`versions.Registre._deja_pris`) : deux noms qui ne diffèrent que par la
+    casse n'y coexistent pas, la ligne ne peut donc en désigner qu'une.
+    """
+    cle = nom.casefold()
+    return next((v for v in registre.lister() if v["nom"].casefold() == cle), None)
+
+
+def _agent_equipe_json(a: equipes.AgentEquipe, version: dict | None = None) -> dict:
     """Un agent d'équipe tel qu'il se lit sur le fil.
 
     La même projection sert à deux endroits — la liste des équipes
     (`GET /equipes`) et la composition qu'une session rappelée range dans son
     état (`POST /sessions`). Deux copies de cette forme, c'est une qui se
     corrige un jour et l'autre qui reste fausse, sans que rien ne le dise.
+
+    `version` est celle que la ligne nomme, déjà résolue : l'agent, le
+    fournisseur et le modèle sont alors les siens. Une ligne `version:` non
+    résolue garde son nom, sans agent.
     """
+    if version is not None:
+        fournisseur, modele, _ = module_versions.vers_session(version)
+        return {
+            "agent": version["agent"],
+            "fournisseur": fournisseur,
+            "modele": modele,
+            "role": a.role,
+            "version": version["nom"],
+            "version_id": version["id"],
+        }
     return {
         "agent": a.agent,
         "fournisseur": a.fournisseur,
         "modele": a.modele,
         "role": a.role,
+        "version": a.version,
+        "version_id": "",
     }
 
 class Dependances:
