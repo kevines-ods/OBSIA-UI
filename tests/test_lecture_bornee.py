@@ -52,6 +52,7 @@ PERMISES = [
     "git log --oneline --since=yesterday -n 5", "git log --format='%h %s' -- docs",
     "git log --author=kev --grep=fil -i --no-merges --date=short", "git log -S motif -G 'a.b' main..HEAD",
     "git diff --stat origin/main...HEAD -- src/a.py", "git show HEAD~2:docs/PLAN.md",
+    "git add -A", "git add src/a.py docs", "git commit -m 'N1 : x'",
     "git diff --stat HEAD~3", "git diff -U0 HEAD -- a.py", "git show --format=%B HEAD",
     "git log -p -2", "git show HEAD:README.md",
     # #262 tient toujours : les lectures relatives au dossier de travail.
@@ -90,6 +91,10 @@ DEMANDEES = [
     # liraient deux commandes différentes (seconde relecture de #266)
     "'grep' -rn motif .", '"grep" -r x .', "g'r'ep -r x .", 'gr""ep -r x .',
     '"cd" code && git diff HEAD', 'cd code && "git" log -p', "g'i't log -p", 'gi""t status',
+    "2>&1 'grep' -r x .", '2>&1 "git" log', "GREP -r x .", "/usr/bin/grep -r x .",
+    "git show HEAD:a:b", "git diff x(y:docs",
+    # Un secret ajouté puis poussé partirait sans carte (troisième relecture, #256)
+    "git add *", "git add id_rsa", "git add .env", "git add config/server.key", "git add $F",
     # Pathspec et index : le chemin réel n'est pas celui qu'on lit
     "git show :0:.npmrc", "git log -p -- ':(top).npmrc'", "git log -p -- ':.netrc'",
     "git log -p --relative=.ssh", "git log -S --output=x", "git log -G -x",

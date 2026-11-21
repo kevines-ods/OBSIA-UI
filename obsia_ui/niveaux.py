@@ -200,6 +200,8 @@ def _lecture_git_permise(mots_bruts: list[str], args: list[str]) -> bool:
             return False
         # Une révision ou un chemin. `rev:chemin` nomme un fichier de
         # l'historique : son chemin se contrôle comme un autre.
+        if "(" in a:
+            return False
         chemin = a.split(":", 1)[1] if ":" in a else a
         if a.startswith(":") and chemin:
             chemin = ":"  # `:chemin`, `:0:chemin` : l'index, toujours demandé
@@ -232,6 +234,10 @@ def _arguments_git_permis(sous: str, args: list[str]) -> bool:
         if positionnels and positionnels[0] != "origin":
             return False
         return all(_BRANCHE.fullmatch(p) and ":" not in p for p in positionnels[1:])
+    if sous == "add":
+        # Un fichier caché ou une clé ajoutés partiraient au prochain push.
+        # `-A` et `.` restent permis : ils suivent le `.gitignore`.
+        return all(_chemin_git_permis(p) for p in positionnels)
     return all(not p.startswith("-") for p in positionnels)
 
 
@@ -396,7 +402,11 @@ def _morceau_permis(morceau: str, zones=()) -> bool:
     if tete == "git" and len(mots) >= 2 and mots[1] in _GIT_LECTURES:
         return _lecture_git_permise(_MOTS_BRUTS.findall(morceau)[2:], mots[2:])
     if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
-        return _arguments_git_permis(mots[1], mots[2:])
+        # Ce que bash développerait (`git add *`) choisit des fichiers que
+        # personne n'a nommés (troisième relecture de #266).
+        bruts = _MOTS_BRUTS.findall(morceau)
+        return (len(bruts) == len(mots) and all(_mot_git_inerte(m) for m in bruts)
+                and _arguments_git_permis(mots[1], mots[2:]))
     return False
 
 
