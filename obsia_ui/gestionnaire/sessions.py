@@ -253,6 +253,7 @@ class SessionsMixin:
             # d'emblée, en nommant le fautif : c'est une ligne du fichier
             # d'équipe qu'il faut corriger, et on dit laquelle.
             membres = []
+            version_du_gestionnaire = None
             for a in equipe.agents:
                 # Une ligne `version:<nom>` se résout ici, au rappel : une
                 # version introuvable ne ferait mourir la session qu'au tour
@@ -278,6 +279,8 @@ class SessionsMixin:
                             f"Équipe « {equipe.nom} » : la version « {version['nom']} » vise un outil qui n'est "
                             f"plus disponible sur cette machine (« {version['outil']} »).")})
                 membre = _agent_equipe_json(a, version)
+                if not membres:
+                    version_du_gestionnaire = version
                 membres.append(membre)
                 if membre["fournisseur"] == "ollama":
                     # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
@@ -296,6 +299,20 @@ class SessionsMixin:
                     # — et la réponse nomme le fichier à corriger.
                     raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
             premier = membres[0]  # le fil s'ouvre sur le premier de l'ordre
+            # Le premier est le gestionnaire : sa version devient celle de la
+            # session — ses MCP, son harnais, le modèle de son pont, et son
+            # niveau, qui juge les tours de tous les membres (le niveau des
+            # versions des membres ne compte pas en équipe). Une première
+            # ligne de l'ancienne forme laisse la session sans version, au
+            # niveau prudent, comme avant.
+            reglages = {}
+            if version_du_gestionnaire is not None:
+                reglages = {
+                    "version": version_du_gestionnaire["nom"],
+                    "modele_outil": module_versions.vers_session(version_du_gestionnaire)[2],
+                    "version_id": version_du_gestionnaire["id"],
+                    "niveau": version_du_gestionnaire.get("niveau", "prudent"),
+                }
             session = self.deps.magasin.creer(
                 premier["agent"],
                 premier["fournisseur"],
@@ -308,6 +325,7 @@ class SessionsMixin:
                     "nom": equipe.nom,
                     "agents": membres,
                 },
+                **reglages,
             )
             return session
 
