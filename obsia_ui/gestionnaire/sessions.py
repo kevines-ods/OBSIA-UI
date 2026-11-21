@@ -259,7 +259,12 @@ class SessionsMixin:
                 # du membre, sans rien à montrer (même raison que l'agent).
                 version = None
                 if a.version:
-                    version = version_de_ligne(self.deps.registre_versions, a.version)
+                    try:
+                        version = version_de_ligne(self.deps.registre_versions, a.version)
+                    except module_versions.VersionsIllisibles as exc:
+                        # Le fichier est en cause, pas la ligne : on le dit en
+                        # nommant l'équipe, comme le panneau Agents (500).
+                        raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"}) from exc
                     if version is None:
                         raise RefusHttp(400, {"erreur": (
                             f"Équipe « {equipe.nom} » : la version « {a.version} » n'existe pas au panneau "

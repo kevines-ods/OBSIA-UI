@@ -46,6 +46,7 @@ appel, si bien qu'une équipe écrite par le fil apparaît sans rien relancer
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from . import vault
@@ -65,8 +66,11 @@ SEPARATEUR = "|"
 #: Une ligne d'agent doit porter au moins ces trois-là ; le rôle peut manquer.
 CHAMPS_OBLIGATOIRES = 3
 
-#: Ce qui ouvre une ligne qui nomme sa version d'agent : `version:<nom> | rôle`.
-PREFIXE_VERSION = "version:"
+#: Ce qui ouvre une ligne qui nomme sa version d'agent : `version:<nom> | rôle`,
+#: lu sans casse, espaces permis avant `:`. Lu à la lettre, `Version:x | rôle`
+#: retombait dans l'ancienne forme, où ses deux champs la faisaient disparaître
+#: sans bruit (relecture de la PR #267).
+PREFIXE_VERSION = re.compile(r"version\s*:", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -126,9 +130,10 @@ def _lire_agent(ligne: str) -> AgentEquipe | None:
     vide sont autant de façons d'écrire une ligne qui ne désigne personne.
     """
     champs = [champ.strip() for champ in ligne.split(SEPARATEUR)]
-    if champs[0].startswith(PREFIXE_VERSION):
+    prefixe = PREFIXE_VERSION.match(champs[0])
+    if prefixe:
         # Le nom tel que le registre l'écrit : espaces resserrés (versions._nom).
-        version = " ".join(champs[0][len(PREFIXE_VERSION):].split())
+        version = " ".join(champs[0][prefixe.end():].split())
         if not version:
             return None
         role = SEPARATEUR.join(champs[1:]).strip()

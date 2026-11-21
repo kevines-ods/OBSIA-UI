@@ -13,6 +13,12 @@ l'équipe ne dit plus que qui fait quoi. Les anciennes lignes
   4. Une version de sous-agent refuse le rappel de même.
   5. La liste des équipes montre l'agent d'une version résolue ; une version
      introuvable s'y affiche sans faire tomber la liste.
+  6. Le préfixe se lit sans casse, espaces permis avant `:` — une ligne
+     `Version:x | rôle` ne retombe pas dans l'ancienne forme, où elle
+     disparaîtrait sans bruit (relecture de la PR #267).
+  7. Une version dont l'outil a disparu refuse le rappel, en la nommant.
+  8. Un registre des versions illisible refuse le rappel par une erreur qui
+     nomme l'équipe, et laisse la liste se rendre (relecture de la PR #267).
 
 Usage : python3 tests/test_equipe_ligne_version.py
 """
@@ -90,6 +96,12 @@ def main():
         ]),
         "perdue.md": equipe("perdue", ["version:v-gest | gestionnaire", "version:v-absente | cap"]),
         "sous.md": equipe("sous", ["version:v-gest | gestionnaire", "version:v-sous | cap"]),
+        "casse.md": equipe("casse", [
+            "Version:v-gest | gestionnaire",
+            "version : v-visio | cap",
+            "VERSION:v-gest|relecture",
+        ]),
+        "fantome.md": equipe("fantome", ["version:v-gest | gestionnaire", "version:v-fantome | cap"]),
     }
     for nom_fichier, texte in fichiers.items():
         with open(os.path.join(dossier, nom_fichier), "w") as f:
@@ -114,6 +126,13 @@ def main():
         verifier("une ancienne ligne n'a pas de version", c.version == "" and c.agent == "contradicteur",
                  f"{c}")
 
+    # 6. le préfixe, sans casse
+    casse = equipes.lire_equipe(coffre, os.path.join(dossier, "casse.md"))
+    lignes = casse.agents if casse is not None else ()
+    verifier("le préfixe se lit sans casse et avec des espaces avant `:`",
+             [(a.version, a.role) for a in lignes]
+             == [("v-gest", "gestionnaire"), ("v-visio", "cap"), ("v-gest", "relecture")], f"{lignes}")
+
     avant = dict(os.environ)
     os.environ.update({
         "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
@@ -131,6 +150,7 @@ def main():
     v_gest = registre.creer("v-gest", "batisseur", "openai_compat", "qwen-local")
     v_visio = registre.creer("v-visio", "visionnaire", "acp:opencode", "sonnet")
     registre.creer("v-sous", "visionnaire", "openai_compat", "qwen-local", catalogue="sous-agent")
+    registre.creer("v-fantome", "visionnaire", "acp:fantome", "sonnet")
     magasin = srv.dependances.magasin
     try:
         # 2. le rappel résout les versions
@@ -179,6 +199,26 @@ def main():
         verifier("une version introuvable s'affiche par son nom, sans agent",
                  len(perdue) == 2 and perdue[1].get("version") == "v-absente" and perdue[1].get("agent") == "",
                  f"{perdue}")
+
+        # 7. outil disparu
+        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "fantome"})
+        verifier("une version dont l'outil a disparu refuse le rappel", st == 400, f"HTTP {st} {s}")
+        verifier("le refus nomme la version et son outil",
+                 "v-fantome" in s.get("erreur", "") and "acp:fantome" in s.get("erreur", ""), f"{s}")
+
+        # 8. registre illisible — en dernier : le registre ne se relit plus
+        with open(registre.chemin, "w", encoding="utf-8") as f:
+            f.write('{"versions": [')
+        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "mixte"})
+        verifier("un registre illisible refuse le rappel par une erreur dite", st == 500, f"HTTP {st} {s}")
+        verifier("l'erreur nomme l'équipe et le fichier des versions",
+                 "mixte" in s.get("erreur", "") and registre.chemin in s.get("erreur", ""), f"{s}")
+        st, liste = requete("GET", f"{base}/equipes", "j")
+        verifier("la liste se rend malgré un registre illisible", st == 200, f"HTTP {st} {liste}")
+        mixte = {e["nom"]: e for e in liste.get("equipes", [])}.get("mixte", {}).get("agents", [])
+        verifier("une version non résolue s'y affiche par son nom",
+                 bool(mixte) and mixte[0].get("version") == "v-gest" and mixte[0].get("agent") == "",
+                 f"{mixte[:1]}")
     finally:
         srv.shutdown()
         srv.server_close()
