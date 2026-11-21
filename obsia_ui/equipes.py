@@ -26,8 +26,12 @@ même format que les carnets, lu par la même fonction que le reste du coffre
 
 Chaque ligne d'`agents:` est `agent | fournisseur | modèle | rôle` — le triplet
 du bloc de délégation (`delegation.py`, `agent`/`fournisseur`/`modele`), plus le
-rôle. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui
-parle en premier, et il ne se lit nulle part ailleurs.
+rôle — ou `version:<nom> | rôle` : la version d'agent nommée apporte alors
+l'agent, l'outil, le modèle, ses MCP et ses outils, et l'équipe ne dit plus que
+qui fait quoi. Ce module ne connaît pas les versions : il rend le nom, que le
+rappel résout (`gestionnaire/sessions.py`). **L'ordre des lignes est l'ordre de
+l'équipe** : c'est lui qui décide qui parle en premier, et il ne se lit nulle
+part ailleurs.
 
 Une équipe se désigne **par son `nom:`**, parce que c'est ce que la liste montre
 et que l'interface n'a pas à connaître les chemins du coffre. Ce nom doit donc
@@ -61,15 +65,24 @@ SEPARATEUR = "|"
 #: Une ligne d'agent doit porter au moins ces trois-là ; le rôle peut manquer.
 CHAMPS_OBLIGATOIRES = 3
 
+#: Ce qui ouvre une ligne qui nomme sa version d'agent : `version:<nom> | rôle`.
+PREFIXE_VERSION = "version:"
+
 
 @dataclass(frozen=True)
 class AgentEquipe:
-    """Un agent d'une équipe : le triplet d'une délégation, plus son rôle."""
+    """Un agent d'une équipe : le triplet d'une délégation, plus son rôle.
+
+    Une ligne `version:<nom>` n'a que `version` et `role` : l'agent, le
+    fournisseur et le modèle restent vides jusqu'à ce que le rappel les lise
+    dans la version.
+    """
 
     agent: str
     fournisseur: str
     modele: str
     role: str
+    version: str = ""
 
 
 @dataclass(frozen=True)
@@ -106,12 +119,20 @@ class EquipeAmbigue(Exception):
 
 
 def _lire_agent(ligne: str) -> AgentEquipe | None:
-    """Un agent, tel qu'une ligne `agent | fournisseur | modèle | rôle` le décrit.
+    """Un agent, tel qu'une ligne `agent | fournisseur | modèle | rôle` ou
+    `version:<nom> | rôle` le décrit.
 
     None n'est pas une erreur : une ligne vide, un séparateur oublié ou un champ
     vide sont autant de façons d'écrire une ligne qui ne désigne personne.
     """
     champs = [champ.strip() for champ in ligne.split(SEPARATEUR)]
+    if champs[0].startswith(PREFIXE_VERSION):
+        # Le nom tel que le registre l'écrit : espaces resserrés (versions._nom).
+        version = " ".join(champs[0][len(PREFIXE_VERSION):].split())
+        if not version:
+            return None
+        role = SEPARATEUR.join(champs[1:]).strip()
+        return AgentEquipe(agent="", fournisseur="", modele="", role=role, version=version)
     if len(champs) < CHAMPS_OBLIGATOIRES:
         return None
     agent, fournisseur, modele = champs[0], champs[1], champs[2]

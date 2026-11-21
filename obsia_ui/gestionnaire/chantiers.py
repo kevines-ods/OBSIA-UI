@@ -11,7 +11,7 @@ import os
 import sys
 from urllib.parse import parse_qs, urlparse
 from .. import chantiers, equipes, vault, disposition as module_disposition
-from .commun import _agent_equipe_json
+from .commun import _agent_equipe_json, version_de_ligne
 
 class ChantiersMixin:
     """Les chantiers du coffre, les équipes enregistrées et la disposition"""
@@ -105,12 +105,18 @@ class ChantiersMixin:
 
         Les agents sont dans **l'ordre du fichier** : c'est cet ordre qui
         décide qui parle en premier, et il n'existe nulle part ailleurs.
+
+        Une ligne `version:` est résolue au mieux, pour montrer son agent ;
+        introuvable, elle s'affiche par son nom — c'est le rappel qui la
+        refuse, pas la liste.
         """
+        registre = self.deps.registre_versions
         return {
             "nom": equipe.nom,
             "chantier": equipe.chantier,
             "fichier": equipe.fichier,
-            "agents": [_agent_equipe_json(a) for a in equipe.agents],
+            "agents": [_agent_equipe_json(a, version_de_ligne(registre, a.version) if a.version else None)
+                       for a in equipe.agents],
         }
 
     def _get_disposition(self, chemin: str, morceaux: list[str]) -> None:

@@ -189,7 +189,7 @@ Une équipe pour relire un changement avant de le fusionner : d'abord la
 relecture adverse, puis la correction.
 ```
 
-Chaque ligne d'`agents:` est `agent | fournisseur | modèle | rôle` — le triplet du bloc de délégation, plus le rôle. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui parle en premier, et il ne se lit nulle part ailleurs. `chantier:` est le **carnet** du chantier visé — la même façon de nommer un chantier que partout ailleurs dans l'interface.
+Chaque ligne d'`agents:` est `version:<nom> | rôle` — la version d'agent du panneau Agents, qui apporte l'agent, l'outil et le modèle — ou, forme ancienne, `agent | fournisseur | modèle | rôle` — le triplet du bloc de délégation, plus le rôle. Une version introuvable, de sous-agent ou dont l'outil a disparu refuse le rappel, en la nommant. **L'ordre des lignes est l'ordre de l'équipe** : c'est lui qui décide qui parle en premier, et il ne se lit nulle part ailleurs. `chantier:` est le **carnet** du chantier visé — la même façon de nommer un chantier que partout ailleurs dans l'interface.
 
 **L'interface ne crée pas d'équipe et n'écrit jamais ce fichier.** Une équipe se demande **par le fil** : on la demande à un agent, il écrit le fichier selon les règles d'écriture du coffre. La liste est relue à chaque ouverture — une équipe écrite à l'instant apparaît sans rien relancer. **Rappeler** range une session telle qu'elle a été enregistrée : les mêmes agents, sur les mêmes modèles, dans le même ordre, sur le même chantier.
 
@@ -335,6 +335,7 @@ python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, f
 python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/erreur/arrete/interrompu) exposé aux membres suivants (étape 4, tranche 1)
 python3 tests/test_equipe_historique_borne.py     # historique borné d un membre d équipe (étape 4, tranche 2)
 python3 tests/test_equipe_version_tour.py     # version (MCP, effort) appliquée au tour délégué (étape 4b-c)
+python3 tests/test_equipe_ligne_version.py    # une ligne d équipe `version:<nom> | rôle` — lue, résolue au rappel, refusée si introuvable
 python3 tests/test_compte_rendu_attendu.py     # champ facultatif compte_rendu_attendu du bloc delegation (étape 4b-a)
 python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression — schéma chargé du coffre, validateur des clés, compteur de blocage
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours
