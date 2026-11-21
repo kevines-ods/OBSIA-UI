@@ -139,9 +139,9 @@ _GIT_LECTURE_SEULES = {
     "-p", "-u", "-s", "-w", "-b", "-i", "-M", "-r", "-t"}
 _GIT_LECTURE_A_VALEUR = re.compile(
     r"--(format|pretty|date|since|until|after|before|author|committer|grep|max-count|skip|"
-    r"decorate|abbrev|unified|diff-filter|color|word-diff|stat|find-renames|relative)=.*")
+    r"decorate|abbrev|unified|diff-filter|color|word-diff|stat|find-renames)=.*")
 #: Les options courtes suivies d'un nombre ou d'un motif, collé ou séparé.
-_GIT_LECTURE_COURTES_A_VALEUR = {"-n": r"\d+", "-U": r"\d+", "-S": r".+", "-G": r".+"}
+_GIT_LECTURE_COURTES_A_VALEUR = {"-n": r"\d+", "-U": r"\d+", "-S": r"[^-].*", "-G": r"[^-].*"}
 
 
 def _mot_git_inerte(mot_brut: str) -> bool:
@@ -160,7 +160,10 @@ def _chemin_git_permis(chemin: str) -> bool:
     """Un chemin donné à git : relatif, dans le dépôt, sans caché ni nom
     secret. Jamais absolu : `git diff` sur un chemin hors du dépôt passe en
     `--no-index` sans qu'on le lui demande et lit n'importe quel fichier."""
-    return bool(chemin) and not chemin.startswith("/") and _chemin_confine(chemin)
+    # Ni `:` ni `(` : `:(top).npmrc` (pathspec magique) ou `:0:.npmrc`
+    # (étape de l'index) nomment un autre fichier que celui qu'on lit.
+    return (bool(chemin) and not chemin.startswith("/") and not re.search(r"[:(]", chemin)
+            and _chemin_confine(chemin))
 
 
 def _lecture_git_permise(mots_bruts: list[str], args: list[str]) -> bool:
@@ -198,6 +201,8 @@ def _lecture_git_permise(mots_bruts: list[str], args: list[str]) -> bool:
         # Une révision ou un chemin. `rev:chemin` nomme un fichier de
         # l'historique : son chemin se contrôle comme un autre.
         chemin = a.split(":", 1)[1] if ":" in a else a
+        if a.startswith(":") and chemin:
+            chemin = ":"  # `:chemin`, `:0:chemin` : l'index, toujours demandé
         if not _chemin_git_permis(chemin):
             return False
     return True
@@ -362,6 +367,11 @@ def _morceau_permis(morceau: str, zones=()) -> bool:
         return False
     if not mots or "=" in mots[0]:
         return False
+    # Le nom de la commande s'écrit tel quel : `'grep'` ou `g'i't` seraient
+    # lus `grep` et `git` ici, mais pas par la réécriture du grep ni par la
+    # garde de git du harnais, qui lisent le texte (seconde relecture de #266).
+    if _MOTS_BRUTS.findall(morceau)[:1] != mots[:1]:
+        return False
     tete = mots[0]
     # `ls` et `echo` aussi (N1) : `ls ~` listait la maison, `echo $X` rendait
     # une variable de l'environnement.
@@ -446,7 +456,8 @@ def commande_sans_carte(commande: str, zones=()) -> bool:
     morceaux = [m.strip() for m in _SEPARATEURS.split(texte)]
     # git après un `cd` tourne dans un autre dépôt, dont la configuration
     # (filtres, textconv) n'a pas été contrôlée par le harnais : demandé.
-    if any(m.startswith("cd ") for m in morceaux) and any(m.startswith("git ") for m in morceaux):
+    tetes = {(_MOTS_BRUTS.findall(m) or [""])[0] for m in morceaux}
+    if "cd" in tetes and "git" in tetes:
         return False
     return all(m and _morceau_permis(m, zones) for m in morceaux)
 

@@ -137,8 +137,9 @@ OUTILS.append({
                        "et rend sa sortie et son code de sortie. Peuvent passer sans attendre "
                        "l'accord de la personne : git " + ", ".join(niveaux.GIT_SANS_CARTE)
                        + " (git status, git diff…, log, diff et show avec leurs options de lecture "
-                       "courantes, écrites --opt=valeur, sur des chemins relatifs du dépôt sans "
-                       "fichier caché ni clé, jamais après un cd) ; pwd, echo, "
+                       "courantes, écrites --opt=valeur ; les chemins qu'on leur nomme sont relatifs "
+                       "au dépôt, sans fichier caché ni clé, mais l'historique montre tout fichier "
+                       "versionné ; jamais après un cd) ; pwd, echo, "
                        + ", ".join(niveaux.COMMANDES_SANS_ARGUMENT) + " ; ls, cd, "
                        + ", ".join(niveaux.LECTURES_SANS_CARTE)
                        + " sur des chemins relatifs du dossier sans « .. », ou absolus dans le "

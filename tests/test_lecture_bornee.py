@@ -86,6 +86,13 @@ DEMANDEES = [
     # Cachés et secrets par l'historique
     "git show HEAD:.env", "git show HEAD:code/.env", "git log -p -- id_rsa",
     "git diff HEAD -- config/server.key", "git show :.git/config", "git log -- .obsidian",
+    # La commande écrite autrement que son nom : décision et réécriture
+    # liraient deux commandes différentes (seconde relecture de #266)
+    "'grep' -rn motif .", '"grep" -r x .', "g'r'ep -r x .", 'gr""ep -r x .',
+    '"cd" code && git diff HEAD', 'cd code && "git" log -p', "g'i't log -p", 'gi""t status',
+    # Pathspec et index : le chemin réel n'est pas celui qu'on lit
+    "git show :0:.npmrc", "git log -p -- ':(top).npmrc'", "git log -p -- ':.netrc'",
+    "git log -p --relative=.ssh", "git log -S --output=x", "git log -G -x",
     # git après un cd : autre dépôt, autre configuration
     f"cd {W}/batisseur-x && git diff", f"cd {C} && git log --oneline",
     # Le reste ne change pas
