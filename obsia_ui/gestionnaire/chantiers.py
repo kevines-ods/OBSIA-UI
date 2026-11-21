@@ -10,8 +10,8 @@ from __future__ import annotations
 import os
 import sys
 from urllib.parse import parse_qs, urlparse
-from .. import chantiers, equipes, vault, disposition as module_disposition
-from .commun import _agent_equipe_json
+from .. import chantiers, equipes, vault, disposition as module_disposition, versions as module_versions
+from .commun import _agent_equipe_json, version_de_ligne
 
 class ChantiersMixin:
     """Les chantiers du coffre, les équipes enregistrées et la disposition"""
@@ -105,12 +105,28 @@ class ChantiersMixin:
 
         Les agents sont dans **l'ordre du fichier** : c'est cet ordre qui
         décide qui parle en premier, et il n'existe nulle part ailleurs.
+
+        Une ligne `version:` est résolue au mieux, pour montrer son agent ;
+        introuvable, elle s'affiche par son nom — c'est le rappel qui la
+        refuse, pas la liste.
         """
+        registre = self.deps.registre_versions
+
+        def resolue(a: equipes.AgentEquipe) -> dict | None:
+            if not a.version:
+                return None
+            try:
+                return version_de_ligne(registre, a.version)
+            except module_versions.VersionsIllisibles:
+                # Au mieux : un registre illisible ne fait pas tomber la
+                # liste ; le rappel, lui, le dira (relecture de la PR #267).
+                return None
+
         return {
             "nom": equipe.nom,
             "chantier": equipe.chantier,
             "fichier": equipe.fichier,
-            "agents": [_agent_equipe_json(a) for a in equipe.agents],
+            "agents": [_agent_equipe_json(a, resolue(a)) for a in equipe.agents],
         }
 
     def _get_disposition(self, chemin: str, morceaux: list[str]) -> None:

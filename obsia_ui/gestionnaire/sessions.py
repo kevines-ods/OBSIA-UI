@@ -20,7 +20,7 @@ from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_d
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
-from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local
+from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne
 
 
 def _borner_mcp(valides: list, demandes: list | None) -> list:
@@ -252,16 +252,42 @@ class SessionsMixin:
             # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
             # d'emblée, en nommant le fautif : c'est une ligne du fichier
             # d'équipe qu'il faut corriger, et on dit laquelle.
+            membres = []
             for a in equipe.agents:
-                if a.fournisseur == "ollama":
+                # Une ligne `version:<nom>` se résout ici, au rappel : une
+                # version introuvable ne ferait mourir la session qu'au tour
+                # du membre, sans rien à montrer (même raison que l'agent).
+                version = None
+                if a.version:
+                    try:
+                        version = version_de_ligne(self.deps.registre_versions, a.version)
+                    except module_versions.VersionsIllisibles as exc:
+                        # Le fichier est en cause, pas la ligne : on le dit en
+                        # nommant l'équipe, comme le panneau Agents (500).
+                        raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"}) from exc
+                    if version is None:
+                        raise RefusHttp(400, {"erreur": (
+                            f"Équipe « {equipe.nom} » : la version « {a.version} » n'existe pas au panneau "
+                            "Agents. Corrigez la ligne dans le fichier de l'équipe, ou créez la version.")})
+                    if version.get("catalogue") == "sous-agent":
+                        raise RefusHttp(400, {"erreur": (
+                            f"Équipe « {equipe.nom} » : la version « {version['nom']} » est une version de "
+                            "sous-agent ; une ligne d'équipe nomme une version d'agent.")})
+                    if not self._outil_valide(version["outil"]):
+                        raise RefusHttp(400, {"erreur": (
+                            f"Équipe « {equipe.nom} » : la version « {version['nom']} » vise un outil qui n'est "
+                            f"plus disponible sur cette machine (« {version['outil']} »).")})
+                membre = _agent_equipe_json(a, version)
+                membres.append(membre)
+                if membre["fournisseur"] == "ollama":
                     # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
                     # chaque tour (relecture PR #98, BLOQUANT).
                     raise RefusHttp(400, {"erreur": (
-                        f"Équipe « {equipe.nom} » : la ligne de « {a.agent} » vise Ollama, qui n'est "
+                        f"Équipe « {equipe.nom} » : la ligne de « {membre['agent']} » vise Ollama, qui n'est "
                         "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
                         "(openai_compat ou acp).")})
                 try:
-                    vault.lire_agent(self.deps.config.chemin_coffre, a.agent)
+                    vault.lire_agent(self.deps.config.chemin_coffre, membre["agent"])
                 except vault.AgentIntrouvable as exc:
                     raise RefusHttp(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
                 except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
@@ -269,18 +295,18 @@ class SessionsMixin:
                     # la requête (400), c'est une panne côté coffre (500)
                     # — et la réponse nomme le fichier à corriger.
                     raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
-            premier = equipe.agents[0]  # le fil s'ouvre sur le premier de l'ordre
+            premier = membres[0]  # le fil s'ouvre sur le premier de l'ordre
             session = self.deps.magasin.creer(
-                premier.agent,
-                premier.fournisseur,
-                premier.modele,
+                premier["agent"],
+                premier["fournisseur"],
+                premier["modele"],
                 chantier=equipe.chantier,
                 # US-77 : le projet du chantier de l'équipe nomme aussi la
                 # conversation (relecture PR #97, FAIBLE 1).
                 projet=_projet_du_carnet(self.deps.config.chemin_coffre, equipe.chantier),
                 equipe={
                     "nom": equipe.nom,
-                    "agents": [_agent_equipe_json(a) for a in equipe.agents],
+                    "agents": membres,
                 },
             )
             return session
