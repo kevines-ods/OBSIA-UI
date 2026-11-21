@@ -120,19 +120,90 @@ _SEPARATEURS = re.compile(r"&&|\|\||;|\||\n")
 _INTERDITS_DANS_UNE_COMMANDE = re.compile(r"[<>`\x00-\x09\x0b-\x1f\x7f]|\$\(")
 
 
-#: git en lecture (N1, 2026-11-20) : toutes les options, sauf celles qui
-#: écrivent un fichier (`--output`), lisent hors du dépôt (`--no-index`, `-O`
-#: et son fichier d'ordre) ou exécutent (`--ext-diff`, `--textconv`, le
-#: pager). Une grappe d'options courtes qui contient `O` est demandée, même
-#: quand le `O` n'est qu'un motif de `-S` : au doute, la carte.
+#: git en lecture (N1, 2026-11-20) : une liste d'options permises, pas
+#: d'interdits — une liste d'interdits ne voit ni ce que bash développe
+#: (`--out{put,}=x`), ni les abréviations que git accepte (`--textc`),
+#: relecture adverse de #266. Ni `--output`, ni `--no-index`, ni `-O`, ni
+#: `--ext-diff`/`--textconv`, ni la signature (`--show-signature`, `%G` des
+#: formats lancent gpg). Une option à valeur s'écrit `--opt=valeur`.
 _GIT_LECTURES = ("log", "diff", "show")
-_GIT_OPTIONS_INTERDITES = re.compile(
-    r"--(output|no-index|ext-diff|textconv|open-files-in-pager)|-[^-]*O")
+_GIT_LECTURE_SEULES = {
+    "--oneline", "--stat", "--shortstat", "--numstat", "--compact-summary", "--summary",
+    "--name-only", "--name-status", "--raw", "--graph", "--decorate", "--no-decorate",
+    "--all", "--reverse", "--merges", "--no-merges", "--first-parent", "--follow",
+    "--abbrev-commit", "--no-abbrev-commit", "--patch", "--no-patch", "--cached", "--staged",
+    "--merge-base", "--no-renames", "--find-renames", "--relative", "--left-right",
+    "--cherry-pick", "--word-diff", "--color-words", "--no-color", "--ignore-all-space",
+    "--ignore-space-change", "--ignore-blank-lines", "--minimal", "--check", "--exit-code",
+    "--quiet", "--regexp-ignore-case", "--all-match", "--full-history", "--no-notes",
+    "-p", "-u", "-s", "-w", "-b", "-i", "-M", "-r", "-t"}
+_GIT_LECTURE_A_VALEUR = re.compile(
+    r"--(format|pretty|date|since|until|after|before|author|committer|grep|max-count|skip|"
+    r"decorate|abbrev|unified|diff-filter|color|word-diff|stat|find-renames|relative)=.*")
+#: Les options courtes suivies d'un nombre ou d'un motif, collé ou séparé.
+_GIT_LECTURE_COURTES_A_VALEUR = {"-n": r"\d+", "-U": r"\d+", "-S": r".+", "-G": r".+"}
+
+
+def _mot_git_inerte(mot_brut: str) -> bool:
+    """Bash rend ce mot tel quel : ni variable, ni accolade, ni glob, ni
+    échappement hors apostrophes, ni `~` en tête ou après `=`/`:` — `HEAD~3`
+    reste permis, `~/x` non."""
+    for seg in _SEGMENTS.findall(mot_brut):
+        if seg.startswith("'"):
+            continue
+        if re.search(r"[$\\]" if seg.startswith('"') else r"[*?\[\]{}$\\]", seg):
+            return False
+    return not re.search(r"(^|[=:])~", mot_brut)
+
+
+def _chemin_git_permis(chemin: str) -> bool:
+    """Un chemin donné à git : relatif, dans le dépôt, sans caché ni nom
+    secret. Jamais absolu : `git diff` sur un chemin hors du dépôt passe en
+    `--no-index` sans qu'on le lui demande et lit n'importe quel fichier."""
+    return bool(chemin) and not chemin.startswith("/") and _chemin_confine(chemin)
+
+
+def _lecture_git_permise(mots_bruts: list[str], args: list[str]) -> bool:
+    if len(mots_bruts) != len(args) or not all(_mot_git_inerte(m) for m in mots_bruts):
+        return False
+    i = 0
+    apres_tirets = False
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if apres_tirets:
+            if not _chemin_git_permis(a):
+                return False
+            continue
+        if a == "--":
+            apres_tirets = True
+            continue
+        if a.startswith("-"):
+            if a in _GIT_LECTURE_SEULES or re.fullmatch(r"-\d+", a):
+                continue
+            if _GIT_LECTURE_A_VALEUR.fullmatch(a):
+                if "%G" in a:
+                    return False
+                continue
+            court, reste = a[:2], a[2:]
+            if court in _GIT_LECTURE_COURTES_A_VALEUR:
+                valeur = reste
+                if not valeur:
+                    if i >= len(args):
+                        return False
+                    valeur, i = args[i], i + 1
+                if re.fullmatch(_GIT_LECTURE_COURTES_A_VALEUR[court], valeur):
+                    continue
+            return False
+        # Une révision ou un chemin. `rev:chemin` nomme un fichier de
+        # l'historique : son chemin se contrôle comme un autre.
+        chemin = a.split(":", 1)[1] if ":" in a else a
+        if not _chemin_git_permis(chemin):
+            return False
+    return True
 
 
 def _arguments_git_permis(sous: str, args: list[str]) -> bool:
-    if sous in _GIT_LECTURES:
-        return not any(a.startswith("-") and _GIT_OPTIONS_INTERDITES.match(a) for a in args)
     options = GIT_SANS_CARTE[sous]
     i = 0
     positionnels = []
@@ -187,6 +258,9 @@ _FIND_A_VALEUR = {"-name", "-iname", "-path", "-ipath", "-wholename", "-type", "
 _FIND_SEULS = {"-print", "-prune", "-empty", "-not", "!", "-o", "-a", "-or", "-and", "(", ")",
                "-true", "-false", "-depth"}
 _SEGMENTS = re.compile(r"'[^']*'|\"[^\"]*\"|[^'\"]+")
+#: Les mots d'un morceau tels qu'écrits, guillemets compris : ce que bash
+#: verra avant de développer.
+_MOTS_BRUTS = re.compile(r"(?:'[^']*'|\"[^\"]*\"|[^\s'\"])+")
 
 
 def _rien_a_developper(morceau: str) -> bool:
@@ -309,6 +383,8 @@ def _morceau_permis(morceau: str, zones=()) -> bool:
         # chemins sont bornés comme ceux des lectures (N1).
         chemins = [m for m in mots[1:] if not m.startswith("-")]
         return options_ok and all(_chemin_confine(c, zones) for c in chemins)
+    if tete == "git" and len(mots) >= 2 and mots[1] in _GIT_LECTURES:
+        return _lecture_git_permise(_MOTS_BRUTS.findall(morceau)[2:], mots[2:])
     if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
         return _arguments_git_permis(mots[1], mots[2:])
     return False
@@ -340,10 +416,12 @@ def exclusions_du_grep(commande: str, zones=()) -> str:
         return commande
     parties = re.split(f"({_SEPARATEURS.pattern})", str(commande))
     for i in range(0, len(parties), 2):
-        mots = shlex.split(parties[i])
+        # Les redirections permises se lisent comme rien, où qu'elles soient :
+        # `2>&1 grep -r` reste un grep récursif (relecture adverse de #266).
+        mots = shlex.split(_REDIRECTIONS_PERMISES.sub(" ", parties[i]))
         if mots and mots[0] == "grep" and any(
                 m == "--recursive" or (re.fullmatch(r"-[a-zA-Z]+", m) and "r" in m) for m in mots[1:]):
-            parties[i] = re.sub(r"grep", "grep " + _EXCLUSIONS_DU_GREP, parties[i], count=1)
+            parties[i] = re.sub(r"(?<!\S)grep(?=\s)", "grep " + _EXCLUSIONS_DU_GREP, parties[i], count=1)
     return "".join(parties)
 
 
@@ -366,6 +444,10 @@ def commande_sans_carte(commande: str, zones=()) -> bool:
     if "&" in texte.replace("&&", ""):
         return False
     morceaux = [m.strip() for m in _SEPARATEURS.split(texte)]
+    # git après un `cd` tourne dans un autre dépôt, dont la configuration
+    # (filtres, textconv) n'a pas été contrôlée par le harnais : demandé.
+    if any(m.startswith("cd ") for m in morceaux) and any(m.startswith("git ") for m in morceaux):
+        return False
     return all(m and _morceau_permis(m, zones) for m in morceaux)
 
 

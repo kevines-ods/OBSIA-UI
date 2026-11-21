@@ -50,6 +50,8 @@ PERMISES = [
     'echo "=== fichiers ==="', "echo ---", "whoami", "hostname",
     f'ls -la {C}/0-PROJETS/ 2>/dev/null; echo "---"; ls {C}',
     "git log --oneline --since=yesterday -n 5", "git log --format='%h %s' -- docs",
+    "git log --author=kev --grep=fil -i --no-merges --date=short", "git log -S motif -G 'a.b' main..HEAD",
+    "git diff --stat origin/main...HEAD -- src/a.py", "git show HEAD~2:docs/PLAN.md",
     "git diff --stat HEAD~3", "git diff -U0 HEAD -- a.py", "git show --format=%B HEAD",
     "git log -p -2", "git show HEAD:README.md",
     # #262 tient toujours : les lectures relatives au dossier de travail.
@@ -75,6 +77,17 @@ DEMANDEES = [
     "git diff --no-index /etc/passwd a", "git diff --ext-diff", "git log --textconv",
     "git diff -Oordre", "git diff -O ordre", "git log --open-files-in-pager",
     "git -C /etc log", "git -c core.pager=sh log",
+    # … y compris par ce que bash développe, qu'aucune liste d'interdits ne voit
+    "git log -1 --format=%B --out{put,}=conftest.py", "git diff $V--output=x",
+    "git show $'--output=x' HEAD", "git diff --no-i{ndex,} /etc/passwd a", "git log -- *",
+    "git diff ~/x", "git log --textc", "git log --show-signature", "git log --format=%G?",
+    # git diff à deux chemins hors du dépôt : --no-index implicite
+    "git diff /dev/null /etc/passwd", f"git diff /dev/null {C}/.env", "git diff ../a b",
+    # Cachés et secrets par l'historique
+    "git show HEAD:.env", "git show HEAD:code/.env", "git log -p -- id_rsa",
+    "git diff HEAD -- config/server.key", "git show :.git/config", "git log -- .obsidian",
+    # git après un cd : autre dépôt, autre configuration
+    f"cd {W}/batisseur-x && git diff", f"cd {C} && git log --oneline",
     # Le reste ne change pas
     "whoami x", "hostname -F f", "python3 -m py_compile a.py", "ssh 100.64.0.1 ls",
 ]
@@ -100,6 +113,10 @@ ex = lambda c: niveaux.exclusions_du_grep(c, zones=ZONES)
 r = ex(f"grep -rn motif {C}/0-PROJETS 2>/dev/null")
 verifier("grep récursif absolu : cachés exclus", "--exclude='.[!/]*'" in r, r)
 verifier("grep récursif absolu : la redirection est gardée", r.endswith("2>/dev/null"), r)
+for c in (f"2>&1 grep -r motif {C}", f"2>/dev/null grep -rn motif .", f"grep 2>&1 -r motif {C}"):
+    r = ex(c)
+    verifier(f"grep récursif, redirection ailleurs qu'à la fin : cachés exclus : {c!r}",
+             "--exclude='.[!/]*'" in r, r)
 
 # Bout à bout, avec le vrai bash : la redirection gardée fait ce qu'elle dit.
 import subprocess  # noqa: E402
