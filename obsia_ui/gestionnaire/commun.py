@@ -160,6 +160,15 @@ def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
     chantier = chantiers.resoudre(chemin_coffre, carnet) if carnet else None
     return chantier.nom if chantier else ""
 
+def zones_de_lecture(config: Config) -> tuple:
+    """Où un chemin absolu d'une lecture sans carte peut tomber (N1 du
+    chantier « autonome sans cartes inutiles ») : le coffre et le dossier des
+    worktrees d'agents, résolus. Le dossier de données de l'interface n'y est
+    jamais : il vit hors des deux."""
+    zones = [config.chemin_coffre, config.dossier_worktrees]
+    return tuple(os.path.realpath(z) for z in zones if z and os.path.isdir(z))
+
+
 def modele_local(config: Config, fournisseur: str) -> bool:
     """Le fournisseur de la session est-il un modèle local (niveau Dangereux,
     secrets) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne

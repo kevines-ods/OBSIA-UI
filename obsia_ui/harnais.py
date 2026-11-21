@@ -136,14 +136,17 @@ OUTILS.append({
         "description": "Lance une commande shell (une par appel) dans le dossier du projet, "
                        "et rend sa sortie et son code de sortie. Peuvent passer sans attendre "
                        "l'accord de la personne : git " + ", ".join(niveaux.GIT_SANS_CARTE)
-                       + " (git status, git diff…) ; ls, pwd ; cd, "
+                       + " (git status, git diff…, log, diff et show avec leurs options sauf "
+                       "--output, --no-index et --ext-diff) ; pwd, echo, "
+                       + ", ".join(niveaux.COMMANDES_SANS_ARGUMENT) + " ; ls, cd, "
                        + ", ".join(niveaux.LECTURES_SANS_CARTE)
-                       + " sur des chemins relatifs du dossier, sans « .. », sans fichier caché "
+                       + " sur des chemins relatifs du dossier sans « .. », ou absolus dans le "
+                       "coffre ou le dossier des worktrees, sans fichier caché "
                        "ni de clé, grep -r (fichiers cachés et clés sautés d'office) mais pas -R, find "
                        "sans -exec ni -delete, motifs entre "
-                       "apostrophes et sans glob hors apostrophes ; enchaînées par &&, ; ou |, "
-                       "sans redirection. Toute autre commande attend son accord : préfère "
-                       "celles-ci quand elles suffisent.",
+                       "apostrophes et sans glob, variable ni ~ hors apostrophes ; enchaînées par "
+                       "&&, ; ou |, sans autre redirection que 2>/dev/null ou 2>&1. Toute autre "
+                       "commande attend son accord : préfère celles-ci quand elles suffisent.",
         "parameters": {
             "type": "object",
             "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
@@ -163,6 +166,10 @@ class ContexteTerminal:
     delai: float = DELAI_COMMANDE
     silence: float = SILENCE_COMMANDE
     suivi: Callable[[dict], None] = lambda etat: None
+    #: N1 : où un chemin absolu d'une lecture sans carte peut tomber (le
+    #: coffre, le dossier des worktrees) — et ce que le bac doit rendre
+    #: visible en lecture seule.
+    zones: tuple = ()
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -351,7 +358,7 @@ def _tuer(processus: subprocess.Popen) -> None:
             continue
 
 
-def argv_du_bac(bwrap: str, dossier: str, maison: str) -> list[str]:
+def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=()) -> list[str]:
     """Le bac d'une commande du harnais (revue #212, contrat §4) :
 
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
@@ -365,12 +372,19 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str) -> list[str]:
     - `--new-session` : pas d'injection dans un terminal.
 
     Le réseau reste ouvert : des tests en ont besoin, et un modèle distant
-    voit déjà tout ce qu'on lui rend."""
+    voit déjà tout ce qu'on lui rend.
+
+    `lectures` (N1) : des dossiers rendus visibles en lecture seule **après**
+    le masquage de la maison — le dossier des worktrees y vit souvent, et une
+    zone de lecture promise doit se voir dans le bac."""
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp", "--tmpfs", "/run/user"]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
+    for chemin in lectures:
+        if chemin and os.path.isdir(chemin):
+            argv += ["--ro-bind", chemin, chemin]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
 
 
@@ -421,8 +435,8 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     try:
         processus = subprocess.Popen(
             # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
-            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""))
-            + ["/bin/bash", "-c", niveaux.exclusions_du_grep(commande)],
+            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones)
+            + ["/bin/bash", "-c", niveaux.exclusions_du_grep(commande, contexte.zones)],
             cwd=contexte.dossier, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True)
