@@ -438,6 +438,11 @@ jobs:
           # (aucun outil) ou le rendu manquant (outils appelés), le compte
           # rendu présent ne change pas.
           lancer python3 tests/test_silence_visible.py
+          # L'outil de l'interface aux modèles directs (2026-11-22) : une version
+          # enregistre: qui le coche reçoit proposer_sous_agent — même chemin que
+          # l'ACP (propositions figées, carte à valider, compte rendu au modèle),
+          # et jamais pour un tour délégué.
+          lancer python3 tests/test_sous_agent_modeles_directs.py
           # Tranche S6 — la liste blanche du relais, par pont (2026-11-22) :
           # un sous-agent du bac ne joint que ce que son pont a le droit de
           # joindre ; tout le reste — télémétrie comprise — est refusé,
