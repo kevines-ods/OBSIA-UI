@@ -164,7 +164,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 132 méthodes du gestionnaire sont toutes réparties", len(tout) == 132, len(tout))
+    verifier("les 133 méthodes du gestionnaire sont toutes réparties", len(tout) == 133, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
