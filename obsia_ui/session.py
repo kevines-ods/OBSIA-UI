@@ -176,6 +176,11 @@ class Session:
     #: D'où vient la conversation (T4-2) : vide pour l'écran, « voix » pour une
     #: demande dictée. Le serveur s'en sert pour refuser d'élever le niveau.
     origine: str = ""
+    #: L'échéance ISO du cran « sorties assumées » (2026-11-22) : posé par son
+    #: mot écrit sur une session Autonome, il vit deux heures et retombe tout
+    #: seul. Vide : pas de cran. Jamais posé à la naissance d'une session —
+    #: une session nouvelle repart sans lui, le mot se retape.
+    sorties_assumees: str = ""
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -229,6 +234,7 @@ class Session:
             # relisent ; Dangereux attend sa confirmation (tranche D).
             niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
             origine=d.get("origine", "") if isinstance(d.get("origine", ""), str) else "",
+            sorties_assumees=d.get("sorties_assumees", "") if isinstance(d.get("sorties_assumees", ""), str) else "",
         )
 
 
@@ -492,7 +498,48 @@ class MagasinDeSessions:
         return (session.origine == demandes.ORIGINE_VOIX
                 and niveaux.est_une_elevation(session.niveau, niveau))
 
-    def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False) -> str:
+    def poser_sorties_assumees(self, session: Session, confirmation, maintenant=None) -> str:
+        """Pose le cran « sorties assumées » sur **cette** session et rend son
+        échéance (2026-11-22, chantier du garde-fou).
+
+        Une seule définition, deux portes (`regler_niveau` et la route du
+        niveau). Le mot s'écrit exact — insensible à la casse et aux espaces —
+        comme « dangereux » s'écrit. Le cran ne se pose que sur une session
+        **Autonome** : au-dessous il n'a pas de sens, au-dessus c'est
+        Dangereux qui décide. Une session dictée ne s'élève pas, le cran compris.
+        Le retaper le **renouvelle** : nouvelle échéance, pas de prolongation
+        en place. Un niveau réel posé ensuite fait tomber le cran, dans
+        `regler_niveau`."""
+        from . import demandes, niveaux
+
+        if session.origine == demandes.ORIGINE_VOIX:
+            raise ElevationRefusee(
+                "À la voix, une session ne s'élève pas : demandez le cran « sorties assumées » à l'écran.")
+        if " ".join(str(confirmation or "").split()).lower() != niveaux.CONFIRMATION_SORTIES_ASSUMEES:
+            raise ValueError(
+                "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
+                "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
+                "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
+                "Seuls les secrets restent refusés ou masqués.")
+        if session.niveau != "autonome":
+            raise ValueError(
+                "Le cran « sorties assumées » se pose sur une session au niveau Autonome : "
+                "choisissez Autonome, puis retapez le mot.")
+        expiration = niveaux.expiration_des_sorties_assumees(maintenant)
+        with self._verrou:
+            ancien = session.sorties_assumees
+            session.sorties_assumees = expiration
+        try:
+            self._sauvegarder(session)
+        except Exception:
+            with self._verrou:
+                session.sorties_assumees = ancien
+            raise
+        self._publier(session.id, {"type": "sorties_assumees", "expiration": expiration})
+        return expiration
+
+    def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False,
+                      confirmation=None) -> str:
         """Règle le niveau d'autorisation de **cette** session seulement — le
         défaut d'une version ne se change que dans le menu Agents.
 
@@ -505,9 +552,21 @@ class MagasinDeSessions:
         par la route des demandes avant que la session n'existe pour personne.
         Le drapeau ne croit pas l'appelant : un niveau au-dessus du plafond du
         canal est refusé comme une élévation — c'est ce qui empêcherait
-        Dangereux d'entrer par la porte de derrière."""
+        Dangereux d'entrer par la porte de derrière.
+
+        Le cran « sorties assumées » s'entre **ici** aussi (`niveau == son nom`,
+        `confirmation == son mot`) : c'est une élévation au-dessus d'Autonome,
+        plafonnée comme les autres à la naissance. Poser un niveau réel fait
+        tomber le cran : le tableau qui décide change, l'horloge ne doit pas
+        garder un cran au-dessus d'un niveau qui n'est plus le sien ni
+        rabattre un niveau posé après lui."""
         from . import demandes, niveaux
 
+        if niveau == niveaux.NOM_SORTIES_ASSUMEES:
+            if a_la_creation and demandes.plafonner("autonome", session.origine) != "autonome":
+                raise ElevationRefusee(
+                    "Ce cran dépasse le plafond du canal : une demande ne naît pas au-dessus.")
+            return self.poser_sorties_assumees(session, confirmation)
         if niveau not in niveaux.NIVEAUX:
             raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
         if a_la_creation:
@@ -519,7 +578,9 @@ class MagasinDeSessions:
                 "À la voix, une session ne s'élève pas : demandez le niveau à l'écran.")
         with self._verrou:
             ancien = session.niveau
+            ancien_cran = session.sorties_assumees
             session.niveau = niveau
+            session.sorties_assumees = ""
         try:
             self._sauvegarder(session)
         except Exception:
@@ -527,6 +588,7 @@ class MagasinDeSessions:
             # pas montrer une erreur et un niveau changé.
             with self._verrou:
                 session.niveau = ancien
+                session.sorties_assumees = ancien_cran
             raise
         self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
         return niveau

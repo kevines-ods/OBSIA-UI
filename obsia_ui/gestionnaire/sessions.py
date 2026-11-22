@@ -2193,6 +2193,11 @@ class SessionsMixin:
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
+                # Le cran « sorties assumées » de la session (2026-11-22), lu à
+                # chaque demande : celui qui expire pendant un tour fait
+                # repousser les cartes du même tour, à l'heure et pas au tour.
+                sorties_assumees=module_niveaux.sorties_assumees_en_vigueur(
+                    getattr(session, "sorties_assumees", "")),
                 # Local ou distant se juge sur le modèle **du tour** : en
                 # équipe, un membre sur pont ACP d'une session au gestionnaire
                 # local reste distant (vision, Q9 ; relecture de cap, PR #268).

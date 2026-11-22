@@ -534,6 +534,15 @@ document.getElementById("choix-niveau").onchange = (e) => {
         if (mot === null) return;
         corps.confirmation = mot.trim().toLowerCase();
       }
+      if (e.target.value === "sorties assumées") {
+        // Même geste écrit que Dangereux : le cran enlève toute carte pendant
+        // deux heures, l'utilisateur assumant que les sorties partent chez le
+        // fournisseur du modèle. Seuls les secrets restent refusés ou masqués.
+        const mot = prompt("Le cran « sorties assumées » enlève toute demande de validation pendant deux heures — écritures, commandes et accès à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. Seuls les secrets restent refusés ou masqués, et l'agent en lecture seule n'écrit pas pour autant.\n\nÉcrivez « sorties assumées » pour confirmer :");
+        if (mot === null) return;
+        // Comme le serveur le juge : insensible à la casse et aux espaces.
+        corps.confirmation = mot.trim().toLowerCase().replace(/\s+/g, " ");
+      }
       await appel("POST", `/sessions/${id}/niveau`, corps);
     } finally {
       e.target.blur();
