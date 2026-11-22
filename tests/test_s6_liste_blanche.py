@@ -230,6 +230,30 @@ def main():
     verifier("les deux refus sont consignés « pont_inconnu »",
              len(inconnus) == 2, str(lignes[-2:]))
 
+    # Constat demandé par le lead, mesuré sans correction (2026-11-22) :
+    # le pont est auto-déclaré sur la même socket que l'étiquette (constat
+    # S4) — le bac monte la socket du relais en lecture seule, mais se
+    # **connecter** n'écrit pas sur elle. Un processus du bac peut donc
+    # ouvrir la socket et se déclarer « acp:vibe » pour avoir la liste
+    # vibe. La conséquence est bornée : l'usurpateur n'obtient que les
+    # cibles listées — au pire l'union des listes validées, jamais au-delà.
+    ecrire_la_liste({"acp:claude": [f"127.0.0.1:{port_autorise}"],
+                     "acp:vibe": [f"127.0.0.1:{port_voisine}"]})
+    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
+                         f"127.0.0.1:{port_voisine}")
+    verifier("le pont est auto-déclaré : une connexion qui se déclare "
+             "« acp:vibe » obtient la liste vibe (constat, pas une porte ouverte au-delà)",
+             reponse.startswith(b"HTTP/1.1 200"), str(reponse[:40]))
+    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
+                         f"127.0.0.1:{port_autorise}")
+    verifier("… mais l'usurpation reste bornée : hors liste vibe, refus",
+             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
+                         "127.0.0.1:9")
+    verifier("… et bornée à l'union des listes : rien hors liste ne passe",
+             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+
+
     # Le fichier se modifie à chaud : pas de relance, la prochaine connexion
     # obéit. Les deux cibles vivent : seule la liste décide.
     ecrire_la_liste({"acp:claude": [f"127.0.0.1:{port_voisine}"]})
