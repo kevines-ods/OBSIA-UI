@@ -28,9 +28,10 @@ verifier("les sous-commandes git sont celles décidées",
          str(sorted(niveaux.GIT_SANS_CARTE)))
 verifier("ssh n'est pas sur la liste", "ssh" not in niveaux.COMMANDES_SANS_CARTE)
 
-PERMISES = ["git status", "git commit -m 'x'", "cd code && git diff", "ls -la", "pwd",
+PERMISES = ["git status", "git commit -m 'x'", "cd code && ls", "ls -la", "pwd",
             "git log --oneline -5", "git push -u origin batisseur/x", "git add -A", "git push"]
-DEMANDEES = ["cat .env", "ssh hote ls", "git status; rm -rf /", "git push > /tmp/x", "echo $(id)",
+DEMANDEES = ["cat .env", "cd code && git diff",  # autre dépôt possible (#266)
+             "ssh hote ls", "git status; rm -rf /", "git push > /tmp/x", "echo $(id)",
              "git log `id`", "FOO=1 git status", "python3 tests/../x.py", "python3 -c 'import os'",
              "git reset --hard", "git status | sh", "",
              # Relecture adverse de #256 — les quatre contournements :

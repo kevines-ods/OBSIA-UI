@@ -264,6 +264,7 @@ jobs:
           lancer python3 tests/test_titre_de_secours.py
           lancer python3 tests/test_liste_blanche_commandes.py
           lancer python3 tests/test_lectures_sans_carte.py
+          lancer python3 tests/test_lecture_bornee.py
           lancer python3 tests/test_ssh_demande_local.py
           lancer python3 tests/test_delai_permission.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà

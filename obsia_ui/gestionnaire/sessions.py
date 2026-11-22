@@ -20,7 +20,7 @@ from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_d
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
-from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne
+from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne, zones_de_lecture
 
 
 def _borner_mcp(valides: list, demandes: list | None) -> list:
@@ -1385,7 +1385,8 @@ class SessionsMixin:
                         terminal_du_tour = harnais.ContexteTerminal(
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
-                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
+                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
+                            zones=zones_de_lecture(self.deps.config))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
@@ -2200,6 +2201,7 @@ class SessionsMixin:
                 commande=str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
                 # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
                 git_executant=demande.get("git_executant") is True,
+                zones=zones_de_lecture(self.deps.config),
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée

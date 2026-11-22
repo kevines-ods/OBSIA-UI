@@ -327,6 +327,7 @@ python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur at
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
 python3 tests/test_liste_blanche_commandes.py    # liste blanche des commandes d'un modèle distant en autonome (git, ls, tests) ; ssh et le reste demandés
 python3 tests/test_lectures_sans_carte.py        # cat, head, wc, grep (-r sans cachés ni clés), find sans carte en autonome, confinés au dossier
+python3 tests/test_lecture_bornee.py              # en autonome, un modèle distant lit sans carte dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
