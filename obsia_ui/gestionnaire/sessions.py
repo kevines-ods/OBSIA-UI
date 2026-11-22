@@ -2144,13 +2144,11 @@ class SessionsMixin:
                 ouverts[sous_agents.NOM_OUTIL_MCP] = (
                     serveur, client_mcp.ouvrir(sous_agents.NOM_OUTIL_MCP, lancement))
             except client_mcp.McpInjoignable as exc:
-                # L'URL de l'outil porte la clé propre à la conversation
-                # (relecture 2026-11-22) : une panne ne la rend pas à l'écran
-                # — ni dans l'avis, ni dans un journal. La clé ne quitte
-                # jamais l'instance.
-                cle = self.deps.pupitre.cle_de(session.id)
-                raison = str(exc).replace(cle, "(clé retirée)") if cle else str(exc)
-                self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {raison}")
+                # Un message de `client_mcp` ne porte jamais le chemin de
+                # l'URL (relecture #272) : l'URL de l'outil contient la clé
+                # propre à la conversation, et une panne ne la rend pas à
+                # l'écran — ni dans un journal.
+                self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
 
         def decider(demande: dict, categorie: str) -> bool | None:
             if arretable["arret"].is_set():

@@ -14,6 +14,7 @@ boucle du harnais (tranche 4). Bibliothèque standard seule.
 """
 import json
 import os
+import socket
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -158,6 +159,25 @@ except client_mcp.McpInjoignable as exc:
 verifier("http : une réponse géante est refusée en nommant le serveur",
          "lourd" in message and "trop longue" in message, message)
 geant.shutdown()
+
+# --- un message d'erreur ne porte jamais le chemin de l'URL ---------------
+# Revue #272 : le chemin peut porter une clé propre à une conversation
+# (l'outil de l'interface sert /mcp-interface/<clé>) — une panne ne la rend
+# pas à l'écran, ni dans un journal. Le message dit l'adresse (hôte:port),
+# rien de plus, pour tout serveur.
+secret = socket.socket()
+secret.bind(("127.0.0.1", 0))
+secret_port = secret.getsockname()[1]
+secret.close()  # personne n'écoute : la connexion échoue
+try:
+    client_mcp.ouvrir("secret", {"type": "http",
+                                 "url": f"http://127.0.0.1:{secret_port}/mcp-interface/cle-a-ne-jamais-afficher"})
+    message = "aucune erreur"
+except client_mcp.McpInjoignable as exc:
+    message = str(exc)
+verifier("http : une panne dit l'adresse (hôte:port), jamais le chemin de l'URL",
+         f"127.0.0.1:{secret_port}" in message and "cle-a-ne-jamais-afficher" not in message,
+         message)
 
 # --- la carte ---------------------------------------------------------------
 carte = client_mcp.carte({"faux": [{"name": "lire_note", "description": "Lit une note.",
