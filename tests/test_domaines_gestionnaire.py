@@ -53,6 +53,7 @@ DOMAINES = {
         "_post_arret_commande",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
+        "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
         # n'est pas là : c'est une fonction de classe, sans `self`)
         "_reveiller_sur_sous_agent", "_derouler_reveils", "_reveiller_un_compte_rendu",

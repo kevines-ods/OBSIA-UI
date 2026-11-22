@@ -112,7 +112,11 @@ def contrat_de_poche(coffre: str) -> str:
         raise FileNotFoundError(refus.format(premiere))
     return resultat.stdout
 
-#: Le temps laissé à l'utilisateur pour trancher la carte.
+#: Le temps laissé à l'utilisateur pour trancher la carte, par défaut. Le
+#: serveur le remplace par `OBSIA_UI_DELAI_PERMISSION` (`Pupitre.delai_decision`) :
+#: une carte de sous-agent attend la personne aussi longtemps qu'une demande
+#: d'accord — un seul réglage pour toutes les cartes (2026-11-22 : une carte
+#: expirait en 180 s pendant que les demandes d'accord en tenaient 3600).
 DELAI_DECISION = 180.0
 #: Le plafond du travail de fond, réglable par `OBSIA_UI_PLAFOND_SOUS_AGENT`.
 #: Il **remplace** les 600 s de `DELAI_TRAVAIL` : sa valeur borne un sous-agent
@@ -732,6 +736,7 @@ class Pupitre:
         self.hote = "127.0.0.1"
         self.jeton = ""
         self.ferme = False
+        self.delai_decision = DELAI_DECISION
 
     # ------------------------------------------------------------ adresse
     def cle_de(self, id_session: str) -> str:
@@ -756,6 +761,15 @@ class Pupitre:
             "url": f"http://{hote}:{self.port}/mcp-interface/{self.cle_de(id_session)}",
             "headers": [{"name": "Authorization", "value": f"Bearer {self.jeton}"}],
         }
+
+    def entree_harnais_mcp(self, id_session: str) -> dict:
+        """La même entrée, pour le harnais des modèles directs
+        (`client_mcp.ouvrir`) : mêmes URL et jeton, `headers` en dict —
+        le harnais lit `{"nom": "valeur"}`, l'ACP une liste de `{name, value}`.
+        L'outil est le même, seul l'habillage du protocole diffère."""
+        entree = self.entree_mcp(id_session)
+        entree["headers"] = {h["name"]: h["value"] for h in entree.get("headers") or []}
+        return entree
 
     # ---------------------------------------------------- ce qu'on peut lancer
     def propositions(self, id_session: str) -> Optional[list[dict]]:
@@ -1198,7 +1212,7 @@ class Pupitre:
     def _derouler_une_fois(self, demande: dict, carte: dict, poser_carte, lancer) -> bool:
         """Décision, file, travail. Rend `False` si la carte redevient à
         trancher (S8), `True` quand elle a atteint son état final."""
-        if not demande["decidee"].wait(DELAI_DECISION):
+        if not demande["decidee"].wait(self.delai_decision):
             poser_carte({**carte, "statut": "expiree", "compte_rendu":
                          f"{DEPASSE} : personne n'a tranché la proposition, rien n'a été lancé."})
             return True
