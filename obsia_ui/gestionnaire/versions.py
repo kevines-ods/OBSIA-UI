@@ -301,6 +301,15 @@ class VersionsMixin:
         defaut = self.deps.registre_versions.defaut()
         return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
 
+    def _version_du_membre(self, session, agent: str) -> dict | None:
+        """La version que la ligne d'équipe `version:<nom>` de `agent` nomme,
+        ou None (hors équipe, ligne de l'ancienne forme, version disparue
+        depuis le rappel). En équipe, la ligne l'emporte sur la version
+        devinée et sur l'outil d'un ticket (Q1, tranche 3)."""
+        ligne = next((a for a in (session.equipe or {}).get("agents", [])
+                      if a.get("agent") == agent and a.get("version_id")), None)
+        return self.deps.registre_versions.obtenir(ligne["version_id"]) if ligne else None
+
     def _changer_version(self, id_session: str, corps: dict) -> None:
         """Change la version d'une conversation ouverte (US-78, phase 27),
         parmi celles **du même agent**, tous outils confondus (US-82 : la

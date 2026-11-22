@@ -71,6 +71,9 @@ class FauxGestionnaire:
     def _executer_tour(self, session, tour, agent, fournisseur, modele, **kwargs):
         self.appels.append((agent, kwargs))
 
+    def _version_du_membre(self, session, agent):
+        return None
+
 
 BASE = {"agent": "visionnaire", "fournisseur": "openai_compat", "modele": "m",
         "instruction": "Relis."}

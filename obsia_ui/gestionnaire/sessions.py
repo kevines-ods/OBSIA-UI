@@ -653,8 +653,11 @@ class SessionsMixin:
                 return
             boucle.tour, boucle.depart = suivant.id, time.monotonic()
             boucle.membres.append(decision.membre)
+            # Une ligne `version:` donne aussi au pont le modèle de sa version.
+            version = self._version_du_membre(session, decision.membre)
+            modele_outil = module_versions.vers_session(version)[2] if version else ""
             self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
-                                autoriser_delegation=False)
+                                autoriser_delegation=False, modele_outil=modele_outil)
 
     def _boucle_remettre_a_zero(self, session, boucle, ticket_annule: bool = False) -> None:
         """M2-2 : blocage — cause en une phrase, membres remis à zéro, compteur
@@ -1249,7 +1252,10 @@ class SessionsMixin:
                     # 4b-c : un tour délégué (membre d'équipe ou agent hors
                     # équipe — comportement choisi) charge la version de SON
                     # agent, pas None : ses MCP et son effort s'appliquent.
-                    version = self._version_pour_agent(tour.agent)
+                    # Un membre dont la ligne nomme sa version prend celle-là
+                    # (tranche 3) ; sinon, elle est devinée.
+                    version = (self._version_du_membre(session, tour.agent)
+                               or self._version_pour_agent(tour.agent))
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
                     valides = _borner_mcp(valides, mcp_demandes)
@@ -1943,7 +1949,14 @@ class SessionsMixin:
         # restreindre ce que le membre charge déjà ; `budget` n'est lu nulle
         # part (indicatif, non appliqué).
         skills = _liste_de_noms(delegation_brute.get("skills"))
-        direct = memoire.est_direct(delegation_brute["fournisseur"])
+        # Tranche 3, Q1 : un membre dont la ligne nomme sa version tourne sur
+        # l'outil et le modèle de celle-ci, quoi que le ticket écrive ; hors
+        # équipe, le ticket décide.
+        fournisseur, modele, modele_outil = (delegation_brute["fournisseur"], delegation_brute["modele"], "")
+        version = self._version_du_membre(session, delegation_brute["agent"])
+        if version is not None:
+            fournisseur, modele, modele_outil = module_versions.vers_session(version)
+        direct = memoire.est_direct(fournisseur)
         if skills is not None and direct:
             agent_delegue = dataclasses.replace(
                 agent_delegue, skills=[s for s in agent_delegue.skills if s in skills]
@@ -1974,9 +1987,10 @@ class SessionsMixin:
             session,
             tour_delegue,
             agent_delegue,
-            delegation_brute["fournisseur"],
-            delegation_brute["modele"],
+            fournisseur,
+            modele,
             autoriser_delegation=False,
+            modele_outil=modele_outil,
             mcp_demandes=_liste_de_noms(delegation_brute.get("mcp")),
         )
 

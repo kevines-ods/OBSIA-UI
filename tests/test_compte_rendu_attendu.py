@@ -62,6 +62,9 @@ class FauxGestionnaire:
     def _executer_tour(self, *args, **kwargs):
         pass
 
+    def _version_du_membre(self, session, agent):
+        return None
+
 
 def deleguer(bloc):
     from obsia_ui import vault
