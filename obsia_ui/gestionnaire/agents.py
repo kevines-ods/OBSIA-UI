@@ -310,13 +310,35 @@ class AgentsMixin:
                 "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
                 "la lecture et l'écriture hors du coffre.")})
             return
+        # Le mot du cran se juge ici comme le domaine le juge : casse et
+        # espaces comprises — c'est la même définition, pas deux.
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and " ".join(
+                str(corps.get("confirmation") or "").split()).lower() \
+                != module_niveaux.CONFIRMATION_SORTIES_ASSUMEES:
+            self._json(400, {"erreur": (
+                "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
+                "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
+                "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
+                "Seuls les secrets restent refusés ou masqués.")})
+            return
+        # Même ordre que Dangereux : le canal tranche avant le mot écrit. Le
+        # cran n'est pas un niveau (`est_une_elevation` ne le voit pas), la
+        # route le dit elle-même — le domaine jugerait pareil.
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and session.origine == "voix":
+            self._json(409, {"erreur": (
+                "À la voix, une session ne s'élève pas : demandez le cran « sorties assumées » à l'écran."),
+                "code": "elevation_refusee"})
+            return
         try:
-            regle = self.deps.magasin.regler_niveau(session, niveau)
+            regle = self.deps.magasin.regler_niveau(session, niveau, confirmation=corps.get("confirmation"))
         except ElevationRefusee as refus:
             self._json(409, {"erreur": str(refus), "code": "elevation_refusee"})
             return
         except ValueError as exc:
             self._json(400, {"erreur": str(exc)})
+            return
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES:
+            self._json(200, {"niveau": "autonome", "sorties_assumees": session.sorties_assumees})
             return
         self._json(200, {"niveau": regle})
 
@@ -408,6 +430,19 @@ class AgentsMixin:
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
         }
+        # S8 (2026-11-21) : une version en lecture seule, proposée depuis une
+        # conversation en autonome ou plus, part sans clic. Le niveau de la
+        # conversation est lu ici, au moment de l'appel.
+        if sous_agents.part_d_office(getattr(session, "niveau", ""), proposee):
+            carte["d_office"] = True
+
+        def relire_niveau(version_id: str) -> str:
+            """S8 — le niveau de la version enregistrée, relu au départ ; vide
+            pour une version disparue ou sortie du catalogue « sous-agent »."""
+            relue = self.deps.registre_versions.obtenir(version_id) if version_id else None
+            if relue is None or relue.get("catalogue") != "sous-agent":
+                return ""
+            return relue.get("niveau", "")
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
@@ -621,7 +656,7 @@ class AgentsMixin:
 
         texte = self.deps.pupitre.proposer(
             session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte,
-            lancer, reveiller=self._reveiller_sur_sous_agent)
+            lancer, reveiller=self._reveiller_sur_sous_agent, relire_niveau=relire_niveau)
         return texte, False
 
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:

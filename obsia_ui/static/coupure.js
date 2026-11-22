@@ -80,6 +80,31 @@ function appliquerMorceau(type, morceau) {
   return false;
 }
 
+// Le cran « sorties assumées » (2026-11-22) : le serveur dit son échéance, la
+// page dit ce qu'il reste. Une échéance passée, absente ou illisible ne s'affiche
+// pas — dans le doute, la carte se pose et l'écran ne doit pas mentir sur un
+// cran qui n'est plus. La minute suffit : ce qui compte, c'est la retombée visible.
+function majSortiesAssumees(expiration) {
+  const el = document.getElementById("sorties-assumees");
+  const moment = new Date(expiration || "").getTime();
+  const restantes = isNaN(moment) ? 0 : Math.max(0, moment - Date.now());
+  if (!expiration || restantes <= 0) {
+    el.hidden = true;
+    el.textContent = "";
+    return false;
+  }
+  const minutes = Math.ceil(restantes / 60000);
+  const reste = minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+  el.hidden = false;
+  el.textContent = `Sorties assumées : plus aucune carte, ${reste} restantes (secrets refusés ou masqués).`;
+  return true;
+}
+
+// Le temps restant avance tout seul : le cran expire aussi quand aucun
+// événement ne retrace l'état — une session ouverte et oubliée ne doit pas
+// afficher un cran échu.
+setInterval(() => { if (dernierEtat) majSortiesAssumees(dernierEtat.sorties_assumees || ""); }, 60000);
+
 function rafraichir() {
   return tenter(async () => {
     if (!idSessionCourante) return;
@@ -95,6 +120,7 @@ function rafraichir() {
     dernierEtat = etat;
     const choixNiveau = document.getElementById("choix-niveau");
     if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
+    majSortiesAssumees(etat.sorties_assumees || "");
     const bandeau = document.getElementById("bandeau-dangereux");
     bandeau.hidden = etat.niveau !== "dangereux";
     bandeau.textContent = etat.niveau === "dangereux"

@@ -265,6 +265,7 @@ jobs:
           lancer python3 tests/test_liste_blanche_commandes.py
           lancer python3 tests/test_lectures_sans_carte.py
           lancer python3 tests/test_lecture_bornee.py
+          lancer python3 tests/test_sorties_assumees.py
           lancer python3 tests/test_ssh_demande_local.py
           lancer python3 tests/test_delai_permission.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
@@ -419,6 +420,7 @@ jobs:
           # effectif, et le choix traverse la file comme le réveil.
           lancer python3 tests/test_t3c_ecriture_par_carte.py
           lancer python3 tests/test_niveaux_sous_agent.py
+          lancer python3 tests/test_sous_agent_d_office.py
           # Bac à sable (2026-11-15) : murs prouvés en vrai, juge et bac
           # d'accord sur la zone, vibe « ask » vérifié, fail-closed sans bwrap
           # ni XDG — les versions du bac.

@@ -1509,6 +1509,47 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
   Anthropic par clé API, opencode, modèles locaux), clés retirées de
   l'environnement du bac et identifiants de claude et d'opencode plus montés.
 
+### Tranche S8 — un sous-agent en lecture seule part sans clic (planifiée le 2026-11-21)
+
+Origine : demande de l'utilisateur du 2026-11-21 — le `visionnaire` et le
+`contradicteur` relisent sans rien modifier, et chaque relecture attendait un
+clic sur la carte. Reformulation validée le même jour : le critère est le
+**niveau prudent de la version** (bac, coffre en lecture seule, ni écriture ni
+terminal), et le lancement d'office n'a lieu que si la **conversation** qui
+propose est en **autonome ou dangereux**. En prudent ou confiance, la carte
+attend le clic comme aujourd'hui.
+
+- **Décision d'office** : `_appel_sous_agent` marque la carte `d_office` quand
+  la version proposée est lançable, de niveau prudent, et que le niveau de la
+  session est autonome ou dangereux — lu au moment de l'appel. `proposer`
+  tranche alors lui-même (« valider », la version proposée) : la carte passe
+  directement à la file, sans état « proposée » à cliquer. Sans version
+  proposée par l'agent, pas d'office : la personne choisit.
+- **Garde-fou au départ** : la carte fige le niveau à la pose ; la version
+  enregistrée peut changer pendant l'attente dans la file. Juste avant de
+  lancer, le niveau est relu sur la version enregistrée : s'il n'est plus
+  prudent, rien ne part et la carte redevient **à trancher**, avec la raison
+  (« la version a changé de niveau depuis la proposition »).
+- **Ce qui se voit** : la carte dit « lancé d'office (lecture seule, conversation
+  en autonome) » ; « Arrêter » reste disponible ; le compte rendu revient comme
+  aujourd'hui (réveil, T2b).
+- **Ce qui ne change pas** : une version de niveau confiance ou plus attend
+  toujours le clic, quel que soit le niveau de la conversation ; une
+  conversation baissée en confiance après la pose ne rattrape pas une carte
+  déjà partie (dit dans la description de l'outil).
+
+Critères d'acceptation, chacun démontré par un test qui échoue avant le code :
+
+1. Conversation autonome, version prudente proposée : la carte n'attend aucune
+   décision, le sous-agent est lancé, la carte porte `d_office`.
+2. Conversation confiance (et prudent), même version : la carte attend le clic.
+3. Conversation autonome, version de niveau confiance : la carte attend le clic.
+4. Conversation autonome, aucune version proposée : la carte attend le clic.
+5. Version passée en confiance entre la pose et le départ : rien n'est lancé,
+   la carte redevient à trancher et dit pourquoi.
+6. « Arrêter » sur une carte partie d'office arrête le sous-agent et rend la
+   place.
+
 ## Chantier « autonome sans cartes inutiles » — lecture bornée, worktree, sous-agents alignés (planifié le 2026-11-20)
 
 Origine : retour de l'utilisateur du 2026-11-20. En autonome, un modèle distant
@@ -1571,3 +1612,44 @@ rapprochée.
   fiches utilisées est classé ; les noms périmés sont corrigés. *Critères* : les
   outils de lecture de la séance du matin passent sans carte en autonome ;
   l'effet externe reste demandé. *Bloquée par* : rien.
+
+## Chantier « sorties assumées » — le cran du garde-fou H4 (planifié le 2026-11-22)
+
+Origine : essai réel DeepSeek du 2026-11-19 (session `ed2b60f1…`) — l'appel
+d'outils fonctionne, mais le garde-fou H4 (`niveaux.decider`) fait demander à
+un modèle distant chaque commande que le harnais lance, hors liste blanche :
+la version en autonome posait une carte à chaque tour. Kev rouvre la question
+du garde-fou ; porte 3 franchie le 2026-11-22, réformulation validée ligne
+par ligne.
+
+### Décisions structurantes
+
+- Le critère « où tourne le modèle » reste : un distant est plus restreint
+  qu'un local.
+- Un cran **« sorties assumées »** s'ajoute au-dessus d'Autonome :
+  l'utilisateur valide une fois que les sorties partent chez le fournisseur,
+  puis plus aucune carte.
+- Il s'entre par son mot écrit — « sorties assumées » —, jamais mémorisé pour
+  une session nouvelle.
+- Il dure **2 heures** puis retombe tout seul à Autonome (jamais plus bas) ;
+  retaper le mot le renouvelle.
+- À ce cran : le tableau Dangereux décide, sauf ce qui se refuse toujours
+  (**secrets** ; catégorie « refus »), ce qui se demande même en Dangereux
+  (**MCP non déclaré, MCP à effet externe**) et la **lecture seule** d'un
+  agent, qui n'obtient toujours pas d'écriture d'office. Un niveau réel posé
+  ensuite fait tomber le cran, Dangereux compris : son tableau décide seul.
+
+### Tranches
+
+- G1 — le cran entier. *Livre* : le cran dans `niveaux.decider` (paramètre
+  `sorties_assumees`), le mot et l'échéance dans le domaine
+  (`Session.sorties_assumees`, `poser_sorties_assumees`, `regler_niveau`),
+  la route du niveau, et l'écran : l'option dans le champ du niveau de
+  session, le mot demandé, le temps restant affiché qui disparaît à
+  l'échéance. *Critères* : au cran, une commande hors liste blanche, un ssh,
+  une écriture hors zone passent ; un secret reste refusé, local ou distant ;
+  un MCP non déclaré reste demandé ; un agent en lecture seule n'écrit pas ;
+  le mot erroné, un cran posé hors Autonome, la voix, refusés ; poser un
+  niveau fait tomber le cran ; l'échéance relue après coupure ne s'élargit
+  pas une fois passée ; l'épreuve de page mesure l'option, le mot et le
+  temps restant. *Bloquée par* : rien.

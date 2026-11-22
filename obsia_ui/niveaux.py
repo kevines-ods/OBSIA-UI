@@ -26,6 +26,8 @@ import ipaddress
 import os
 import shlex
 import re
+import time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from . import masquage, permissions
@@ -500,7 +502,7 @@ def acces_distant(commande: str) -> bool:
 
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
             harnais: bool = False, commande: str = "", git_executant: bool = False,
-            zones=()) -> str:
+            zones=(), sorties_assumees: bool = False) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -508,25 +510,64 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     sauf en Dangereux — le masquage ne reconnaît pas tout ce qu'une commande
     peut sortir. Un modèle **local** se voit demander les seules commandes
     d'accès à une autre machine (`acces_distant`, décision du 2026-11-20).
+    `sorties_assumees` (2026-11-22) : le cran du même nom — posé sur une
+    session Autonome par son mot écrit, valable en vigueur 2 heures — lit le
+    tableau **Dangereux** : plus aucune carte ne se pose, hors ce qui se
+    refuse toujours (les secrets ; le refus), ce qui se demande même en
+    Dangereux (un MCP non déclaré ou à effet externe) et la lecture seule
+    d'un agent, qui n'obtient toujours pas d'écriture d'office.
     `git_executant` : le dépôt déclare un filtre git qui exécute — pas de
     liste blanche, mais la commande reste lue pour l'accès distant.
     `zones` (N1) : où un chemin absolu d'une lecture sans carte peut tomber.
     Les agents ACP ne passent pas par là : rien ne change pour eux."""
     niveau = normaliser(niveau)
+    cran = sorties_assumees and niveau == "autonome"
     if categorie == "refus":
         return REFUSER
     if categorie == "secret":
         return DEMANDER if niveau == "dangereux" and modele_local else REFUSER
-    verdict = _TABLEAU[niveau].get(categorie, DEMANDER)
+    verdict = _TABLEAU["dangereux" if cran else niveau].get(categorie, DEMANDER)
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
-    if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):
-        return DEMANDER
-    if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER and acces_distant(commande):
-        return DEMANDER
+    if not cran:
+        if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
+                and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):
+            return DEMANDER
+        if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
+                and verdict == ACCORDER and acces_distant(commande):
+            return DEMANDER
     return verdict
+
+
+#: Le mot qui pose une session Autonome au cran « sorties assumées » : plus
+#: aucune carte pendant deux heures, l'utilisateur ayant assumé que les
+#: sorties partent chez le fournisseur. Les secrets restent refusés.
+NOM_SORTIES_ASSUMEES = "sorties assumées"
+CONFIRMATION_SORTIES_ASSUMEES = "sorties assumées"
+#: Combien de secondes durent le cran.
+DUREE_SORTIES_ASSUMEES = 2 * 3600
+
+#: L'horloge du cran, remplaçable par les tests.
+horloge = time.time
+
+
+def expiration_des_sorties_assumees(maintenant: float | None = None) -> str:
+    """L'échéance ISO (UTC) du cran posé à cet instant : deux heures plus tard."""
+    t = horloge() if maintenant is None else maintenant
+    return datetime.fromtimestamp(t + DUREE_SORTIES_ASSUMEES, timezone.utc).isoformat()
+
+
+def sorties_assumees_en_vigueur(expiration, maintenant: float | None = None) -> bool:
+    """Le cran dont c'est l'échéance vit-il encore ? Une échéance illisible ou
+    vide ne vaut pas un cran : dans le doute, la carte se pose."""
+    try:
+        moment = datetime.fromisoformat(str(expiration or ""))
+    except (TypeError, ValueError):
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment > datetime.fromtimestamp(horloge() if maintenant is None else maintenant,
+                                            timezone.utc)
 
 
 #: Le mot qu'il faut écrire pour passer une session en Dangereux.

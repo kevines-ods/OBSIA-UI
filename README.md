@@ -296,6 +296,7 @@ python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_t3c_ecriture_par_carte.py      # le niveau de la version dit le droit du sous-agent ; les barrières suivent le niveau ; la file, le réveil et le lanceur le portent
 python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prudent / confiance / autonome / dangereux) : la case « peut écrire » disparaît, claude et vibe lançables, migration des versions, juge et barrières par niveau
+python3 tests/test_sous_agent_d_office.py        # S8 : une version en lecture seule part sans clic depuis une conversation en autonome ou plus ; garde-fou si la version change de niveau avant le départ
 python3 tests/test_bac_sous_agents.py          # le bac à sable des sous-agents (bubblewrap) : murs prouvés en vrai (EROFS hors dossier ouvert, ENOENT hors bac), juge et bac d'accord sur la zone, fail-closed sans bwrap ni XDG pour les versions du bac, vibe « ask » posé et vérifié
 python3 tests/test_relais_journal_route.py  # tranche S5 : GET /relais-journal sous jeton — N dernières lignes du journal, filtrables par version, un journal absent ou vide le dit, jamais de contenu d'en-tête ni d'URL (champs du journal seuls)
 python3 tests/test_cle_vibe_bac.py     # la clé d'abonnement de vibe en bac : lue dans ~/.vibe/.env à chaque départ (HOME de test, valeur factice), passée au processus, présente au journal par un booléen seulement ; absente : refus clair sur la carte, jamais la clé
@@ -328,6 +329,7 @@ python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur at
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
 python3 tests/test_liste_blanche_commandes.py    # liste blanche des commandes d'un modèle distant en autonome (git, ls, tests) ; ssh et le reste demandés
 python3 tests/test_lectures_sans_carte.py        # cat, head, wc, grep (-r sans cachés ni clés), find sans carte en autonome, confinés au dossier
+python3 tests/test_sorties_assumees.py             # le cran « sorties assumées » : mot écrit, 2 heures, retombée à Autonome, secrets toujours refusés — moteur, domaine, route et écran
 python3 tests/test_lecture_bornee.py              # en autonome, un modèle distant lit sans carte dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente

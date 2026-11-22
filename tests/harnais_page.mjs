@@ -1675,6 +1675,16 @@ async function scenarioFileSousAgents() {
     id: "c2", appelant: "assistant", tache: "compter les lignes", chemins: [],
     statut: "termine", compte_rendu: "42 lignes comptées",
   };
+  // S8 : une carte partie sans clic le dit ; une carte redevenue à trancher
+  // dit pourquoi.
+  const carteDOffice = {
+    id: "c3", appelant: "assistant", tache: "relire la PR", chemins: [],
+    statut: "en_cours", d_office: true,
+  };
+  const carteRetombee = {
+    id: "c4", appelant: "assistant", tache: "relire le plan", chemins: [],
+    statut: "proposee", versions: [], raison_d_office: "la version a changé de niveau depuis la proposition",
+  };
   const page = await ouvrirEtLaisserFaire((methode, chemin) => {
     if (methode === "GET" && chemin === "/sessions/s1") {
       return {
@@ -1684,6 +1694,8 @@ async function scenarioFileSousAgents() {
           tours: [
             { ...TOUR_DU_FIL, num: 1, sous_agent: carteTerminee },
             { ...TOUR_DU_FIL, num: 2, reponse: "", sous_agent: carteEnFile },
+            { ...TOUR_DU_FIL, num: 3, sous_agent: carteDOffice },
+            { ...TOUR_DU_FIL, num: 4, reponse: "", sous_agent: carteRetombee },
           ],
         },
       };
@@ -1698,6 +1710,10 @@ async function scenarioFileSousAgents() {
       fil.includes("télécharger les données"), "fil : « " + fil.slice(0, 200) + " »"),
     verif("un sous-agent qui finit après son tour affiche quand même son compte rendu",
       fil.includes("42 lignes comptées"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("une carte partie d'office le dit",
+      fil.includes("Lancé d'office"), "fil : « " + fil.slice(0, 200) + " »"),
+    verif("une carte redevenue à trancher dit pourquoi",
+      fil.includes("a changé de niveau depuis la proposition"), "fil : « " + fil.slice(0, 200) + " »"),
   ];
 }
 
