@@ -129,6 +129,7 @@
   .bulle-vous .qui { margin-bottom: 4px; }
   .panel.bulle-agent { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); border-radius: 14px; border-bottom-right-radius: 4px; }
   .bulle-agent > .panel-head { background: none; text-align: right; padding: 10px 14px 0; }
+  .marque-distant { color: var(--warn); }
   /* 2026-11-16 : le texte du fil un cran plus petit (.92 → .86rem) — plus
      de lignes à l'écran d'un téléphone, toujours lisible. */
   .bulle-agent > .panel-body { padding: 6px 14px 12px; overflow-wrap: anywhere; font-size: .86rem; }

@@ -264,6 +264,8 @@ jobs:
           lancer python3 tests/test_titre_de_secours.py
           lancer python3 tests/test_liste_blanche_commandes.py
           lancer python3 tests/test_lectures_sans_carte.py
+          lancer python3 tests/test_lecture_bornee.py
+          lancer python3 tests/test_sorties_assumees.py
           lancer python3 tests/test_ssh_demande_local.py
           lancer python3 tests/test_delai_permission.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
@@ -277,6 +279,7 @@ jobs:
           lancer python3 tests/test_equipe_historique_borne.py
           lancer python3 tests/test_equipe_version_tour.py
           lancer python3 tests/test_equipe_ligne_version.py
+          lancer python3 tests/test_permission_du_membre.py
           lancer python3 tests/test_compte_rendu_attendu.py
           lancer python3 tests/test_registre_de_progression.py
           lancer python3 tests/test_boucle_moteur.py
@@ -436,6 +439,11 @@ jobs:
           # (aucun outil) ou le rendu manquant (outils appelés), le compte
           # rendu présent ne change pas.
           lancer python3 tests/test_silence_visible.py
+          # Tranche S6 — la liste blanche du relais, par pont (2026-11-22) :
+          # un sous-agent du bac ne joint que ce que son pont a le droit de
+          # joindre ; tout le reste — télémétrie comprise — est refusé,
+          # consigné, et dit à la vue S5.
+          lancer python3 tests/test_s6_liste_blanche.py
           lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).

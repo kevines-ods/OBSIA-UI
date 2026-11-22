@@ -1549,3 +1549,107 @@ Critères d'acceptation, chacun démontré par un test qui échoue avant le code
    la carte redevient à trancher et dit pourquoi.
 6. « Arrêter » sur une carte partie d'office arrête le sous-agent et rend la
    place.
+
+## Chantier « autonome sans cartes inutiles » — lecture bornée, worktree, sous-agents alignés (planifié le 2026-11-20)
+
+Origine : retour de l'utilisateur du 2026-11-20. En autonome, un modèle distant
+piloté directement et un sous-agent posent une carte pour presque chaque
+commande, lecture comprise ; les séances du matin (un modèle distant, un modèle
+local, sur un même dépôt) l'ont montré. Un outil MCP que sa fiche ne classe pas
+est demandé à tous les niveaux. Contrôle de cap du visionnaire : cap tenu, Q9
+rapprochée.
+
+### Décisions structurantes
+
+- **Lecture bornée** : en autonome, une commande de lecture seule d'un modèle
+  distant passe sans carte si chaque chemin qu'elle nomme reste dans le coffre
+  ou un worktree d'agent, hors élément caché et hors secret. Redirection,
+  substitution, arrière-plan, chemin illisible ou hors zone : demandée.
+- **Worktree propre** : en autonome, dans son propre worktree, toute commande
+  d'un agent passe sans carte, tests et construction compris — l'utilisateur
+  accepte que ce soit exécuter le code écrit par le modèle, avec ses droits.
+  Restent demandés partout : élévation de droits, accès à une autre machine,
+  chemin nommé hors du worktree (sauf lecture bornée).
+- **Sous-agents alignés** : une version de sous-agent suit les décisions de la
+  boucle principale à niveau égal ; ses écritures sous les projets du coffre
+  passent par la carte à tout niveau, au lieu d'un refus d'office, et un refus
+  dit son motif sur la carte.
+- **Classement des outils MCP** : il vit dans la fiche du catalogue, jamais dans
+  l'interface ; un outil non classé reste demandé à tous les niveaux, l'effet
+  externe reste demandé en autonome.
+- **Q9 à l'écran** : ce qu'un modèle distant fait sans carte se voit, marqué
+  comme distant, dans le fil.
+
+### Tranches
+
+- N1 — lecture bornée par chemins. *Livre* : les commandes de lecture d'un
+  modèle distant en autonome passent sans carte dans les zones ; chaque commande
+  passée sans carte par un modèle distant est marquée « modèle distant » dans le
+  fil. *Critères* : une lecture dans le coffre ou un worktree passe ; la même
+  hors zone, sur un caché, sur un secret, avec redirection ou substitution est
+  demandée ; un modèle local n'obtient jamais moins qu'un distant ; chaque test
+  échoue quand sa règle est retirée. *Focus de revue* : commande vide, chemin
+  relatif ou à tilde, lien symbolique sortant de la zone, option qui écrit
+  (`-o`, `--output`, `-exec`), la même commande enchaînée deux fois.
+  *Bloquée par* : rien.
+- N2 — worktree propre. *Livre* : en autonome, toute commande d'un agent dans
+  son propre worktree passe sans carte, sauf élévation, accès distant, chemin
+  hors du worktree. *Critères* : tests lancés dans le worktree sans carte ; la
+  même commande dans le worktree d'un autre agent, dans le coffre ou hors coffre
+  est demandée. *Focus de revue* : changement de dossier en cours de commande,
+  worktree d'un autre agent au nom voisin, lien symbolique, commande sans
+  dossier courant connu. *Consomme* : la lecture des chemins d'une commande de
+  N1. *Bloquée par* : N1.
+- N3 — sous-agents alignés. *Livre* : un sous-agent obtient, à niveau égal, ce
+  que N1 et N2 accordent à la boucle principale ; ses écritures sous les projets
+  passent par la carte ; un refus dit son motif. *Critères* : écriture d'un
+  sous-agent sous les projets montrée sur la carte en confiance comme en
+  autonome ; plus aucun refus muet ; une séance autonome type ne pose de carte
+  que pour un effet externe, une élévation ou un accès distant. *Focus de
+  revue* : carte expirée, deux écritures à la suite, sous-agent arrêté pendant
+  l'attente, version au bac. *Bloquée par* : N1, N2.
+- N4 — fiches MCP classées (PR sur le dépôt OBSIA). *Livre* : chaque outil des
+  fiches utilisées est classé ; les noms périmés sont corrigés. *Critères* : les
+  outils de lecture de la séance du matin passent sans carte en autonome ;
+  l'effet externe reste demandé. *Bloquée par* : rien.
+
+## Chantier « sorties assumées » — le cran du garde-fou H4 (planifié le 2026-11-22)
+
+Origine : essai réel DeepSeek du 2026-11-19 (session `ed2b60f1…`) — l'appel
+d'outils fonctionne, mais le garde-fou H4 (`niveaux.decider`) fait demander à
+un modèle distant chaque commande que le harnais lance, hors liste blanche :
+la version en autonome posait une carte à chaque tour. Kev rouvre la question
+du garde-fou ; porte 3 franchie le 2026-11-22, réformulation validée ligne
+par ligne.
+
+### Décisions structurantes
+
+- Le critère « où tourne le modèle » reste : un distant est plus restreint
+  qu'un local.
+- Un cran **« sorties assumées »** s'ajoute au-dessus d'Autonome :
+  l'utilisateur valide une fois que les sorties partent chez le fournisseur,
+  puis plus aucune carte.
+- Il s'entre par son mot écrit — « sorties assumées » —, jamais mémorisé pour
+  une session nouvelle.
+- Il dure **2 heures** puis retombe tout seul à Autonome (jamais plus bas) ;
+  retaper le mot le renouvelle.
+- À ce cran : le tableau Dangereux décide, sauf ce qui se refuse toujours
+  (**secrets** ; catégorie « refus »), ce qui se demande même en Dangereux
+  (**MCP non déclaré, MCP à effet externe**) et la **lecture seule** d'un
+  agent, qui n'obtient toujours pas d'écriture d'office. Un niveau réel posé
+  ensuite fait tomber le cran, Dangereux compris : son tableau décide seul.
+
+### Tranches
+
+- G1 — le cran entier. *Livre* : le cran dans `niveaux.decider` (paramètre
+  `sorties_assumees`), le mot et l'échéance dans le domaine
+  (`Session.sorties_assumees`, `poser_sorties_assumees`, `regler_niveau`),
+  la route du niveau, et l'écran : l'option dans le champ du niveau de
+  session, le mot demandé, le temps restant affiché qui disparaît à
+  l'échéance. *Critères* : au cran, une commande hors liste blanche, un ssh,
+  une écriture hors zone passent ; un secret reste refusé, local ou distant ;
+  un MCP non déclaré reste demandé ; un agent en lecture seule n'écrit pas ;
+  le mot erroné, un cran posé hors Autonome, la voix, refusés ; poser un
+  niveau fait tomber le cran ; l'échéance relue après coupure ne s'élargit
+  pas une fois passée ; l'épreuve de page mesure l'option, le mot et le
+  temps restant. *Bloquée par* : rien.

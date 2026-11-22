@@ -305,6 +305,7 @@ python3 tests/test_relais_bac.py           # le relais réseau du bac (mode jour
 python3 tests/test_bac_selon_niveau.py    # le bac selon le niveau (correction de cap) : prudent et vibe dans le bac (coffre en lecture, dossier ouvert, relais), claude et opencode hors bac dès confiance (zones habituelles, réseau direct) ; fail-closed borné aux versions du bac ; la carte et la page Sous-agents le disent par version
 python3 tests/test_barriere_opencode_bac.py # la barrière opencode doit se retrouver dans le bac (2026-11-18) : sans elle, opencode décide seul de ses droits — écritures sans demande, juge aveugle ; le départ d'un pont opencode en bac est refusé quand l'environnement final ne la porte pas ; à chaque niveau le départ la porte
 python3 tests/test_silence_visible.py    # le silence visible (2026-11-18) : un sous-agent clos sans texte se dit tel quel — « aucune tentative, aucun outil appelé » se distingue de « outils appelés, rien rendu » ; un compte rendu présent ne change pas
+python3 tests/test_s6_liste_blanche.py    # S6 : la liste blanche du relais, par pont (2026-11-22) — correspondance exacte hôte:port, fail-closed sur pont inconnu, fichier de données lisible et modifiable à chaud, télémétrie refusée, preuve réelle sous bwrap
 python3 tests/test_cache_npm_claude.py    # le cache npm permanent du pont claude : préchauffé hors bac (aucun jeton), monté en lecture seule dans le bac — plus de ~127 Mo rapatriés par départ —, et les MCP stdio refusés par claude et vibe (http/sse seulement, mesuré) dits sur la carte et la page Sous-agents
 python3 tests/test_t3b_ecriture_validee.py        # le sous-agent qui demande à écrire attend la personne : aperçu (chemin, zone, diff), rien sans réponse, allow-once, acte rejugé, copie et preview datées, constat sur le disque, expiration du silence (T3b)
 python3 tests/test_sous_agent_zones.py            # les écritures d'un sous-agent suivent les zones du contrat (§7.3) : dans le coffre mais hors zone est refusé (T3a)
@@ -328,6 +329,8 @@ python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur at
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
 python3 tests/test_liste_blanche_commandes.py    # liste blanche des commandes d'un modèle distant en autonome (git, ls, tests) ; ssh et le reste demandés
 python3 tests/test_lectures_sans_carte.py        # cat, head, wc, grep (-r sans cachés ni clés), find sans carte en autonome, confinés au dossier
+python3 tests/test_sorties_assumees.py             # le cran « sorties assumées » : mot écrit, 2 heures, retombée à Autonome, secrets toujours refusés — moteur, domaine, route et écran
+python3 tests/test_lecture_bornee.py              # en autonome, un modèle distant lit sans carte dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
@@ -337,6 +340,7 @@ python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/e
 python3 tests/test_equipe_historique_borne.py     # historique borné d un membre d équipe (étape 4, tranche 2)
 python3 tests/test_equipe_version_tour.py     # version (MCP, effort) appliquée au tour délégué (étape 4b-c)
 python3 tests/test_equipe_ligne_version.py    # une ligne d équipe `version:<nom> | rôle` — lue, résolue au rappel, refusée si introuvable
+python3 tests/test_permission_du_membre.py    # un membre se juge local ou distant sur son modèle, pas sur celui de la session
 python3 tests/test_compte_rendu_attendu.py     # champ facultatif compte_rendu_attendu du bloc delegation (étape 4b-a)
 python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression — schéma chargé du coffre, validateur des clés, compteur de blocage
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours

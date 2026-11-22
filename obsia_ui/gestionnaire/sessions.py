@@ -20,7 +20,7 @@ from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_d
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
-from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne
+from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne, zones_de_lecture
 
 
 def _borner_mcp(valides: list, demandes: list | None) -> list:
@@ -253,6 +253,7 @@ class SessionsMixin:
             # d'emblée, en nommant le fautif : c'est une ligne du fichier
             # d'équipe qu'il faut corriger, et on dit laquelle.
             membres = []
+            version_du_gestionnaire = None
             for a in equipe.agents:
                 # Une ligne `version:<nom>` se résout ici, au rappel : une
                 # version introuvable ne ferait mourir la session qu'au tour
@@ -278,6 +279,8 @@ class SessionsMixin:
                             f"Équipe « {equipe.nom} » : la version « {version['nom']} » vise un outil qui n'est "
                             f"plus disponible sur cette machine (« {version['outil']} »).")})
                 membre = _agent_equipe_json(a, version)
+                if not membres:
+                    version_du_gestionnaire = version
                 membres.append(membre)
                 if membre["fournisseur"] == "ollama":
                     # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
@@ -296,6 +299,20 @@ class SessionsMixin:
                     # — et la réponse nomme le fichier à corriger.
                     raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
             premier = membres[0]  # le fil s'ouvre sur le premier de l'ordre
+            # Le premier est le gestionnaire : sa version devient celle de la
+            # session — ses MCP, son harnais, le modèle de son pont, et son
+            # niveau, qui juge les tours de tous les membres (le niveau des
+            # versions des membres ne compte pas en équipe). Une première
+            # ligne de l'ancienne forme laisse la session sans version, au
+            # niveau prudent, comme avant.
+            reglages = {}
+            if version_du_gestionnaire is not None:
+                reglages = {
+                    "version": version_du_gestionnaire["nom"],
+                    "modele_outil": module_versions.vers_session(version_du_gestionnaire)[2],
+                    "version_id": version_du_gestionnaire["id"],
+                    "niveau": version_du_gestionnaire.get("niveau", "prudent"),
+                }
             session = self.deps.magasin.creer(
                 premier["agent"],
                 premier["fournisseur"],
@@ -308,6 +325,7 @@ class SessionsMixin:
                     "nom": equipe.nom,
                     "agents": membres,
                 },
+                **reglages,
             )
             return session
 
@@ -1139,7 +1157,7 @@ class SessionsMixin:
             # demande partie avant l'arrêt reçoit « non » sans attendre.
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande)
+            return self._demander_permission(session, tour, demande, fournisseur=fournisseur)
 
         etat_reserve = {"garde": None}
         reprise_neuve = {"avis": ""}
@@ -1346,7 +1364,7 @@ class SessionsMixin:
                     natifs = bool(version) and version.get("outils_harnais") is True
                     # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
                     # le modèle ne reçoit que les outils MCP.
-                    boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable)
+                    boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable, fournisseur)
                                  if version else None)
                     # La consigne de tête suit ce qui part vraiment : « pas
                     # d'outils » à un modèle qui en reçoit le fait décrire au
@@ -1367,7 +1385,8 @@ class SessionsMixin:
                         terminal_du_tour = harnais.ContexteTerminal(
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
-                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat))
+                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
+                            zones=zones_de_lecture(self.deps.config))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
                                               historique_direct, demander_permission,
                                               self.deps.config.chemin_coffre,
@@ -2069,7 +2088,7 @@ class SessionsMixin:
             return
         self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
 
-    def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict):
+    def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict, fournisseur: str):
         """Les serveurs MCP cochés sur la version d'un modèle direct, ouverts
         pour ce tour (T4), ou None. Un serveur qui ne s'ouvre pas est dit et
         laissé de côté ; l'écran dit la liste exacte des outils envoyés."""
@@ -2091,7 +2110,8 @@ class SessionsMixin:
         def decider(demande: dict, categorie: str) -> bool | None:
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande, categorie_imposee=categorie)
+            return self._demander_permission(session, tour, demande, categorie_imposee=categorie,
+                                             fournisseur=fournisseur)
 
         boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider)
         for echec in boite.echecs:
@@ -2103,7 +2123,8 @@ class SessionsMixin:
         return boite
 
     def _demander_permission(self, session, tour, demande: dict,
-                             categorie_imposee: str | None = None) -> bool | None:
+                             categorie_imposee: str | None = None,
+                             fournisseur: str | None = None) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -2172,11 +2193,20 @@ class SessionsMixin:
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
-                modele_local=modele_local(self.deps.config, session.fournisseur),
+                # Le cran « sorties assumées » de la session (2026-11-22), lu à
+                # chaque demande : celui qui expire pendant un tour fait
+                # repousser les cartes du même tour, à l'heure et pas au tour.
+                sorties_assumees=module_niveaux.sorties_assumees_en_vigueur(
+                    getattr(session, "sorties_assumees", "")),
+                # Local ou distant se juge sur le modèle **du tour** : en
+                # équipe, un membre sur pont ACP d'une session au gestionnaire
+                # local reste distant (vision, Q9 ; relecture de cap, PR #268).
+                modele_local=modele_local(self.deps.config, fournisseur or session.fournisseur),
                 harnais=demande.get("harnais") is True,
                 commande=str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
                 # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
                 git_executant=demande.get("git_executant") is True,
+                zones=zones_de_lecture(self.deps.config),
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée

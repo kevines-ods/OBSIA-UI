@@ -19,6 +19,9 @@ l'équipe ne dit plus que qui fait quoi. Les anciennes lignes
   7. Une version dont l'outil a disparu refuse le rappel, en la nommant.
   8. Un registre des versions illisible refuse le rappel par une erreur qui
      nomme l'équipe, et laisse la liste se rendre (relecture de la PR #267).
+  9. La session d'une équipe prend la version de son gestionnaire (tranche 2) :
+     nom, id, outil du pont et niveau ; une première ligne de l'ancienne forme
+     laisse la session sans version, au niveau prudent.
 
 Usage : python3 tests/test_equipe_ligne_version.py
 """
@@ -102,6 +105,11 @@ def main():
             "VERSION:v-gest|relecture",
         ]),
         "fantome.md": equipe("fantome", ["version:v-gest | gestionnaire", "version:v-fantome | cap"]),
+        "pont.md": equipe("pont", ["version:v-visio | gestionnaire", "version:v-gest | construction"]),
+        "ancienne.md": equipe("ancienne", [
+            "contradicteur | openai_compat | test-model | gestionnaire",
+            "version:v-gest | construction",
+        ]),
     }
     for nom_fichier, texte in fichiers.items():
         with open(os.path.join(dossier, nom_fichier), "w") as f:
@@ -147,7 +155,7 @@ def main():
     fil.start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     registre = srv.dependances.registre_versions
-    v_gest = registre.creer("v-gest", "batisseur", "openai_compat", "qwen-local")
+    v_gest = registre.creer("v-gest", "batisseur", "openai_compat", "qwen-local", niveau="confiance")
     v_visio = registre.creer("v-visio", "visionnaire", "acp:opencode", "sonnet")
     registre.creer("v-sous", "visionnaire", "openai_compat", "qwen-local", catalogue="sous-agent")
     registre.creer("v-fantome", "visionnaire", "acp:fantome", "sonnet")
@@ -205,6 +213,27 @@ def main():
         verifier("une version dont l'outil a disparu refuse le rappel", st == 400, f"HTTP {st} {s}")
         verifier("le refus nomme la version et son outil",
                  "v-fantome" in s.get("erreur", "") and "acp:fantome" in s.get("erreur", ""), f"{s}")
+
+        # 9. la session prend la version du gestionnaire
+        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "mixte"})
+        session = magasin.obtenir(s["id"]) if st == 201 else None
+        verifier("la session d'équipe porte la version du gestionnaire",
+                 session is not None and session.version == "v-gest" and session.version_id == v_gest["id"],
+                 f"{session and (session.version, session.version_id)}")
+        verifier("la session d'équipe prend le niveau de la version du gestionnaire",
+                 session is not None and session.niveau == "confiance", f"{session and session.niveau}")
+        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "pont"})
+        session = magasin.obtenir(s["id"]) if st == 201 else None
+        verifier("un gestionnaire sur pont ACP donne à la session l'outil et le modèle du pont",
+                 session is not None and (session.fournisseur, session.modele, session.modele_outil)
+                 == ("acp", "opencode", "sonnet") and session.version_id == v_visio["id"],
+                 f"{session and (session.fournisseur, session.modele, session.modele_outil, session.version_id)}")
+        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "ancienne"})
+        session = magasin.obtenir(s["id"]) if st == 201 else None
+        verifier("une première ligne de l'ancienne forme laisse la session sans version, au niveau prudent",
+                 session is not None and session.version == "" and session.version_id == ""
+                 and session.niveau == "prudent",
+                 f"HTTP {st} {session and (session.version, session.version_id, session.niveau)}")
 
         # 8. registre illisible — en dernier : le registre ne se relit plus
         with open(registre.chemin, "w", encoding="utf-8") as f:

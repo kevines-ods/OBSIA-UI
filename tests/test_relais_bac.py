@@ -111,7 +111,8 @@ def main():
     # ------------------------------------------------- 3. les murs et l'argv
     argv = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
                         ouvert=OUVERT, dossier_travail=CHANTIER,
-                        etiquete="V1 Journal", socket_rela=r.chemin)
+                        etiquete="V1 Journal", outil="acp:opencode",
+                        socket_rela=r.chemin)
     texte = " ".join(argv)
     verifier("les murs ferment le réseau", "--unshare-net" in argv)
     verifier("la socket du relais est montée dans le bac, au même chemin",
@@ -126,6 +127,10 @@ def main():
              and argv[-3:] == [sys.executable, "-c", "pass"], str(argv[-5:]))
     verifier("l'étiquette de la version porte le journal",
              "V1 Journal" in argv)
+    # S6 (2026-11-22) : le transféreur nomme aussi le **pont** — c'est lui
+    # que la liste blanche regarde, pas la version.
+    verifier("S6 : le transféreur nomme le pont après l'étiquette",
+             "acp:opencode" in argv, str(argv[:8]))
     verifier("l'environnement du relais : proxies sur le transféreur",
              relais.environnement("acp:claude", "v1").get("HTTPS_PROXY") == "http://127.0.0.1:3128"
              and relais.environnement("acp:claude", "v1").get("NODE_USE_ENV_PROXY") == "1")
@@ -190,10 +195,17 @@ print(json.dumps(r))
         with open(sonde, "w", encoding="utf-8") as f:
             f.write(f"PORT = {str(port_http)!r}\nSECRET = {SECRET!r}\n" + source)
 
+        # S6 : la sonde part en pont « acp:opencode », et sa cible est
+        # inscrite à la liste blanche du dossier de données — lisible,
+        # modifiable, relue au fil des connexions.
+        with open(os.path.join(DONNEES, relais.LISTE_BLANCHE_NOM),
+                  "w", encoding="utf-8") as f:
+            json.dump({"acp:opencode": [f"127.0.0.1:{port_http}"]}, f)
         sortie = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde], racine=COFFRE,
                          ouvert=OUVERT, dossier_travail=CHANTIER,
-                         etiquete="V1 Journal", socket_rela=r.chemin),
+                         etiquete="V1 Journal", outil="acp:opencode",
+                         socket_rela=r.chemin),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": "/usr/bin:/bin", "HOME": FAUX_XDG,
                             "OBSIA_SOUS_AGENT": "V1 Journal"}),
@@ -393,12 +405,18 @@ print(json.dumps(r))
 
     fil_servi = threading.Thread(target=servir, daemon=True)
     fil_servi.start()
+    # S6 : le nom servi entre à la liste blanche, et le tunnel se nomme
+    # par son pont.
+    with open(os.path.join(DONNEES, relais.LISTE_BLANCHE_NOM),
+              "w", encoding="utf-8") as f:
+        json.dump({"acp:opencode": ["127.0.0.1:9000",
+                                    f"localhost:{port_servi}"]}, f)
     par_nom = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     par_nom.settimeout(10)
     dns_passe = False
     try:
         par_nom.connect(r.chemin)
-        par_nom.sendall(b"X-Obsia-Sous-Agent: ParNom\r\nCONNECT localhost:"
+        par_nom.sendall(b"X-Obsia-Sous-Agent: ParNom\r\nX-Obsia-Sous-Agent-Pont: acp:opencode\r\nCONNECT localhost:"
                         + str(port_servi).encode() + b" HTTP/1.1\r\n\r\n")
         bout = par_nom.recv(100)
         if bout.startswith(b"HTTP/1.1 200"):
@@ -529,11 +547,14 @@ print(json.dumps(r))
     cible_s4b = socket.socket()
     cible_s4b.bind(("127.0.0.1", 0)); cible_s4b.listen(2)
     port_s4b = cible_s4b.getsockname()[1]
+    with open(os.path.join(DONNEES2, relais.LISTE_BLANCHE_NOM),
+              "w", encoding="utf-8") as f:
+        json.dump({"acp:opencode": [f"127.0.0.1:{port_s4b}"]}, f)
     via_2 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     via_2.settimeout(5)
     try:
         via_2.connect(relais_2.chemin)
-        via_2.sendall(("X-Obsia-Sous-Agent: S4b\r\nCONNECT 127.0.0.1:"
+        via_2.sendall(("X-Obsia-Sous-Agent: S4b\r\nX-Obsia-Sous-Agent-Pont: acp:opencode\r\nCONNECT 127.0.0.1:"
                        + str(port_s4b) + " HTTP/1.1\r\n\r\n").encode())
         reponse = via_2.recv(100)
         tunnel_ouvert = reponse.startswith(b"HTTP/1.1 200")

@@ -23,11 +23,14 @@ serveur. La borne des secrets ne vaut que pour les chemins nommés.
 from __future__ import annotations
 
 import ipaddress
+import os
 import shlex
 import re
+import time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from . import permissions
+from . import masquage, permissions
 
 NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
 PAR_DEFAUT = "prudent"
@@ -91,6 +94,13 @@ def est_une_elevation(ancien, nouveau) -> bool:
 # pager…) est neutralisée à l'exécution (`harnais.ENV_GIT_SANS_EXECUTION`).
 # Le masquage s'applique toujours à la sortie.
 COMMANDES_SANS_CARTE = ("ls", "pwd", "cd")
+#: Sans argument du tout, ou (`echo`) sans rien que bash développe — N1 du
+#: chantier « autonome sans cartes inutiles », 2026-11-20.
+COMMANDES_SANS_ARGUMENT = ("whoami", "hostname")
+#: Les seules redirections permises sans carte : l'erreur jetée ou rendue à la
+#: sortie, un mot entier chacune. Toute autre (`>`, `1>`, `&>`, `2>/tmp/x`)
+#: écrit ou lit ailleurs : demandée.
+_REDIRECTIONS_PERMISES = re.compile(r"(?<!\S)(2>\s*/dev/null|2>&1)(?=[\s;&|]|$)")
 #: Sous-commandes git et les options qu'elles acceptent sans carte. Un
 #: argument qui ne commence pas par « - » est un chemin ou une révision ;
 #: pour push/pull/fetch, seuls `origin` et un nom de branche simple.
@@ -110,6 +120,96 @@ _BRANCHE = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 _SEPARATEURS = re.compile(r"&&|\|\||;|\||\n")
 #: Redirection, substitution, et tout caractère de contrôle (dont \r).
 _INTERDITS_DANS_UNE_COMMANDE = re.compile(r"[<>`\x00-\x09\x0b-\x1f\x7f]|\$\(")
+
+
+#: git en lecture (N1, 2026-11-20) : une liste d'options permises, pas
+#: d'interdits — une liste d'interdits ne voit ni ce que bash développe
+#: (`--out{put,}=x`), ni les abréviations que git accepte (`--textc`),
+#: relecture adverse de #266. Ni `--output`, ni `--no-index`, ni `-O`, ni
+#: `--ext-diff`/`--textconv`, ni la signature (`--show-signature`, `%G` des
+#: formats lancent gpg). Une option à valeur s'écrit `--opt=valeur`.
+_GIT_LECTURES = ("log", "diff", "show")
+_GIT_LECTURE_SEULES = {
+    "--oneline", "--stat", "--shortstat", "--numstat", "--compact-summary", "--summary",
+    "--name-only", "--name-status", "--raw", "--graph", "--decorate", "--no-decorate",
+    "--all", "--reverse", "--merges", "--no-merges", "--first-parent", "--follow",
+    "--abbrev-commit", "--no-abbrev-commit", "--patch", "--no-patch", "--cached", "--staged",
+    "--merge-base", "--no-renames", "--find-renames", "--relative", "--left-right",
+    "--cherry-pick", "--word-diff", "--color-words", "--no-color", "--ignore-all-space",
+    "--ignore-space-change", "--ignore-blank-lines", "--minimal", "--check", "--exit-code",
+    "--quiet", "--regexp-ignore-case", "--all-match", "--full-history", "--no-notes",
+    "-p", "-u", "-s", "-w", "-b", "-i", "-M", "-r", "-t"}
+_GIT_LECTURE_A_VALEUR = re.compile(
+    r"--(format|pretty|date|since|until|after|before|author|committer|grep|max-count|skip|"
+    r"decorate|abbrev|unified|diff-filter|color|word-diff|stat|find-renames)=.*")
+#: Les options courtes suivies d'un nombre ou d'un motif, collé ou séparé.
+_GIT_LECTURE_COURTES_A_VALEUR = {"-n": r"\d+", "-U": r"\d+", "-S": r"[^-].*", "-G": r"[^-].*"}
+
+
+def _mot_git_inerte(mot_brut: str) -> bool:
+    """Bash rend ce mot tel quel : ni variable, ni accolade, ni glob, ni
+    échappement hors apostrophes, ni `~` en tête ou après `=`/`:` — `HEAD~3`
+    reste permis, `~/x` non."""
+    for seg in _SEGMENTS.findall(mot_brut):
+        if seg.startswith("'"):
+            continue
+        if re.search(r"[$\\]" if seg.startswith('"') else r"[*?\[\]{}$\\]", seg):
+            return False
+    return not re.search(r"(^|[=:])~", mot_brut)
+
+
+def _chemin_git_permis(chemin: str) -> bool:
+    """Un chemin donné à git : relatif, dans le dépôt, sans caché ni nom
+    secret. Jamais absolu : `git diff` sur un chemin hors du dépôt passe en
+    `--no-index` sans qu'on le lui demande et lit n'importe quel fichier."""
+    # Ni `:` ni `(` : `:(top).npmrc` (pathspec magique) ou `:0:.npmrc`
+    # (étape de l'index) nomment un autre fichier que celui qu'on lit.
+    return (bool(chemin) and not chemin.startswith("/") and not re.search(r"[:(]", chemin)
+            and _chemin_confine(chemin))
+
+
+def _lecture_git_permise(mots_bruts: list[str], args: list[str]) -> bool:
+    if len(mots_bruts) != len(args) or not all(_mot_git_inerte(m) for m in mots_bruts):
+        return False
+    i = 0
+    apres_tirets = False
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if apres_tirets:
+            if not _chemin_git_permis(a):
+                return False
+            continue
+        if a == "--":
+            apres_tirets = True
+            continue
+        if a.startswith("-"):
+            if a in _GIT_LECTURE_SEULES or re.fullmatch(r"-\d+", a):
+                continue
+            if _GIT_LECTURE_A_VALEUR.fullmatch(a):
+                if "%G" in a:
+                    return False
+                continue
+            court, reste = a[:2], a[2:]
+            if court in _GIT_LECTURE_COURTES_A_VALEUR:
+                valeur = reste
+                if not valeur:
+                    if i >= len(args):
+                        return False
+                    valeur, i = args[i], i + 1
+                if re.fullmatch(_GIT_LECTURE_COURTES_A_VALEUR[court], valeur):
+                    continue
+            return False
+        # Une révision ou un chemin. `rev:chemin` nomme un fichier de
+        # l'historique : son chemin se contrôle comme un autre.
+        if "(" in a:
+            return False
+        chemin = a.split(":", 1)[1] if ":" in a else a
+        if a.startswith(":") and chemin:
+            chemin = ":"  # `:chemin`, `:0:chemin` : l'index, toujours demandé
+        if not _chemin_git_permis(chemin):
+            return False
+    return True
 
 
 def _arguments_git_permis(sous: str, args: list[str]) -> bool:
@@ -136,6 +236,10 @@ def _arguments_git_permis(sous: str, args: list[str]) -> bool:
         if positionnels and positionnels[0] != "origin":
             return False
         return all(_BRANCHE.fullmatch(p) and ":" not in p for p in positionnels[1:])
+    if sous == "add":
+        # Un fichier caché ou une clé ajoutés partiraient au prochain push.
+        # `-A` et `.` restent permis : ils suivent le `.gitignore`.
+        return all(_chemin_git_permis(p) for p in positionnels)
     return all(not p.startswith("-") for p in positionnels)
 
 
@@ -167,6 +271,9 @@ _FIND_A_VALEUR = {"-name", "-iname", "-path", "-ipath", "-wholename", "-type", "
 _FIND_SEULS = {"-print", "-prune", "-empty", "-not", "!", "-o", "-a", "-or", "-and", "(", ")",
                "-true", "-false", "-depth"}
 _SEGMENTS = re.compile(r"'[^']*'|\"[^\"]*\"|[^'\"]+")
+#: Les mots d'un morceau tels qu'écrits, guillemets compris : ce que bash
+#: verra avant de développer.
+_MOTS_BRUTS = re.compile(r"(?:'[^']*'|\"[^\"]*\"|[^\s'\"])+")
 
 
 def _rien_a_developper(morceau: str) -> bool:
@@ -187,10 +294,27 @@ def _rien_a_developper(morceau: str) -> bool:
     return True
 
 
-def _chemin_confine(chemin: str) -> bool:
-    """Un chemin relatif qui reste dans le dossier de travail, sans élément
-    caché ni nom de fichier secret (`permissions`, la même liste que `lire`)."""
-    if not chemin or chemin.startswith(("/", "~", "-")):
+def _dans_une_zone(chemin: str, zones) -> bool:
+    """Un chemin absolu qui, liens résolus, tombe dans une zone (le coffre, le
+    dossier des worktrees), et dont la part sous la zone n'a ni élément caché
+    ni nom secret. Résoudre avant de comparer : un lien du coffre qui pointe
+    dehors en sortirait, et `coffre-bis` n'est pas `coffre`."""
+    reel = os.path.realpath(chemin)
+    for zone in zones or ():
+        racine = os.path.realpath(zone)
+        if reel == racine or reel.startswith(racine + os.sep):
+            reste = os.path.relpath(reel, racine)
+            return reste == "." or _chemin_confine(reste)
+    return False
+
+
+def _chemin_confine(chemin: str, zones=()) -> bool:
+    """Un chemin relatif qui reste dans le dossier de travail, ou un chemin
+    absolu dans une zone (N1) ; sans élément caché ni nom de fichier secret
+    (`permissions`, la même liste que `lire`)."""
+    if chemin and chemin.startswith("/"):
+        return _dans_une_zone(chemin, zones)
+    if not chemin or chemin.startswith(("~", "-")):
         return False
     parties = [p for p in chemin.split("/") if p not in ("", ".")]
     if any(p == ".." or p.startswith(".") for p in parties):
@@ -200,11 +324,11 @@ def _chemin_confine(chemin: str) -> bool:
                 or nom.endswith(permissions._SUFFIXES_SECRETS))
 
 
-def _lecture_permise(tete: str, args: list[str]) -> bool:
+def _lecture_permise(tete: str, args: list[str], zones=()) -> bool:
     if tete == "find":
         i = 0
         while i < len(args) and not args[i].startswith("-") and args[i] not in ("(", "!"):
-            if not _chemin_confine(args[i]):
+            if not _chemin_confine(args[i], zones):
                 return False
             i += 1
         while i < len(args):
@@ -241,29 +365,50 @@ def _lecture_permise(tete: str, args: list[str]) -> bool:
         i += 1
     if tete == "grep" and not motif_donne:
         positionnels = positionnels[1:]  # le motif, libre
-    return all(_chemin_confine(p) for p in positionnels)
+    return all(_chemin_confine(p, zones) for p in positionnels)
 
 
-def _morceau_permis(morceau: str) -> bool:
+def _morceau_permis(morceau: str, zones=()) -> bool:
     try:
         mots = shlex.split(morceau)
     except ValueError:
         return False
     if not mots or "=" in mots[0]:
         return False
+    # Le nom de la commande s'écrit tel quel : `'grep'` ou `g'i't` seraient
+    # lus `grep` et `git` ici, mais pas par la réécriture du grep ni par la
+    # garde de git du harnais, qui lisent le texte (seconde relecture de #266).
+    if _MOTS_BRUTS.findall(morceau)[:1] != mots[:1]:
+        return False
     tete = mots[0]
-    if (tete in LECTURES_SANS_CARTE or tete == "cd") and not _rien_a_developper(morceau):
+    # `ls` et `echo` aussi (N1) : `ls ~` listait la maison, `echo $X` rendait
+    # une variable de l'environnement.
+    if tete in (*LECTURES_SANS_CARTE, "cd", "ls", "echo") and not _rien_a_developper(morceau):
         return False
     if tete in LECTURES_SANS_CARTE:
-        return _lecture_permise(tete, mots[1:])
+        return _lecture_permise(tete, mots[1:], zones)
     if tete == "cd":
         # Confiné, sans quoi `cd /ailleurs && cat x` lirait hors du dossier ;
         # un argument, sans quoi `cd` seul mènerait au dossier personnel.
-        return len(mots) == 2 and _chemin_confine(mots[1])
+        return len(mots) == 2 and _chemin_confine(mots[1], zones)
+    if tete == "echo":
+        return True
+    if tete in COMMANDES_SANS_ARGUMENT:
+        return len(mots) == 1
     if tete in COMMANDES_SANS_CARTE:
-        return all(not m.startswith("-") or re.fullmatch(r"-[a-zA-Z]+", m) for m in mots[1:])
+        options_ok = all(not m.startswith("-") or re.fullmatch(r"-[a-zA-Z]+", m) for m in mots[1:])
+        # Les noms que `ls` montre partent aussi chez le fournisseur : ses
+        # chemins sont bornés comme ceux des lectures (N1).
+        chemins = [m for m in mots[1:] if not m.startswith("-")]
+        return options_ok and all(_chemin_confine(c, zones) for c in chemins)
+    if tete == "git" and len(mots) >= 2 and mots[1] in _GIT_LECTURES:
+        return _lecture_git_permise(_MOTS_BRUTS.findall(morceau)[2:], mots[2:])
     if tete == "git" and len(mots) >= 2 and mots[1] in GIT_SANS_CARTE:
-        return _arguments_git_permis(mots[1], mots[2:])
+        # Ce que bash développerait (`git add *`) choisit des fichiers que
+        # personne n'a nommés (troisième relecture de #266).
+        bruts = _MOTS_BRUTS.findall(morceau)
+        return (len(bruts) == len(mots) and all(_mot_git_inerte(m) for m in bruts)
+                and _arguments_git_permis(mots[1], mots[2:]))
     return False
 
 
@@ -284,35 +429,49 @@ _EXCLUSIONS_DU_GREP = " ".join(
     + [f"--exclude='*{_sans_casse(s)}'" for s in permissions._SUFFIXES_SECRETS])
 
 
-def exclusions_du_grep(commande: str) -> str:
+def exclusions_du_grep(commande: str, zones=()) -> str:
     """La commande que le harnais lance : chaque `grep -r` y reçoit
     `_EXCLUSIONS_DU_GREP`, sans quoi il lirait `.env`, `.git/` et les clés
     du dossier. Seule une commande de la liste blanche est touchée : ailleurs
     le découpage, qui ignore les apostrophes, ne serait pas sûr."""
-    if not commande_sans_carte(commande):
+    if not commande_sans_carte(commande, zones):
         return commande
     parties = re.split(f"({_SEPARATEURS.pattern})", str(commande))
     for i in range(0, len(parties), 2):
-        mots = shlex.split(parties[i])
+        # Les redirections permises se lisent comme rien, où qu'elles soient :
+        # `2>&1 grep -r` reste un grep récursif (relecture adverse de #266).
+        mots = shlex.split(_REDIRECTIONS_PERMISES.sub(" ", parties[i]))
         if mots and mots[0] == "grep" and any(
                 m == "--recursive" or (re.fullmatch(r"-[a-zA-Z]+", m) and "r" in m) for m in mots[1:]):
-            parties[i] = re.sub(r"grep", "grep " + _EXCLUSIONS_DU_GREP, parties[i], count=1)
+            parties[i] = re.sub(r"(?<!\S)grep(?=\s)", "grep " + _EXCLUSIONS_DU_GREP, parties[i], count=1)
     return "".join(parties)
 
 
-def commande_sans_carte(commande: str) -> bool:
+def commande_sans_carte(commande: str, zones=()) -> bool:
     """Vrai si **chaque** morceau d'une commande (séparée par `;`, `&&`, `||`,
     `|` ou une fin de ligne) est sur la liste blanche, arguments compris. Un
     `&` seul (arrière-plan), une redirection, une substitution (`$(…)`, accent
     grave) ou un caractère de contrôle : non — la commande peut alors lancer
     autre chose que ce qu'elle montre."""
-    texte = str(commande or "").strip()
+    # `2>/dev/null` et `2>&1` se lisent comme rien (N1) : ils n'écrivent ni
+    # ne lisent ailleurs. Le harnais lance la commande telle quelle.
+    texte = _REDIRECTIONS_PERMISES.sub(" ", str(commande or "")).strip()
     if not texte or _INTERDITS_DANS_UNE_COMMANDE.search(texte):
+        return False
+    # Une commande qui porte elle-même un secret reconnu (`echo sk-…`) se
+    # demande : le masquage de la sortie ne couvre pas la commande, que le
+    # fil et le fournisseur reçoivent telle quelle.
+    if masquage.masquer(texte)[1]:
         return False
     if "&" in texte.replace("&&", ""):
         return False
     morceaux = [m.strip() for m in _SEPARATEURS.split(texte)]
-    return all(m and _morceau_permis(m) for m in morceaux)
+    # git après un `cd` tourne dans un autre dépôt, dont la configuration
+    # (filtres, textconv) n'a pas été contrôlée par le harnais : demandé.
+    tetes = {(_MOTS_BRUTS.findall(m) or [""])[0] for m in morceaux}
+    if "cd" in tetes and "git" in tetes:
+        return False
+    return all(m and _morceau_permis(m, zones) for m in morceaux)
 
 
 #: Les commandes qui ouvrent un accès à une autre machine : demandées même à
@@ -342,7 +501,8 @@ def acces_distant(commande: str) -> bool:
 
 
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False, commande: str = "", git_executant: bool = False) -> str:
+            harnais: bool = False, commande: str = "", git_executant: bool = False,
+            zones=(), sorties_assumees: bool = False) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -350,24 +510,64 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     sauf en Dangereux — le masquage ne reconnaît pas tout ce qu'une commande
     peut sortir. Un modèle **local** se voit demander les seules commandes
     d'accès à une autre machine (`acces_distant`, décision du 2026-11-20).
+    `sorties_assumees` (2026-11-22) : le cran du même nom — posé sur une
+    session Autonome par son mot écrit, valable en vigueur 2 heures — lit le
+    tableau **Dangereux** : plus aucune carte ne se pose, hors ce qui se
+    refuse toujours (les secrets ; le refus), ce qui se demande même en
+    Dangereux (un MCP non déclaré ou à effet externe) et la lecture seule
+    d'un agent, qui n'obtient toujours pas d'écriture d'office.
     `git_executant` : le dépôt déclare un filtre git qui exécute — pas de
     liste blanche, mais la commande reste lue pour l'accès distant.
+    `zones` (N1) : où un chemin absolu d'une lecture sans carte peut tomber.
     Les agents ACP ne passent pas par là : rien ne change pour eux."""
     niveau = normaliser(niveau)
+    cran = sorties_assumees and niveau == "autonome"
     if categorie == "refus":
         return REFUSER
     if categorie == "secret":
         return DEMANDER if niveau == "dangereux" and modele_local else REFUSER
-    verdict = _TABLEAU[niveau].get(categorie, DEMANDER)
+    verdict = _TABLEAU["dangereux" if cran else niveau].get(categorie, DEMANDER)
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
-    if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande)):
-        return DEMANDER
-    if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
-            and verdict == ACCORDER and acces_distant(commande):
-        return DEMANDER
+    if not cran:
+        if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
+                and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):
+            return DEMANDER
+        if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
+                and verdict == ACCORDER and acces_distant(commande):
+            return DEMANDER
     return verdict
+
+
+#: Le mot qui pose une session Autonome au cran « sorties assumées » : plus
+#: aucune carte pendant deux heures, l'utilisateur ayant assumé que les
+#: sorties partent chez le fournisseur. Les secrets restent refusés.
+NOM_SORTIES_ASSUMEES = "sorties assumées"
+CONFIRMATION_SORTIES_ASSUMEES = "sorties assumées"
+#: Combien de secondes durent le cran.
+DUREE_SORTIES_ASSUMEES = 2 * 3600
+
+#: L'horloge du cran, remplaçable par les tests.
+horloge = time.time
+
+
+def expiration_des_sorties_assumees(maintenant: float | None = None) -> str:
+    """L'échéance ISO (UTC) du cran posé à cet instant : deux heures plus tard."""
+    t = horloge() if maintenant is None else maintenant
+    return datetime.fromtimestamp(t + DUREE_SORTIES_ASSUMEES, timezone.utc).isoformat()
+
+
+def sorties_assumees_en_vigueur(expiration, maintenant: float | None = None) -> bool:
+    """Le cran dont c'est l'échéance vit-il encore ? Une échéance illisible ou
+    vide ne vaut pas un cran : dans le doute, la carte se pose."""
+    try:
+        moment = datetime.fromisoformat(str(expiration or ""))
+    except (TypeError, ValueError):
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment > datetime.fromtimestamp(horloge() if maintenant is None else maintenant,
+                                            timezone.utc)
 
 
 #: Le mot qu'il faut écrire pour passer une session en Dangereux.

@@ -440,7 +440,10 @@ function rendreTour(tour, index, agentSession) {
   const quiAgent = tour.agent && tour.agent !== agentSession
     ? `${echapper(tour.agent)} · délégué`
     : echapper(tour.agent || agentSession || "agent");
-  const entete = `${quiAgent}${heure ? ` · ${heure}` : ""}`;
+  // Q9 de la vision (2026-11-20) : ce que lit un modèle distant part chez son
+  // fournisseur — l'en-tête le dit à chaque tour, carte ou pas.
+  const distant = !!(dernierFil && dernierFil.modele_local === false);
+  const entete = `${quiAgent}${distant ? ` · <span class="marque-distant" title="Ce que ce modèle lit part chez son fournisseur">modèle distant</span>` : ""}${heure ? ` · ${heure}` : ""}`;
   // Ce que l'interface dit du tour (changement de version, reprise…) passe
   // entre les bulles, en pastille centrée : ce n'est la parole de personne.
   let html = vous;
@@ -512,7 +515,7 @@ function rendreTour(tour, index, agentSession) {
   // H5 (harnais d'outils) : une ligne par appel — la carte de permission ne
   // garde que la dernière demande du tour.
   if (tour.appels_harnais && tour.appels_harnais.length) {
-    html += pliInfos(`a${index}`, `Outils du harnais (${tour.appels_harnais.length})`,
+    html += pliInfos(`a${index}`, `Outils du harnais (${tour.appels_harnais.length})${distant ? " · modèle distant" : ""}`,
       `<ul class="appels-harnais">${tour.appels_harnais.map((a) => `<li>${echapper(a.nom)} <code>${echapper(a.cible)}</code> — ${echapper(a.issue)}</li>`).join("")}</ul>`,
       tour.appels_harnais.map((a) => `${a.nom} ${a.cible} ${a.issue}`).join("\n"));
   }
