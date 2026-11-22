@@ -1571,3 +1571,44 @@ rapprochée.
   fiches utilisées est classé ; les noms périmés sont corrigés. *Critères* : les
   outils de lecture de la séance du matin passent sans carte en autonome ;
   l'effet externe reste demandé. *Bloquée par* : rien.
+
+## Chantier « sorties assumées » — le cran du garde-fou H4 (planifié le 2026-11-22)
+
+Origine : essai réel DeepSeek du 2026-11-19 (session `ed2b60f1…`) — l'appel
+d'outils fonctionne, mais le garde-fou H4 (`niveaux.decider`) fait demander à
+un modèle distant chaque commande que le harnais lance, hors liste blanche :
+la version en autonome posait une carte à chaque tour. Kev rouvre la question
+du garde-fou ; porte 3 franchie le 2026-11-22, réformulation validée ligne
+par ligne.
+
+### Décisions structurantes
+
+- Le critère « où tourne le modèle » reste : un distant est plus restreint
+  qu'un local.
+- Un cran **« sorties assumées »** s'ajoute au-dessus d'Autonome :
+  l'utilisateur valide une fois que les sorties partent chez le fournisseur,
+  puis plus aucune carte.
+- Il s'entre par son mot écrit — « sorties assumées » —, jamais mémorisé pour
+  une session nouvelle.
+- Il dure **2 heures** puis retombe tout seul à Autonome (jamais plus bas) ;
+  retaper le mot le renouvelle.
+- À ce cran : le tableau Dangereux décide, sauf ce qui se refuse toujours
+  (**secrets** ; catégorie « refus »), ce qui se demande même en Dangereux
+  (**MCP non déclaré, MCP à effet externe**) et la **lecture seule** d'un
+  agent, qui n'obtient toujours pas d'écriture d'office. Un niveau réel posé
+  ensuite fait tomber le cran, Dangereux compris : son tableau décide seul.
+
+### Tranches
+
+- G1 — le cran entier. *Livre* : le cran dans `niveaux.decider` (paramètre
+  `sorties_assumees`), le mot et l'échéance dans le domaine
+  (`Session.sorties_assumees`, `poser_sorties_assumees`, `regler_niveau`),
+  la route du niveau, et l'écran : l'option dans le champ du niveau de
+  session, le mot demandé, le temps restant affiché qui disparaît à
+  l'échéance. *Critères* : au cran, une commande hors liste blanche, un ssh,
+  une écriture hors zone passent ; un secret reste refusé, local ou distant ;
+  un MCP non déclaré reste demandé ; un agent en lecture seule n'écrit pas ;
+  le mot erroné, un cran posé hors Autonome, la voix, refusés ; poser un
+  niveau fait tomber le cran ; l'échéance relue après coupure ne s'élargit
+  pas une fois passée ; l'épreuve de page mesure l'option, le mot et le
+  temps restant. *Bloquée par* : rien.

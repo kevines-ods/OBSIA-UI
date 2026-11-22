@@ -310,13 +310,35 @@ class AgentsMixin:
                 "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
                 "la lecture et l'écriture hors du coffre.")})
             return
+        # Le mot du cran se juge ici comme le domaine le juge : casse et
+        # espaces comprises — c'est la même définition, pas deux.
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and " ".join(
+                str(corps.get("confirmation") or "").split()).lower() \
+                != module_niveaux.CONFIRMATION_SORTIES_ASSUMEES:
+            self._json(400, {"erreur": (
+                "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
+                "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
+                "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
+                "Seuls les secrets restent refusés ou masqués.")})
+            return
+        # Même ordre que Dangereux : le canal tranche avant le mot écrit. Le
+        # cran n'est pas un niveau (`est_une_elevation` ne le voit pas), la
+        # route le dit elle-même — le domaine jugerait pareil.
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and session.origine == "voix":
+            self._json(409, {"erreur": (
+                "À la voix, une session ne s'élève pas : demandez le cran « sorties assumées » à l'écran."),
+                "code": "elevation_refusee"})
+            return
         try:
-            regle = self.deps.magasin.regler_niveau(session, niveau)
+            regle = self.deps.magasin.regler_niveau(session, niveau, confirmation=corps.get("confirmation"))
         except ElevationRefusee as refus:
             self._json(409, {"erreur": str(refus), "code": "elevation_refusee"})
             return
         except ValueError as exc:
             self._json(400, {"erreur": str(exc)})
+            return
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES:
+            self._json(200, {"niveau": "autonome", "sorties_assumees": session.sorties_assumees})
             return
         self._json(200, {"niveau": regle})
 
