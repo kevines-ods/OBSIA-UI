@@ -57,9 +57,12 @@ try:
              cle == "factice-inventee-jamais-vraie" and message == "", (bool(cle), message[:80]))
 
     # les guillemets des .env honnêtes sont enlevés
-    cle, _ = relais.cle_de_vibe(home_avec_env('MISTRAL_API_KEY="factice-entre-guillemets"\n'))
+    cle, _ = relais.cle_de_vibe(home_avec_env("MISTRAL_API_KEY=factice-entre-guillemets\n"))
     verifier("les guillemets de la valeur sont retirés",
              cle == "factice-entre-guillemets", cle[:40] if cle else "")
+    cle, _ = relais.cle_de_vibe(home_avec_env("MISTRAL_API_KEY='factice-entre-apostrophes'\n"))
+    verifier("les apostrophes de la valeur sont retirées aussi",
+             cle == "factice-entre-apostrophes", cle[:40] if cle else "")
 
     # 2 — fichier absent : un message clair, jamais une valeur.
     vide = tempfile.mkdtemp(prefix="obsia-vibe-sans-")

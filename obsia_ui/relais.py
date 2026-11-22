@@ -59,6 +59,69 @@ PROXY = "127.0.0.1:3128"
 #: jamais un secret.
 ETIQUETTE = "X-Obsia-Sous-Agent"
 
+#: S6 (2026-11-22, liste validée par l'utilisateur) : le **pont** que le
+#: transféreur nomme à côté de l'étiquette — c'est lui que la liste blanche
+#: regarde, pas la version. Un nom d'outil (`acp:claude`, `acp:vibe`,
+#: `acp:opencode`, `local`), jamais un secret.
+ETIQUETTE_PONT = "X-Obsia-Sous-Agent-Pont"
+
+#: Le fichier de la liste blanche, dans le dossier de données : lisible et
+#: modifiable, jamais codé en dur dispersé. Le relais l'écrit s'il manque
+#: (les listes validées du 2026-11-22) et le relit quand il change — sans
+#: relancer l'interface, une liste se resserre ou s'ouvre.
+LISTE_BLANCHE_NOM = "relais-liste-blanche.json"
+
+#: Les listes validées (2026-11-22) — le contenu posé quand le fichier
+#: manque. Télémétrie bloquée **avec** tout le reste : `*.sentry.io`,
+#: `mcp-proxy.anthropic.com`, `http-intake.logs.*.datadoghq.com`,
+#: `experiments.mistral.services` n'y figurent pas, et l'absence suffit à
+#: les refuser. « Tout le reste » aussi : la correspondance est **exacte**,
+#: `hôte:port` contre `hôte:port` — ni suffixe (`evil-api.anthropic.com`
+#: ne passe pas pour `api.anthropic.com`), ni préfixe.
+LISTE_BLANCHE_DEFAUT = {
+    "acp:claude": ["api.anthropic.com:443", "platform.claude.com:443",
+                   "registry.npmjs.org:443"],
+    "acp:vibe": ["api.mistral.ai:443", "chat.mistral.ai:443",
+                 "console.mistral.ai:443"],
+    "acp:opencode": ["opencode.ai:443", "models.opencode.ai:443"],
+    "local": ["100.64.0.6:8090"],
+}
+
+
+def liste_blanche(dossier_donnees: str) -> dict:
+    """La liste blanche par pont, du fichier de données — écrite avec les
+    listes validées s'il manque, relue telle quelle sinon. Un fichier
+    illisible ou vide de sens ne ferme pas tout en silence : il vaut les
+    listes validées, et le fichier est récrit lisible. Format : un objet
+    `{"<pont>": ["hôte:port", …]}`."""
+    import json as _json
+    chemin = os.path.join(os.path.abspath(dossier_donnees), LISTE_BLANCHE_NOM)
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            contenu = _json.load(f)
+    except (OSError, ValueError):
+        contenu = None
+    if not isinstance(contenu, dict) or not all(
+            isinstance(v, list) and all(isinstance(e, str) for e in v)
+            for v in contenu.values()):
+        contenu = {p: list(h) for p, h in LISTE_BLANCHE_DEFAUT.items()}
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            _json.dump(contenu, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    return {p: [e for e in h if isinstance(e, str)] for p, h in contenu.items()}
+
+
+def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
+    """`True` si ET le pont est connu de la liste, ET `hôte:port` s'y trouve
+    **exactement** — la comparaison est une égalité de chaînes, jamais un
+    suffixe ni une sous-chaîne (mesuré : `evil-api.anthropic.com` ne doit
+    pas passer pour `api.anthropic.com`). Pont inconnu, ligne absente :
+    refus — fail-closed."""
+    cible = f"{hote}:{port}"
+    return (isinstance(la_liste.get(pont), list)
+            and cible in la_liste[pont])
+
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
 #: pouvoir faire tomber l'interface — ni saturer ses descripteurs, ni
 #: remplir son disque. Valeurs mesurées pour un interface qui ne tourne
@@ -137,7 +200,14 @@ def cle_de_vibe(maison: str = "") -> tuple[str, str]:
                 if nom.strip() != "MISTRAL_API_KEY":
                     continue
                 nue = valeur.strip()
-                if nue.startswith('"') and nue.endswith('"') and len(nue) >= 2:
+                # Guillemets doubles ou simples, appariés : le `vibe --setup`
+                # récent écrit la clé entre apostrophes (mesuré 2026-11-22 :
+                # une apostrophe finale rendait la clé invalide, à l'insu de
+                # tout le monde). Une valeur entre guillemets se prend toute
+                # entière — c'est elle qui décide du dièse.
+                entre = any((nue.startswith(b) and nue.endswith(b) and len(nue) >= 2)
+                            for b in ('"', "'"))
+                if entre:
                     valeur = nue[1:-1]
                 else:
                     valeur = nue.split(" #", 1)[0].rstrip()
@@ -148,14 +218,14 @@ def cle_de_vibe(maison: str = "") -> tuple[str, str]:
     return "", MESSAGE_CLE_VIBE
 
 #: Le transféreur TCP→unix qui vit dans le bac : `{python}`, `{socket}`,
-#: `{etiquette}` sont les trous. Un process : fils du transféreur pour
+#: `{etiquette}` et `{pont}` sont les trous. Un process : fils du transféreur pour
 #: l'écoute, puis `execvp` le pont — il est remplacé, l'écoute survit
 #: (`--die-with-parent` la referme avec le bac). Les octets ne se lisent
 #: pas : ils se recopient, et l'étiquette part devant la tête HTTP.
 SOURCE_TRANSFEREUR = """#!{python}
 import os, socket, sys, threading
 
-SOCKET, ETIQUETTE, PORT = sys.argv[1], sys.argv[2], int(sys.argv[3])
+SOCKET, ETIQUETTE, PONT, PORT = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 
 
 def ecouter():
@@ -176,7 +246,8 @@ def relayer(client):
     try:
         relais = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         relais.connect(SOCKET)
-        relais.sendall(("X-Obsia-Sous-Agent: " + ETIQUETTE + "\\r\\n").encode("utf-8", "replace"))
+        relais.sendall(("X-Obsia-Sous-Agent: " + ETIQUETTE + "\\r\\n"
+                    + "X-Obsia-Sous-Agent-Pont: " + PONT + "\\r\\n").encode("utf-8", "replace"))
 
         def un_sens(source, destinataire, automatique):
             while True:
@@ -215,7 +286,7 @@ def relayer(client):
 if os.fork() == 0:
     ecouter()
     os._exit(0)
-os.execvp(sys.argv[4], sys.argv[4:])
+os.execvp(sys.argv[5], sys.argv[5:])
 """
 
 
@@ -338,6 +409,17 @@ class Relais:
         self._ino = 0
         self.journal = os.path.join(os.path.abspath(dossier_donnees),
                                     "relais-journal.jsonl")
+        # S6 (2026-11-22) : la liste blanche par pont vit dans le dossier de
+        # données — lisible, modifiable ; relue au fil des connexions dès
+        # que le fichier bouge, sans relancer l'interface.
+        self.liste_chemin = os.path.join(os.path.abspath(dossier_donnees),
+                                         LISTE_BLANCHE_NOM)
+        self._liste: dict = {}
+        #: `-2.0`, pas `-1.0` : c'est la valeur que `_la_liste` donne à un
+        #: fichier absent — une sentinelle identique au départ aurait dit
+        #: « rien n'a bougé » sur un relais neuf, et la liste serait restée
+        #: vide (tout refusé en `pont_inconnu`, mesuré 2026-11-22).
+        self._liste_mtime: float = -2.0
         self._verrou = threading.Lock()
         self._stop = threading.Event()
         self._serveur: Optional[socket.socket] = None
@@ -378,6 +460,9 @@ class Relais:
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
         os.makedirs(os.path.dirname(self.journal), exist_ok=True)
+        # S6 : la liste blanche se pose dès le démarrage — lisible et
+        # modifiable avant même la première connexion, pas après coup.
+        self._la_liste()
         try:
             os.chmod(dossier, 0o700)
         except OSError:
@@ -436,6 +521,18 @@ class Relais:
                 pass
 
     # -------------------------------------------------------------- écoute
+    def _la_liste(self) -> dict:
+        """La liste blanche du moment : relue quand le fichier a bougé,
+        gardée sinon — une connexion par connexion, le prix d'un `stat`."""
+        try:
+            mtime = os.stat(self.liste_chemin).st_mtime
+        except OSError:
+            mtime = -1.0
+        if mtime != self._liste_mtime:
+            self._liste = liste_blanche(os.path.dirname(self.liste_chemin))
+            self._liste_mtime = mtime
+        return self._liste
+
     def _ecouter(self) -> None:
         while not self._stop.is_set():
             try:
@@ -484,7 +581,7 @@ class Relais:
                     # une tête qui dépasse la borne : refermée et consignée
                     self._refuser(client, "tete")
                 return  # la sonde de vie du bac, ou rien : on ne consigne pas
-            sous_agent, lignes = self._l_etiquette(tete)
+            sous_agent, pont, lignes = self._l_etiquette(tete)
             if lignes and lignes[0].strip() == DEMANDE_JETON:
                 # S4b : qui est-ce ? Sans journal — c'est une demande
                 # d'identité, pas une connexion.
@@ -496,6 +593,15 @@ class Relais:
             hote, port, a_ecrire = self._decortiquer(lignes[0].strip(), lignes)
             if not self._hote_valide(hote, port):
                 client.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                return
+            # S6 (2026-11-22) : la liste blanche par pont — un refus se dit
+            # (503 propre au pont) et se consigne, champ `refus` en évidence
+            # dans la vue S5. Pont non nommé ou hors liste : fail-closed.
+            la_liste = self._la_liste()
+            if not autorise_pont(la_liste, pont, hote, port):
+                raison = "hors_liste" if pont in la_liste else "pont_inconnu"
+                self._refuser(client, raison, sous_agent=sous_agent,
+                              hote=hote, port=port)
                 return
             with self._compteur:
                 occupes = self._par_etiquette.get(sous_agent, 0)
@@ -569,17 +675,21 @@ class Relais:
         return b"", b"", len(morceau) >= TETE_MAX
 
     @staticmethod
-    def _l_etiquette(tete: bytes) -> tuple[str, list[str]]:
-        """L'étiquette posée par le transféreur, et la tête sans elle."""
+    def _l_etiquette(tete: bytes) -> tuple[str, str, list[str]]:
+        """L'étiquette et le pont posés par le transféreur, et la tête sans
+        eux. L'étiquette dit la **version** (journal), le pont (S6) dit qui
+        demande à sortir — la liste blanche le regarde."""
         lignes = tete.decode("latin-1", "replace").split("\r\n")
-        sous_agent = ""
+        sous_agent, pont = "", ""
         autres: list[str] = []
         for ligne in lignes:
-            if ligne.lower().startswith(ETIQUETTE.lower() + ":"):
+            if ligne.lower().startswith(ETIQUETTE_PONT.lower() + ":"):
+                pont = ligne.split(":", 1)[1].strip()[:60]
+            elif ligne.lower().startswith(ETIQUETTE.lower() + ":"):
                 sous_agent = ligne.split(":", 1)[1].strip()[:80]
             else:
                 autres.append(ligne)
-        return sous_agent, autres
+        return sous_agent, pont, autres
 
     @staticmethod
     def _hote_valide(hote: str, port: int) -> bool:
