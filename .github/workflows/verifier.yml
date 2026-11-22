@@ -419,6 +419,7 @@ jobs:
           # effectif, et le choix traverse la file comme le réveil.
           lancer python3 tests/test_t3c_ecriture_par_carte.py
           lancer python3 tests/test_niveaux_sous_agent.py
+          lancer python3 tests/test_sous_agent_d_office.py
           # Bac à sable (2026-11-15) : murs prouvés en vrai, juge et bac
           # d'accord sur la zone, vibe « ask » vérifié, fail-closed sans bwrap
           # ni XDG — les versions du bac.

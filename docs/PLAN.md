@@ -1509,6 +1509,47 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
   Anthropic par clé API, opencode, modèles locaux), clés retirées de
   l'environnement du bac et identifiants de claude et d'opencode plus montés.
 
+### Tranche S8 — un sous-agent en lecture seule part sans clic (planifiée le 2026-11-21)
+
+Origine : demande de l'utilisateur du 2026-11-21 — le `visionnaire` et le
+`contradicteur` relisent sans rien modifier, et chaque relecture attendait un
+clic sur la carte. Reformulation validée le même jour : le critère est le
+**niveau prudent de la version** (bac, coffre en lecture seule, ni écriture ni
+terminal), et le lancement d'office n'a lieu que si la **conversation** qui
+propose est en **autonome ou dangereux**. En prudent ou confiance, la carte
+attend le clic comme aujourd'hui.
+
+- **Décision d'office** : `_appel_sous_agent` marque la carte `d_office` quand
+  la version proposée est lançable, de niveau prudent, et que le niveau de la
+  session est autonome ou dangereux — lu au moment de l'appel. `proposer`
+  tranche alors lui-même (« valider », la version proposée) : la carte passe
+  directement à la file, sans état « proposée » à cliquer. Sans version
+  proposée par l'agent, pas d'office : la personne choisit.
+- **Garde-fou au départ** : la carte fige le niveau à la pose ; la version
+  enregistrée peut changer pendant l'attente dans la file. Juste avant de
+  lancer, le niveau est relu sur la version enregistrée : s'il n'est plus
+  prudent, rien ne part et la carte redevient **à trancher**, avec la raison
+  (« la version a changé de niveau depuis la proposition »).
+- **Ce qui se voit** : la carte dit « lancé d'office (lecture seule, conversation
+  en autonome) » ; « Arrêter » reste disponible ; le compte rendu revient comme
+  aujourd'hui (réveil, T2b).
+- **Ce qui ne change pas** : une version de niveau confiance ou plus attend
+  toujours le clic, quel que soit le niveau de la conversation ; une
+  conversation baissée en confiance après la pose ne rattrape pas une carte
+  déjà partie (dit dans la description de l'outil).
+
+Critères d'acceptation, chacun démontré par un test qui échoue avant le code :
+
+1. Conversation autonome, version prudente proposée : la carte n'attend aucune
+   décision, le sous-agent est lancé, la carte porte `d_office`.
+2. Conversation confiance (et prudent), même version : la carte attend le clic.
+3. Conversation autonome, version de niveau confiance : la carte attend le clic.
+4. Conversation autonome, aucune version proposée : la carte attend le clic.
+5. Version passée en confiance entre la pose et le départ : rien n'est lancé,
+   la carte redevient à trancher et dit pourquoi.
+6. « Arrêter » sur une carte partie d'office arrête le sous-agent et rend la
+   place.
+
 ## Chantier « autonome sans cartes inutiles » — lecture bornée, worktree, sous-agents alignés (planifié le 2026-11-20)
 
 Origine : retour de l'utilisateur du 2026-11-20. En autonome, un modèle distant

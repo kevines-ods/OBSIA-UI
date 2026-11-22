@@ -840,6 +840,19 @@ function tacheDeLaCarte(c) {
   return pliInfos(`${c.id}-t`, `Tâche : ${enUneLigne(tache)}`, `<div class="bulle-texte">${echapper(tache)}</div>`, tache);
 }
 
+// S8 (2026-11-21) : une carte partie sans clic le dit, et une carte qui
+// redevient à trancher dit pourquoi — sinon la personne ne sait pas si
+// quelqu'un a validé à sa place.
+function dOffice(c) {
+  if (c.d_office) {
+    return `<div class="aide" data-sous-agent-d-office="${attribut(c.id)}">Lancé d'office : version en lecture seule, conversation en autonome ou plus.</div>`;
+  }
+  if (c.raison_d_office && c.statut === "proposee") {
+    return `<div class="aide" data-sous-agent-d-office="${attribut(c.id)}">${echapper(String(c.raison_d_office))}</div>`;
+  }
+  return "";
+}
+
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
@@ -847,7 +860,8 @@ function rendreSousAgent(c) {
   // version** (voir `situationDuBac`), plus une ligne global sur la carte.
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     ${tacheDeLaCarte(c)}
-    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}
+    ${dOffice(c)}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
     // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
