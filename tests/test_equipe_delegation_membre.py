@@ -124,7 +124,8 @@ def main():
             tour.reponse = "fait " + "x" * 900 + " QUEUE-RECONNAISSABLE"
             tour.termine = True
             executes.append(tour.agent)
-        faux_gestionnaire = types.SimpleNamespace(deps=srv.dependances, _executer_tour=faux_executer)
+        faux_gestionnaire = types.SimpleNamespace(deps=srv.dependances, _executer_tour=faux_executer,
+                                                  _version_du_membre=lambda session, agent: None)
 
         t1 = magasin.demarrer_tour(session, "délègue à un membre", agent="assistant")
         SessionsMixin._traiter_delegation(
