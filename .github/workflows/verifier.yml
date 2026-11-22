@@ -436,6 +436,11 @@ jobs:
           # (aucun outil) ou le rendu manquant (outils appelés), le compte
           # rendu présent ne change pas.
           lancer python3 tests/test_silence_visible.py
+          # Tranche S6 — la liste blanche du relais, par pont (2026-11-22) :
+          # un sous-agent du bac ne joint que ce que son pont a le droit de
+          # joindre ; tout le reste — télémétrie comprise — est refusé,
+          # consigné, et dit à la vue S5.
+          lancer python3 tests/test_s6_liste_blanche.py
           lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).
