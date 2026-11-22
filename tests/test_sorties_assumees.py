@@ -126,6 +126,12 @@ verifier("au cran posé sur un niveau qui n'est pas autonome (impossible par le 
                          lecture_seule=False, modele_local=False) == "demander")
 verifier("le cran ne devance pas Dangereux : à ce niveau, le tableau Dangereux seul décide",
          decision("dangereux", "secret", sorties_assumees=True, lecture_seule=False, modele_local=True) == "demander")
+_tableau = getattr(niveaux, "_TABLEAU", {})
+verifier("les catégories éprouvées existent au tableau — les assertions ne passent pas à vide",
+         bool(_tableau) and all(c in _tableau.get("dangereux", {})
+                                for c in ("mcp_non_declare", "mcp_effet_externe", "ecriture_zone",
+                                          "ecriture_hors_zone", "lecture_coffre")),
+         str(sorted(_tableau.get("dangereux", {}))[:5] if _tableau else "tableau absent"))
 
 
 # --- le domaine : poser, renouveler, faire retomber -------------------------
@@ -267,6 +273,10 @@ code("POST", f"/sessions/{autonome['id']}/niveau", {"niveau": "autonome"})
 statut, cran = code("POST", f"/sessions/{autonome['id']}/niveau", {"niveau": M, "confirmation": M})
 verifier("sur une session Autonome, le mot pose le cran (200) et rend l'échéance",
          statut == 200 and sorties_assumees_en_vigueur(cran.get("sorties_assumees")), f"{statut} {cran}")
+statut, renouvele = code("POST", f"/sessions/{autonome['id']}/niveau",
+                         {"niveau": M, "confirmation": " Sorties  ASSUMÉES "})
+verifier("la route juge le mot comme le domaine : casse et espaces comprises",
+         statut == 200 and sorties_assumees_en_vigueur(renouvele.get("sorties_assumees")), f"{statut} {renouvele}")
 _, relu = code("GET", f"/sessions/{autonome['id']}")
 verifier("l'état servi porte le niveau Autonome et l'échéance du cran",
          relu.get("niveau") == "autonome" and sorties_assumees_en_vigueur(relu.get("sorties_assumees")))
@@ -299,5 +309,6 @@ else:
     verifier("node est là (requis pour l'épreuve de page)", False, "node introuvable")
 
 
-print(f"\\n{len(ECHECS)} échec(s)")
+print()
+print(str(len(ECHECS)) + " échec(s)")
 sys.exit(1 if ECHECS else 0)

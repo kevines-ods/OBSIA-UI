@@ -521,14 +521,21 @@ class MagasinDeSessions:
                 "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
                 "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
                 "Seuls les secrets restent refusés ou masqués.")
-        if session.niveau != "autonome":
+        expiration = niveaux.expiration_des_sorties_assumees(maintenant)
+        # Le niveau se lit **sous le verrou** : un `regler_niveau("prudent")`
+        # concurrent intercalé plus tôt laisserait le cran posé sur une session
+        # Prudent — inerte dans `decider` (il n'y lit qu'Autonome), mais un
+        # cran fantôme qu'un retour à Autonome réveillerait. La restauration
+        # après échec d'écriture relit l'ancienne valeur sous le même verrou.
+        with self._verrou:
+            au_niveau = session.niveau == "autonome"
+            ancien = session.sorties_assumees
+            if au_niveau:
+                session.sorties_assumees = expiration
+        if not au_niveau:
             raise ValueError(
                 "Le cran « sorties assumées » se pose sur une session au niveau Autonome : "
                 "choisissez Autonome, puis retapez le mot.")
-        expiration = niveaux.expiration_des_sorties_assumees(maintenant)
-        with self._verrou:
-            ancien = session.sorties_assumees
-            session.sorties_assumees = expiration
         try:
             self._sauvegarder(session)
         except Exception:
@@ -556,7 +563,10 @@ class MagasinDeSessions:
 
         Le cran « sorties assumées » s'entre **ici** aussi (`niveau == son nom`,
         `confirmation == son mot`) : c'est une élévation au-dessus d'Autonome,
-        plafonnée comme les autres à la naissance. Poser un niveau réel fait
+        plafonnée comme les autres à la naissance. À la création, il exige
+        déjà Autonome — une session qui naît plus bas le refuse (échec
+        fermé), il se posera après un premier regler_niveau("autonome").
+        Poser un niveau réel fait
         tomber le cran : le tableau qui décide change, l'horloge ne doit pas
         garder un cran au-dessus d'un niveau qui n'est plus le sien ni
         rabattre un niveau posé après lui."""

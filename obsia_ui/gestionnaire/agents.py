@@ -310,8 +310,11 @@ class AgentsMixin:
                 "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
                 "la lecture et l'écriture hors du coffre.")})
             return
-        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES \
-                and corps.get("confirmation") != module_niveaux.CONFIRMATION_SORTIES_ASSUMEES:
+        # Le mot du cran se juge ici comme le domaine le juge : casse et
+        # espaces comprises — c'est la même définition, pas deux.
+        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and " ".join(
+                str(corps.get("confirmation") or "").split()).lower() \
+                != module_niveaux.CONFIRMATION_SORTIES_ASSUMEES:
             self._json(400, {"erreur": (
                 "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
                 "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
