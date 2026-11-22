@@ -337,6 +337,7 @@ python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/e
 python3 tests/test_equipe_historique_borne.py     # historique borné d un membre d équipe (étape 4, tranche 2)
 python3 tests/test_equipe_version_tour.py     # version (MCP, effort) appliquée au tour délégué (étape 4b-c)
 python3 tests/test_equipe_ligne_version.py    # une ligne d équipe `version:<nom> | rôle` — lue, résolue au rappel, refusée si introuvable
+python3 tests/test_permission_du_membre.py    # un membre se juge local ou distant sur son modèle, pas sur celui de la session
 python3 tests/test_compte_rendu_attendu.py     # champ facultatif compte_rendu_attendu du bloc delegation (étape 4b-a)
 python3 tests/test_registre_de_progression.py # M1b-1 : registre de progression — schéma chargé du coffre, validateur des clés, compteur de blocage
 python3 tests/test_boucle_moteur.py           # M1b-2a : moteur de la boucle — finir, ticket, seconde demande puis arrêt, limite de tours
