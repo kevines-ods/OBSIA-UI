@@ -58,6 +58,23 @@ verifier("chaque appel de magasin.demander_permission passe delai=config.delai_p
          bool(appels) and all(any(k.arg == "delai" and "delai_permission" in ast.unparse(k.value) for k in a.keywords)
                               for a in appels), f"{len(appels)} appel(s)")
 
+# 2b. La carte d'un sous-agent suit le même réglage (2026-11-22) : elle
+#     expirait en 180 s, figés dans `sous_agents.py`.
+serveur = open(os.path.join(RACINE, "obsia_ui", "server.py"), encoding="utf-8").read()
+verifier("le serveur règle pupitre.delai_decision sur config.delai_permission",
+         "pupitre.delai_decision = config.delai_permission" in serveur)
+from obsia_ui import sous_agents  # noqa: E402
+pupitre = sous_agents.Pupitre()
+verifier("sans réglage, une carte attend 180 s", pupitre.delai_decision == 180.0, str(pupitre.delai_decision))
+pupitre.delai_decision = 0.2
+poses = []
+pupitre.proposer("s1", poses.append, {"tache": "relire", "versions": []}, lambda *a, **k: None)
+limite = time.monotonic() + 3.0
+while time.monotonic() < limite and not (poses and poses[-1].get("statut") == "expiree"):
+    time.sleep(0.02)
+verifier("la carte expire au délai du pupitre, pas à la constante",
+         bool(poses) and poses[-1].get("statut") == "expiree", str([c.get("statut") for c in poses]))
+
 # 3. Le silence ne court pas pendant l'attente de la personne.
 from obsia_ui.providers.acp import AcpProvider  # noqa: E402
 dossier = tempfile.mkdtemp(prefix="obsia-delai-permission-")

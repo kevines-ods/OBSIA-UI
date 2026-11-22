@@ -79,6 +79,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     arretables: dict[str, list[dict]] = {}
     verrou_arretables = threading.Lock()
     pupitre.jeton, pupitre.hote = config.jeton, config.hote
+    pupitre.delai_decision = config.delai_permission
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
