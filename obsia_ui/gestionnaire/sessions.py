@@ -1364,7 +1364,8 @@ class SessionsMixin:
                     natifs = bool(version) and version.get("outils_harnais") is True
                     # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
                     # le modèle ne reçoit que les outils MCP.
-                    boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable, fournisseur)
+                    boite_mcp = (self._ouvrir_mcp_direct(session, tour, version, arretable, fournisseur,
+                                                         autoriser_delegation)
                                  if version else None)
                     # La consigne de tête suit ce qui part vraiment : « pas
                     # d'outils » à un modèle qui en reçoit le fait décrire au
@@ -2088,7 +2089,19 @@ class SessionsMixin:
             return
         self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
 
-    def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict, fournisseur: str):
+    def _serveur_de_l_interface(self):
+        """La fiche de l'outil de l'interface, si le coffre la déclare : ses
+        classes d'outils servent au harnais. Son entrée de lancement, elle,
+        ne vaut rien ici — c'est l'instance qui sert sa vraie adresse."""
+        try:
+            return next((s for s in mcp.lister(self.deps.config.chemin_coffre,
+                                              self.deps.config.dossier_donnees)
+                         if s.nom == sous_agents.NOM_OUTIL_MCP), None)
+        except mcp.McpIllisible:
+            return None
+
+    def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict, fournisseur: str,
+                           autoriser_delegation: bool = True):
         """Les serveurs MCP cochés sur la version d'un modèle direct, ouverts
         pour ce tour (T4), ou None. Un serveur qui ne s'ouvre pas est dit et
         laissé de côté ; l'écran dit la liste exacte des outils envoyés."""
@@ -2101,10 +2114,40 @@ class SessionsMixin:
         ouverts = {}
         for serveur in valides:
             if serveur.nom == sous_agents.NOM_OUTIL_MCP:
-                continue  # l'outil de l'interface sert les agents ACP
+                continue  # l'outil de l'interface se joint par son entrée réelle, ci-dessous
             try:
                 ouverts[serveur.nom] = (serveur, client_mcp.ouvrir(serveur.nom, serveur.lancement))
             except client_mcp.McpInjoignable as exc:
+                self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
+        # L'outil de l'interface aux modèles directs (2026-11-22, décision de
+        # l'utilisateur) : une version de modèle direct cochée
+        # « proposer-un-sous-agent » reçoit l'outil, et l'appel suit
+        # EXACTEMENT le même chemin que l'agent ACP — propositions figées au
+        # premier tour de la conversation, carte à valider, sous-agent lancé
+        # selon son niveau, compte rendu rendu au modèle. L'entrée part de
+        # l'instance avec sa clé propre à la conversation, jamais du gabarit
+        # fictif : c'est la même que `entree_mcp` sert au pont ACP. Un tour
+        # délégué ne le reçoit jamais (`autoriser_delegation`), un délégué
+        # ne délègue pas.
+        if (autoriser_delegation
+                and sous_agents.NOM_OUTIL_MCP in (version.get("mcp") or [])):
+            if self.deps.pupitre.propositions(session.id) is None:
+                self.deps.pupitre.fixer_propositions(
+                    session.id, self._propositions_de_sous_agent())
+            lancement = self.deps.pupitre.entree_harnais_mcp(session.id)
+            serveur = dataclasses.replace(
+                self._serveur_de_l_interface() or mcp.ServeurMcp(
+                    nom=sous_agents.NOM_OUTIL_MCP, description="",
+                    transport="http", permission="elevated", lancement=None),
+                lancement=lancement)
+            try:
+                ouverts[sous_agents.NOM_OUTIL_MCP] = (
+                    serveur, client_mcp.ouvrir(sous_agents.NOM_OUTIL_MCP, lancement))
+            except client_mcp.McpInjoignable as exc:
+                # Un message de `client_mcp` ne porte jamais le chemin de
+                # l'URL (relecture #272) : l'URL de l'outil contient la clé
+                # propre à la conversation, et une panne ne la rend pas à
+                # l'écran — ni dans un journal.
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
 
         def decider(demande: dict, categorie: str) -> bool | None:

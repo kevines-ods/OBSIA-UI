@@ -27,6 +27,7 @@ import queue
 import subprocess
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 #: Version du protocole annoncée à l'initialisation.
@@ -222,6 +223,12 @@ class ClientHttp(Client):
     def __init__(self, nom: str, lancement: dict, delai: float):
         super().__init__(nom, delai)
         self._url = lancement.get("url", "")
+        #: L'adresse seule (hôte:port) — un message d'erreur ne dit **jamais**
+        #: le chemin de l'URL : il peut porter une clé propre à une
+        #: conversation (l'outil de l'interface sert `/mcp-interface/<clé>`,
+        #: relecture #272). Une panne ne rend pas la clé à l'écran, ni à un
+        #: journal — pour tout serveur, pas seulement celui-là.
+        self._adresse = urllib.parse.urlparse(self._url).netloc or "adresse inconnue"
         self._entetes = {k: str(v) for k, v in (lancement.get("headers") or {}).items()}
         self._session = None
 
@@ -238,8 +245,8 @@ class ClientHttp(Client):
             raise McpInjoignable(f"{self.nom} : le serveur répond {exc.code} à « "
                                  f"{message.get('method')} ».") from exc
         except (urllib.error.URLError, OSError) as exc:
-            raise McpInjoignable(f"{self.nom} : le serveur ne répond pas sur "
-                                 f"{self._url} ({exc}).") from exc
+            raise McpInjoignable(f"{self.nom} : le serveur ne répond pas à "
+                                 f"{self._adresse} ({exc}).") from exc
         with reponse:
             self._session = reponse.headers.get("Mcp-Session-Id") or self._session
             corps = reponse.read(LIMITE_REPONSE + 1)

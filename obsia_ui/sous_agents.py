@@ -757,6 +757,15 @@ class Pupitre:
             "headers": [{"name": "Authorization", "value": f"Bearer {self.jeton}"}],
         }
 
+    def entree_harnais_mcp(self, id_session: str) -> dict:
+        """La même entrée, pour le harnais des modèles directs
+        (`client_mcp.ouvrir`) : mêmes URL et jeton, `headers` en dict —
+        le harnais lit `{"nom": "valeur"}`, l'ACP une liste de `{name, value}`.
+        L'outil est le même, seul l'habillage du protocole diffère."""
+        entree = self.entree_mcp(id_session)
+        entree["headers"] = {h["name"]: h["value"] for h in entree.get("headers") or []}
+        return entree
+
     # ---------------------------------------------------- ce qu'on peut lancer
     def propositions(self, id_session: str) -> Optional[list[dict]]:
         """Les versions lançables telles que **cette** conversation les a vues.

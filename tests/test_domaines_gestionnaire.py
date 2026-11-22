@@ -53,6 +53,7 @@ DOMAINES = {
         "_post_arret_commande",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
+        "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
         # n'est pas là : c'est une fonction de classe, sans `self`)
         "_reveiller_sur_sous_agent", "_derouler_reveils", "_reveiller_un_compte_rendu",
@@ -163,7 +164,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 131 méthodes du gestionnaire sont toutes réparties", len(tout) == 131, len(tout))
+    verifier("les 132 méthodes du gestionnaire sont toutes réparties", len(tout) == 132, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
