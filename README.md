@@ -332,7 +332,7 @@ python3 tests/test_lectures_sans_carte.py        # cat, head, wc, grep (-r sans 
 python3 tests/test_sorties_assumees.py             # le cran « sorties assumées » : mot écrit, 2 heures, retombée à Autonome, secrets toujours refusés — moteur, domaine, route et écran
 python3 tests/test_lecture_bornee.py              # en autonome, un modèle distant lit sans carte dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
-python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
+python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord et d'une carte de sous-agent (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)
