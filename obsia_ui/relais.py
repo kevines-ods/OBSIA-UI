@@ -80,12 +80,32 @@ LISTE_BLANCHE_NOM = "relais-liste-blanche.json"
 #: ne passe pas pour `api.anthropic.com`), ni préfixe.
 LISTE_BLANCHE_DEFAUT = {
     "acp:claude": ["api.anthropic.com:443", "platform.claude.com:443",
-                   "registry.npmjs.org:443"],
+                   "registry.npmjs.org:443",
+                   "github.com:443", "api.github.com:443",
+                   "codeload.github.com:443"],
     "acp:vibe": ["api.mistral.ai:443", "chat.mistral.ai:443",
-                 "console.mistral.ai:443"],
-    "acp:opencode": ["opencode.ai:443", "models.opencode.ai:443"],
+                 "console.mistral.ai:443",
+                 "github.com:443", "api.github.com:443",
+                 "codeload.github.com:443"],
+    "acp:opencode": ["opencode.ai:443", "models.opencode.ai:443",
+                     "github.com:443", "api.github.com:443",
+                     "codeload.github.com:443"],
     "local": ["100.64.0.6:8090"],
 }
+
+#: Les ajouts au défaut, pour un fichier écrit **avant** eux (#275) : le
+#: relais relit le fichier tel quel, donc un hôte ajouté au défaut
+#: n'atteindrait jamais une machine déjà déployée. Chaque ajout s'applique
+#: **une fois**, noté sous `_migrations` dans le fichier : un hôte retiré
+#: à la main ensuite n'est pas remis, et un pont absent du fichier n'est pas
+#: recréé. On n'ajoute jamais, on ne retire rien.
+MIGRATIONS = (
+    ("2026-11-24-github-acp", {
+        pont: ["github.com:443", "api.github.com:443",
+               "codeload.github.com:443"]
+        for pont in ("acp:claude", "acp:vibe", "acp:opencode")}),
+)
+CLE_MIGRATIONS = "_migrations"
 
 
 def liste_blanche(dossier_donnees: str) -> dict:
@@ -101,15 +121,30 @@ def liste_blanche(dossier_donnees: str) -> dict:
             contenu = _json.load(f)
     except (OSError, ValueError):
         contenu = None
+    a_ecrire = False
     if not isinstance(contenu, dict) or not all(
             isinstance(v, list) and all(isinstance(e, str) for e in v)
             for v in contenu.values()):
         contenu = {p: list(h) for p, h in LISTE_BLANCHE_DEFAUT.items()}
+        contenu[CLE_MIGRATIONS] = [nom for nom, _ in MIGRATIONS]
+        a_ecrire = True
+    faites = contenu.setdefault(CLE_MIGRATIONS, [])
+    for nom, ajouts in MIGRATIONS:
+        if nom in faites:
+            continue
+        for pont, hotes in ajouts.items():
+            if pont in contenu:
+                contenu[pont] += [h for h in hotes if h not in contenu[pont]]
+        faites.append(nom)
+        a_ecrire = True
+    if a_ecrire:
         os.makedirs(os.path.dirname(chemin), exist_ok=True)
         with open(chemin, "w", encoding="utf-8") as f:
             _json.dump(contenu, f, ensure_ascii=False, indent=2)
             f.write("\n")
-    return {p: [e for e in h if isinstance(e, str)] for p, h in contenu.items()}
+    # `_migrations` est un registre, pas un pont : aucun pont ne s'y lit.
+    return {p: [e for e in h if isinstance(e, str)]
+            for p, h in contenu.items() if not p.startswith("_")}
 
 
 def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:

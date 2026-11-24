@@ -49,6 +49,7 @@ OUVERT = os.path.join(COFFRE, "0-EN-VRAC", "v1")
 from obsia_ui import bac, relais  # noqa: E402
 
 ECHECS = []
+GITHUB = ["github.com:443", "api.github.com:443", "codeload.github.com:443"]
 TELEMETRIE = ("mcp-proxy.anthropic.com", "sentry.io", "datadoghq.com",
               "experiments.mistral.services")
 
@@ -107,6 +108,10 @@ def CONNECT(pont: str, etiquete: str, cible: str, ref_tete: bytes = b""):
 chemin_relais = ""
 
 
+def sans_registre(contenu: dict) -> dict:
+    return {p: h for p, h in contenu.items() if not p.startswith("_")}
+
+
 def main():
     global chemin_relais
     os.makedirs(CHANTIER)
@@ -121,16 +126,25 @@ def main():
              and relais.liste_blanche(DONNEES)
              and os.path.exists(chemin_liste))
     ecrit = json.load(open(chemin_liste, encoding="utf-8"))
+    verifier("un fichier neuf note toutes les migrations comme faites",
+             ecrit.pop(relais.CLE_MIGRATIONS, None)
+             == [nom for nom, _ in relais.MIGRATIONS], str(ecrit))
     verifier("les listes validées y sont, mot pour mot",
              ecrit == relais.LISTE_BLANCHE_DEFAUT
              and ecrit["acp:claude"] == ["api.anthropic.com:443",
                                          "platform.claude.com:443",
-                                         "registry.npmjs.org:443"]
+                                         "registry.npmjs.org:443"] + GITHUB
              and ecrit["acp:vibe"] == ["api.mistral.ai:443", "chat.mistral.ai:443",
-                                       "console.mistral.ai:443"]
-             and ecrit["acp:opencode"] == ["opencode.ai:443", "models.opencode.ai:443"]
+                                       "console.mistral.ai:443"] + GITHUB
+             and ecrit["acp:opencode"] == ["opencode.ai:443",
+                                           "models.opencode.ai:443"] + GITHUB
              and ecrit["local"] == ["100.64.0.6:8090"],
              str(ecrit))
+    verifier("GitHub ouvert aux trois ponts ACP, fermé au local (PR n°1)",
+             all(relais.autorise_pont(relais.LISTE_BLANCHE_DEFAUT, pont, "github.com", 443)
+                 for pont in ("acp:claude", "acp:vibe", "acp:opencode"))
+             and not relais.autorise_pont(relais.LISTE_BLANCHE_DEFAUT, "local",
+                                          "github.com", 443))
     verifier("la télémétrie bloquée par défaut : absente des listes",
              all(h == "" or not any(t in h for t in TELEMETRIE)
                  for h in [h for v in ecrit.values() for h in v]))
@@ -140,8 +154,36 @@ def main():
         f.write("{pas du tout du json")
     verifier("un fichier illisible vaut les listes validées, récrit lisible",
              relais.liste_blanche(DONNEES) == relais.LISTE_BLANCHE_DEFAUT
-             and json.load(open(chemin_liste, encoding="utf-8"))
+             and sans_registre(json.load(open(chemin_liste, encoding="utf-8")))
              == relais.LISTE_BLANCHE_DEFAUT)
+
+    # Un fichier d'avant #275 (ère S6) : le relais le relit tel quel, donc
+    # sans migration GitHub n'atteindrait jamais une machine déployée.
+    ere_s6 = {"acp:claude": ["api.anthropic.com:443", "mon-ajout.fr:443"],
+              "acp:vibe": ["api.mistral.ai:443"],
+              "local": ["100.64.0.6:8090"]}
+    with open(chemin_liste, "w", encoding="utf-8") as f:
+        json.dump(ere_s6, f)
+    migree = relais.liste_blanche(DONNEES)
+    verifier("migration : un fichier d'ère S6 reçoit GitHub sur ses ponts ACP",
+             migree["acp:claude"] == ["api.anthropic.com:443",
+                                      "mon-ajout.fr:443"] + GITHUB
+             and migree["acp:vibe"] == ["api.mistral.ai:443"] + GITHUB,
+             str(migree))
+    verifier("migration : un pont absent n'est pas recréé, local inchangé",
+             "acp:opencode" not in migree
+             and migree["local"] == ["100.64.0.6:8090"], str(migree))
+    verifier("migration : le registre n'est pas lu comme un pont",
+             relais.CLE_MIGRATIONS not in migree
+             and not relais.autorise_pont(migree, relais.CLE_MIGRATIONS,
+                                          "2026-11-24-github-acp", 0))
+    # Un hôte retiré à la main après la migration n'est pas remis.
+    retire = json.load(open(chemin_liste, encoding="utf-8"))
+    retire["acp:vibe"].remove("github.com:443")
+    with open(chemin_liste, "w", encoding="utf-8") as f:
+        json.dump(retire, f)
+    verifier("migration : appliquée une fois, un retrait à la main tient",
+             "github.com:443" not in relais.liste_blanche(DONNEES)["acp:vibe"])
 
     # ----------------------------------- 2. la correspondance exacte
     la_liste = relais.LISTE_BLANCHE_DEFAUT
