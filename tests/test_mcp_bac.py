@@ -65,6 +65,31 @@ def sonde(a):
             r[nom] = s.recv(200).decode(errors="replace").split("\r\n")[0]
         except OSError as e:
             r[nom] = type(e).__name__
+    r["plus_ecrit"] = {}
+    for chemin in a.get("ecrire_plus", []):
+        try:
+            open(os.path.join(chemin, "t.txt"), "w").write("x"); r["plus_ecrit"][chemin] = "ecrit"
+        except OSError as e:
+            r["plus_ecrit"][chemin] = type(e).__name__
+    r["plus_lu"] = {}
+    for chemin in a.get("lire_plus", []):
+        try:
+            r["plus_lu"][chemin] = open(chemin).read().strip()
+        except OSError as e:
+            r["plus_lu"][chemin] = type(e).__name__
+    cache = os.environ.get("npm_config_cache", "")
+    try:
+        open(os.path.join(cache, "t.txt"), "w").write("x"); r["cache"] = cache
+    except OSError as e:
+        r["cache"] = "KO " + cache
+    r["usurpe"] = []
+    for p in glob.glob("/home/**/*.sock", recursive=True) + glob.glob("/run/**/*.sock", recursive=True):
+        try:
+            s = socket.socket(socket.AF_UNIX); s.connect(p)
+            s.sendall(b"X-Obsia-Sous-Agent-Pont: acp:claude\r\nCONNECT " + a["usurpe"].encode() + b" HTTP/1.1\r\n\r\n")
+            r["usurpe"].append(s.recv(40).decode(errors="replace").split("\r")[0])
+        except OSError as e:
+            r["usurpe"].append(type(e).__name__)
     return r
 for ligne in sys.stdin:
     m = json.loads(ligne)
@@ -99,12 +124,23 @@ ecoute.listen(4)
 port_permis = ecoute.getsockname()[1]
 threading.Thread(target=lambda: [ecoute.accept() for _ in range(4)], daemon=True).start()
 
+# Une cible réservée au pont acp:claude (fichier de liste) : un serveur MCP
+# qui se dirait « acp:claude » ne doit pas l'atteindre.
+ecoute_claude = socket.socket()
+ecoute_claude.bind(("127.0.0.1", 0))
+ecoute_claude.listen(4)
+port_claude = ecoute_claude.getsockname()[1]
+threading.Thread(target=lambda: [ecoute_claude.accept() for _ in range(8)], daemon=True).start()
 donnees = os.path.join(base, "donnees")
+os.makedirs(donnees)
+with open(os.path.join(donnees, relais.LISTE_BLANCHE_NOM), "w") as f:
+    json.dump({"acp:claude": [f"127.0.0.1:{port_claude}"]}, f)
 le_relais = relais.Relais(donnees)
 le_relais.demarrer()
 conf = client_mcp.Confinement(le_relais.chemin)
 ARGS = {"declare": declare, "ailleurs": ailleurs, "cache": cache,
-        "permis": f"127.0.0.1:{port_permis}", "refuse": "exemple.invalid:443"}
+        "permis": f"127.0.0.1:{port_permis}", "refuse": "exemple.invalid:443",
+        "usurpe": f"127.0.0.1:{port_claude}"}
 
 
 def lancement(bac=None):
@@ -151,6 +187,62 @@ journal = open(le_relais.journal, encoding="utf-8").read() if os.path.exists(le_
 verifier("le refus est consigné, sous le nom du serveur",
          '"sous_agent": "ouvert"' in journal and "exemple.invalid" in journal and "hors_liste" in journal,
          journal[-400:])
+
+# 3 bis. relecture de #278
+verifier("pont authentifié : se dire « acp:claude » depuis le bac ne donne rien",
+         r["usurpe"] and all("200" not in x for x in r["usurpe"]), r["usurpe"])
+verifier("le cache npm est propre au serveur, et inscriptible",
+         r["cache"].endswith(os.path.join("mcp", "ouvert", "npm")), r["cache"])
+verifier("le pont déclaré part avec le serveur fermé",
+         client_mcp.pont("ouvert") not in relais._PONTS_DECLARES, list(relais._PONTS_DECLARES))
+
+# Un faux coffre : masqué sauf déclaration ; un dossier protégé reste en
+# lecture seule même sous un coffre déclaré en écriture.
+coffre = os.path.realpath(tempfile.mkdtemp(prefix="obsia-mcp-coffre-", dir="/var/tmp"))
+protege = os.path.join(coffre, "OBSIA")
+note = os.path.join(coffre, "0-PERSONNELS")
+for d in (protege, note):
+    os.makedirs(d)
+open(os.path.join(note, "secret.md"), "w").write("privé")
+conf_coffre = client_mcp.Confinement(le_relais.chemin, coffre=coffre, proteges=(protege,))
+
+
+def sonder_coffre(nom, bac, plus):
+    with client_mcp.ouvrir(nom, lancement(bac), confinement=conf_coffre, delai=20) as client:
+        rep = client.requete("tools/call", {"name": "sonde", "arguments": {**ARGS, **plus}})
+    return json.loads(rep["content"][0]["text"])
+
+
+r = sonder_coffre("coffre-ferme", {}, {"lire_plus": [os.path.join(note, "secret.md")]})
+verifier("coffre masqué sans déclaration : une note ne se lit pas",
+         r["plus_lu"][os.path.join(note, "secret.md")] != "privé", r["plus_lu"])
+r = sonder_coffre("coffre-ouvert", {"ecriture": [coffre]},
+                  {"ecrire_plus": [coffre, protege]})
+verifier("coffre déclaré en écriture : le coffre s'écrit",
+         r["plus_ecrit"][coffre] == "ecrit", r["plus_ecrit"])
+verifier("… mais le dépôt protégé reste en lecture seule",
+         r["plus_ecrit"][protege] != "ecrit" and not os.path.exists(os.path.join(protege, "t.txt")),
+         r["plus_ecrit"])
+r = sonder_coffre("lecture-sous-ecriture", {"ecriture": [coffre], "lecture": [note]},
+                  {"ecrire_plus": [note]})
+verifier("une lecture déclarée sous une écriture reste en lecture",
+         r["plus_ecrit"][note] != "ecrit", r["plus_ecrit"])
+
+# Déclarations refusées, la raison dite.
+lien = os.path.join(coffre, "lien")
+os.symlink(os.path.expanduser("~"), lien)
+for libelle, bac in (("la racine", {"ecriture": ["/"]}),
+                     ("toute la maison", {"lecture": ["~"]}),
+                     ("un chemin relatif", {"lecture": ["conf"]}),
+                     ("un lien symbolique", {"lecture": [lien]}),
+                     ("le cache npm partagé", {"ecriture": ["~/.npm"]}),
+                     ("une écriture absente", {"ecriture": [os.path.join(coffre, "absent")]})):
+    try:
+        client_mcp.ouvrir("refuse", lancement(bac), confinement=conf_coffre).fermer()
+        verifier(f"déclaration refusée : {libelle}", False, "le serveur est parti")
+    except client_mcp.McpInjoignable as exc:
+        verifier(f"déclaration refusée : {libelle}, la raison dite", "refusée" in str(exc), str(exc))
+shutil.rmtree(coffre, ignore_errors=True)
 
 # 4. masques
 verifier("~/.ssh invisible dans le bac", r["ssh"] is False, r)

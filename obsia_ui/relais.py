@@ -168,9 +168,30 @@ def liste_blanche(dossier_donnees: str) -> dict:
 _PONTS_DECLARES: dict[str, list[str]] = {}
 
 
+#: Combien de serveurs ouverts tiennent chaque pont déclaré (relecture de
+#: #278) : la liste part avec le dernier — un serveur retiré de la
+#: configuration ne garde pas la sienne.
+_TENUES: dict[str, int] = {}
+_VERROU_DECLARES = threading.Lock()
+
+
 def declarer_pont(pont: str, liste: list[str]) -> None:
-    """Pose (ou repose) la liste d'un pont déclaré par le code."""
-    _PONTS_DECLARES[pont] = [e for e in liste if isinstance(e, str)]
+    """Pose (ou repose) la liste d'un pont déclaré par le code, et compte
+    qui la tient ; `retirer_pont` la rend."""
+    with _VERROU_DECLARES:
+        _PONTS_DECLARES[pont] = [e for e in liste if isinstance(e, str)]
+        _TENUES[pont] = _TENUES.get(pont, 0) + 1
+
+
+def retirer_pont(pont: str) -> None:
+    """Le serveur qui tenait ce pont se ferme : au dernier, la liste part."""
+    with _VERROU_DECLARES:
+        reste = _TENUES.get(pont, 0) - 1
+        if reste > 0:
+            _TENUES[pont] = reste
+        else:
+            _TENUES.pop(pont, None)
+            _PONTS_DECLARES.pop(pont, None)
 
 
 def avec_ponts_declares(la_liste: dict) -> dict:

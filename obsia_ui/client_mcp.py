@@ -25,6 +25,7 @@ from dataclasses import dataclass
 import collections
 import json
 import os
+import re
 import shutil
 import queue
 import subprocess
@@ -68,8 +69,17 @@ class McpInjoignable(Exception):
 @dataclass
 class Confinement:
     """Ce que l'instance sait et qu'un serveur ne recalcule pas : la socket
-    de **son** relais."""
+    **principale** de son relais (celle du pont s'en déduit), le coffre —
+    masqué sauf déclaration — et les chemins qu'aucune déclaration n'ouvre
+    en écriture (le dépôt produit, d'où vient le gabarit des déclarations ;
+    le dossier de données de l'interface)."""
     socket_relais: str
+    coffre: str = ""
+    proteges: tuple = ()
+
+
+class DeclarationRefusee(Exception):
+    """Une déclaration `bac` qu'on ne monte pas — la raison la nomme."""
 
 
 #: Épreuve seulement : un serveur hors bac. Le serveur ne l'emploie jamais —
@@ -82,6 +92,10 @@ ENV_PROXY = {cle: f"http://127.0.0.1:{PORT_TRANSFEREUR}"
              for cle in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
 ENV_PROXY.update({"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1",
                   "NODE_USE_ENV_PROXY": "1"})
+#: Le cache npm **propre au serveur** (relecture de #278) : un cache partagé
+#: (`~/.npm`) laissé en écriture serait du code qu'un `npx` lancé hors bac
+#: exécuterait plus tard avec tous les droits.
+DOSSIER_CACHES = os.path.join("~", ".cache", "obsia-ui", "mcp")
 
 
 def pont(nom: str) -> str:
@@ -89,38 +103,76 @@ def pont(nom: str) -> str:
     return f"mcp:{nom}"
 
 
-def declaration(lancement: dict) -> dict:
-    """La déclaration `bac` d'une entrée, lue strictement : des listes de
-    chaînes, `~` développé ; tout le reste vaut rien (bac fermé)."""
+def _sous(chemin: str, parent: str) -> bool:
+    return bool(parent) and (chemin == parent or chemin.startswith(parent.rstrip(os.sep) + os.sep))
+
+
+def declaration(lancement: dict, maison: str = "") -> dict:
+    """La déclaration `bac` d'une entrée, lue strictement ; lève
+    `DeclarationRefusee` en nommant le chemin fautif. Règles (relecture de
+    #278) : chemins absolus après `~` ; **aucun lien** sur le chemin (un lien
+    remplacé entre deux lancements mènerait ailleurs, `~/.ssh` compris) ;
+    ni `/`, ni la maison entière, ni un de ses parents ; ni `~/.npm` en
+    écriture (cache partagé) ; un chemin d'écriture doit exister."""
+    maison = os.path.realpath(maison or os.path.expanduser("~"))
     brute = lancement.get("bac") if isinstance(lancement.get("bac"), dict) else {}
-    def liste(cle, chemins=True):
+
+    def chemins(cle):
         valeurs = brute.get(cle) if isinstance(brute.get(cle), list) else []
-        valeurs = [v for v in valeurs if isinstance(v, str) and v.strip()]
-        return [os.path.expanduser(v) for v in valeurs] if chemins else valeurs
-    return {"ecriture": liste("ecriture"), "lecture": liste("lecture"),
-            "reseau": liste("reseau", chemins=False)}
+        rendus = []
+        for brut in (v for v in valeurs if isinstance(v, str) and v.strip()):
+            chemin = os.path.expanduser(brut.strip())
+            if not os.path.isabs(chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) n'est pas un chemin absolu")
+            chemin = os.path.normpath(chemin)
+            if os.path.lexists(chemin) and os.path.realpath(chemin) != chemin:
+                raise DeclarationRefusee(f"« {brut} » ({cle}) passe par un lien symbolique")
+            if chemin == os.sep or _sous(maison, chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) ouvrirait la racine ou toute la maison")
+            if cle == "ecriture":
+                if _sous(chemin, os.path.join(maison, ".npm")):
+                    raise DeclarationRefusee(f"« {brut} » : le cache npm partagé ne s'ouvre pas en "
+                                             "écriture — chaque serveur a le sien")
+                if not os.path.exists(chemin):
+                    raise DeclarationRefusee(f"« {brut} » (ecriture) n'existe pas")
+            rendus.append(chemin)
+        return rendus
+
+    reseau = brute.get("reseau") if isinstance(brute.get("reseau"), list) else []
+    return {"ecriture": chemins("ecriture"), "lecture": chemins("lecture"),
+            "reseau": [v for v in reseau if isinstance(v, str) and v.strip()]}
 
 
-def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_relais: str,
-                maison: str) -> list[str]:
-    """`bwrap` + murs + transféreur du relais. Tout en lecture seule ; `$HOME`,
-    `/run` et `/tmp` jetables ; ce qui est déclaré revient (lecture, puis
-    écriture) **après** les masques ; la socket du relais en dernier."""
+def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
+                maison: str, coffre: str = "", proteges=(), cache: str = "") -> list[str]:
+    """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
+    `/tmp` **et le coffre** jetables ; puis, dans cet ordre : l'écriture
+    déclarée, la lecture déclarée (une lecture sous une écriture reste en
+    lecture), les chemins protégés remis en lecture seule par-dessus tout ;
+    la socket **du pont** en dernier."""
     from . import relais as module_relais
-    argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
+    argv = [bwrap, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp", "--tmpfs", "/run"]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
+    if coffre and os.path.isdir(coffre):
+        argv += ["--tmpfs", coffre]
+    if cache:
+        argv += ["--bind", cache, cache]
+    for chemin in decl["ecriture"]:
+        argv += ["--bind", chemin, chemin]
     for chemin in decl["lecture"]:
         argv += ["--ro-bind-try", chemin, chemin]
-    for chemin in decl["ecriture"]:
-        if os.path.isdir(chemin) or os.path.isfile(chemin):
-            argv += ["--bind", chemin, chemin]
-    argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
+    for chemin in proteges:
+        visible = any(_sous(chemin, d) or _sous(d, chemin)
+                      for d in decl["ecriture"] + decl["lecture"])
+        if chemin and os.path.exists(chemin) and visible:
+            argv += ["--ro-bind", chemin, chemin]
+    argv += ["--unshare-net", "--ro-bind", socket_pont, socket_pont]
     python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
     return argv + [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
-                   socket_relais, nom, pont(nom), str(PORT_TRANSFEREUR)]
+                   socket_pont, nom, pont(nom), str(PORT_TRANSFEREUR)]
 
 
 def ouvrir(nom: str, lancement: dict, delai: float = DELAI,
@@ -213,6 +265,9 @@ class ClientStdio(Client):
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 env=env, text=True, encoding="utf-8", errors="replace", bufsize=1)
         except OSError as exc:
+            if getattr(self, "_pont_declare", ""):
+                from . import relais as module_relais
+                module_relais.retirer_pont(self._pont_declare)
             raise McpInjoignable(f"{nom} : impossible de lancer « {argv[0]} » ({exc}).") from exc
         self._lignes: queue.Queue = queue.Queue()
         self._erreurs: collections.deque = collections.deque(maxlen=LIGNES_ERREUR)
@@ -220,8 +275,7 @@ class ClientStdio(Client):
         self._fil_erreurs = threading.Thread(target=self._lire_erreurs, daemon=True)
         self._fil_erreurs.start()
 
-    @staticmethod
-    def _dans_le_bac(nom: str, lancement: dict, argv: list, env: dict,
+    def _dans_le_bac(self, nom: str, lancement: dict, argv: list, env: dict,
                      confinement) -> list:
         """Fail-closed : ni confinement, ni bwrap, ni relais vivant — le
         serveur ne part pas, et l'échec le dit."""
@@ -233,11 +287,25 @@ class ClientStdio(Client):
             raise McpInjoignable(f"{nom} : le bac à sable (bubblewrap) manque — le serveur ne part pas.")
         if not module_relais.vivant(confinement.socket_relais):
             raise McpInjoignable(f"{nom} : le relais réseau de l'interface est absent — le serveur ne part pas.")
-        decl = declaration(lancement)
+        maison = os.path.realpath(os.path.expanduser("~"))
+        try:
+            decl = declaration(lancement, maison)
+        except DeclarationRefusee as exc:
+            raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
+        socket_pont = module_relais.socket_du_pont(confinement.socket_relais, pont(nom))
+        if not socket_pont:
+            raise McpInjoignable(f"{nom} : le relais n'a pas ouvert la socket de son pont — "
+                                 "le serveur ne part pas.")
         module_relais.declarer_pont(pont(nom), decl["reseau"])
+        self._pont_declare = pont(nom)
+        cache = os.path.join(os.path.expanduser(DOSSIER_CACHES), re.sub(r"[^A-Za-z0-9._-]", "_", nom))
+        os.makedirs(os.path.join(cache, "npm"), exist_ok=True)
         env.update(ENV_PROXY)
-        return argv_du_bac(bwrap, nom, decl, confinement.socket_relais,
-                           os.path.expanduser("~")) + argv
+        env["npm_config_cache"] = os.path.join(cache, "npm")
+        proteges = tuple(os.path.realpath(p) for p in confinement.proteges if p)
+        coffre = os.path.realpath(confinement.coffre) if confinement.coffre else ""
+        return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
+                           proteges=proteges, cache=cache) + argv
 
     def _lire(self):
         while True:
@@ -305,6 +373,10 @@ class ClientStdio(Client):
                               "error": {"code": -32601, "message": "non pris en charge"}})
 
     def fermer(self) -> None:
+        pont_tenu, self._pont_declare = getattr(self, "_pont_declare", ""), ""
+        if pont_tenu:
+            from . import relais as module_relais
+            module_relais.retirer_pont(pont_tenu)
         if self._proc.poll() is None:
             try:
                 self._proc.stdin.close()

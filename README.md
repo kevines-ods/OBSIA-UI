@@ -170,16 +170,20 @@ Un MCP coché qui garde une valeur d'exemple, ou à qui manque `command` (stdio)
 
 #### Le bac d'un serveur stdio d'un modèle direct — `bac`
 
-Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : chacun part dans un bac (bwrap), réseau coupé, `$HOME`, `/run` et `/tmp` masqués, tout le reste en **lecture seule**. Ce dont il a besoin se déclare dans son entrée, sous `bac` ; rien de déclaré, rien d'ouvert :
+Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : chacun part dans un bac (bwrap), réseau coupé, `$HOME`, `/run`, `/tmp` **et le coffre** masqués, tout le reste en **lecture seule**. Ce dont il a besoin se déclare dans son entrée, sous `bac` ; rien de déclaré, rien d'ouvert :
 
 ```json
 {"mcpServers": {"coffre-parent": {"bac": {
-  "ecriture": ["/chemin/du/coffre", "~/.npm"],
+  "ecriture": ["/chemin/du/coffre"],
   "lecture": ["~/.config/un-fichier-d-identifiants"],
   "reseau": ["registry.npmjs.org:443"]}}}}
 ```
 
-`ecriture` et `lecture` sont des chemins (`~` développé), `reseau` des `hôte:port` exacts : ce qui sort passe par le relais sous le pont `mcp:<nom>`, une adresse non listée est refusée et consignée. Sans bwrap ou sans relais vivant, le serveur ne part pas, et le fil le dit. Un serveur lancé par npx a besoin de son cache (`~/.npm` en écriture) et du registre npm. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
+- `ecriture` et `lecture` : chemins **absolus** (`~` développé), **sans lien symbolique**, ni `/`, ni la maison entière ; un chemin d'écriture doit exister. Une déclaration refusée empêche le départ, et le fil dit pourquoi.
+- Une lecture déclarée sous une écriture reste en lecture. Le dépôt produit (`<coffre>/OBSIA`, d'où vient le gabarit des déclarations) et le dossier de données de l'interface restent **en lecture seule** même sous un coffre déclaré en écriture.
+- `reseau` : des `hôte:port` exacts ; ce qui sort passe par le relais sous le pont `mcp:<nom>` (sa propre socket), une adresse non listée est refusée et consignée.
+- npm : chaque serveur a **son** cache (`~/.cache/obsia-ui/mcp/<nom>/npm`) ; le cache partagé `~/.npm` ne s'ouvre jamais en écriture. Un serveur npx a besoin du registre (`registry.npmjs.org:443`).
+- Sans bwrap ou sans relais vivant, le serveur ne part pas. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
 
 ### Les équipes, et où elles vivent
 

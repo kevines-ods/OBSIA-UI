@@ -2134,8 +2134,13 @@ class SessionsMixin:
             try:
                 ouverts[serveur.nom] = (serveur, client_mcp.ouvrir(
                     serveur.nom, serveur.lancement,
-                    confinement=client_mcp.Confinement(module_relais.chemin_socket(
-                        self.deps.config.dossier_donnees))))
+                    confinement=client_mcp.Confinement(
+                        module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                        coffre=self.deps.config.chemin_coffre,
+                        # Le dépôt produit porte le gabarit des déclarations :
+                        # jamais en écriture, même sous un coffre déclaré.
+                        proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),
+                                  self.deps.config.dossier_donnees))))
             except client_mcp.McpInjoignable as exc:
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
         # L'outil de l'interface aux modèles directs (2026-11-22, décision de
