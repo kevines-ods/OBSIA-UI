@@ -513,14 +513,17 @@ def _chemin_local_sur(mot: str) -> bool:
 
 def ssh_simple(commande: str, destinations=()) -> bool:
     """Vrai si la commande est un `ssh`/`scp`/`rsync` **nu** (ni chemin, ni
-    `./ssh`), sans rien que le shell local interprète (`;`, `&`, `|`, `<`,
-    `>`, `$`, `` ` ``, retour à la ligne, barre oblique inverse), aux seules
+    `./ssh`), écrite — hors guillemets simples — avec les seuls caractères
+    `[A-Za-z0-9 _.,:/@=+%-]` (rien que bash développe ou interprète : ni
+    `"`, ni `~`, ni joker, ni accolade, ni `$`…), aux seules
     options admises, et dont la machine est l'une des `destinations` (alias
     ou hôte de `~/.ssh/config`). Pour `scp`/`rsync` : au moins un côté
     distant listé, les chemins locaux dans le dossier de travail.
 
     Une commande distante entre guillemets simples (`ssh h 'a; b'`) part sur
-    la machine distante : la limite assumée du pont (décision n°4)."""
+    la machine distante : la limite assumée du pont (décision n°4). Refusés à
+    tort, mais sûrs (carte) : `scp h:~/f .`, `ssh h "df -h"`, un joker
+    distant — les écrire entre guillemets simples."""
     # Ce que bash développe avant ssh — accolades, jokers, `~`, `$`… — ne se
     # filtre pas par liste noire (relecture n°3 de #280 : `{-oX,}` devenait
     # une option). Liste **blanche** : hors guillemets simples bien formés,

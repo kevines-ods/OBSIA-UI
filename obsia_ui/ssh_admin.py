@@ -170,8 +170,11 @@ class AgentAdmin:
             # Une clé à phrase de passe ne se charge pas sans elle : dite, pas attendue.
             subprocess.run([ajout, cle], env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, timeout=10)
-        liste = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
-        self._chargees = {" ".join(l.split()[:2]) for l in liste.stdout.splitlines() if l.strip()}
+        try:
+            liste = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True, timeout=5)
+            self._chargees = {" ".join(l.split()[:2]) for l in liste.stdout.splitlines() if l.strip()}
+        except subprocess.TimeoutExpired:
+            self._chargees = set()
         self._preparer_bac(blocs)
         module_relais.declarer_pont(PONT, liste_du_pont(blocs))
 
@@ -220,10 +223,16 @@ class AgentAdmin:
             if not (ajout and self.disponible and self._chargees):
                 return
             env = {"SSH_AUTH_SOCK": self.socket, "PATH": os.environ.get("PATH", "")}
-            sortie = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
-            presentes = {" ".join(l.split()[:2]) for l in sortie.stdout.splitlines() if l.strip()}
-            if sortie.returncode == 0 and presentes == self._chargees:
-                return
+            # Borné (relecture n°4) : un agent saturé depuis le bac ne garde
+            # pas le verrou — le dépassement vaut un écart, donc une relance.
+            try:
+                sortie = subprocess.run([ajout, "-L"], env=env, capture_output=True,
+                                        text=True, timeout=5)
+                presentes = {" ".join(l.split()[:2]) for l in sortie.stdout.splitlines() if l.strip()}
+                if sortie.returncode == 0 and presentes == self._chargees:
+                    return
+            except subprocess.TimeoutExpired:
+                pass
             try:
                 os.kill(self._pid, signal.SIGTERM)
             except OSError:
