@@ -20,9 +20,14 @@ outil n'en cache un autre. Bibliothèque standard seule.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import collections
+import hashlib
 import json
 import os
+import re
+import shutil
 import queue
 import subprocess
 import threading
@@ -52,10 +57,186 @@ class McpInjoignable(Exception):
     """Un serveur qu'on n'a pas pu ouvrir ou qui a cessé de répondre — nommé."""
 
 
-def ouvrir(nom: str, lancement: dict, delai: float = DELAI) -> "Client":
-    """Ouvre le serveur et l'initialise ; lève `McpInjoignable` en le nommant."""
+#: Le bac d'un serveur stdio (2026-11-24, décision de l'utilisateur) : il
+#: tournait avec tous les droits de l'interface et un réseau libre. Il part
+#: désormais sous bwrap, réseau coupé, `$HOME` et `/run` masqués, tout en
+#: lecture seule — sauf ce que **son entrée** déclare sous `bac` :
+#:
+#:     "bac": {"ecriture": ["/srv/mon-coffre"], "lecture": ["~/.config/x"],
+#:             "reseau": ["api.github.com:443"]}
+#:
+#: Rien de déclaré : bac fermé — ni écriture, ni réseau. Ce qui sort passe
+#: par le relais sous le pont `mcp:<nom>`, dont la liste est `reseau`.
+@dataclass
+class Confinement:
+    """Ce que l'instance sait et qu'un serveur ne recalcule pas : la socket
+    **principale** de son relais (celle du pont s'en déduit), le coffre —
+    masqué sauf déclaration — et les chemins qu'aucune déclaration n'ouvre
+    en écriture (le dépôt produit, d'où vient le gabarit des déclarations ;
+    le dossier de données de l'interface)."""
+    socket_relais: str
+    coffre: str = ""
+    proteges: tuple = ()
+
+
+class DeclarationRefusee(Exception):
+    """Une déclaration `bac` qu'on ne monte pas — la raison la nomme."""
+
+
+#: Épreuve seulement : un serveur hors bac. Le serveur ne l'emploie jamais —
+#: sans `Confinement`, un serveur stdio ne part pas.
+HORS_BAC = "hors-bac"
+PORT_TRANSFEREUR = 3128
+#: Ce que les outils lisent pour joindre le relais ; node ne lit `HTTPS_PROXY`
+#: qu'avec `NODE_USE_ENV_PROXY` (node ≥ 24).
+ENV_PROXY = {cle: f"http://127.0.0.1:{PORT_TRANSFEREUR}"
+             for cle in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
+ENV_PROXY.update({"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1",
+                  "NODE_USE_ENV_PROXY": "1"})
+#: Le cache npm **propre au serveur** (relecture de #278) : un cache partagé
+#: (`~/.npm`) laissé en écriture serait du code qu'un `npx` lancé hors bac
+#: exécuterait plus tard avec tous les droits.
+DOSSIER_CACHES = os.path.join("~", ".cache", "obsia-ui", "mcp")
+
+
+def pont(nom: str) -> str:
+    """Le pont qu'un serveur nomme au relais."""
+    return f"mcp:{nom}"
+
+
+def _sous(chemin: str, parent: str) -> bool:
+    return bool(parent) and (chemin == parent or chemin.startswith(parent.rstrip(os.sep) + os.sep))
+
+
+def declaration(lancement: dict, maison: str = "", coffre: str = "") -> dict:
+    """La déclaration `bac` d'une entrée, lue strictement ; lève
+    `DeclarationRefusee` en nommant le chemin fautif. Règles (relectures de
+    #278) :
+
+    - tout chemin : absolu après `~`, **existant**, **sans lien** sur le
+      chemin ; ni `/`, ni la maison ou un de ses parents, ni un parent du
+      coffre (il démasquerait tout le coffre) ;
+    - écriture : **rien sous la maison** (chaque serveur a son cache, posé
+      par l'interface) ; dans le coffre, ni sa racine, ni un dossier caché
+      de premier niveau (`.claude`, `.githooks`, `.opencode`… : ce qu'un
+      programme hors bac exécute ou lit comme consigne) — sauf `.git`, dont
+      `config` et `hooks` restent protégés —, ni `OBSIA`, ni un fichier de
+      premier niveau (`CLAUDE.md`, `AGENTS.md`, `opencode.json`…)."""
+    maison = os.path.realpath(maison or os.path.expanduser("~"))
+    coffre = os.path.realpath(coffre) if coffre else ""
+    brute = lancement.get("bac") if isinstance(lancement.get("bac"), dict) else {}
+
+    def chemins(cle):
+        valeurs = brute.get(cle) if isinstance(brute.get(cle), list) else []
+        rendus = []
+        for brut in (v for v in valeurs if isinstance(v, str) and v.strip()):
+            chemin = os.path.expanduser(brut.strip())
+            if not os.path.isabs(chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) n'est pas un chemin absolu")
+            chemin = os.path.normpath(chemin)
+            if not os.path.exists(chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) n'existe pas")
+            if os.path.realpath(chemin) != chemin:
+                raise DeclarationRefusee(f"« {brut} » ({cle}) passe par un lien symbolique")
+            if chemin == os.sep or _sous(maison, chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) ouvrirait la racine ou toute la maison")
+            if coffre and chemin != coffre and _sous(coffre, chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) contient le coffre et le démasquerait")
+            if cle == "ecriture":
+                if _sous(chemin, maison):
+                    raise DeclarationRefusee(f"« {brut} » : rien ne s'écrit sous la maison — chaque "
+                                             "serveur a son cache, posé par l'interface")
+                if coffre and _sous(chemin, coffre):
+                    relatif = os.path.relpath(chemin, coffre)
+                    premier = relatif.split(os.sep)[0]
+                    if chemin == coffre:
+                        raise DeclarationRefusee(f"« {brut} » : la racine du coffre ne s'ouvre pas en "
+                                                 "écriture — nommer ses dossiers")
+                    if (premier.startswith(".") and premier != ".git") or premier == "OBSIA":
+                        raise DeclarationRefusee(f"« {brut} » : « {premier} » ne s'ouvre pas en écriture "
+                                                 "(exécuté ou lu comme consigne hors du bac)")
+                    if os.sep not in relatif and not os.path.isdir(chemin):
+                        raise DeclarationRefusee(f"« {brut} » : un fichier de la racine du coffre ne "
+                                                 "s'ouvre pas en écriture")
+            rendus.append(chemin)
+        return rendus
+
+    reseau = brute.get("reseau") if isinstance(brute.get("reseau"), list) else []
+    return {"ecriture": chemins("ecriture"), "lecture": chemins("lecture"),
+            "reseau": [v for v in reseau if isinstance(v, str) and v.strip()]}
+
+
+#: Profondeur de la recherche des dépôts git sous une écriture déclarée
+#: (`0-PROJETS/<projet>/code/.git` : 3) ; ce qu'on ne descend jamais.
+PROFONDEUR_DEPOTS = 5
+_SANS_DESCENTE = {"node_modules", ".venv", "venv", "__pycache__", ".git", ".cache"}
+
+
+def git_imbriques(ecritures: list[str], profondeur: int = PROFONDEUR_DEPOTS) -> list[str]:
+    """Ce qui, dans les dépôts git trouvés sous une écriture déclarée, fait
+    exécuter un programme à git : `.git/hooks`, `.git/config` — et un `.git`
+    **fichier** (worktree), qui dirait à git où chercher les deux. Rendus en
+    lecture seule dans le bac (relecture n°3 de #278, décision de
+    l'utilisateur) : le serveur écrit le code, pas ce que git exécute. Les liens
+    ne se suivent pas ; un dépôt créé plus tard est vu au lancement suivant."""
+    trouves: list[str] = []
+    for racine in ecritures:
+        if not os.path.isdir(racine):
+            continue
+        base = racine.rstrip(os.sep).count(os.sep)
+        for dossier, sous, fichiers in os.walk(racine, followlinks=False):
+            if ".git" in sous:
+                for cible in ("hooks", "config"):
+                    chemin = os.path.join(dossier, ".git", cible)
+                    if os.path.lexists(chemin):
+                        trouves.append(chemin)
+            if ".git" in fichiers:
+                trouves.append(os.path.join(dossier, ".git"))
+            if dossier.count(os.sep) - base >= profondeur:
+                sous[:] = []
+            else:
+                sous[:] = [d for d in sous if d not in _SANS_DESCENTE]
+    return trouves
+
+
+def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
+                maison: str, coffre: str = "", proteges=(), cache: str = "") -> list[str]:
+    """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
+    `/tmp` **et le coffre** jetables ; puis, dans cet ordre : l'écriture
+    déclarée, la lecture déclarée (une lecture sous une écriture reste en
+    lecture), les chemins protégés remis en lecture seule par-dessus tout ;
+    la socket **du pont** en dernier."""
+    from . import relais as module_relais
+    argv = [bwrap, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session",
+            "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/tmp", "--tmpfs", "/run"]
+    if maison and os.path.isdir(maison):
+        argv += ["--tmpfs", maison]
+    if coffre and os.path.isdir(coffre):
+        argv += ["--tmpfs", coffre]
+    if cache:
+        argv += ["--bind", cache, cache]
+    for chemin in decl["ecriture"]:
+        argv += ["--bind", chemin, chemin]
+    for chemin in decl["lecture"]:
+        argv += ["--ro-bind-try", chemin, chemin]
+    for chemin in proteges:
+        visible = any(_sous(chemin, d) or _sous(d, chemin)
+                      for d in decl["ecriture"] + decl["lecture"])
+        if chemin and os.path.exists(chemin) and visible:
+            argv += ["--ro-bind", chemin, chemin]
+    argv += ["--unshare-net", "--ro-bind", socket_pont, socket_pont]
+    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
+    return argv + [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
+                   socket_pont, nom, pont(nom), str(PORT_TRANSFEREUR)]
+
+
+def ouvrir(nom: str, lancement: dict, delai: float = DELAI,
+           confinement: "Confinement | str | None" = None) -> "Client":
+    """Ouvre le serveur et l'initialise ; lève `McpInjoignable` en le nommant.
+    Un serveur stdio exige un `Confinement` (ou `HORS_BAC`, épreuve seule)."""
     genre = (lancement.get("type") or "stdio").lower()
-    client = ClientStdio(nom, lancement, delai) if genre == "stdio" else \
+    client = ClientStdio(nom, lancement, delai, confinement) if genre == "stdio" else \
         ClientHttp(nom, lancement, delai) if genre in ("http", "sse") else None
     if client is None:
         raise McpInjoignable(f"{nom} : transport « {genre} » inconnu.")
@@ -127,22 +308,75 @@ _TROP_LONGUE = object()
 
 
 class ClientStdio(Client):
-    def __init__(self, nom: str, lancement: dict, delai: float):
+    def __init__(self, nom: str, lancement: dict, delai: float,
+                 confinement: "Confinement | str | None" = None):
         super().__init__(nom, delai)
         env = {k: v for k, v in os.environ.items() if k in ENV_PERMIS}
         env.update({k: str(v) for k, v in (lancement.get("env") or {}).items()})
         argv = [lancement.get("command", "")] + [str(a) for a in lancement.get("args") or []]
+        if confinement != HORS_BAC:
+            argv = self._dans_le_bac(nom, lancement, argv, env, confinement)
         try:
             self._proc = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 env=env, text=True, encoding="utf-8", errors="replace", bufsize=1)
         except OSError as exc:
+            if getattr(self, "_pont_declare", ""):
+                from . import relais as module_relais
+                module_relais.retirer_pont(self._pont_declare)
             raise McpInjoignable(f"{nom} : impossible de lancer « {argv[0]} » ({exc}).") from exc
         self._lignes: queue.Queue = queue.Queue()
         self._erreurs: collections.deque = collections.deque(maxlen=LIGNES_ERREUR)
         threading.Thread(target=self._lire, daemon=True).start()
         self._fil_erreurs = threading.Thread(target=self._lire_erreurs, daemon=True)
         self._fil_erreurs.start()
+
+    def _dans_le_bac(self, nom: str, lancement: dict, argv: list, env: dict,
+                     confinement) -> list:
+        """Fail-closed : ni confinement, ni bwrap, ni relais vivant — le
+        serveur ne part pas, et l'échec le dit."""
+        from . import relais as module_relais
+        if not isinstance(confinement, Confinement) or not confinement.socket_relais:
+            raise McpInjoignable(f"{nom} : aucun bac fourni — un serveur stdio ne part pas hors bac.")
+        bwrap = shutil.which("bwrap")
+        if not bwrap:
+            raise McpInjoignable(f"{nom} : le bac à sable (bubblewrap) manque — le serveur ne part pas.")
+        if not module_relais.vivant(confinement.socket_relais):
+            raise McpInjoignable(f"{nom} : le relais réseau de l'interface est absent — le serveur ne part pas.")
+        maison = os.path.realpath(os.path.expanduser("~"))
+        coffre = os.path.realpath(confinement.coffre) if confinement.coffre else ""
+        try:
+            decl = declaration(lancement, maison, coffre)
+        except DeclarationRefusee as exc:
+            raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
+        socket_pont = module_relais.socket_du_pont(confinement.socket_relais, pont(nom))
+        if not socket_pont:
+            raise McpInjoignable(f"{nom} : le relais n'a pas ouvert la socket de son pont — "
+                                 "le serveur ne part pas.")
+        # Le cache se nomme par empreinte : un nom « .. » ne remonte nulle part,
+        # deux noms voisins ne partagent rien (relecture de #278).
+        empreinte = hashlib.sha256(nom.encode("utf-8")).hexdigest()[:16]
+        cache = os.path.join(os.path.expanduser(DOSSIER_CACHES), empreinte)
+        try:
+            os.makedirs(os.path.join(cache, "npm"), exist_ok=True)
+        except OSError as exc:
+            raise McpInjoignable(f"{nom} : son cache ne se crée pas ({exc.strerror or exc}).") from exc
+        env.update(ENV_PROXY)
+        env["npm_config_cache"] = os.path.join(cache, "npm")
+        proteges = tuple(os.path.realpath(p) for p in confinement.proteges if p)
+        # Revalidée au dernier moment : la fenêtre entre contrôle et montage
+        # se réduit à l'appel de bwrap (relecture de #278).
+        try:
+            decl = declaration(lancement, maison, coffre)
+        except DeclarationRefusee as exc:
+            raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
+        proteges += tuple(git_imbriques(decl["ecriture"]))
+        # Le pont se déclare en dernier : aucune erreur ne peut plus le laisser
+        # compté sans serveur (le Popen qui échoue le retire).
+        module_relais.declarer_pont(pont(nom), decl["reseau"])
+        self._pont_declare = pont(nom)
+        return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
+                           proteges=proteges, cache=cache) + argv
 
     def _lire(self):
         while True:
@@ -210,6 +444,10 @@ class ClientStdio(Client):
                               "error": {"code": -32601, "message": "non pris en charge"}})
 
     def fermer(self) -> None:
+        pont_tenu, self._pont_declare = getattr(self, "_pont_declare", ""), ""
+        if pont_tenu:
+            from . import relais as module_relais
+            module_relais.retirer_pont(pont_tenu)
         if self._proc.poll() is None:
             try:
                 self._proc.stdin.close()
