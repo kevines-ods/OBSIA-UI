@@ -8,6 +8,10 @@ l'utilisateur, hors du bac :
   l'empreinte du dossier de données de **son instance** (S4b : une seconde
   interface — un serveur de test, notamment — ne peut plus détourner la
   socket du vrai service) ; jamais un port TCP sur la machine ;
+- **une socket par pont** (2026-11-24) : l'interface demande à la socket
+  principale celle d'un pont (`socket_du_pont`), et c'est **elle seule** qui
+  est montée dans le bac — le pont se lit à la socket, jamais à un en-tête
+  posé dans le bac ; la socket principale ne donne accès à aucune liste ;
 - la socket est montée dans le bac, où un transféreur TCP→unix écoute
   `127.0.0.1:3128` (netns du bac — invisible ailleurs) et porte tout vers
   elle ; `SOURCE_TRANSFEREUR` en est le source, embarqué : le bac n'a pas
@@ -45,6 +49,7 @@ import hashlib
 import json
 import os
 import selectors
+import re
 import socket
 import threading
 import time
@@ -338,6 +343,44 @@ os.execvp(sys.argv[5], sys.argv[5:])
 #: c'est ce qui distingue « ma socket » d'une socket d'une autre instance.
 DEMANDE_JETON = "X-Obsia-Relais-Jeton"
 
+#: Le pont authentifié (2026-11-24, relecture de #278, mesuré) : l'en-tête
+#: `X-Obsia-Sous-Agent-Pont` est posé **dans le bac**, où la socket du relais
+#: est joignable — un bac pouvait donc emprunter la liste de n'importe quel
+#: pont (depuis le harnais, pont `direct`, l'en-tête `acp:claude` ouvrait
+#: `api.anthropic.com`). Désormais le pont se lit à la **socket** : le relais
+#: en ouvre une par pont, sur demande de l'interface (hors bac), et chaque bac
+#: ne reçoit que la sienne. L'en-tête ne compte plus ; la socket principale ne
+#: donne accès à aucune liste.
+DEMANDE_PONT = "X-Obsia-Relais-Pont"
+#: Un nom de pont : court, sans chemin, sans espace — il nomme un fichier
+#: (par empreinte) et une ligne de la liste, jamais un secret.
+_PONT_VALIDE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,59}$")
+
+
+def chemin_du_pont(chemin_principal: str, pont: str) -> str:
+    """La socket d'un pont, à côté de la socket principale de l'instance."""
+    empreinte = hashlib.sha256(pont.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
+
+
+def socket_du_pont(chemin_principal: str, pont: str) -> str:
+    """Demande au relais vivant la socket de ce pont (ouverte s'il le faut) ;
+    chaîne vide si le relais ne répond pas ou refuse le nom. Appelée par
+    l'interface, jamais depuis un bac."""
+    if not _PONT_VALIDE.match(pont or ""):
+        return ""
+    essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    essai.settimeout(3)
+    try:
+        essai.connect(chemin_principal)
+        essai.sendall(f"{DEMANDE_PONT}: {pont}\r\n\r\n".encode())
+        rendu = essai.recv(512).decode("utf-8", "replace").strip()
+    except OSError:
+        return ""
+    finally:
+        essai.close()
+    return rendu if rendu == chemin_du_pont(chemin_principal, pont) and os.path.exists(rendu) else ""
+
 #: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
 #: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
 #: PR #211 : seule l'échec de connexion vaut restant mort).
@@ -472,6 +515,9 @@ class Relais:
         self._compteur = threading.Lock()
         self._actives = 0
         self._par_etiquette: dict[str, int] = {}
+        #: Les sockets par pont : `pont -> (serveur, chemin, inode)`.
+        self._ponts: dict[str, tuple] = {}
+        self._verrou_ponts = threading.Lock()
 
     def demarrer(self) -> None:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
@@ -542,8 +588,17 @@ class Relais:
             essai.close()
 
     def arreter(self) -> None:
-        """Refermé avec l'interface ; la socket part avec."""
+        """Refermé avec l'interface ; la socket part avec — et celles des ponts."""
         self._stop.set()
+        with self._verrou_ponts:
+            for serveur, chemin, ino in self._ponts.values():
+                try:
+                    serveur.close()
+                    if os.path.lexists(chemin) and os.stat(chemin).st_ino == ino:
+                        os.unlink(chemin)
+                except OSError:
+                    pass
+            self._ponts.clear()
         if self._serveur is not None:
             try:
                 self._serveur.close()
@@ -577,10 +632,33 @@ class Relais:
             self._liste_mtime = mtime
         return self._liste
 
-    def _ecouter(self) -> None:
+    def ouvrir_pont(self, pont: str) -> str:
+        """La socket de ce pont, ouverte une fois (idempotent) ; chaîne vide
+        pour un nom refusé. Tout ce qui y arrive est jugé sur **ce** pont."""
+        if not _PONT_VALIDE.match(pont or ""):
+            return ""
+        with self._verrou_ponts:
+            if pont in self._ponts:
+                return self._ponts[pont][1]
+            chemin = chemin_du_pont(self.chemin, pont)
+            if os.path.lexists(chemin):
+                os.unlink(chemin)  # un restant : seul ce relais pose ces noms
+            serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            serveur.bind(chemin)
+            os.chmod(chemin, 0o600)
+            serveur.listen(16)
+            serveur.settimeout(0.2)
+            self._ponts[pont] = (serveur, chemin, os.stat(chemin).st_ino)
+        threading.Thread(target=self._ecouter, args=(serveur, pont), daemon=True,
+                         name=f"relais-{pont}").start()
+        return chemin
+
+    def _ecouter(self, serveur: "Optional[socket.socket]" = None,
+                 pont: "Optional[str]" = None) -> None:
+        serveur = serveur or self._serveur
         while not self._stop.is_set():
             try:
-                conn, _ = self._serveur.accept()
+                conn, _ = serveur.accept()
             except socket.timeout:
                 continue
             except OSError:
@@ -592,7 +670,7 @@ class Relais:
             if complet:
                 self._refuser(conn, "plafond")
                 continue
-            threading.Thread(target=self._servir, args=(conn,), daemon=True).start()
+            threading.Thread(target=self._servir, args=(conn, pont), daemon=True).start()
 
     def _refuser(self, client: socket.socket, raison: str,
                   sous_agent: str = "", hote: str = "", port: int = 0) -> None:
@@ -608,7 +686,7 @@ class Relais:
             pass
         self._consigner(sous_agent, hote, port, 0, 0, 0, refus=raison)
 
-    def _servir(self, client: socket.socket) -> None:
+    def _servir(self, client: socket.socket, pont_de_la_socket: "Optional[str]" = None) -> None:
         """Une connexion, un fil, des bornes partout : lire la tête bornée,
         valider la cible, joindre sous délai, recopier sans jamais dormir
         indéfiniment — et consigner une ligne, la seule."""
@@ -625,7 +703,17 @@ class Relais:
                     # une tête qui dépasse la borne : refermée et consignée
                     self._refuser(client, "tete")
                 return  # la sonde de vie du bac, ou rien : on ne consigne pas
-            sous_agent, pont, lignes = self._l_etiquette(tete)
+            sous_agent, _pont_annonce, lignes = self._l_etiquette(tete)
+            # Le pont est celui de la socket, jamais celui que la tête annonce
+            # (posée dans le bac) ; sur la socket principale : aucun.
+            pont = pont_de_la_socket or ""
+            if lignes and lignes[0].startswith(DEMANDE_PONT + ":") and pont_de_la_socket is None:
+                demande = lignes[0].split(":", 1)[1].strip()
+                try:
+                    client.sendall(self.ouvrir_pont(demande).encode() + b"\r\n")
+                except OSError:
+                    pass
+                return
             if lignes and lignes[0].strip() == DEMANDE_JETON:
                 # S4b : qui est-ce ? Sans journal — c'est une demande
                 # d'identité, pas une connexion.

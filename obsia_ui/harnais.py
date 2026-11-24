@@ -481,13 +481,19 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     if not (contexte.socket_relais and module_relais.vivant(contexte.socket_relais)):
         return ("Erreur : le relais réseau de l'interface est absent : le bac des commandes "
                 "ferme le réseau, et sans relais aucune commande ne se lance.")
+    # Pont authentifié (2026-11-24) : seule la socket du pont `direct` entre
+    # dans le bac — la principale n'y est jamais.
+    socket_pont = module_relais.socket_du_pont(contexte.socket_relais, PONT_RELAIS)
+    if not socket_pont:
+        return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes : "
+                "aucune commande ne se lance.")
     env.update(ENV_PROXY)
     try:
         processus = subprocess.Popen(
             # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
             argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                        socket_relais=contexte.socket_relais)
-            + argv_du_transfereur(contexte.socket_relais, "harnais")
+                        socket_relais=socket_pont)
+            + argv_du_transfereur(socket_pont, "harnais")
             + ["/bin/bash", "-c",
                _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
             cwd=contexte.dossier, env=env,

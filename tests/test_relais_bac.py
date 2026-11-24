@@ -115,13 +115,13 @@ def main():
                         socket_rela=r.chemin)
     texte = " ".join(argv)
     verifier("les murs ferment le réseau", "--unshare-net" in argv)
-    verifier("la socket du relais est montée dans le bac, au même chemin",
-             f"--ro-bind {r.chemin} {r.chemin}"
-             in [argv[i] + " " + argv[i + 1] + " " + argv[i + 2]
-                 for i in range(len(argv) - 2)] or
-             any(argv[i:i + 3] == ["--ro-bind", r.chemin,
-                                   r.chemin]
-                 for i in range(len(argv))))
+    # Pont authentifié (2026-11-24) : c'est la socket DU PONT qui entre
+    # dans le bac, jamais la principale.
+    socket_pont = relais.chemin_du_pont(r.chemin, "acp:opencode")
+    verifier("la socket du pont (pas la principale) est montée dans le bac, au même chemin",
+             any(argv[i:i + 3] == ["--ro-bind", socket_pont, socket_pont]
+                 for i in range(len(argv) - 2))
+             and r.chemin not in argv, texte[-300:])
     verifier("le transféreur précède le pont dans l'argv",
              any(os.path.basename(a) == "relais-transfereur.py" for a in argv)
              and argv[-3:] == [sys.executable, "-c", "pass"], str(argv[-5:]))
@@ -415,7 +415,7 @@ print(json.dumps(r))
     par_nom.settimeout(10)
     dns_passe = False
     try:
-        par_nom.connect(r.chemin)
+        par_nom.connect(relais.socket_du_pont(r.chemin, "acp:opencode"))
         par_nom.sendall(b"X-Obsia-Sous-Agent: ParNom\r\nX-Obsia-Sous-Agent-Pont: acp:opencode\r\nCONNECT localhost:"
                         + str(port_servi).encode() + b" HTTP/1.1\r\n\r\n")
         bout = par_nom.recv(100)
@@ -553,7 +553,7 @@ print(json.dumps(r))
     via_2 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     via_2.settimeout(5)
     try:
-        via_2.connect(relais_2.chemin)
+        via_2.connect(relais.socket_du_pont(relais_2.chemin, "acp:opencode"))
         via_2.sendall(("X-Obsia-Sous-Agent: S4b\r\nX-Obsia-Sous-Agent-Pont: acp:opencode\r\nCONNECT 127.0.0.1:"
                        + str(port_s4b) + " HTTP/1.1\r\n\r\n").encode())
         reponse = via_2.recv(100)

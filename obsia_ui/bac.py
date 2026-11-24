@@ -275,6 +275,14 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
                        "— le sous-agent ne part pas")
     if not module_relais.vivant(socket_rela):
         raise RefusBac(module_relais.REFUS_RELAIS)
+    # Pont authentifié (2026-11-24) : le bac ne reçoit que la socket de SON
+    # pont — c'est elle qui dit au relais quelle liste s'applique.
+    # Sans pont nommé, la socket principale : elle ne donne aucune liste —
+    # le bac reste sans réseau, comme avant.
+    socket_rela = module_relais.socket_du_pont(socket_rela, outil) if outil else socket_rela
+    if not socket_rela:
+        raise RefusBac(f"le relais n'a pas ouvert la socket du pont « {outil} » "
+                       "— le sous-agent ne part pas")
     # Le chantier doit exister pour porter le transféreur : sans lui, rien.
     if not (dossier_travail and os.path.isdir(dossier_travail)):
         raise RefusBac("aucun dossier de travail pour le transféreur du "
