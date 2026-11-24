@@ -41,24 +41,35 @@ def verifier(libelle, condition, detail=""):
 
 
 # 1. la règle ------------------------------------------------------------------
+DESTINATIONS = ("serveur", "nas", "10.0.0.5")
+
+
 def juger(commande, admin=True, niveau="autonome"):
     return niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False,
-                           harnais=True, commande=commande, acces_admin=admin)
+                           harnais=True, commande=commande, acces_admin=admin,
+                           destinations=DESTINATIONS)
 
 
-for commande in ("ssh proxmox uptime", "ssh -t proxmox htop", "scp a omv:/b",
-                 "rsync -av a omv:/b", "ssh proxmox 'df -h; free'"):
+for commande in ("ssh serveur uptime", "ssh -t serveur htop", "ssh -p 2222 root@serveur true",
+                 "scp fichier.txt nas:/tmp/", "rsync -av dossier/ nas:/sauve/", "scp nas:/x ./y",
+                 "ssh serveur 'df -h; free'", "ssh serveur 'echo $HOME'"):
     verifier(f"accès distant, Autonome : sans carte — {commande}",
              juger(commande) == niveaux.ACCORDER, juger(commande))
-for commande in ("ssh h; rm -rf x", "cd x && ssh h", "ssh h | tee f", "ssh h > f",
-                 'ssh h "$(cat ~/.ssh/id)"', "ssh h `id`", "ssh -o ProxyCommand=x h",
-                 "ssh -vo ProxyCommand=x h", "rsync -avze x a h:/b", "scp -S x a h:b",
-                 "curl http://x"):
+# Relecture de #280 : chacun de ces cas obtenait une exécution locale, une
+# sortie hors liste ou un geste local sans carte.
+for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"',
+                 "./ssh serveur", "/srv/x/ssh serveur", "ssh -A serveur", "ssh -J serveur autre",
+                 "ssh -L 8080:x:80 serveur", "ssh -D 1080 serveur", "ssh -W x:22 serveur",
+                 "ssh -I lib.so serveur", "ssh -o X=y serveur", "ssh autre uptime",
+                 "rsync -a --delete vide/ ./", "rsync -a vide/ ./", "scp /etc/passwd nas:/tmp",
+                 "scp ../x nas:/tmp", "scp f autre:/tmp", "rsync -avze x a nas:/b",
+                 "ssh serveur; rm -rf x", "cd x && ssh serveur", "ssh serveur | tee f",
+                 "ssh serveur > f", 'ssh serveur "$(id)"', "ssh serveur `id`", "curl http://x"):
     verifier(f"accès distant : carte pour « {commande} »",
              juger(commande) == niveaux.DEMANDER, juger(commande))
-verifier("sans la case : ssh se demande", juger("ssh proxmox uptime", admin=False) == niveaux.DEMANDER)
+verifier("sans la case : ssh se demande", juger("ssh serveur uptime", admin=False) == niveaux.DEMANDER)
 verifier("en Confiance : ssh se demande, même avec la case",
-         juger("ssh proxmox uptime", niveau="confiance") == niveaux.DEMANDER)
+         juger("ssh serveur uptime", niveau="confiance") == niveaux.DEMANDER)
 
 # 2. la case -------------------------------------------------------------------
 donnees_versions = tempfile.mkdtemp(prefix="obsia-versions-")
@@ -141,6 +152,21 @@ verifier("… et l'agent répond (une clé)", r.strip().splitlines()[-1].strip()
 journal = open(le_relais.journal, encoding="utf-8").read() if os.path.exists(le_relais.journal) else ""
 verifier("la connexion ssh est consignée au journal du relais",
          f'"port": {port_serveur}' in journal, journal[-300:])
+
+r = lancer("ssh-add -D >/dev/null 2>&1; ssh-add -l | wc -l")
+r2 = lancer("ssh-add -l | wc -l")
+verifier("un agent vidé depuis le bac se recharge avant la commande suivante",
+         r2.strip().splitlines()[-1].strip() == "1", (r, r2))
+with open(os.path.join(maison_essai, "donnees", relais.LISTE_BLANCHE_NOM)) as f:
+    liste_fichier = json.load(f)
+verifier("le pont admin garde la liste direct",
+         relais.autorise_pont({**relais.avec_ponts_declares(liste_fichier),
+                               "admin": relais._PONTS_DECLARES["admin"] + liste_fichier["direct"]},
+                              "admin", "github.com", 443))
+config_bac = open(os.path.join(agent.dossier_bac, "config")).read()
+verifier("la configuration du bac coupe agent transféré, redirections et commande locale",
+         all(l in config_bac for l in ("ForwardAgent no", "ClearAllForwardings yes", "PermitLocalCommand no")),
+         config_bac)
 
 # 5. sans la case ----------------------------------------------------------------
 r = lancer("echo AGENT=${SSH_AUTH_SOCK:-aucun}", acces=False)

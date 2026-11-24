@@ -194,7 +194,8 @@ Une version directe cochée **« accès distant »** (formulaire de version) lan
 
 - au démarrage, l'interface lance **son propre agent ssh** et y charge les clés que `~/.ssh/config` nomme (`IdentityFile`, sans phrase de passe) ; le bac reçoit la socket de l'agent et les clés **publiques**, jamais les clés privées ;
 - ssh sort par le relais (`ProxyCommand` posé par une configuration générée, qui inclut la vraie) sous le pont `admin`, dont la liste est faite des `HostName:Port` de `~/.ssh/config` ; une autre destination est refusée et consignée ;
-- sans carte : une **commande simple** (`ssh proxmox uptime`, `scp a omv:/b`, `rsync -av a omv:/b`) ; ce qui s'enchaîne localement (`;`, `&&`, `|`, `$(…)`, redirection) ou une option qui fait lancer un programme local (`-o`, `-F`, `rsync -e`, `scp -S`) se demande comme une commande ordinaire ;
+- sans carte : un `ssh`, `scp` ou `rsync` **nu**, aux seules options admises (`ssh -p/-l/-t/-T/-v/-q/-C…`, `scp -P/-r/-p…`, `rsync -a/-v/-z/--exclude…`), vers une machine de `~/.ssh/config` — pour `scp`/`rsync`, au moins un côté distant listé et les chemins locaux dans le dossier de travail ; tout ce que le shell local interprète (`;`, `&`, `|`, redirection, `$`, `` ` ``, barre oblique inverse) ou toute autre option (`-A`, `-J`, `-L`, `-D`, `-o`, `-I`, `rsync -e`, `--delete`…) se demande comme une commande ordinaire. La configuration du bac pose `ForwardAgent no`, `ClearAllForwardings yes`, `PermitLocalCommand no` ;
+- le pont `admin` garde aussi la liste `direct` (git, npm, PyPI) ; un agent vidé depuis le bac se recharge avant la commande suivante ;
 - **limite assumée** : une fois la session ouverte, ce qui s'exécute sur la machine distante n'est pas inspecté ; le journal du relais dit quelle machine a été jointe, et quand.
 
 ### Les équipes, et où elles vivent

@@ -172,11 +172,43 @@ class AgentAdmin:
         reelle = os.path.join(self.dossier_bac, "config.reelle")
         open(reelle, "a").close()
         with open(config, "w", encoding="utf-8") as f:
+            # Rien ne sort hors du relais : ni agent transféré, ni
+            # redirection, ni commande locale (relecture de #280).
             f.write("Host *\n"
                     f"  ProxyCommand /usr/bin/python3 {proxy} %h %p\n"
                     "  BatchMode yes\n"
+                    "  ForwardAgent no\n"
+                    "  ClearAllForwardings yes\n"
+                    "  PermitLocalCommand no\n"
                     f"Include {reelle}\n")
         os.chmod(config, 0o600)
+
+    @property
+    def destinations(self) -> tuple:
+        """Ce qu'une commande peut nommer comme machine : les alias de
+        `~/.ssh/config` (sans motif) et leurs `HostName`."""
+        noms = []
+        for b in lire_config(self.config_ssh):
+            for nom in [*b["alias"].split(), b["hostname"]]:
+                if nom and not any(c in nom for c in "*?%!") and nom not in noms:
+                    noms.append(nom)
+        return tuple(noms)
+
+    def recharger_si_vide(self) -> None:
+        """Un processus du bac peut vider l'agent (`ssh-add -D`) : on recharge
+        les clés avant chaque commande d'une version « accès distant »
+        (relecture de #280) — le pont ne meurt pas pour toutes les sessions."""
+        ajout = shutil.which("ssh-add")
+        if not (ajout and self.disponible):
+            return
+        env = {"SSH_AUTH_SOCK": self.socket, "PATH": os.environ.get("PATH", "")}
+        if subprocess.run([ajout, "-l"], env=env, capture_output=True).returncode == 0:
+            return
+        for b in lire_config(self.config_ssh):
+            for cle in b["cles"]:
+                if os.path.isfile(cle):
+                    subprocess.run([ajout, cle], env=env, stdin=subprocess.DEVNULL,
+                                   capture_output=True, timeout=10)
 
     def montages(self, maison: str) -> list[str]:
         """Les murs bwrap à ajouter au bac d'une version « accès distant » :

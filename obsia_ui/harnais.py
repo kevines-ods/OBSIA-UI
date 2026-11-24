@@ -496,6 +496,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     env.update(ENV_PROXY)
     murs_admin = admin.montages(env.get("HOME", "")) if admin else []
     if admin:
+        admin.recharger_si_vide()
         env["SSH_AUTH_SOCK"] = admin.socket
     try:
         processus = subprocess.Popen(

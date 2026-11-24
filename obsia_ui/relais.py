@@ -773,6 +773,11 @@ class Relais:
             # (503 propre au pont) et se consigne, champ `refus` en évidence
             # dans la vue S5. Pont non nommé ou hors liste : fail-closed.
             la_liste = avec_ponts_declares(self._la_liste())
+            # Le pont `admin` garde la liste `direct` : une version « accès
+            # distant » installe et pousse comme les autres (relecture de #280).
+            if pont == "admin":
+                la_liste = {**la_liste, "admin": list(la_liste.get("admin", []))
+                            + list(la_liste.get("direct", []))}
             if not autorise_pont(la_liste, pont, hote, port):
                 raison = "hors_liste" if pont in la_liste else "pont_inconnu"
                 self._refuser(client, raison, sous_agent=sous_agent,

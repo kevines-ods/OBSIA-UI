@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -2291,6 +2291,8 @@ class SessionsMixin:
                 git_executant=demande.get("git_executant") is True,
                 zones=zones_de_lecture(self.deps.config),
                 acces_admin=acces_admin,
+                destinations=(module_ssh_admin.agent().destinations
+                              if acces_admin and module_ssh_admin.agent() else ()),
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
