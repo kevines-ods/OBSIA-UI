@@ -49,6 +49,7 @@ OUVERT = os.path.join(COFFRE, "0-EN-VRAC", "v1")
 from obsia_ui import bac, relais  # noqa: E402
 
 ECHECS = []
+GITHUB = ["github.com:443", "api.github.com:443", "codeload.github.com:443"]
 TELEMETRIE = ("mcp-proxy.anthropic.com", "sentry.io", "datadoghq.com",
               "experiments.mistral.services")
 
@@ -125,12 +126,18 @@ def main():
              ecrit == relais.LISTE_BLANCHE_DEFAUT
              and ecrit["acp:claude"] == ["api.anthropic.com:443",
                                          "platform.claude.com:443",
-                                         "registry.npmjs.org:443"]
+                                         "registry.npmjs.org:443"] + GITHUB
              and ecrit["acp:vibe"] == ["api.mistral.ai:443", "chat.mistral.ai:443",
-                                       "console.mistral.ai:443"]
-             and ecrit["acp:opencode"] == ["opencode.ai:443", "models.opencode.ai:443"]
+                                       "console.mistral.ai:443"] + GITHUB
+             and ecrit["acp:opencode"] == ["opencode.ai:443",
+                                           "models.opencode.ai:443"] + GITHUB
              and ecrit["local"] == ["100.64.0.6:8090"],
              str(ecrit))
+    verifier("GitHub ouvert aux trois ponts ACP, fermé au local (PR n°1)",
+             all(relais.autorise_pont(relais.LISTE_BLANCHE_DEFAUT, pont, "github.com", 443)
+                 for pont in ("acp:claude", "acp:vibe", "acp:opencode"))
+             and not relais.autorise_pont(relais.LISTE_BLANCHE_DEFAUT, "local",
+                                          "github.com", 443))
     verifier("la télémétrie bloquée par défaut : absente des listes",
              all(h == "" or not any(t in h for t in TELEMETRIE)
                  for h in [h for v in ecrit.values() for h in v]))

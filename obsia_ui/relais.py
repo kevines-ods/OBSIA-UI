@@ -80,10 +80,16 @@ LISTE_BLANCHE_NOM = "relais-liste-blanche.json"
 #: ne passe pas pour `api.anthropic.com`), ni préfixe.
 LISTE_BLANCHE_DEFAUT = {
     "acp:claude": ["api.anthropic.com:443", "platform.claude.com:443",
-                   "registry.npmjs.org:443"],
+                   "registry.npmjs.org:443",
+                   "github.com:443", "api.github.com:443",
+                   "codeload.github.com:443"],
     "acp:vibe": ["api.mistral.ai:443", "chat.mistral.ai:443",
-                 "console.mistral.ai:443"],
-    "acp:opencode": ["opencode.ai:443", "models.opencode.ai:443"],
+                 "console.mistral.ai:443",
+                 "github.com:443", "api.github.com:443",
+                 "codeload.github.com:443"],
+    "acp:opencode": ["opencode.ai:443", "models.opencode.ai:443",
+                     "github.com:443", "api.github.com:443",
+                     "codeload.github.com:443"],
     "local": ["100.64.0.6:8090"],
 }
 
