@@ -167,6 +167,10 @@ verifier("ACP (distant, hors harnais), autonome : accordée (inchangé)",
 r = lancer("echo INTERFACES $(cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d ' ') FIN")
 interfaces = r.split("INTERFACES", 1)[-1].split("FIN", 1)[0].split()
 verifier("réseau coupé : il ne reste que lo dans le bac", interfaces == ["lo"], r)
+r = lancer("echo SOCKETS $(find /run /var/run -type s 2>/dev/null | sort -u) FIN")
+sockets = r.split("SOCKETS", 1)[-1].split("FIN", 1)[0].split()
+verifier("aucune socket de l'hôte sous /run, sauf celle du relais (tailscaled, resolved, D-Bus)",
+         all(s == le_relais.chemin for s in sockets), r)
 r = lancer("env | grep -i '^https_proxy=' | sort")
 verifier("le proxy du transféreur est posé", "http://127.0.0.1:3128" in r, r)
 r = lancer("(exec 3<>/dev/tcp/1.1.1.1/443) 2>&1 && echo JOINT || echo COUPE")

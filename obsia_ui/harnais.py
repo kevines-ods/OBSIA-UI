@@ -372,7 +372,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
       ses secrets, injectés par `sops exec-env` — sont invisibles ;
     - tout en lecture seule, sauf le dossier de travail et un `/tmp` jetable ;
-      `$HOME` et `/run/user` (sockets du bus utilisateur, du relais) masqués ;
+      `$HOME` et tout `/run` (bus, tailscaled, resolved, relais) masqués ;
     - `no_new_privs` (posé par bwrap) : `sudo`, même déguisé, ne s'élève pas ;
     - le bac est l'init de son espace de processus : le tuer tue tout ce qu'il
       contient, même un petit-fils détaché par `setsid` (`--die-with-parent`
@@ -391,14 +391,19 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
     zone de lecture promise doit se voir dans le bac."""
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-            "--tmpfs", "/tmp", "--tmpfs", "/run/user"]
+            "--tmpfs", "/tmp",
+            # Tout /run, pas seulement /run/user (relecture de #276, mesuré) :
+            # le reste porte des sockets joignables qui contournent la
+            # coupure du réseau — tailscaled (le tailnet), systemd-resolved
+            # (le DNS), le D-Bus système. Seule la socket du relais revient.
+            "--tmpfs", "/run"]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
     for chemin in lectures:
         if chemin and os.path.isdir(chemin):
             argv += ["--ro-bind", chemin, chemin]
     if socket_relais:
-        # Après le tmpfs de /run/user : la socket y vit, le masque la cacherait.
+        # Après le tmpfs de /run : la socket y vit, le masque la cacherait.
         argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
 
