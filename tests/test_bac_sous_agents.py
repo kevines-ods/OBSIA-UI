@@ -308,7 +308,7 @@ def main():
                               "import socket; s=socket.create_connection(('127.0.0.1',3128));"
                               "s.sendall(b'CONNECT exemple.invalid:443 HTTP/1.1\\r\\n\\r\\n');"
                               "print(s.recv(100).decode(errors='replace'))"],
-                             racine=coffre, ouvert=dossier, socket_rela=relais_run.chemin,
+                             racine=coffre, ouvert=dossier, socket_rela=relais_run.chemin, outil="acp:opencode",
                              dossier_travail=travail),
                 capture_output=True, text=True,
                 env=bac.epurer({"PATH": os.environ.get("PATH", ""),

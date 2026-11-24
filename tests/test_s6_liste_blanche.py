@@ -308,6 +308,15 @@ def main():
     reponse = usurper(chemin_relais, f"127.0.0.1:{port_voisine}")
     verifier("pont authentifié : sur la socket principale, l'en-tête ne donne rien",
              reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    # Relecture de #279 : le nombre de ponts est borné.
+    r_plafond = relais.Relais(os.path.join(FAUX_XDG, "donnees-plafond"))
+    r_plafond.demarrer()
+    ouverts = [relais.socket_du_pont(r_plafond.chemin, f"essai-{n}")
+               for n in range(relais.PLAFOND_PONTS + 5)]
+    r_plafond.arreter()
+    verifier("le nombre de ponts est plafonné (au-delà : aucune socket)",
+             ouverts[-1] == "" and sum(1 for o in ouverts if o) <= relais.PLAFOND_PONTS,
+             f"{sum(1 for o in ouverts if o)} ouverts")
     verifier("un nom de pont hors forme est refusé (pas de socket)",
              relais.socket_du_pont(chemin_relais, "../../etc") == ""
              and relais.socket_du_pont(chemin_relais, "acp claude") == "")

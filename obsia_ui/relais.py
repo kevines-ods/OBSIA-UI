@@ -355,6 +355,10 @@ DEMANDE_PONT = "X-Obsia-Relais-Pont"
 #: Un nom de pont : court, sans chemin, sans espace — il nomme un fichier
 #: (par empreinte) et une ligne de la liste, jamais un secret.
 _PONT_VALIDE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,59}$")
+#: Relecture de #279 : chaque pont coûte une socket et un fil ; sans borne,
+#: une boucle de demandes épuiserait les descripteurs de l'interface. En usage
+#: normal : quelques outils, `direct` et un pont par serveur MCP.
+PLAFOND_PONTS = 32
 
 
 def chemin_du_pont(chemin_principal: str, pont: str) -> str:
@@ -640,6 +644,8 @@ class Relais:
         with self._verrou_ponts:
             if pont in self._ponts:
                 return self._ponts[pont][1]
+            if len(self._ponts) >= PLAFOND_PONTS:
+                return ""
             chemin = chemin_du_pont(self.chemin, pont)
             if os.path.lexists(chemin):
                 os.unlink(chemin)  # un restant : seul ce relais pose ces noms

@@ -277,10 +277,12 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         raise RefusBac(module_relais.REFUS_RELAIS)
     # Pont authentifié (2026-11-24) : le bac ne reçoit que la socket de SON
     # pont — c'est elle qui dit au relais quelle liste s'applique.
-    # Sans pont nommé, la socket principale : elle ne donne aucune liste —
-    # le bac reste sans réseau, comme avant.
-    socket_rela = module_relais.socket_du_pont(socket_rela, outil) if outil else socket_rela
-    if not socket_rela:
+    # Sans pont nommé, aucune socket n'entre dans le bac (relecture de #279 :
+    # la principale y servirait à demander des ponts sans fin) — le bac reste
+    # sans réseau, comme avant.
+    socket_principale = socket_rela
+    socket_rela = module_relais.socket_du_pont(socket_rela, outil) if outil else ""
+    if outil and not socket_rela:
         raise RefusBac(f"le relais n'a pas ouvert la socket du pont « {outil} » "
                        "— le sous-agent ne part pas")
     # Le chantier doit exister pour porter le transféreur : sans lui, rien.
@@ -320,8 +322,9 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         # La socket du relais **de cette instance**, montée au même chemin :
         # le transféreur du bac y connecte, le relais (hors bac) en tient
         # l'autre bout.
-        "--ro-bind", socket_rela, socket_rela,
     ]
+    if socket_rela:
+        murs_value += ["--ro-bind", socket_rela, socket_rela]
     for mur in _touches_de_maison(outil, maison=maison, cache_npm=cache_npm):
         murs_value += mur
     # Le coffre : lecture seulement ; le dossier de la version : écriture ;
@@ -333,7 +336,7 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
                        os.path.realpath(dossier_travail)]
     # Le pont ne part pas seul : le transféreur l'ouvre en écoutant
     # 127.0.0.1:3128 dans le netns du bac, puis le remplace sur place.
-    return murs_value + transfereur(dossier_travail, socket_rela, etiquete,
+    return murs_value + transfereur(dossier_travail, socket_rela or socket_principale, etiquete,
                                     outil) + list(cible)
 
 

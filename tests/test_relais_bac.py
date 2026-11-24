@@ -122,6 +122,12 @@ def main():
              any(argv[i:i + 3] == ["--ro-bind", socket_pont, socket_pont]
                  for i in range(len(argv) - 2))
              and r.chemin not in argv, texte[-300:])
+    sans_pont = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
+                             ouvert=OUVERT, dossier_travail=CHANTIER,
+                             etiquete="V0", outil="", socket_rela=r.chemin)
+    verifier("sans pont nommé : aucune socket du relais n'entre dans le bac",
+             not any(sans_pont[i] == "--ro-bind" and sans_pont[i + 1].endswith(".sock")
+                     for i in range(len(sans_pont) - 1)), " ".join(sans_pont)[-300:])
     verifier("le transféreur précède le pont dans l'argv",
              any(os.path.basename(a) == "relais-transfereur.py" for a in argv)
              and argv[-3:] == [sys.executable, "-c", "pass"], str(argv[-5:]))
