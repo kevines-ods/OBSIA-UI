@@ -184,6 +184,19 @@ time.sleep(0.3)
 consigne = open(le_relais.journal, encoding="utf-8").read()[avant:] if os.path.exists(le_relais.journal) else ""
 verifier("… consigné sous le pont direct, refus hors_liste",
          "exemple.invalid" in consigne and "hors_liste" in consigne, consigne)
+# Pont authentifié (2026-11-24, mesuré avant correction : 200) : une
+# connexion du bac à la socket du relais qui se dit « acp:claude » ne prend
+# pas la liste claude.
+usurpe = os.path.join(dossier, "usurpe.py")
+open(usurpe, "w").write("import socket, glob\n"
+    "for p in glob.glob('/home/**/*.sock', recursive=True) + glob.glob('/run/**/*.sock', recursive=True):\n"
+    "    s = socket.socket(socket.AF_UNIX); s.connect(p)\n"
+    "    s.sendall(b'X-Obsia-Sous-Agent-Pont: acp:claude\\r\\nCONNECT api.anthropic.com:443 HTTP/1.1\\r\\n\\r\\n')\n"
+    "    print('REPONSE', s.recv(40).decode().split(chr(13))[0])\n")
+r = lancer("python3 usurpe.py")
+os.remove(usurpe)
+verifier("pont authentifié : se dire « acp:claude » depuis le bac ne donne pas sa liste",
+         "REPONSE" in r and "200" not in r and "503" in r, r)
 verifier("la liste du pont direct est celle tranchée, mot pour mot",
          relais.LISTE_BLANCHE_DEFAUT["direct"] == [
              "github.com:443", "api.github.com:443", "codeload.github.com:443",

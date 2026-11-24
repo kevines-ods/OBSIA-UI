@@ -92,7 +92,9 @@ def CONNECT(pont: str, etiquete: str, cible: str, ref_tete: bytes = b""):
     c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     c.settimeout(6)
     try:
-        c.connect(chemin_relais)
+        # Pont authentifié (2026-11-24) : un pont se joint par SA socket ;
+        # sans pont, la socket principale — qui n'en donne aucun.
+        c.connect(relais.socket_du_pont(chemin_relais, pont) if pont else chemin_relais)
         tete = f"X-Obsia-Sous-Agent: {etiquete}\r\n".encode()
         if pont is not None:
             tete += f"X-Obsia-Sous-Agent-Pont: {pont}\r\n".encode()
@@ -272,29 +274,52 @@ def main():
     verifier("les deux refus sont consignés « pont_inconnu »",
              len(inconnus) == 2, str(lignes[-2:]))
 
-    # Constat demandé par le lead, mesuré sans correction (2026-11-22) :
-    # le pont est auto-déclaré sur la même socket que l'étiquette (constat
-    # S4) — le bac monte la socket du relais en lecture seule, mais se
-    # **connecter** n'écrit pas sur elle. Un processus du bac peut donc
-    # ouvrir la socket et se déclarer « acp:vibe » pour avoir la liste
-    # vibe. La conséquence est bornée : l'usurpateur n'obtient que les
-    # cibles listées — au pire l'union des listes validées, jamais au-delà.
+    # Pont authentifié (2026-11-24) : le constat du 2026-11-22 (« le pont
+    # est auto-déclaré, l'usurpation reste bornée à l'union des listes ») est
+    # corrigé. L'en-tête posé dans le bac ne compte plus : sur la socket de
+    # claude, se dire « acp:vibe » ne donne pas la liste vibe ; sur la socket
+    # principale, aucun en-tête ne donne une liste.
     ecrire_la_liste({"acp:claude": [f"127.0.0.1:{port_autorise}"],
                      "acp:vibe": [f"127.0.0.1:{port_voisine}"]})
-    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
-                         f"127.0.0.1:{port_voisine}")
-    verifier("le pont est auto-déclaré : une connexion qui se déclare "
-             "« acp:vibe » obtient la liste vibe (constat, pas une porte ouverte au-delà)",
-             reponse.startswith(b"HTTP/1.1 200"), str(reponse[:40]))
-    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
-                         f"127.0.0.1:{port_autorise}")
-    verifier("… mais l'usurpation reste bornée : hors liste vibe, refus",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
-    reponse, _ = CONNECT("acp:vibe", "usurpateur-de-claude",
-                         "127.0.0.1:9")
-    verifier("… et bornée à l'union des listes : rien hors liste ne passe",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
 
+    def usurper(socket_chemin, cible):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(6)
+        try:
+            c.connect(socket_chemin)
+            c.sendall(("X-Obsia-Sous-Agent: usurpateur\r\nX-Obsia-Sous-Agent-Pont: acp:vibe\r\n"
+                       f"CONNECT {cible} HTTP/1.1\r\n\r\n").encode())
+            return c.recv(200)
+        except OSError as exc:
+            return str(exc).encode()
+        finally:
+            c.close()
+
+    socket_claude = relais.socket_du_pont(chemin_relais, "acp:claude")
+    verifier("pont authentifié : chaque pont a sa propre socket",
+             socket_claude and socket_claude != chemin_relais
+             and socket_claude != relais.socket_du_pont(chemin_relais, "acp:vibe"))
+    reponse = usurper(socket_claude, f"127.0.0.1:{port_voisine}")
+    verifier("pont authentifié : sur la socket de claude, se dire « acp:vibe » "
+             "ne donne pas la liste vibe", reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    reponse = usurper(socket_claude, f"127.0.0.1:{port_autorise}")
+    verifier("… la socket de claude garde la liste claude, quoi que dise la tête",
+             reponse.startswith(b"HTTP/1.1 200"), str(reponse[:40]))
+    reponse = usurper(chemin_relais, f"127.0.0.1:{port_voisine}")
+    verifier("pont authentifié : sur la socket principale, l'en-tête ne donne rien",
+             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    # Relecture de #279 : le nombre de ponts est borné.
+    r_plafond = relais.Relais(os.path.join(FAUX_XDG, "donnees-plafond"))
+    r_plafond.demarrer()
+    ouverts = [relais.socket_du_pont(r_plafond.chemin, f"essai-{n}")
+               for n in range(relais.PLAFOND_PONTS + 5)]
+    r_plafond.arreter()
+    verifier("le nombre de ponts est plafonné (au-delà : aucune socket)",
+             ouverts[-1] == "" and sum(1 for o in ouverts if o) <= relais.PLAFOND_PONTS,
+             f"{sum(1 for o in ouverts if o)} ouverts")
+    verifier("un nom de pont hors forme est refusé (pas de socket)",
+             relais.socket_du_pont(chemin_relais, "../../etc") == ""
+             and relais.socket_du_pont(chemin_relais, "acp claude") == "")
 
     # Le fichier se modifie à chaud : pas de relance, la prochaine connexion
     # obéit. Les deux cibles vivent : seule la liste décide.
