@@ -12,7 +12,10 @@ Ce que cette suite prouve, pour l'outil « terminal » :
   5. la sortie se suit pendant que la commande tourne ;
   6. la règle des niveaux : une commande d'un modèle distant, venue du
      harnais, se demande toujours sauf en Dangereux — les agents ACP ne
-     changent pas.
+     changent pas ;
+  7. le réseau (PR n°2 du relais, 2026-11-24) : coupé dans le bac, tout ce
+     qui sort passe par le relais sous le pont `direct` — hors liste refusé
+     et consigné ; sans relais vivant, aucune commande ne se lance.
 """
 import json
 import os
@@ -24,7 +27,7 @@ import time
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from obsia_ui import harnais, niveaux  # noqa: E402
+from obsia_ui import harnais, niveaux, relais  # noqa: E402
 
 echecs = 0
 
@@ -40,6 +43,10 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 dossier = os.path.realpath(tempfile.mkdtemp(prefix="obsia-terminal-"))
 demandes = []
+# Le relais de l'épreuve : un dossier de données jetable, sa propre socket.
+DONNEES = os.path.realpath(tempfile.mkdtemp(prefix="obsia-terminal-donnees-"))
+le_relais = relais.Relais(DONNEES)
+le_relais.demarrer()
 
 
 def accorder(d):
@@ -47,9 +54,12 @@ def accorder(d):
     return True
 
 
-def lancer(commande, decision=accorder, arret=None, delai=30.0, silence=30.0, suivi=None):
+def lancer(commande, decision=accorder, arret=None, delai=30.0, silence=30.0, suivi=None,
+           socket_relais=None):
     contexte = harnais.ContexteTerminal(dossier=dossier, arret=arret or threading.Event(),
-                                        delai=delai, silence=silence, suivi=suivi or (lambda etat: None))
+                                        delai=delai, silence=silence, suivi=suivi or (lambda etat: None),
+                                        socket_relais=le_relais.chemin if socket_relais is None
+                                        else socket_relais)
     return harnais.executer({"id": "c", "nom": "terminal", "arguments": json.dumps({"commande": commande})},
                             decision, dossier, terminal=contexte)
 
@@ -150,6 +160,43 @@ verifier("local, harnais, autonome : accordée (inchangé)",
          niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=True, harnais=True) == niveaux.ACCORDER)
 verifier("ACP (distant, hors harnais), autonome : accordée (inchangé)",
          niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False) == niveaux.ACCORDER)
+
+# 7. le réseau
+# /proc/net/dev, pas /sys/class/net : /sys est remonté de l'hôte et montre
+# ses interfaces même dans un netns neuf (mesuré : ens18, tailscale0).
+r = lancer("echo INTERFACES $(cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d ' ') FIN")
+interfaces = r.split("INTERFACES", 1)[-1].split("FIN", 1)[0].split()
+verifier("réseau coupé : il ne reste que lo dans le bac", interfaces == ["lo"], r)
+r = lancer("echo SOCKETS $(find /run /var/run -type s 2>/dev/null | sort -u) FIN")
+sockets = r.split("SOCKETS", 1)[-1].split("FIN", 1)[0].split()
+verifier("aucune socket de l'hôte sous /run, sauf celle du relais (tailscaled, resolved, D-Bus)",
+         all(s == le_relais.chemin for s in sockets), r)
+r = lancer("env | grep -i '^https_proxy=' | sort")
+verifier("le proxy du transféreur est posé", "http://127.0.0.1:3128" in r, r)
+r = lancer("(exec 3<>/dev/tcp/1.1.1.1/443) 2>&1 && echo JOINT || echo COUPE")
+verifier("une sortie directe, sans proxy, n'aboutit pas", "COUPE" in r and "JOINT" not in r, r)
+avant = os.path.getsize(le_relais.journal) if os.path.exists(le_relais.journal) else 0
+r = lancer("printf 'CONNECT exemple.invalid:443 HTTP/1.1\\r\\nHost: exemple.invalid:443\\r\\n\\r\\n'"
+           " | python3 -c \"import socket,sys; s=socket.create_connection(('127.0.0.1',3128));"
+           " s.sendall(sys.stdin.buffer.read()); print(s.recv(200).decode())\"")
+verifier("hors liste du pont direct : 503 par le relais", "503" in r, r)
+time.sleep(0.3)
+consigne = open(le_relais.journal, encoding="utf-8").read()[avant:] if os.path.exists(le_relais.journal) else ""
+verifier("… consigné sous le pont direct, refus hors_liste",
+         "exemple.invalid" in consigne and "hors_liste" in consigne, consigne)
+verifier("la liste du pont direct est celle tranchée, mot pour mot",
+         relais.LISTE_BLANCHE_DEFAUT["direct"] == [
+             "github.com:443", "api.github.com:443", "codeload.github.com:443",
+             "registry.npmjs.org:443", "pypi.org:443", "files.pythonhosted.org:443"])
+verifier("aucun fichier de l'interface n'est écrit dans le dossier de travail",
+         not os.path.exists(os.path.join(dossier, "relais-transfereur.py")))
+r = lancer("touch sans-relais.txt", socket_relais="")
+verifier("sans socket du relais : aucune commande ne se lance",
+         r.startswith("Erreur") and "relais" in r and not os.path.exists(os.path.join(dossier, "sans-relais.txt")), r)
+le_relais.arreter()
+r = lancer("touch relais-mort.txt")
+verifier("relais mort : aucune commande ne se lance",
+         r.startswith("Erreur") and not os.path.exists(os.path.join(dossier, "relais-mort.txt")), r)
 
 print()
 print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
