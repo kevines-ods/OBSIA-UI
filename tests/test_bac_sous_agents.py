@@ -270,6 +270,21 @@ def main():
                  open(temoin_hors_bac).read() == "dehors\n")
         verifier("le juge et le bac refusent le même chemin",
                  (not est_dans_le_bac([interdit], dossier)) == (not os.path.exists(interdit)))
+        # /run masqué (2026-11-24, mesuré) : tailscaled, resolved, D-Bus
+        # système y restaient joignables malgré `--unshare-net`.
+        trouve = subprocess.run(
+            bac.commande(["/bin/sh", "-c", "find /run /var/run -type s 2>/dev/null; echo FIN"],
+                         racine=coffre, ouvert=dossier, socket_rela=le_relais.chemin,
+                         dossier_travail=travail),
+            capture_output=True, text=True,
+            env=bac.epurer({"PATH": os.environ.get("PATH", ""),
+                            "HOME": os.environ.get("HOME", "/tmp")}),
+            timeout=60)
+        sockets = [x for x in trouve.stdout.split() if x and x != "FIN"]
+        verifier("dans le bac : aucune socket de l'hôte sous /run, sauf celle du relais",
+                 "FIN" in trouve.stdout
+                 and all(x == le_relais.chemin for x in sockets),
+                 f"{sockets} {trouve.stderr[-200:]!r}")
 
     # --------------------------------------- 5. vibe : « ask » posé et vérifié
     from obsia_ui.providers.acp import AcpProvider, FournisseurInjoignable
