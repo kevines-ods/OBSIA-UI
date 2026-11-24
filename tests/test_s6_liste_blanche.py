@@ -128,7 +128,7 @@ def main():
     ecrit = json.load(open(chemin_liste, encoding="utf-8"))
     verifier("un fichier neuf note toutes les migrations comme faites",
              ecrit.pop(relais.CLE_MIGRATIONS, None)
-             == [nom for nom, _ in relais.MIGRATIONS], str(ecrit))
+             == [nom for nom, _, _ in relais.MIGRATIONS], str(ecrit))
     verifier("les listes validées y sont, mot pour mot",
              ecrit == relais.LISTE_BLANCHE_DEFAUT
              and ecrit["acp:claude"] == ["api.anthropic.com:443",

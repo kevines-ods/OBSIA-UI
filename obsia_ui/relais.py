@@ -91,6 +91,11 @@ LISTE_BLANCHE_DEFAUT = {
                      "github.com:443", "api.github.com:443",
                      "codeload.github.com:443"],
     "local": ["100.64.0.6:8090"],
+    # PR n°2 (2026-11-24, liste tranchée par l'utilisateur) : les commandes
+    # du harnais des modèles directs — git, npm, pip ; rien d'autre.
+    "direct": ["github.com:443", "api.github.com:443",
+               "codeload.github.com:443", "registry.npmjs.org:443",
+               "pypi.org:443", "files.pythonhosted.org:443"],
 }
 
 #: Les ajouts au défaut, pour un fichier écrit **avant** eux (#275) : le
@@ -98,12 +103,14 @@ LISTE_BLANCHE_DEFAUT = {
 #: n'atteindrait jamais une machine déjà déployée. Chaque ajout s'applique
 #: **une fois**, noté sous `_migrations` dans le fichier : un hôte retiré
 #: à la main ensuite n'est pas remis, et un pont absent du fichier n'est pas
-#: recréé. On n'ajoute jamais, on ne retire rien.
+#: recréé — sauf par la migration qui **introduit** ce pont (troisième champ
+#: vrai) : elle le crée s'il manque. On ajoute, on ne retire rien.
 MIGRATIONS = (
     ("2026-11-24-github-acp", {
         pont: ["github.com:443", "api.github.com:443",
                "codeload.github.com:443"]
-        for pont in ("acp:claude", "acp:vibe", "acp:opencode")}),
+        for pont in ("acp:claude", "acp:vibe", "acp:opencode")}, False),
+    ("2026-11-24-pont-direct", {"direct": LISTE_BLANCHE_DEFAUT["direct"]}, True),
 )
 CLE_MIGRATIONS = "_migrations"
 
@@ -126,13 +133,15 @@ def liste_blanche(dossier_donnees: str) -> dict:
             isinstance(v, list) and all(isinstance(e, str) for e in v)
             for v in contenu.values()):
         contenu = {p: list(h) for p, h in LISTE_BLANCHE_DEFAUT.items()}
-        contenu[CLE_MIGRATIONS] = [nom for nom, _ in MIGRATIONS]
+        contenu[CLE_MIGRATIONS] = [nom for nom, _, _ in MIGRATIONS]
         a_ecrire = True
     faites = contenu.setdefault(CLE_MIGRATIONS, [])
-    for nom, ajouts in MIGRATIONS:
+    for nom, ajouts, introduit in MIGRATIONS:
         if nom in faites:
             continue
         for pont, hotes in ajouts.items():
+            if introduit and pont not in contenu:
+                contenu[pont] = []
             if pont in contenu:
                 contenu[pont] += [h for h in hotes if h not in contenu[pont]]
         faites.append(nom)

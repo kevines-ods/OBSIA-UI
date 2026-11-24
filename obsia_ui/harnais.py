@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux
+from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais
 from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
@@ -172,6 +172,11 @@ class ContexteTerminal:
     #: coffre, le dossier des worktrees) — et ce que le bac doit rendre
     #: visible en lecture seule.
     zones: tuple = ()
+    #: PR n°2 du relais (2026-11-24) : la socket du relais **de cette
+    #: instance**. Le bac d'une commande a le réseau coupé ; tout ce qui sort
+    #: passe par là, sous le pont `direct`. Vide ou relais mort : aucune
+    #: commande ne se lance — fail-closed, comme le bac des sous-agents.
+    socket_relais: str = ""
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -360,7 +365,8 @@ def _tuer(processus: subprocess.Popen) -> None:
             continue
 
 
-def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=()) -> list[str]:
+def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
+                socket_relais: str = "") -> list[str]:
     """Le bac d'une commande du harnais (revue #212, contrat §4) :
 
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
@@ -373,8 +379,12 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=()) -> list[str]
       couvre la mort du service) ;
     - `--new-session` : pas d'injection dans un terminal.
 
-    Le réseau reste ouvert : des tests en ont besoin, et un modèle distant
-    voit déjà tout ce qu'on lui rend.
+    Réseau coupé (`--unshare-net`, PR n°2 du relais, 2026-11-24 — la
+    décision d'avant, « le réseau reste ouvert : des tests en ont besoin »,
+    est renversée par l'utilisateur) : il ne reste que `lo`, la socket du
+    relais est remontée, et un transféreur écoute `127.0.0.1:3128` dans le
+    bac. Les besoins des tests passent par la liste du pont `direct`
+    (GitHub, npm, PyPI) ; le reste est refusé et consigné.
 
     `lectures` (N1) : des dossiers rendus visibles en lecture seule **après**
     le masquage de la maison — le dossier des worktrees y vit souvent, et une
@@ -387,7 +397,34 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=()) -> list[str]
     for chemin in lectures:
         if chemin and os.path.isdir(chemin):
             argv += ["--ro-bind", chemin, chemin]
+    if socket_relais:
+        # Après le tmpfs de /run/user : la socket y vit, le masque la cacherait.
+        argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
+
+
+#: Le pont que le relais lit pour une commande du harnais : sa liste blanche.
+PONT_RELAIS = "direct"
+#: Le port du transféreur, dans le netns du bac seulement (invisible ailleurs).
+PORT_TRANSFEREUR = 3128
+#: Ce que les outils lisent pour joindre le relais — git, npm, pip, curl.
+ENV_PROXY = {cle: f"http://127.0.0.1:{PORT_TRANSFEREUR}"
+             for cle in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
+ENV_PROXY.update({"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1"})
+#: Le transféreur part avant la commande (fork) : sans attente, un `curl`
+#: immédiat pourrait trouver le port encore fermé. Une connexion sans tête
+#: est la sonde de vie du relais — elle n'est pas consignée.
+_ATTENDRE_TRANSFEREUR = (f"for _i in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/{PORT_TRANSFEREUR})"
+                         " 2>/dev/null && break; sleep 0.02; done; ")
+
+
+def argv_du_transfereur(socket_relais: str, etiquette: str) -> list[str]:
+    """Le transféreur TCP→unix du relais, passé par `-c` : rien ne s'écrit
+    dans le dossier de travail (un worktree n'a pas à porter un fichier de
+    l'interface). Il écoute, puis se remplace par la commande qui suit."""
+    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
+    return [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
+            socket_relais, etiquette, PONT_RELAIS, str(PORT_TRANSFEREUR)]
 
 
 def lancer(arguments: str, demander: Callable[[dict], bool | None],
@@ -434,11 +471,20 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     if not bwrap:
         # Fail-closed : sans bac, pas de commande (contrat §4).
         return "Erreur : le bac à sable (bubblewrap) manque sur cette machine : aucune commande ne se lance."
+    # Fail-closed : sans relais vivant, le réseau du bac ne mène nulle part —
+    # et sans bac réseau, la commande sortirait sans liste ni journal.
+    if not (contexte.socket_relais and module_relais.vivant(contexte.socket_relais)):
+        return ("Erreur : le relais réseau de l'interface est absent : le bac des commandes "
+                "ferme le réseau, et sans relais aucune commande ne se lance.")
+    env.update(ENV_PROXY)
     try:
         processus = subprocess.Popen(
             # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
-            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones)
-            + ["/bin/bash", "-c", niveaux.exclusions_du_grep(commande, contexte.zones)],
+            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
+                        socket_relais=contexte.socket_relais)
+            + argv_du_transfereur(contexte.socket_relais, "harnais")
+            + ["/bin/bash", "-c",
+               _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
             cwd=contexte.dossier, env=env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True)
