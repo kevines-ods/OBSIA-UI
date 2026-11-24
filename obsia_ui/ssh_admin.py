@@ -26,6 +26,7 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 from typing import Optional
 
 from . import relais as module_relais
@@ -122,12 +123,22 @@ class AgentAdmin:
         self.dossier_bac = os.path.join(self.dossier, "bac")
         self._pid = 0
         self.raison = ""
+        #: Les clés publiques **effectivement chargées** au démarrage
+        #: (relecture n°3) : une clé à phrase de passe qui ne se charge pas
+        #: ne fait pas relancer l'agent à chaque commande.
+        self._chargees: set = set()
+        #: Deux tours en parallèle ne relancent pas l'agent ensemble.
+        self._verrou = threading.RLock()
 
     @property
     def disponible(self) -> bool:
         return bool(self._pid) and os.path.exists(self.socket)
 
     def demarrer(self) -> None:
+        with self._verrou:
+            self._demarrer()
+
+    def _demarrer(self) -> None:
         if self.disponible:
             return
         agent, ajout = shutil.which("ssh-agent"), shutil.which("ssh-add")
@@ -159,6 +170,8 @@ class AgentAdmin:
             # Une clé à phrase de passe ne se charge pas sans elle : dite, pas attendue.
             subprocess.run([ajout, cle], env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, timeout=10)
+        liste = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
+        self._chargees = {" ".join(l.split()[:2]) for l in liste.stdout.splitlines() if l.strip()}
         self._preparer_bac(blocs)
         module_relais.declarer_pont(PONT, liste_du_pont(blocs))
 
@@ -196,38 +209,28 @@ class AgentAdmin:
                     noms.append(nom)
         return tuple(noms)
 
-    def _publiques_attendues(self) -> set:
-        attendues = set()
-        for b in lire_config(self.config_ssh):
-            for cle in b["cles"]:
-                try:
-                    attendues.add(" ".join(open(cle + ".pub").read().split()[:2]))
-                except OSError:
-                    pass
-        return attendues
-
     def recharger_si_vide(self) -> None:
         """Un processus du bac peut vider l'agent, y glisser une autre clé ou
         le verrouiller (relectures de #280). Avant chaque commande d'une
         version « accès distant », les clés publiques de l'agent sont
         comparées à celles attendues ; au moindre écart, l'agent est **relancé**
         (pas complété) — le pont ne meurt pas pour toutes les sessions."""
-        ajout = shutil.which("ssh-add")
-        if not (ajout and self.disponible):
-            return
-        env = {"SSH_AUTH_SOCK": self.socket, "PATH": os.environ.get("PATH", "")}
-        sortie = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
-        presentes = {" ".join(l.split()[:2]) for l in sortie.stdout.splitlines() if l.strip()}
-        attendues = self._publiques_attendues()
-        if sortie.returncode == 0 and attendues and presentes == attendues:
-            return
-        try:
-            os.kill(self._pid, signal.SIGTERM)
-        except OSError:
-            pass
-        self._pid = 0
-        module_relais.retirer_pont(PONT)  # `demarrer` le redéclare : compté une fois
-        self.demarrer()
+        with self._verrou:
+            ajout = shutil.which("ssh-add")
+            if not (ajout and self.disponible and self._chargees):
+                return
+            env = {"SSH_AUTH_SOCK": self.socket, "PATH": os.environ.get("PATH", "")}
+            sortie = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
+            presentes = {" ".join(l.split()[:2]) for l in sortie.stdout.splitlines() if l.strip()}
+            if sortie.returncode == 0 and presentes == self._chargees:
+                return
+            try:
+                os.kill(self._pid, signal.SIGTERM)
+            except OSError:
+                pass
+            self._pid = 0
+            module_relais.retirer_pont(PONT)  # `demarrer` le redéclare : compté une fois
+            self._demarrer()
 
     def montages(self, maison: str) -> list[str]:
         """Les murs bwrap à ajouter au bac d'une version « accès distant » :

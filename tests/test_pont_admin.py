@@ -68,7 +68,11 @@ for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"
                  # Relecture n°2 : OpenSSH relit les options après la destination.
                  "ssh serveur -oProxyCommand=id true",
                  "ssh serveur -oPermitLocalCommand=yes -oLocalCommand=id true",
-                 "ssh serveur -A uptime", "ssh serveur -J x true", "ssh serveur -- true"):
+                 "ssh serveur -A uptime", "ssh serveur -J x true", "ssh serveur -- true",
+                 # Relecture n°3 : bash développe accolades et jokers avant ssh.
+                 "ssh nas {'-oProxyCommand=touch /tmp/x',} hostname",
+                 "ssh nas {-oProxyCommand=id,}", "rsync -a {'--rsh=sh -c id',} nas:x .",
+                 "scp {'-oProxyCommand=id',} nas:x .", "scp * nas:/tmp", "scp ~/x nas:/tmp"):
     verifier(f"accès distant : carte pour « {commande} »",
              juger(commande) == niveaux.DEMANDER, juger(commande))
 verifier("sans la case : ssh se demande", juger("ssh serveur uptime", admin=False) == niveaux.DEMANDER)
@@ -114,15 +118,20 @@ def faux_sshd():
 
 
 threading.Thread(target=faux_sshd, daemon=True).start()
+# Une seconde clé, à phrase de passe : elle ne se charge pas sans terminal,
+# et ne doit pas faire relancer l'agent à chaque commande (relecture n°3).
+cle_protegee = os.path.join(maison_essai, "id_protegee")
+subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "phrase-de-passe", "-f", cle_protegee], check=True)
 config = os.path.join(maison_essai, "config")
 with open(config, "w") as f:
     f.write(f"Host essai\n  HostName 127.0.0.1\n  Port {port_serveur}\n  IdentityFile {cle}\n"
             "  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n"
-            "Host *.joker\n  HostName %h\n")
+            f"Host *.joker\n  HostName %h\nHost protegee\n  HostName 10.9.9.9\n  IdentityFile {cle_protegee}\n")
 os.chmod(config, 0o600)
 blocs = ssh_admin.lire_config(config)
 verifier("la liste du pont vient des HostName:Port, sans motif",
-         ssh_admin.liste_du_pont(blocs) == [f"127.0.0.1:{port_serveur}"], ssh_admin.liste_du_pont(blocs))
+         ssh_admin.liste_du_pont(blocs) == [f"127.0.0.1:{port_serveur}", "10.9.9.9:22"],
+         ssh_admin.liste_du_pont(blocs))
 
 XDG = os.environ.get("XDG_RUNTIME_DIR") or tempfile.mkdtemp()
 le_relais = relais.Relais(os.path.join(maison_essai, "donnees"))
@@ -130,7 +139,7 @@ le_relais.demarrer()
 agent = ssh_admin.demarrer(os.path.join(os.path.dirname(le_relais.chemin), "admin"), config_ssh=config)
 verifier("l'agent démarre", ssh_admin.agent() is not None, agent.raison)
 verifier("le pont admin est déclaré au relais",
-         relais._PONTS_DECLARES.get("admin") == [f"127.0.0.1:{port_serveur}"],
+         relais._PONTS_DECLARES.get("admin") == [f"127.0.0.1:{port_serveur}", "10.9.9.9:22"],
          relais._PONTS_DECLARES.get("admin"))
 
 # 4. le bac réel -----------------------------------------------------------------
@@ -150,6 +159,11 @@ verifier("ssh sort par le relais vers la machine listée (bannière du client re
          banniere and banniere[0].startswith(b"SSH-2.0-OpenSSH"), (banniere, r[-300:]))
 r = lancer("ssh -o ConnectTimeout=5 -o HostName=192.0.2.1 essai true 2>&1; echo FIN")
 verifier("une machine hors liste est refusée par le relais", "hors liste" in r or "503" in r, r[-300:])
+pid_avant = agent._pid
+lancer("true")
+lancer("true")
+verifier("une clé à phrase de passe non chargée ne fait pas relancer l'agent",
+         agent._pid == pid_avant, (pid_avant, agent._pid))
 r = lancer(f"test -r {cle} && echo LISIBLE || echo ILLISIBLE; ssh-add -l | wc -l")
 verifier("la clé privée reste illisible dans le bac", "ILLISIBLE" in r, r)
 verifier("… et l'agent répond (une clé)", r.strip().splitlines()[-1].strip() == "1", r)

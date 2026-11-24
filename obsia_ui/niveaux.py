@@ -521,11 +521,12 @@ def ssh_simple(commande: str, destinations=()) -> bool:
 
     Une commande distante entre guillemets simples (`ssh h 'a; b'`) part sur
     la machine distante : la limite assumée du pont (décision n°4)."""
-    # Rien que le shell local interprète, hors guillemets simples bien formés.
-    if "\\" in commande or "\n" in commande:
-        return False
-    hors_simples = re.sub(r"'[^']*'", "", commande)
-    if "'" in hors_simples or re.search(r"[;&|<>$`]", hors_simples):
+    # Ce que bash développe avant ssh — accolades, jokers, `~`, `$`… — ne se
+    # filtre pas par liste noire (relecture n°3 de #280 : `{-oX,}` devenait
+    # une option). Liste **blanche** : hors guillemets simples bien formés,
+    # rien que des lettres, chiffres, espaces et `_.,:/@=+%-`.
+    hors_simples = re.sub(r"'[^'\n]*'", "", commande)
+    if not re.fullmatch(r"[A-Za-z0-9 _.,:/@=+%-]*", hors_simples):
         return False
     try:
         mots = shlex.split(commande)
