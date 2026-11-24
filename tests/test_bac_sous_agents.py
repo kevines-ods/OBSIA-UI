@@ -270,6 +270,56 @@ def main():
                  open(temoin_hors_bac).read() == "dehors\n")
         verifier("le juge et le bac refusent le même chemin",
                  (not est_dans_le_bac([interdit], dossier)) == (not os.path.exists(interdit)))
+        # /run masqué (2026-11-24, mesuré) : tailscaled, resolved, D-Bus
+        # système y restaient joignables malgré `--unshare-net`.
+        trouve = subprocess.run(
+            bac.commande(["/bin/sh", "-c", "find /run /var/run -type s 2>/dev/null; echo FIN"],
+                         racine=coffre, ouvert=dossier, socket_rela=le_relais.chemin,
+                         dossier_travail=travail),
+            capture_output=True, text=True,
+            env=bac.epurer({"PATH": os.environ.get("PATH", ""),
+                            "HOME": os.environ.get("HOME", "/tmp")}),
+            timeout=60)
+        sockets = [x for x in trouve.stdout.split() if x and x != "FIN"]
+        # Relecture de #277 (B) : sur un hôte sans socket sous /run (conteneur
+        # de CI), le critère passerait d'office — il n'est alors pas mesuré.
+        hote_a_des_sockets = subprocess.run(
+            ["find", "/run", "-type", "s", "-print", "-quit"],
+            capture_output=True, text=True).stdout.strip() != ""
+        if hote_a_des_sockets:
+            verifier("dans le bac : aucune socket de l'hôte sous /run, sauf celle du relais",
+                     "FIN" in trouve.stdout
+                     and all(x == le_relais.chemin for x in sockets),
+                     f"{sockets} {trouve.stderr[-200:]!r}")
+        else:
+            print("[-- ] non mesuré : l'hôte n'a aucune socket sous /run")
+        # Relecture de #277 (A) : en production la socket du relais vit sous
+        # /run/user/<uid>, que le tmpfs recouvre ; la suite, elle, la pose sous
+        # /tmp. Un relais posé sous le vrai /run/user prouve qu'elle est
+        # remontée **après** le masque : une requête du bac doit l'atteindre.
+        run_user = f"/run/user/{os.getuid()}"
+        if os.path.isdir(run_user) and os.access(run_user, os.W_OK):
+            dossier_run = tempfile.mkdtemp(prefix="obsia-essai-", dir=run_user)
+            relais_run = module_relais.Relais(os.path.join(faux_xdg, "donnees-run"),
+                                              chemin=os.path.join(dossier_run, "relais.sock"))
+            relais_run.demarrer()
+            joint = subprocess.run(
+                bac.commande(["/usr/bin/python3", "-c",
+                              "import socket; s=socket.create_connection(('127.0.0.1',3128));"
+                              "s.sendall(b'CONNECT exemple.invalid:443 HTTP/1.1\\r\\n\\r\\n');"
+                              "print(s.recv(100).decode(errors='replace'))"],
+                             racine=coffre, ouvert=dossier, socket_rela=relais_run.chemin,
+                             dossier_travail=travail),
+                capture_output=True, text=True,
+                env=bac.epurer({"PATH": os.environ.get("PATH", ""),
+                                "HOME": os.environ.get("HOME", "/tmp")}),
+                timeout=60)
+            relais_run.arreter()
+            shutil.rmtree(dossier_run, ignore_errors=True)
+            verifier("dans le bac : la socket du relais sous /run/user reste joignable après le masque",
+                     "503" in joint.stdout, f"{joint.stdout!r} {joint.stderr[-200:]!r}")
+        else:
+            print(f"[-- ] non mesuré : {run_user} absent ou non inscriptible")
 
     # --------------------------------------- 5. vibe : « ask » posé et vérifié
     from obsia_ui.providers.acp import AcpProvider, FournisseurInjoignable

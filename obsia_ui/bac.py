@@ -293,7 +293,11 @@ def commande(cible: list, racine: str, ouvert: str, dossier_travail: str = "",
         "--ro-bind", "/lib", "/lib",
         "--ro-bind", "/lib64", "/lib64",
         "--ro-bind-try", "/etc", "/etc",
-        "--ro-bind-try", "/run", "/run",
+        # Tout /run masqué, pas remonté (2026-11-24, mesuré sur le harnais
+        # puis ici) : il porte des sockets joignables qui contournent
+        # `--unshare-net` — tailscaled (le tailnet), systemd-resolved (le
+        # DNS), le D-Bus système. Seule la socket du relais revient, plus bas.
+        "--tmpfs", "/run",
         "--ro-bind-try", "/bin", "/bin",
         "--ro-bind-try", "/sbin", "/sbin",
         "--ro-bind-try", "/usr/local/bin", "/usr/local/bin",
