@@ -71,6 +71,12 @@ def sonde(a):
             open(os.path.join(chemin, "t.txt"), "w").write("x"); r["plus_ecrit"][chemin] = "ecrit"
         except OSError as e:
             r["plus_ecrit"][chemin] = type(e).__name__
+    r["fichiers"] = {}
+    for chemin in a.get("ecrire_fichiers", []):
+        try:
+            open(chemin, "a").write("#"); r["fichiers"][chemin] = "ecrit"
+        except OSError as e:
+            r["fichiers"][chemin] = type(e).__name__
     r["plus_lu"] = {}
     for chemin in a.get("lire_plus", []):
         try:
@@ -237,6 +243,31 @@ verifier("… mais ses hooks restent en lecture seule",
 verifier("le dépôt protégé, rendu lisible, reste en lecture seule",
          r["plus_ecrit"][protege] != "ecrit" and not os.path.exists(os.path.join(protege, "t.txt")),
          r["plus_ecrit"])
+# Dépôts git imbriqués (décision de l'utilisateur, 2026-11-24) : le code
+# s'écrit, ce que git exécute (hooks, config, `.git` de worktree) non.
+depot = os.path.join(projets, "p", "code")
+os.makedirs(os.path.join(depot, ".git", "hooks"))
+open(os.path.join(depot, ".git", "config"), "w").write("[core]\n")
+open(os.path.join(depot, "app.py"), "w").write("")
+arbre = os.path.join(projets, "q", "worktree")
+os.makedirs(arbre)
+open(os.path.join(arbre, ".git"), "w").write("gitdir: /ailleurs\n")
+r = sonder_coffre("depots", {"ecriture": [projets]},
+                  {"ecrire_plus": [depot, os.path.join(depot, ".git", "hooks")],
+                   "ecrire_fichiers": [os.path.join(depot, "app.py"),
+                                       os.path.join(depot, ".git", "config"),
+                                       os.path.join(arbre, ".git")]})
+verifier("dépôt imbriqué : le code s'écrit",
+         r["plus_ecrit"][depot] == "ecrit" and r["fichiers"][os.path.join(depot, "app.py")] == "ecrit",
+         (r["plus_ecrit"], r["fichiers"]))
+verifier("dépôt imbriqué : .git/hooks en lecture seule",
+         r["plus_ecrit"][os.path.join(depot, ".git", "hooks")] != "ecrit", r["plus_ecrit"])
+verifier("dépôt imbriqué : .git/config en lecture seule",
+         r["fichiers"][os.path.join(depot, ".git", "config")] != "ecrit"
+         and open(os.path.join(depot, ".git", "config")).read() == "[core]\n", r["fichiers"])
+verifier("worktree imbriqué : son fichier .git en lecture seule",
+         r["fichiers"][os.path.join(arbre, ".git")] != "ecrit", r["fichiers"])
+
 r = sonder_coffre("lecture-sous-ecriture", {"ecriture": [projets, note], "lecture": [note]},
                   {"ecrire_plus": [note]})
 verifier("une lecture déclarée sous une écriture reste en lecture",

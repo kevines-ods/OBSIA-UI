@@ -166,6 +166,39 @@ def declaration(lancement: dict, maison: str = "", coffre: str = "") -> dict:
             "reseau": [v for v in reseau if isinstance(v, str) and v.strip()]}
 
 
+#: Profondeur de la recherche des dépôts git sous une écriture déclarée
+#: (`0-PROJETS/<projet>/code/.git` : 3) ; ce qu'on ne descend jamais.
+PROFONDEUR_DEPOTS = 5
+_SANS_DESCENTE = {"node_modules", ".venv", "venv", "__pycache__", ".git", ".cache"}
+
+
+def git_imbriques(ecritures: list[str], profondeur: int = PROFONDEUR_DEPOTS) -> list[str]:
+    """Ce qui, dans les dépôts git trouvés sous une écriture déclarée, fait
+    exécuter un programme à git : `.git/hooks`, `.git/config` — et un `.git`
+    **fichier** (worktree), qui dirait à git où chercher les deux. Rendus en
+    lecture seule dans le bac (relecture n°3 de #278, décision de
+    l'utilisateur) : le serveur écrit le code, pas ce que git exécute. Les liens
+    ne se suivent pas ; un dépôt créé plus tard est vu au lancement suivant."""
+    trouves: list[str] = []
+    for racine in ecritures:
+        if not os.path.isdir(racine):
+            continue
+        base = racine.rstrip(os.sep).count(os.sep)
+        for dossier, sous, fichiers in os.walk(racine, followlinks=False):
+            if ".git" in sous:
+                for cible in ("hooks", "config"):
+                    chemin = os.path.join(dossier, ".git", cible)
+                    if os.path.lexists(chemin):
+                        trouves.append(chemin)
+            if ".git" in fichiers:
+                trouves.append(os.path.join(dossier, ".git"))
+            if dossier.count(os.sep) - base >= profondeur:
+                sous[:] = []
+            else:
+                sous[:] = [d for d in sous if d not in _SANS_DESCENTE]
+    return trouves
+
+
 def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
                 maison: str, coffre: str = "", proteges=(), cache: str = "") -> list[str]:
     """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
@@ -337,6 +370,7 @@ class ClientStdio(Client):
             decl = declaration(lancement, maison, coffre)
         except DeclarationRefusee as exc:
             raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
+        proteges += tuple(git_imbriques(decl["ecriture"]))
         # Le pont se déclare en dernier : aucune erreur ne peut plus le laisser
         # compté sans serveur (le Popen qui échoue le retire).
         module_relais.declarer_pont(pont(nom), decl["reseau"])
