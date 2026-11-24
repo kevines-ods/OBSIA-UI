@@ -174,15 +174,16 @@ Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : cha
 
 ```json
 {"mcpServers": {"coffre-parent": {"bac": {
-  "ecriture": ["/chemin/du/coffre"],
+  "ecriture": ["/chemin/du/coffre/0-PROJETS", "/chemin/du/coffre/0-EN-VRAC"],
   "lecture": ["~/.config/un-fichier-d-identifiants"],
   "reseau": ["registry.npmjs.org:443"]}}}}
 ```
 
-- `ecriture` et `lecture` : chemins **absolus** (`~` développé), **sans lien symbolique**, ni `/`, ni la maison entière ; un chemin d'écriture doit exister. Une déclaration refusée empêche le départ, et le fil dit pourquoi.
+- `ecriture` et `lecture` : chemins **absolus** (`~` développé), **existants**, **sans lien symbolique** ; ni `/`, ni la maison, ni un parent du coffre. Une déclaration refusée empêche le départ, et le fil dit pourquoi.
+- `ecriture` : **rien sous la maison** ; dans le coffre, ni sa racine, ni ses fichiers de premier niveau (`CLAUDE.md`, `AGENTS.md`…), ni ses dossiers cachés (`.claude`, `.githooks`…) — ce qu'un programme hors bac exécute ou lit comme consigne. `.git` peut s'ouvrir (un écrivain qui commite) ; `.git/config` et `.git/hooks` restent en lecture seule. On nomme donc les dossiers du coffre un par un (`0-PROJETS`, `_MAINTENANCE`…).
 - Une lecture déclarée sous une écriture reste en lecture. Le dépôt produit (`<coffre>/OBSIA`, d'où vient le gabarit des déclarations) et le dossier de données de l'interface restent **en lecture seule** même sous un coffre déclaré en écriture.
 - `reseau` : des `hôte:port` exacts ; ce qui sort passe par le relais sous le pont `mcp:<nom>` (sa propre socket), une adresse non listée est refusée et consignée.
-- npm : chaque serveur a **son** cache (`~/.cache/obsia-ui/mcp/<nom>/npm`) ; le cache partagé `~/.npm` ne s'ouvre jamais en écriture. Un serveur npx a besoin du registre (`registry.npmjs.org:443`).
+- npm : chaque serveur a **son** cache (`~/.cache/obsia-ui/mcp/<empreinte du nom>/npm`) ; le cache partagé `~/.npm` ne s'ouvre jamais en écriture. Un serveur npx a besoin du registre (`registry.npmjs.org:443`).
 - Sans bwrap ou sans relais vivant, le serveur ne part pas. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
 
 ### Les équipes, et où elles vivent

@@ -2140,6 +2140,10 @@ class SessionsMixin:
                         # Le dépôt produit porte le gabarit des déclarations :
                         # jamais en écriture, même sous un coffre déclaré.
                         proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),
+                                  # `.git` peut s'ouvrir (un écrivain commite),
+                                  # pas ce qui y fait exécuter un programme.
+                                  os.path.join(self.deps.config.chemin_coffre, ".git", "config"),
+                                  os.path.join(self.deps.config.chemin_coffre, ".git", "hooks"),
                                   self.deps.config.dossier_donnees))))
             except client_mcp.McpInjoignable as exc:
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")

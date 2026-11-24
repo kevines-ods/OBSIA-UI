@@ -104,13 +104,14 @@ for ligne in sys.stdin:
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": res}), flush=True)
 '''
 
-base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-mcp-bac-", dir=os.path.expanduser("~")))
 # Le script hors de la maison : `$HOME` est masqué dans le bac.
 dehors = os.path.realpath(tempfile.mkdtemp(prefix="obsia-mcp-bac-", dir="/var/tmp"))
 script = os.path.join(dehors, "serveur.py")
+base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-mcp-bac-", dir=os.path.expanduser("~")))
 open(script, "w").write(SERVEUR)
-declare = os.path.join(base, "declare")
-ailleurs = os.path.join(base, "ailleurs")
+# Rien ne s'écrit sous la maison : les dossiers d'écriture vivent dehors.
+declare = os.path.join(dehors, "declare")
+ailleurs = os.path.join(dehors, "ailleurs")
 os.makedirs(declare)
 os.makedirs(ailleurs)
 # Un fichier « caché » de la maison : masqué sauf déclaration en lecture.
@@ -191,8 +192,10 @@ verifier("le refus est consigné, sous le nom du serveur",
 # 3 bis. relecture de #278
 verifier("pont authentifié : se dire « acp:claude » depuis le bac ne donne rien",
          r["usurpe"] and all("200" not in x for x in r["usurpe"]), r["usurpe"])
-verifier("le cache npm est propre au serveur, et inscriptible",
-         r["cache"].endswith(os.path.join("mcp", "ouvert", "npm")), r["cache"])
+import hashlib  # noqa: E402
+verifier("le cache npm est propre au serveur (par empreinte), et inscriptible",
+         r["cache"].endswith(os.path.join("mcp", hashlib.sha256(b"ouvert").hexdigest()[:16], "npm")),
+         r["cache"])
 verifier("le pont déclaré part avec le serveur fermé",
          client_mcp.pont("ouvert") not in relais._PONTS_DECLARES, list(relais._PONTS_DECLARES))
 
@@ -216,14 +219,25 @@ def sonder_coffre(nom, bac, plus):
 r = sonder_coffre("coffre-ferme", {}, {"lire_plus": [os.path.join(note, "secret.md")]})
 verifier("coffre masqué sans déclaration : une note ne se lit pas",
          r["plus_lu"][os.path.join(note, "secret.md")] != "privé", r["plus_lu"])
-r = sonder_coffre("coffre-ouvert", {"ecriture": [coffre]},
-                  {"ecrire_plus": [coffre, protege]})
-verifier("coffre déclaré en écriture : le coffre s'écrit",
-         r["plus_ecrit"][coffre] == "ecrit", r["plus_ecrit"])
-verifier("… mais le dépôt protégé reste en lecture seule",
+projets = os.path.join(coffre, "0-PROJETS")
+git_conf = os.path.join(coffre, ".git", "hooks")
+for d in (projets, git_conf):
+    os.makedirs(d)
+conf_coffre = client_mcp.Confinement(le_relais.chemin, coffre=coffre,
+                                     proteges=(protege, git_conf))
+r = sonder_coffre("coffre-ouvert", {"ecriture": [projets, os.path.join(coffre, ".git")],
+                                    "lecture": [protege]},
+                  {"ecrire_plus": [projets, os.path.join(coffre, ".git"), git_conf, protege]})
+verifier("un dossier du coffre déclaré en écriture s'écrit",
+         r["plus_ecrit"][projets] == "ecrit", r["plus_ecrit"])
+verifier("`.git` déclaré s'écrit (un écrivain commite)…",
+         r["plus_ecrit"][os.path.join(coffre, ".git")] == "ecrit", r["plus_ecrit"])
+verifier("… mais ses hooks restent en lecture seule",
+         r["plus_ecrit"][git_conf] != "ecrit", r["plus_ecrit"])
+verifier("le dépôt protégé, rendu lisible, reste en lecture seule",
          r["plus_ecrit"][protege] != "ecrit" and not os.path.exists(os.path.join(protege, "t.txt")),
          r["plus_ecrit"])
-r = sonder_coffre("lecture-sous-ecriture", {"ecriture": [coffre], "lecture": [note]},
+r = sonder_coffre("lecture-sous-ecriture", {"ecriture": [projets, note], "lecture": [note]},
                   {"ecrire_plus": [note]})
 verifier("une lecture déclarée sous une écriture reste en lecture",
          r["plus_ecrit"][note] != "ecrit", r["plus_ecrit"])
@@ -231,7 +245,16 @@ verifier("une lecture déclarée sous une écriture reste en lecture",
 # Déclarations refusées, la raison dite.
 lien = os.path.join(coffre, "lien")
 os.symlink(os.path.expanduser("~"), lien)
-for libelle, bac in (("la racine", {"ecriture": ["/"]}),
+os.makedirs(os.path.join(coffre, ".claude"))
+open(os.path.join(coffre, "CLAUDE.md"), "w").write("consignes")
+for libelle, bac in (("la racine du coffre en écriture", {"ecriture": [coffre]}),
+                     ("un dossier caché du coffre (.claude)", {"ecriture": [os.path.join(coffre, ".claude")]}),
+                     ("un fichier de la racine du coffre", {"ecriture": [os.path.join(coffre, "CLAUDE.md")]}),
+                     ("le dépôt produit en écriture", {"ecriture": [protege]}),
+                     ("une écriture sous la maison", {"ecriture": [base]}),
+                     ("un parent du coffre", {"lecture": [os.path.dirname(coffre)]}),
+                     ("une lecture absente", {"lecture": [os.path.join(coffre, "absent")]}),
+                     ("la racine", {"ecriture": ["/"]}),
                      ("toute la maison", {"lecture": ["~"]}),
                      ("un chemin relatif", {"lecture": ["conf"]}),
                      ("un lien symbolique", {"lecture": [lien]}),

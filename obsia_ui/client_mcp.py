@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -107,14 +108,22 @@ def _sous(chemin: str, parent: str) -> bool:
     return bool(parent) and (chemin == parent or chemin.startswith(parent.rstrip(os.sep) + os.sep))
 
 
-def declaration(lancement: dict, maison: str = "") -> dict:
+def declaration(lancement: dict, maison: str = "", coffre: str = "") -> dict:
     """La déclaration `bac` d'une entrée, lue strictement ; lève
-    `DeclarationRefusee` en nommant le chemin fautif. Règles (relecture de
-    #278) : chemins absolus après `~` ; **aucun lien** sur le chemin (un lien
-    remplacé entre deux lancements mènerait ailleurs, `~/.ssh` compris) ;
-    ni `/`, ni la maison entière, ni un de ses parents ; ni `~/.npm` en
-    écriture (cache partagé) ; un chemin d'écriture doit exister."""
+    `DeclarationRefusee` en nommant le chemin fautif. Règles (relectures de
+    #278) :
+
+    - tout chemin : absolu après `~`, **existant**, **sans lien** sur le
+      chemin ; ni `/`, ni la maison ou un de ses parents, ni un parent du
+      coffre (il démasquerait tout le coffre) ;
+    - écriture : **rien sous la maison** (chaque serveur a son cache, posé
+      par l'interface) ; dans le coffre, ni sa racine, ni un dossier caché
+      de premier niveau (`.claude`, `.githooks`, `.opencode`… : ce qu'un
+      programme hors bac exécute ou lit comme consigne) — sauf `.git`, dont
+      `config` et `hooks` restent protégés —, ni `OBSIA`, ni un fichier de
+      premier niveau (`CLAUDE.md`, `AGENTS.md`, `opencode.json`…)."""
     maison = os.path.realpath(maison or os.path.expanduser("~"))
+    coffre = os.path.realpath(coffre) if coffre else ""
     brute = lancement.get("bac") if isinstance(lancement.get("bac"), dict) else {}
 
     def chemins(cle):
@@ -125,16 +134,30 @@ def declaration(lancement: dict, maison: str = "") -> dict:
             if not os.path.isabs(chemin):
                 raise DeclarationRefusee(f"« {brut} » ({cle}) n'est pas un chemin absolu")
             chemin = os.path.normpath(chemin)
-            if os.path.lexists(chemin) and os.path.realpath(chemin) != chemin:
+            if not os.path.exists(chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) n'existe pas")
+            if os.path.realpath(chemin) != chemin:
                 raise DeclarationRefusee(f"« {brut} » ({cle}) passe par un lien symbolique")
             if chemin == os.sep or _sous(maison, chemin):
                 raise DeclarationRefusee(f"« {brut} » ({cle}) ouvrirait la racine ou toute la maison")
+            if coffre and chemin != coffre and _sous(coffre, chemin):
+                raise DeclarationRefusee(f"« {brut} » ({cle}) contient le coffre et le démasquerait")
             if cle == "ecriture":
-                if _sous(chemin, os.path.join(maison, ".npm")):
-                    raise DeclarationRefusee(f"« {brut} » : le cache npm partagé ne s'ouvre pas en "
-                                             "écriture — chaque serveur a le sien")
-                if not os.path.exists(chemin):
-                    raise DeclarationRefusee(f"« {brut} » (ecriture) n'existe pas")
+                if _sous(chemin, maison):
+                    raise DeclarationRefusee(f"« {brut} » : rien ne s'écrit sous la maison — chaque "
+                                             "serveur a son cache, posé par l'interface")
+                if coffre and _sous(chemin, coffre):
+                    relatif = os.path.relpath(chemin, coffre)
+                    premier = relatif.split(os.sep)[0]
+                    if chemin == coffre:
+                        raise DeclarationRefusee(f"« {brut} » : la racine du coffre ne s'ouvre pas en "
+                                                 "écriture — nommer ses dossiers")
+                    if (premier.startswith(".") and premier != ".git") or premier == "OBSIA":
+                        raise DeclarationRefusee(f"« {brut} » : « {premier} » ne s'ouvre pas en écriture "
+                                                 "(exécuté ou lu comme consigne hors du bac)")
+                    if os.sep not in relatif and not os.path.isdir(chemin):
+                        raise DeclarationRefusee(f"« {brut} » : un fichier de la racine du coffre ne "
+                                                 "s'ouvre pas en écriture")
             rendus.append(chemin)
         return rendus
 
@@ -288,22 +311,36 @@ class ClientStdio(Client):
         if not module_relais.vivant(confinement.socket_relais):
             raise McpInjoignable(f"{nom} : le relais réseau de l'interface est absent — le serveur ne part pas.")
         maison = os.path.realpath(os.path.expanduser("~"))
+        coffre = os.path.realpath(confinement.coffre) if confinement.coffre else ""
         try:
-            decl = declaration(lancement, maison)
+            decl = declaration(lancement, maison, coffre)
         except DeclarationRefusee as exc:
             raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
         socket_pont = module_relais.socket_du_pont(confinement.socket_relais, pont(nom))
         if not socket_pont:
             raise McpInjoignable(f"{nom} : le relais n'a pas ouvert la socket de son pont — "
                                  "le serveur ne part pas.")
-        module_relais.declarer_pont(pont(nom), decl["reseau"])
-        self._pont_declare = pont(nom)
-        cache = os.path.join(os.path.expanduser(DOSSIER_CACHES), re.sub(r"[^A-Za-z0-9._-]", "_", nom))
-        os.makedirs(os.path.join(cache, "npm"), exist_ok=True)
+        # Le cache se nomme par empreinte : un nom « .. » ne remonte nulle part,
+        # deux noms voisins ne partagent rien (relecture de #278).
+        empreinte = hashlib.sha256(nom.encode("utf-8")).hexdigest()[:16]
+        cache = os.path.join(os.path.expanduser(DOSSIER_CACHES), empreinte)
+        try:
+            os.makedirs(os.path.join(cache, "npm"), exist_ok=True)
+        except OSError as exc:
+            raise McpInjoignable(f"{nom} : son cache ne se crée pas ({exc.strerror or exc}).") from exc
         env.update(ENV_PROXY)
         env["npm_config_cache"] = os.path.join(cache, "npm")
         proteges = tuple(os.path.realpath(p) for p in confinement.proteges if p)
-        coffre = os.path.realpath(confinement.coffre) if confinement.coffre else ""
+        # Revalidée au dernier moment : la fenêtre entre contrôle et montage
+        # se réduit à l'appel de bwrap (relecture de #278).
+        try:
+            decl = declaration(lancement, maison, coffre)
+        except DeclarationRefusee as exc:
+            raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
+        # Le pont se déclare en dernier : aucune erreur ne peut plus le laisser
+        # compté sans serveur (le Popen qui échoue le retire).
+        module_relais.declarer_pont(pont(nom), decl["reseau"])
+        self._pont_declare = pont(nom)
         return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
                            proteges=proteges, cache=cache) + argv
 
