@@ -484,6 +484,42 @@ _ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) 
                             r"|(?i:sshcommand|\bgit_ssh)")
 
 
+#: Les commandes d'accès distant qu'une version « accès distant » lance sans
+#: carte : une seule, en tête, sans rien d'enchaîné ni de redirigé.
+COMMANDES_ADMIN = ("ssh", "scp", "rsync")
+_ENCHAINEMENT = re.compile(r"[;&|`<>\n]|\$\(")
+
+
+def ssh_simple(commande: str) -> bool:
+    """Vrai pour `ssh proxmox uptime`, `scp a omv:/b`, `rsync -a x omv:/y` ;
+    faux dès qu'autre chose s'enchaîne (`;`, `&&`, `|`, `$(…)`, redirection)
+    — ce qui s'enchaîne côté local se juge par les règles ordinaires.
+    Une commande distante entre guillemets (`ssh h 'a; b'`) part sur la
+    machine distante : c'est la limite assumée du pont (décision n°4)."""
+    try:
+        mots = shlex.split(commande)
+    except ValueError:
+        return False
+    if not mots or os.path.basename(mots[0]) not in COMMANDES_ADMIN:
+        return False
+    # Les options qui font lancer un programme local ou changent la
+    # configuration (ProxyCommand, LocalCommand, -F, `rsync -e`, `scp -S`) :
+    # carte, comme une commande ordinaire.
+    # Un groupe d'options courtes compte lettre par lettre (`-avze`, `-vo`).
+    for mot in mots[1:]:
+        if mot.startswith("--rsh") or (re.match(r"^-[A-Za-z]", mot)
+                                       and set(mot[1:].split("=")[0]) & set("oFSe")):
+            return False
+    # Ce que le shell local interprète ne doit rien enchaîner : entre
+    # guillemets simples, rien ; entre doubles, `$(…)` et `…` s'exécutent
+    # encore localement.
+    hors_simples = re.sub(r"'[^']*'", "", commande)
+    if "$(" in hors_simples or "`" in hors_simples:
+        return False
+    hors_guillemets = re.sub(r'"[^"]*"', "", hors_simples)
+    return not _ENCHAINEMENT.search(hors_guillemets)
+
+
 def acces_distant(commande: str) -> bool:
     """Vrai si l'une des `COMMANDES_ACCES_DISTANT` paraît comme un mot, n'importe
     où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh`, `env ssh` compris),
@@ -502,7 +538,7 @@ def acces_distant(commande: str) -> bool:
 
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
             harnais: bool = False, commande: str = "", git_executant: bool = False,
-            zones=(), sorties_assumees: bool = False) -> str:
+            zones=(), sorties_assumees: bool = False, acces_admin: bool = False) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -529,6 +565,13 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     verdict = _TABLEAU["dangereux" if cran else niveau].get(categorie, DEMANDER)
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
+    # Pont `admin` (2026-11-24, décision de l'utilisateur) : la version cochée
+    # « accès distant » lance ssh/scp/rsync **sans carte** là où ses commandes
+    # passent sans carte (Autonome) — une commande simple, rien d'enchaîné.
+    # `acces_admin` vient de la version du tour, jamais de la demande.
+    if acces_admin and harnais and categorie == "commande" and verdict == ACCORDER \
+            and ssh_simple(commande):
+        return ACCORDER
     if not cran:
         if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
                 and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):

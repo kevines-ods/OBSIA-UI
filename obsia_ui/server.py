@@ -14,7 +14,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
-               fournisseurs as module_fournisseurs, relais as module_relais,
+               fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
                reserve_acp, sous_agents, terminal, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
@@ -72,6 +72,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # qui passe y est consigné, et sans lui aucun sous-agent ne part.
     relais = module_relais.Relais(config.dossier_donnees)
     relais.demarrer()
+    # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
+    # socket du relais (même dossier 0700). Sans agent ou sans configuration
+    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
+    module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
     pupitre = sous_agents.Pupitre()
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
@@ -117,4 +121,5 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # dossier d'empreinte. Le tmpfs de l'utilisateur ne se remplit pas
     # d'un seul tenant à chaque passe de tests.
     atexit.register(relais.arreter)
+    atexit.register(module_ssh_admin.arreter)
     return serveur

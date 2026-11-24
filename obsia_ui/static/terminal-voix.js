@@ -378,7 +378,7 @@ function chargerVersions() {
           <ul class="sous-menu-agent" hidden>
             ${g.versions.map((v) => `
         <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}</button>
+          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>
         </li>`).join("")}
           </ul>
         </li>`).join("")
@@ -436,6 +436,8 @@ function montrerCaseOutils() {
   const outil = document.getElementById("version-outil");
   if (!bloc || !outil) return;
   bloc.hidden = !outil.value || outil.value.startsWith("acp:");
+  const blocDistant = document.getElementById("bloc-version-acces-distant");
+  if (blocDistant) blocDistant.hidden = bloc.hidden;
 }
 
 function chargerModelesDeLOutil() {
@@ -617,6 +619,8 @@ function fermerFormulaireVersion() {
   document.getElementById("version-catalogue").value = "agent";
   const caseOutils = document.getElementById("version-outils-harnais");
   if (caseOutils) caseOutils.checked = false;
+  const caseDistant = document.getElementById("version-acces-distant");
+  if (caseDistant) caseDistant.checked = false;
   montrerCaseOutils();
   libellerLeNiveau();
 }
@@ -695,6 +699,8 @@ async function ouvrirEditionVersion(id, depuisSousAgents = false) {
   document.getElementById("version-catalogue").value = v.catalogue === "sous-agent" ? "sous-agent" : "agent";
   const caseOutilsVersion = document.getElementById("version-outils-harnais");
   if (caseOutilsVersion) caseOutilsVersion.checked = v.outils_harnais === true;
+  const caseDistantVersion = document.getElementById("version-acces-distant");
+  if (caseDistantVersion) caseDistantVersion.checked = v.acces_distant === true;
   montrerCaseOutils();
   libellerLeNiveau();
   // Un niveau sans option (écrit à la main) retombe sur Prudent plutôt que
@@ -845,6 +851,8 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
   };
   const blocOutils = document.getElementById("bloc-version-outils");
   if (blocOutils && !blocOutils.hidden) corps.outils_harnais = document.getElementById("version-outils-harnais").checked;
+  const blocDistant = document.getElementById("bloc-version-acces-distant");
+  if (blocDistant && !blocDistant.hidden) corps.acces_distant = document.getElementById("version-acces-distant").checked;
   // Dangereux ne s'enregistre pas sans son mot écrit (le même que pour une
   // session) : un accident de select ne doit pas pouvoir l'armer.
   if (corps.niveau === "dangereux") {
