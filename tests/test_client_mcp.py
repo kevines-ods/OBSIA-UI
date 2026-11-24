@@ -42,7 +42,7 @@ def stdio(mode="normal"):
 
 
 # --- stdio ------------------------------------------------------------------
-with client_mcp.ouvrir("faux", stdio()) as client:
+with client_mcp.ouvrir("faux", stdio(), confinement=client_mcp.HORS_BAC) as client:
     outils = client.outils()
     verifier("stdio : les deux outils publiés sont listés",
              [o["name"] for o in outils] == ["lire_note", "envoyer"], f"{outils}")
@@ -52,7 +52,7 @@ with client_mcp.ouvrir("faux", stdio()) as client:
 
 for mode, attendu in (("muet", "ne répond pas"), ("meurt", "s'est arrêté (code 3) — cle API absente")):
     try:
-        with client_mcp.ouvrir("faux", stdio(mode), delai=1.5) as client:
+        with client_mcp.ouvrir("faux", stdio(mode), delai=1.5, confinement=client_mcp.HORS_BAC) as client:
             client.outils()
         nomme = False
         message = "aucune erreur"
@@ -61,13 +61,13 @@ for mode, attendu in (("muet", "ne répond pas"), ("meurt", "s'est arrêté (cod
         nomme = "faux" in message and attendu in message
     verifier(f"stdio {mode} : erreur qui nomme le serveur et dit « {attendu} »", nomme, message)
 
-with client_mcp.ouvrir("faux", stdio("erreur")) as client:
+with client_mcp.ouvrir("faux", stdio("erreur"), confinement=client_mcp.HORS_BAC) as client:
     rendu = client.appeler("envoyer", {"texte": "t"})
 verifier("stdio : une erreur du serveur revient comme texte d'erreur, pas comme exception",
          rendu.startswith("Erreur") and "panne simulée" in rendu, f"{rendu!r}")
 
 try:
-    client_mcp.ouvrir("absent", {"type": "stdio", "command": "commande-qui-n-existe-pas"})
+    client_mcp.ouvrir("absent", {"type": "stdio", "command": "commande-qui-n-existe-pas"}, confinement=client_mcp.HORS_BAC)
     nomme = False
 except client_mcp.McpInjoignable as exc:
     nomme = "absent" in str(exc)
@@ -76,14 +76,14 @@ verifier("stdio : une commande absente est nommée", nomme)
 os.environ["OBSIA_SECRET_DE_TEST"] = "ne-doit-pas-sortir"
 lancement = stdio("env")
 lancement["env"] = {"CLE_DU_GABARIT": "v"}
-with client_mcp.ouvrir("faux", lancement) as client:
+with client_mcp.ouvrir("faux", lancement, confinement=client_mcp.HORS_BAC) as client:
     noms = client.appeler("lire_note", {}).split()
 verifier("stdio : l'environnement de l'interface ne passe pas au serveur",
          "OBSIA_SECRET_DE_TEST" not in noms, f"{noms}")
 verifier("stdio : l'env du gabarit et PATH passent", "CLE_DU_GABARIT" in noms and "PATH" in noms, f"{noms}")
 
 try:
-    with client_mcp.ouvrir("faux", stdio("geant"), delai=10) as client:
+    with client_mcp.ouvrir("faux", stdio("geant"), delai=10, confinement=client_mcp.HORS_BAC) as client:
         client.appeler("lire_note", {})
     borne, message = False, "aucune erreur"
 except client_mcp.McpInjoignable as exc:

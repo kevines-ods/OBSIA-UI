@@ -20,9 +20,12 @@ outil n'en cache un autre. Bibliothèque standard seule.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import collections
 import json
 import os
+import shutil
 import queue
 import subprocess
 import threading
@@ -52,10 +55,80 @@ class McpInjoignable(Exception):
     """Un serveur qu'on n'a pas pu ouvrir ou qui a cessé de répondre — nommé."""
 
 
-def ouvrir(nom: str, lancement: dict, delai: float = DELAI) -> "Client":
-    """Ouvre le serveur et l'initialise ; lève `McpInjoignable` en le nommant."""
+#: Le bac d'un serveur stdio (2026-11-24, décision de l'utilisateur) : il
+#: tournait avec tous les droits de l'interface et un réseau libre. Il part
+#: désormais sous bwrap, réseau coupé, `$HOME` et `/run` masqués, tout en
+#: lecture seule — sauf ce que **son entrée** déclare sous `bac` :
+#:
+#:     "bac": {"ecriture": ["/srv/mon-coffre"], "lecture": ["~/.config/x"],
+#:             "reseau": ["api.github.com:443"]}
+#:
+#: Rien de déclaré : bac fermé — ni écriture, ni réseau. Ce qui sort passe
+#: par le relais sous le pont `mcp:<nom>`, dont la liste est `reseau`.
+@dataclass
+class Confinement:
+    """Ce que l'instance sait et qu'un serveur ne recalcule pas : la socket
+    de **son** relais."""
+    socket_relais: str
+
+
+#: Épreuve seulement : un serveur hors bac. Le serveur ne l'emploie jamais —
+#: sans `Confinement`, un serveur stdio ne part pas.
+HORS_BAC = "hors-bac"
+PORT_TRANSFEREUR = 3128
+#: Ce que les outils lisent pour joindre le relais ; node ne lit `HTTPS_PROXY`
+#: qu'avec `NODE_USE_ENV_PROXY` (node ≥ 24).
+ENV_PROXY = {cle: f"http://127.0.0.1:{PORT_TRANSFEREUR}"
+             for cle in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
+ENV_PROXY.update({"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1",
+                  "NODE_USE_ENV_PROXY": "1"})
+
+
+def pont(nom: str) -> str:
+    """Le pont qu'un serveur nomme au relais."""
+    return f"mcp:{nom}"
+
+
+def declaration(lancement: dict) -> dict:
+    """La déclaration `bac` d'une entrée, lue strictement : des listes de
+    chaînes, `~` développé ; tout le reste vaut rien (bac fermé)."""
+    brute = lancement.get("bac") if isinstance(lancement.get("bac"), dict) else {}
+    def liste(cle, chemins=True):
+        valeurs = brute.get(cle) if isinstance(brute.get(cle), list) else []
+        valeurs = [v for v in valeurs if isinstance(v, str) and v.strip()]
+        return [os.path.expanduser(v) for v in valeurs] if chemins else valeurs
+    return {"ecriture": liste("ecriture"), "lecture": liste("lecture"),
+            "reseau": liste("reseau", chemins=False)}
+
+
+def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_relais: str,
+                maison: str) -> list[str]:
+    """`bwrap` + murs + transféreur du relais. Tout en lecture seule ; `$HOME`,
+    `/run` et `/tmp` jetables ; ce qui est déclaré revient (lecture, puis
+    écriture) **après** les masques ; la socket du relais en dernier."""
+    from . import relais as module_relais
+    argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
+            "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/tmp", "--tmpfs", "/run"]
+    if maison and os.path.isdir(maison):
+        argv += ["--tmpfs", maison]
+    for chemin in decl["lecture"]:
+        argv += ["--ro-bind-try", chemin, chemin]
+    for chemin in decl["ecriture"]:
+        if os.path.isdir(chemin) or os.path.isfile(chemin):
+            argv += ["--bind", chemin, chemin]
+    argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
+    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
+    return argv + [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
+                   socket_relais, nom, pont(nom), str(PORT_TRANSFEREUR)]
+
+
+def ouvrir(nom: str, lancement: dict, delai: float = DELAI,
+           confinement: "Confinement | str | None" = None) -> "Client":
+    """Ouvre le serveur et l'initialise ; lève `McpInjoignable` en le nommant.
+    Un serveur stdio exige un `Confinement` (ou `HORS_BAC`, épreuve seule)."""
     genre = (lancement.get("type") or "stdio").lower()
-    client = ClientStdio(nom, lancement, delai) if genre == "stdio" else \
+    client = ClientStdio(nom, lancement, delai, confinement) if genre == "stdio" else \
         ClientHttp(nom, lancement, delai) if genre in ("http", "sse") else None
     if client is None:
         raise McpInjoignable(f"{nom} : transport « {genre} » inconnu.")
@@ -127,11 +200,14 @@ _TROP_LONGUE = object()
 
 
 class ClientStdio(Client):
-    def __init__(self, nom: str, lancement: dict, delai: float):
+    def __init__(self, nom: str, lancement: dict, delai: float,
+                 confinement: "Confinement | str | None" = None):
         super().__init__(nom, delai)
         env = {k: v for k, v in os.environ.items() if k in ENV_PERMIS}
         env.update({k: str(v) for k, v in (lancement.get("env") or {}).items()})
         argv = [lancement.get("command", "")] + [str(a) for a in lancement.get("args") or []]
+        if confinement != HORS_BAC:
+            argv = self._dans_le_bac(nom, lancement, argv, env, confinement)
         try:
             self._proc = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -143,6 +219,25 @@ class ClientStdio(Client):
         threading.Thread(target=self._lire, daemon=True).start()
         self._fil_erreurs = threading.Thread(target=self._lire_erreurs, daemon=True)
         self._fil_erreurs.start()
+
+    @staticmethod
+    def _dans_le_bac(nom: str, lancement: dict, argv: list, env: dict,
+                     confinement) -> list:
+        """Fail-closed : ni confinement, ni bwrap, ni relais vivant — le
+        serveur ne part pas, et l'échec le dit."""
+        from . import relais as module_relais
+        if not isinstance(confinement, Confinement) or not confinement.socket_relais:
+            raise McpInjoignable(f"{nom} : aucun bac fourni — un serveur stdio ne part pas hors bac.")
+        bwrap = shutil.which("bwrap")
+        if not bwrap:
+            raise McpInjoignable(f"{nom} : le bac à sable (bubblewrap) manque — le serveur ne part pas.")
+        if not module_relais.vivant(confinement.socket_relais):
+            raise McpInjoignable(f"{nom} : le relais réseau de l'interface est absent — le serveur ne part pas.")
+        decl = declaration(lancement)
+        module_relais.declarer_pont(pont(nom), decl["reseau"])
+        env.update(ENV_PROXY)
+        return argv_du_bac(bwrap, nom, decl, confinement.socket_relais,
+                           os.path.expanduser("~")) + argv
 
     def _lire(self):
         while True:

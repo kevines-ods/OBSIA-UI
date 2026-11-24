@@ -168,6 +168,19 @@ Les MCP se lancent depuis le gabarit **publié** du coffre (`OBSIA/IA/MCP/mcp.ex
 
 Un MCP coché qui garde une valeur d'exemple, ou à qui manque `command` (stdio) ou `url` (http), **n'est pas envoyé** à l'agent : sa coche reste, le fil le dit une fois en nommant les champs à régler (jamais leurs valeurs), et le panneau MCP l'éprouve en échec. Une entrée qui n'est pas un objet est refusée en nommant le fichier et l'entrée.
 
+#### Le bac d'un serveur stdio d'un modèle direct — `bac`
+
+Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : chacun part dans un bac (bwrap), réseau coupé, `$HOME`, `/run` et `/tmp` masqués, tout le reste en **lecture seule**. Ce dont il a besoin se déclare dans son entrée, sous `bac` ; rien de déclaré, rien d'ouvert :
+
+```json
+{"mcpServers": {"coffre-parent": {"bac": {
+  "ecriture": ["/chemin/du/coffre", "~/.npm"],
+  "lecture": ["~/.config/un-fichier-d-identifiants"],
+  "reseau": ["registry.npmjs.org:443"]}}}}
+```
+
+`ecriture` et `lecture` sont des chemins (`~` développé), `reseau` des `hôte:port` exacts : ce qui sort passe par le relais sous le pont `mcp:<nom>`, une adresse non listée est refusée et consignée. Sans bwrap ou sans relais vivant, le serveur ne part pas, et le fil le dit. Un serveur lancé par npx a besoin de son cache (`~/.npm` en écriture) et du registre npm. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
+
 ### Les équipes, et où elles vivent
 
 Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/documents/équipes/`.
@@ -276,6 +289,7 @@ python3 tests/test_mcp_classes.py             # outils MCP des modèles directs 
 python3 tests/test_client_mcp.py              # client MCP des modèles directs : stdio et http (SSE, session), carte factuelle, serveur muet ou mort nommé
 python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
 python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux, MCP sans la case des outils du harnais = outils MCP seuls
+python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée

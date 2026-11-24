@@ -131,8 +131,12 @@ with open(os.path.join(fiches, "vide.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: mcp\nname: vide\ndescription: Vide.\ntype: tool\n"
             "transport: stdio\npermission: normal\n---\n\nCorps.\n")
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
-    json.dump({"mcpServers": {"faux": {"type": "stdio", "command": sys.executable, "args": [FAUX]},
-                              "vide": {"type": "stdio", "command": sys.executable, "args": [FAUX, "vide"]}}}, f)
+    # Le faux serveur vit dans le dépôt, souvent sous `$HOME` que le bac des
+    # serveurs MCP masque : il est déclaré en lecture (2026-11-24).
+    bac = {"lecture": [os.path.dirname(FAUX)]}
+    json.dump({"mcpServers": {"faux": {"type": "stdio", "command": sys.executable, "args": [FAUX], "bac": bac},
+                              "vide": {"type": "stdio", "command": sys.executable, "args": [FAUX, "vide"],
+                                       "bac": bac}}}, f)
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
 threading.Thread(target=modele.serve_forever, daemon=True).start()

@@ -161,6 +161,22 @@ def liste_blanche(dossier_donnees: str) -> dict:
             for p, h in contenu.items() if not p.startswith("_")}
 
 
+#: Les ponts **déclarés** par le code plutôt que par le fichier (2026-11-24) :
+#: un serveur MCP stdio porte sa liste dans son entrée (`bac.reseau`), source
+#: unique — elle n'est pas recopiée dans le fichier. Le fichier garde la main
+#: sur ses propres ponts : une déclaration ne remplace jamais une ligne écrite.
+_PONTS_DECLARES: dict[str, list[str]] = {}
+
+
+def declarer_pont(pont: str, liste: list[str]) -> None:
+    """Pose (ou repose) la liste d'un pont déclaré par le code."""
+    _PONTS_DECLARES[pont] = [e for e in liste if isinstance(e, str)]
+
+
+def avec_ponts_declares(la_liste: dict) -> dict:
+    return {**_PONTS_DECLARES, **la_liste}
+
+
 def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
     """`True` si ET le pont est connu de la liste, ET `hôte:port` s'y trouve
     **exactement** — la comparaison est une égalité de chaînes, jamais un
@@ -735,7 +751,7 @@ class Relais:
             # S6 (2026-11-22) : la liste blanche par pont — un refus se dit
             # (503 propre au pont) et se consigne, champ `refus` en évidence
             # dans la vue S5. Pont non nommé ou hors liste : fail-closed.
-            la_liste = self._la_liste()
+            la_liste = avec_ponts_declares(self._la_liste())
             if not autorise_pont(la_liste, pont, hote, port):
                 raison = "hors_liste" if pont in la_liste else "pont_inconnu"
                 self._refuser(client, raison, sous_agent=sous_agent,

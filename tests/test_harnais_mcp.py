@@ -58,7 +58,7 @@ serveur = mcp.ServeurMcp(nom="faux", description="", transport="stdio", permissi
 
 
 def outils(decider, mode="normal"):
-    client = client_mcp.ouvrir("faux", {"type": "stdio", "command": sys.executable, "args": [FAUX, mode]})
+    client = client_mcp.ouvrir("faux", {"type": "stdio", "command": sys.executable, "args": [FAUX, mode]}, confinement=client_mcp.HORS_BAC)
     return harnais.OutilsMcp.ouvrir_avec({"faux": (serveur, client)}, decider)
 
 
