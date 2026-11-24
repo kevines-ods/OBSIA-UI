@@ -64,7 +64,11 @@ for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"
                  "rsync -a --delete vide/ ./", "rsync -a vide/ ./", "scp /etc/passwd nas:/tmp",
                  "scp ../x nas:/tmp", "scp f autre:/tmp", "rsync -avze x a nas:/b",
                  "ssh serveur; rm -rf x", "cd x && ssh serveur", "ssh serveur | tee f",
-                 "ssh serveur > f", 'ssh serveur "$(id)"', "ssh serveur `id`", "curl http://x"):
+                 "ssh serveur > f", 'ssh serveur "$(id)"', "ssh serveur `id`", "curl http://x",
+                 # Relecture n°2 : OpenSSH relit les options après la destination.
+                 "ssh serveur -oProxyCommand=id true",
+                 "ssh serveur -oPermitLocalCommand=yes -oLocalCommand=id true",
+                 "ssh serveur -A uptime", "ssh serveur -J x true", "ssh serveur -- true"):
     verifier(f"accès distant : carte pour « {commande} »",
              juger(commande) == niveaux.DEMANDER, juger(commande))
 verifier("sans la case : ssh se demande", juger("ssh serveur uptime", admin=False) == niveaux.DEMANDER)
@@ -153,6 +157,12 @@ journal = open(le_relais.journal, encoding="utf-8").read() if os.path.exists(le_
 verifier("la connexion ssh est consignée au journal du relais",
          f'"port": {port_serveur}' in journal, journal[-300:])
 
+publique = " ".join(open(cle + ".pub").read().split()[:2])
+r = lancer("ssh-add -D >/dev/null 2>&1; ssh-keygen -q -t ed25519 -N '' -f jetable "
+           "&& ssh-add jetable >/dev/null 2>&1; rm -f jetable jetable.pub; ssh-add -L | wc -l")
+r2 = lancer("ssh-add -L")
+verifier("une clé jetable glissée dans l'agent : l'agent est relancé avec les seules clés attendues",
+         publique in r2 and len([l for l in r2.splitlines() if l.startswith("ssh-")]) == 1, (r, r2))
 r = lancer("ssh-add -D >/dev/null 2>&1; ssh-add -l | wc -l")
 r2 = lancer("ssh-add -l | wc -l")
 verifier("un agent vidé depuis le bac se recharge avant la commande suivante",

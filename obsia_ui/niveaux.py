@@ -541,7 +541,14 @@ def ssh_simple(commande: str, destinations=()) -> bool:
             attend = False
             continue
         if arguments and outil == "ssh":
-            arguments.append(mot)  # la commande distante : non inspectée (n°4)
+            # OpenSSH relance la lecture des options juste après la
+            # destination (`ssh h -oProxyCommand=… cmd`, mesuré par `ssh -G`,
+            # relecture n°2 de #280) ; elle s'arrête au premier mot qui n'en
+            # est pas une. Le mot qui suit la destination ne commence donc
+            # jamais par « - » ; ensuite, c'est la commande distante (n°4).
+            if len(arguments) == 1 and mot.startswith("-"):
+                return False
+            arguments.append(mot)
             continue
         if mot.startswith("-"):
             nom = mot.split("=", 1)[0]

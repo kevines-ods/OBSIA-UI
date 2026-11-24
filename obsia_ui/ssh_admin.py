@@ -140,8 +140,10 @@ class AgentAdmin:
             return
         os.makedirs(self.dossier, mode=0o700, exist_ok=True)
         os.chmod(self.dossier, 0o700)
-        if os.path.lexists(self.socket):
-            os.unlink(self.socket)
+        try:
+            os.unlink(self.socket)  # un restant, ou l'agent qui vient d'être relancé
+        except FileNotFoundError:
+            pass
         sortie = subprocess.run([agent, "-a", self.socket, "-s"], capture_output=True, text=True)
         for morceau in sortie.stdout.replace(";", "\n").splitlines():
             if morceau.strip().startswith("SSH_AGENT_PID="):
@@ -194,21 +196,38 @@ class AgentAdmin:
                     noms.append(nom)
         return tuple(noms)
 
+    def _publiques_attendues(self) -> set:
+        attendues = set()
+        for b in lire_config(self.config_ssh):
+            for cle in b["cles"]:
+                try:
+                    attendues.add(" ".join(open(cle + ".pub").read().split()[:2]))
+                except OSError:
+                    pass
+        return attendues
+
     def recharger_si_vide(self) -> None:
-        """Un processus du bac peut vider l'agent (`ssh-add -D`) : on recharge
-        les clés avant chaque commande d'une version « accès distant »
-        (relecture de #280) — le pont ne meurt pas pour toutes les sessions."""
+        """Un processus du bac peut vider l'agent, y glisser une autre clé ou
+        le verrouiller (relectures de #280). Avant chaque commande d'une
+        version « accès distant », les clés publiques de l'agent sont
+        comparées à celles attendues ; au moindre écart, l'agent est **relancé**
+        (pas complété) — le pont ne meurt pas pour toutes les sessions."""
         ajout = shutil.which("ssh-add")
         if not (ajout and self.disponible):
             return
         env = {"SSH_AUTH_SOCK": self.socket, "PATH": os.environ.get("PATH", "")}
-        if subprocess.run([ajout, "-l"], env=env, capture_output=True).returncode == 0:
+        sortie = subprocess.run([ajout, "-L"], env=env, capture_output=True, text=True)
+        presentes = {" ".join(l.split()[:2]) for l in sortie.stdout.splitlines() if l.strip()}
+        attendues = self._publiques_attendues()
+        if sortie.returncode == 0 and attendues and presentes == attendues:
             return
-        for b in lire_config(self.config_ssh):
-            for cle in b["cles"]:
-                if os.path.isfile(cle):
-                    subprocess.run([ajout, cle], env=env, stdin=subprocess.DEVNULL,
-                                   capture_output=True, timeout=10)
+        try:
+            os.kill(self._pid, signal.SIGTERM)
+        except OSError:
+            pass
+        self._pid = 0
+        module_relais.retirer_pont(PONT)  # `demarrer` le redéclare : compté une fois
+        self.demarrer()
 
     def montages(self, maison: str) -> list[str]:
         """Les murs bwrap à ajouter au bac d'une version « accès distant » :
