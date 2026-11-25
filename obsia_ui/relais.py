@@ -406,15 +406,19 @@ def chemin_du_pont(chemin_principal: str, pont: str) -> str:
 
 def masque_des_sockets(socket: str) -> str:
     """Le dossier à masquer (tmpfs) dans un bac avant d'y monter `socket` :
-    le dossier `obsia-bac/` qui la contient — socket principale, autres ponts,
-    autres instances —, ou à défaut son dossier. Un bac qui monte `/` en
-    lecture seule ne masque que `/run` et `/tmp` : un `XDG_RUNTIME_DIR`
-    ailleurs laissait tout voir (relecture adverse de la PR #284, C3)."""
+    le dossier de session qui porte `obsia-bac/` — `XDG_RUNTIME_DIR`, par
+    construction de `chemin_socket` —, donc la socket principale, les autres
+    ponts, les autres instances **et** les autres sockets de la session (bus,
+    trousseau, gpg). Un bac qui monte `/` en lecture seule ne masque que
+    `/run` et `/tmp` : un `XDG_RUNTIME_DIR` ailleurs laissait tout voir
+    (relectures adverses des PR #284 et #285). Jamais `/` : à défaut,
+    `obsia-bac/`, puis le dossier de la socket."""
     dossier = os.path.dirname(socket)
     morceau = dossier
     while morceau and morceau != os.path.dirname(morceau):
         if os.path.basename(morceau) == "obsia-bac":
-            return morceau
+            session = os.path.dirname(morceau)
+            return session if session and session != os.path.dirname(session) else morceau
         morceau = os.path.dirname(morceau)
     return dossier
 

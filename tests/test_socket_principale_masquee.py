@@ -48,11 +48,17 @@ instance = os.path.join(xdg, "obsia-bac", "empreinte1")
 autre_instance = os.path.join(xdg, "obsia-bac", "empreinte2")
 os.makedirs(instance)
 os.makedirs(autre_instance)
+# Les autres sockets de la session (relecture de #285) : bus, trousseau, gpg.
+for d in ("keyring", "gnupg"):
+    os.makedirs(os.path.join(xdg, d))
 sockets = {}
 for nom, chemin in (("principale", os.path.join(instance, "relais.sock")),
                     ("pont", os.path.join(instance, "pont-aaaa.sock")),
                     ("autre_pont", os.path.join(instance, "pont-bbbb.sock")),
-                    ("autre_instance", os.path.join(autre_instance, "relais.sock"))):
+                    ("autre_instance", os.path.join(autre_instance, "relais.sock")),
+                    ("bus", os.path.join(xdg, "bus")),
+                    ("keyring", os.path.join(xdg, "keyring", "control")),
+                    ("gpg", os.path.join(xdg, "gnupg", "S.gpg-agent"))):
     s = socket.socket(socket.AF_UNIX)
     s.bind(chemin)
     s.listen(1)
@@ -68,7 +74,7 @@ VOIR = [PYTHON, "-c",
         "    for n in f:\n"
         "        p=os.path.join(r,n)\n"
         "        if stat.S_ISSOCK(os.stat(p).st_mode): print(p)",
-        os.path.join(xdg, "obsia-bac")]
+        xdg]
 
 
 def vues(argv: list[str]):
@@ -88,9 +94,17 @@ bacs["mcp"] = mcp[:mcp.index("-c") - 1]  # sans le transféreur : la commande de
 for nom, argv in bacs.items():
     vu, erreur = vues(argv)
     verifier(f"{nom} : seule la socket du pont est visible", vu == [pont], f"{vu} {erreur}")
-    for autre in ("principale", "autre_pont", "autre_instance"):
+    for autre in ("principale", "autre_pont", "autre_instance", "bus", "keyring", "gpg"):
         verifier(f"{nom} : la socket « {autre} » n'est pas dans le bac",
                  sockets[autre][0] not in vu, vu)
+
+# Le masque n'est jamais la racine : à défaut d'un dossier de session, obsia-bac/.
+from obsia_ui import relais  # noqa: E402
+
+verifier("masque : XDG_RUNTIME_DIR entier", relais.masque_des_sockets(pont) == xdg,
+         relais.masque_des_sockets(pont))
+verifier("masque : jamais /", relais.masque_des_sockets("/obsia-bac/e/relais.sock") == "/obsia-bac",
+         relais.masque_des_sockets("/obsia-bac/e/relais.sock"))
 
 for _, s in sockets.values():
     s.close()
