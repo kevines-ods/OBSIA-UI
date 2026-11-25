@@ -122,7 +122,7 @@ def main() -> None:
     b = vu.get("bouton") or {}
     verifier("I1 « Lancer une discussion » présent et actif", b.get("present") and b.get("actif"), f"{b}")
     verifier("I1b l'agent du carnet est présélectionné, les autres agents se choisissent",
-             b.get("choisi") and len(b.get("options") or []) > 1, f"{b}")
+             b.get("choisi") == "batisseur" and len(b.get("options") or []) > 1, f"{b}")
     l = vu.get("lancee") or {}
     verifier("I2 une nouvelle conversation, sur l'agent du carnet",
              l.get("nombre") == (l.get("avant") or 0) + 1 and l.get("agent") == "batisseur" and l.get("chantier") == CARNET_ID,
