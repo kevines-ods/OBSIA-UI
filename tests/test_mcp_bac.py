@@ -300,8 +300,13 @@ shutil.rmtree(coffre, ignore_errors=True)
 
 # 4. masques
 verifier("~/.ssh invisible dans le bac", r["ssh"] is False, r)
-verifier("aucune socket de l'hôte sous /run, sauf celle du relais",
-         all(p == le_relais.chemin for p in r["sockets_run"]), r["sockets_run"])
+# Depuis la socket par pont (2026-11-24), c'est celle du pont du serveur sondé
+# qui est montée — jamais la principale (relais.py, en-tête).
+socket_sondee = relais.chemin_du_pont(le_relais.chemin, client_mcp.pont("lecture-sous-ecriture"))
+verifier("aucune socket de l'hôte sous /run, sauf celle du pont du serveur",
+         all(p == socket_sondee for p in r["sockets_run"]), r["sockets_run"])
+verifier("… et la socket principale du relais n'est pas montée",
+         le_relais.chemin not in r["sockets_run"], r["sockets_run"])
 
 # 5. la déclaration reste chez nous
 acp = mcp.traduire(lancement({"ecriture": ["/x"]}), "sonde")
