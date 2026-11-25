@@ -40,6 +40,7 @@ r = harnais.lire(args, office, coffre)
 verifier("refus d'office : l'auteur est OBSIA-UI", "d'office par OBSIA-UI" in r, r)
 verifier("… pas la personne", "pas par la personne" in r, r)
 verifier("… avec sa raison", "un élément caché peut porter un secret" in r, r)
+verifier("… sans suggérer un autre chemin", "ni par un autre outil" in r and "autre chemin" not in r, r)
 
 r = harnais.lire(args, lambda d: False, coffre)
 verifier("refus de la personne : dit comme tel", "refusée par la personne" in r and "OBSIA-UI" not in r, r)
@@ -55,7 +56,7 @@ for r in (harnais.lire(args, office, coffre), harnais.lire(args, lambda d: False
 from obsia_ui import memoire  # noqa: E402
 
 cadre = memoire.CONSIGNE_CADRE
-verifier("le cadre tient en 700 caractères", len(cadre) <= 700, len(cadre))
+verifier("le cadre tient en 600 caractères", len(cadre) <= 600, len(cadre))
 for mot in ("refus", "OBSIA-UI", "bac", "personne"):
     verifier(f"le cadre parle de « {mot} »", mot in cadre, cadre)
 verifier("outils natifs : le cadre est dans la consigne de tête", cadre in memoire._CONSIGNES["natifs"])

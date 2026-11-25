@@ -194,9 +194,11 @@ _PAS_UN_CHEMIN = "ce n'est pas une erreur de chemin."
 def _refus(demande: dict, verdict, quoi: str) -> str:
     raison = demande.get("refus_office")
     if raison:
+        # Pas d'« autre chemin » suggéré : un secret refusé à la lecture se
+        # relirait par une commande (relecture adverse de la PR #282).
         return (f"Refusé d'office par OBSIA-UI, pas par la personne : {quoi} — {raison} "
-                f"{_PAS_UN_CHEMIN} Ne la retente pas telle quelle : passe par un autre "
-                "chemin, ou demande à la personne de le faire.")
+                f"{_PAS_UN_CHEMIN} Ne la retente pas, ni par un autre outil : dis-le, ou "
+                "demande à la personne.")
     if verdict is False:
         return f"Refusé : {quoi} est refusée par la personne — {_PAS_UN_CHEMIN} Ne la retente pas : dis-le, ou demande."
     return f"Refusé : {quoi} n'a pas été accordée (personne n'a répondu) — {_PAS_UN_CHEMIN} Dis-le, ou redemande."

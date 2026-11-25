@@ -73,9 +73,26 @@ for chemin in (
     os.path.expanduser("~/.netrc"),
     os.path.expanduser("~/.config/gh/hosts.yml"),
     os.path.expanduser("~/.local/share/keyrings/login.keyring"),
+    # Relecture adverse de la PR #282 : `.cache` n'est pas anodin en bloc.
+    os.path.expanduser("~/.cache/huggingface/token"),
+    os.path.expanduser("~/.cache/huggingface/stored_tokens"),
+    os.path.expanduser("~/.cache/gh/run-log-1-2.zip"),
+    os.path.expanduser("~/.githooks/pre-commit"),
 ):
     raison = refuse(coffre, chemin)
     verifier(f"secret toujours refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
+
+# Et la liste blanche ne vaut qu'en lecture : une écriture hors zone sous un
+# dossier caché reste un secret (code exécuté plus tard : cache npm, venv).
+from obsia_ui.permissions import classer  # noqa: E402
+
+for chemin in (
+    os.path.expanduser("~/.cache/obsia-ui/mcp/serveur/package.json"),
+    os.path.join(base, "projet", ".venv", "lib", "sitecustomize.py"),
+    os.path.join(base, "projet", ".github", "workflows", "ci.yml"),
+):
+    categorie, _ = classer(coffre, "batisseur", False, "", [chemin], "edit")
+    verifier(f"écriture hors zone sous un dossier caché : secret ({chemin})", categorie == "secret", categorie)
 
 lien = os.path.join(coffre, "0-PROJETS", "demo", "anodin.md")
 os.symlink(os.path.expanduser("~/.ssh/id_rsa"), lien)
