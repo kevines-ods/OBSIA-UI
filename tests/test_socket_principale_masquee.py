@@ -36,6 +36,9 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 bwrap = shutil.which("bwrap")
 verifier("bwrap présent (le bac en dépend)", bool(bwrap), "bwrap introuvable")
+# /var/tmp est essentiel : sous /tmp, le bac masque déjà tout (`--tmpfs /tmp`).
+verifier("/var/tmp inscriptible (hors des dossiers que le bac masque déjà)",
+         os.access("/var/tmp", os.W_OK), "/var/tmp absent ou en lecture seule")
 if echecs:
     sys.exit(1 if echecs else 0)
 
@@ -58,7 +61,8 @@ pont = sockets["pont"][0]
 dossier = os.path.realpath(tempfile.mkdtemp(prefix="obsia-travail-", dir="/var/tmp"))
 # `stat` sur chaque entrée : `find -type s` se fie au type de l'entrée de
 # dossier et ne voit pas une socket montée par-dessus un tmpfs (mesuré).
-VOIR = ["/usr/bin/python3", "-c",
+PYTHON = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"  # comme le produit
+VOIR = [PYTHON, "-c",
         "import os,stat,sys\n"
         "for r,_,f in os.walk(sys.argv[1]):\n"
         "    for n in f:\n"
@@ -67,9 +71,11 @@ VOIR = ["/usr/bin/python3", "-c",
         os.path.join(xdg, "obsia-bac")]
 
 
-def vues(argv: list[str]) -> list[str]:
+def vues(argv: list[str]):
+    """Les sockets vues dans le bac, et ce que la sonde a dit sur stderr :
+    une sonde qui ne part pas ne doit pas passer pour un masque."""
     sortie = subprocess.run(argv + VOIR, capture_output=True, text=True, timeout=20)
-    return sorted(l for l in sortie.stdout.splitlines() if l)
+    return sorted(l for l in sortie.stdout.splitlines() if l), sortie.stderr.strip()
 
 
 bacs = {
@@ -80,8 +86,8 @@ mcp = client_mcp.argv_du_bac(bwrap, "sonde", {"ecriture": [], "lecture": []}, po
 bacs["mcp"] = mcp[:mcp.index("-c") - 1]  # sans le transféreur : la commande de sonde à sa place
 
 for nom, argv in bacs.items():
-    vu = vues(argv)
-    verifier(f"{nom} : seule la socket du pont est visible", vu == [pont], vu)
+    vu, erreur = vues(argv)
+    verifier(f"{nom} : seule la socket du pont est visible", vu == [pont], f"{vu} {erreur}")
     for autre in ("principale", "autre_pont", "autre_instance"):
         verifier(f"{nom} : la socket « {autre} » n'est pas dans le bac",
                  sockets[autre][0] not in vu, vu)
