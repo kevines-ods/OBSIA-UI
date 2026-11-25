@@ -101,10 +101,37 @@ for nom, argv in bacs.items():
 # Le masque n'est jamais la racine : à défaut d'un dossier de session, obsia-bac/.
 from obsia_ui import relais  # noqa: E402
 
-verifier("masque : XDG_RUNTIME_DIR entier", relais.masque_des_sockets(pont) == xdg,
+verifier("masque de session : XDG_RUNTIME_DIR entier", relais.masque_de_session(pont) == xdg,
+         relais.masque_de_session(pont))
+verifier("masque des sockets : obsia-bac/", relais.masque_des_sockets(pont) == os.path.join(xdg, "obsia-bac"),
          relais.masque_des_sockets(pont))
-verifier("masque : jamais /", relais.masque_des_sockets("/obsia-bac/e/relais.sock") == "/obsia-bac",
-         relais.masque_des_sockets("/obsia-bac/e/relais.sock"))
+for chemin in ("/relais.sock", "/obsia-bac/relais.sock"):
+    verifier(f"jamais / ({chemin})", "/" not in (relais.masque_des_sockets(chemin), relais.masque_de_session(chemin)),
+             (relais.masque_des_sockets(chemin), relais.masque_de_session(chemin)))
+
+# Une zone déclarée sous XDG_RUNTIME_DIR reste visible (relecture de la PR #287),
+# sans réexposer les sockets.
+zone = os.path.join(xdg, "projets")
+os.makedirs(zone)
+temoin = os.path.join(zone, "temoin.txt")
+open(temoin, "w").write("x")
+avec_zone = {
+    "harnais": harnais.argv_du_bac(bwrap, dossier, os.path.expanduser("~"), lectures=(zone,), socket_relais=pont),
+}
+m = client_mcp.argv_du_bac(bwrap, "sonde", {"ecriture": [], "lecture": [zone]}, pont, os.path.expanduser("~"))
+avec_zone["mcp"] = m[:m.index("-c") - 1]
+for nom, argv in avec_zone.items():
+    vu_temoin = subprocess.run(argv + ["/usr/bin/test", "-e", temoin], timeout=20).returncode == 0
+    verifier(f"{nom} : une zone déclarée sous XDG reste visible", vu_temoin)
+    vu, erreur = vues(argv)
+    verifier(f"{nom} : … sans réexposer les sockets", vu == [pont], f"{vu} {erreur}")
+
+# Une zone qui CONTIENT tout XDG : les sockets de session reviennent (c'est
+# déclaré), jamais celles du relais (masque d'obsia-bac/ posé après les zones).
+h = harnais.argv_du_bac(bwrap, dossier, os.path.expanduser("~"), lectures=(xdg,), socket_relais=pont)
+vu, erreur = vues(h)
+relais_vus = [p for p in vu if os.sep + "obsia-bac" + os.sep in p]
+verifier("zone contenant XDG : des sockets du relais, seule celle du pont", relais_vus == [pont], f"{vu} {erreur}")
 
 for _, s in sockets.values():
     s.close()
