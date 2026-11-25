@@ -204,8 +204,9 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
     """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
     `/tmp` **et le coffre** jetables ; puis, dans cet ordre : l'écriture
     déclarée, la lecture déclarée (une lecture sous une écriture reste en
-    lecture), les chemins protégés remis en lecture seule par-dessus tout ;
-    la socket **du pont** en dernier."""
+    lecture), les chemins protégés remis en lecture seule par-dessus ; puis
+    le dossier des sockets du relais masqué (`relais.masque_des_sockets`) et
+    la socket **du pont** seule montée par-dessus, en dernier."""
     from . import relais as module_relais
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
@@ -225,7 +226,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
                       for d in decl["ecriture"] + decl["lecture"])
         if chemin and os.path.exists(chemin) and visible:
             argv += ["--ro-bind", chemin, chemin]
-    argv += ["--unshare-net", "--ro-bind", socket_pont, socket_pont]
+    argv += ["--unshare-net", "--tmpfs", module_relais.masque_des_sockets(socket_pont),
+             "--ro-bind", socket_pont, socket_pont]
     python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
     return argv + [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
                    socket_pont, nom, pont(nom), str(PORT_TRANSFEREUR)]

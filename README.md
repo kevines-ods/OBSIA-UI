@@ -307,6 +307,7 @@ python3 tests/test_client_mcp.py              # client MCP des modèles directs 
 python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
 python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux, MCP sans la case des outils du harnais = outils MCP seuls
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
+python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
 python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage

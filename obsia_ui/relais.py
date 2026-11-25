@@ -404,6 +404,21 @@ def chemin_du_pont(chemin_principal: str, pont: str) -> str:
     return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
 
 
+def masque_des_sockets(socket: str) -> str:
+    """Le dossier à masquer (tmpfs) dans un bac avant d'y monter `socket` :
+    le dossier `obsia-bac/` qui la contient — socket principale, autres ponts,
+    autres instances —, ou à défaut son dossier. Un bac qui monte `/` en
+    lecture seule ne masque que `/run` et `/tmp` : un `XDG_RUNTIME_DIR`
+    ailleurs laissait tout voir (relecture adverse de la PR #284, C3)."""
+    dossier = os.path.dirname(socket)
+    morceau = dossier
+    while morceau and morceau != os.path.dirname(morceau):
+        if os.path.basename(morceau) == "obsia-bac":
+            return morceau
+        morceau = os.path.dirname(morceau)
+    return dossier
+
+
 def socket_du_pont(chemin_principal: str, pont: str) -> str:
     """Demande au relais vivant la socket de ce pont (ouverte s'il le faut) ;
     chaîne vide si le relais ne répond pas ou refuse le nom. Appelée par

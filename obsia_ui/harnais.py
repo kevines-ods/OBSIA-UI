@@ -410,7 +410,9 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
     - le bac est l'init de son espace de processus : le tuer tue tout ce qu'il
       contient, même un petit-fils détaché par `setsid` (`--die-with-parent`
       couvre la mort du service) ;
-    - `--new-session` : pas d'injection dans un terminal.
+    - `--new-session` : pas d'injection dans un terminal ;
+    - le dossier des sockets du relais masqué, la socket du pont seule remontée
+      (`relais.masque_des_sockets`) : où que vive `XDG_RUNTIME_DIR`.
 
     Réseau coupé (`--unshare-net`, PR n°2 du relais, 2026-11-24 — la
     décision d'avant, « le réseau reste ouvert : des tests en ont besoin »,
@@ -437,7 +439,10 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             argv += ["--ro-bind", chemin, chemin]
     if socket_relais:
         # Après le tmpfs de /run : la socket y vit, le masque la cacherait.
-        argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
+        # Le dossier des sockets masqué d'abord : hors de /run (XDG ailleurs),
+        # la principale et les autres ponts seraient visibles (PR #284, C3).
+        argv += ["--unshare-net", "--tmpfs", module_relais.masque_des_sockets(socket_relais),
+                 "--ro-bind", socket_relais, socket_relais]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
 
 
