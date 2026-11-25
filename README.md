@@ -309,6 +309,7 @@ python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct p
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
 python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
+python3 tests/test_sous_agent_direct.py      # modèle direct en sous-agent : lançable, toujours au bac ; prudent sans écriture ni terminal, confiance au seul dossier ouvert, commandes validées dans le bac, plafond de 25 appels
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée

@@ -174,8 +174,10 @@ def main():
     # vérifié à l'ouverture (le faux pont qui n'annonce pas ses modes ne
     # part pas), sa demande recoupée avec la notification tool_call.
     verifier("vibe lançable dans le bac (ask vérifié à l'ouverture)", ok is True, raison)
-    ok, raison = sous_agents.lancable({"outil": "openai_compat"})
-    verifier("outil inconnu non lançable", ok is False)
+    ok, raison = sous_agents.lancable({"outil": "acp:brume"})
+    verifier("pont inconnu non lançable", ok is False)
+    # 2026-11-25 : un modèle direct est lançable (lecture seule structurelle :
+    # chaque appel d'outil passe par le juge) — test_sous_agent_direct.py.
 
     # ------------------------------------------------ 4. le juge, par niveau
     zone = os.path.join(coffre, "0-EN-VRAC", "note.md")

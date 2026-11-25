@@ -461,7 +461,20 @@ def declenche_le_bac(version: dict) -> bool:
     """
     if (version.get("outil") or "") == "acp:vibe":
         return True
+    # Modèle direct (2026-11-25, décision de l'utilisateur) : toujours dans le
+    # bac — il n'écrit que dans le dossier ouvert de sa version, ses commandes
+    # y tournent, réseau coupé sous le pont `direct`.
+    if est_direct(version):
+        return True
     return niveaux.normaliser(version.get("niveau")) == "prudent"
+
+
+def est_direct(version: dict) -> bool:
+    """Un modèle direct (DeepSeek, modèle local…) : tout outil qui n'est pas un
+    pont ACP. Il n'a pas de mains — chaque lecture, écriture ou commande passe
+    par le harnais de l'interface, donc par le juge."""
+    outil = version.get("outil") or ""
+    return bool(outil) and not outil.startswith("acp:")
 
 
 def lancable(version: dict) -> tuple[bool, str]:
@@ -482,7 +495,13 @@ def lancable(version: dict) -> tuple[bool, str]:
       le pont annonce (vibe accepte un mode inconnu en silence — mesuré), et
       sa demande de permission, qui ne porte que `toolCallId`, reçoit son genre
       et son chemin de la notification `tool_call` (mesuré) ;
-    - tout le reste : rien n'est mesuré, donc rien ne se lance ;
+    - un **modèle direct** (2026-11-25, décision de l'utilisateur : tous,
+      locaux compris) : lançable sans mesure — la lecture seule est
+      structurelle, pas comportementale : le modèle ne fait rien lui-même,
+      chaque appel d'outil passe par `harnais.executer`, donc par le juge ;
+      ses commandes toujours dans le bac (`declenche_le_bac`) ; lire et écrire
+      se font hors bac, bornés par le seul juge (relecture #286) ;
+    - tout autre pont : rien n'est mesuré, donc rien ne se lance ;
     - **fail-closed borné au bac** (correction de cap, 2026-11-16) : sans
       `bwrap`, ni `$XDG_RUNTIME_DIR` utilisable (contre-revue #205), seules
       refusées sont les versions qui partiraient dans le bac
@@ -490,7 +509,7 @@ def lancable(version: dict) -> tuple[bool, str]:
       refuser serait appliquer une borne à qui ne la doit pas.
     """
     outil = version.get("outil") or ""
-    if outil not in ("acp:opencode", "acp:claude", "acp:vibe"):
+    if outil not in ("acp:opencode", "acp:claude", "acp:vibe") and not est_direct(version):
         return False, "lecture seule non mesurée pour cet outil : pas de lancement en sous-agent"
     if declenche_le_bac(version):
         if not bac.disponible():
@@ -692,7 +711,8 @@ ROLES = {
 
 
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
-             niveau: str = "prudent", dossier_ouvert: str = "") -> tuple[str, str]:
+             niveau: str = "prudent", dossier_ouvert: str = "",
+             contrat: str = "") -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
@@ -708,8 +728,16 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     sous-agent écrit, seul inscriptible du coffre — la consigne le dit pour
     que ses comptes rendus et ses fichiers tombent dedans, pas à côté (la
     carte de la voie sous-agent y est attachée du même pas).
+
+    `contrat` (modèle direct, 2026-11-25) : le contrat de poche, joint au
+    prompt système — un modèle direct ne charge aucun `AGENTS.md` de lui-même,
+    le rôle dit donc qu'il est joint plutôt que « chargé dans ton dossier ».
     """
     role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
+    if contrat:
+        role = role.replace("il est chargé dans ton dossier de travail",
+                            "il est joint à tes consignes")
+        fiche = f"{fiche}\n\n# Contrat de poche du coffre\n\n{contrat}"
     lignes = [role, "", f"Tâche : {tache}"]
     if dossier_ouvert:
         lignes += ["", f"Dossier où tu écris (le seul inscriptible du coffre) : {dossier_ouvert}"]
@@ -1056,9 +1084,13 @@ class Pupitre:
             base.pop("ecritures", None)
             poser(base)
 
-        publier_etat()
+        # L'entrée d'abord, la publication ensuite (2026-11-25) : publiée avant,
+        # la carte ne montrait la commande qu'à la publication suivante — qu'un
+        # pont ACP déclenche par sa notification `tool_call`, mais qu'un modèle
+        # direct n'envoie jamais : la commande attendait une carte invisible.
         with self._verrou:
             demande.setdefault("ecritures", []).append(entree)
+        publier_etat()
         limite = time.monotonic() + max(0.1, float(delai))
         while not entree["reponse"].wait(0.2):
             if demande["arret"].is_set():

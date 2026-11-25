@@ -65,7 +65,11 @@ def main():
         "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
     })
-    from obsia_ui import config, server
+    from obsia_ui import config, server, sous_agents
+    # 2026-11-25 : un modèle direct est lançable s'il a son bac. La version
+    # « sous » (openai_compat) doit rester non lançable pour que la page montre
+    # le badge : le chantier du bac est déclaré impossible, avec sa raison.
+    sous_agents.chantier_possible = lambda: (False, "bac indisponible (épreuve)")
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             srv = server.construire_serveur(config.charger())

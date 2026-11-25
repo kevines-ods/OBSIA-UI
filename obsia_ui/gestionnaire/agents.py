@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from .. import agents_cli, bac as module_bac, cache_npm, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -510,6 +510,17 @@ class AgentsMixin:
                     # échouerait de toute façon en lecture seule dans le bac.
                     if not est_dans_le_bac(permissions.chemins_demandes(permission), ouvert):
                         return False
+                if genre in sous_agents.GENRES_DE_LECTURE and sous_agents.est_direct(version):
+                    # Relecture #286 : un modèle direct lit par le serveur, pas
+                    # depuis le bac — seul ce juge le borne. Même Dangereux ne
+                    # lit qu'où les murs du bac laisseraient lire : coffre et
+                    # worktrees, comme les sous-agents dans le bac.
+                    chemins = permissions.chemins_demandes(permission)
+                    zones = commun.zones_de_lecture(self.deps.config)
+                    if not chemins or not all(
+                        any(est_dans_le_bac([c], z) for z in zones) for c in chemins
+                    ):
+                        return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
                     if niveau == "dangereux":
                         return True
@@ -538,6 +549,37 @@ class AgentsMixin:
                         agent=version["agent"],
                         delai=self.deps.config.delai_ecriture)
                 return True
+
+            if sous_agents.est_direct(version):
+                # Modèle direct en sous-agent (2026-11-25, décisions de
+                # l'utilisateur) : tous les modèles directs, locaux compris ;
+                # écriture au seul dossier ouvert, commandes dans le bac sous
+                # le pont `direct` ; plafond de 25 appels d'outils. Le même
+                # `juge` que les ponts : le harnais pose ses demandes sous la
+                # forme ACP. La version ne pose pas le pont `admin` ici —
+                # un sous-agent ne reçoit pas l'accès distant.
+                fournisseur_direct, modele_direct, _ = module_versions.vers_session(version)
+                try:
+                    modele_sous = commun._construire_fournisseur(
+                        self.deps.config, fournisseur_direct, modele_direct,
+                        effort=version.get("effort", "normal"))
+                except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
+                    raise ValueError(str(exc)) from exc
+                prompt, instruction = sous_agents.consigne(
+                    fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
+                    dossier_ouvert=(os.path.relpath(ouvert, coffre_reel)
+                                    if niveau != "prudent" else ""),
+                    contrat=(sous_agents.contrat_de_poche(coffre_reel)
+                             if niveau != "prudent" else ""))
+                terminal = harnais.ContexteTerminal(
+                    dossier=ouvert,
+                    zones=commun.zones_de_lecture(self.deps.config),
+                    socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))
+                return (harnais.SousAgentDirect(
+                            modele_sous, juge, self.deps.config.chemin_coffre, terminal,
+                            agent=version["agent"],
+                            masquer=not commun.modele_local(self.deps.config, fournisseur_direct)),
+                        prompt, instruction)
 
             # Cache npm permanent (2026-11-16) : le pont claude pris à la
             # demande rapatriait ~127 Mo de registry.npmjs.org à chaque
