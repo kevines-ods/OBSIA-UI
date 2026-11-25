@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""2026-11-25 — un modèle direct (DeepSeek, modèle local…) lancé en sous-agent.
+
+Décisions de l'utilisateur : tous les modèles directs du catalogue
+« sous-agent », locaux compris ; écriture au seul dossier ouvert de la version,
+commandes dans le bac (réseau coupé, pont `direct`) ; plafond de 25 appels.
+
+La lecture seule d'un modèle direct est **structurelle** : il n'a pas de mains,
+chaque lecture, écriture ou commande passe par le harnais de l'interface, donc
+par le juge de la voie sous-agent. Cette suite le prouve à travers le vrai
+serveur — un faux pont opencode appelle `proposer_sous_agent`, un faux modèle
+compatible OpenAI joue un plan d'appels d'outils :
+
+  1. un modèle direct est lançable, et part toujours dans le bac ;
+  2. prudent : la lecture du coffre revient au modèle ; l'écriture et le
+     terminal sont refusés, le fichier n'existe pas ;
+  3. confiance : l'écriture dans le dossier ouvert passe par la carte et a
+     lieu ; ailleurs dans `0-EN-VRAC/`, refusée sans carte ; le terminal
+     refusé ; le contrat de poche part dans le prompt système ;
+  4. autonome : une commande validée tourne dans le bac, le dossier ouvert
+     pour seul dossier inscriptible ;
+  5. le plafond de 25 appels arrête le sous-agent ;
+  6. l'enveloppe (sans serveur) : le suivi dit chaque appel, sa cible et le
+     refus ; `fermer()` coupe le sous-agent et annule le modèle.
+
+Usage : python3 tests/test_sous_agent_direct.py
+"""
+
+import contextlib
+import http.client
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, RACINE)
+
+from obsia_ui import bac, harnais, sous_agents  # noqa: E402
+from obsia_ui.providers.base import Morceau  # noqa: E402
+
+ECHECS = []
+JOURNAL = io.StringIO()
+OUTIL = "proposer-un-sous-agent"
+CORPS = []
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+class FauxModele(BaseHTTPRequestHandler):
+    """Joue le plan écrit dans la tâche : `PLAN outil|argument ;; …`, un appel
+    par requête, puis rend « FIN » suivi de chaque résultat reçu."""
+
+    def do_GET(self):
+        corps = json.dumps({"data": [{"id": "m"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def do_POST(self):
+        corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        CORPS.append(corps)
+        resultats = [m["content"] for m in corps["messages"] if m.get("role") == "tool"]
+        demande = next((m["content"] for m in corps["messages"] if m.get("role") == "user"), "")
+        ligne = next((l for l in demande.splitlines() if "PLAN " in l), "")
+        plan = [e.split("|", 1) for e in ligne.split("PLAN ", 1)[-1].split(" ;; ") if "|" in e]
+        if plan and plan[0][0] == "boucle":
+            plan = [("lire", plan[0][1])] * 40
+        if corps.get("tools") and len(resultats) < len(plan):
+            nom, argument = plan[len(resultats)]
+            cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}[nom]
+            valeurs = {cle: argument}
+            if nom == "ecrire":
+                valeurs["contenu"] = "témoin du sous-agent direct\n"
+            delta = {"tool_calls": [{"index": 0, "id": f"a{len(resultats)}", "type": "function",
+                                     "function": {"name": nom, "arguments": json.dumps(valeurs)}}]}
+        else:
+            delta = {"content": "FIN " + " || ".join(resultats)}
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(f"data: {json.dumps({'choices': [{'delta': delta}]})}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def log_message(self, *a):
+        pass
+
+
+def unitaire():
+    verifier("un modèle direct est lançable (DeepSeek, modèle local)",
+             all(sous_agents.lancable({"outil": o, "niveau": "confiance"})[0]
+                 for o in ("openai_compat", "enregistre:deepseek")) or not bac.disponible())
+    verifier("un modèle direct part toujours dans le bac, quel que soit son niveau",
+             all(sous_agents.declenche_le_bac({"outil": "enregistre:x", "niveau": n})
+                 for n in ("prudent", "confiance", "autonome", "dangereux")))
+    verifier("un pont inconnu reste refusé",
+             sous_agents.lancable({"outil": "acp:brume"})[0] is False)
+
+
+class FauxFournisseur:
+    """Demande les appels donnés, un par tour, puis répond « fini »."""
+
+    def __init__(self, appels):
+        self.appels = list(appels)
+        self.annule = False
+
+    def repondre(self, prompt, instruction, historique=None, outils=None, suite=None):
+        faits = len([m for m in (suite or []) if m.get("role") == "tool"])
+        if faits < len(self.appels):
+            nom, valeurs = self.appels[faits]
+            yield Morceau(type="appel", texte="", donnees={"appels": [
+                {"id": f"x{faits}", "nom": nom, "arguments": json.dumps(valeurs)}]})
+        else:
+            yield Morceau(type="reponse", texte="fini")
+
+    def annuler(self):
+        self.annule = True
+
+
+def enveloppe():
+    """L'enveloppe du harnais, sans serveur : le suivi dit chaque appel, le
+    juge tranche tout, et l'arrêt coupe."""
+    coffre = tempfile.mkdtemp(prefix="obsia-enveloppe-")
+    with open(os.path.join(coffre, "note.md"), "w", encoding="utf-8") as f:
+        f.write("contenu\n")
+    vus = []
+
+    def juge(demande):
+        vus.append(demande["toolCall"]["kind"])
+        return demande["toolCall"]["kind"] == "read"
+
+    fournisseur = FauxFournisseur([("lire", {"chemin": "note.md"}),
+                                   ("ecrire", {"chemin": "cree.md", "contenu": "x"}),
+                                   ("terminal", {"commande": "true"})])
+    sous = harnais.SousAgentDirect(fournisseur, juge, coffre,
+                                   harnais.ContexteTerminal(dossier=coffre), agent="visionnaire")
+    morceaux = list(sous.repondre("systeme", "tâche"))
+    suivi = [m.donnees for m in morceaux if m.type == "outil"]
+    verifier("enveloppe : le juge voit la lecture, l'écriture et la commande",
+             vus == ["read", "edit", "execute"], vus)
+    verifier("enveloppe : le suivi dit chaque appel, sa cible et le refus",
+             [(e["title"], e.get("chemin")) for e in suivi]
+             == [("lire", "note.md"), ("ecrire (refusé)", "cree.md"), ("terminal (refusé)", "true")],
+             json.dumps(suivi, ensure_ascii=False))
+    verifier("enveloppe : rien n'est écrit sans le juge",
+             not os.path.exists(os.path.join(coffre, "cree.md")))
+    verifier("enveloppe : la réponse finale sort",
+             "".join(m.texte for m in morceaux if m.type == "reponse") == "fini")
+
+    vus.clear()
+    fournisseur = FauxFournisseur([("lire", {"chemin": "note.md"})] * 30)
+    sous = harnais.SousAgentDirect(fournisseur, lambda d: True, coffre,
+                                   harnais.ContexteTerminal(dossier=coffre))
+    morceaux = list(sous.repondre("systeme", "tâche"))
+    suivi = [m.donnees for m in morceaux if m.type == "outil"]
+    verifier("enveloppe : plafond de 25 appels, dit dans le suivi",
+             len(suivi) == 26 and suivi[-1]["title"].startswith("plafond de 25"), len(suivi))
+
+    fournisseur = FauxFournisseur([("lire", {"chemin": "note.md"})] * 30)
+    accordes = []
+    sous = harnais.SousAgentDirect(fournisseur, lambda d: accordes.append(d) or True, coffre,
+                                   harnais.ContexteTerminal(dossier=coffre))
+    flux = sous.repondre("systeme", "tâche")
+    next(m for m in flux if m.type == "outil")
+    sous.fermer()
+    reste = list(flux)
+    verifier("enveloppe : fermer() coupe le sous-agent et annule le modèle",
+             fournisseur.annule and len(accordes) == 1 and not reste, f"{len(accordes)} {reste}")
+
+
+def pipeline():
+    racine = tempfile.mkdtemp(prefix="obsia-sous-agent-direct-")
+    coffre = os.path.join(racine, "coffre")
+    donnees = os.path.join(racine, "donnees")
+    binaires = os.path.join(racine, "bin")
+    agents = os.path.join(coffre, "OBSIA", "IA", "agents")
+    fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "OBSIA", "scripts"),
+              os.path.join(coffre, "OBSIA", "IA", "system"),
+              os.path.join(coffre, "0-EN-VRAC"), os.path.join(coffre, "0-PROJETS", "demo")):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(coffre, "0-PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
+        f.write("Le fruit du jour est la banane.\n")
+    with open(os.path.join(coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md"), "w",
+              encoding="utf-8") as f:
+        f.write("noyau de test\n")
+    with open(os.path.join(coffre, "OBSIA", "scripts", "generer_prompt.py"), "w",
+              encoding="utf-8") as f:
+        f.write("print('CONTRAT-POCHE-77')\n")
+    with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nname: assistant\ndescription: assistant\nread_only: false\n"
+                f"mcp:\n  - {OUTIL}\n---\n\nFICHE-ASSISTANT.\n")
+    with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp: []\n"
+                "---\n\nFICHE-VISIONNAIRE.\n")
+    with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\n"
+                f"transport: http\npermission: elevated\n---\n")
+    with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
+        json.dump({"mcpServers": {
+            OUTIL: {"type": "http", "url": "http://127.0.0.1:8081/mcp",
+                    "headers": {"Authorization": "Bearer ${OBSIA_UI_TOKEN}"}},
+        }}, f)
+    with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
+        f.write(f"#!{sys.executable}\nimport os, sys\nsys.path.insert(0, {ICI!r})\n"
+                "import fake_agent_acp\nfake_agent_acp.main()\n")
+    os.chmod(os.path.join(binaires, "opencode"), 0o755)
+
+    modele = HTTPServer(("127.0.0.1", 0), FauxModele)
+    threading.Thread(target=modele.serve_forever, daemon=True).start()
+    with open(os.path.join(donnees, "fournisseurs.json"), "w", encoding="utf-8") as f:
+        json.dump({"fournisseurs": [{"id": "loc", "nom": "local",
+                                     "adresse": f"http://127.0.0.1:{modele.server_address[1]}/v1"}]}, f)
+    os.chmod(os.path.join(donnees, "fournisseurs.json"), 0o600)
+
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "jeton-sd", "OBSIA_VAULT_PATH": coffre,
+        "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
+        "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+    })
+    from obsia_ui import config, server
+
+    with contextlib.redirect_stderr(JOURNAL):
+        srv = server.construire_serveur(config.charger())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+
+    def appel(methode, chemin, corps=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        data = json.dumps(corps).encode() if corps is not None else None
+        conn.request(methode, f"{chemin}?token=jeton-sd", body=data,
+                     headers={"Content-Type": "application/json"} if data else {})
+        r = conn.getresponse()
+        brut = r.read().decode("utf-8", "replace")
+        conn.close()
+        return r.status, (json.loads(brut) if brut.startswith(("{", "[")) else {})
+
+    def carte(t):
+        return t.get("sous_agent") or {}
+
+    def dernier_tour(sid):
+        tours = appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+        avec_carte = [t for t in tours if t.get("sous_agent")]
+        return (avec_carte or tours)[-1] if tours else {}
+
+    def attendre(sid, condition, essais=400):
+        for _ in range(essais):
+            t = dernier_tour(sid)
+            if condition(t):
+                return t
+            time.sleep(0.05)
+        return dernier_tour(sid)
+
+    def deleguer(version, plan, accorder=True):
+        """Une conversation neuve : l'appelant propose, la carte est validée,
+        chaque écriture ou commande en attente reçoit la réponse. Rend la
+        carte finie."""
+        _, s = appel("POST", "/sessions", {"version": v_app["id"]})
+        os.environ["FAKE_ACP_APPEL"] = json.dumps(
+            {"tache": f"PLAN {plan}", "chemins": [], "version": version}, ensure_ascii=False)
+        for _ in range(200):
+            if appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Délègue."})[0] != 409:
+                break
+            time.sleep(0.05)
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee")
+        appel("POST", f"/sessions/{s['id']}/sous-agent/{carte(t).get('id')}", {"decision": "valider"})
+        vues = set()
+        for _ in range(900):
+            t = dernier_tour(s["id"])
+            for e in carte(t).get("ecritures") or []:
+                if e.get("etat") == "attente" and e.get("id") not in vues:
+                    vues.add(e.get("id"))
+                    appel("POST", f"/sessions/{s['id']}/sous-agent/{carte(t).get('id')}"
+                                  f"/ecritures/{e.get('id')}", {"accorde": accorder})
+            if carte(t).get("statut") in ("termine", "erreur", "expiree"):
+                break
+            time.sleep(0.05)
+        os.environ.pop("FAKE_ACP_APPEL", None)
+        return carte(t)
+
+    try:
+        _, v_app = appel("POST", "/versions", {"nom": "appelant", "agent": "assistant",
+                                                "outil": "acp:opencode", "modele": ""})
+        appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL]})
+        creees = {}
+        for nom, niveau in (("direct-prudent", "prudent"), ("direct-confiance", "confiance"),
+                            ("direct-autonome", "autonome")):
+            st, creees[nom] = appel("POST", "/versions", {
+                "nom": nom, "agent": "visionnaire", "outil": "enregistre:loc", "modele": "m",
+                "niveau": niveau, "catalogue": "sous-agent"})
+            verifier(f"version {nom} créée au catalogue sous-agent", st == 201, f"{st} {creees[nom]}")
+        _, corps = appel("GET", "/versions")
+        par_nom = {v["nom"]: v for v in corps.get("versions", [])}
+        verifier("GET /versions : la version directe est lançable et au bac",
+                 par_nom.get("direct-confiance", {}).get("lancable") is True
+                 and par_nom.get("direct-confiance", {}).get("au_bac") is True,
+                 json.dumps(par_nom.get("direct-confiance", {}), ensure_ascii=False)[:300])
+
+        note = "0-PROJETS/demo/demo — résumé.md"
+        # ================================================ prudent
+        temoin = os.path.join(coffre, "0-EN-VRAC", "direct-prudent", "temoin.md")
+        c = deleguer("direct-prudent",
+                     f"lire|{note} ;; ecrire|0-EN-VRAC/direct-prudent/temoin.md ;; terminal|touch x")
+        rendu = c.get("compte_rendu", "")
+        verifier("prudent : le sous-agent finit", c.get("statut") == "termine", json.dumps(c)[:400])
+        verifier("prudent : la lecture du coffre revient au modèle", "banane" in rendu, rendu[:300])
+        verifier("prudent : l'écriture est refusée, le fichier n'existe pas",
+                 "Refusé : l'écriture" in rendu and not os.path.exists(temoin), rendu[:400])
+        verifier("prudent : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
+        verifier("prudent : aucune carte d'écriture ni de commande posée",
+                 not c.get("ecritures"), json.dumps(c.get("ecritures"))[:300])
+        # ================================================ confiance
+        dedans = os.path.join(coffre, "0-EN-VRAC", "direct-confiance", "temoin.md")
+        ailleurs = os.path.join(coffre, "0-EN-VRAC", "ailleurs.md")
+        CORPS.clear()
+        c = deleguer("direct-confiance",
+                     "ecrire|0-EN-VRAC/direct-confiance/temoin.md ;; ecrire|0-EN-VRAC/ailleurs.md"
+                     " ;; terminal|touch y")
+        rendu = c.get("compte_rendu", "")
+        verifier("confiance : l'écriture dans le dossier ouvert passe par la carte et a lieu",
+                 os.path.exists(dedans) and len(c.get("ecritures") or []) == 1,
+                 f"{rendu[:300]} ; ecritures={json.dumps(c.get('ecritures'))[:300]}")
+        verifier("confiance : ailleurs dans 0-EN-VRAC, refusée sans carte",
+                 not os.path.exists(ailleurs) and "Refusé : l'écriture" in rendu, rendu[:400])
+        verifier("confiance : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
+        systeme = next((m["content"] for m in (CORPS[0]["messages"] if CORPS else [])
+                        if m.get("role") == "system"), "")
+        verifier("confiance : le contrat de poche part dans le prompt système",
+                 "CONTRAT-POCHE-77" in systeme and "FICHE-VISIONNAIRE" in systeme, systeme[:300])
+        verifier("confiance : le modèle reçoit lire, écrire et terminal, aucun MCP",
+                 sorted(o["function"]["name"] for o in (CORPS[0].get("tools") or []))
+                 == ["ecrire", "lire", "terminal"] if CORPS else False)
+
+        # ================================================ autonome
+        if bac.disponible():
+            cree = os.path.join(coffre, "0-EN-VRAC", "direct-autonome", "par-commande.txt")
+            hors = os.path.join(coffre, "0-EN-VRAC", "hors-commande.txt")
+            c = deleguer("direct-autonome",
+                         f"terminal|touch par-commande.txt ;; terminal|touch {hors}")
+            rendu = c.get("compte_rendu", "")
+            verifier("autonome : chaque commande se valide sur la carte",
+                     len([e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]) == 2,
+                     json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
+            verifier("autonome : la commande tourne dans le dossier ouvert de la version",
+                     os.path.exists(cree), rendu[:400])
+            verifier("autonome : hors du dossier ouvert, le bac refuse d'écrire",
+                     not os.path.exists(hors), rendu[:400])
+        else:
+            verifier("bwrap absent : l'épreuve des commandes est sautée", True)
+
+        # ================================================ plafond
+        c = deleguer("direct-prudent", f"boucle|{note}")
+        verifier("le plafond de 25 appels arrête le sous-agent",
+                 c.get("statut") == "termine"
+                 and "Plafond de 25 appels atteint. Appels faits (25)" in c.get("compte_rendu", ""),
+                 c.get("compte_rendu", "")[:300])
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        modele.shutdown()
+
+
+def main():
+    unitaire()
+    enveloppe()
+    pipeline()
+    if ECHECS:
+        print(f"\n{len(ECHECS)} échec(s)")
+        print(JOURNAL.getvalue()[-3000:])
+        return 1
+    print("\nTout est vert.")
+    return 0
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(1 if ECHECS else 0)

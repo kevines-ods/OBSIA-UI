@@ -22,7 +22,7 @@ async function main() {
   await attendre(1500);
 
   // Deux versions via l'API : une « agent », une « sous-agent » (openai_compat,
-  // toujours connu ; non lancable -> badge « non lançable » attendu).
+  // toujours connu ; sans bac -> non lançable -> badge « non lançable » attendu).
   const cree = await evaluer(`(async () => {
     const appel = async (methode, chemin, corps) => {
       const rep = await fetch(chemin, {

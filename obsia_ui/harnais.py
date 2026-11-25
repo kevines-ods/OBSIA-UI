@@ -791,6 +791,71 @@ class ArretMultiple:
         return any(e.is_set() for e in self.evenements)
 
 
+#: L'issue d'un appel, dans le vocabulaire du suivi d'un sous-agent ACP.
+_STATUT_DU_SUIVI = {"fait": "completed", "erreur": "failed", "refusé": "completed"}
+
+
+class SousAgentDirect:
+    """Un modèle direct lancé en sous-agent (2026-11-25) : la forme qu'attend
+    `Pupitre._executer` — `repondre(prompt, instruction)` et `fermer()` —
+    autour de `boucle`.
+
+    Rien ne s'exécute sans le juge de la voie sous-agent : chaque lecture,
+    écriture ou commande demandée par le modèle passe par `juge`, qui porte le
+    niveau de la version, le dossier ouvert et les cartes du pupitre. Les
+    commandes tournent dans le bac du harnais (réseau coupé, pont `direct`),
+    le dossier ouvert de la version pour seul dossier inscriptible. Aucun MCP.
+    """
+
+    def __init__(self, fournisseur, juge: Callable[[dict], bool], chemin_coffre: str,
+                 terminal: ContexteTerminal, agent: str = "", masquer: bool = True,
+                 plafond: int = PLAFOND_DEFAUT):
+        self.fournisseur = fournisseur
+        self.juge = juge
+        self.chemin_coffre = chemin_coffre
+        self.arret = threading.Event()
+        # L'arrêt du sous-agent coupe aussi la commande en cours.
+        terminal.arret = ArretMultiple(self.arret, terminal.arret)
+        self.terminal = terminal
+        self.agent = agent
+        self.masquer = masquer
+        self.plafond = plafond
+
+    def _demander(self, demande: dict) -> bool:
+        if self.arret.is_set():
+            return False
+        return self.juge(demande) is True
+
+    def repondre(self, prompt_systeme: str, instruction: str, *_, **__) -> Iterator[Morceau]:
+        nouveau_tour = getattr(self.fournisseur, "nouveau_tour", None)
+        if callable(nouveau_tour):
+            nouveau_tour()
+        for morceau in boucle(self.fournisseur, prompt_systeme, instruction, [],
+                              self._demander, self.chemin_coffre, plafond=self.plafond,
+                              masquer=self.masquer, agent=self.agent, terminal=self.terminal):
+            if self.arret.is_set():
+                return
+            donnees = morceau.donnees or {}
+            if morceau.type == "outil" and donnees.get("harnais"):
+                # La trace du harnais, dite comme un appel d'outil ACP : la
+                # carte la suit sans rien savoir du harnais.
+                if donnees.get("plafond"):
+                    suivi = {"title": f"plafond de {self.plafond} appels atteint", "status": "failed"}
+                else:
+                    issue = donnees.get("issue", "")
+                    suivi = {"title": donnees.get("nom", "") + (" (refusé)" if issue == "refusé" else ""),
+                             "chemin": donnees.get("cible", ""),
+                             "status": _STATUT_DU_SUIVI.get(issue, "completed")}
+                morceau = Morceau(type="outil", texte="", donnees=suivi)
+            yield morceau
+
+    def fermer(self) -> None:
+        self.arret.set()
+        annuler = getattr(self.fournisseur, "annuler", None)
+        if callable(annuler):
+            annuler()
+
+
 def dossier_de_travail(chemin_coffre: str, chantier: str) -> str:
     """Où tourne une commande du harnais (H4) : le `code/` du projet du
     chantier s'il existe, sinon le dossier du projet, sinon la racine du

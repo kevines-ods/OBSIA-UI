@@ -168,9 +168,10 @@ def main():
         props = SessionsMixin._propositions_de_sous_agent(faux)
         noms = [p["nom"] for p in props]
         verifier("seule une version sous-agent ET lancable est proposée",
-                 noms == ["sous", "sous-vibe"]
+                 noms == ["sous", "defaut", "sous-vibe"]
                  # bac à sable (2026-11-15) : vibe est lançable désormais —
-                 # « ask » posé et vérifié à l'ouverture.
+                 # « ask » posé et vérifié à l'ouverture. 2026-11-25 : un
+                 # modèle direct (« defaut », openai_compat) aussi, dans le bac.
                  if bac.disponible() else noms == ["sous"],
                  f"propositions={noms}")
         verifier("une version agent lancable n'est pas proposée", "conv" not in noms, f"{noms}")
