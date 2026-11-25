@@ -121,6 +121,8 @@ def main() -> None:
 
     b = vu.get("bouton") or {}
     verifier("I1 « Lancer une discussion » présent et actif", b.get("present") and b.get("actif"), f"{b}")
+    verifier("I1b l'agent du carnet est présélectionné, les autres agents se choisissent",
+             b.get("choisi") == "batisseur" and len(b.get("options") or []) > 1, f"{b}")
     l = vu.get("lancee") or {}
     verifier("I2 une nouvelle conversation, sur l'agent du carnet",
              l.get("nombre") == (l.get("avant") or 0) + 1 and l.get("agent") == "batisseur" and l.get("chantier") == CARNET_ID,
@@ -141,6 +143,9 @@ def main() -> None:
              f"{ {k: e.get(k) for k in ('avant', 'nombre')} } saisie={(e.get('saisie') or '')[:40]!r}")
     erreurs = (vu.get("console") or {}).get("erreurs")
     o = vu.get("ouvrir") or {}
+    a = vu.get("autre-agent", {})
+    verifier("I10 un autre agent choisi dans le panneau du carnet porte la conversation",
+             a.get("voulu") and a.get("agent") == a.get("voulu") and a.get("chantier"), f"{a}")
     verifier("I8 « Ouvrir » un chantier crée une conversation dont le premier message est l'amorce",
              o.get("nombre") == (o.get("avant") or 0) + 1 and o.get("instruction", "").startswith("Reprise depuis le carnet")
              and CARNET_ID in o.get("instruction", ""), f"{o}")

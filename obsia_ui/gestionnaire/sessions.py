@@ -428,7 +428,10 @@ class SessionsMixin:
         # agent dont l'outil est disponible. Sans version, elle part comme
         # avant, et la page le dit.
         version = None
-        if chantier and not any(k in corps for k in ("agent", "fournisseur", "modele")):
+        # 2026-11-25 : un agent choisi à l'ouverture depuis le carnet garde
+        # la version de **cet** agent ; seul un fournisseur ou un modèle
+        # imposés s'en passent.
+        if chantier and not any(k in corps for k in ("fournisseur", "modele")):
             version = self._version_pour_agent(agent)
         if version is not None:
             fournisseur, modele, modele_outil = module_versions.vers_session(version)

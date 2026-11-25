@@ -371,6 +371,32 @@ def main() -> int:
         f"reçu {code} : {refus.get('erreur')!r}",
     )
 
+    # 2026-11-25 : l'agent choisi à l'ouverture depuis le carnet l'emporte sur
+    # celui du carnet (un chantier repris par un autre agent), sans avoir à
+    # nommer de fournisseur ; un agent qui n'existe pas est refusé.
+    # Relecture de #281 : une vraie version de l'agent choisi, sans quoi le
+    # changement du serveur (garder la version de cet agent) n'est éprouvé
+    # par rien. Le carnet delta est celui de l'assistant.
+    code, version_bati = requete("POST", f"{base}/versions", jeton, {
+        "nom": "bati-essai", "agent": "batisseur", "outil": "openai_compat", "modele": "m-essai"})
+    verifier("une version du bâtisseur est posée pour l'épreuve", code == 201, f"reçu {code} : {version_bati}")
+    code, choisie = requete("POST", f"{base}/sessions", jeton,
+                            {"chantier": carnet_delta, "agent": "batisseur"})
+    verifier("ouvrir un carnet avec un autre agent : la conversation part sur l'agent choisi",
+             code == 201 and choisie.get("agent") == "batisseur" and choisie.get("chantier"),
+             f"reçu {code} : {choisie}")
+    verifier("… et garde la version de cet agent",
+             choisie.get("version_id") == version_bati.get("id"), f"{choisie.get('version_id')!r}")
+    code, temoin = requete("POST", f"{base}/sessions", jeton,
+                           {"chantier": carnet_delta, "agent": "batisseur",
+                            "fournisseur": "openai_compat", "modele": "llama3"})
+    verifier("témoin : un fournisseur imposé part sans version",
+             code == 201 and not temoin.get("version_id"), f"reçu {code} : {temoin}")
+    code, refus = requete("POST", f"{base}/sessions", jeton,
+                          {"chantier": carnet_delta, "agent": "agent-qui-n-existe-pas"})
+    verifier("ouvrir un carnet avec un agent inconnu est refusé (4xx)",
+             400 <= code < 500, f"reçu {code} : {refus}")
+
     code, refus = requete("POST", f"{base}/sessions", jeton, {"chantier": "inconnu"})
     verifier(
         "US-3 : un chantier inconnu ne fait inventer aucun rôle (400)",
