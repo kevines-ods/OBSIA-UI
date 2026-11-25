@@ -81,7 +81,7 @@ Tu es l'agent de test « {nom} ».
 
 
 def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str,
-                               journal: str | None = None) -> str:
+                               journal: str | None = None, evenements: str | None = None) -> str:
     """Un dossier dont l'`opencode` demande une permission, puis écrit lui-même.
 
     `cible` = le fichier que l'agent se propose d'écrire (None : une demande
@@ -105,6 +105,7 @@ def fabriquer_agent_permission(prefixe: str, cible: str | None, contenu: str,
             f"os.environ['FAKE_ACP_CONTENU'] = {contenu!r}\n"
             + (f"os.environ['FAKE_ACP_CIBLE'] = {cible!r}\n" if cible else "")
             + (f"os.environ['FAKE_ACP_OPTION_RECUE'] = {journal!r}\n" if journal else "")
+            + (f"os.environ['FAKE_ACP_EVENEMENTS'] = {evenements!r}\n" if evenements else "")
             + f"sys.path.insert(0, {ICI!r})\n"
             "import fake_agent_acp\n"
             "fake_agent_acp.main()\n"
@@ -299,8 +300,9 @@ def main() -> int:
     )
 
     # --- 4. HORS ZONE : refusé d'office, jamais proposé à l'accord ----------
+    evenements_c = os.path.join(tempfile.mkdtemp(prefix="obsia-evts-"), "evenements.jsonl")
     os.environ["PATH"] = fabriquer_agent_permission(
-        "bin-hors-zone-", cible_hors_zone, "contenu interdit"
+        "bin-hors-zone-", cible_hors_zone, "contenu interdit", evenements=evenements_c
     )
     id_session_c = ouvrir_session(base, jeton)
     requete("POST", f"{base}/sessions/{id_session_c}/tours", jeton, {"instruction": "écris chez batisseur"})
@@ -333,6 +335,30 @@ def main() -> int:
         "rien n'est jamais écrit dans la mémoire d'un autre agent",
         not os.path.exists(cible_hors_zone),
     )
+
+    # Le protocole ACP ne porte pas de motif de refus : l'agent croirait que
+    # la personne a dit non. Le message suivant le lui dit (2026-11-25).
+    attendre(lambda: tour_dernier(base, jeton, id_session_c)["termine"], "le tour hors zone se termine")
+    requete("POST", f"{base}/sessions/{id_session_c}/tours", jeton, {"instruction": "et maintenant ?"})
+    attendre(lambda: open(evenements_c).read().count('"session/prompt"') >= 2
+             if os.path.exists(evenements_c) else None, "le second message part à l'agent")
+    prompts = [json.loads(l)["texte"] for l in open(evenements_c) if '"session/prompt"' in l]
+    second = prompts[1] if len(prompts) > 1 else ""
+    verifier("le message suivant dit à l'agent que le refus venait d'OBSIA-UI, pas de la personne",
+             "par OBSIA-UI" in second and "pas par la personne" in second and "et maintenant ?" in second,
+             second[:400])
+    verifier("… avec la raison du refus", "batisseur" in second, second[:400])
+    verifier("… une seule fois : le premier message ne la portait pas",
+             "par OBSIA-UI" not in (prompts[0] if prompts else ""), prompts[:1])
+    # Et une note dite est vidée : le second tour a refusé à nouveau, le
+    # troisième dit ce refus-là — une seule puce, pas l'accumulation.
+    attendre(lambda: tour_dernier(base, jeton, id_session_c)["termine"], "le second tour se termine")
+    requete("POST", f"{base}/sessions/{id_session_c}/tours", jeton, {"instruction": "troisième"})
+    attendre(lambda: open(evenements_c).read().count('"session/prompt"') >= 3, "le troisième message part")
+    prompts = [json.loads(l)["texte"] for l in open(evenements_c) if '"session/prompt"' in l]
+    troisieme = prompts[2] if len(prompts) > 2 else ""
+    verifier("la note déjà dite ne repart pas (vidée après envoi)",
+             troisieme.count("\n- ") == 1, troisieme[:400])
 
     # --- 5. l'ANCIEN chemin n'est plus atteignable -------------------------
     # C'est le critère qui distingue « remplacé » de « doublé » : si la route

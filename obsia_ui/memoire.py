@@ -480,3 +480,24 @@ def neutraliser_appels_outils(texte: str) -> str:
         outil = (nom.group(1) or nom.group(2)) if nom else "inconnu"
         return f" [Le modèle a voulu utiliser l'outil « {outil} », qui n'existe pas ici : rien n'a été fait.] "
     return _APPELS.sub(phrase, texte).strip() if _APPELS.search(texte) else texte
+
+
+#: Au plus trois raisons, chacune bornée : la note part dans un message, et un
+#: tour qui accumulerait les refus ne doit pas gonfler le suivant.
+_REFUS_MAX, _REFUS_BORNE = 3, 240
+
+
+def note_refus_office(raisons: list[str]) -> str:
+    """La note qui précède le message suivant d'un agent ACP après un refus
+    d'office : le protocole ne porte pas de motif, l'agent croirait que la
+    personne a refusé (séance du 2026-11-25)."""
+    # Une raison cite le chemin que l'agent a demandé : aplatie sur une ligne,
+    # elle ne peut pas ajouter de puce à une note signée de l'interface
+    # (relecture adverse de la PR #283).
+    lignes = [f"- {_tronquer(' '.join(str(r).split()), _REFUS_BORNE)}" for r in raisons[-_REFUS_MAX:]]
+    if len(raisons) > _REFUS_MAX:
+        lignes.insert(0, f"- (et {len(raisons) - _REFUS_MAX} autre(s) plus tôt)")
+    from .permissions import APRES_UN_REFUS_OFFICE
+    return ("Note de l'interface : au tour précédent, ces demandes ont été refusées d'office "
+            f"par OBSIA-UI, pas par la personne. Pour chacune : {APRES_UN_REFUS_OFFICE}\n"
+            + "\n".join(lignes))

@@ -1163,9 +1163,22 @@ class SessionsMixin:
             # demande partie avant l'arrêt reçoit « non » sans attendre.
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            verdict = self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            # ACP ne porte pas de motif de refus : l'agent prendrait un refus
+            # d'office pour un « non » de la personne. La raison attend le
+            # prochain message, sur le pont qui la recevra (2026-11-25).
+            if fournisseur == "acp" and demande.get("refus_office"):
+                with self.deps.verrou_refus_office:
+                    # Par session ET par agent : un délégataire ne lit pas
+                    # les refus du principal (contre-relecture de #283).
+                    self.deps.refus_office.setdefault(
+                        (session.id, tour.agent or session.agent), []).append(demande["refus_office"])
+            return verdict
 
         etat_reserve = {"garde": None}
+        # La note de refus partie avec un message qui n'a pas pu partir est
+        # rendue à la file (contre-relecture de #283).
+        refus_envoyes: list[str] = []
         reprise_neuve = {"avis": ""}
         # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
         # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
@@ -1402,11 +1415,21 @@ class SessionsMixin:
                             return self._demander_permission(session, tour, demande,
                                                              fournisseur=fournisseur,
                                                              acces_admin=acces_admin)
+                        # Une fiche illisible : aucun worktree accordé plutôt
+                        # qu'un tour qui meurt (contre-relecture de #283).
+                        try:
+                            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
+                        except Exception:
+                            noms_agents = None
                         terminal_du_tour = harnais.ContexteTerminal(
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
                             zones=zones_de_lecture(self.deps.config),
+                            zones_ecriture=tuple(permissions.zones_autorisees(
+                                self.deps.config.chemin_coffre, tour.agent or session.agent,
+                                self.deps.config.dossier_worktrees,
+                                noms_agents)),
                             socket_relais=module_relais.chemin_socket(
                                 self.deps.config.dossier_donnees),
                             acces_distant=acces_admin)
@@ -1457,6 +1480,12 @@ class SessionsMixin:
                         # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
                         instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
                         fournisseur_obj.consigne_delegation_donnee = True
+                    if fournisseur == "acp":
+                        with self.deps.verrou_refus_office:
+                            refus = self.deps.refus_office.pop((session.id, tour.agent or session.agent), [])
+                        refus_envoyes[:] = refus
+                        if refus:
+                            instruction = memoire.note_refus_office(refus) + "\n\n" + instruction
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
@@ -1544,6 +1573,10 @@ class SessionsMixin:
                         # suivant le reprendra (relecture PR #106, constat 1).
                         self.deps.reserve.rearmer(session.id)
                     self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                if refus_envoyes:
+                    with self.deps.verrou_refus_office:
+                        cle = (session.id, tour.agent or session.agent)
+                        self.deps.refus_office[cle] = refus_envoyes + self.deps.refus_office.get(cle, [])
             except Exception as exc:  # noqa: BLE001
                 # Un tour **revient toujours** : c'est ce que la phase 5
                 # promet. Ce fil est un démon, personne ne l'attend, et une

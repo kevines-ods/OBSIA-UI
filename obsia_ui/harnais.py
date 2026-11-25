@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
 from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
-from .permissions import HorsZone, _candidat, _secret, chemin_lisible
+from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
 #: Ce qu'une lecture rend au plus, en caractères.
@@ -181,6 +181,10 @@ class ContexteTerminal:
     #: distant » — ssh vers les machines de `~/.ssh/config`, par l'agent de
     #: l'interface. Posé par la session depuis la version, jamais par le modèle.
     acces_distant: bool = False
+    #: Les zones où l'agent du tour **écrit** (`permissions.zones_autorisees` :
+    #: coffre et ses propres worktrees) — pas celles où il lit : la garde
+    #: d'après l'accord de `ecrire` s'y cale (relecture de la PR #283).
+    zones_ecriture: tuple = ()
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -197,8 +201,7 @@ def _refus(demande: dict, verdict, quoi: str) -> str:
         # Pas d'« autre chemin » suggéré : un secret refusé à la lecture se
         # relirait par une commande (relecture adverse de la PR #282).
         return (f"Refusé d'office par OBSIA-UI, pas par la personne : {quoi} — {raison} "
-                f"{_PAS_UN_CHEMIN} Ne la retente pas, ni par un autre outil : dis-le, ou "
-                "demande à la personne.")
+                f"{_PAS_UN_CHEMIN} {APRES_UN_REFUS_OFFICE}")
     if verdict is False:
         return f"Refusé : {quoi} est refusée par la personne — {_PAS_UN_CHEMIN} Ne la retente pas : dis-le, ou demande."
     return f"Refusé : {quoi} n'a pas été accordée (personne n'a répondu) — {_PAS_UN_CHEMIN} Dis-le, ou redemande."
@@ -294,7 +297,7 @@ def _depot_de(chemin: str) -> str:
 
 
 def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str,
-           agent: str = "") -> str:
+           agent: str = "", zones: tuple | None = None) -> str:
     """Le résultat d'un appel `ecrire`. Dans le coffre — son dépôt de données —
     une écriture accordée laisse ses témoins (§7.4) : copie datée ou note de
     création, preview, journal, puis l'effet constaté. Dans un dépôt de code
@@ -341,7 +344,16 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     reel = _candidat(cible)
     if reel != cible or os.path.islink(cible):
         return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
-    raison = _secret(reel, [racine], ecriture_en_zone=True)
+    # Hors des zones de la session (coffre, worktrees), tout élément caché
+    # est un secret, même accordé : au niveau Dangereux, un secret se demande,
+    # et un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
+    # (contre-relecture de la PR #282). Dans une zone, seuls `.git`, `.ssh`…
+    # Sans zones données : celles du coffre pour cet agent, sans worktree.
+    if zones is None:
+        zones = tuple(zones_autorisees(chemin_coffre, agent))
+    zones = [os.path.realpath(z) for z in zones if z]
+    en_zone = any(os.path.commonpath([z, reel]) == z for z in zones)
+    raison = _secret(reel, zones + [racine], ecriture_en_zone=en_zone)
     if raison:
         return f"Refusé : « {cible} » : {raison}."
     temoins = dans_coffre and _depot_de(reel) in ("", racine)
@@ -665,7 +677,8 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
     if appel.get("nom") == "lire":
         return lire(appel.get("arguments", ""), demander, chemin_coffre)
     if appel.get("nom") == "ecrire":
-        return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent)
+        return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent,
+                      zones=terminal.zones_ecriture if terminal is not None else None)
     if mcp is not None:
         return mcp.executer(appel.get("nom", ""), appel.get("arguments", ""))
     return f"Erreur : outil inconnu « {appel.get('nom')} »."
