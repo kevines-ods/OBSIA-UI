@@ -59,8 +59,8 @@ CONSIGNE_SANS_OUTILS = (
 #: (test_refus_office_lisible) : un modèle local a un petit contexte.
 CONSIGNE_CADRE = (
     " Cadre OBSIA-UI : chaque appel d'outil passe par l'interface, qui l'accorde, le soumet à "
-    "la personne ou le refuse d'office selon le niveau de la session. Les secrets et chemins "
-    "système sont toujours refusés. Un refus dit son auteur : « par OBSIA-UI », la personne, "
+    "la personne ou le refuse d'office selon le niveau de la session ; les secrets (.ssh, .git, "
+    "clés…) sont refusés d'office sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », la personne, "
     "ou personne n'a répondu — ne l'attribue pas autrement. Les commandes tournent dans un "
     "bac : dossier personnel jetable, réseau relayé — range journaux et fichiers de travail "
     "dans ton dossier de travail."

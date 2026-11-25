@@ -62,6 +62,9 @@ for chemin in (
     os.path.expanduser("~/.cache/obsia-debug-sd/couv-batisseur.log"),
     os.path.join(base, "projet", ".venv", "lib", "site.py"),
     os.path.join(base, "projet", ".pytest_cache", "v", "lastfailed"),
+    # Un fichier nommé `token` hors cache (fixture de test) n'est pas un secret
+    # par son seul nom (contre-relecture de la PR #282).
+    os.path.join(base, "projet", "tests", "fixtures", "token"),
 ):
     raison = refuse(coffre, chemin)
     verifier(f"dossier caché anodin lisible : {chemin}", raison == "", raison)

@@ -59,6 +59,10 @@ cadre = memoire.CONSIGNE_CADRE
 verifier("le cadre tient en 600 caractères", len(cadre) <= 600, len(cadre))
 for mot in ("refus", "OBSIA-UI", "bac", "personne"):
     verifier(f"le cadre parle de « {mot} »", mot in cadre, cadre)
+# Relecture adverse : le cadre n'affirme rien d'absolu que les niveaux démentent
+# (les chemins système se lisent sur carte, Dangereux demande pour un secret).
+verifier("le cadre ne promet pas de refus « toujours »", "toujours" not in cadre, cadre)
+verifier("le cadre ne dit pas les chemins système refusés", "chemins système" not in cadre, cadre)
 verifier("outils natifs : le cadre est dans la consigne de tête", cadre in memoire._CONSIGNES["natifs"])
 verifier("outils MCP : le cadre aussi", cadre in memoire._CONSIGNES["mcp"])
 verifier("sans outils : pas de cadre", cadre not in memoire._CONSIGNES[""])

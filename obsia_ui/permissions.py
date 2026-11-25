@@ -129,8 +129,7 @@ _RACINES_SECRETES = (
     "/etc/wireguard", "/etc/openvpn", "/etc/sudoers.d", "/run/secrets", "/run/user",
     "/var/run", "/var/lib/docker", "/var/lib/containers",
 )
-_NOMS_SECRETS = ("sudoers", "environment", "auth.conf", "auth.json", "htpasswd", ".htpasswd",
-                 "token", "stored_tokens")
+_NOMS_SECRETS = ("sudoers", "environment", "auth.conf", "auth.json", "htpasswd", ".htpasswd")
 _PREFIXES_SECRETS = (
     "shadow", "gshadow", "credentials", "credstore", "secrets.",
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
