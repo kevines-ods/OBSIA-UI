@@ -642,6 +642,10 @@ print(json.dumps(r))
         # faisait échouer la suite dès qu'une autre instance démarrait ou
         # s'arrêtait pendant ce temps, avec un message vide pour une entrée
         # partie (relecture adverse de la PR #287).
+        # Un serveur qui n'a pas démarré ne laisse rien : sans ce contrôle, la
+        # propreté serait affirmée d'un serveur jamais lancé (relecture de #288).
+        verifier("propreté : le sous-processus serveur a bien tourné",
+                 sous.returncode == 0, f"code {sous.returncode} {erreur[-200:]!r}")
         sienne = relais.empreinte(os.path.join(tempdir_proprete, "donnees"))
         verifier("propreté : après une suite serveur, le vrai XDG ne garde pas sa trace",
                  sienne not in apres_vrai,
