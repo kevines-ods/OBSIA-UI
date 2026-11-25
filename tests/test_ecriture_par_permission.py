@@ -350,6 +350,15 @@ def main() -> int:
     verifier("… avec la raison du refus", "batisseur" in second, second[:400])
     verifier("… une seule fois : le premier message ne la portait pas",
              "par OBSIA-UI" not in (prompts[0] if prompts else ""), prompts[:1])
+    # Et une note dite est vidée : le second tour a refusé à nouveau, le
+    # troisième dit ce refus-là — une seule puce, pas l'accumulation.
+    attendre(lambda: tour_dernier(base, jeton, id_session_c)["termine"], "le second tour se termine")
+    requete("POST", f"{base}/sessions/{id_session_c}/tours", jeton, {"instruction": "troisième"})
+    attendre(lambda: open(evenements_c).read().count('"session/prompt"') >= 3, "le troisième message part")
+    prompts = [json.loads(l)["texte"] for l in open(evenements_c) if '"session/prompt"' in l]
+    troisieme = prompts[2] if len(prompts) > 2 else ""
+    verifier("la note déjà dite ne repart pas (vidée après envoi)",
+             troisieme.count("\n- ") == 1, troisieme[:400])
 
     # --- 5. l'ANCIEN chemin n'est plus atteignable -------------------------
     # C'est le critère qui distingue « remplacé » de « doublé » : si la route

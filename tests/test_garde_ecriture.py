@@ -32,9 +32,16 @@ base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-garde-"))
 coffre = os.path.join(base, "coffre")
 worktrees = os.path.join(base, "worktrees")
 dehors = os.path.join(base, "maison")
-for d in (os.path.join(coffre, "0-PROJETS"), os.path.join(worktrees, "batisseur-x"), dehors):
+for d in (os.path.join(coffre, "0-PROJETS"), os.path.join(worktrees, "batisseur-x"),
+          os.path.join(worktrees, "assistant-y"), dehors):
     os.makedirs(d)
-terminal = harnais.ContexteTerminal(dossier=coffre, zones=(coffre, worktrees))
+from obsia_ui.permissions import zones_autorisees  # noqa: E402
+
+# Comme la session : lecture = coffre + tous les worktrees ; écriture = zones
+# de l'agent du tour (son worktree seulement).
+terminal = harnais.ContexteTerminal(
+    dossier=coffre, zones=(coffre, worktrees),
+    zones_ecriture=tuple(zones_autorisees(coffre, "batisseur", worktrees, ["batisseur", "assistant"])))
 accorde = lambda demande: True  # noqa: E731
 
 
@@ -48,6 +55,8 @@ for chemin in (
     os.path.join(dehors, ".venv", "lib", "sitecustomize.py"),
     os.path.join(dehors, ".cache", "obsia-ui", "mcp", "s", "package.json"),
     os.path.join(dehors, ".githooks", "pre-commit"),
+    # Relecture de la PR #283 : le worktree d'un AUTRE agent n'est pas une zone.
+    os.path.join(worktrees, "assistant-y", ".venv", "lib", "sitecustomize.py"),
 ):
     r = ecrire(chemin)
     verifier(f"hors zone, même accordé : refusé ({chemin})",
@@ -62,6 +71,17 @@ verifier("dans un worktree : .git reste refusé", not os.path.exists(git), r)
 ordinaire = os.path.join(dehors, "projet", "note.md")
 r = ecrire(ordinaire)
 verifier("hors zone, sans élément caché : l'accord vaut", os.path.exists(ordinaire), r)
+
+# Sans terminal (appel direct) : repli sur les zones du coffre, jamais sur
+# « tout est en zone » — une note cachée du projet s'écrit, `.git` non.
+import json  # noqa: E402
+sans = os.path.join(coffre, "0-PROJETS", "demo", ".gitignore")
+r = harnais.executer({"nom": "ecrire", "arguments": json.dumps({"chemin": sans, "contenu": "x\n"})},
+                     accorde, coffre, "batisseur")
+verifier("sans terminal : un fichier caché anodin du projet s'écrit", os.path.exists(sans), r)
+r = harnais.executer({"nom": "ecrire", "arguments": json.dumps(
+    {"chemin": os.path.join(dehors, ".venv", "x.py"), "contenu": "x\n"})}, accorde, coffre, "batisseur")
+verifier("sans terminal : hors zone caché refusé", r.startswith("Refusé"), r)
 
 print(f"\n{echecs} échec(s)." if echecs else "\nToutes les vérifications passent.")
 sys.exit(1 if echecs else 0)

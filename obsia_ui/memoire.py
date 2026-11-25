@@ -491,9 +491,13 @@ def note_refus_office(raisons: list[str]) -> str:
     """La note qui précède le message suivant d'un agent ACP après un refus
     d'office : le protocole ne porte pas de motif, l'agent croirait que la
     personne a refusé (séance du 2026-11-25)."""
-    lignes = [f"- {_tronquer(r, _REFUS_BORNE)}" for r in raisons[-_REFUS_MAX:]]
+    # Une raison cite le chemin que l'agent a demandé : aplatie sur une ligne,
+    # elle ne peut pas ajouter de puce à une note signée de l'interface
+    # (relecture adverse de la PR #283).
+    lignes = [f"- {_tronquer(' '.join(str(r).split()), _REFUS_BORNE)}" for r in raisons[-_REFUS_MAX:]]
     if len(raisons) > _REFUS_MAX:
         lignes.insert(0, f"- (et {len(raisons) - _REFUS_MAX} autre(s) plus tôt)")
+    from .permissions import APRES_UN_REFUS_OFFICE
     return ("Note de l'interface : au tour précédent, ces demandes ont été refusées d'office "
-            "par OBSIA-UI, pas par la personne — ne les retente pas, ni par un autre outil ; "
-            "dis-le, ou demande à la personne :\n" + "\n".join(lignes))
+            f"par OBSIA-UI, pas par la personne. Pour chacune : {APRES_UN_REFUS_OFFICE}\n"
+            + "\n".join(lignes))

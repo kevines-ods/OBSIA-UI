@@ -344,7 +344,7 @@ class Dependances:
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
-        "journal_demandes",
+        "journal_demandes", "refus_office", "verrou_refus_office",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -368,6 +368,12 @@ class Dependances:
         self.terminaux = terminaux
         self.arretables = arretables
         self.verrou_arretables = verrou_arretables
+        # Les refus d'office qu'un agent ACP n'a pas pu lire (le protocole ne
+        # porte pas de motif), par session : dits en tête de son message
+        # suivant, quel que soit le pont — un changement de version ou un tour
+        # délégué ne les perd pas (relecture adverse de la PR #283).
+        self.refus_office: dict[str, list[str]] = {}
+        self.verrou_refus_office = threading.Lock()
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()
         # T4-2 : la file des demandes déposées sans écran. Elle tient le

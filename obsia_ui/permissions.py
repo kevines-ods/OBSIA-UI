@@ -119,6 +119,11 @@ def chemin_autorise(
     raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
 
 
+#: Ce que le modèle lit après un refus d'office, côté harnais comme dans la
+#: note d'un agent ACP : une seule formulation (relecture de la PR #283).
+APRES_UN_REFUS_OFFICE = "Ne la retente pas, ni par un autre outil : dis-le, ou demande à la personne."
+
+
 #: Ce qu'aucune lecture n'obtient, ni dans le coffre ni hors : les secrets
 #: (§4). Liste raisonnable, pas exhaustive — et une **commande** (`cat …`) n'a
 #: pas de chemin : elle n'est que montrée, jamais filtrée (limite écrite dans
