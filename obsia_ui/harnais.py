@@ -434,6 +434,11 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             "--tmpfs", "/run"]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
+    # Le dossier de session (bus, trousseau, gpg) avant les lectures : une
+    # lecture promise dessous reste visible (relecture de la PR #287).
+    session = module_relais.masque_de_session(socket_relais) if socket_relais else ""
+    if session:
+        argv += ["--tmpfs", session]
     for chemin in lectures:
         if chemin and os.path.isdir(chemin):
             argv += ["--ro-bind", chemin, chemin]
@@ -441,8 +446,9 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
         # Après le tmpfs de /run : la socket y vit, le masque la cacherait.
         # Le dossier des sockets masqué d'abord : hors de /run (XDG ailleurs),
         # la principale et les autres ponts seraient visibles (PR #284, C3).
-        argv += ["--unshare-net", "--tmpfs", module_relais.masque_des_sockets(socket_relais),
-                 "--ro-bind", socket_relais, socket_relais]
+        masque = module_relais.masque_des_sockets(socket_relais)
+        argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
+            "--ro-bind", socket_relais, socket_relais]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
 
 

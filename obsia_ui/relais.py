@@ -404,19 +404,36 @@ def chemin_du_pont(chemin_principal: str, pont: str) -> str:
     return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
 
 
-def masque_des_sockets(socket: str) -> str:
-    """Le dossier à masquer (tmpfs) dans un bac avant d'y monter `socket` :
-    le dossier `obsia-bac/` qui la contient — socket principale, autres ponts,
-    autres instances —, ou à défaut son dossier. Un bac qui monte `/` en
-    lecture seule ne masque que `/run` et `/tmp` : un `XDG_RUNTIME_DIR`
-    ailleurs laissait tout voir (relecture adverse de la PR #284, C3)."""
-    dossier = os.path.dirname(socket)
-    morceau = dossier
+def _obsia_bac(socket: str) -> str:
+    """Le dossier `obsia-bac/` qui contient `socket`, ou `""`."""
+    morceau = os.path.dirname(socket)
     while morceau and morceau != os.path.dirname(morceau):
         if os.path.basename(morceau) == "obsia-bac":
             return morceau
         morceau = os.path.dirname(morceau)
-    return dossier
+    return ""
+
+
+def masque_des_sockets(socket: str) -> str:
+    """Le dossier à masquer (tmpfs) dans un bac **juste avant** d'y monter
+    `socket`, après toutes les zones : `obsia-bac/` — socket principale,
+    autres ponts, autres instances —, ou à défaut le dossier de la socket.
+    Aucune zone déclarée ne le réexpose (relecture adverse de la PR #284, C3).
+    `""` plutôt que `/` : on ne masque jamais la racine."""
+    masque = _obsia_bac(socket) or os.path.dirname(socket)
+    return "" if not masque or masque == os.path.dirname(masque) else masque
+
+
+def masque_de_session(socket: str) -> str:
+    """Le dossier de session à masquer **avant** les zones déclarées : le
+    parent d'`obsia-bac/`, soit `XDG_RUNTIME_DIR` par construction de
+    `chemin_socket` — bus, trousseau, gpg… Hors de `/run`, un bac qui monte
+    `/` les laissait voir (relecture adverse de la PR #285). Une zone
+    déclarée dessous reste visible : elle est montée après, c'est voulu
+    (relecture de la PR #287). `""` sans `obsia-bac/`, ou si c'est `/`."""
+    bac = _obsia_bac(socket)
+    session = os.path.dirname(bac) if bac else ""
+    return "" if not session or session == os.path.dirname(session) else session
 
 
 def socket_du_pont(chemin_principal: str, pont: str) -> str:
