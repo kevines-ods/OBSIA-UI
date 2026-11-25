@@ -510,6 +510,17 @@ class AgentsMixin:
                     # échouerait de toute façon en lecture seule dans le bac.
                     if not est_dans_le_bac(permissions.chemins_demandes(permission), ouvert):
                         return False
+                if genre in sous_agents.GENRES_DE_LECTURE and sous_agents.est_direct(version):
+                    # Relecture #286 : un modèle direct lit par le serveur, pas
+                    # depuis le bac — seul ce juge le borne. Même Dangereux ne
+                    # lit qu'où les murs du bac laisseraient lire : coffre et
+                    # worktrees, comme les sous-agents dans le bac.
+                    chemins = permissions.chemins_demandes(permission)
+                    zones = commun.zones_de_lecture(self.deps.config)
+                    if not chemins or not all(
+                        any(est_dans_le_bac([c], z) for z in zones) for c in chemins
+                    ):
+                        return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
                     if niveau == "dangereux":
                         return True

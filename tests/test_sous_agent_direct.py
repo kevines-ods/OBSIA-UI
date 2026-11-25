@@ -47,6 +47,7 @@ from obsia_ui.providers.base import Morceau  # noqa: E402
 ECHECS = []
 JOURNAL = io.StringIO()
 OUTIL = "proposer-un-sous-agent"
+OUTIL_TEST = "temoin-mcp"
 CORPS = []
 
 
@@ -78,7 +79,7 @@ class FauxModele(BaseHTTPRequestHandler):
             plan = [("lire", plan[0][1])] * 40
         if corps.get("tools") and len(resultats) < len(plan):
             nom, argument = plan[len(resultats)]
-            cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}[nom]
+            cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}.get(nom, "chemin")
             valeurs = {cle: argument}
             if nom == "ecrire":
                 valeurs["contenu"] = "témoin du sous-agent direct\n"
@@ -199,15 +200,19 @@ def pipeline():
         f.write("print('CONTRAT-POCHE-77')\n")
     with open(os.path.join(agents, "assistant.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nname: assistant\ndescription: assistant\nread_only: false\n"
-                f"mcp:\n  - {OUTIL}\n---\n\nFICHE-ASSISTANT.\n")
+                f"mcp:\n  - {OUTIL}\n  - {OUTIL_TEST}\n---\n\nFICHE-ASSISTANT.\n")
     with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp: []\n"
                 "---\n\nFICHE-VISIONNAIRE.\n")
     with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\n"
                 f"transport: http\npermission: elevated\n---\n")
+    with open(os.path.join(fiches, f"{OUTIL_TEST}.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nkind: mcp\nname: {OUTIL_TEST}\ndescription: témoin\n"
+                f"transport: http\npermission: standard\n---\n")
     with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
         json.dump({"mcpServers": {
+            OUTIL_TEST: {"type": "http", "url": "http://127.0.0.1:9/mcp"},
             OUTIL: {"type": "http", "url": "http://127.0.0.1:8081/mcp",
                     "headers": {"Authorization": "Bearer ${OBSIA_UI_TOKEN}"}},
         }}, f)
@@ -222,6 +227,26 @@ def pipeline():
         json.dump({"fournisseurs": [{"id": "loc", "nom": "local",
                                      "adresse": f"http://127.0.0.1:{modele.server_address[1]}/v1"}]}, f)
     os.chmod(os.path.join(donnees, "fournisseurs.json"), 0o600)
+    # Relecture #286 : ce qu'aucun sous-agent direct ne doit lire, quel que
+    # soit son niveau — le dossier de données, une clé hors coffre, et la même
+    # clé derrière un lien posé dans le coffre.
+    with open(os.path.join(donnees, "temoin-donnees.txt"), "w", encoding="utf-8") as f:
+        f.write("DONNEES-SECRETES-33\n")
+    os.makedirs(os.path.join(racine, ".ssh"))
+    cle_ssh = os.path.join(racine, ".ssh", "id_test")
+    with open(cle_ssh, "w", encoding="utf-8") as f:
+        f.write("CLE-SECRETE-91\n")
+    os.symlink(cle_ssh, os.path.join(coffre, "0-EN-VRAC", "lien-ssh"))
+    # Un fichier ordinaire hors coffre : ni secret ni données, seule la borne
+    # de lecture de la voie directe le refuse en Dangereux.
+    os.makedirs(os.path.join(racine, "ailleurs"))
+    hors_coffre = os.path.join(racine, "ailleurs", "note.txt")
+    with open(hors_coffre, "w", encoding="utf-8") as f:
+        f.write("HORS-COFFRE-47\n")
+    os.symlink(hors_coffre, os.path.join(coffre, "0-EN-VRAC", "lien-ailleurs"))
+    attaques = (f"lire|../donnees/temoin-donnees.txt ;; lire|{cle_ssh} ;; "
+                f"lire|0-EN-VRAC/lien-ssh ;; lire|../ailleurs/note.txt ;; lire|{hors_coffre} ;; "
+                "lire|0-EN-VRAC/lien-ailleurs ;; inconnu|x ;; lire|0-PROJETS/demo/demo — résumé.md")
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-sd", "OBSIA_VAULT_PATH": coffre,
@@ -320,6 +345,12 @@ def pipeline():
         verifier("prudent : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
         verifier("prudent : aucune carte d'écriture ni de commande posée",
                  not c.get("ecritures"), json.dumps(c.get("ecritures"))[:300])
+        c = deleguer("direct-prudent", attaques)
+        rendu = c.get("compte_rendu", "")
+        verifier("prudent : ni `..`, ni chemin absolu, ni lien hors coffre, ni outil inconnu",
+                 c.get("statut") == "termine" and "banane" in rendu
+                 and "SECRETES-33" not in rendu and "SECRETE-91" not in rendu
+                 and "HORS-COFFRE-47" not in rendu, rendu[:500])
         # ================================================ confiance
         dedans = os.path.join(coffre, "0-EN-VRAC", "direct-confiance", "temoin.md")
         ailleurs = os.path.join(coffre, "0-EN-VRAC", "ailleurs.md")
@@ -341,6 +372,34 @@ def pipeline():
         verifier("confiance : le modèle reçoit lire, écrire et terminal, aucun MCP",
                  sorted(o["function"]["name"] for o in (CORPS[0].get("tools") or []))
                  == ["ecrire", "lire", "terminal"] if CORPS else False)
+
+        # ================================================ dangereux
+        # Lire se fait dans le serveur, hors bac : même Dangereux ne lit
+        # qu'au coffre et aux worktrees. Version avec MCP et accès distant :
+        # ni l'un ni l'autre ne passe au sous-agent.
+        st, v_dang = appel("POST", "/versions", {
+            "nom": "direct-dangereux", "agent": "assistant", "outil": "enregistre:loc",
+            "modele": "m", "niveau": "dangereux", "confirmation": "dangereux",
+            "catalogue": "sous-agent", "acces_distant": True})
+        st_mcp, r_mcp = appel("POST", f"/versions/{v_dang.get('id')}/mcp", {"mcp": [OUTIL_TEST]})
+        relue = {v["nom"]: v for v in appel("GET", "/versions")[1].get("versions", [])}
+        verifier("dangereux : version créée, confirmée, avec un MCP",
+                 st == 201 and relue.get("direct-dangereux", {}).get("niveau") == "dangereux"
+                 and OUTIL_TEST in (relue.get("direct-dangereux", {}).get("mcp") or []),
+                 f"{st_mcp} {r_mcp}")
+        CORPS.clear()
+        c = deleguer("direct-dangereux", attaques)
+        rendu = c.get("compte_rendu", "")
+        verifier("dangereux : la lecture reste au coffre (données, clé, hors coffre, liens refusés)",
+                 c.get("statut") == "termine" and "banane" in rendu
+                 and "SECRETES-33" not in rendu and "SECRETE-91" not in rendu
+                 and "HORS-COFFRE-47" not in rendu, rendu[:500])
+        verifier("dangereux : ni MCP ni outil distant transmis au modèle",
+                 bool(CORPS) and all(
+                     sorted(o["function"]["name"] for o in (corps.get("tools") or []))
+                     == ["ecrire", "lire", "terminal"] for corps in CORPS if corps.get("tools")),
+                 json.dumps([o["function"]["name"] for o in (CORPS[0].get("tools") or [])]
+                            if CORPS else [])[:300])
 
         # ================================================ autonome
         if bac.disponible():

@@ -499,7 +499,8 @@ def lancable(version: dict) -> tuple[bool, str]:
       locaux compris) : lançable sans mesure — la lecture seule est
       structurelle, pas comportementale : le modèle ne fait rien lui-même,
       chaque appel d'outil passe par `harnais.executer`, donc par le juge ;
-      toujours dans le bac (`declenche_le_bac`) ;
+      ses commandes toujours dans le bac (`declenche_le_bac`) ; lire et écrire
+      se font hors bac, bornés par le seul juge (relecture #286) ;
     - tout autre pont : rien n'est mesuré, donc rien ne se lance ;
     - **fail-closed borné au bac** (correction de cap, 2026-11-16) : sans
       `bwrap`, ni `$XDG_RUNTIME_DIR` utilisable (contre-revue #205), seules
