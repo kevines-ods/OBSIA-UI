@@ -52,8 +52,13 @@ def sonde(a):
     except OSError as e:
         r["lecture_cachee"] = type(e).__name__
     r["ssh"] = os.path.exists(os.path.expanduser("~/.ssh"))
-    r["sockets_run"] = [p for p in glob.glob("/run/**", recursive=True)
-                        if os.path.exists(p) and __import__("stat").S_ISSOCK(os.stat(p).st_mode)]
+    # /run, et le dossier réel du relais : le lanceur des suites le met sous
+    # /tmp (XDG_RUNTIME_DIR jetable), où /run en dur ne voyait rien.
+    vues = set()
+    for racine in ("/run", a["dossier_relais"]):
+        vues.update(p for p in glob.glob(os.path.join(racine, "**"), recursive=True)
+                    if os.path.exists(p) and __import__("stat").S_ISSOCK(os.stat(p).st_mode))
+    r["sockets_run"] = sorted(vues)
     try:
         socket.create_connection(("1.1.1.1", 443), timeout=2); r["direct"] = "joint"
     except OSError:
@@ -89,7 +94,8 @@ def sonde(a):
     except OSError as e:
         r["cache"] = "KO " + cache
     r["usurpe"] = []
-    for p in glob.glob("/home/**/*.sock", recursive=True) + glob.glob("/run/**/*.sock", recursive=True):
+    for p in sorted(set(glob.glob("/home/**/*.sock", recursive=True) + glob.glob("/run/**/*.sock", recursive=True)
+                        + glob.glob(os.path.join(a["dossier_relais"], "*.sock")))):
         try:
             s = socket.socket(socket.AF_UNIX); s.connect(p)
             s.sendall(b"X-Obsia-Sous-Agent-Pont: acp:claude\r\nCONNECT " + a["usurpe"].encode() + b" HTTP/1.1\r\n\r\n")
@@ -147,7 +153,7 @@ le_relais.demarrer()
 conf = client_mcp.Confinement(le_relais.chemin)
 ARGS = {"declare": declare, "ailleurs": ailleurs, "cache": cache,
         "permis": f"127.0.0.1:{port_permis}", "refuse": "exemple.invalid:443",
-        "usurpe": f"127.0.0.1:{port_claude}"}
+        "usurpe": f"127.0.0.1:{port_claude}", "dossier_relais": os.path.dirname(le_relais.chemin)}
 
 
 def lancement(bac=None):
@@ -303,8 +309,9 @@ verifier("~/.ssh invisible dans le bac", r["ssh"] is False, r)
 # Depuis la socket par pont (2026-11-24), c'est celle du pont du serveur sondé
 # qui est montée — jamais la principale (relais.py, en-tête).
 socket_sondee = relais.chemin_du_pont(le_relais.chemin, client_mcp.pont("lecture-sous-ecriture"))
-verifier("aucune socket de l'hôte sous /run, sauf celle du pont du serveur",
-         all(p == socket_sondee for p in r["sockets_run"]), r["sockets_run"])
+# La liste exacte : vide (rien de monté) ou plus longue sont des échecs.
+verifier("une seule socket visible (/run et dossier du relais) : celle du pont du serveur",
+         r["sockets_run"] == [socket_sondee], r["sockets_run"])
 verifier("… et la socket principale du relais n'est pas montée",
          le_relais.chemin not in r["sockets_run"], r["sockets_run"])
 
