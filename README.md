@@ -188,6 +188,16 @@ Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : cha
 - npm : chaque serveur a **son** cache (`~/.cache/obsia-ui/mcp/<empreinte du nom>/npm`) ; le cache partagé `~/.npm` ne s'ouvre jamais en écriture. Un serveur npx a besoin du registre (`registry.npmjs.org:443`).
 - Sans bwrap ou sans relais vivant, le serveur ne part pas. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
 
+#### L'accès distant d'une version directe — pont `admin`
+
+Une version directe cochée **« accès distant »** (formulaire de version) lance `ssh`, `scp` et `rsync` vers les machines de `~/.ssh/config` **sans carte en Autonome**, depuis le bac du harnais :
+
+- au démarrage, l'interface lance **son propre agent ssh** et y charge les clés que `~/.ssh/config` nomme (`IdentityFile`, sans phrase de passe) ; le bac reçoit la socket de l'agent et les clés **publiques**, jamais les clés privées ;
+- ssh sort par le relais (`ProxyCommand` posé par une configuration générée, qui inclut la vraie) sous le pont `admin`, dont la liste est faite des `HostName:Port` de `~/.ssh/config` ; une autre destination est refusée et consignée ;
+- sans carte : un `ssh`, `scp` ou `rsync` **nu**, aux seules options admises (`ssh -p/-l/-t/-T/-v/-q/-C…`, `scp -P/-r/-p…`, `rsync -a/-v/-z/--exclude…`), vers une machine de `~/.ssh/config` — pour `scp`/`rsync`, au moins un côté distant listé et les chemins locaux dans le dossier de travail ; tout ce que le shell local interprète (`;`, `&`, `|`, redirection, `$`, `` ` ``, barre oblique inverse) ou toute autre option (`-A`, `-J`, `-L`, `-D`, `-o`, `-I`, `rsync -e`, `--delete`…) se demande comme une commande ordinaire. La configuration du bac pose `ForwardAgent no`, `ClearAllForwardings yes`, `PermitLocalCommand no` ;
+- le pont `admin` garde aussi la liste `direct` (git, npm, PyPI) ; un agent vidé depuis le bac se recharge avant la commande suivante ;
+- **limite assumée** : une fois la session ouverte, ce qui s'exécute sur la machine distante n'est pas inspecté ; le journal du relais dit quelle machine a été jointe, et quand.
+
 ### Les équipes, et où elles vivent
 
 Une équipe est un groupe nommé — des agents, le fournisseur et le modèle de chacun, leur rôle, et un **ordre** explicite — tourné vers un chantier. Elle vit **dans le coffre**, un fichier par équipe, sous `0-PROJETS/OBSIA-UI/documents/équipes/`.
@@ -297,6 +307,7 @@ python3 tests/test_client_mcp.py              # client MCP des modèles directs 
 python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
 python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux, MCP sans la case des outils du harnais = outils MCP seuls
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
+python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
 python3 tests/test_fournisseur_par_defaut.py         # le fournisseur par défaut est llama-swap (US-72) : openai_compat sans version, choix explicite tenu, page présélectionnée

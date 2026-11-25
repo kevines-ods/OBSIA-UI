@@ -207,6 +207,10 @@
              un pont ACP a les outils de son harnais. -->
         <label class="ou" id="bloc-version-outils" hidden><input type="checkbox" id="version-outils-harnais">
           outils du harnais — l'interface exécute « lire », « ecrire » et « terminal » pour ce modèle, et les niveaux s'appliquent</label>
+        <!-- Pont admin (2026-11-24) : une version directe seulement ; ssh vers
+             les machines de ~/.ssh/config, par l'agent de l'interface. -->
+        <label class="ou" id="bloc-version-acces-distant" hidden><input type="checkbox" id="version-acces-distant">
+          accès distant — ssh, scp et rsync vers les machines de <code>~/.ssh/config</code>, sans carte en Autonome, par le relais (les clés restent hors du bac ; ce qui s'exécute sur la machine distante n'est pas inspecté)</label>
         <div id="bloc-version-effort" class="ou mcp-version" hidden><label>effort de réflexion <select id="version-effort" aria-label="Effort de réflexion"></select></label></div>
         <div id="bloc-version-mcp" hidden></div>
         <p class="aide" id="version-raison-orpheline" hidden></p>

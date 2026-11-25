@@ -83,7 +83,8 @@ class VersionsMixin:
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
                                                corps.get("niveau"), corps.get("catalogue"),
                                                confirmation=corps.get("confirmation"),
-                                               outils_harnais=corps.get("outils_harnais"))
+                                               outils_harnais=corps.get("outils_harnais"),
+                                               acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return
@@ -154,7 +155,8 @@ class VersionsMixin:
                                                   corps.get("modele"), corps.get("niveau"),
                                                   corps.get("catalogue"),
                                                   confirmation=corps.get("confirmation"),
-                                                  outils_harnais=corps.get("outils_harnais"))
+                                                  outils_harnais=corps.get("outils_harnais"),
+                                               acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:
                 self._json(400, {"erreur": str(exc)})
                 return

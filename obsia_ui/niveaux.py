@@ -484,6 +484,100 @@ _ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) 
                             r"|(?i:sshcommand|\bgit_ssh)")
 
 
+#: Pont `admin` : ce qu'une version « accès distant » lance sans carte. Une
+#: **liste blanche** stricte (relecture de #280) — tout le reste se demande.
+COMMANDES_ADMIN = ("ssh", "scp", "rsync")
+#: Options admises, par commande : `{option: prend une valeur}`. Rien de ce
+#: qui fait lancer un programme local (`-o`, `-F`, `-I`, `-S`, `-e`), ne
+#: transfère l'agent (`-A`) ou ne fait sortir hors de la liste (`-J`, `-W`,
+#: `-L`, `-R`, `-D`).
+_OPTIONS_ADMIN = {
+    "ssh": {"-p": True, "-l": True, "-t": False, "-T": False, "-v": False, "-q": False,
+            "-C": False, "-4": False, "-6": False, "-n": False, "-x": False},
+    "scp": {"-P": True, "-r": False, "-p": False, "-q": False, "-v": False, "-C": False,
+            "-4": False, "-6": False},
+    "rsync": {"-a": False, "-r": False, "-v": False, "-z": False, "-l": False, "-p": False,
+              "-t": False, "-g": False, "-o": False, "-D": False, "-h": False, "-P": False,
+              "-n": False, "-q": False, "-c": False, "-u": False, "-H": False,
+              "--archive": False, "--verbose": False, "--compress": False, "--progress": False,
+              "--partial": False, "--dry-run": False, "--checksum": False, "--update": False,
+              "--human-readable": False, "--exclude": True, "--include": True},
+}
+
+
+def _chemin_local_sur(mot: str) -> bool:
+    """Un chemin local d'un `scp`/`rsync` : relatif au dossier de travail,
+    sans remonter (`..`) — les règles ordinaires jugent le reste."""
+    return bool(mot) and not mot.startswith(("/", "~", "-")) and ".." not in mot.split("/")
+
+
+def ssh_simple(commande: str, destinations=()) -> bool:
+    """Vrai si la commande est un `ssh`/`scp`/`rsync` **nu** (ni chemin, ni
+    `./ssh`), écrite — hors guillemets simples — avec les seuls caractères
+    `[A-Za-z0-9 _.,:/@=+%-]` (rien que bash développe ou interprète : ni
+    `"`, ni `~`, ni joker, ni accolade, ni `$`…), aux seules
+    options admises, et dont la machine est l'une des `destinations` (alias
+    ou hôte de `~/.ssh/config`). Pour `scp`/`rsync` : au moins un côté
+    distant listé, les chemins locaux dans le dossier de travail.
+
+    Une commande distante entre guillemets simples (`ssh h 'a; b'`) part sur
+    la machine distante : la limite assumée du pont (décision n°4). Refusés à
+    tort, mais sûrs (carte) : `scp h:~/f .`, `ssh h "df -h"`, un joker
+    distant — les écrire entre guillemets simples."""
+    # Ce que bash développe avant ssh — accolades, jokers, `~`, `$`… — ne se
+    # filtre pas par liste noire (relecture n°3 de #280 : `{-oX,}` devenait
+    # une option). Liste **blanche** : hors guillemets simples bien formés,
+    # rien que des lettres, chiffres, espaces et `_.,:/@=+%-`.
+    hors_simples = re.sub(r"'[^'\n]*'", "", commande)
+    if not re.fullmatch(r"[A-Za-z0-9 _.,:/@=+%-]*", hors_simples):
+        return False
+    try:
+        mots = shlex.split(commande)
+    except ValueError:
+        return False
+    if not mots or mots[0] not in COMMANDES_ADMIN:
+        return False
+    outil, permises = mots[0], _OPTIONS_ADMIN[mots[0]]
+    destinations = {d for d in destinations if d}
+    arguments, attend = [], False
+    for mot in mots[1:]:
+        if attend:
+            attend = False
+            continue
+        if arguments and outil == "ssh":
+            # OpenSSH relance la lecture des options juste après la
+            # destination (`ssh h -oProxyCommand=… cmd`, mesuré par `ssh -G`,
+            # relecture n°2 de #280) ; elle s'arrête au premier mot qui n'en
+            # est pas une. Le mot qui suit la destination ne commence donc
+            # jamais par « - » ; ensuite, c'est la commande distante (n°4).
+            if len(arguments) == 1 and mot.startswith("-"):
+                return False
+            arguments.append(mot)
+            continue
+        if mot.startswith("-"):
+            nom = mot.split("=", 1)[0]
+            if nom in permises:
+                attend = permises[nom] and "=" not in mot
+                continue
+            # Un groupe d'options courtes (`-av`) : chaque lettre admise, sans valeur.
+            if not nom.startswith("--") and all(f"-{c}" in permises and not permises[f"-{c}"]
+                                                for c in nom[1:]):
+                continue
+            return False
+        arguments.append(mot)
+    if attend or not arguments:
+        return False
+
+    def hote(mot):
+        return mot.split("@", 1)[-1]
+    if outil == "ssh":
+        return hote(arguments[0]) in destinations
+    distants = [a for a in arguments if ":" in a]
+    locaux = [a for a in arguments if ":" not in a]
+    return (bool(distants) and all(hote(a.split(":", 1)[0]) in destinations for a in distants)
+            and all(_chemin_local_sur(a) for a in locaux))
+
+
 def acces_distant(commande: str) -> bool:
     """Vrai si l'une des `COMMANDES_ACCES_DISTANT` paraît comme un mot, n'importe
     où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh`, `env ssh` compris),
@@ -502,7 +596,8 @@ def acces_distant(commande: str) -> bool:
 
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
             harnais: bool = False, commande: str = "", git_executant: bool = False,
-            zones=(), sorties_assumees: bool = False) -> str:
+            zones=(), sorties_assumees: bool = False, acces_admin: bool = False,
+            destinations=()) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
     `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
@@ -529,6 +624,13 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     verdict = _TABLEAU["dangereux" if cran else niveau].get(categorie, DEMANDER)
     if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
         return DEMANDER
+    # Pont `admin` (2026-11-24, décision de l'utilisateur) : la version cochée
+    # « accès distant » lance ssh/scp/rsync **sans carte** là où ses commandes
+    # passent sans carte (Autonome) — une commande simple, rien d'enchaîné.
+    # `acces_admin` vient de la version du tour, jamais de la demande.
+    if acces_admin and harnais and categorie == "commande" and verdict == ACCORDER \
+            and ssh_simple(commande, destinations):
+        return ACCORDER
     if not cran:
         if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
                 and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):

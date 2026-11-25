@@ -375,7 +375,10 @@ def main():
         # réglage de permission. La seule case restante est celle du harnais
         # d'outils (H1, 2026-11-15), qui n'est pas une permission.
         verifier("plus de case de permission dans le panneau : « peut écrire » est partie (2026-11-14)",
-                 [c for c in panneau.get("cases") or [] if c != "version-outils-harnais"] == [],
+                 # La case « accès distant » (pont admin, 2026-11-24) est une décision
+                 # de l'utilisateur, comme celle des outils du harnais.
+                 [c for c in panneau.get("cases") or []
+                  if c not in ("version-outils-harnais", "version-acces-distant")] == [],
                  f"{panneau.get('cases')}")
         oc, cl, vb = vu.get("outil-opencode", {}), vu.get("outil-claude", {}), vu.get("outil-vibe", {})
         verifier("les modèles proposés viennent de l'outil choisi, et changent avec lui",

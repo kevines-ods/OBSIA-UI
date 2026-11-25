@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -1389,15 +1389,26 @@ class SessionsMixin:
                         # H4 : la commande s'arrête au bouton de sa carte ou
                         # à l'arrêt du tour, et sa sortie se suit à l'écran.
                         arret_commande = harnais.ArretMultiple(arretable["arret"], arretable["commande"])
+                        # Pont `admin` (2026-11-24) : lu sur la version du
+                        # tour — la demande d'un modèle ne peut pas le poser.
+                        acces_admin = bool(version) and version.get("acces_distant") is True
+
+                        def demander_harnais(demande: dict) -> bool | None:
+                            if arretable["arret"].is_set():
+                                return False
+                            return self._demander_permission(session, tour, demande,
+                                                             fournisseur=fournisseur,
+                                                             acces_admin=acces_admin)
                         terminal_du_tour = harnais.ContexteTerminal(
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
                             zones=zones_de_lecture(self.deps.config),
                             socket_relais=module_relais.chemin_socket(
-                                self.deps.config.dossier_donnees))
+                                self.deps.config.dossier_donnees),
+                            acces_distant=acces_admin)
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
-                                              historique_direct, demander_permission,
+                                              historique_direct, demander_harnais,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
                                               agent=tour.agent or session.agent,
@@ -2195,7 +2206,8 @@ class SessionsMixin:
 
     def _demander_permission(self, session, tour, demande: dict,
                              categorie_imposee: str | None = None,
-                             fournisseur: str | None = None) -> bool | None:
+                             fournisseur: str | None = None,
+                             acces_admin: bool = False) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -2278,6 +2290,9 @@ class SessionsMixin:
                 # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
                 git_executant=demande.get("git_executant") is True,
                 zones=zones_de_lecture(self.deps.config),
+                acces_admin=acces_admin,
+                destinations=(module_ssh_admin.agent().destinations
+                              if acces_admin and module_ssh_admin.agent() else ()),
             )
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée

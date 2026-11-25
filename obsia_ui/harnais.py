@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais
+from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import HorsZone, _candidat, _secret, chemin_lisible
 from .providers.base import Morceau
 
@@ -177,6 +177,10 @@ class ContexteTerminal:
     #: passe par là, sous le pont `direct`. Vide ou relais mort : aucune
     #: commande ne se lance — fail-closed, comme le bac des sous-agents.
     socket_relais: str = ""
+    #: Pont `admin` (2026-11-24) : la version du tour est cochée « accès
+    #: distant » — ssh vers les machines de `~/.ssh/config`, par l'agent de
+    #: l'interface. Posé par la session depuis la version, jamais par le modèle.
+    acces_distant: bool = False
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -483,16 +487,22 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
                 "ferme le réseau, et sans relais aucune commande ne se lance.")
     # Pont authentifié (2026-11-24) : seule la socket du pont `direct` entre
     # dans le bac — la principale n'y est jamais.
-    socket_pont = module_relais.socket_du_pont(contexte.socket_relais, PONT_RELAIS)
+    admin = module_ssh_admin.agent() if contexte.acces_distant else None
+    socket_pont = module_relais.socket_du_pont(
+        contexte.socket_relais, module_ssh_admin.PONT if admin else PONT_RELAIS)
     if not socket_pont:
         return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes : "
                 "aucune commande ne se lance.")
     env.update(ENV_PROXY)
+    murs_admin = admin.montages(env.get("HOME", "")) if admin else []
+    if admin:
+        admin.recharger_si_vide()
+        env["SSH_AUTH_SOCK"] = admin.socket
     try:
         processus = subprocess.Popen(
             # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
             argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                        socket_relais=socket_pont)
+                        socket_relais=socket_pont) + murs_admin
             + argv_du_transfereur(socket_pont, "harnais")
             + ["/bin/bash", "-c",
                _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
