@@ -637,9 +637,20 @@ print(json.dumps(r))
         apres_vrai = set(os.listdir(absente)) if os.path.isdir(absente) else set()
         import shutil as _shutil
         _shutil.rmtree(tempdir_proprete, ignore_errors=True)
-        verifier("propreté : après une suite serveur, le vrai XDG ne gagne rien",
-                 apres_vrai == avant_vrai,
-                 f"+{sorted(apres_vrai - avant_vrai)[:3]} {erreur[-200:]!r}")
+        # Ce que la suite prouve : le sous-processus n'y laisse pas SA trace
+        # (l'empreinte de son dossier de données). Comparer tout le dossier
+        # faisait échouer la suite dès qu'une autre instance démarrait ou
+        # s'arrêtait pendant ce temps, avec un message vide pour une entrée
+        # partie (relecture adverse de la PR #287).
+        # Un serveur qui n'a pas démarré ne laisse rien : sans ce contrôle, la
+        # propreté serait affirmée d'un serveur jamais lancé (relecture de #288).
+        verifier("propreté : le sous-processus serveur a bien tourné",
+                 sous.returncode == 0, f"code {sous.returncode} {erreur[-200:]!r}")
+        sienne = relais.empreinte(os.path.join(tempdir_proprete, "donnees"))
+        verifier("propreté : après une suite serveur, le vrai XDG ne garde pas sa trace",
+                 sienne not in apres_vrai,
+                 f"sienne={sienne} gagnées={sorted(apres_vrai - avant_vrai)} "
+                 f"parties={sorted(avant_vrai - apres_vrai)} {erreur[-200:]!r}")
     else:
         verifier("propreté : vrai XDG absent ici, l'épreuve saute", True)
 
