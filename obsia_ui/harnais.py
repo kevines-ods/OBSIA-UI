@@ -294,7 +294,7 @@ def _depot_de(chemin: str) -> str:
 
 
 def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str,
-           agent: str = "") -> str:
+           agent: str = "", zones: tuple = ()) -> str:
     """Le résultat d'un appel `ecrire`. Dans le coffre — son dépôt de données —
     une écriture accordée laisse ses témoins (§7.4) : copie datée ou note de
     création, preview, journal, puis l'effet constaté. Dans un dépôt de code
@@ -341,7 +341,13 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     reel = _candidat(cible)
     if reel != cible or os.path.islink(cible):
         return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
-    raison = _secret(reel, [racine], ecriture_en_zone=True)
+    # Hors des zones de la session (coffre, worktrees), tout élément caché
+    # est un secret, même accordé : au niveau Dangereux, un secret se demande,
+    # et un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
+    # (contre-relecture de la PR #282). Dans une zone, seuls `.git`, `.ssh`…
+    zones = [os.path.realpath(z) for z in (zones or (chemin_coffre,)) if z]
+    en_zone = any(os.path.commonpath([z, reel]) == z for z in zones)
+    raison = _secret(reel, zones, ecriture_en_zone=en_zone)
     if raison:
         return f"Refusé : « {cible} » : {raison}."
     temoins = dans_coffre and _depot_de(reel) in ("", racine)
@@ -665,7 +671,8 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
     if appel.get("nom") == "lire":
         return lire(appel.get("arguments", ""), demander, chemin_coffre)
     if appel.get("nom") == "ecrire":
-        return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent)
+        return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent,
+                      zones=terminal.zones if terminal is not None else ())
     if mcp is not None:
         return mcp.executer(appel.get("nom", ""), appel.get("arguments", ""))
     return f"Erreur : outil inconnu « {appel.get('nom')} »."

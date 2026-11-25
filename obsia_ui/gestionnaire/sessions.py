@@ -1163,7 +1163,14 @@ class SessionsMixin:
             # demande partie avant l'arrêt reçoit « non » sans attendre.
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            verdict = self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            # ACP ne porte pas de motif de refus : l'agent prendrait un refus
+            # d'office pour un « non » de la personne. La raison attend le
+            # prochain message, sur le pont qui la recevra (2026-11-25).
+            if fournisseur == "acp" and demande.get("refus_office") and arretable["fournisseur"] is not None:
+                pont = arretable["fournisseur"]
+                pont.refus_office_a_dire = (getattr(pont, "refus_office_a_dire", None) or []) + [demande["refus_office"]]
+            return verdict
 
         etat_reserve = {"garde": None}
         reprise_neuve = {"avis": ""}
@@ -1457,6 +1464,10 @@ class SessionsMixin:
                         # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
                         instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
                         fournisseur_obj.consigne_delegation_donnee = True
+                    if fournisseur == "acp" and getattr(fournisseur_obj, "refus_office_a_dire", None):
+                        instruction = (memoire.note_refus_office(fournisseur_obj.refus_office_a_dire)
+                                       + "\n\n" + instruction)
+                        fournisseur_obj.refus_office_a_dire = []
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
