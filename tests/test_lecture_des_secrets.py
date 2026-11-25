@@ -56,6 +56,47 @@ for chemin in (
     raison = refuse(coffre, chemin)
     verifier(f"secret refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
 
+# Un dossier caché anodin (cache, environnement virtuel) se lit : un journal de
+# tests rangé sous ~/.cache n'est pas un secret (séance du 2026-11-25).
+for chemin in (
+    os.path.expanduser("~/.cache/obsia-debug-sd/couv-batisseur.log"),
+    os.path.join(base, "projet", ".venv", "lib", "site.py"),
+    os.path.join(base, "projet", ".pytest_cache", "v", "lastfailed"),
+    # Un fichier nommé `token` hors cache (fixture de test) n'est pas un secret
+    # par son seul nom (contre-relecture de la PR #282).
+    os.path.join(base, "projet", "tests", "fixtures", "token"),
+):
+    raison = refuse(coffre, chemin)
+    verifier(f"dossier caché anodin lisible : {chemin}", raison == "", raison)
+
+# Mais un secret rangé sous un cache, ou un élément caché inconnu, reste refusé.
+for chemin in (
+    os.path.expanduser("~/.cache/outil/.git/config"),
+    os.path.expanduser("~/.cache/outil/jeton.key"),
+    os.path.expanduser("~/.netrc"),
+    os.path.expanduser("~/.config/gh/hosts.yml"),
+    os.path.expanduser("~/.local/share/keyrings/login.keyring"),
+    # Relecture adverse de la PR #282 : `.cache` n'est pas anodin en bloc.
+    os.path.expanduser("~/.cache/huggingface/token"),
+    os.path.expanduser("~/.cache/huggingface/stored_tokens"),
+    os.path.expanduser("~/.cache/gh/run-log-1-2.zip"),
+    os.path.expanduser("~/.githooks/pre-commit"),
+):
+    raison = refuse(coffre, chemin)
+    verifier(f"secret toujours refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
+
+# Et la liste blanche ne vaut qu'en lecture : une écriture hors zone sous un
+# dossier caché reste un secret (code exécuté plus tard : cache npm, venv).
+from obsia_ui.permissions import classer  # noqa: E402
+
+for chemin in (
+    os.path.expanduser("~/.cache/obsia-ui/mcp/serveur/package.json"),
+    os.path.join(base, "projet", ".venv", "lib", "sitecustomize.py"),
+    os.path.join(base, "projet", ".github", "workflows", "ci.yml"),
+):
+    categorie, _ = classer(coffre, "batisseur", False, "", [chemin], "edit")
+    verifier(f"écriture hors zone sous un dossier caché : secret ({chemin})", categorie == "secret", categorie)
+
 lien = os.path.join(coffre, "0-PROJETS", "demo", "anodin.md")
 os.symlink(os.path.expanduser("~/.ssh/id_rsa"), lien)
 verifier("un lien vers un secret est refusé", "n'est pas lisible" in refuse(coffre, lien))

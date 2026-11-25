@@ -184,9 +184,24 @@ class ContexteTerminal:
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
-#: croit à un chemin faux et retente (essai réel lfm2.5, 2026-11-15).
-_SUITE_DU_REFUS = ("refusée par la personne ou par les règles de la session — "
-                   "ce n'est pas une erreur de chemin. Ne la retente pas : dis-le, ou demande.")
+#: croit à un chemin faux et retente (essai réel lfm2.5, 2026-11-15). Et
+#: sans l'auteur dit, il prend un refus d'office pour un « non » de la
+#: personne (séance du 2026-11-25) : la session pose `refus_office` sur la
+#: demande quand c'est elle qui refuse.
+_PAS_UN_CHEMIN = "ce n'est pas une erreur de chemin."
+
+
+def _refus(demande: dict, verdict, quoi: str) -> str:
+    raison = demande.get("refus_office")
+    if raison:
+        # Pas d'« autre chemin » suggéré : un secret refusé à la lecture se
+        # relirait par une commande (relecture adverse de la PR #282).
+        return (f"Refusé d'office par OBSIA-UI, pas par la personne : {quoi} — {raison} "
+                f"{_PAS_UN_CHEMIN} Ne la retente pas, ni par un autre outil : dis-le, ou "
+                "demande à la personne.")
+    if verdict is False:
+        return f"Refusé : {quoi} est refusée par la personne — {_PAS_UN_CHEMIN} Ne la retente pas : dis-le, ou demande."
+    return f"Refusé : {quoi} n'a pas été accordée (personne n'a répondu) — {_PAS_UN_CHEMIN} Dis-le, ou redemande."
 
 #: Les options d'une demande : un accord valable une fois, ou un refus.
 _OPTIONS = [
@@ -219,8 +234,9 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         },
         "options": _OPTIONS,
     }
-    if demander(demande) is not True:
-        return f"Refusé : la lecture de « {cible} » est {_SUITE_DU_REFUS}"
+    verdict = demander(demande)
+    if verdict is not True:
+        return _refus(demande, verdict, f"la lecture de « {cible} »")
     try:
         cible = chemin_lisible(chemin_coffre, cible)
     except HorsZone as exc:
@@ -319,8 +335,9 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         },
         "options": _OPTIONS,
     }
-    if demander(demande) is not True:
-        return f"Refusé : l'écriture de « {cible} » est {_SUITE_DU_REFUS}"
+    verdict = demander(demande)
+    if verdict is not True:
+        return _refus(demande, verdict, f"l'écriture de « {cible} »")
     reel = _candidat(cible)
     if reel != cible or os.path.islink(cible):
         return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
@@ -467,8 +484,9 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
         "harnais": True,
     }
-    if demander(demande) is not True:
-        return f"Refusé : la commande est {_SUITE_DU_REFUS}"
+    verdict = demander(demande)
+    if verdict is not True:
+        return _refus(demande, verdict, "la commande")
     env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
     env["TERM"] = "dumb"
     # Relecture de #256 : une commande git de la liste blanche passe sans
@@ -630,8 +648,9 @@ class OutilsMcp:
             "options": _OPTIONS,
             "harnais": True,
         }
-        if self.decider(demande, categorie) is not True:
-            return f"Refusé : l'outil « {serveur} · {outil} » est {_SUITE_DU_REFUS}"
+        verdict = self.decider(demande, categorie)
+        if verdict is not True:
+            return _refus(demande, verdict, f"l'outil « {serveur} · {outil} »")
         try:
             return self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:

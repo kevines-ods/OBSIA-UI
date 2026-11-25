@@ -385,6 +385,7 @@ jobs:
           lancer python3 tests/test_niveau_version.py
           lancer python3 tests/test_niveau_dangereux.py
           lancer python3 tests/test_lecture_des_secrets.py
+          lancer python3 tests/test_refus_office_lisible.py
           lancer python3 tests/test_harnais_lire.py
           lancer python3 tests/test_harnais_version.py
           lancer python3 tests/test_harnais_session.py

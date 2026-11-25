@@ -146,8 +146,32 @@ _SUFFIXES_SECRETS = (
 #: ou un `.ssh/` non.
 _CACHES_SECRETS = (".git", ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".password-store")
 
+#: Les dossiers cachés **anodins**, lisibles — en **lecture seulement** :
+#: environnements et caches d'outils de développement. Liste blanche, donc
+#: fermée : un élément caché inconnu (`.netrc`, `.npmrc`, `.config`…) reste un
+#: secret. `~/.cache` n'en fait pas partie (jetons Hugging Face, journaux de
+#: runs gh) : seuls ses dossiers `obsia-*`, ceux de l'interface, s'y lisent
+#: (séance du 2026-11-25, relecture adverse de la PR #282).
+_CACHES_ANODINS = (
+    ".venv", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".github",
+)
 
-def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
+
+def _caches_suspects(morceaux: list[str]) -> list[str]:
+    """Les éléments cachés d'un chemin lu qui restent des secrets."""
+    suspects = []
+    for i, m in enumerate(morceaux):
+        if not m.startswith(".") or m in (".", ".."):
+            continue
+        if m in _CACHES_ANODINS:
+            continue
+        if m == ".cache" and i + 1 < len(morceaux) and morceaux[i + 1].startswith("obsia-"):
+            continue
+        suspects.append(m)
+    return suspects
+
+
+def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False, lecture: bool = False) -> str:
     """La raison pour laquelle ce chemin est un secret, ou `""`. Les éléments
     cachés se cherchent **sous** le coffre ou un worktree quand le chemin y
     est : un coffre rangé dans un dossier à point reste lisible."""
@@ -159,6 +183,8 @@ def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
     caches = [m for m in partie.split(os.sep) if m.startswith(".") and m not in (".", "..")]
     if ecriture_en_zone:
         caches = [m for m in caches if m in _CACHES_SECRETS]
+    elif lecture:
+        caches = _caches_suspects(partie.split(os.sep))
     if caches:
         return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
     if any(_dans(candidat, r) for r in _RACINES_SECRETES):
@@ -176,7 +202,7 @@ def chemin_lisible(chemin_coffre: str, chemin: str, dossier_worktrees: str = "")
     après résolution des liens."""
     candidat = _candidat(chemin)
     racines = [_norme(chemin_coffre)] + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
-    raison = _secret(candidat, racines)
+    raison = _secret(candidat, racines, lecture=True)
     if raison:
         raise HorsZone(f"« {chemin} » n'est pas lisible : {raison}.")
     return candidat
@@ -311,7 +337,7 @@ def classer(
                 en_zone = True
             except HorsZone:
                 pass
-        secret = _secret(candidat, racines, ecriture_en_zone=en_zone)
+        secret = _secret(candidat, racines, ecriture_en_zone=en_zone, lecture=lit)
         if secret:
             categorie, motif = "secret", f"« {chemin} » est un secret : {secret}."
         elif lit:
