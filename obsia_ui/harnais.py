@@ -437,7 +437,10 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             argv += ["--ro-bind", chemin, chemin]
     if socket_relais:
         # Après le tmpfs de /run : la socket y vit, le masque la cacherait.
-        argv += ["--unshare-net", "--ro-bind", socket_relais, socket_relais]
+        # Le dossier des sockets masqué d'abord : hors de /run (XDG ailleurs),
+        # la principale et les autres ponts seraient visibles (PR #284, C3).
+        argv += ["--unshare-net", "--tmpfs", module_relais.masque_des_sockets(socket_relais),
+                 "--ro-bind", socket_relais, socket_relais]
     return argv + ["--bind", dossier, dossier, "--chdir", dossier]
 
 

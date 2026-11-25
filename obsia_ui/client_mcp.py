@@ -225,7 +225,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
                       for d in decl["ecriture"] + decl["lecture"])
         if chemin and os.path.exists(chemin) and visible:
             argv += ["--ro-bind", chemin, chemin]
-    argv += ["--unshare-net", "--ro-bind", socket_pont, socket_pont]
+    argv += ["--unshare-net", "--tmpfs", module_relais.masque_des_sockets(socket_pont),
+             "--ro-bind", socket_pont, socket_pont]
     python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else "python3"
     return argv + [python, "-c", module_relais.SOURCE_TRANSFEREUR.format(python=python),
                    socket_pont, nom, pont(nom), str(PORT_TRANSFEREUR)]
