@@ -40,7 +40,9 @@ async function main() {
   const affichee = await evaluer(`(document.querySelector("#carnet .etape-en-cours") || {}).textContent || ""`);
   emettre({ scenario: "bouton", affichee, ...(await evaluer(`(() => {
     const b = document.getElementById("lancer-discussion-carnet");
-    return { present: !!b, actif: !!b && !b.disabled };
+    const choix = document.getElementById("agent-discussion-carnet");
+    return { present: !!b, actif: !!b && !b.disabled,
+             choisi: choix ? choix.value : "", options: choix ? [...choix.options].map((o) => o.value) : [] };
   })()`)) });
 
   // Critère 19 : l'étape change sur le disque **après** l'affichage, sans
@@ -62,6 +64,31 @@ async function main() {
       carnetFerme: document.getElementById("carnet").style.display === "none",
     };
   })()`)), avant });
+  // 2026-11-25 : un autre agent choisi dans le panneau du carnet est celui
+  // de la conversation (un chantier repris ne relance plus son premier agent).
+  await evaluer(`(() => {
+    const bloc = document.getElementById("chantiers");
+    if (bloc.style.display !== "block") document.getElementById("bouton-chantiers").click();
+  })()`);
+  await attendre(300);
+  await evaluer(`(document.querySelector('button[data-carnets="0-PROJETS/alpha"]') || {click(){}}).click()`);
+  await attendre(200);
+  await evaluer(`(document.querySelector('button[data-lire-carnet="${carnet}"]') || {click(){}}).click()`);
+  await attendre(800);
+  const autre = await evaluer(`(() => {
+    const choix = document.getElementById("agent-discussion-carnet");
+    const o = choix && [...choix.options].find((x) => x.value !== choix.value);
+    if (!o) return "";
+    choix.value = o.value;
+    document.getElementById("lancer-discussion-carnet").click();
+    return o.value;
+  })()`);
+  await attendre(2500);
+  emettre({ scenario: "autre-agent", voulu: autre, ...(await evaluer(`(async () => {
+    const liste = (await (${appel})("GET", "/sessions")).sessions;
+    const neuve = liste.find((x) => x.id === idSessionCourante) || {};
+    return { agent: neuve.agent, chantier: neuve.chantier };
+  })()`)) });
   // 2026-11-18 : « Ouvrir » dans la liste des chantiers envoie la même
   // amorce — l'agent sait sur quoi il travaille sans qu'on le lui dise.
   const avantOuvrir = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);

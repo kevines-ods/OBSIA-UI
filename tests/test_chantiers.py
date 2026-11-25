@@ -371,6 +371,19 @@ def main() -> int:
         f"reçu {code} : {refus.get('erreur')!r}",
     )
 
+    # 2026-11-25 : l'agent choisi à l'ouverture depuis le carnet l'emporte sur
+    # celui du carnet (un chantier repris par un autre agent), sans avoir à
+    # nommer de fournisseur ; un agent qui n'existe pas est refusé.
+    code, choisie = requete("POST", f"{base}/sessions", jeton,
+                            {"chantier": carnet_delta, "agent": "batisseur"})
+    verifier("ouvrir un carnet avec un autre agent : la conversation part sur l'agent choisi",
+             code == 201 and choisie.get("agent") == "batisseur" and choisie.get("chantier"),
+             f"reçu {code} : {choisie}")
+    code, refus = requete("POST", f"{base}/sessions", jeton,
+                          {"chantier": carnet_delta, "agent": "agent-qui-n-existe-pas"})
+    verifier("ouvrir un carnet avec un agent inconnu est refusé (4xx)",
+             400 <= code < 500, f"reçu {code} : {refus}")
+
     code, refus = requete("POST", f"{base}/sessions", jeton, {"chantier": "inconnu"})
     verifier(
         "US-3 : un chantier inconnu ne fait inventer aucun rôle (400)",

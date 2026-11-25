@@ -113,10 +113,22 @@ function chargerCarnet() {
       ${etape}
       <pre class="carnet-corps" tabindex="0" aria-label="Carnet, en lecture seule">${echapper(c.corps)}</pre>
       <div class="carnet-pied">
+        <label>avec <select id="agent-discussion-carnet" aria-label="Agent de la discussion">
+          <option value="${attribut(c.agent)}">${echapper(c.agent)}</option></select></label>
         <button type="button" class="accent" id="lancer-discussion-carnet"
-          title="Nouvelle conversation sur l'agent ${attribut(c.agent)}, avec l'en-tête et l'étape en cours">Lancer une discussion</button>
+          title="Nouvelle conversation sur l'agent choisi, avec l'en-tête et l'étape en cours">Lancer une discussion</button>
       </div>`;
-    document.getElementById("lancer-discussion-carnet").onclick = () => lancerDepuisCarnet(c.carnet);
+    document.getElementById("lancer-discussion-carnet").onclick = () =>
+      lancerDepuisCarnet(c.carnet, document.getElementById("agent-discussion-carnet").value);
+    // 2026-11-25 : l'agent du carnet est présélectionné, les autres se
+    // choisissent — un chantier repris par un autre agent ne relance plus
+    // celui qui l'avait ouvert.
+    const { agents } = await appel("GET", "/agents");
+    const choix = document.getElementById("agent-discussion-carnet");
+    if (choix) {
+      choix.innerHTML = agents.map((a) => `<option value="${attribut(a.nom)}"${a.nom === c.agent ? " selected" : ""}>${echapper(a.nom)}</option>`).join("")
+        + (agents.some((a) => a.nom === c.agent) ? "" : `<option value="${attribut(c.agent)}" selected>${echapper(c.agent)}</option>`);
+    }
   });
 }
 
@@ -124,13 +136,13 @@ function chargerCarnet() {
 // message est l'amorce que le serveur compose. Le carnet est **relu au clic**
 // (critère 19) : c'est l'état du coffre à cet instant qui part, pas celui
 // qu'affichait l'écran à l'ouverture.
-function lancerDepuisCarnet(carnet) {
+function lancerDepuisCarnet(carnet, agent) {
   return tenter(async () => {
     const bouton = document.getElementById("lancer-discussion-carnet");
     if (bouton) bouton.disabled = true;
     try {
       const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
-      const session = await appel("POST", "/sessions", { chantier: carnet });
+      const session = await appel("POST", "/sessions", agent ? { chantier: carnet, agent } : { chantier: carnet });
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);
