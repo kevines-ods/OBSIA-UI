@@ -52,6 +52,20 @@ CONSIGNE_SANS_OUTILS = (
     "par défaut —, sauf si ta fiche en demande une autre."
 )
 
+#: Le cadre, dit au modèle qui a des outils (séance du 2026-11-25) : sans lui,
+#: il prenait un refus de l'interface pour un « non » de la personne et
+#: rangeait ses journaux sous `~/.cache`, jetable dans le bac. Fixe — ni le
+#: niveau ni la session n'y entrent, le préfixe reste partageable — et borné
+#: (test_refus_office_lisible) : un modèle local a un petit contexte.
+CONSIGNE_CADRE = (
+    " Cadre OBSIA-UI : chaque appel d'outil passe par l'interface, qui l'accorde, le soumet à "
+    "la personne ou le refuse d'office selon le niveau de la session. Refusés d'office : les "
+    "secrets (.ssh, .git, .config, clés, jetons), les chemins système, l'écriture hors de tes "
+    "zones. Un refus d'office est signalé « par OBSIA-UI » ; sinon il vient de la personne. "
+    "Les commandes tournent dans un bac : dossier personnel jetable, réseau relayé — range "
+    "journaux et fichiers de travail dans ton dossier de travail, jamais sous ~/.cache ni /tmp."
+)
+
 #: Sa remplaçante quand l'interface envoie des outils au modèle (natifs ou MCP
 #: cochés sur la version). Constat du 2026-11-17 (qwen3.8-27b sur la VM) : les
 #: outils partaient, mais la consigne ci-dessus disait « pas d'outils » et le
@@ -61,7 +75,7 @@ CONSIGNE_AVEC_OUTILS = (
     "foi, n'en invente aucun autre. Appelle-les quand la demande l'exige, et ne présente "
     "comme fait que ce qu'un outil a rendu. Réponds en texte, dans la langue de la "
     "conversation — en français par défaut —, sauf si ta fiche en demande une autre."
-)
+) + CONSIGNE_CADRE
 
 #: Variante quand seuls des outils MCP partent (relecture #235) : le reste du
 #: prompt renvoie à des procédures à lire ; sans cette phrase, le modèle tente

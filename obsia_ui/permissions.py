@@ -146,6 +146,16 @@ _SUFFIXES_SECRETS = (
 #: ou un `.ssh/` non.
 _CACHES_SECRETS = (".git", ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".password-store")
 
+#: Les dossiers cachés **anodins**, lisibles partout : caches et
+#: environnements d'outils. Liste blanche, donc fermée : un élément caché
+#: inconnu (`.netrc`, `.npmrc`, `.config`…) reste un secret. Un secret rangé
+#: dessous (`.cache/x/.git`, `jeton.key`) reste refusé par les autres règles
+#: (séance du 2026-11-25 : un journal de tests sous `~/.cache` était refusé).
+_CACHES_ANODINS = (
+    ".cache", ".venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    ".tox", ".nox", ".github", ".githooks",
+)
+
 
 def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
     """La raison pour laquelle ce chemin est un secret, ou `""`. Les éléments
@@ -159,6 +169,8 @@ def _secret(candidat: str, racines=(), ecriture_en_zone: bool = False) -> str:
     caches = [m for m in partie.split(os.sep) if m.startswith(".") and m not in (".", "..")]
     if ecriture_en_zone:
         caches = [m for m in caches if m in _CACHES_SECRETS]
+    else:
+        caches = [m for m in caches if m not in _CACHES_ANODINS]
     if caches:
         return "un élément caché (.ssh, .git, .env, .config…) peut porter un secret"
     if any(_dans(candidat, r) for r in _RACINES_SECRETES):

@@ -171,6 +171,8 @@ hors = os.path.join(tempfile.mkdtemp(prefix="obsia-hors-zone-"), "x.md")
 t = tour(base, cochee["id"], f"Écris {hors}")
 verifier("Confiance : une écriture hors zone est refusée, rien n'est écrit",
          not os.path.exists(hors) and "Refusé" in (t.get("reponse") or ""), t.get("reponse"))
+verifier("… et le modèle lit que le refus vient d'OBSIA-UI, pas de la personne",
+         "d'office par OBSIA-UI" in (t.get("reponse") or ""), t.get("reponse"))
 
 # H4 : le terminal.
 t = tour(base, autonome["id"], "Lance echo bonjour-terminal; pwd")

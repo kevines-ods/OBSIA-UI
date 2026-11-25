@@ -2328,6 +2328,9 @@ class SessionsMixin:
         }
         if raison:
             statut = "hors_zone"
+            # Le harnais le dit au modèle : c'est l'interface qui refuse, pas
+            # la personne (séance du 2026-11-25).
+            demande["refus_office"] = raison
         elif verdict == module_niveaux.ACCORDER and permissions.une_fois_offerte(options):
             # Sans option « une fois » offerte, rien ne s'accorde d'office :
             # le fil dirait « accordée » quand l'agent recevrait un refus.

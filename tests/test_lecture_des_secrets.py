@@ -56,6 +56,27 @@ for chemin in (
     raison = refuse(coffre, chemin)
     verifier(f"secret refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
 
+# Un dossier caché anodin (cache, environnement virtuel) se lit : un journal de
+# tests rangé sous ~/.cache n'est pas un secret (séance du 2026-11-25).
+for chemin in (
+    os.path.expanduser("~/.cache/obsia-debug-sd/couv-batisseur.log"),
+    os.path.join(base, "projet", ".venv", "lib", "site.py"),
+    os.path.join(base, "projet", ".pytest_cache", "v", "lastfailed"),
+):
+    raison = refuse(coffre, chemin)
+    verifier(f"dossier caché anodin lisible : {chemin}", raison == "", raison)
+
+# Mais un secret rangé sous un cache, ou un élément caché inconnu, reste refusé.
+for chemin in (
+    os.path.expanduser("~/.cache/outil/.git/config"),
+    os.path.expanduser("~/.cache/outil/jeton.key"),
+    os.path.expanduser("~/.netrc"),
+    os.path.expanduser("~/.config/gh/hosts.yml"),
+    os.path.expanduser("~/.local/share/keyrings/login.keyring"),
+):
+    raison = refuse(coffre, chemin)
+    verifier(f"secret toujours refusé : {chemin}", "n'est pas lisible" in raison, raison or "accepté")
+
 lien = os.path.join(coffre, "0-PROJETS", "demo", "anodin.md")
 os.symlink(os.path.expanduser("~/.ssh/id_rsa"), lien)
 verifier("un lien vers un secret est refusé", "n'est pas lisible" in refuse(coffre, lien))

@@ -395,6 +395,7 @@ python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, acc
 python3 tests/test_niveau_version.py    # niveaux : défaut d'une version, isolement session ↔ version
 python3 tests/test_niveau_dangereux.py    # niveaux : Dangereux, confirmation, modèle local
 python3 tests/test_lecture_des_secrets.py  # lecture : chemins secrets refusés (filet du harnais)
+python3 tests/test_refus_office_lisible.py  # refus d'office signé OBSIA-UI, cadre du prompt borné
 python3 tests/test_harnais_lire.py         # harnais H1 : lire, boucle et fournisseur
 python3 tests/test_harnais_version.py      # harnais H1 : la case « outils du harnais »
 python3 tests/test_harnais_session.py      # harnais H1 : de bout en bout par le serveur
