@@ -63,8 +63,9 @@ CONSIGNE_CADRE = (
     "sont refusés sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », "
     "la personne, ou personne n'a répondu. Les commandes tournent dans un bac au "
     "dossier personnel jetable ; le réseau passe par un relais à liste blanche : un "
-    "403 du proxy est un refus d'OBSIA-UI, pas une panne — demande l'accès. Range "
-    "journaux et fichiers de travail dans ton dossier de travail."
+    "403 du proxy est un refus d'OBSIA-UI, pas une panne ; s'il dit « carte posée », "
+    "relance quand la personne a répondu, au besoin au message suivant. Range "
+    "journaux et fichiers dans ton dossier de travail."
 )
 
 #: Sa remplaçante quand l'interface envoie des outils au modèle (natifs ou MCP

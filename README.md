@@ -309,6 +309,7 @@ python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct p
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
 python3 tests/test_identite_session_relais.py  # relais : identité de session, détenteurs, arbitre par niveau
+python3 tests/test_carte_reseau.py             # carte réseau Confiance/Autonome : accord « une fois », route, bout en bout
 python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_sous_agent_direct.py      # modèle direct en sous-agent : lançable, toujours au bac ; prudent sans écriture ni terminal, confiance au seul dossier ouvert, commandes validées dans le bac, plafond de 25 appels
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium

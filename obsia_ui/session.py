@@ -114,6 +114,17 @@ class Tour:
     # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
     # `None` pour un tour qui ne propose pas de message.
     courrier: dict | None = None
+    # T3 de la carte réseau (`docs/CADRAGE-identite-session-relais.md`, D5) :
+    # les cartes réseau posées pendant ce tour — une liste, pas un emplacement :
+    # elles coexistent entre elles et avec une carte d'écriture. Chacune :
+    # `{id, destination ("hôte:port"), pont, outil, pose, statut}`, `statut`
+    # "en_attente" | "autorisee" | "refusee" | "expiree". L'accord « une fois »
+    # se lit ici, et nulle part ailleurs : rien n'entre dans la liste blanche.
+    cartes_reseau: list[dict] = field(default_factory=list)
+
+
+#: D4 : un accord « une fois » vaut au plus ce délai après la pose de sa carte.
+DUREE_ACCORD_RESEAU = 30 * 60
 
 
 @dataclass
@@ -1063,6 +1074,76 @@ class MagasinDeSessions:
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    @staticmethod
+    def _carte_reseau_sert(session: Session, index_pose: int, carte: dict, maintenant: float) -> bool:
+        """D4 : une carte (et son accord) vaut pour le tour où elle a été posée
+        et le suivant de la session, jamais plus de 30 minutes après la pose."""
+        return (maintenant - carte.get("pose", 0) <= DUREE_ACCORD_RESEAU
+                and len(session.tours) <= index_pose + 2)
+
+    def carte_reseau(self, session: Session, agent: str, pont: str, destination: str,
+                     outil: str, maintenant: float | None = None) -> tuple[str, dict | None]:
+        """Le jugement d'une destination hors liste, pour un tour de cet agent
+        (D3, D4, D5) — sous le verrou : quarante connexions simultanées ne
+        posent qu'une carte. Rend `(etat, carte)` :
+
+        - `sans_tour` : aucun tour de cet agent ne tourne (carte None) ;
+        - `autorisee` / `refusee` : la personne a déjà tranché, et l'accord sert ;
+        - `deja_posee` : une carte attend déjà pour (pont, destination) ;
+        - `posee` : une carte neuve vient d'être posée sur le tour de l'agent.
+
+        `agent` est la partie agent de l'identité du relais, déjà normalisée :
+        on compare à l'identité normalisée de chaque tour."""
+        from . import arbitre_reseau  # import local : arbitre_reseau importe niveaux
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, set())
+            tour = next((t for t in reversed(session.tours) if t.id in en_vol
+                         and arbitre_reseau.identite(session.id, t.agent or session.agent)
+                         .partition("/")[2] == agent), None)
+            if tour is None:
+                return "sans_tour", None
+            index = session.tours.index(tour)
+            for i in range(index, max(index - 2, -1), -1):
+                for carte in reversed(session.tours[i].cartes_reseau):
+                    if (carte.get("pont") != pont or carte.get("destination") != destination
+                            or carte.get("statut") == "expiree"
+                            or not self._carte_reseau_sert(session, i, carte, maintenant)):
+                        continue
+                    etat = carte["statut"]
+                    return ("deja_posee" if etat == "en_attente" else etat), dict(carte)
+            carte = {"id": uuid.uuid4().hex[:12], "destination": destination, "pont": pont,
+                     "outil": outil, "pose": maintenant, "statut": "en_attente"}
+            tour.cartes_reseau.append(carte)
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "carte_reseau", "tour": tour.id, "carte": dict(carte)})
+        return "posee", dict(carte)
+
+    def decider_carte_reseau(self, session: Session, id_tour: str, id_carte: str,
+                             autoriser: bool, maintenant: float | None = None) -> tuple[str, dict | None]:
+        """La personne tranche une carte réseau. Rend `(code, carte)` : `ok`,
+        `introuvable`, `deja_tranchee`, ou `expiree` (son accord ne pourrait
+        plus servir — elle se marque alors expirée, comme une carte d'écriture
+        sans réponse)."""
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            index, carte = next(((i, c) for i, t in enumerate(session.tours) if t.id == id_tour
+                                 for c in t.cartes_reseau if c.get("id") == id_carte), (-1, None))
+            if carte is None:
+                return "introuvable", None
+            if carte.get("statut") != "en_attente":
+                return "deja_tranchee", dict(carte)
+            if not self._carte_reseau_sert(session, index, carte, maintenant):
+                carte["statut"] = "expiree"
+                code = "expiree"
+            else:
+                carte["statut"] = "autorisee" if autoriser else "refusee"
+                code = "ok"
+            rendu = dict(carte)
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "carte_reseau", "tour": id_tour, "carte": rendu})
+        return code, rendu
 
     def poser_courrier(self, session: Session, tour: Tour, carte: dict) -> None:
         """Pose la carte d'un message (T2 du courrier) et l'annonce aux écrans.

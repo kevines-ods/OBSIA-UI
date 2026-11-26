@@ -210,6 +210,7 @@ jobs:
           lancer python3 tests/test_mcp_bac.py
           lancer python3 tests/test_socket_principale_masquee.py
           lancer python3 tests/test_identite_session_relais.py
+          lancer python3 tests/test_carte_reseau.py
           lancer python3 tests/test_pont_admin.py
           lancer python3 tests/test_sous_agent_direct.py
           lancer python3 tests/test_effort_de_reflexion.py
