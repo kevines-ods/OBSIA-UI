@@ -754,8 +754,9 @@ class Relais:
         journal, une ligne — champ `refus` — puis refermé. Jamais de fil
         ouvert pour attendre.
 
-        Un refus de **liste blanche** (`hors_liste`, `pont_inconnu`) est un
-        `403` avec son explication : un `503` muet faisait conclure l'agent à
+        Un refus de **liste blanche** (`hors_liste`, `pont_inconnu`,
+        `sans_pont`) est un `403` avec son explication, une cible invalide
+        (`cible_invalide`) un `400` qui se nomme : un `503` muet faisait conclure l'agent à
         une panne réseau (2026-11-26, un modèle direct sur huggingface.co).
         Le `503` reste aux vraies indisponibilités (plafonds, tête illisible).
         L'explication ne cite que ce que le client a lui-même envoyé."""
