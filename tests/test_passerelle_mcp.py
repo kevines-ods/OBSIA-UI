@@ -23,7 +23,15 @@ sur un faux pont vibe qui appelle l'outil par HTTP comme un vrai :
      réécrivait mal un chemin vide) — et pas un port hors liste (chrome-devtools
      vers l'appli en cours de construction, décision du 2026-11-26) ;
  12. le relais réécrit toute requête absolue en forme origine, et ferme la
-     connexion après elle (la suivante serait passée brute).
+     connexion après elle (la suivante serait passée brute) ;
+ 13. l'agent ne reçoit **jamais le jeton de l'interface** : celui de ses
+     entrées MCP n'ouvre que les routes des agents (relecture de #289 —
+     avec le jeton maître, il accepterait ses propres cartes) ;
+ 14. le relais ne joint jamais l'interface elle-même, même déclarée ;
+ 15. la passerelle seule, sans serveur : hors d'un tour rien ne démarre,
+     `tools/list` compris ; une ouverture qui finit après la fermeture, ou
+     sur une entrée changée, est refermée ; une ouverture trop longue rend
+     une erreur au lieu de bloquer ; un serveur retiré en vol : erreur JSON-RPC.
 
 Usage : python3 tests/test_passerelle_mcp.py
 """
@@ -214,6 +222,51 @@ try:
              f"{entrees}")
     verifier("… et plus la commande du serveur", all("command" not in e for e in entrees.values()), f"{entrees}")
 
+    # -- 13. le jeton reçu par l'agent -------------------------------------------
+    recus = [h["value"] for e in entrees.values() for h in e.get("headers", [])]
+    recus += [h["value"] for e in (ouvertures(j_vb)[-1]["mcpServers"] if ouvertures(j_vb) else [])
+              for h in e.get("headers", [])]
+    verifier("l'agent ne reçoit jamais le jeton de l'interface",
+             recus and not any("jeton-de-test" in v for v in recus), recus)
+    jeton_agent = entrees["faux"]["headers"][0]["value"].removeprefix("Bearer ")
+
+    def avec_jeton_agent(methode, url, corps=None):
+        req = urllib.request.Request(url, data=json.dumps(corps).encode() if corps is not None else None,
+                                     method=methode, headers={"Authorization": f"Bearer {jeton_agent}",
+                                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as rep:
+                return rep.status, json.loads(rep.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            return exc.code, {}
+    st, _ = avec_jeton_agent("GET", f"{base}/sessions/{s['id']}")
+    verifier("le jeton de l'agent n'ouvre pas les routes de l'interface (lecture)", st == 401, st)
+    st, _ = avec_jeton_agent("POST", f"{base}/sessions/{s['id']}/permission", {"id": "x", "accepte": True})
+    verifier("… ni la décision d'une carte", st == 401, st)
+    st, r = avec_jeton_agent("POST", entrees["faux"]["url"], {"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    verifier("… mais ouvre sa passerelle", st == 200 and "result" in r, (st, r))
+    pupitre = srv.dependances.pupitre
+    verifier("l'outil proposer-un-sous-agent a son propre jeton, pas celui de l'interface",
+             len(pupitre.jeton) >= 32 and pupitre.jeton != "jeton-de-test"
+             and "jeton-de-test" not in json.dumps(pupitre.entree_mcp(s["id"])), pupitre.jeton)
+    req = urllib.request.Request(pupitre.entree_mcp(s["id"])["url"], method="POST",
+                                 data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode(),
+                                 headers={"Authorization": f"Bearer {pupitre.jeton}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as rep:
+        verifier("… et ce jeton ouvre sa route", rep.status in (200, 202), rep.status)
+    req = urllib.request.Request(f"{base}/sessions/{s['id']}", headers={"Authorization": f"Bearer {pupitre.jeton}"})
+    try:
+        urllib.request.urlopen(req, timeout=30)
+        st = 200
+    except urllib.error.HTTPError as exc:
+        st = exc.code
+    verifier("… et rien d'autre", st == 401, st)
+    entree_outil = next((e for e in ouvertures(j_vb)[-1]["mcpServers"] if e["name"] == "proposer-un-sous-agent"), None) \
+        if ouvertures(j_vb) else None
+    if entree_outil:
+        verifier("l'outil de l'interface non plus ne porte pas le jeton maître",
+                 "jeton-de-test" not in json.dumps(entree_outil), entree_outil)
+
     # -- 2. un outil de lecture, en Confiance ---------------------------------
     reponse = t.get("reponse") or ""
     verifier("le tour finit sans erreur", t.get("erreur") is None, t.get("erreur"))
@@ -308,6 +361,18 @@ try:
              and not any(l.lower().startswith(("proxy-connection:", "keep-alive:", "connection: keep"))
                          for l in lignes_tete), lignes_tete)
 
+    # -- 14. le relais ne joint pas l'interface ----------------------------------
+    port_ui = srv.server_address[1]
+    for hote in ("127.0.0.1", "localhost", "127.0.1.1", "[::1]", "0.0.0.0"):
+        verifier(f"le relais refuse l'interface elle-même ({hote}:{port_ui})",
+                 module_relais.vise_l_interface(hote, port_ui, {port_ui}), hote)
+    verifier("… pas une autre appli du poste", not module_relais.vise_l_interface("127.0.0.1", PORT_APPLI, {port_ui}))
+    verifier("… ni le même port sur une autre machine",
+             not module_relais.vise_l_interface("192.168.1.9", port_ui, {port_ui}))
+    _, _, tete = module_relais.Relais._decortiquer("GET http://h:81?x=1 HTTP/1.1", ["GET http://h:81?x=1 HTTP/1.1"])
+    verifier("le relais réécrit une requête sans chemin mais avec paramètres",
+             (tete or b"").decode().startswith("GET /?x=1 HTTP/1.1\r\n"), tete)
+
     # -- 9. le coffre -----------------------------------------------------------
     verifier("rien n'est écrit dans le coffre", empreinte(coffre) == avant)
 finally:
@@ -315,6 +380,114 @@ finally:
     srv.server_close()
     appli.shutdown()
     hors_liste.shutdown()
+
+# -- 15. la passerelle seule ---------------------------------------------------
+from obsia_ui import passerelle_mcp  # noqa: E402
+
+
+class _Faux:
+    def __init__(self, nom):
+        self.nom, self.ferme = nom, False
+
+    def outils(self):
+        return [{"name": "lire_note"}]
+
+    def appeler(self, outil, valeurs):
+        return "appelé"
+
+    def fermer(self):
+        self.ferme = True
+
+
+class _Serveur:
+    def __init__(self, nom, args=("a",)):
+        self.nom, self.lancement, self.classes = nom, {"args": list(args)}, {}
+
+
+ouverts, barriere = [], threading.Event()
+
+
+def ouvrir_lent(serveur):
+    barriere.wait(10)
+    c = _Faux(serveur.nom)
+    ouverts.append(c)
+    return c
+
+
+def appel(p, cle, nom, methode, params=None, ident=1):
+    return p.traiter(cle, nom, {"jsonrpc": "2.0", "id": ident, "method": methode, "params": params or {}})
+
+
+p = passerelle_mcp.Passerelle()
+verifier("la passerelle a son propre jeton, jamais vide", len(p.jeton) >= 32, p.jeton)
+p.inscrire("s1", [_Serveur("x")], ouvrir_lent)
+cle = p.entrees("s1")[0]["url"].split("/")[-2]
+barriere.set()
+r = appel(p, cle, "x", "tools/list")
+verifier("hors d'un tour, tools/list ne démarre rien", "error" in r and not ouverts, (r, ouverts))
+jeton_tour = p.armer("s1", lambda d, c: True)
+r = appel(p, cle, "x", "tools/list")
+verifier("pendant un tour, tools/list ouvre le serveur", "result" in r and len(ouverts) == 1, r)
+p.desarmer("s1", jeton_tour)
+r = appel(p, cle, "x", "tools/list")
+verifier("après le tour, un serveur déjà ouvert répond encore à tools/list",
+         "result" in r and len(ouverts) == 1, r)
+
+# Une ouverture qui finit après `fermer` est refermée, pas rangée.
+p.fermer("s1")
+barriere.clear()
+p.armer("s1", lambda d, c: True)
+fil = threading.Thread(target=lambda: appel(p, cle, "x", "tools/list"))
+fil.start()
+time.sleep(0.3)
+p.fermer("s1")
+barriere.set()
+fil.join(10)
+time.sleep(0.2)
+verifier("une ouverture finie après la fermeture du pont est refermée", ouverts[-1].ferme, len(ouverts))
+
+# Sur une entrée changée en vol : refermée, pas rangée sous le nom.
+barriere.clear()
+issue = {}
+fil = threading.Thread(target=lambda: issue.update(r=appel(p, cle, "x", "tools/list")))
+fil.start()
+time.sleep(0.3)
+p.inscrire("s1", [_Serveur("x", args=("b",))], ouvrir_lent)
+barriere.set()
+fil.join(10)
+time.sleep(0.2)
+verifier("une ouverture sur une entrée changée est refermée",
+         ouverts[-1].ferme and "error" in issue.get("r", {}), issue)
+
+# Une ouverture trop longue : erreur, pas d'attente sans fin.
+barriere.clear()
+p.delai_ouverture = 0.5
+debut = time.time()
+r = appel(p, cle, "x", "tools/list")
+verifier("une ouverture trop longue rend une erreur au lieu de bloquer",
+         "error" in r and time.time() - debut < 5, (r, time.time() - debut))
+barriere.set()
+time.sleep(0.3)
+verifier("… et le serveur ouvert trop tard est refermé", ouverts[-1].ferme)
+
+# Un serveur retiré entre le contrôle et l'appel : erreur JSON-RPC.
+p.delai_ouverture = 30
+appel(p, cle, "x", "tools/list")
+
+
+def juge_qui_retire(demande, categorie):
+    p.inscrire("s1", [], ouvrir_lent)
+    return True
+
+
+p.armer("s1", juge_qui_retire)
+try:
+    r = appel(p, cle, "x", "tools/call", {"name": "lire_note", "arguments": {}})
+    verifier("un serveur retiré en vol : réponse JSON-RPC, pas d'exception", isinstance(r, dict), r)
+except Exception as exc:  # noqa: BLE001
+    verifier("un serveur retiré en vol : réponse JSON-RPC, pas d'exception", False, repr(exc))
+p.oublier("s1")
+verifier("la conversation oubliée, tout est refermé", all(c.ferme for c in ouverts), [c.ferme for c in ouverts])
 
 print(f"\n{'Passerelle MCP : tout passe' if not echecs else f'{echecs} échec(s).'}")
 sys.exit(1 if echecs else 0)

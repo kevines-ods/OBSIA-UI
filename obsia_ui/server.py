@@ -82,11 +82,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
     arretables: dict[str, list[dict]] = {}
     verrou_arretables = threading.Lock()
-    pupitre.jeton, pupitre.hote = config.jeton, config.hote
+    pupitre.hote = config.hote  # son jeton est le sien, jamais celui de l'interface
     pupitre.delai_decision = config.delai_permission
     # PR n°3a : la passerelle MCP des ponts ACP, servie à la même adresse.
     passerelle = passerelle_mcp.Passerelle()
-    passerelle.jeton, passerelle.hote = config.jeton, config.hote
+    passerelle.hote = config.hote  # son jeton est le sien, jamais celui de l'interface
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -111,6 +111,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
     pupitre.port = serveur.server_address[1]
     passerelle.port = serveur.server_address[1]
+    relais.ports_de_l_interface = {serveur.server_address[1]}
 
     def server_close():
         pupitre.tout_arreter()

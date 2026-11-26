@@ -208,6 +208,16 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
     return (isinstance(la_liste.get(pont), list)
             and cible in la_liste[pont])
 
+def vise_l_interface(hote: str, port: int, ports_de_l_interface) -> bool:
+    """`True` si la cible est l'interface elle-même : une adresse de bouclage
+    — le relais tourne hors bac, sa boucle est celle du poste — sur un port
+    qu'elle écoute. Refusé même déclaré (relecture de #289) : sa page et ses
+    routes ne sont pas une appli à tester."""
+    h = hote.strip("[]").lower()
+    boucle = h in ("localhost", "::1", "0.0.0.0", "::") or h.startswith("127.")
+    return boucle and port in set(ports_de_l_interface or ())
+
+
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
 #: pouvoir faire tomber l'interface — ni saturer ses descripteurs, ni
 #: remplir son disque. Valeurs mesurées pour un interface qui ne tourne
@@ -564,6 +574,9 @@ class Relais:
         #: Le jeton de cette instance : une socket vivante qui répond au
         #: jeton d'un autre ne se retire pas et ne se rebind pas.
         self.jeton = empreinte(dossier_donnees)
+        #: Les ports que l'interface écoute (`construire_serveur` les pose) :
+        #: aucun pont ne les joint en bouclage (`vise_l_interface`).
+        self.ports_de_l_interface: set = set()
         #: L'inode au moment du bind : à l'arrêt, on ne retire que SA
         #: socket — jamais celle d'une autre instance.
         self._ino = 0
@@ -810,6 +823,9 @@ class Relais:
             if pont == "admin":
                 la_liste = {**la_liste, "admin": list(la_liste.get("admin", []))
                             + list(la_liste.get("direct", []))}
+            if vise_l_interface(hote, port, self.ports_de_l_interface):
+                self._refuser(client, "interface", sous_agent=sous_agent, hote=hote, port=port)
+                return
             if not autorise_pont(la_liste, pont, hote, port):
                 raison = "hors_liste" if pont in la_liste else "pont_inconnu"
                 self._refuser(client, raison, sous_agent=sous_agent,
@@ -959,7 +975,10 @@ class Relais:
             return cible, 443, None
         if len(morceaux) >= 2 and "://" in morceaux[1]:
             schema, reste = morceaux[1].split("://", 1)
-            autorite, _, chemin = reste.partition("/")
+            # L'autorité s'arrête au premier « / », « ? » ou « # » :
+            # `http://h:81?x=1` vise `/?x=1` (relecture de #289).
+            coupe = min([i for i in (reste.find(c) for c in "/?#") if i >= 0], default=len(reste))
+            autorite, chemin = reste[:coupe], reste[coupe:].lstrip("/")
             port = 443 if schema.lower() == "https" else 80
             hote = autorite
             if ":" in autorite:

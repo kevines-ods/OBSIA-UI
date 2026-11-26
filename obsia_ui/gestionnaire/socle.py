@@ -234,8 +234,28 @@ class SocleMixin:
 
         self._json(404, {"erreur": "route inconnue"})
 
+    def _jeton_d_agent(self) -> str:
+        """Le jeton propre à une route des agents (`/mcp-interface/<clé>`,
+        `/mcp-passerelle/<clé>/<serveur>`), ou "" pour toute autre route."""
+        morceaux = [p for p in urlparse(self.path).path.split("/") if p]
+        if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
+            return self.deps.pupitre.jeton
+        if len(morceaux) == 3 and morceaux[0] == passerelle_mcp.ROUTE:
+            return self.deps.passerelle.jeton
+        return ""
+
+    def _autorise_agent(self) -> bool:
+        """Une route des agents s'ouvre avec **son** jeton (relecture de #289),
+        jamais vide ; celui de l'interface l'ouvre aussi. Ce jeton-là n'ouvre
+        rien d'autre : `_autorise` ne connaît que celui de l'interface."""
+        attendu = self._jeton_d_agent()
+        if not attendu:
+            return False
+        recu = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        return bool(recu) and hmac.compare_digest(recu.encode("utf-8"), attendu.encode("utf-8"))
+
     def _traiter_post(self):
-        if not self._autorise():
+        if not (self._autorise() or self._autorise_agent()):
             self._json(401, {"erreur": "jeton manquant ou invalide"})
             return
 

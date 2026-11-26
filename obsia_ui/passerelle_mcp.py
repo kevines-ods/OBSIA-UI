@@ -16,7 +16,10 @@ l'appel est refusé.
 Les serveurs s'ouvrent **à la première demande** et restent ouverts tant que
 le pont de la conversation vit ; `fermer` (pont refermé) ne retire que les
 processus — la conversation garde sa clé et ses serveurs, rouverts au besoin.
-`oublier` (conversation supprimée) retire tout.
+`oublier` (conversation supprimée) retire tout. Hors d'un tour, rien ne
+démarre : un serveur déjà ouvert répond encore à `tools/list`, aucun appel
+n'est servi. L'agent reçoit un jeton propre à la passerelle, jamais celui de
+l'interface.
 
 Déploiement progressif : seuls les ponts de `PONTS` passent par ici
 (décision du 2026-11-25 : vibe d'abord). La PR n°3b remplace cette liste par
@@ -36,6 +39,10 @@ PONTS = ("acp:vibe",)
 
 #: Le segment de route.
 ROUTE = "mcp-passerelle"
+
+#: Le plus long qu'une requête attend l'ouverture d'un serveur, en secondes :
+#: un `npx` à froid télécharge, mais un serveur muet ne bloque personne.
+DELAI_OUVERTURE = 150.0
 
 #: Ce que lit un agent qui appelle hors d'un tour.
 HORS_TOUR = "aucun tour en cours dans cette conversation : l'appel n'est pas jugé, donc refusé"
@@ -62,6 +69,13 @@ class _Conversation:
         self.ouverture = threading.Lock()   # une ouverture de serveur à la fois
         self.files: dict = {}               # nom → verrou : un client stdio ne
                                             # sert qu'une requête à la fois
+        #: Change à chaque fermeture du pont : une ouverture lancée avant
+        #: et finie après n'est pas rangée, elle est refermée (relecture de #289).
+        self.generation = 0
+        self.oubliee = False
+        #: Le fil qui ouvre les serveurs de **cette** conversation : un serveur
+        #: lent n'arrête que la sienne. Il vit tant qu'elle vit.
+        self.ouvertures: Optional[queue.Queue] = None
 
     def file(self, nom: str) -> threading.Lock:
         with self.verrou:
@@ -75,8 +89,10 @@ class Passerelle:
         self._par_cle: dict[str, str] = {}
         self.hote = "127.0.0.1"
         self.port = 0
-        self.jeton = ""
-        self._file_ouvertures: Optional[queue.Queue] = None
+        #: Le jeton que l'agent reçoit — **jamais celui de l'interface**
+        #: (relecture de #289) : il n'ouvre que `/mcp-passerelle/`.
+        self.jeton = secrets.token_urlsafe(32)
+        self.delai_ouverture = DELAI_OUVERTURE
 
     # ------------------------------------------------------------ inscription
     def inscrire(self, id_session: str, serveurs: list, ouvrir: Callable) -> None:
@@ -144,16 +160,28 @@ class Passerelle:
             return
         with conv.verrou:
             clients, conv.clients = list(conv.clients.values()), {}
+            conv.generation += 1
         for client in clients:
             client.fermer()
 
     def oublier(self, id_session: str) -> None:
-        """La conversation est supprimée : clé et serveurs disparaissent."""
-        self.fermer(id_session)
+        """La conversation est supprimée : clé et serveurs disparaissent, et
+        son fil d'ouverture s'arrête."""
         with self._verrou:
             conv = self._par_session.pop(id_session, None)
             if conv is not None:
                 self._par_cle.pop(conv.cle, None)
+        if conv is None:
+            return
+        with conv.verrou:
+            conv.oubliee = True
+            clients, conv.clients = list(conv.clients.values()), {}
+            conv.generation += 1
+            file = conv.ouvertures
+        for client in clients:
+            client.fermer()
+        if file is not None:
+            file.put(None)
 
     def tout_fermer(self) -> None:
         with self._verrou:
@@ -162,49 +190,82 @@ class Passerelle:
             self.fermer(id_session)
 
     # ---------------------------------------------------------------- service
-    def _ouvrir_depuis_le_fil(self, ouvrir: Callable, serveur):
-        """Ouvre le serveur depuis **le fil de la passerelle**, jamais depuis
+    def _ouvrir_depuis_le_fil(self, conv: _Conversation, ouvrir: Callable, serveur):
+        """Ouvre le serveur depuis **le fil de la conversation**, jamais depuis
         celui de la requête. Mesuré le 2026-11-25 : `bwrap --die-with-parent`
         lie la vie du bac au **fil** qui l'a lancé — ouvert par le fil d'une
-        requête http, le serveur était tué (code -9) dès la réponse rendue."""
-        with self._verrou:
-            if self._file_ouvertures is None:
-                self._file_ouvertures = queue.Queue()
-                threading.Thread(target=self._ouvrir_en_boucle, daemon=True,
-                                 name="passerelle-mcp").start()
+        requête http, le serveur était tué (code -9) dès la réponse rendue.
+        L'attente est bornée : passé `delai_ouverture`, la requête rend une
+        erreur, et le serveur qui finirait par s'ouvrir est refermé."""
+        with conv.verrou:
+            if conv.ouvertures is None:
+                conv.ouvertures = queue.Queue()
+                threading.Thread(target=self._ouvrir_en_boucle, args=(conv.ouvertures,),
+                                 daemon=True, name="passerelle-mcp").start()
+            file = conv.ouvertures
+        issue: dict = {"verrou": threading.Lock(), "abandonne": False}
         fait = threading.Event()
-        issue: dict = {}
-        self._file_ouvertures.put((ouvrir, serveur, issue, fait))
-        fait.wait()
+        file.put((ouvrir, serveur, issue, fait))
+        if not fait.wait(self.delai_ouverture):
+            with issue["verrou"]:
+                issue["abandonne"] = True
+                client = issue.get("client")
+            if client is not None:  # arrivé entre l'attente et le verrou
+                client.fermer()
+            raise client_mcp.McpInjoignable(
+                f"{serveur.nom} : ne s'est pas ouvert en {self.delai_ouverture:g} s.")
         if "erreur" in issue:
             raise issue["erreur"]
         return issue["client"]
 
-    def _ouvrir_en_boucle(self) -> None:
+    @staticmethod
+    def _ouvrir_en_boucle(file: queue.Queue) -> None:
         while True:
-            ouvrir, serveur, issue, fait = self._file_ouvertures.get()
+            travail = file.get()
+            if travail is None:
+                return  # la conversation est oubliée
+            ouvrir, serveur, issue, fait = travail
+            client = None
             try:
-                issue["client"] = ouvrir(serveur)
+                client = ouvrir(serveur)
             except client_mcp.McpInjoignable as exc:
                 issue["erreur"] = exc
             except Exception as exc:  # noqa: BLE001 — le fil ne meurt pas
                 issue["erreur"] = client_mcp.McpInjoignable(f"{serveur.nom} : {exc}")
+            with issue["verrou"]:
+                abandonne = issue["abandonne"]
+                if client is not None and not abandonne:
+                    issue["client"] = client
+            if client is not None and abandonne:
+                client.fermer()
             fait.set()
 
-    def _client(self, conv: _Conversation, nom: str):
-        """Le client ouvert du serveur, ouvert ici s'il ne l'est pas. Une
-        ouverture à la fois ; le juge, lui, s'arme sans l'attendre."""
+    def _client(self, conv: _Conversation, nom: str, peut_ouvrir: bool):
+        """Le client ouvert du serveur, ouvert ici s'il ne l'est pas — et
+        seulement pendant un tour (`peut_ouvrir`) : hors d'un tour, rien ne
+        démarre. Une ouverture devenue caduque en chemin (pont refermé,
+        conversation oubliée, entrée changée) est refermée, jamais rangée."""
         with conv.ouverture:
             with conv.verrou:
                 client = conv.clients.get(nom)
-                serveur, ouvrir = conv.serveurs.get(nom), conv.ouvrir
+                serveur, ouvrir, generation = conv.serveurs.get(nom), conv.ouvrir, conv.generation
             if client is not None:
                 return client
+            if not peut_ouvrir:
+                raise client_mcp.McpInjoignable(f"{nom} : non ouvert — {HORS_TOUR}.")
             if serveur is None or ouvrir is None:
                 raise client_mcp.McpInjoignable(f"{nom} : serveur inconnu de cette conversation.")
-            client = self._ouvrir_depuis_le_fil(ouvrir, serveur)
+            client = self._ouvrir_depuis_le_fil(conv, ouvrir, serveur)
             with conv.verrou:
-                conv.clients[nom] = client
+                courant = conv.serveurs.get(nom)
+                valide = (not conv.oubliee and conv.generation == generation
+                          and courant is not None and _signature(courant) == _signature(serveur))
+                if valide:
+                    conv.clients[nom] = client
+            if not valide:
+                client.fermer()
+                raise client_mcp.McpInjoignable(
+                    f"{nom} : le pont s'est refermé ou l'entrée a changé pendant l'ouverture.")
             return client
 
     def traiter(self, cle: str, nom: str, corps: dict) -> Optional[dict]:
@@ -240,7 +301,9 @@ class Passerelle:
                 return _reponse(identifiant, _texte(f"Refusé : l'outil « {nom} · {outil} » — {HORS_TOUR}.", True))
         client = None
         try:
-            client = self._client(conv, nom)
+            with conv.verrou:
+                pendant_un_tour = conv.decider is not None
+            client = self._client(conv, nom, pendant_un_tour)
             if methode == "tools/list":
                 with conv.file(nom):
                     return _reponse(identifiant, {"tools": client.outils()})
@@ -262,7 +325,9 @@ class Passerelle:
         if not isinstance(valeurs, dict):
             return _texte("Erreur : les arguments doivent être un objet JSON.", True)
         with conv.verrou:
-            decider, serveur = conv.decider, conv.serveurs[nom]
+            decider, serveur = conv.decider, conv.serveurs.get(nom)
+        if serveur is None:
+            return _texte(f"Erreur : « {nom} » n'est plus un MCP de cette conversation.", True)
         if decider is None:
             return _texte(f"Refusé : l'outil « {nom} · {outil} » — {HORS_TOUR}.", True)
         categorie = module_mcp.classe_outil(serveur, outil)

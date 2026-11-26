@@ -40,7 +40,7 @@ def verifier(nom, condition, detail=""):
 #: gestionnaire d'avant l'étape 5, avant que rien ne bouge.
 DOMAINES = {
     "socle": {
-        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_octets",
+        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_jeton_d_agent", "_autorise_agent", "_octets",
         "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
         "_traiter_get", "_traiter_post", "_servir_sans_jeton",
     },
@@ -167,7 +167,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 135 méthodes du gestionnaire sont toutes réparties", len(tout) == 135, len(tout))
+    verifier("les 137 méthodes du gestionnaire sont toutes réparties", len(tout) == 137, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

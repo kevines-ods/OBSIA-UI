@@ -762,7 +762,10 @@ class Pupitre:
         self._propositions: dict[str, list[dict]] = {}  # session → versions lançables au premier tour
         self.port = 0
         self.hote = "127.0.0.1"
-        self.jeton = ""
+        #: Le jeton que l'agent reçoit dans son entrée MCP — **jamais celui de
+        #: l'interface** (relecture de #289) : avec lui, l'agent lirait la carte
+        #: en attente et l'accepterait lui-même. Il n'ouvre que `/mcp-interface/`.
+        self.jeton = secrets.token_urlsafe(32)
         self.ferme = False
         self.delai_decision = DELAI_DECISION
 
