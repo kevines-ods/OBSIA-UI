@@ -969,7 +969,9 @@ class Relais:
                 except ValueError:
                     return "", 0, None
             protocol = morceaux[2] if len(morceaux) > 2 else "HTTP/1.1"
-            premiere = f"{morceaux[0]} /{chemin} {protocol}" if chemin else requete
+            # Toujours en forme origine, chemin vide compris (2026-11-26 :
+            # `GET http://h/` partait tel quel, et un serveur local rendait 404).
+            premiere = f"{morceaux[0]} /{chemin} {protocol}"
             tete = "\r\n".join([premiere]
                                + [l for l in lignes[1:] if l.strip()]) + "\r\n\r\n"
             return hote, port, tete.encode("latin-1", "replace")

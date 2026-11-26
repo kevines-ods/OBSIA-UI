@@ -457,6 +457,10 @@ jobs:
           # consigné, et dit à la vue S5.
           lancer python3 tests/test_s6_liste_blanche.py
           lancer python3 tests/test_relais_bac.py  # l'infrastructure du bac et du relais
+          # PR n°3a — la passerelle MCP : les MCP d'un pont ACP de la liste
+          # (vibe) ouverts par l'interface, chacun dans son bac, servis en
+          # http ; chaque appel jugé, refusé hors d'un tour.
+          lancer python3 tests/test_passerelle_mcp.py
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).
           lancer python3 tests/test_relais_journal_route.py

@@ -13,6 +13,7 @@ import json
 import os
 import traceback
 from urllib.parse import parse_qs, urlparse
+from .. import passerelle_mcp
 from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES, TAILLE_MAX_JSON, VERSION_SERVIE
 from .routage import ROUTES_GET, ROUTES_POST, SESSIONS_POST
 
@@ -282,6 +283,10 @@ class SocleMixin:
 
         if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
             self._post_mcp_interface(chemin, morceaux, corps)
+            return
+
+        if len(morceaux) == 3 and morceaux[0] == passerelle_mcp.ROUTE:
+            self._post_mcp_passerelle(chemin, morceaux, corps)
             return
 
         # 4 : la décision, 5 : l'arrêt, 6 : la réponse à une écriture (T3b).

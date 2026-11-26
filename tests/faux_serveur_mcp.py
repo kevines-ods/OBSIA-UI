@@ -4,6 +4,8 @@ Deux outils : `lire_note` (lecture) et `envoyer` (effet externe). Le mode,
 premier argument, fait mal se conduire le serveur : `muet` ne répond jamais,
 `meurt` s'arrête après l'initialisation, `meurt_appel` au premier appel, `erreur` rend une erreur à l'appel,
 `vide` ne publie aucun outil.
+`argv` rend ses arguments ; `http <proxy>` lit l'URL `arguments.nom` par ce
+proxy, bouclage compris (comme Chromium avec `--proxy-bypass-list=<-loopback>`).
 """
 import json
 import os
@@ -48,6 +50,24 @@ for ligne in sys.stdin:
             sys.exit(4)
         if MODE == "env":
             repondre(ident, {"content": [{"type": "text", "text": " ".join(sorted(os.environ))}]})
+            continue
+        if MODE == "argv":
+            repondre(ident, {"content": [{"type": "text", "text": " ".join(sys.argv[2:])}]})
+            continue
+        if MODE == "http":
+            import urllib.error
+            import urllib.request
+            for cle in ("NO_PROXY", "no_proxy"):  # le bouclage passe aussi par le proxy
+                os.environ.pop(cle, None)
+            ouvreur = urllib.request.build_opener(urllib.request.ProxyHandler({"http": sys.argv[2]}))
+            try:
+                with ouvreur.open((p.get("arguments") or {}).get("nom", ""), timeout=20) as r:
+                    texte = f"{r.status} " + r.read().decode("utf-8", "replace")
+            except urllib.error.HTTPError as exc:
+                texte = f"{exc.code} refusé"
+            except OSError as exc:
+                texte = f"injoignable {exc}"
+            repondre(ident, {"content": [{"type": "text", "text": texte}]})
             continue
         if MODE == "geant":
             sys.stdout.write("x" * 9_000_000)

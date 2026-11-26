@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
                fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
-               reserve_acp, sous_agents, terminal, versions as module_versions)
+               passerelle_mcp, reserve_acp, sous_agents, terminal, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
 
@@ -84,6 +84,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     verrou_arretables = threading.Lock()
     pupitre.jeton, pupitre.hote = config.jeton, config.hote
     pupitre.delai_decision = config.delai_permission
+    # PR n°3a : la passerelle MCP des ponts ACP, servie à la même adresse.
+    passerelle = passerelle_mcp.Passerelle()
+    passerelle.jeton, passerelle.hote = config.jeton, config.hote
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -95,6 +98,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         registre_disposition=registre_disposition, efforts_exposes=efforts_exposes,
         reserve=reserve, pupitre=pupitre, terminaux=terminaux,
         arretables=arretables, verrou_arretables=verrou_arretables,
+        passerelle=passerelle,
     )
 
 
@@ -106,15 +110,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     fermer_serveur = serveur.server_close
 
     pupitre.port = serveur.server_address[1]
+    passerelle.port = serveur.server_address[1]
 
     def server_close():
         pupitre.tout_arreter()
         reserve.tout_fermer()
+        passerelle.tout_fermer()
         relais.arreter()
         fermer_serveur()
 
     serveur.server_close = server_close
     atexit.register(reserve.tout_fermer)
+    atexit.register(passerelle.tout_fermer)
     atexit.register(pupitre.tout_arreter)
     # PR #211 : sorti sans passer par `server_close` (une suite qui finit,
     # notamment), le relais plie quand même ses affaires — socket et

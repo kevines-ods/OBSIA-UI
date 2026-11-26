@@ -41,6 +41,7 @@ Hors de ce mode, il ne touche à rien : il répond, c'est tout.
 import contextlib
 import json
 import os
+import re
 import sys
 
 #: Le texte du tour. `FAKE_ACP_REPONSE` le remplace pour une suite qui a besoin
@@ -198,6 +199,39 @@ def appeler_outil(arguments: dict) -> str:
     if "error" in reponse:
         return "ERREUR " + reponse["error"].get("message", "")
     return "".join(b.get("text", "") for b in reponse["result"].get("content", []))
+
+
+def appeler_mcp_http(nom: str, outil: str, arguments: dict) -> str:
+    """Liste les outils d'un serveur http reçu à l'ouverture, puis appelle
+    `outil` : « outils=a,b | <texte rendu> », ou « ERREUR … »."""
+    import urllib.error
+    import urllib.request
+    entree = next((s for s in SERVEURS["liste"] if s.get("name") == nom), None)
+    if entree is None or not entree.get("url"):
+        return f"ERREUR pas de serveur http « {nom} »"
+    entetes = {h["name"]: h["value"] for h in entree.get("headers", [])}
+    entetes["Content-Type"] = "application/json"
+
+    def poster(message: dict) -> dict:
+        requete = urllib.request.Request(entree["url"], data=json.dumps(message).encode(), headers=entetes)
+        with urllib.request.urlopen(requete, timeout=120) as r:
+            brut = r.read()
+        return json.loads(brut) if brut else {}
+
+    try:
+        poster({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+        poster({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        outils = poster({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        noms = ",".join(o["name"] for o in (outils.get("result") or {}).get("tools", []))
+        reponse = poster({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                          "params": {"name": outil, "arguments": arguments}})
+    except urllib.error.HTTPError as exc:
+        return f"ERREUR http {exc.code}"
+    if "error" in reponse:
+        return f"outils={noms} | ERREUR " + reponse["error"].get("message", "")
+    resultat = reponse.get("result") or {}
+    texte = "".join(b.get("text", "") for b in resultat.get("content", []))
+    return f"outils={noms} | " + ("isError " if resultat.get("isError") else "") + texte
 
 
 def evenement(nature: str, texte: str = "") -> None:
@@ -440,7 +474,16 @@ def traiter(message: dict) -> None:
         appel = os.environ.get("FAKE_ACP_APPEL")
         if appel and REVEIL in texte:
             appel = ""  # T2b : réveillé par un compte rendu, il répond (voir REVEIL)
-        if appel and any(s.get("name") == OUTIL for s in SERVEURS["liste"]):
+        commande_mcp = re.findall(r"^MCP (\S+) (\S+)(?: (\{.*\}))?$", texte, re.MULTILINE)
+        if commande_mcp and REVEIL not in texte:
+            # Passerelle MCP (PR n°3a) : une ligne « MCP <serveur> <outil>
+            # <json> » — en début de ligne : la consigne de l'interface parle
+            # aussi d'« outil MCP » — fait appeler l'outil d'un serveur http
+            # reçu à l'ouverture, comme le ferait un vrai pont.
+            serveur, outil, brut = commande_mcp[-1]
+            resultat_outil = appeler_mcp_http(serveur, outil, json.loads(brut or "{}"))
+            evenement("resultat_outil", resultat_outil)
+        elif appel and any(s.get("name") == OUTIL for s in SERVEURS["liste"]):
             resultat_outil = appeler_outil(json.loads(appel))
             evenement("resultat_outil", resultat_outil)
         elif appel:
