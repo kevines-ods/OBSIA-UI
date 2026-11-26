@@ -392,15 +392,26 @@ DEMANDE_PONT = "X-Obsia-Relais-Pont"
 #: Un nom de pont : court, sans chemin, sans espace — il nomme un fichier
 #: (par empreinte) et une ligne de la liste, jamais un secret.
 _PONT_VALIDE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,59}$")
+#: Tranche 2 de la carte réseau (docs/CADRAGE-identite-session-relais.md) :
+#: l'identité « session/agent » d'une socket, demandée par l'interface avec
+#: le pont. Courte, sans chemin ni espace — elle n'entre jamais en clair dans
+#: un nom de fichier (condensé), et elle se lit à la socket, jamais au bac.
+DEMANDE_IDENTITE = "X-Obsia-Relais-Session"
+DEMANDE_LIBERER = "X-Obsia-Relais-Liberer"
+_IDENTITE_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,64}/[a-z0-9][a-z0-9:._-]{0,59}$")
 #: Relecture de #279 : chaque pont coûte une socket et un fil ; sans borne,
-#: une boucle de demandes épuiserait les descripteurs de l'interface. En usage
-#: normal : quelques outils, `direct` et un pont par serveur MCP.
-PLAFOND_PONTS = 32
+#: une boucle de demandes épuiserait les descripteurs de l'interface. Tranche 2
+#: (cadrage, D1 bis) : une socket par identité, 6 à 9 par conversation — 32
+#: épuisait le relais en cinq conversations ; les sockets d'identité se
+#: ferment avec leur dernier détenteur, ce plafond reste une borne.
+PLAFOND_PONTS = 256
 
 
-def chemin_du_pont(chemin_principal: str, pont: str) -> str:
-    """La socket d'un pont, à côté de la socket principale de l'instance."""
-    empreinte = hashlib.sha256(pont.encode("utf-8")).hexdigest()[:16]
+def chemin_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
+    """La socket d'un pont (et d'une identité), à côté de la socket principale
+    de l'instance — un condensé, jamais l'identité en clair."""
+    cle = pont if not identite else f"{pont}\0{identite}"
+    empreinte = hashlib.sha256(cle.encode("utf-8")).hexdigest()[:16]
     return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
 
 
@@ -436,23 +447,43 @@ def masque_de_session(socket: str) -> str:
     return "" if not session or session == os.path.dirname(session) else session
 
 
-def socket_du_pont(chemin_principal: str, pont: str) -> str:
-    """Demande au relais vivant la socket de ce pont (ouverte s'il le faut) ;
-    chaîne vide si le relais ne répond pas ou refuse le nom. Appelée par
-    l'interface, jamais depuis un bac."""
-    if not _PONT_VALIDE.match(pont or ""):
-        return ""
+def _demande(chemin_principal: str, entete: str, pont: str, identite: str) -> str:
+    """Une demande d'administration à la socket principale (interface seule)."""
     essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     essai.settimeout(3)
     try:
         essai.connect(chemin_principal)
-        essai.sendall(f"{DEMANDE_PONT}: {pont}\r\n\r\n".encode())
-        rendu = essai.recv(512).decode("utf-8", "replace").strip()
+        tete = f"{entete}: {pont}\r\n"
+        if identite:
+            tete += f"{DEMANDE_IDENTITE}: {identite}\r\n"
+        essai.sendall((tete + "\r\n").encode())
+        return essai.recv(512).decode("utf-8", "replace").strip()
     except OSError:
         return ""
     finally:
         essai.close()
-    return rendu if rendu == chemin_du_pont(chemin_principal, pont) and os.path.exists(rendu) else ""
+
+
+def socket_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
+    """Demande au relais vivant la socket de ce pont — et de cette identité
+    « session/agent », qui prend alors une place de détenteur (à rendre par
+    `liberer_pont`) ; chaîne vide si le relais ne répond pas ou refuse le
+    nom. Appelée par l'interface, jamais depuis un bac."""
+    if not _PONT_VALIDE.match(pont or ""):
+        return ""
+    if identite and not _IDENTITE_VALIDE.match(identite):
+        return ""
+    rendu = _demande(chemin_principal, DEMANDE_PONT, pont, identite)
+    attendu = chemin_du_pont(chemin_principal, pont, identite)
+    return rendu if rendu == attendu and os.path.exists(rendu) else ""
+
+
+def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
+    """Rend la place de détenteur prise par `socket_du_pont` ; la socket
+    d'identité se ferme avec son dernier détenteur. Sans identité : rien (le
+    pont nu vit autant que le relais)."""
+    if identite and _PONT_VALIDE.match(pont or "") and _IDENTITE_VALIDE.match(identite):
+        _demande(chemin_principal, DEMANDE_LIBERER, pont, identite)
 
 #: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
 #: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
@@ -589,8 +620,13 @@ class Relais:
         self._actives = 0
         self._par_etiquette: dict[str, int] = {}
         #: Les sockets par pont : `pont -> (serveur, chemin, inode)`.
-        self._ponts: dict[str, tuple] = {}
+        self._ponts: dict[tuple, tuple] = {}
+        self._detenteurs: dict[tuple, int] = {}
         self._verrou_ponts = threading.Lock()
+        #: Tranche 2 : qui décide d'une destination hors liste pour une
+        #: identité — `arbitre(identite, pont, hote, port) -> (verdict, raison)`,
+        #: posé par l'interface. Absent : refus, comme avant (fail-closed).
+        self.arbitre = None
 
     def demarrer(self) -> None:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
@@ -705,17 +741,24 @@ class Relais:
             self._liste_mtime = mtime
         return self._liste
 
-    def ouvrir_pont(self, pont: str) -> str:
-        """La socket de ce pont, ouverte une fois (idempotent) ; chaîne vide
-        pour un nom refusé. Tout ce qui y arrive est jugé sur **ce** pont."""
+    def ouvrir_pont(self, pont: str, identite: str = "") -> str:
+        """La socket de ce pont (et de cette identité), ouverte une fois
+        (idempotent) ; chaîne vide pour un nom refusé. Tout ce qui y arrive est
+        jugé sur **ce** pont et **cette** identité. Une identité compte ses
+        détenteurs (D1 bis du cadrage)."""
         if not _PONT_VALIDE.match(pont or ""):
             return ""
+        if identite and not _IDENTITE_VALIDE.match(identite):
+            return ""
+        cle = (pont, identite)
         with self._verrou_ponts:
-            if pont in self._ponts:
-                return self._ponts[pont][1]
+            if cle in self._ponts:
+                if identite:
+                    self._detenteurs[cle] = self._detenteurs.get(cle, 0) + 1
+                return self._ponts[cle][1]
             if len(self._ponts) >= PLAFOND_PONTS:
                 return ""
-            chemin = chemin_du_pont(self.chemin, pont)
+            chemin = chemin_du_pont(self.chemin, pont, identite)
             if os.path.lexists(chemin):
                 os.unlink(chemin)  # un restant : seul ce relais pose ces noms
             serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -723,13 +766,51 @@ class Relais:
             os.chmod(chemin, 0o600)
             serveur.listen(16)
             serveur.settimeout(0.2)
-            self._ponts[pont] = (serveur, chemin, os.stat(chemin).st_ino)
-        threading.Thread(target=self._ecouter, args=(serveur, pont), daemon=True,
+            self._ponts[cle] = (serveur, chemin, os.stat(chemin).st_ino)
+            if identite:
+                self._detenteurs[cle] = 1
+        threading.Thread(target=self._ecouter, args=(serveur, pont, identite), daemon=True,
                          name=f"relais-{pont}").start()
         return chemin
 
+    def _fermer_cle(self, cle: tuple) -> None:
+        """Sous `_verrou_ponts` : ferme la socket de cette clé (même inode)."""
+        serveur, chemin, ino = self._ponts.pop(cle)
+        self._detenteurs.pop(cle, None)
+        try:
+            serveur.close()
+            if os.path.lexists(chemin) and os.stat(chemin).st_ino == ino:
+                os.unlink(chemin)
+        except OSError:
+            pass
+
+    def liberer(self, pont: str, identite: str) -> None:
+        """Rend une place de détenteur ; la socket d'identité se ferme avec le
+        dernier. Jamais de fermeture pour inactivité : un bac monte sa socket
+        par inode et ne la redemande pas."""
+        if not identite:
+            return
+        cle = (pont, identite)
+        with self._verrou_ponts:
+            if cle not in self._ponts:
+                return
+            reste = self._detenteurs.get(cle, 1) - 1
+            if reste > 0:
+                self._detenteurs[cle] = reste
+            else:
+                self._fermer_cle(cle)
+
+    def fermer_ponts(self, session: str) -> None:
+        """Ferme toutes les sockets d'une session (suppression, remise à zéro,
+        archivage) — détenteurs ou pas."""
+        if not session:
+            return
+        with self._verrou_ponts:
+            for cle in [c for c in self._ponts if c[1].startswith(session + "/")]:
+                self._fermer_cle(cle)
+
     def _ecouter(self, serveur: "Optional[socket.socket]" = None,
-                 pont: "Optional[str]" = None) -> None:
+                 pont: "Optional[str]" = None, identite: str = "") -> None:
         serveur = serveur or self._serveur
         while not self._stop.is_set():
             try:
@@ -745,11 +826,11 @@ class Relais:
             if complet:
                 self._refuser(conn, "plafond")
                 continue
-            threading.Thread(target=self._servir, args=(conn, pont), daemon=True).start()
+            threading.Thread(target=self._servir, args=(conn, pont, identite), daemon=True).start()
 
     def _refuser(self, client: socket.socket, raison: str,
                   sous_agent: str = "", hote: str = "", port: int = 0,
-                  pont: str = "") -> None:
+                  pont: str = "", session: str = "", motif: str = "") -> None:
         """Un refus qui se dit : au client, une réponse qui se nomme ; au
         journal, une ligne — champ `refus` — puis refermé. Jamais de fil
         ouvert pour attendre.
@@ -760,7 +841,18 @@ class Relais:
         une panne réseau (2026-11-26, un modèle direct sur huggingface.co).
         Le `503` reste aux vraies indisponibilités (plafonds, tête illisible).
         L'explication ne cite que ce que le client a lui-même envoyé."""
-        if raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide"):
+        if raison == "arbitre":
+            # Tranche 2 : l'interface a jugé cette destination pour cette
+            # conversation ; la raison vient d'elle, jamais du client.
+            statut = b"HTTP/1.1 403 Forbidden\r\n"
+            texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} — {motif or 'refusé'}. "
+                     "Ce n'est pas une panne réseau.\n")
+            corps = texte.encode("utf-8")
+            reponse = (statut + f"X-Obsia-Refus: {raison}\r\n".encode()
+                       + b"Content-Type: text/plain; charset=utf-8\r\n"
+                       + f"Content-Length: {len(corps)}\r\n".encode()
+                       + b"Connection: close\r\n\r\n" + corps)
+        elif raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide"):
             if raison == "cible_invalide":
                 statut = b"HTTP/1.1 400 Bad Request\r\n"
                 texte = ("Refusé par OBSIA-UI (relais) : la destination demandée n'est pas "
@@ -792,9 +884,10 @@ class Relais:
             client.close()
         except OSError:
             pass
-        self._consigner(sous_agent, hote, port, 0, 0, 0, refus=raison)
+        self._consigner(sous_agent, hote, port, 0, 0, 0, refus=raison, session=session)
 
-    def _servir(self, client: socket.socket, pont_de_la_socket: "Optional[str]" = None) -> None:
+    def _servir(self, client: socket.socket, pont_de_la_socket: "Optional[str]" = None,
+                identite: str = "") -> None:
         """Une connexion, un fil, des bornes partout : lire la tête bornée,
         valider la cible, joindre sous délai, recopier sans jamais dormir
         indéfiniment — et consigner une ligne, la seule."""
@@ -815,10 +908,20 @@ class Relais:
             # Le pont est celui de la socket, jamais celui que la tête annonce
             # (posée dans le bac) ; sur la socket principale : aucun.
             pont = pont_de_la_socket or ""
-            if lignes and lignes[0].startswith(DEMANDE_PONT + ":") and pont_de_la_socket is None:
+            if (lignes and pont_de_la_socket is None
+                    and (lignes[0].startswith(DEMANDE_PONT + ":")
+                         or lignes[0].startswith(DEMANDE_LIBERER + ":"))):
                 demande = lignes[0].split(":", 1)[1].strip()
+                qui = ""
+                if len(lignes) > 1 and lignes[1].startswith(DEMANDE_IDENTITE + ":"):
+                    qui = lignes[1].split(":", 1)[1].strip()
+                if lignes[0].startswith(DEMANDE_LIBERER + ":"):
+                    self.liberer(demande, qui)
+                    rendu = "ok"
+                else:
+                    rendu = self.ouvrir_pont(demande, qui)
                 try:
-                    client.sendall(self.ouvrir_pont(demande).encode() + b"\r\n")
+                    client.sendall(rendu.encode() + b"\r\n")
                 except OSError:
                     pass
                 return
@@ -834,7 +937,7 @@ class Relais:
             if not self._hote_valide(hote, port):
                 # Un refus qui se nomme et se consigne (relecture de #290) —
                 # l'hôte invalide n'est pas recopié, ni au client ni au journal.
-                self._refuser(client, "cible_invalide", sous_agent=sous_agent)
+                self._refuser(client, "cible_invalide", sous_agent=sous_agent, session=identite)
                 return
             # S6 (2026-11-22) : la liste blanche par pont — un refus se dit
             # (403 qui se nomme, 2026-11-26) et se consigne, champ `refus` en
@@ -846,11 +949,24 @@ class Relais:
                 la_liste = {**la_liste, "admin": list(la_liste.get("admin", []))
                             + list(la_liste.get("direct", []))}
             if not autorise_pont(la_liste, pont, hote, port):
-                raison = ("sans_pont" if not pont
-                          else "hors_liste" if pont in la_liste else "pont_inconnu")
-                self._refuser(client, raison, sous_agent=sous_agent,
-                              hote=hote, port=port, pont=pont or "")
-                return
+                verdict, motif = "", ""
+                # Tranche 2 : avec une identité, hors des ponts ACP (liste fixe,
+                # télémétrie bloquée), l'interface décide selon la conversation.
+                if identite and self.arbitre is not None and not pont.startswith("acp:"):
+                    try:
+                        verdict, motif = self.arbitre(identite, pont, hote, port)
+                    except Exception:  # un arbitre qui casse refuse, jamais n'accorde
+                        verdict, motif = "refuse", "la décision n'a pas pu être prise"
+                if verdict != "accorde":
+                    if verdict:
+                        self._refuser(client, "arbitre", sous_agent=sous_agent, hote=hote,
+                                      port=port, pont=pont, session=identite, motif=motif)
+                    else:
+                        raison = ("sans_pont" if not pont
+                                  else "hors_liste" if pont in la_liste else "pont_inconnu")
+                        self._refuser(client, raison, sous_agent=sous_agent,
+                                      hote=hote, port=port, pont=pont or "", session=identite)
+                    return
             with self._compteur:
                 occupes = self._par_etiquette.get(sous_agent, 0)
                 sature = occupes >= PLAFOND_PAR_ETIQUETTE
@@ -858,7 +974,7 @@ class Relais:
                     self._par_etiquette[sous_agent] = occupes + 1
             if sature:
                 self._refuser(client, "plafond_de_version",
-                              sous_agent=sous_agent, hote=hote, port=port)
+                              sous_agent=sous_agent, hote=hote, port=port, session=identite)
                 return
             try:
                 cible = socket.create_connection((hote, port), timeout=DELAI_CONNEXION)
@@ -900,7 +1016,7 @@ class Relais:
                         pass
         self._consigner(sous_agent, hote, port, compte["montants"],
                         compte["descendants"],
-                        int((time.monotonic() - debut) * 1000))
+                        int((time.monotonic() - debut) * 1000), session=identite)
 
     # -------------------------------------------------------------- tuyaux
     @staticmethod
@@ -1058,7 +1174,7 @@ class Relais:
     # -------------------------------------------------------------- journal
     def _consigner(self, sous_agent: str, hote: str, port: int,
                    montants: int, descendants: int, duree_ms: int,
-                   refus: str = "") -> None:
+                   refus: str = "", session: str = "") -> None:
         """Une ligne, une connexion : horodatage, version, hôte, port,
         octets, durée — rien d'autre. Jamais une valeur d'en-tête, jamais un
         contenu, jamais une URL. Sans cible et sans refus, rien (la sonde de
@@ -1075,6 +1191,8 @@ class Relais:
         }
         if refus:
             entree["refus"] = refus[:40]
+        if session:
+            entree["session"] = session[:130]
         ligne = json.dumps(entree, ensure_ascii=False)
         with self._verrou:
             self._tourner_si_gros()

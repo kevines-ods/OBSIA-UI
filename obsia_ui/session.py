@@ -656,6 +656,14 @@ class MagasinDeSessions:
                 os.remove(self._chemin(id_session))
             except FileNotFoundError:
                 pass
+        # Tranche 2 de la carte réseau : les sockets de cette conversation se
+        # ferment avec elle (posé par le serveur ; absent dans les tests).
+        fermeture = getattr(self, "fermeture_reseau", None)
+        if fermeture is not None:
+            try:
+                fermeture(id_session)
+            except Exception:
+                pass
         self._publier(id_session, {"type": "session_supprimee"})
         return True
 

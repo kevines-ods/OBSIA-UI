@@ -77,6 +77,9 @@ class Confinement:
     socket_relais: str
     coffre: str = ""
     proteges: tuple = ()
+    #: Tranche 2 de la carte réseau : l'identité « session/agent » de la socket
+    #: du pont ; vide, le pont nu d'avant.
+    identite: str = ""
 
 
 class DeclarationRefusee(Exception):
@@ -332,6 +335,7 @@ class ClientStdio(Client):
             if getattr(self, "_pont_declare", ""):
                 from . import relais as module_relais
                 module_relais.retirer_pont(self._pont_declare)
+            self._rendre_place()
             raise McpInjoignable(f"{nom} : impossible de lancer « {argv[0]} » ({exc}).") from exc
         self._lignes: queue.Queue = queue.Queue()
         self._erreurs: collections.deque = collections.deque(maxlen=LIGNES_ERREUR)
@@ -357,7 +361,10 @@ class ClientStdio(Client):
             decl = declaration(lancement, maison, coffre)
         except DeclarationRefusee as exc:
             raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
-        socket_pont = module_relais.socket_du_pont(confinement.socket_relais, pont(nom))
+        socket_pont = module_relais.socket_du_pont(confinement.socket_relais, pont(nom),
+                                                   identite=confinement.identite)
+        if socket_pont and confinement.identite:
+            self._place_relais = (confinement.socket_relais, pont(nom), confinement.identite)
         if not socket_pont:
             raise McpInjoignable(f"{nom} : le relais n'a pas ouvert la socket de son pont — "
                                  "le serveur ne part pas.")
@@ -451,7 +458,15 @@ class ClientStdio(Client):
                 self._ecrire({"jsonrpc": "2.0", "id": message["id"],
                               "error": {"code": -32601, "message": "non pris en charge"}})
 
+    def _rendre_place(self) -> None:
+        """Rend la place de détenteur prise sur la socket d'identité (D1 bis)."""
+        place, self._place_relais = getattr(self, "_place_relais", None), None
+        if place:
+            from . import relais as module_relais
+            module_relais.liberer_pont(*place)
+
     def fermer(self) -> None:
+        self._rendre_place()
         pont_tenu, self._pont_declare = getattr(self, "_pont_declare", ""), ""
         if pont_tenu:
             from . import relais as module_relais

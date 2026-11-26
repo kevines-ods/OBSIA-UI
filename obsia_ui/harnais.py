@@ -181,6 +181,10 @@ class ContexteTerminal:
     #: distant » — ssh vers les machines de `~/.ssh/config`, par l'agent de
     #: l'interface. Posé par la session depuis la version, jamais par le modèle.
     acces_distant: bool = False
+    #: Tranche 2 de la carte réseau : l'identité « session/agent » que le
+    #: relais lit à la socket du pont (jamais affirmée depuis le bac) ; vide,
+    #: le pont nu d'avant.
+    identite_relais: str = ""
     #: Les zones où l'agent du tour **écrit** (`permissions.zones_autorisees` :
     #: coffre et ses propres worktrees) — pas celles où il lit : la garde
     #: d'après l'accord de `ecrire` s'y cale (relecture de la PR #283).
@@ -529,8 +533,9 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     # Pont authentifié (2026-11-24) : seule la socket du pont `direct` entre
     # dans le bac — la principale n'y est jamais.
     admin = module_ssh_admin.agent() if contexte.acces_distant else None
+    pont_tenu = module_ssh_admin.PONT if admin else PONT_RELAIS
     socket_pont = module_relais.socket_du_pont(
-        contexte.socket_relais, module_ssh_admin.PONT if admin else PONT_RELAIS)
+        contexte.socket_relais, pont_tenu, identite=contexte.identite_relais)
     if not socket_pont:
         return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes : "
                 "aucune commande ne se lance.")
@@ -551,6 +556,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True)
     except OSError as exc:
+        module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
         return f"Erreur : la commande ne se lance pas ({exc.strerror or exc})."
     morceaux: list[str] = []
     taille = [0]
@@ -602,6 +608,8 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         processus.stdout.close()
     except OSError:
         pass
+    # Le bac a fini : sa place de détenteur se rend (D1 bis du cadrage).
+    module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
     texte = sortie()
     complet = taille[0]
     contexte.suivi({"commande": commande, "sortie": texte[-LIMITE_SUIVI:], "en_cours": False,
