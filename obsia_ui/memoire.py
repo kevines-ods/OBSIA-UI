@@ -58,12 +58,13 @@ CONSIGNE_SANS_OUTILS = (
 #: niveau ni la session n'y entrent, le préfixe reste partageable — et borné
 #: (test_refus_office_lisible) : un modèle local a un petit contexte.
 CONSIGNE_CADRE = (
-    " Cadre OBSIA-UI : chaque appel d'outil passe par l'interface, qui l'accorde, le soumet à "
-    "la personne ou le refuse d'office selon le niveau de la session ; les secrets (.ssh, .git, "
-    "clés…) sont refusés d'office sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », la personne, "
-    "ou personne n'a répondu — ne l'attribue pas autrement. Les commandes tournent dans un "
-    "bac : dossier personnel jetable, réseau relayé — range journaux et fichiers de travail "
-    "dans ton dossier de travail."
+    " Cadre OBSIA-UI : l'interface accorde chaque appel d'outil, le soumet à la "
+    "personne ou le refuse d'office selon le niveau ; les secrets (.ssh, .git, clés…) "
+    "sont refusés sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », "
+    "la personne, ou personne n'a répondu. Les commandes tournent dans un bac au "
+    "dossier personnel jetable ; le réseau passe par un relais à liste blanche : un "
+    "403 du proxy est un refus d'OBSIA-UI, pas une panne — demande l'accès. Range "
+    "tes fichiers de travail dans ton dossier de travail."
 )
 
 #: Sa remplaçante quand l'interface envoie des outils au modèle (natifs ou MCP

@@ -61,6 +61,9 @@ for mot in ("refus", "OBSIA-UI", "bac", "personne"):
     verifier(f"le cadre parle de « {mot} »", mot in cadre, cadre)
 # Relecture adverse : le cadre n'affirme rien d'absolu que les niveaux démentent
 # (les chemins système se lisent sur carte, Dangereux demande pour un secret).
+# Réseau (2026-11-26) : un refus du relais n'est pas une panne.
+verifier("le cadre dit qu'un 403 du proxy est un refus d'OBSIA-UI, pas une panne",
+         "403" in cadre and "liste blanche" in cadre and "pas une panne" in cadre, cadre)
 verifier("le cadre ne promet pas de refus « toujours »", "toujours" not in cadre, cadre)
 verifier("le cadre ne dit pas les chemins système refusés", "chemins système" not in cadre, cadre)
 verifier("outils natifs : le cadre est dans la consigne de tête", cadre in memoire._CONSIGNES["natifs"])
