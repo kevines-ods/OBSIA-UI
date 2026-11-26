@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from .. import agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -572,6 +572,12 @@ class AgentsMixin:
                     contrat=(sous_agents.contrat_de_poche(coffre_reel)
                              if niveau != "prudent" else ""))
                 terminal = harnais.ContexteTerminal(
+                    # Relecture de #292 : le sous-agent a son identité (`sa-…`)
+                    # — l'arbitre ne lui accorde rien hors liste (D8), et le
+                    # journal du relais dit de quelle conversation il sort.
+                    identite_relais=arbitre_reseau.identite(
+                        session.id, str(version.get("id") or version.get("agent") or ""),
+                        sous_agent=True),
                     dossier=ouvert,
                     zones=commun.zones_de_lecture(self.deps.config),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))

@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -1422,6 +1422,7 @@ class SessionsMixin:
                         except Exception:
                             noms_agents = None
                         terminal_du_tour = harnais.ContexteTerminal(
+                            identite_relais=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
@@ -2183,6 +2184,7 @@ class SessionsMixin:
                     serveur.nom, serveur.lancement,
                     confinement=client_mcp.Confinement(
                         module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                        identite=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                         coffre=self.deps.config.chemin_coffre,
                         # Le dépôt produit porte le gabarit des déclarations :
                         # jamais en écriture, même sous un coffre déclaré.
