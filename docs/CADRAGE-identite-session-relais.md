@@ -1,6 +1,6 @@
 # Cadrage — L'identité de session dans le relais, et la carte réseau
 
-> **Statut** : proposé, version 2 (2026-11-26), en attente de la relecture du
+> **Statut** : proposé, version 3 (2026-11-26) — validé sur le principe par l'utilisateur (relais non bloquant), en attente de la relecture du
 > `visionnaire` (cap) et de l'accord de l'utilisateur. Ce document suit le
 > patron des cadrages d'OBSIA-UI (`docs/CADRAGE.md`,
 > `docs/CADRAGE-courrier-inter-agents.md`) : problème, décisions, règles, hors
@@ -57,12 +57,19 @@ comportement d'aujourd'hui.
 **D1 bis — Cycle de vie et plafond des sockets.** Aujourd'hui `PLAFOND_PONTS =
 32` (`relais.py`), sans aucune fermeture unitaire ; une session réelle demande
 6 à 9 ponts (`direct`, `admin`, chaque `mcp:*` à `bac.reseau`, `acp:*`) : cinq
-conversations épuisent le relais. T2 livre donc `fermer_ponts(session)`,
-appelée à la suppression, à l'archivage et à la remise à zéro d'une session ;
-la fermeture des sockets **inactives** (aucune connexion depuis 30 minutes,
-recréées à la demande) ; un plafond recalé et nommé (256 : des sockets
-d'écoute, un descripteur chacune), dont le dépassement se dit au modèle
-(« plafond des sockets du relais atteint »).
+conversations épuisent le relais. T2 livre donc un **compteur de détenteurs**
+par socket : `socket_du_pont` le prend (un bac qui démarre, un MCP qui s'ouvre),
+`liberer_pont` le rend (le bac fini, le MCP fermé — sur le chemin direct, à la
+fin de chaque tour) ; la socket se ferme quand son dernier détenteur l'a
+rendue, et `fermer_ponts(session)` vide tout à la suppression, à l'archivage
+ou à la remise à zéro. **Jamais de fermeture pour inactivité** : un bac
+monte la socket par son inode (`--ro-bind`) et ne la redemande pas — la
+recréer sous lui le couperait sans un mot. Plafond recalé et nommé (256),
+dépassement dit au modèle (« plafond des sockets du relais atteint »). Le nom
+d'une socket reste un condensé (`pont-<16 hex>.sock`), jamais l'identité en
+clair : le chemin tient loin sous la limite d'environ 108 octets. Les sockets
+d'écoute se servent d'**une seule** boucle d'attente (sélecteur), pas d'un fil
+par socket.
 
 **D2 — Un arbitre dans le processus, pas un protocole.** Le relais tourne dans
 le processus de l'interface. Sur une destination hors liste **avec** une
@@ -76,7 +83,7 @@ de trois verdicts ; le relais répond tout de suite :
 | Verdict | Quand | Réponse |
 | --- | --- | --- |
 | `accorde` | niveau Dangereux, cran « sorties assumées » actif, ou accord « une fois » déjà donné pour ce tour | tunnel ouvert, consigné |
-| `carte_posee` | Confiance / Autonome, première demande de cette destination dans ce tour | **403** « une carte est posée à la personne pour hôte:port ; relance après sa réponse » |
+| `carte_posee` | Confiance / Autonome, première demande de cette destination dans ce tour | **403** « une carte est posée à la personne pour hôte:port ; continue sans cette destination, et relance quand elle aura répondu — au besoin au message suivant » |
 | `refuse` | Prudent, carte refusée, aucun tour en cours, sous-agent (jusqu'à T4) | **403** qui se nomme, raison précise |
 
 Aucun fil n'attend 180 s : les plafonds de connexions ne servent plus de file
@@ -85,11 +92,15 @@ suivantes : « carte déjà posée »). Les outils qui abandonnent vite (pip à 
 `curl`, fetch de Node) échouent tout de suite, avec la raison, et l'agent
 relance après la réponse.
 
-**D4 — « Une fois » = cet `hôte:port`, pour ce tour.** L'accord se garde côté
-gestionnaire, clé (session, identifiant de tour, `hôte:port`), et disparaît à
-la fin du tour — le gestionnaire sait quand un tour finit, le relais n'a pas à
-le savoir. Une carte non tranchée à la fin du tour expire. Rien n'entre dans
-`relais-liste-blanche.json`.
+**D4 — « Une fois » = cette destination, pour ce tour et le suivant.** L'accord
+se garde côté gestionnaire, clé (session, pont, `hôte:port`), avec le tour où
+la carte a été posée ; il vaut pour ce tour **et le tour suivant de la même
+session**, puis disparaît. Pourquoi le suivant : un modèle qui reçoit
+`carte_posee` peut finir son tour (« j'attends ta réponse ») ; si la carte
+mourait avec lui, la relance poserait une carte neuve, sans fin. Une carte
+reste tranchable tant que son accord pourrait servir. Le pont est dans la
+clé : autoriser `mcp:searxng` vers un hôte n'autorise pas `direct` vers le
+même. Rien n'entre dans `relais-liste-blanche.json`.
 
 **D4 bis — Le cran « sorties assumées » vaut pour le réseau.** Le cran existant
 (2 heures, tableau Dangereux, « plus aucune carte ne se pose », `niveaux.py`)
@@ -101,9 +112,13 @@ emplacement par tour (`tour.permission`) et `permissions.classer` raisonne en
 chemins et en zones. La carte réseau vit dans une **liste** du tour
 (`tour.cartes_reseau`), affichée à part : destination `hôte:port`, pont, outil
 demandeur, « Autoriser une fois » / « Refuser ». Une carte d'écriture et une
-carte réseau coexistent. Le tour qui la reçoit : le dernier tour **en vol** de
-la session ; aucun tour en vol (MCP persistant entre deux tours) → `refuse`,
-« aucun tour en cours ».
+carte réseau coexistent ; deux outils qui demandent la même destination
+posent deux cartes (le pont est dans la clé). Le tour qui la reçoit : celui
+de l'**agent de l'identité** (une délégation fait voler deux tours à la fois —
+le parent et le délégué) ; aucun tour en vol pour cet agent → `refuse`,
+« aucun tour en cours ». Sur le chemin direct les MCP se ferment à la fin de
+chaque tour : ce cas vise les réveils (courrier, compte rendu de sous-agent)
+et les restes.
 
 **D6 — Périmètre des ponts.** La carte concerne `direct`, `admin`, `mcp:*`.
 Les ponts ACP gardent leur liste fixe (télémétrie bloquée volontairement,
@@ -131,6 +146,8 @@ niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 - L'identité ne s'affirme jamais depuis le bac : elle se lit à la socket.
 - Fail-closed partout : session inconnue, arbitre absent, carte expirée →
   refus lisible (403 qui se nomme).
+- Le cadre du prompt dit qu'un 403 « carte posée » se relance après la
+  réponse de la personne, au besoin au message suivant.
 - Une carte réseau ne s'accorde **jamais** d'office en dessous de Dangereux (hors cran « sorties assumées », D4 bis).
 - Les sockets d'une session se ferment avec la session ou après inactivité ;
   leur nombre reste borné (D1 bis).
