@@ -46,6 +46,7 @@ sonne à travers le relais joint, et le journal en dit les octets.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import selectors
@@ -212,10 +213,26 @@ def vise_l_interface(hote: str, port: int, ports_de_l_interface) -> bool:
     """`True` si la cible est l'interface elle-même : une adresse de bouclage
     — le relais tourne hors bac, sa boucle est celle du poste — sur un port
     qu'elle écoute. Refusé même déclaré (relecture de #289) : sa page et ses
-    routes ne sont pas une appli à tester."""
+    routes ne sont pas une appli à tester.
+
+    Le bouclage se juge **à la résolution** (2e relecture de #289) : un nom
+    du fichier hosts, `2130706433`, `0x7f.0.0.1` ou `::ffff:127.0.0.1` y
+    mènent aussi. Une seule adresse de bouclage ou non spécifiée suffit."""
+    if port not in set(ports_de_l_interface or ()):
+        return False
     h = hote.strip("[]").lower()
-    boucle = h in ("localhost", "::1", "0.0.0.0", "::") or h.startswith("127.")
-    return boucle and port in set(ports_de_l_interface or ())
+    if h in ("localhost", "::1", "0.0.0.0", "::") or h.startswith("127."):
+        return True
+    try:
+        adresses = {info[4][0] for info in socket.getaddrinfo(h, port, proto=socket.IPPROTO_TCP)}
+    except (OSError, UnicodeError):
+        return False  # irrésoluble : la connexion échouera de toute façon
+    for adresse in adresses:
+        ip = ipaddress.ip_address(adresse.split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.is_loopback or ip.is_unspecified:
+            return True
+    return False
 
 
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas

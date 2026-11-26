@@ -363,7 +363,10 @@ try:
 
     # -- 14. le relais ne joint pas l'interface ----------------------------------
     port_ui = srv.server_address[1]
-    for hote in ("127.0.0.1", "localhost", "127.0.1.1", "[::1]", "0.0.0.0"):
+    # 2e relecture de #289 : le bouclage se juge à la résolution, pas à la
+    # chaîne — décimal, hexadécimal, IPv4 dans IPv6 et « 0 » y mènent aussi.
+    for hote in ("127.0.0.1", "localhost", "127.0.1.1", "[::1]", "0.0.0.0",
+                 "2130706433", "0x7f.0.0.1", "[::ffff:127.0.0.1]", "0"):
         verifier(f"le relais refuse l'interface elle-même ({hote}:{port_ui})",
                  module_relais.vise_l_interface(hote, port_ui, {port_ui}), hote)
     verifier("… pas une autre appli du poste", not module_relais.vise_l_interface("127.0.0.1", PORT_APPLI, {port_ui}))
@@ -487,6 +490,18 @@ try:
 except Exception as exc:  # noqa: BLE001
     verifier("un serveur retiré en vol : réponse JSON-RPC, pas d'exception", False, repr(exc))
 p.oublier("s1")
+
+# 2e relecture de #289 : une ouverture qui ne rend rien est une erreur dite,
+# pas un KeyError.
+p.inscrire("s2", [_Serveur("y")], lambda serveur: None)
+cle2 = p.entrees("s2")[0]["url"].split("/")[-2]
+p.armer("s2", lambda d, c: True)
+try:
+    r = appel(p, cle2, "y", "tools/list")
+    verifier("une ouverture qui ne rend rien : erreur JSON-RPC, pas d'exception", "error" in r, r)
+except Exception as exc:  # noqa: BLE001
+    verifier("une ouverture qui ne rend rien : erreur JSON-RPC, pas d'exception", False, repr(exc))
+p.oublier("s2")
 verifier("la conversation oubliée, tout est refermé", all(c.ferme for c in ouverts), [c.ferme for c in ouverts])
 
 print(f"\n{'Passerelle MCP : tout passe' if not echecs else f'{echecs} échec(s).'}")

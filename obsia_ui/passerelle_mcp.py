@@ -216,6 +216,8 @@ class Passerelle:
                 f"{serveur.nom} : ne s'est pas ouvert en {self.delai_ouverture:g} s.")
         if "erreur" in issue:
             raise issue["erreur"]
+        if issue.get("client") is None:  # `ouvrir` n'a rien rendu (2e relecture de #289)
+            raise client_mcp.McpInjoignable(f"{serveur.nom} : l'ouverture n'a rendu aucun client.")
         return issue["client"]
 
     @staticmethod
