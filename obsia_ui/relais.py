@@ -801,8 +801,9 @@ class Relais:
                 self._fermer_cle(cle)
 
     def fermer_ponts(self, session: str) -> None:
-        """Ferme toutes les sockets d'une session (suppression, remise à zéro,
-        archivage) — détenteurs ou pas."""
+        """Ferme toutes les sockets d'une session — détenteurs ou pas. Appelée à
+        la suppression d'une conversation (seul geste qui la retire) ; ailleurs,
+        chaque détenteur rend sa place (`liberer`)."""
         if not session:
             return
         with self._verrou_ponts:

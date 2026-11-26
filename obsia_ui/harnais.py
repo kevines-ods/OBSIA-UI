@@ -537,87 +537,90 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     socket_pont = module_relais.socket_du_pont(
         contexte.socket_relais, pont_tenu, identite=contexte.identite_relais)
     if not socket_pont:
-        return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes : "
+        return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes "
+                "(plafond des sockets du relais atteint, ou identité refusée) : "
                 "aucune commande ne se lance.")
-    env.update(ENV_PROXY)
-    murs_admin = admin.montages(env.get("HOME", "")) if admin else []
-    if admin:
-        admin.recharger_si_vide()
-        env["SSH_AUTH_SOCK"] = admin.socket
+    # La place de détenteur se rend sur **tous** les chemins, exceptions
+    # comprises (accès distant qui casse, suivi qui lève) — relecture de #292.
     try:
-        processus = subprocess.Popen(
-            # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
-            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                        socket_relais=socket_pont) + murs_admin
-            + argv_du_transfereur(socket_pont, "harnais")
-            + ["/bin/bash", "-c",
-               _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
-            cwd=contexte.dossier, env=env,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            start_new_session=True)
-    except OSError as exc:
-        module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
-        return f"Erreur : la commande ne se lance pas ({exc.strerror or exc})."
-    morceaux: list[str] = []
-    taille = [0]
-    verrou = threading.Lock()
+        env.update(ENV_PROXY)
+        murs_admin = admin.montages(env.get("HOME", "")) if admin else []
+        if admin:
+            admin.recharger_si_vide()
+            env["SSH_AUTH_SOCK"] = admin.socket
+        try:
+            processus = subprocess.Popen(
+                # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
+                argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
+                            socket_relais=socket_pont) + murs_admin
+                + argv_du_transfereur(socket_pont, "harnais")
+                + ["/bin/bash", "-c",
+                   _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
+                cwd=contexte.dossier, env=env,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                start_new_session=True)
+        except OSError as exc:
+            return f"Erreur : la commande ne se lance pas ({exc.strerror or exc})."
+        morceaux: list[str] = []
+        taille = [0]
+        verrou = threading.Lock()
 
-    def pomper():
-        for octets in iter(lambda: processus.stdout.read1(4096), b""):
+        def pomper():
+            for octets in iter(lambda: processus.stdout.read1(4096), b""):
+                with verrou:
+                    morceaux.append(octets.decode("utf-8", errors="replace"))
+                    taille[0] += len(morceaux[-1])
+                    # Le tampon reste borné : seule la fin compte.
+                    while sum(len(m) for m in morceaux) > 4 * LIMITE_SORTIE and len(morceaux) > 1:
+                        morceaux.pop(0)
+
+        lecteur = threading.Thread(target=pomper, daemon=True)
+        lecteur.start()
+
+        def sortie() -> str:
             with verrou:
-                morceaux.append(octets.decode("utf-8", errors="replace"))
-                taille[0] += len(morceaux[-1])
-                # Le tampon reste borné : seule la fin compte.
-                while sum(len(m) for m in morceaux) > 4 * LIMITE_SORTIE and len(morceaux) > 1:
-                    morceaux.pop(0)
+                return "".join(morceaux)
 
-    lecteur = threading.Thread(target=pomper, daemon=True)
-    lecteur.start()
-
-    def sortie() -> str:
-        with verrou:
-            return "".join(morceaux)
-
-    debut = derniere_sortie = time.monotonic()
-    cause = ""
-    dernier = ""
-    vu = 0
-    while processus.poll() is None:
-        with verrou:
-            if taille[0] != vu:
-                vu, derniere_sortie = taille[0], time.monotonic()
-        if contexte.arret.is_set():
-            cause = "arrêtée par la personne"
-        elif time.monotonic() - derniere_sortie > contexte.silence:
-            cause = f"arrêtée : aucune sortie depuis {int(contexte.silence)} s (silence)"
-        elif time.monotonic() - debut > contexte.delai:
-            cause = f"arrêtée : garde-fou de {int(contexte.delai)} s dépassé"
-        if cause:
-            _tuer(processus)
-            break
-        actuelle = sortie()[-LIMITE_SUIVI:]
-        if actuelle != dernier:
-            dernier = actuelle
-            contexte.suivi({"commande": commande, "sortie": actuelle, "en_cours": True})
-        time.sleep(0.2)
-    lecteur.join(timeout=2)
-    code = processus.wait()
-    # La pompe peut rester accrochée si un descendant garde la sortie ouverte :
-    # le descripteur se ferme ici, pas au ramasse-miettes (revue #212).
-    try:
-        processus.stdout.close()
-    except OSError:
-        pass
-    # Le bac a fini : sa place de détenteur se rend (D1 bis du cadrage).
-    module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
-    texte = sortie()
-    complet = taille[0]
-    contexte.suivi({"commande": commande, "sortie": texte[-LIMITE_SUIVI:], "en_cours": False,
-                    "code": code, "cause": cause})
-    entete = f"Commande {cause}." if cause else f"Code de sortie {code}."
-    if complet > LIMITE_SORTIE:
-        texte = f"[… tronqué : seuls les {LIMITE_SORTIE} derniers caractères sur {complet}]\n" + texte[-LIMITE_SORTIE:]
-    return f"{entete}\n{texte}"
+        debut = derniere_sortie = time.monotonic()
+        cause = ""
+        dernier = ""
+        vu = 0
+        while processus.poll() is None:
+            with verrou:
+                if taille[0] != vu:
+                    vu, derniere_sortie = taille[0], time.monotonic()
+            if contexte.arret.is_set():
+                cause = "arrêtée par la personne"
+            elif time.monotonic() - derniere_sortie > contexte.silence:
+                cause = f"arrêtée : aucune sortie depuis {int(contexte.silence)} s (silence)"
+            elif time.monotonic() - debut > contexte.delai:
+                cause = f"arrêtée : garde-fou de {int(contexte.delai)} s dépassé"
+            if cause:
+                _tuer(processus)
+                break
+            actuelle = sortie()[-LIMITE_SUIVI:]
+            if actuelle != dernier:
+                dernier = actuelle
+                contexte.suivi({"commande": commande, "sortie": actuelle, "en_cours": True})
+            time.sleep(0.2)
+        lecteur.join(timeout=2)
+        code = processus.wait()
+        # La pompe peut rester accrochée si un descendant garde la sortie ouverte :
+        # le descripteur se ferme ici, pas au ramasse-miettes (revue #212).
+        try:
+            processus.stdout.close()
+        except OSError:
+            pass
+        texte = sortie()
+        complet = taille[0]
+        contexte.suivi({"commande": commande, "sortie": texte[-LIMITE_SUIVI:], "en_cours": False,
+                        "code": code, "cause": cause})
+        entete = f"Commande {cause}." if cause else f"Code de sortie {code}."
+        if complet > LIMITE_SORTIE:
+            texte = f"[… tronqué : seuls les {LIMITE_SORTIE} derniers caractères sur {complet}]\n" + texte[-LIMITE_SORTIE:]
+        return f"{entete}\n{texte}"
+    finally:
+        module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
 
 
 NOMS_NATIFS = frozenset(o["function"]["name"] for o in OUTILS)

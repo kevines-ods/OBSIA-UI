@@ -16,6 +16,7 @@ Le verdict ne bloque jamais : il rend tout de suite (D3).
 """
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from . import niveaux
@@ -24,8 +25,12 @@ ACCORDE, REFUSE = "accorde", "refuse"
 
 
 def identite(id_session: str, agent: str) -> str:
-    """L'identité d'une socket : `session/agent`, l'agent du tour."""
-    return f"{id_session}/{agent or 'principal'}"
+    """L'identité d'une socket : `session/agent`, l'agent du tour — normalisée
+    au format que le relais accepte (relecture de #292 : une fiche nommée
+    « Mon Agent » rendait toutes les commandes de la conversation impossibles)."""
+    propre = re.sub(r"[^a-z0-9:._-]+", "-", (agent or "principal").lower()).strip("-._:")
+    propre = (propre or "principal")[:60]
+    return f"{id_session}/{propre}"
 
 
 def fabriquer(magasin) -> Callable[[str, str, str, int], tuple[str, str]]:

@@ -171,12 +171,53 @@ if shutil.which("bwrap"):
     rep = commande("prud/batisseur")
     verifier("bac, conversation Prudent : 403 qui dit le niveau",
              "REPONSE HTTP/1.1 403" in rep and "prudent" in rep, rep[-400:])
-    restantes = [c for c in r._ponts if c[1] in ("dang/batisseur", "prud/batisseur")]
+    rep = commande(arbitre_reseau.identite("dang", "sa-v1"))
+    verifier("bac, sous-agent d'une conversation Dangereux : refusé (D8)",
+             "REPONSE HTTP/1.1 403" in rep and "sous-agent" in rep, rep[-300:])
+    # Relecture de #292 : la place se rend même quand la commande lève.
+    def suivi_qui_casse(etat):
+        raise RuntimeError("suivi cassé")  # dès le premier suivi, commande en cours
+    ctx = harnais.ContexteTerminal(dossier=travail, socket_relais=principal,
+                                   identite_relais="dang/casse", suivi=suivi_qui_casse)
+    try:
+        harnais.lancer(json.dumps({"commande": "echo un; sleep 0.3; echo deux"}), lambda d: True, ctx)
+    except RuntimeError:
+        pass
+    verifier("une commande qui lève rend quand même sa place",
+             not [c for c in r._ponts if c[1] == "dang/casse"], list(r._ponts))
+    restantes = [c for c in r._ponts if c[1] in ("dang/batisseur", "prud/batisseur", "dang/sa-v1")]
     verifier("après chaque commande, la place est rendue : plus de socket d'identité",
              restantes == [], restantes)
     shutil.rmtree(travail, ignore_errors=True)
 else:
     verifier("bwrap absent : la preuve de bout en bout est sautée", True)
+
+# Relecture de #292 : identité normalisée (une fiche « Mon Agent »).
+ident = arbitre_reseau.identite("sess9", "Mon Agent Bâtisseur")
+verifier("une identité tirée d'un nom libre est acceptée par le relais",
+         relais.socket_du_pont(principal, "direct", identite=ident) != "", ident)
+relais.liberer_pont(principal, "direct", identite=ident)
+
+# Relecture de #292 : un bac MCP qui ne se construit pas rend sa place.
+from obsia_ui import client_mcp  # noqa: E402
+vrai = client_mcp.argv_du_bac
+
+
+def casse(*a, **k):
+    raise client_mcp.McpInjoignable("bac impossible (épreuve)")
+
+
+client_mcp.argv_du_bac = casse
+try:
+    client_mcp.ouvrir("epreuve", {"type": "stdio", "command": "/bin/true", "args": []},
+                      confinement=client_mcp.Confinement(principal, identite="sessmcp/batisseur"))
+except Exception:
+    pass
+finally:
+    client_mcp.argv_du_bac = vrai
+verifier("MCP : bac impossible → place et déclaration rendues",
+         not [c for c in r._ponts if c[1] == "sessmcp/batisseur"]
+         and "mcp:epreuve" not in relais._PONTS_DECLARES, (list(r._ponts), list(relais._PONTS_DECLARES)))
 
 r.arreter()
 print(f"\n{echecs} échec(s)." if echecs else "\nToutes les vérifications passent.")

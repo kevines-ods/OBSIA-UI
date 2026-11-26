@@ -326,7 +326,18 @@ class ClientStdio(Client):
         env.update({k: str(v) for k, v in (lancement.get("env") or {}).items()})
         argv = [lancement.get("command", "")] + [str(a) for a in lancement.get("args") or []]
         if confinement != HORS_BAC:
-            argv = self._dans_le_bac(nom, lancement, argv, env, confinement)
+            try:
+                argv = self._dans_le_bac(nom, lancement, argv, env, confinement)
+            except BaseException:
+                # Relecture de #292 : un bac qui ne se construit pas (cache non
+                # inscriptible, déclaration refusée, RefusBac) rend sa place
+                # et sa déclaration — sans `fermer()`, rien d'autre ne le ferait.
+                if getattr(self, "_pont_declare", ""):
+                    from . import relais as module_relais
+                    module_relais.retirer_pont(self._pont_declare)
+                    self._pont_declare = ""
+                self._rendre_place()
+                raise
         try:
             self._proc = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -386,8 +397,8 @@ class ClientStdio(Client):
         except DeclarationRefusee as exc:
             raise McpInjoignable(f"{nom} : déclaration « bac » refusée — {exc}.") from exc
         proteges += tuple(git_imbriques(decl["ecriture"]))
-        # Le pont se déclare en dernier : aucune erreur ne peut plus le laisser
-        # compté sans serveur (le Popen qui échoue le retire).
+        # Le pont se déclare tard ; ce qui échoue ensuite (argv_du_bac, Popen)
+        # le retire, avec la place sur la socket d'identité (relecture de #292).
         module_relais.declarer_pont(pont(nom), decl["reseau"])
         self._pont_declare = pont(nom)
         return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
