@@ -576,7 +576,8 @@ class AgentsMixin:
                     # — l'arbitre ne lui accorde rien hors liste (D8), et le
                     # journal du relais dit de quelle conversation il sort.
                     identite_relais=arbitre_reseau.identite(
-                        session.id, "sa-" + str(version.get("id") or version.get("agent") or "")),
+                        session.id, str(version.get("id") or version.get("agent") or ""),
+                        sous_agent=True),
                     dossier=ouvert,
                     zones=commun.zones_de_lecture(self.deps.config),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))

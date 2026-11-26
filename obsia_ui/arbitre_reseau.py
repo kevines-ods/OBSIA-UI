@@ -24,13 +24,19 @@ from . import niveaux
 ACCORDE, REFUSE = "accorde", "refuse"
 
 
-def identite(id_session: str, agent: str) -> str:
+def identite(id_session: str, agent: str, sous_agent: bool = False) -> str:
     """L'identité d'une socket : `session/agent`, l'agent du tour — normalisée
     au format que le relais accepte (relecture de #292 : une fiche nommée
     « Mon Agent » rendait toutes les commandes de la conversation impossibles)."""
     propre = re.sub(r"[^a-z0-9:._-]+", "-", (agent or "principal").lower()).strip("-._:")
-    propre = (propre or "principal")[:60]
-    return f"{id_session}/{propre}"
+    propre = (propre or "principal")[:57]
+    # Le préfixe `sa-` est réservé aux sous-agents : un agent principal nommé
+    # « SA Truc » ne doit pas être refusé partout comme sous-agent.
+    if sous_agent:
+        propre = propre if propre.startswith("sa-") else "sa-" + propre
+    elif propre.startswith("sa-"):
+        propre = "ag-" + propre
+    return f"{id_session}/{propre[:60]}"
 
 
 def fabriquer(magasin) -> Callable[[str, str, str, int], tuple[str, str]]:

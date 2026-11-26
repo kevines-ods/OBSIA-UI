@@ -194,6 +194,11 @@ else:
 
 # Relecture de #292 : identité normalisée (une fiche « Mon Agent »).
 ident = arbitre_reseau.identite("sess9", "Mon Agent Bâtisseur")
+verifier("un agent principal nommé « SA Truc » n'est pas pris pour un sous-agent",
+         not arbitre_reseau.identite("s", "SA Truc").split("/", 1)[1].startswith("sa-"),
+         arbitre_reseau.identite("s", "SA Truc"))
+verifier("un sous-agent porte toujours le préfixe sa-",
+         arbitre_reseau.identite("s", "v1", sous_agent=True) == "s/sa-v1")
 verifier("une identité tirée d'un nom libre est acceptée par le relais",
          relais.socket_du_pont(principal, "direct", identite=ident) != "", ident)
 relais.liberer_pont(principal, "direct", identite=ident)
