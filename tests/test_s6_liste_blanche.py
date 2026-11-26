@@ -280,16 +280,26 @@ def main():
              and refus[0].get("port") == port_voisine, str(lignes[-2:]))
 
     reponse, _ = CONNECT(None, "V3", f"127.0.0.1:{port_autorise}")
-    verifier("un transféreur sans pont (cas hérité) reçoit 403",
-             reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
+    verifier("un transféreur sans pont (cas hérité) reçoit 403, sans « pont « ? » »",
+             reponse.startswith(b"HTTP/1.1 403") and b"X-Obsia-Refus: sans_pont" in reponse
+             and "« ? »" not in reponse.decode("utf-8", "replace")
+             and "sans pont" in reponse.decode("utf-8", "replace"), str(reponse[:300]))
+    # Une cible invalide se nomme et se consigne aussi (relecture de #290).
+    reponse, _ = CONNECT("acp:claude", "V5", "example.com.:443")
+    verifier("une cible invalide reçoit 400 qui se nomme",
+             reponse.startswith(b"HTTP/1.1 400") and b"X-Obsia-Refus: cible_invalide" in reponse
+             and "pas une panne" in reponse.decode("utf-8", "replace"), str(reponse[:200]))
+    verifier("… et se consigne au journal",
+             any(l.get("refus") == "cible_invalide" for l in journal(5)), str(journal(5)[-1:]))
     reponse, _ = CONNECT("acp:vibe", "V4", f"127.0.0.1:{port_autorise}")
     verifier("un pont absent de la liste reçoit 403, X-Obsia-Refus: pont_inconnu",
              reponse.startswith(b"HTTP/1.1 403") and b"X-Obsia-Refus: pont_inconnu" in reponse,
              str(reponse[:120]))
     lignes = journal(4)
     inconnus = [l for l in lignes if l.get("refus") == "pont_inconnu"]
-    verifier("les deux refus sont consignés « pont_inconnu »",
-             len(inconnus) == 2, str(lignes[-2:]))
+    sans = [l for l in lignes if l.get("refus") == "sans_pont"]
+    verifier("refus consignés : « sans_pont » (socket principale), « pont_inconnu » (pont absent)",
+             len(inconnus) == 1 and len(sans) == 1, str(lignes[-2:]))
 
     # Pont authentifié (2026-11-24) : le constat du 2026-11-22 (« le pont
     # est auto-déclaré, l'usurpation reste bornée à l'union des listes ») est

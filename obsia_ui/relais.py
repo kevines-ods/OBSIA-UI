@@ -759,12 +759,23 @@ class Relais:
         une panne réseau (2026-11-26, un modèle direct sur huggingface.co).
         Le `503` reste aux vraies indisponibilités (plafonds, tête illisible).
         L'explication ne cite que ce que le client a lui-même envoyé."""
-        if raison in ("hors_liste", "pont_inconnu"):
-            texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} n'est pas dans la "
-                     f"liste blanche du pont « {pont or '?'} ». Ce n'est pas une panne "
-                     "réseau. Demande à la personne d'autoriser cette destination.\n")
+        if raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide"):
+            if raison == "cible_invalide":
+                statut = b"HTTP/1.1 400 Bad Request\r\n"
+                texte = ("Refusé par OBSIA-UI (relais) : la destination demandée n'est pas "
+                         "un hôte:port valide (nom DNS, IPv4 ou [IPv6], sans point final). "
+                         "Ce n'est pas une panne réseau.\n")
+            else:
+                statut = b"HTTP/1.1 403 Forbidden\r\n"
+                # Sans pont (socket principale) : aucune liste ne s'applique —
+                # « pont « ? » » faisait croire à un relais cassé (relecture de #290).
+                ou = (f"la liste blanche du pont « {pont} »" if pont
+                      else "aucune liste blanche (connexion sans pont)")
+                texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} n'est pas autorisé "
+                         f"par {ou}. Ce n'est pas une panne réseau. Demande à la personne "
+                         "d'autoriser cette destination.\n")
             corps = texte.encode("utf-8")
-            reponse = (b"HTTP/1.1 403 Forbidden\r\n"
+            reponse = (statut
                        + f"X-Obsia-Refus: {raison}\r\n".encode()
                        + b"Content-Type: text/plain; charset=utf-8\r\n"
                        + f"Content-Length: {len(corps)}\r\n".encode()
@@ -820,11 +831,13 @@ class Relais:
                 return
             hote, port, a_ecrire = self._decortiquer(lignes[0].strip(), lignes)
             if not self._hote_valide(hote, port):
-                client.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                # Un refus qui se nomme et se consigne (relecture de #290) —
+                # l'hôte invalide n'est pas recopié, ni au client ni au journal.
+                self._refuser(client, "cible_invalide", sous_agent=sous_agent)
                 return
             # S6 (2026-11-22) : la liste blanche par pont — un refus se dit
-            # (503 propre au pont) et se consigne, champ `refus` en évidence
-            # dans la vue S5. Pont non nommé ou hors liste : fail-closed.
+            # (403 qui se nomme, 2026-11-26) et se consigne, champ `refus` en
+            # évidence dans la vue S5. Pont non nommé ou hors liste : fail-closed.
             la_liste = avec_ponts_declares(self._la_liste())
             # Le pont `admin` garde la liste `direct` : une version « accès
             # distant » installe et pousse comme les autres (relecture de #280).
@@ -832,7 +845,8 @@ class Relais:
                 la_liste = {**la_liste, "admin": list(la_liste.get("admin", []))
                             + list(la_liste.get("direct", []))}
             if not autorise_pont(la_liste, pont, hote, port):
-                raison = "hors_liste" if pont in la_liste else "pont_inconnu"
+                raison = ("sans_pont" if not pont
+                          else "hors_liste" if pont in la_liste else "pont_inconnu")
                 self._refuser(client, raison, sous_agent=sous_agent,
                               hote=hote, port=port, pont=pont or "")
                 return
