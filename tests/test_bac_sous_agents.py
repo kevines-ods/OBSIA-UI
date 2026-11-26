@@ -317,7 +317,7 @@ def main():
             relais_run.arreter()
             shutil.rmtree(dossier_run, ignore_errors=True)
             verifier("dans le bac : la socket du relais sous /run/user reste joignable après le masque",
-                     "503" in joint.stdout, f"{joint.stdout!r} {joint.stderr[-200:]!r}")
+                     "403" in joint.stdout, f"{joint.stdout!r} {joint.stderr[-200:]!r}")
         else:
             print(f"[-- ] non mesuré : {run_user} absent ou non inscriptible")
 

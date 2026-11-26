@@ -8,7 +8,7 @@ droits de l'interface et un réseau libre. Ce fichier prouve, sur un vrai bac
   2. rien de déclaré : bac fermé — aucune écriture, aucune sortie réseau ;
   3. ce qui est déclaré revient : écriture sur le chemin nommé, lecture d'un
      fichier caché de `$HOME`, sortie vers l'adresse listée — et rien d'autre
-     (une adresse non listée : 503, consignée sous le pont `mcp:<nom>`) ;
+     (une adresse non listée : 403 qui se nomme, consignée sous le pont `mcp:<nom>`) ;
   4. `$HOME` et `/run` restent masqués (aucune socket de l'hôte) ;
   5. la déclaration ne part jamais dans la forme ACP.
 """
@@ -183,7 +183,7 @@ r = sonder("ferme", lancement())
 verifier("non déclaré : aucune écriture", r["ecrit_declare"] != "ecrit" and r["ecrit_ailleurs"] != "ecrit", r)
 verifier("non déclaré : fichier de la maison invisible", r["lecture_cachee"] != "lu-dans-le-bac", r)
 verifier("non déclaré : aucune sortie, même vers une cible joignable",
-         "503" in r["permis"] and "503" in r["refuse"] and r["direct"] == "coupe", r)
+         "403" in r["permis"] and "403" in r["refuse"] and r["direct"] == "coupe", r)
 
 # 3. déclaré
 r = sonder("ouvert", lancement({"ecriture": [declare], "lecture": [cache],
@@ -193,7 +193,7 @@ verifier("déclaré : pas d'écriture ailleurs", r["ecrit_ailleurs"] != "ecrit"
          and not os.path.exists(os.path.join(ailleurs, "t.txt")), r)
 verifier("déclaré : le fichier nommé en lecture se lit", r["lecture_cachee"] == "lu-dans-le-bac", r)
 verifier("déclaré : l'adresse listée passe par le relais", " 200" in r["permis"], r)
-verifier("déclaré : une adresse non listée est refusée (503)", "503" in r["refuse"], r)
+verifier("déclaré : une adresse non listée est refusée (403)", "403" in r["refuse"], r)
 verifier("déclaré : une sortie directe reste coupée", r["direct"] == "coupe", r)
 time.sleep(0.3)
 journal = open(le_relais.journal, encoding="utf-8").read() if os.path.exists(le_relais.journal) else ""

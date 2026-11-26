@@ -158,7 +158,7 @@ time.sleep(0.3)
 verifier("ssh sort par le relais vers la machine listée (bannière du client reçue)",
          banniere and banniere[0].startswith(b"SSH-2.0-OpenSSH"), (banniere, r[-300:]))
 r = lancer("ssh -o ConnectTimeout=5 -o HostName=192.0.2.1 essai true 2>&1; echo FIN")
-verifier("une machine hors liste est refusée par le relais", "hors liste" in r or "503" in r, r[-300:])
+verifier("une machine hors liste est refusée par le relais (403)", "403" in r, r[-300:])
 pid_avant = agent._pid
 lancer("true")
 lancer("true")
