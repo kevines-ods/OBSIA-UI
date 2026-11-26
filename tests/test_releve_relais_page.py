@@ -76,6 +76,11 @@ def main():
         f.write(ligne("semainiere", "api.mistral.ai", 443, 50, 80, "10:05") + "\n")
         f.write(ligne("semainiere", "api.anthropic.com", 443, 30, 40, "10:10") + "\n")
         f.write(ligne("semainiere", "", 0, 0, 0, "10:15", refus="plafond_de_version") + "\n")
+        # T3 de la carte réseau : une carte posée n'est ni un refus ni une connexion.
+        f.write(json.dumps({"horodatage": "2026-11-17T10:20:00+0100", "sous_agent": "",
+                            "hote": "hf.co", "port": 443, "octets_montants": 0,
+                            "octets_descendants": 0, "duree_ms": 0,
+                            "verdict": "carte_posee"}) + "\n")
         # Revue #233 : des lignes forgées par un dessous (types mensongers).
         # La vue doit les tenir — vue inconnue, volume nul — sans jamais faire
         # disparaître les lignes valides autour d'elles.
@@ -142,6 +147,11 @@ def main():
              panneau.get("refusEnEvidence", 0) >= 1 and "plafond_de_version" in texte,
              (panneau.get("refusEnEvidence"), texte[:200]))
 
+    verifier("une carte posée se dit « carte réseau posée », pas « refus du relais »",
+             "carte réseau posée à la personne vers hf.co" in texte
+             and "refus du relais (carte_posee)" not in texte, texte[:400])
+    verifier("une carte posée ne se compte pas comme une connexion établie",
+             "hf.co:443" not in texte, texte[:400])
     verifier("la ligne forgée ne fait pas disparaître les valides : la cible la plus vue est là avec ses 2 connexions",
              "api.mistral.ai:443" in texte and "2 connexions, 430 octets" in texte, texte[:300])
     verifier("la ligne forgée ne grossit aucun volume : 430 + 70 octets, pas plus",

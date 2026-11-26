@@ -85,7 +85,10 @@ function carteDeCourrierRecu(noms, traites, tourId) {
 function cartesReseau(cartes, tourId) {
   let html = "";
   for (const c of cartes || []) {
-    const statut = c.statut || "";
+    // Le délai de l'accord (30 min) se lit aussi ici : une carte affichée
+    // longtemps sans relecture ne propose plus un geste qui serait refusé.
+    const vieille = typeof c.pose === "number" && Date.now() / 1000 - c.pose > 30 * 60;
+    const statut = vieille && (c.statut === "en_attente" || c.statut === "autorisee") ? "expiree" : (c.statut || "");
     const suite = { autorisee: " — autorisée une fois", refusee: " — refusée", expiree: " — expirée" }[statut] || "";
     html += `<div class="action-card carte-reseau" role="group" aria-label="accès réseau demandé">`;
     html += `<div class="courrier-titre">Accès réseau demandé${suite}</div>`;

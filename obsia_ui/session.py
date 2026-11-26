@@ -756,6 +756,8 @@ class MagasinDeSessions:
                 raise FilOccupe(en_vol, geste="envoyer")
             session.tours.append(tour)
             self._tours_en_vol.setdefault(session.id, set()).add(tour.id)
+            # D5 : un tour de plus peut rendre inutile l'accord d'une carte.
+            self._expirer_cartes_reseau(session, time.time())
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
         return tour
 
@@ -1075,12 +1077,45 @@ class MagasinDeSessions:
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
 
+    # Invariant sur lequel repose D4 : pendant qu'un tour vole, **un seul**
+    # autre tour peut s'ajouter à la session — le délégué que
+    # `_traiter_delegation` lance sans `seul=True`. Tout autre tour (personne,
+    # réveil, boucle) attend la fin du tour en vol (`seul=True`, `FilOccupe`).
+    # C'est ce qui permet de dire « le tour de la carte, ou au plus un tour
+    # après lui » sans confondre le délégué avec le tour suivant de la personne.
+
     @staticmethod
-    def _carte_reseau_sert(session: Session, index_pose: int, carte: dict, maintenant: float) -> bool:
-        """D4 : une carte (et son accord) vaut pour le tour où elle a été posée
-        et le suivant de la session, jamais plus de 30 minutes après la pose."""
-        return (maintenant - carte.get("pose", 0) <= DUREE_ACCORD_RESEAU
-                and len(session.tours) <= index_pose + 2)
+    def _carte_reseau_sert(carte: dict, maintenant: float) -> bool:
+        """D4, le délai : jamais plus de 30 minutes après la pose. Le « tour
+        de pose ou le suivant » se règle à l'appelant, par index."""
+        return maintenant - carte.get("pose", 0) <= DUREE_ACCORD_RESEAU
+
+    def _carte_tranchable(self, session: Session, index_pose: int, carte: dict,
+                          maintenant: float) -> bool:
+        """Une carte se tranche tant que son accord peut servir : dans le délai,
+        et son tour encore en vol ou suivi d'au plus un tour (l'invariant
+        ci-dessus). Appelé sous le verrou."""
+        en_vol = self._tours_en_vol.get(session.id, set())
+        return (self._carte_reseau_sert(carte, maintenant)
+                and (session.tours[index_pose].id in en_vol
+                     or len(session.tours) <= index_pose + 2))
+
+    def _expirer_cartes_reseau(self, session: Session, maintenant: float) -> bool:
+        """Marque « expirée » chaque carte dont l'accord ne peut plus servir —
+        en attente comme autorisée — pour que l'écran ne propose plus ses
+        boutons ni ne dise « autorisée une fois » à tort (D5). La décision prise
+        reste lisible dans `decision`. Appelé sous le verrou ; dit si quelque
+        chose a changé."""
+        change = False
+        for i, tour in enumerate(session.tours):
+            for carte in tour.cartes_reseau:
+                if carte.get("statut") in ("en_attente", "autorisee") \
+                        and not self._carte_tranchable(session, i, carte, maintenant):
+                    if carte["statut"] == "autorisee":
+                        carte["decision"] = "autorisee"
+                    carte["statut"] = "expiree"
+                    change = True
+        return change
 
     def carte_reseau(self, session: Session, agent: str, pont: str, destination: str,
                      outil: str, maintenant: float | None = None) -> tuple[str, dict | None]:
@@ -1105,11 +1140,14 @@ class MagasinDeSessions:
             if tour is None:
                 return "sans_tour", None
             index = session.tours.index(tour)
+            # Le tour de l'agent et celui qui le précède : c'est l'index du tour
+            # **courant** qui borne l'accord à « ce tour et le suivant » — jamais
+            # la longueur de la session, qu'un délégué allonge (relecture de #293).
             for i in range(index, max(index - 2, -1), -1):
                 for carte in reversed(session.tours[i].cartes_reseau):
                     if (carte.get("pont") != pont or carte.get("destination") != destination
                             or carte.get("statut") == "expiree"
-                            or not self._carte_reseau_sert(session, i, carte, maintenant)):
+                            or not self._carte_reseau_sert(carte, maintenant)):
                         continue
                     etat = carte["statut"]
                     return ("deja_posee" if etat == "en_attente" else etat), dict(carte)
@@ -1132,9 +1170,11 @@ class MagasinDeSessions:
                                  for c in t.cartes_reseau if c.get("id") == id_carte), (-1, None))
             if carte is None:
                 return "introuvable", None
+            if carte.get("statut") == "expiree":
+                return "expiree", dict(carte)
             if carte.get("statut") != "en_attente":
                 return "deja_tranchee", dict(carte)
-            if not self._carte_reseau_sert(session, index, carte, maintenant):
+            if not self._carte_tranchable(session, index, carte, maintenant):
                 carte["statut"] = "expiree"
                 code = "expiree"
             else:

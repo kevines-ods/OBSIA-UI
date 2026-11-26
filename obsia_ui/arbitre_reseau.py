@@ -1,4 +1,4 @@
-"""L'arbitre des destinations hors liste (tranche 2 de la carte réseau,
+"""L'arbitre des destinations hors liste (tranches 2 et 3 de la carte réseau,
 `docs/CADRAGE-identite-session-relais.md`).
 
 Le relais connaît une identité « session/agent » par la socket qui reçoit la
@@ -31,9 +31,10 @@ NIVEAUX_A_CARTE = ("confiance", "autonome")
 
 
 def outil_du_pont(pont: str) -> str:
-    """Ce que la carte nomme comme outil demandeur : le MCP, ou les commandes."""
+    """Ce que la carte nomme comme demandeur : le pont le sait, pas l'outil
+    exact — un serveur MCP, ou les commandes de l'agent (relecture de #293)."""
     if pont.startswith("mcp:"):
-        return f"l'outil MCP « {pont[4:]} »"
+        return f"le serveur MCP « {pont[4:]} »"
     return "les commandes de l'agent" + (" (accès distant)" if pont == "admin" else "")
 
 
@@ -76,8 +77,8 @@ def fabriquer(magasin) -> Callable[[str, str, str, int], tuple[str, str]]:
                 return REFUSE, (f"la personne a refusé {destination} pour ce pont — "
                                 "continue sans cette destination")
             if etat == "sans_tour":
-                return REFUSE, ("aucun tour en cours dans cette conversation : "
-                                "aucune carte ne peut être posée à la personne")
+                return REFUSE, (f"aucun tour en cours pour l'agent « {agent} » dans cette "
+                                "conversation : aucune carte ne peut être posée à la personne")
             deja = "déjà posée" if etat == "deja_posee" else "posée"
             return CARTE_POSEE, (f"une carte est {deja} à la personne pour {destination} ; "
                                  "continue sans cette destination, et relance quand elle "

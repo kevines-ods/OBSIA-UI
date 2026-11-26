@@ -339,12 +339,17 @@ document.getElementById("tache").addEventListener("click", (e) => {
   const reseau = e.target.closest("[data-reseau-decision]");
   if (reseau) {
     tenter(async () => {
-      await appel("POST", `/sessions/${idSessionCourante}/carte-reseau`, {
-        tour: reseau.dataset.reseauTour,
-        carte: reseau.dataset.reseauCarte,
-        decision: reseau.dataset.reseauDecision,
-      });
-      await rafraichir();
+      // Relu même sur un refus (409 « expirée », « déjà tranchée ») : la
+      // carte doit perdre ses boutons et dire son état (relecture de #293).
+      try {
+        await appel("POST", `/sessions/${idSessionCourante}/carte-reseau`, {
+          tour: reseau.dataset.reseauTour,
+          carte: reseau.dataset.reseauCarte,
+          decision: reseau.dataset.reseauDecision,
+        });
+      } finally {
+        await rafraichir();
+      }
     });
   }
   const traite = e.target.closest("[data-courrier-traite]");

@@ -890,8 +890,10 @@ class Relais:
             client.close()
         except OSError:
             pass
-        self._consigner(sous_agent, hote, port, 0, 0, 0,
-                        refus="carte_posee" if carte else raison, session=session)
+        # Une carte posée n'est pas un refus : elle se consigne en `verdict`,
+        # pour que le relevé S5 ne la dise pas « refus du relais » (#293).
+        self._consigner(sous_agent, hote, port, 0, 0, 0, refus="" if carte else raison,
+                        session=session, verdict="carte_posee" if carte else "")
 
     def _servir(self, client: socket.socket, pont_de_la_socket: "Optional[str]" = None,
                 identite: str = "") -> None:
@@ -1182,7 +1184,7 @@ class Relais:
     # -------------------------------------------------------------- journal
     def _consigner(self, sous_agent: str, hote: str, port: int,
                    montants: int, descendants: int, duree_ms: int,
-                   refus: str = "", session: str = "") -> None:
+                   refus: str = "", session: str = "", verdict: str = "") -> None:
         """Une ligne, une connexion : horodatage, version, hôte, port,
         octets, durée — rien d'autre. Jamais une valeur d'en-tête, jamais un
         contenu, jamais une URL. Sans cible et sans refus, rien (la sonde de
@@ -1201,6 +1203,8 @@ class Relais:
             entree["refus"] = refus[:40]
         if session:
             entree["session"] = session[:130]
+        if verdict:
+            entree["verdict"] = verdict[:40]
         ligne = json.dumps(entree, ensure_ascii=False)
         with self._verrou:
             self._tourner_si_gros()
