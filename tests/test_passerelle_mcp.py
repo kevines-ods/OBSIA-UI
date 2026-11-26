@@ -22,7 +22,8 @@ sur un faux pont vibe qui appelle l'outil par HTTP comme un vrai :
      relais si sa liste la déclare — la page d'accueil `/` comprise (le relais
      réécrivait mal un chemin vide) — et pas un port hors liste (chrome-devtools
      vers l'appli en cours de construction, décision du 2026-11-26) ;
- 12. le relais réécrit toute requête absolue en forme origine.
+ 12. le relais réécrit toute requête absolue en forme origine, et ferme la
+     connexion après elle (la suivante serait passée brute).
 
 Usage : python3 tests/test_passerelle_mcp.py
 """
@@ -296,6 +297,16 @@ try:
         _, _, tete = module_relais.Relais._decortiquer(brute, [brute, "Host: h:81"])
         verifier(f"le relais réécrit « {brute} » en forme origine",
                  (tete or b"").decode().startswith(premiere + "\r\n"), tete)
+    # Une requête par connexion : sans quoi la suivante (Chromium garde sa
+    # connexion au proxy) passerait brute, en forme absolue.
+    brute = "GET http://h:81/a HTTP/1.1"
+    _, _, tete = module_relais.Relais._decortiquer(
+        brute, [brute, "Host: h:81", "Proxy-Connection: keep-alive", "Connection: keep-alive", "Keep-Alive: 300"])
+    lignes_tete = (tete or b"").decode().split("\r\n")
+    verifier("HTTP simple : une seule requête par connexion (Connection: close)",
+             "Connection: close" in lignes_tete
+             and not any(l.lower().startswith(("proxy-connection:", "keep-alive:", "connection: keep"))
+                         for l in lignes_tete), lignes_tete)
 
     # -- 9. le coffre -----------------------------------------------------------
     verifier("rien n'est écrit dans le coffre", empreinte(coffre) == avant)

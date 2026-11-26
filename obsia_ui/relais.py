@@ -972,8 +972,13 @@ class Relais:
             # Toujours en forme origine, chemin vide compris (2026-11-26 :
             # `GET http://h/` partait tel quel, et un serveur local rendait 404).
             premiere = f"{morceaux[0]} /{chemin} {protocol}"
-            tete = "\r\n".join([premiere]
-                               + [l for l in lignes[1:] if l.strip()]) + "\r\n\r\n"
+            # Une requête par connexion (relecture de #289) : après la tête,
+            # le relais ne fait que recopier — une requête suivante sur la
+            # même connexion (Chromium garde la sienne) partirait brute, en
+            # forme absolue. Le serveur ferme après sa réponse.
+            gardees = [l for l in lignes[1:] if l.strip() and not l.lower().startswith(
+                ("connection:", "proxy-connection:", "keep-alive:"))]
+            tete = "\r\n".join([premiere] + gardees + ["Connection: close"]) + "\r\n\r\n"
             return hote, port, tete.encode("latin-1", "replace")
         return "", 0, None
 
