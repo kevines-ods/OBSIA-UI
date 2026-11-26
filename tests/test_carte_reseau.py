@@ -196,6 +196,25 @@ t3 = magasin.demarrer_tour(s, "tour suivant de la personne")
 verifier("deux tours plus loin (délégué compris) : l'accord autorisé se marque expiré, décision gardée",
          c["statut"] == "expiree" and c.get("decision") == "autorisee", c)
 
+# Contre-relecture de #293 : un délégué lancé pendant le tour **suivant**.
+s = session_au_niveau("confiance")
+t0 = magasin.demarrer_tour(s, "tour 0")
+arbitre(qui(s), "direct", "hf.co", 443)
+c = t0.cartes_reseau[0]
+magasin.terminer_tour(s, t0)
+code, _ = magasin.decider_carte_reseau(s, t0.id, c["id"], True)
+verifier("aucun tour en vol : la personne tranche entre deux tours", code == "ok", code)
+t1 = magasin.demarrer_tour(s, "tour 1")
+delegue = magasin.demarrer_tour(s, "délégué du tour 1", agent="assistant")
+verifier("délégué pendant le tour suivant : l'accord n'est pas expiré", c["statut"] == "autorisee", c)
+verifier("… la relance du tour suivant passe, sans carte neuve",
+         arbitre(qui(s), "direct", "hf.co", 443)[0] == "accorde" and t1.cartes_reseau == [],
+         t1.cartes_reseau)
+magasin.terminer_tour(s, delegue)
+magasin.terminer_tour(s, t1)
+magasin.demarrer_tour(s, "tour d'après")
+verifier("… et l'accord s'éteint au tour d'après", c["statut"] == "expiree", c)
+
 # 5. la route
 class FauxServeur(SessionsMixin):
     def __init__(self):

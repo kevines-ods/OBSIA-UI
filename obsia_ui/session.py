@@ -1096,8 +1096,13 @@ class MagasinDeSessions:
         et son tour encore en vol ou suivi d'au plus un tour (l'invariant
         ci-dessus). Appelé sous le verrou."""
         en_vol = self._tours_en_vol.get(session.id, set())
+        # Trois cas : le tour de pose vole ; le tour suivant vole (un délégué a
+        # pu s'ajouter derrière lui — contre-relecture de #293) ; ou rien ne
+        # vole et au plus un tour a suivi (la personne tranche entre deux tours).
         return (self._carte_reseau_sert(carte, maintenant)
                 and (session.tours[index_pose].id in en_vol
+                     or (index_pose + 1 < len(session.tours)
+                         and session.tours[index_pose + 1].id in en_vol)
                      or len(session.tours) <= index_pose + 2))
 
     def _expirer_cartes_reseau(self, session: Session, maintenant: float) -> bool:
