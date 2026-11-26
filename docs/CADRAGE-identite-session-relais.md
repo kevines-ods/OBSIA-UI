@@ -58,7 +58,9 @@ comportement d'aujourd'hui.
 32` (`relais.py`), sans aucune fermeture unitaire ; une session réelle demande
 6 à 9 ponts (`direct`, `admin`, chaque `mcp:*` à `bac.reseau`, `acp:*`) : cinq
 conversations épuisent le relais. T2 livre donc un **compteur de détenteurs**
-par socket : `socket_du_pont` le prend (un bac qui démarre, un MCP qui s'ouvre),
+par socket : `socket_du_pont` le prend (un bac qui démarre, un MCP qui s'ouvre)
+et le rend dans un `finally` autour de la vie du processus ; un nettoyage de fin
+de tour rend ce que tient encore un processus mort (OOM, `SIGKILL`) ;
 `liberer_pont` le rend (le bac fini, le MCP fermé — sur le chemin direct, à la
 fin de chaque tour) ; la socket se ferme quand son dernier détenteur l'a
 rendue, et `fermer_ponts(session)` vide tout à la suppression, à l'archivage
@@ -95,7 +97,7 @@ relance après la réponse.
 **D4 — « Une fois » = cette destination, pour ce tour et le suivant.** L'accord
 se garde côté gestionnaire, clé (session, pont, `hôte:port`), avec le tour où
 la carte a été posée ; il vaut pour ce tour **et le tour suivant de la même
-session**, puis disparaît. Pourquoi le suivant : un modèle qui reçoit
+session**, et jamais plus de 30 minutes après la carte, puis disparaît. Pourquoi le suivant : un modèle qui reçoit
 `carte_posee` peut finir son tour (« j'attends ta réponse ») ; si la carte
 mourait avec lui, la relance poserait une carte neuve, sans fin. Une carte
 reste tranchable tant que son accord pourrait servir. Le pont est dans la
@@ -113,12 +115,15 @@ chemins et en zones. La carte réseau vit dans une **liste** du tour
 (`tour.cartes_reseau`), affichée à part : destination `hôte:port`, pont, outil
 demandeur, « Autoriser une fois » / « Refuser ». Une carte d'écriture et une
 carte réseau coexistent ; deux outils qui demandent la même destination
-posent deux cartes (le pont est dans la clé). Le tour qui la reçoit : celui
+posent deux cartes (le pont est dans la clé) : voulu — on consent à un outil
+qui sort, pas seulement à une destination. Le tour qui la reçoit : celui
 de l'**agent de l'identité** (une délégation fait voler deux tours à la fois —
 le parent et le délégué) ; aucun tour en vol pour cet agent → `refuse`,
 « aucun tour en cours ». Sur le chemin direct les MCP se ferment à la fin de
 chaque tour : ce cas vise les réveils (courrier, compte rendu de sous-agent)
-et les restes.
+et les restes. La carte reste affichée sur son tour dans le fil (les tours ne
+disparaissent pas) et s'y tranche tant que son accord peut servir ; au-delà,
+elle se marque « expirée », comme une carte d'écriture sans réponse.
 
 **D6 — Périmètre des ponts.** La carte concerne `direct`, `admin`, `mcp:*`.
 Les ponts ACP gardent leur liste fixe (télémétrie bloquée volontairement,
@@ -149,8 +154,8 @@ niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 - Le cadre du prompt dit qu'un 403 « carte posée » se relance après la
   réponse de la personne, au besoin au message suivant.
 - Une carte réseau ne s'accorde **jamais** d'office en dessous de Dangereux (hors cran « sorties assumées », D4 bis).
-- Les sockets d'une session se ferment avec la session ou après inactivité ;
-  leur nombre reste borné (D1 bis).
+- Les sockets se ferment quand leur dernier détenteur les rend, ou avec la
+  session — jamais pour inactivité ; leur nombre reste borné (D1 bis).
 - Rien de ce que la carte accorde n'entre dans la liste blanche persistante.
 
 ## Hors périmètre
