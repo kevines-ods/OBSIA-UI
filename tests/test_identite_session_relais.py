@@ -171,7 +171,7 @@ if shutil.which("bwrap"):
     rep = commande("prud/batisseur")
     verifier("bac, conversation Prudent : 403 qui dit le niveau",
              "REPONSE HTTP/1.1 403" in rep and "prudent" in rep, rep[-400:])
-    rep = commande(arbitre_reseau.identite("dang", "sa-v1"))
+    rep = commande(arbitre_reseau.identite("dang", "v1", sous_agent=True))
     verifier("bac, sous-agent d'une conversation Dangereux : refusé (D8)",
              "REPONSE HTTP/1.1 403" in rep and "sous-agent" in rep, rep[-300:])
     # Relecture de #292 : la place se rend même quand la commande lève.
