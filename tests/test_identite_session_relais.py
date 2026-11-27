@@ -152,7 +152,7 @@ from obsia_ui import arbitre_reseau, harnais  # noqa: E402
 sessions = {"dang": SimpleNamespace(niveau="dangereux", sorties_assumees=""),
             "prud": SimpleNamespace(niveau="prudent", sorties_assumees="")}
 r.arbitre = arbitre_reseau.fabriquer(SimpleNamespace(obtenir=sessions.get))
-verifier("arbitre : un sous-agent ne sort jamais hors liste",
+verifier("arbitre : un sous-agent inconnu du magasin ne sort pas hors liste (D9 bis)",
          r.arbitre("dang/sa-1", "direct", "x", 443)[0] == "refuse")
 verifier("arbitre : conversation inconnue refusée",
          r.arbitre("inconnue/agent", "direct", "x", 443)[0] == "refuse")
@@ -172,7 +172,7 @@ if shutil.which("bwrap"):
     verifier("bac, conversation Prudent : 403 qui dit le niveau",
              "REPONSE HTTP/1.1 403" in rep and "prudent" in rep, rep[-400:])
     rep = commande(arbitre_reseau.identite("dang", "v1", sous_agent=True))
-    verifier("bac, sous-agent d'une conversation Dangereux : refusé (D8)",
+    verifier("bac, sous-agent d'une conversation Dangereux : inconnu du magasin, refusé (D9 bis)",
              "REPONSE HTTP/1.1 403" in rep and "sous-agent" in rep, rep[-300:])
     # Relecture de #292 : la place se rend même quand la commande lève.
     def suivi_qui_casse(etat):

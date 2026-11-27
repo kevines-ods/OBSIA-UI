@@ -750,6 +750,10 @@ class Relais:
             return ""
         if identite and not _IDENTITE_VALIDE.match(identite):
             return ""
+        # T4 (D9) : le pont `admin` reste fermé à tout sous-agent — pas même
+        # sa liste blanche : le travail distant passe par le courrier.
+        if pont == "admin" and identite.partition("/")[2].startswith("sa-"):
+            return ""
         cle = (pont, identite)
         with self._verrou_ponts:
             if cle in self._ponts:

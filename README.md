@@ -311,6 +311,7 @@ python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pon
 python3 tests/test_identite_session_relais.py  # relais : identité de session, détenteurs, arbitre par niveau
 python3 tests/test_carte_reseau.py             # carte réseau Confiance/Autonome : accord « une fois », route, bout en bout
 python3 tests/test_carte_reseau_page.py        # carte réseau dans la page : gestes, « autorisée une fois », 409 « expirée » relu
+python3 tests/test_carte_reseau_sous_agents.py # T4 : carte réseau des sous-agents — niveau du sous-agent, tour du principal, pas de fuite d'accord, admin fermé, bout en bout sous bwrap
 python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_sous_agent_direct.py      # modèle direct en sous-agent : lançable, toujours au bac ; prudent sans écriture ni terminal, confiance au seul dossier ouvert, commandes validées dans le bac, plafond de 25 appels
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium

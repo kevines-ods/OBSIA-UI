@@ -5,7 +5,8 @@ Le harnais rejoue `static/app.html` sans réseau. Ce que cette suite prouve :
   1. la carte nomme destination, pont et outil, avec ses deux boutons ;
   2. le clic ne porte que le tour, la carte et le mot ;
   3. après l'accord, elle dit « autorisée une fois » et perd ses boutons ;
-  4. un 409 « expirée » relit quand même : la carte dit « expirée » (D5).
+  4. un 409 « expirée » relit quand même : la carte dit « expirée » (D5) ;
+  5. T4 : la carte d'un sous-agent se nomme « le sous-agent <nom> demande hôte:port ».
 
 La loi (accord, expiration) est celle du serveur : `tests/test_carte_reseau.py`.
 
@@ -24,6 +25,7 @@ PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
 SCENARIO = "carte réseau"
 ATTENDUS = [
     "la carte réseau nomme la destination, le pont et l'outil",
+    "la carte d'un sous-agent dit « le sous-agent <nom> demande hôte:port »",
     "elle propose « Autoriser une fois » et « Refuser » pour chaque carte",
     "le clic part sur sa route, avec le tour, la carte et le mot seulement",
     "après l'accord, la carte dit « autorisée une fois » sans bouton",

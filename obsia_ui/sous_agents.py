@@ -1415,6 +1415,13 @@ class Pupitre:
             if self.constater_ecritures(demande) and demande.get("etat") is not None:
                 poser_carte({**demande["etat"]})
             shutil.rmtree(dossier, ignore_errors=True)
+            # T4 : ce que le lanceur a confié à la fin (retrait du sous-agent
+            # du magasin, que lit l'arbitre réseau) — sur tous les chemins.
+            for a_faire in demande.pop("a_la_fin", None) or []:
+                try:
+                    a_faire()
+                except Exception:  # noqa: BLE001 — un retrait raté n'empêche pas les autres
+                    pass
 
 
 def reponse_mcp(identifiant, resultat: dict) -> dict:

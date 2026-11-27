@@ -5,8 +5,8 @@ devient une **carte** posée à la personne ; le relais ne retient jamais la
 connexion. Ce que cette suite fige :
 
   1. l'arbitre par niveau : Prudent refuse, Confiance/Autonome posent une carte,
-     Dangereux et le cran « sorties assumées » accordent, un sous-agent refuse
-     (D3, D4 bis, D8) ;
+     Dangereux et le cran « sorties assumées » accordent, un sous-agent non inscrit refuse
+     (D3, D4 bis, D9 bis) ;
   2. une seule carte par (pont, destination) et par tour : les demandes
      suivantes disent « carte déjà posée » ; le pont est dans la clé ;
   3. aucun tour de cet agent en vol → refus « aucun tour en cours » (D5) ;
@@ -92,7 +92,7 @@ verifier("autonome + sorties assumées : accordé sans carte (D4 bis)",
 
 s = session_au_niveau("confiance")
 magasin.demarrer_tour(s, "x")
-verifier("sous-agent d'une conversation Confiance : refusé, sans carte (D8)",
+verifier("sous-agent d'une conversation Confiance : inconnu du magasin, refusé, sans carte (D9 bis)",
          arbitre(arbitre_reseau.identite(s.id, "v1", sous_agent=True), "direct", "exemple.org", 443)[0]
          == "refuse" and not s.tours[-1].cartes_reseau)
 
