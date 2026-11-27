@@ -165,8 +165,9 @@ de l'utilisateur 2026-11-27).** D8 est remplacé ainsi :
   `magasin` qu'il reçoit déjà : `fabriquer(magasin)` ne change pas, et une
   identité sa- inconnue du magasin = `refuse` ;
 - **la carte cherche le tour du parent** : pour une identité sa-, `carte_reseau`
-  prend le tour en vol **de la conversation** (le plus récent), pas un tour
-  dont l'agent porterait le nom sa- — le sous-agent n'a pas de tour à lui ;
+  prend le tour en vol **de l'agent principal de la conversation**
+  (`session.agent`), jamais celui d'un délégué (D5 : deux tours en vol) ni
+  un tour au nom sa- — le sous-agent n'a pas de tour à lui ;
 - **la carte et l'accord portent l'identité** : la carte garde son `identite`,
   et la recherche d'un accord compare (pont, destination, **identité**) ;
   un accord du parent ne sert pas au sous-agent, ni l'inverse ;
