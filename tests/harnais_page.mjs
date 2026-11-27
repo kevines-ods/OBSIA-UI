@@ -269,7 +269,7 @@ function donneesPlausibles(methode, chemin) {
   return {};
 }
 
-// Ouvre la page. `plan(methode, chemin)` décide de chaque réponse :
+// Ouvre la page. `plan(methode, chemin, corps)` décide de chaque réponse :
 //   { statut, corps }      une réponse HTTP
 //   { statut, brut }       un corps qui n'est **pas** du JSON
 //   { reseau: true }       la requête ne part pas du tout
@@ -399,7 +399,7 @@ function ouvrirPage(plan, depart = {}) {
     },
     fetch: (chemin, options = {}) => {
       const methode = options.method || "GET";
-      const reponse = plan(methode, chemin);
+      const reponse = plan(methode, chemin, options.body);
       appels.push({ methode, chemin, corps: options.body, statut: reponse.reseau ? "réseau" : reponse.statut });
       if (reponse.reseau) return Promise.reject(new TypeError("fetch failed"));
       const rendre = () => ({
@@ -2928,6 +2928,79 @@ async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un
   return resultats;
 }
 
+async function scenarioCarteReseau() {  // T3 de la carte réseau : la carte, ses deux gestes, son expiration.
+  // Deux cartes sur le tour : l'une s'autorise (le serveur la rend « autorisée »),
+  // l'autre est refusée d'un 409 « expirée » — la page doit relire quand même,
+  // et la carte perdre ses boutons (relecture de #293).
+  const etat = { c1: "en_attente", c2: "en_attente" };
+  const carte = (id, destination) => ({
+    id, destination, pont: "direct", outil: "les commandes de l'agent",
+    pose: Date.now() / 1000, statut: etat[id],
+  });
+  const plan = (methode, chemin, corps) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [{ ...TOUR_DU_FIL, num: 1, id: "t1", instruction: "lis la page",
+                    cartes_reseau: [carte("c1", "hf.co:443"), carte("c2", "exemple.org:443")] }],
+        },
+      };
+    }
+    if (methode === "POST" && chemin === "/sessions/s1/carte-reseau") {
+      const demande = JSON.parse(corps || "{}");
+      if (demande.carte === "c2") {
+        etat.c2 = "expiree";
+        return { statut: 409, corps: { erreur: "cette carte a expiré", code: "expiree" } };
+      }
+      etat.c1 = "autorisee";
+      return { statut: 200, corps: { carte: carte("c1", "hf.co:443") } };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const resultats = [];
+  const page = await ouvrirEtLaisserFaire(plan);
+  const fil = page.htmlPanneau();
+  resultats.push(
+    verif("la carte réseau nomme la destination, le pont et l'outil",
+      fil.includes("Accès réseau demandé") && fil.includes("hf.co:443") && fil.includes("direct")
+        && fil.includes("les commandes de l'agent"),
+      "fil : « " + fil.slice(0, 300) + " »"),
+    verif("elle propose « Autoriser une fois » et « Refuser » pour chaque carte",
+      (fil.match(/data-reseau-decision="autoriser"/g) || []).length === 2
+        && (fil.match(/data-reseau-decision="refuser"/g) || []).length === 2,
+      "fil : « " + fil.slice(0, 300) + " »"),
+  );
+  const cliquer = (id, decision) => page.evenement("tache", "click", {
+    target: { closest: (sel) => (sel === "[data-reseau-decision]"
+      ? { dataset: { reseauDecision: decision, reseauTour: "t1", reseauCarte: id } } : null) },
+  });
+  await cliquer("c1", "autoriser");
+  await laisserFaire();
+  const envois = page.appels.filter((a) => a.methode === "POST" && String(a.chemin) === "/sessions/s1/carte-reseau");
+  const corps = envois.length ? JSON.parse(envois[0].corps) : {};
+  const apres = page.htmlPanneau();
+  resultats.push(
+    verif("le clic part sur sa route, avec le tour, la carte et le mot seulement",
+      envois.length === 1 && corps.tour === "t1" && corps.carte === "c1" && corps.decision === "autoriser"
+        && Object.keys(corps).length === 3,
+      "corps : " + JSON.stringify(corps)),
+    verif("après l'accord, la carte dit « autorisée une fois » sans bouton",
+      apres.includes("autorisée une fois") && (apres.match(/data-reseau-carte="c1"/g) || []).length === 0,
+      "fil : « " + apres.slice(0, 400) + " »"),
+  );
+  await cliquer("c2", "refuser");
+  await laisserFaire();
+  const fin = page.htmlPanneau();
+  resultats.push(
+    verif("un 409 « expirée » relit quand même : la carte dit « expirée » sans bouton",
+      fin.includes("— expirée") && (fin.match(/data-reseau-carte="c2"/g) || []).length === 0,
+      "fil : « " + fin.slice(0, 400) + " »"),
+  );
+  return resultats;
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -2969,6 +3042,7 @@ async function main() {
     ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
     ["courrier traité", scenarioCourrierTraite],
+    ["carte réseau", scenarioCarteReseau],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

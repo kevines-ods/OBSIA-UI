@@ -831,7 +831,8 @@ class Relais:
 
     def _refuser(self, client: socket.socket, raison: str,
                   sous_agent: str = "", hote: str = "", port: int = 0,
-                  pont: str = "", session: str = "", motif: str = "") -> None:
+                  pont: str = "", session: str = "", motif: str = "",
+                  carte: bool = False) -> None:
         """Un refus qui se dit : au client, une réponse qui se nomme ; au
         journal, une ligne — champ `refus` — puis refermé. Jamais de fil
         ouvert pour attendre.
@@ -848,8 +849,12 @@ class Relais:
             statut = b"HTTP/1.1 403 Forbidden\r\n"
             texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} — {motif or 'refusé'}. "
                      "Ce n'est pas une panne réseau.\n")
+            if carte:
+                # Tranche 3 : pas un refus définitif — une carte attend la personne.
+                texte = (f"En attente de la personne (OBSIA-UI, relais) : {hote}:{port} — "
+                         f"{motif}. Ce n'est pas une panne réseau.\n")
             corps = texte.encode("utf-8")
-            reponse = (statut + f"X-Obsia-Refus: {raison}\r\n".encode()
+            reponse = (statut + f"X-Obsia-Refus: {'carte_posee' if carte else raison}\r\n".encode()
                        + b"Content-Type: text/plain; charset=utf-8\r\n"
                        + f"Content-Length: {len(corps)}\r\n".encode()
                        + b"Connection: close\r\n\r\n" + corps)
@@ -885,7 +890,10 @@ class Relais:
             client.close()
         except OSError:
             pass
-        self._consigner(sous_agent, hote, port, 0, 0, 0, refus=raison, session=session)
+        # Une carte posée n'est pas un refus : elle se consigne en `verdict`,
+        # pour que le relevé S5 ne la dise pas « refus du relais » (#293).
+        self._consigner(sous_agent, hote, port, 0, 0, 0, refus="" if carte else raison,
+                        session=session, verdict="carte_posee" if carte else "")
 
     def _servir(self, client: socket.socket, pont_de_la_socket: "Optional[str]" = None,
                 identite: str = "") -> None:
@@ -961,7 +969,8 @@ class Relais:
                 if verdict != "accorde":
                     if verdict:
                         self._refuser(client, "arbitre", sous_agent=sous_agent, hote=hote,
-                                      port=port, pont=pont, session=identite, motif=motif)
+                                      port=port, pont=pont, session=identite, motif=motif,
+                                      carte=verdict == "carte_posee")
                     else:
                         raison = ("sans_pont" if not pont
                                   else "hors_liste" if pont in la_liste else "pont_inconnu")
@@ -1175,7 +1184,7 @@ class Relais:
     # -------------------------------------------------------------- journal
     def _consigner(self, sous_agent: str, hote: str, port: int,
                    montants: int, descendants: int, duree_ms: int,
-                   refus: str = "", session: str = "") -> None:
+                   refus: str = "", session: str = "", verdict: str = "") -> None:
         """Une ligne, une connexion : horodatage, version, hôte, port,
         octets, durée — rien d'autre. Jamais une valeur d'en-tête, jamais un
         contenu, jamais une URL. Sans cible et sans refus, rien (la sonde de
@@ -1194,6 +1203,8 @@ class Relais:
             entree["refus"] = refus[:40]
         if session:
             entree["session"] = session[:130]
+        if verdict:
+            entree["verdict"] = verdict[:40]
         ligne = json.dumps(entree, ensure_ascii=False)
         with self._verrou:
             self._tourner_si_gros()

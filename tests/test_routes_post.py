@@ -165,6 +165,7 @@ METHODES_SESSIONS = {
     "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "carte-reseau": "_post_carte_reseau",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.

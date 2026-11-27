@@ -549,6 +549,11 @@ function rendreTour(tour, index, agentSession) {
   // s'affiche ici, à la place du bloc dans le fil — le texte de la réponse ne
   // le contient plus.
   if (tour.courrier) html += carteDeMessage(tour.courrier, tour.id);
+  // T3 de la carte réseau : une liste, à part de la carte d'écriture.
+  // Protégé : un script manquant ne doit pas faire tomber tout le fil.
+  if (tour.cartes_reseau && tour.cartes_reseau.length && typeof cartesReseau === "function") {
+    html += cartesReseau(tour.cartes_reseau, tour.id);
+  }
 
   // T3b du courrier : un message reçu par ce tour se traite ici. La carte vit
   // sous la bulle qui l'a reçu — pas de panneau du courrier (cadrage, Q4) — et

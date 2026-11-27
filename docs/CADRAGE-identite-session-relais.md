@@ -177,6 +177,6 @@ niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 | Tranche | Contenu | Livre |
 | --- | --- | --- |
 | T1 | refus lisible (403 qui se nomme, cadre du prompt) | **livrée** (PR #290) |
-| T2 | D1, D1 bis, D2, D7, D8 ; D3 sans carte : `accorde` (Dangereux, sorties assumées) ou `refuse` | l'identité de session et son cycle de vie, testés de bout en bout |
-| T3 | D3 `carte_posee`, D4, D5 : la carte réseau aux niveaux Confiance et Autonome | la carte, son « une fois », son affichage |
+| T2 | D1, D1 bis, D2, D7, D8 ; D3 sans carte : `accorde` (Dangereux, sorties assumées) ou `refuse` | **livrée** (PR #292) |
+| T3 | D3 `carte_posee`, D4, D5 : la carte réseau aux niveaux Confiance et Autonome | **livrée** (PR #293) |
 | T4 | question ouverte 1 (sous-agents) | selon la réponse |

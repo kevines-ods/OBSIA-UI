@@ -834,6 +834,37 @@ class SessionsMixin:
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": carte})
 
+    def _post_carte_reseau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """T3 de la carte réseau : la personne autorise une fois, ou refuse,
+        une destination hors liste. La requête ne porte qu'un tour, une carte
+        et un mot ; le magasin dit si la carte peut encore servir (D4)."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("autoriser", "refuser"):
+            self._json(400, {"erreur": "décision attendue : autoriser ou refuser",
+                             "code": "decision_inconnue"})
+            return
+        code, carte = self.deps.magasin.decider_carte_reseau(
+            session, str(corps.get("tour") or ""), str(corps.get("carte") or ""),
+            decision == "autoriser")
+        if code == "introuvable":
+            self._json(409, {"erreur": "aucune carte réseau de ce nom dans ce tour",
+                             "code": "sans_carte"})
+            return
+        if code == "deja_tranchee":
+            self._json(409, {"erreur": "cette carte a déjà été tranchée", "code": code,
+                             "carte": carte})
+            return
+        if code == "expiree":
+            self._json(409, {"erreur": "cette carte a expiré : son accord ne pourrait plus "
+                             "servir", "code": code, "carte": carte})
+            return
+        self._personne_a_agi(session.id)
+        self._json(200, {"carte": carte})
+
     def _post_courrier_traite(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """T3b du courrier : le geste de la personne qui traite un message reçu.
 

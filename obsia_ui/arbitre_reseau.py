@@ -1,4 +1,4 @@
-"""L'arbitre des destinations hors liste (tranche 2 de la carte réseau,
+"""L'arbitre des destinations hors liste (tranches 2 et 3 de la carte réseau,
 `docs/CADRAGE-identite-session-relais.md`).
 
 Le relais connaît une identité « session/agent » par la socket qui reçoit la
@@ -8,8 +8,10 @@ ici. Le verdict suit le niveau de la conversation (décision de l'utilisateur,
 
 - Dangereux : accordé, consigné par le relais ;
 - Autonome sous le cran « sorties assumées » : accordé (D4 bis) ;
-- sinon : refusé, avec une raison que le modèle lit (la carte réseau des
-  niveaux Confiance et Autonome viendra en tranche 3) ;
+- Confiance et Autonome : une **carte réseau** posée à la personne (tranche 3,
+  D3-D5) — le relais répond aussitôt 403 « carte posée » ; l'accord « une
+  fois » vaut ce tour et le suivant, 30 minutes au plus ;
+- Prudent : refusé, avec une raison que le modèle lit ;
 - un sous-agent (`sa-…`) : jamais d'accord d'office (D8).
 
 Le verdict ne bloque jamais : il rend tout de suite (D3).
@@ -21,7 +23,19 @@ from typing import Callable
 
 from . import niveaux
 
-ACCORDE, REFUSE = "accorde", "refuse"
+ACCORDE, REFUSE, CARTE_POSEE = "accorde", "refuse", "carte_posee"
+
+#: Les niveaux où une destination hors liste devient une carte (décision de
+#: l'utilisateur, 2026-11-26).
+NIVEAUX_A_CARTE = ("confiance", "autonome")
+
+
+def outil_du_pont(pont: str) -> str:
+    """Ce que la carte nomme comme demandeur : le pont le sait, pas l'outil
+    exact — un serveur MCP, ou les commandes de l'agent (relecture de #293)."""
+    if pont.startswith("mcp:"):
+        return f"le serveur MCP « {pont[4:]} »"
+    return "les commandes de l'agent" + (" (accès distant)" if pont == "admin" else "")
 
 
 def identite(id_session: str, agent: str, sous_agent: bool = False) -> str:
@@ -54,6 +68,21 @@ def fabriquer(magasin) -> Callable[[str, str, str, int], tuple[str, str]]:
         if niveau == "autonome" and niveaux.sorties_assumees_en_vigueur(
                 getattr(session, "sorties_assumees", "")):
             return ACCORDE, ""
+        if niveau in NIVEAUX_A_CARTE and hasattr(magasin, "carte_reseau"):
+            destination = f"{hote}:{port}"
+            etat, _ = magasin.carte_reseau(session, agent, pont, destination, outil_du_pont(pont))
+            if etat == "autorisee":
+                return ACCORDE, ""
+            if etat == "refusee":
+                return REFUSE, (f"la personne a refusé {destination} pour ce pont — "
+                                "continue sans cette destination")
+            if etat == "sans_tour":
+                return REFUSE, (f"aucun tour en cours pour l'agent « {agent} » dans cette "
+                                "conversation : aucune carte ne peut être posée à la personne")
+            deja = "déjà posée" if etat == "deja_posee" else "posée"
+            return CARTE_POSEE, (f"une carte est {deja} à la personne pour {destination} ; "
+                                 "continue sans cette destination, et relance quand elle "
+                                 "aura répondu — au besoin au message suivant")
         return REFUSE, (f"hors de la liste blanche du pont « {pont} », et le niveau « {niveau} » "
                         "de cette conversation ne l'ouvre pas — demande à la personne "
                         "d'autoriser cette destination")

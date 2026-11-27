@@ -335,6 +335,23 @@ document.getElementById("tache").addEventListener("click", (e) => {
   // ce message, puis pose `traité:` et range le fichier (§7.4). Un refus (déjà
   // traité, nom absent de la boîte, archive occupée) remonte comme les autres :
   // la bannière dit la phrase du serveur, et la carte ne prétend rien.
+  // T3 de la carte réseau : autoriser une fois, ou refuser, une destination.
+  const reseau = e.target.closest("[data-reseau-decision]");
+  if (reseau) {
+    tenter(async () => {
+      // Relu même sur un refus (409 « expirée », « déjà tranchée ») : la
+      // carte doit perdre ses boutons et dire son état (relecture de #293).
+      try {
+        await appel("POST", `/sessions/${idSessionCourante}/carte-reseau`, {
+          tour: reseau.dataset.reseauTour,
+          carte: reseau.dataset.reseauCarte,
+          decision: reseau.dataset.reseauDecision,
+        });
+      } finally {
+        await rafraichir();
+      }
+    });
+  }
   const traite = e.target.closest("[data-courrier-traite]");
   if (traite) {
     tenter(async () => {

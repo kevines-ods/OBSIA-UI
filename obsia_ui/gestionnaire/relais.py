@@ -26,7 +26,7 @@ N_MAX = 1000
 #: plus dans une ligne (un champ ajouté, une ligne forgée d'en dessous) reste
 #: de ce côté-ci : la liste est le juge, pas la ligne.
 CHAMPS = ("horodatage", "sous_agent", "hote", "port",
-          "octets_montants", "octets_descendants", "duree_ms", "refus")
+          "octets_montants", "octets_descendants", "duree_ms", "refus", "verdict")
 
 #: Où vit le journal : le dossier de données du service, pas le coffre.
 FICHIER_JOURNAL = "relais-journal.jsonl"
