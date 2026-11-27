@@ -11,6 +11,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
+import fcntl
 import hmac
 import json
 import os
@@ -50,10 +51,15 @@ def consigner_geste(dossier: str, geste: str, issue: str, raison: str = "",
     try:
         os.makedirs(dossier, exist_ok=True)
         journal = os.path.join(dossier, FICHIER_GESTES)
-        if os.path.exists(journal) and os.path.getsize(journal) > TAILLE_MAX_JOURNAL:
-            os.replace(journal, journal + ".1")
-        with open(journal, "a", encoding="utf-8") as f:
-            f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+        # Un verrou autour de la rotation et de l'écriture : deux gestes
+        # simultanés ne tournent pas deux fois (l'archive .1 écrasée par un
+        # journal neuf) et aucune ligne ne part dans un fichier renommé.
+        with open(journal + ".verrou", "a") as verrou:
+            fcntl.flock(verrou, fcntl.LOCK_EX)
+            if os.path.exists(journal) and os.path.getsize(journal) > TAILLE_MAX_JOURNAL:
+                os.replace(journal, journal + ".1")
+            with open(journal, "a", encoding="utf-8") as f:
+                f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
     except OSError as exc:
         print(f"journal des gestes illisible : {exc}", file=sys.stderr)
 

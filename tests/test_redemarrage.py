@@ -62,7 +62,7 @@ def tests_detection(racine):
     faux_systemctl = lambda rendu: ecrire(  # noqa: E731
         os.path.join(racine, "systemctl"),
         f"#!/usr/bin/env bash\necho \"$*\" >> {racine}/systemctl.log\n"
-        f"echo 'ControlGroup={rendu}'\necho 'WorkingDirectory={sans_clone}'\n", True)
+        f"echo 'ControlGroup={rendu}'\necho 'ExecStart={{ path={sans_clone}/lancer-obsia-ui.sh ; }}'\n", True)
     sans_clone = os.path.join(racine, "sans-lanceur")
     os.makedirs(sans_clone, exist_ok=True)
     avec_clone = os.path.join(racine, "avec-lanceur")
@@ -254,7 +254,9 @@ def tests_unite_etrangere(racine):
     proc = ecrire(os.path.join(base, "cgroup"), f"0::{CGROUP_UNITE}\n")
     sc = faux_systemctl_complet(base, "systemctl-repertoire", CGROUP_UNITE, clone, "/usr/bin/python3")
     l = redemarrage.detecter(proc, sc, clone, UID)
-    verifier("une unité dont le WorkingDirectory est le clone est retenue", l.voie == "unite", str(l))
+    # Contre-relecture de 68b5f45 : un hôte étranger peut travailler dans le dépôt.
+    verifier("le WorkingDirectory du clone ne prouve rien à lui seul : unité étrangère",
+             l.voie is None and l.raisons == ["unite-etrangere"], str(l))
     sc = faux_systemctl_complet(base, "systemctl-exec", CGROUP_UNITE, "/ailleurs",
                                 os.path.join(clone, "lancer-obsia-ui.sh"))
     l = redemarrage.detecter(proc, sc, clone, UID)
@@ -273,6 +275,20 @@ def tests_unite_etrangere(racine):
     finally:
         os.environ.pop("OBSIA_UI_UNIT", None)
     verifier("OBSIA_UI_UNIT égal (avec ou sans .service) : retenue", l.voie == "unite", str(l))
+    sc = faux_systemctl_complet(base, "systemctl-nom-seul", CGROUP_UNITE, "/ailleurs", "/usr/bin/python3")
+    os.environ["OBSIA_UI_UNIT"] = "obsia-ui.service"
+    try:
+        l = redemarrage.detecter(proc, sc, clone, UID)
+    finally:
+        os.environ.pop("OBSIA_UI_UNIT", None)
+    verifier("OBSIA_UI_UNIT égal est une preuve, même hors du clone", l.voie == "unite", str(l))
+    # 2. L'environnement se passe en paramètre.
+    try:
+        prouve = redemarrage.unite_porte_le_clone({"ExecStart": "{ path=/x ; }"}, "obsia-ui.service", clone,
+                                                  {"OBSIA_UI_UNIT": "obsia-ui"})
+    except TypeError as exc:
+        prouve = repr(exc)
+    verifier("unite_porte_le_clone lit l'environnement qu'on lui passe", prouve is True, str(prouve))
 
 
 def tests_lanceur_relecture(racine):
@@ -307,10 +323,26 @@ def tests_lanceur_relecture(racine):
         if l.echec:
             break
         time.sleep(0.1)
-    verifier("un lanceur en échec n'est plus muet : code et dernière ligne retenus",
-             l.echec and "3" in l.echec and "le port est pris" in l.echec, str(l.echec))
-    verifier("… consignés", notes and "le port est pris" in notes[0], str(notes))
+    sortie = os.path.join(base, redemarrage.FICHIER_SORTIE)
+    verifier("un lanceur en échec n'est plus muet : le code est dit, avec le chemin de sa sortie",
+             l.echec and "code 3" in l.echec and sortie in l.echec, str(l.echec))
+    verifier("… mais jamais le contenu de sa sortie, qui peut porter un secret",
+             "le port est pris" not in (l.echec or "") and "le port est pris" not in " ".join(notes), str(l.echec))
+    verifier("… consignés", notes and "code 3" in notes[0], str(notes))
     verifier("… et rendus à la page", l.etat().get("echec") == l.echec, str(l.etat()))
+    verifier("la sortie du lanceur est en 0600", os.stat(sortie).st_mode & 0o777 == 0o600, oct(os.stat(sortie).st_mode))
+
+    # 4. Le fichier de sortie qui ne s'ouvre pas : un échec dit, pas un fil mort.
+    bloque = os.path.join(base, "bloque")
+    os.makedirs(os.path.join(bloque, redemarrage.FICHIER_SORTIE))
+    l = redemarrage.Lanceur("lanceur", [casse])
+    try:
+        redemarrage.lancer(l, bloque)
+        leve = ""
+    except Exception as exc:
+        leve = repr(exc)
+    verifier("une sortie impossible à ouvrir pose l'échec au lieu de lever",
+             not leve and l.echec and "sortie" in l.echec, leve or str(l.echec))
 
 
 def tests_journal_borne(racine):
@@ -332,12 +364,47 @@ def tests_journal_borne(racine):
              os.path.getsize(journal) < 1000 and os.path.exists(journal + ".1"), os.path.getsize(journal))
 
 
+def tests_rotation_concurrente(racine):
+    """Contre-relecture de 68b5f45 (5) : des gestes simultanés pendant une
+    rotation — aucun n'est perdu, et l'archive .1 n'est pas écrasée."""
+    from obsia_ui.gestionnaire import mise_a_jour as gestion
+    dossier = os.path.join(racine, "rotation")
+    os.makedirs(dossier)
+    journal = os.path.join(dossier, gestion.FICHIER_GESTES)
+    reel_replace = os.replace
+
+    def replace_lent(a, b):  # élargit la fenêtre de course, sans rien changer d'autre
+        time.sleep(0.05)
+        return reel_replace(a, b)
+
+    ancien = "A" * (gestion.TAILLE_MAX_JOURNAL + 1)
+    with open(journal, "w", encoding="utf-8") as f:
+        f.write(ancien)
+    os.replace = replace_lent
+    try:
+        fils = [threading.Thread(target=gestion.consigner_geste, args=(dossier, "redemarrage", "refusé", f"n{i}"))
+                for i in range(30)]
+        with contextlib.redirect_stderr(io.StringIO()):
+            for t in fils:
+                t.start()
+            for t in fils:
+                t.join()
+    finally:
+        os.replace = reel_replace
+    with open(journal + ".1", encoding="utf-8") as f:
+        archive = f.read()
+    with open(journal, encoding="utf-8") as f:
+        lignes = [l for l in f if l.strip()]
+    verifier("l'archive .1 garde l'ancien journal, intact", archive == ancien, f"{len(archive)} octets")
+    verifier("aucun des 30 gestes simultanés n'est perdu", len(lignes) == 30, f"{len(lignes)} lignes")
+
+
 if __name__ == "__main__":
     racine = tempfile.mkdtemp(prefix="obsia-redemarrage-")
     try:
         tests_detection(racine)
         tests_garde(racine)
-        for epreuve in (tests_unite_etrangere, tests_lanceur_relecture, tests_journal_borne):
+        for epreuve in (tests_unite_etrangere, tests_lanceur_relecture, tests_journal_borne, tests_rotation_concurrente):
             try:
                 epreuve(racine)
             except Exception as exc:  # une épreuve qui lève sur le code d'avant est un échec, pas un arrêt

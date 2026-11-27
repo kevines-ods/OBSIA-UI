@@ -37,7 +37,7 @@ RAISON_PAS_UNE_UNITE = "pas-une-unite-utilisateur"
 RAISON_SYSTEMCTL_INTROUVABLE = "systemctl-introuvable"
 RAISON_CGROUP_DIFFERENT = "cgroup-ne-correspond-pas"
 RAISON_LANCEUR_INTROUVABLE = "lanceur-introuvable"
-#: L'unité où vit le processus ne sert pas ce clone (l'hôte d'une équipe, par
+#: Rien ne prouve que l'unité où vit le processus sert ce clone (l'hôte d'une équipe, par
 #: exemple) : on ne la relance pas, et on ne se rabat pas sur le lanceur.
 RAISON_UNITE_ETRANGERE = "unite-etrangere"
 
@@ -114,21 +114,16 @@ def _chemin_execstart(valeur: str) -> str:
     return ""
 
 
-def unite_porte_le_clone(proprietes: dict, unite: str, clone: str) -> bool:
-    """Vrai si l'unité sert ce clone : son WorkingDirectory est le clone, ou
-    son ExecStart lance `<clone>/lancer-obsia-ui.sh` ; et, si OBSIA_UI_UNIT
-    est déclaré, c'est bien elle."""
-    declaree = os.environ.get("OBSIA_UI_UNIT", "")
-    if declaree and declaree.removesuffix(".service") != unite.removesuffix(".service"):
-        return False
-    reel = os.path.realpath(clone)
-    repertoire = proprietes.get("WorkingDirectory", "").lstrip("-!")
-    if repertoire.startswith("~"):
-        repertoire = os.path.expanduser(repertoire)
-    if repertoire and os.path.realpath(repertoire) == reel:
-        return True
+def unite_porte_le_clone(proprietes: dict, unite: str, clone: str, environ: dict) -> bool:
+    """Vrai si l'unité est **prouvée** servir ce clone : (a) son ExecStart
+    lance `<clone>/lancer-obsia-ui.sh`, ou (b) `OBSIA_UI_UNIT` est déclaré
+    et c'est son nom. Le WorkingDirectory ne prouve rien : un hôte étranger
+    peut travailler dans le dépôt. Un nom déclaré différent refuse."""
+    declaree = environ.get("OBSIA_UI_UNIT", "")
+    if declaree:
+        return declaree.removesuffix(".service") == unite.removesuffix(".service")
     execute = _chemin_execstart(proprietes.get("ExecStart", ""))
-    return bool(execute) and os.path.realpath(execute) == os.path.join(reel, NOM_LANCEUR)
+    return bool(execute) and os.path.realpath(execute) == os.path.join(os.path.realpath(clone), NOM_LANCEUR)
 
 
 def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = None,
@@ -157,7 +152,7 @@ def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = Non
         except (OSError, subprocess.TimeoutExpired):
             proprietes = {}
         if proprietes.get("ControlGroup") == cgroup:
-            if not unite_porte_le_clone(proprietes, unite, clone):
+            if not unite_porte_le_clone(proprietes, unite, clone, os.environ):
                 # L'unité où je vis ne sert pas OBSIA-UI : ni elle, ni le lanceur.
                 return Lanceur(None, [], None, [RAISON_UNITE_ETRANGERE])
             return Lanceur("unite", [systemctl, "--user", "restart", "--no-block", unite], unite, raisons)
@@ -193,26 +188,34 @@ def lancer(lanceur: Lanceur, dossier: str | None = None, noter=None) -> None:
     env = (environnement_systemctl(os.environ) if lanceur.voie == "unite"
            else environnement_lanceur(os.environ))
     sortie_chemin = os.path.join(dossier, FICHIER_SORTIE) if dossier else os.devnull
-    if dossier:
-        os.makedirs(dossier, exist_ok=True)
-    with open(sortie_chemin, "wb") as sortie:
-        proc = subprocess.Popen(lanceur.commande, stdin=subprocess.DEVNULL, stdout=sortie,
-                                stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
-                                cwd=os.path.dirname(lanceur.commande[0]) if lanceur.voie == "lanceur" else None,
-                                env=env)
+    try:
+        if dossier:
+            os.makedirs(dossier, exist_ok=True)
+            # 0600 dès la création : la sortie d'un lanceur peut porter un secret.
+            fd = os.open(sortie_chemin, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            os.fchmod(fd, 0o600)
+            sortie = os.fdopen(fd, "wb")
+        else:
+            sortie = open(os.devnull, "wb")
+        with sortie:
+            proc = subprocess.Popen(lanceur.commande, stdin=subprocess.DEVNULL, stdout=sortie,
+                                    stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
+                                    cwd=os.path.dirname(lanceur.commande[0]) if lanceur.voie == "lanceur" else None,
+                                    env=env)
+    except OSError as exc:
+        # Ni sortie ni commande : un échec dit, pas un fil qui meurt en silence.
+        lanceur.echec = f"redémarrage non lancé : sortie {sortie_chemin} impossible à ouvrir ({type(exc).__name__})"
+        if noter:
+            noter(lanceur.echec)
+        return
 
     def attendre():
         code = proc.wait()
         if code == 0:
             return
-        derniere = ""
-        try:
-            with open(sortie_chemin, encoding="utf-8", errors="replace") as f:
-                lignes = [l.strip() for l in f if l.strip()]
-            derniere = lignes[-1][:300] if lignes else ""
-        except OSError:
-            pass
-        lanceur.echec = f"sortie en échec (code {code})" + (f" : {derniere}" if derniere else "")
+        # Le code et le chemin, jamais le contenu : la sortie peut porter un
+        # secret, elle se lit sur la machine, pas dans la page.
+        lanceur.echec = f"sortie en échec (code {code}) — voir {sortie_chemin}"
         if noter:
             noter(lanceur.echec)
 

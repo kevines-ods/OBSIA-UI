@@ -3159,7 +3159,7 @@ async function scenarioRedemarrer() {
       texteEchec.includes("Le redémarrage a échoué") && texteEchec.includes("le port est pris") && lecturesEchec <= 3,
       `${texteEchec} — ${lecturesEchec} lectures`),
     verif("une unité étrangère : bouton grisé, la raison dite",
-      /bouton-redemarrer"[^>]*disabled/.test(htmlEtrangere) && htmlEtrangere.includes("ne sert pas ce clone"), htmlEtrangere.slice(-300)),
+      /bouton-redemarrer"[^>]*disabled/.test(htmlEtrangere) && htmlEtrangere.includes("rien ne prouve") && !htmlEtrangere.includes("ne sert pas ce clone"), htmlEtrangere.slice(-300)),
     verif("sans dépôt Git, la section n'offre que le redémarrage",
       htmlSansDepot.includes("ne tourne pas depuis un clone Git") && htmlSansDepot.includes("bouton-redemarrer"), htmlSansDepot),
   ];
