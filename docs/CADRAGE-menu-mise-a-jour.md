@@ -23,7 +23,9 @@ choisir de garder la main, ni savoir ce qui a changé, ni redémarrer.
    trouve pas, le bouton est grisé et la raison est affichée.
 4. **Les 5 dernières PR** : lues dans l'historique Git local du clone
    (commits de fusion), sans GitHub ni jeton.
-5. Rien n'est propre à une installation : tout se lit ou se refuse.
+5. Tout se lit ou se refuse : la section suppose un clone Git, un lanceur
+   connu et, pour le mode, un timer ; partout où une supposition échoue, elle
+   le dit et retire le geste concerné.
 
 ## Décisions techniques proposées
 
@@ -46,7 +48,10 @@ le fichier de réglages que le déployeur lit déjà (le `.env` du service) :
 `OBSIA_UI_MISE_A_JOUR=auto|manuel`, `auto` par défaut (comportement
 inchangé). En `manuel`, `deployer.sh` fait son fetch et note « disponible »,
 mais n'avance pas. L'interface écrit ce réglage, sur place, avec une copie
-datée du fichier à côté de lui. Pas de timer installé : la section le dit
+datée du fichier à côté de lui ; la section affiche la commande qui la
+   restaure **à la main, sans l'interface** (un `.env` abîmé peut empêcher le
+   service de démarrer). Fichier de réglages absent ou illisible : le mode
+   n'est pas proposé, et la raison est dite. Pas de timer installé : la section le dit
 (« le suivi automatique n'est pas installé ») et le mode n'est pas proposé.
 
 **M3 — Les deux boutons passent par des commandes déjà existantes.**
@@ -63,10 +68,17 @@ datée du fichier à côté de lui. Pas de timer installé : la section le dit
 **M4 — Qui peut cliquer.** Seule la personne, par l'interface authentifiée
 (jeton d'interface), avec une confirmation. Aucun agent ni outil du harnais
 ne peut appeler ces routes : elles sont refusées à toute requête venue d'un
-bac ou d'un relais, comme les autres actions réservées à la personne. Chaque
-clic est consigné au journal de l'interface.
+bac ou d'un relais, comme les autres actions réservées à la personne. **Une seule garde,
+commune** aux routes de M3, posée en U2 et réutilisée en U3, jamais
+recopiée. Chaque clic est consigné au journal de l'interface, **en copie** :
+ce qui a été déployé, et quand, se lit dans la trace du déployeur et dans Git,
+jamais seulement dans l'interface.
 
 ## Hors périmètre
+
+- Une installation sans dépôt Git (paquet, future application de bureau) :
+  pas de « version en service » ; elle devra fournir sa propre lecture de
+  version et son lanceur pour retrouver ces gestes.
 
 - Choisir une autre branche que celle suivie ; revenir à une version
   ancienne depuis l'interface (le retour arrière automatique du déployeur
