@@ -8,6 +8,7 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 from __future__ import annotations
 
 import os
+import secrets
 
 from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
@@ -557,13 +558,24 @@ class AgentsMixin:
                                     if niveau != "prudent" else ""),
                     contrat=(sous_agents.contrat_de_poche(coffre_reel)
                              if niveau != "prudent" else ""))
+                # T4 (D9 bis) : une identité **par lancement**
+                # (`sa-<version>-<jeton>`), et son niveau et son nom inscrits
+                # au magasin, où l'arbitre les lit. Le retrait est confié à la
+                # fin de l'exécution (`a_la_fin`, lu dans le `finally` du
+                # pupitre) : erreur et arrêt compris. Sans demande, rien
+                # d'inscrit — l'identité inconnue est refusée.
+                identite_sa = arbitre_reseau.identite(
+                    session.id, str(version.get("id") or version.get("agent") or ""),
+                    sous_agent=True, jeton=secrets.token_hex(3))
+                if demande is not None:
+                    self.deps.magasin.inscrire_sous_agent_reseau(
+                        identite_sa, niveau, str(version.get("nom") or version.get("agent") or ""))
+                    demande.setdefault("a_la_fin", []).append(
+                        lambda: self.deps.magasin.retirer_sous_agent_reseau(identite_sa))
                 terminal = harnais.ContexteTerminal(
                     # Relecture de #292 : le sous-agent a son identité (`sa-…`)
-                    # — l'arbitre ne lui accorde rien hors liste (D8), et le
-                    # journal du relais dit de quelle conversation il sort.
-                    identite_relais=arbitre_reseau.identite(
-                        session.id, str(version.get("id") or version.get("agent") or ""),
-                        sous_agent=True),
+                    # — le journal du relais dit de quelle conversation il sort.
+                    identite_relais=identite_sa,
                     dossier=ouvert,
                     zones=commun.zones_de_lecture(self.deps.config),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))

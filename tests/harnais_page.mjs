@@ -2928,7 +2928,13 @@ async function scenarioCarteReseau() {  // T3 de la carte réseau : la carte, se
         corps: {
           ...donneesPlausibles(methode, chemin),
           tours: [{ ...TOUR_DU_FIL, num: 1, id: "t1", instruction: "lis la page",
-                    cartes_reseau: [carte("c1", "hf.co:443"), carte("c2", "exemple.org:443")] }],
+                    cartes_reseau: [carte("c1", "hf.co:443"), carte("c2", "exemple.org:443"),
+                                    // T4 (D9) : la carte d'un sous-agent, déjà autorisée
+                                    // (sans bouton : le compte des boutons reste à deux).
+                                    { id: "c3", destination: "pypi.org:443", pont: "direct",
+                                      outil: "les commandes de l'agent", pose: Date.now() / 1000,
+                                      statut: "autorisee", identite: "sa-v1-a1b2c3",
+                                      sous_agent: "relecteur" }] }],
         },
       };
     }
@@ -2951,6 +2957,11 @@ async function scenarioCarteReseau() {  // T3 de la carte réseau : la carte, se
       fil.includes("Accès réseau demandé") && fil.includes("hf.co:443") && fil.includes("direct")
         && fil.includes("les commandes de l'agent"),
       "fil : « " + fil.slice(0, 300) + " »"),
+    verif("la carte d'un sous-agent dit « le sous-agent <nom> demande hôte:port »",
+      fil.includes("Le sous-agent relecteur demande pypi.org:443")
+        && (fil.match(/Le sous-agent /g) || []).length === 1
+        && (fil.match(/Accès réseau demandé/g) || []).length === 2,
+      "fil : « " + fil.slice(0, 400) + " »"),
     verif("elle propose « Autoriser une fois » et « Refuser » pour chaque carte",
       (fil.match(/data-reseau-decision="autoriser"/g) || []).length === 2
         && (fil.match(/data-reseau-decision="refuser"/g) || []).length === 2,
