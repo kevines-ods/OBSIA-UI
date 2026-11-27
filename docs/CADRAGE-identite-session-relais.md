@@ -86,7 +86,7 @@ de trois verdicts ; le relais répond tout de suite :
 | --- | --- | --- |
 | `accorde` | niveau Dangereux, cran « sorties assumées » actif, ou accord « une fois » déjà donné pour ce tour | tunnel ouvert, consigné |
 | `carte_posee` | Confiance / Autonome, première demande de cette destination dans ce tour | **403** « une carte est posée à la personne pour hôte:port ; continue sans cette destination, et relance quand elle aura répondu — au besoin au message suivant » |
-| `refuse` | Prudent, carte refusée, aucun tour en cours, sous-agent (jusqu'à T4) | **403** qui se nomme, raison précise |
+| `refuse` | Prudent, carte refusée, aucun tour en cours, sous-agent hors du cadre de D9 | **403** qui se nomme, raison précise |
 
 Aucun fil n'attend 180 s : les plafonds de connexions ne servent plus de file
 d'attente, et une page qui ouvre 40 connexions ne pose **qu'une** carte (les
@@ -136,6 +136,45 @@ Les ponts ACP gardent leur liste fixe (télémétrie bloquée volontairement,
 carte ni accord d'office** : `refuse` hors de leur liste, quel que soit le
 niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 
+**D9 — Sous-agents : leur carte dans la conversation parente (T4, décision
+de l'utilisateur 2026-11-27).** D8 est remplacé ainsi :
+
+- l'arbitre lit le **niveau du sous-agent**, pas celui du parent : Prudent
+  → `refuse` ; Confiance / Autonome → `carte_posee` ; Dangereux → `accorde` ;
+- la carte s'affiche **dans le fil de la conversation parente**, nommée « le
+  sous-agent <nom> demande hôte:port » ; un accord « une fois » vaut pour
+  **ce sous-agent** (clé pont + identité sa- + destination), jamais pour le
+  parent ni pour un autre sous-agent ;
+- le tour de référence de D4 est le **tour du parent en vol** au moment de la
+  pose : aucun tour parent en vol = `refuse` (comme D3) ;
+- périmètre : ponts `direct` et `mcp:*` seulement. **Le pont `admin` reste
+  fermé à tout sous-agent** — le travail distant passe par le courrier à
+  l'`administrateur`, que la personne ouvre elle-même ;
+- la recherche web native des sous-agents (`WEB_OUVERT`, refusée à tous les
+  niveaux) n'est pas rouverte : D9 ne concerne que les connexions qui passent
+  par le relais.
+
+**D9 bis — Ce que D9 demande au code (relecture contradicteur, 2026-11-27).**
+
+- **Une identité par lancement** : `sa-<version>-<jeton court>`, et non plus
+  `sa-<version>` — deux sous-agents de la même version ne partagent ni carte,
+  ni accord, ni ligne de journal ;
+- **le niveau est déclaré au lancement** : le gestionnaire inscrit au magasin
+  (identité sa- → niveau, nom affiché) quand il lance le sous-agent et l'en
+  retire à la fin, comme les détenteurs de D1 bis. L'arbitre le lit là, par le
+  `magasin` qu'il reçoit déjà : `fabriquer(magasin)` ne change pas, et une
+  identité sa- inconnue du magasin = `refuse` ;
+- **la carte cherche le tour du parent** : pour une identité sa-, `carte_reseau`
+  prend le tour en vol **de l'agent principal de la conversation**
+  (`session.agent`), jamais celui d'un délégué (D5 : deux tours en vol) ni
+  un tour au nom sa- — le sous-agent n'a pas de tour à lui ;
+- **la carte et l'accord portent l'identité** : la carte garde son `identite`,
+  et la recherche d'un accord compare (pont, destination, **identité**) ;
+  un accord du parent ne sert pas au sous-agent, ni l'inverse ;
+- sous-agent toujours en marche quand le parent n'a plus de tour en vol :
+  `refuse` (D3), le refus le dit ; la réserve du `visionnaire` (un réveil côté
+  parent) reste hors de T4.
+
 ## Ce que l'identité de session ouvre ensuite (hors de ce chantier)
 
 - couper le réseau d'**une** conversation (arrêt, abus) sans toucher aux
@@ -168,9 +207,7 @@ niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 
 ## Questions ouvertes
 
-1. **Sous-agents (T4)** : leur carte dans la conversation parente, avec le
-   niveau du sous-agent (aligné sur le cap selon le `visionnaire`). D8 tient
-   d'ici là.
+1. ~~Sous-agents (T4)~~ : tranchée par D9 (2026-11-27).
 
 ## Tranches
 
@@ -179,4 +216,4 @@ niveau du parent — le comportement d'aujourd'hui, rendu explicite.
 | T1 | refus lisible (403 qui se nomme, cadre du prompt) | **livrée** (PR #290) |
 | T2 | D1, D1 bis, D2, D7, D8 ; D3 sans carte : `accorde` (Dangereux, sorties assumées) ou `refuse` | **livrée** (PR #292) |
 | T3 | D3 `carte_posee`, D4, D5 : la carte réseau aux niveaux Confiance et Autonome | **livrée** (PR #293) |
-| T4 | question ouverte 1 (sous-agents) | selon la réponse |
+| T4 | D9 : la carte réseau des sous-agents, dans la conversation parente, au niveau du sous-agent | à faire |
