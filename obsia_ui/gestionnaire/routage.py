@@ -22,6 +22,11 @@ Routes :
   GET  /relais-journal?n=…&version=…  les N dernières lignes du journal du relais (S5) :
                                   horodatage, version, hôte, port, octets, durée, refus — jamais
                                   de contenu, d'en-tête ni d'URL ; un journal absent ou vide le dit
+  GET  /mise-a-jour               la section « Mise à jour », en lecture seule (U1) :
+                                  le clone, le commit en service (HEAD du démarrage),
+                                  « redémarrage nécessaire », « version locale
+                                  modifiée », les 5 dernières fusions, la
+                                  disponibilité — aucun fetch ; refus nommés
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
@@ -125,6 +130,7 @@ ROUTES_GET = {
     tuple(["voix", "reglages"]): "_get_reglages_voix",
     tuple(["demandes"]): "_get_demandes",
     tuple(["relais-journal"]): "_get_relais_journal",
+    tuple(["mise-a-jour"]): "_get_mise_a_jour",
 }
 
 ROUTES_POST = {

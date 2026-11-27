@@ -987,3 +987,54 @@ function rendreComposition(etat) {
     </div>`;
 }
 
+
+// La section « Mise à jour » (cadrage du menu, U1) : ce que le serveur lit du
+// clone qui le sert, en lecture seule. Le commit en service est le HEAD du
+// démarrage ; ce n'est pas l'empreinte de la page (X-Obsia-Version). Chaque
+// supposition qui échoue arrive en refus nommé, et l'écran le dit tel quel.
+const REFUS_MISE_A_JOUR = {
+  "pas-de-depot": "Cette interface ne tourne pas depuis un clone Git : aucune version en service à montrer.",
+  "git-introuvable": "git est introuvable sur cette machine : la section ne peut rien lire.",
+  "branche-suivie-introuvable": "La branche locale ne suit aucune branche distante : la disponibilité ne peut pas se lire.",
+};
+
+function dateMiseAJour(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function disponibiliteMiseAJour(d) {
+  if (d.etat === "refus") return REFUS_MISE_A_JOUR[d.refus] || d.refus;
+  const controle = d.dernier_controle ? dateMiseAJour(d.dernier_controle) : "jamais";
+  if (d.etat === "disponible") {
+    return `Mise à jour disponible (${d.commits} commit${d.commits > 1 ? "s" : ""} sur ${d.branche_suivie}) — dernier contrôle : ${controle}.`;
+  }
+  if (d.etat === "a-jour") return `À jour avec ${d.branche_suivie} — dernier contrôle : ${controle}.`;
+  return `Disponibilité inconnue (dernier contrôle : ${controle}).`;
+}
+
+function chargerMiseAJour() {
+  return tenter(async () => {
+    const e = await appel("GET", "/mise-a-jour");
+    const bloc = document.getElementById("mise-a-jour");
+    const tete = `<div class="panel-head">Mise à jour</div>`;
+    if (e.refus) {
+      bloc.innerHTML = `${tete}<div class="etat-vide" id="mise-a-jour-refus">${echapper(REFUS_MISE_A_JOUR[e.refus] || e.refus)}</div>`;
+      return;
+    }
+    const alertes = [];
+    if (e.modifiee) alertes.push("Version locale modifiée : le code servi n'est pas exactement ce commit.");
+    if (e.redemarrage_necessaire) alertes.push("Redémarrage nécessaire : le clone a changé depuis le lancement de l'interface.");
+    // Sans blanc entre les balises : le panneau garde les blancs à l'écran.
+    const fusions = e.fusions.map((f) => `<li><span class="nom">${f.numero ? `#${f.numero} ` : ""}${
+      echapper(f.titre)}</span><span class="ou">${echapper(dateMiseAJour(f.date))}</span></li>`).join("");
+    bloc.innerHTML = tete + `<div class="panel-body mise-a-jour">`
+      + `<p id="mise-a-jour-version">Clone <strong>${echapper(e.clone.nom)}</strong> — `
+      + `<span class="path" title="${attribut(e.clone.chemin)}">${echapper(e.clone.chemin)}</span><br>`
+      + `Commit en service : <span class="path">${echapper((e.en_service || "aucun").slice(0, 12))}</span></p>`
+      + alertes.map((a) => `<p class="alerte-mise-a-jour">${echapper(a)}</p>`).join("")
+      + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
+      + `<div class="panel-head">Les ${e.fusions.length} dernières fusions</div>`
+      + `<ul id="mise-a-jour-fusions" class="fusions-mise-a-jour">${fusions}</ul></div>`;
+  });
+}

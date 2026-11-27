@@ -58,6 +58,7 @@ CONNUES = {
     ("coffre", "recherche"),
     ("demandes",),
     ("relais-journal",),
+    ("mise-a-jour",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
