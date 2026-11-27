@@ -94,13 +94,16 @@ class Lecteur:
         if not self.git or not os.access(self.git, os.X_OK):
             self.git, self.refus = None, REFUS_GIT_INTROUVABLE
             return
-        budget = _Budget(BUDGET_GIT)
-        racine = self._git(budget, dossier, "rev-parse", "--show-toplevel")
+        # Un budget par appel du démarrage : un premier appel lent ne prive
+        # pas le second, dont le résultat vaut pour toute la vie du processus.
+        racine = self._git(_Budget(BUDGET_GIT), dossier, "rev-parse", "--show-toplevel")
         if racine is None:
             self.refus = REFUS_PAS_DE_DEPOT
             return
         self.racine = racine
-        self.en_service = self._git(budget, racine, "rev-parse", "--verify", "-q", "HEAD")
+        # Coupé quand même : `None`, « non lu » à l'écran, et jamais
+        # « redémarrage nécessaire » (cf. `etat`).
+        self.en_service = self._git(_Budget(BUDGET_GIT), racine, "rev-parse", "--verify", "-q", "HEAD")
 
     def _git(self, budget: _Budget, dossier: str, *args: str, brut: bool = False) -> str | None:
         """Une commande Git en lecture ; `None` si elle échoue ou si le budget
@@ -136,6 +139,9 @@ class Lecteur:
         racine = self.racine
         disque = self._git(budget, racine, "rev-parse", "--verify", "-q", "HEAD")
         statut = self._git(budget, racine, "status", "--porcelain")
+        # Un `status` coupé par le budget n'a rien dit : « non lu » (`None`).
+        # Un `status` en échec, lui, ne vaut pas « propre » : « modifiée ».
+        statut_coupe = statut is None and budget.interrompu
         fusions = self._fusions(budget)
         disponibilite = self._disponibilite(budget)
         return {
@@ -143,10 +149,11 @@ class Lecteur:
             "clone": {"chemin": racine, "nom": os.path.basename(racine)},
             "en_service": self.en_service,
             "disque": disque,
-            # Un HEAD illisible ne fait pas dire « redémarrage nécessaire ».
-            "redemarrage_necessaire": disque is not None and disque != self.en_service,
-            # Un statut illisible ne vaut pas « propre » : la section le dit modifiée.
-            "modifiee": statut is None or statut != "",
+            # Un HEAD illisible, au démarrage ou maintenant, ne fait pas dire
+            # « redémarrage nécessaire ».
+            "redemarrage_necessaire": (disque is not None and self.en_service is not None
+                                       and disque != self.en_service),
+            "modifiee": None if statut_coupe else (statut is None or statut != ""),
             "fusions": fusions,
             "fusions_refus": REFUS_FUSIONS_ILLISIBLES if fusions is None else None,
             "disponibilite": disponibilite,

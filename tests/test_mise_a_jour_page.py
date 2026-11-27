@@ -42,6 +42,7 @@ ATTENDUS = [
     "une branche sans suivi se dit, le reste reste lisible",
     "des fusions illisibles se disent, jamais « 0 dernières fusions »",
     "une lecture interrompue dit sa limite",
+    "un arbre et un commit non lus se disent « non lus », jamais « modifiée » ni « redémarrage »",
     "un seul en-tête de panneau : les fusions ont un sous-titre de section",
 ]
 ECHECS = []

@@ -3039,6 +3039,7 @@ async function scenarioMiseAJour() {
   const htmlSansSuivi = String(sansSuivi.el("mise-a-jour").innerHTML);
   const illisible = await ouvrirEtLaisserFaire(servir({
     ...ETAT_MISE_A_JOUR, fusions: null, fusions_refus: "fusions-illisibles", interrompue: true, budget_secondes: 10,
+    modifiee: null, en_service: null, redemarrage_necessaire: false,
   }));
   await illisible.cliquer("bouton-mise-a-jour");
   const htmlIllisible = String(illisible.el("mise-a-jour").innerHTML);
@@ -3062,6 +3063,9 @@ async function scenarioMiseAJour() {
     verif("des fusions illisibles se disent, jamais « 0 dernières fusions »",
       htmlIllisible.includes("n'ont pas pu se lire") && !htmlIllisible.includes("0 dernières"), htmlIllisible),
     verif("une lecture interrompue dit sa limite", htmlIllisible.includes("interrompue au bout de 10 s"), htmlIllisible),
+    verif("un arbre et un commit non lus se disent « non lus », jamais « modifiée » ni « redémarrage »",
+      htmlIllisible.includes("État de l'arbre non lu") && htmlIllisible.includes("Commit en service : <span class=\"path\">non lu")
+      && !htmlIllisible.includes("Version locale modifiée") && !htmlIllisible.includes("Redémarrage nécessaire"), htmlIllisible),
     verif("un seul en-tête de panneau : les fusions ont un sous-titre de section",
       (html.match(/panel-head/g) || []).length === 1 && html.includes("sous-titre-mise-a-jour"), html.slice(0, 300)),
   ];

@@ -1025,6 +1025,7 @@ function chargerMiseAJour() {
     }
     const alertes = [];
     if (e.modifiee) alertes.push("Version locale modifiée : le code servi n'est pas exactement ce commit.");
+    if (e.modifiee === null) alertes.push("État de l'arbre non lu : l'interface ne sait pas s'il est modifié.");
     if (e.redemarrage_necessaire) alertes.push("Redémarrage nécessaire : le clone a changé depuis le lancement de l'interface.");
     if (e.interrompue) alertes.push(`Lecture interrompue au bout de ${e.budget_secondes} s : ce qui manque n'a pas été lu.`);
     // Sans blanc entre les balises : le panneau garde les blancs à l'écran.
@@ -1037,7 +1038,7 @@ function chargerMiseAJour() {
     bloc.innerHTML = tete + `<div class="panel-body mise-a-jour">`
       + `<p id="mise-a-jour-version">Clone <strong>${echapper(e.clone.nom)}</strong> — `
       + `<span class="path" title="${attribut(e.clone.chemin)}">${echapper(e.clone.chemin)}</span><br>`
-      + `Commit en service : <span class="path">${echapper((e.en_service || "aucun").slice(0, 12))}</span></p>`
+      + `Commit en service : <span class="path">${echapper((e.en_service || "non lu").slice(0, 12))}</span></p>`
       + alertes.map((a) => `<p class="alerte-mise-a-jour">${echapper(a)}</p>`).join("")
       + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
       + `<h3 class="sous-titre-mise-a-jour">${e.fusions === null ? "Les dernières fusions" : `Les ${e.fusions.length} dernières fusions`}</h3>`

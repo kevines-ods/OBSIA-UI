@@ -251,6 +251,38 @@ def tests_robustesse(racine):
              mise_a_jour.Lecteur(clone).etat()["interrompue"] is False)
 
 
+def tests_budget_et_etats_non_lus(racine):
+    """Contre-relecture de 0bde303 : une coupure du budget n'invente aucun état."""
+    _, _, clone = depot_avec_amont(os.path.join(racine, "budget"))
+    head = git(clone, "rev-parse", "HEAD")
+    budget = mise_a_jour.BUDGET_GIT
+    mise_a_jour.BUDGET_GIT = 2.0
+    try:
+        # a) `status` coupé par le budget, sur un arbre propre.
+        status_lent = enveloppe(racine, "git-status-lent", 'case "$*" in *" status "*) sleep 4 ;; esac')
+        e = mise_a_jour.Lecteur(clone, git=status_lent).etat()
+        verifier("un status coupé par le budget est « non lu », jamais « modifiée »",
+                 e["modifiee"] is None and e["interrompue"] is True, str(e.get("modifiee")))
+
+        # b) Un démarrage lent : chaque appel a son propre budget.
+        rev_parse_lent = enveloppe(racine, "git-rev-parse-lent", 'case "$*" in *rev-parse*) sleep 1.5 ;; esac')
+        lecteur = mise_a_jour.Lecteur(clone, git=rev_parse_lent)
+        verifier("deux appels lents au démarrage lisent quand même le commit en service",
+                 lecteur.en_service == head, str(lecteur.en_service))
+        verifier("… et rien ne fait dire « redémarrage nécessaire »",
+                 lecteur.etat()["redemarrage_necessaire"] is False)
+
+        # b bis) Un démarrage vraiment coupé : « non lu », jamais « redémarrage nécessaire ».
+        head_coupe = enveloppe(racine, "git-head-coupe", 'case "$*" in *"--verify -q HEAD"*) sleep 4 ;; esac')
+        lecteur = mise_a_jour.Lecteur(clone, git=head_coupe)
+        lecteur.git = shutil.which("git")  # le disque se relit sans entrave
+        e = lecteur.etat()
+        verifier("un démarrage coupé laisse le commit en service non lu, sans « redémarrage nécessaire »",
+                 e["en_service"] is None and e["redemarrage_necessaire"] is False and e["disque"] == head, str(e))
+    finally:
+        mise_a_jour.BUDGET_GIT = budget
+
+
 def tests_route(racine, clone):
     coffre = os.path.join(racine, "coffre")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
@@ -294,6 +326,7 @@ if __name__ == "__main__":
             tests_refus(racine)
             clone = tests_clone(racine)
             tests_robustesse(racine)
+            tests_budget_et_etats_non_lus(racine)
             tests_route(racine, clone)
     finally:
         shutil.rmtree(racine, ignore_errors=True)

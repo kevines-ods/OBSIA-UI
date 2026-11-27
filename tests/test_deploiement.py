@@ -196,7 +196,9 @@ def main():
     verifier("le verrou et les données de l'épreuve sont dans son dossier de travail",
              all(env[c].startswith(travail + os.sep) for c in ("OBSIA_UI_VERROU", "OBSIA_UI_DATA")))
     # Le vrai timer tient son verrou, au chemin par défaut du déployeur : un
-    # `$XDG_RUNTIME_DIR` de l'épreuve le rejoue sans toucher au vrai.
+    # `$XDG_RUNTIME_DIR` de l'épreuve le rejoue sans toucher au vrai. Ce
+    # scénario prouve que l'épreuve ne dépend pas du verrou réel : sans
+    # OBSIA_UI_VERROU, le passage ci-dessous dirait « déjà en cours ».
     runtime = os.path.join(travail, "runtime-du-vrai-timer")
     os.makedirs(runtime)
     vrai = subprocess.Popen(["flock", os.path.join(runtime, "obsia-ui-deploiement.lock"), "sleep", "15"],
