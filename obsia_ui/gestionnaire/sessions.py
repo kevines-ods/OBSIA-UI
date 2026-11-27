@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import arbitre_reseau, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, passerelle_mcp, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -1207,6 +1207,9 @@ class SessionsMixin:
             return verdict
 
         etat_reserve = {"garde": None}
+        # Passerelle MCP (PR n°3a) : ce tour passe-t-il par elle, et le jeton
+        # du juge qu'il y a armé.
+        par_passerelle = {"oui": False, "jeton": None}
         # La note de refus partie avec un message qui n'a pas pu partir est
         # rendue à la file (contre-relecture de #283).
         refus_envoyes: list[str] = []
@@ -1239,6 +1242,8 @@ class SessionsMixin:
                         self.deps.arretables.pop(session.id, None)
                 if etat_reserve["garde"] is not None:
                     self.deps.reserve.rendre(session.id, etat_reserve["garde"])
+                # Passerelle MCP : hors du tour, plus de juge — plus d'appel.
+                self.deps.passerelle.desarmer(session.id, par_passerelle["jeton"])
                 # T4-3 : le tour est fini — le téléphone le sait, s'il vient de
                 # la personne, ou si c'est la fin d'une suite de réveils
                 # (cf. `titre_de_fin`). `prevenir` lance un fil et ne lève pas :
@@ -1334,6 +1339,21 @@ class SessionsMixin:
                         for e in mcp.configurer(valides)
                         if not (est_delegue and e["name"] == sous_agents.NOM_OUTIL_MCP)
                     ]
+                    # Passerelle MCP (PR n°3a) : pour un pont de
+                    # `passerelle_mcp.PONTS`, l'interface ouvre elle-même ses
+                    # MCP, chacun dans son bac, et les lui sert en http —
+                    # chaque appel jugé. L'outil de l'interface garde son
+                    # entrée. Le tour de l'agent de la conversation seulement :
+                    # un tour délégué n'a pas de pont gardé.
+                    if (tour.agent in ("", session.agent)
+                            and passerelle_mcp.par_la_passerelle(version)):
+                        servis = [s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP]
+                        identite_pont = arbitre_reseau.identite(session.id, session.agent)
+                        self.deps.passerelle.inscrire(
+                            session.id, servis, lambda s: self._ouvrir_confine(s, identite_pont))
+                        serveurs_mcp = ([e for e in serveurs_mcp if e["name"] == sous_agents.NOM_OUTIL_MCP]
+                                        + self.deps.passerelle.entrees(session.id))
+                        par_passerelle["oui"] = True
                 # Ce qu'un pont expose en effort se retient par (agent,
                 # modèle), à chaque session — y compris sans version.
                 noter_effort = None
@@ -1343,7 +1363,7 @@ class SessionsMixin:
                 effort = version.get("effort", "normal") if version else "normal"
 
                 def fabriquer():
-                    return commun._construire_fournisseur(
+                    construit = commun._construire_fournisseur(
                         self.deps.config,
                         fournisseur,
                         choisi,
@@ -1354,6 +1374,20 @@ class SessionsMixin:
                         noter_effort=noter_effort,
                         format_reponse=format_reponse,
                     )
+                    if par_passerelle["oui"]:
+                        # Le pont refermé, ses MCP s'arrêtent ; ils se
+                        # rouvriront à la demande du pont suivant.
+                        construit.a_la_fermeture = lambda: self.deps.passerelle.fermer(session.id)
+                    return construit
+
+                if par_passerelle["oui"]:
+                    def decider_passerelle(demande: dict, categorie: str) -> bool | None:
+                        if arretable["arret"].is_set():
+                            return False
+                        return self._demander_permission(session, tour, demande,
+                                                         categorie_imposee=categorie,
+                                                         fournisseur=fournisseur)
+                    par_passerelle["jeton"] = self.deps.passerelle.armer(session.id, decider_passerelle)
 
                 # Phase 23 : le tour de l'agent d'une conversation reprend sa
                 # session ACP ; un tour délégué garde son pont d'un tour.
@@ -2195,6 +2229,26 @@ class SessionsMixin:
         except mcp.McpIllisible:
             return None
 
+    def _ouvrir_confine(self, serveur, identite: str):
+        """Ouvre un serveur MCP **dans son bac**, selon sa déclaration du
+        gabarit, sous l'identité réseau de la conversation et de son agent :
+        la voie des modèles directs et la passerelle des ponts ACP (PR n°3a)
+        passent toutes deux par ici."""
+        return client_mcp.ouvrir(
+            serveur.nom, serveur.lancement,
+            confinement=client_mcp.Confinement(
+                module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                identite=identite,
+                coffre=self.deps.config.chemin_coffre,
+                # Le dépôt produit porte le gabarit des déclarations :
+                # jamais en écriture, même sous un coffre déclaré.
+                proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),
+                          # `.git` peut s'ouvrir (un écrivain commite),
+                          # pas ce qui y fait exécuter un programme.
+                          os.path.join(self.deps.config.chemin_coffre, ".git", "config"),
+                          os.path.join(self.deps.config.chemin_coffre, ".git", "hooks"),
+                          self.deps.config.dossier_donnees)))
+
     def _ouvrir_mcp_direct(self, session, tour, version: dict, arretable: dict, fournisseur: str,
                            autoriser_delegation: bool = True):
         """Les serveurs MCP cochés sur la version d'un modèle direct, ouverts
@@ -2211,20 +2265,8 @@ class SessionsMixin:
             if serveur.nom == sous_agents.NOM_OUTIL_MCP:
                 continue  # l'outil de l'interface se joint par son entrée réelle, ci-dessous
             try:
-                ouverts[serveur.nom] = (serveur, client_mcp.ouvrir(
-                    serveur.nom, serveur.lancement,
-                    confinement=client_mcp.Confinement(
-                        module_relais.chemin_socket(self.deps.config.dossier_donnees),
-                        identite=arbitre_reseau.identite(session.id, tour.agent or session.agent),
-                        coffre=self.deps.config.chemin_coffre,
-                        # Le dépôt produit porte le gabarit des déclarations :
-                        # jamais en écriture, même sous un coffre déclaré.
-                        proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),
-                                  # `.git` peut s'ouvrir (un écrivain commite),
-                                  # pas ce qui y fait exécuter un programme.
-                                  os.path.join(self.deps.config.chemin_coffre, ".git", "config"),
-                                  os.path.join(self.deps.config.chemin_coffre, ".git", "hooks"),
-                                  self.deps.config.dossier_donnees))))
+                ouverts[serveur.nom] = (serveur, self._ouvrir_confine(
+                    serveur, arbitre_reseau.identite(session.id, tour.agent or session.agent)))
             except client_mcp.McpInjoignable as exc:
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
         # L'outil de l'interface aux modèles directs (2026-11-22, décision de

@@ -208,7 +208,7 @@ def main():
         verifier("bwrap présent (les épreuves réelles le demandent)", False,
                  "bwrap absent")
         return fin()
-    r = relais.Relais(DONNEES)
+    r = relais.Relais(DONNEES, ports_de_l_interface=())
     r.demarrer()
     sock = r.chemin
 

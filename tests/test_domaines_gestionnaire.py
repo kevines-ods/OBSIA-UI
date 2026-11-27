@@ -40,7 +40,7 @@ def verifier(nom, condition, detail=""):
 #: gestionnaire d'avant l'étape 5, avant que rien ne bouge.
 DOMAINES = {
     "socle": {
-        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_octets",
+        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_jeton_d_agent", "_autorise_agent", "_octets",
         "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
         "_traiter_get", "_traiter_post", "_servir_sans_jeton",
     },
@@ -53,6 +53,8 @@ DOMAINES = {
         "_post_arret_commande",
         "_usage_du_contexte", "_presence_des_agents", "_post_permission",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
+        # PR n°3a : l'ouverture d'un MCP dans son bac, commune au direct et à la passerelle
+        "_ouvrir_confine",
         "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
         # n'est pas là : c'est une fonction de classe, sans `self`)
@@ -84,6 +86,7 @@ DOMAINES = {
     },
     "mcp": {
         "_get_mcp", "_post_activation_mcp", "_mcp_interface", "_post_mcp_interface",
+        "_post_mcp_passerelle",  # PR n°3a
         "_regler_mcp", "_outil_valide", "_modeles_d_un_outil", "_get_modeles_des_outils",
     },
     "terminal": {
@@ -167,7 +170,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 135 méthodes du gestionnaire sont toutes réparties", len(tout) == 135, len(tout))
+    verifier("les 139 méthodes du gestionnaire sont toutes réparties", len(tout) == 139, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

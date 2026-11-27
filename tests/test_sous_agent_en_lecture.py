@@ -222,8 +222,13 @@ def main():
         verifier("cocher l'outil sur la version est accepté", st_mcp == 200, f"{st_mcp}")
         verifier("l'outil part dans session/new, à l'adresse de l'interface",
                  entree.get("type") == "http" and f"127.0.0.1:{etat['port']}/" in entree.get("url", ""), f"{entree}")
-        verifier("avec le jeton de l'interface, jamais le placeholder",
-                 {"name": "Authorization", "value": "Bearer jeton-b1"} in entree.get("headers", []), f"{entree}")
+        # Relecture de #289 : l'agent reçoit le jeton propre à l'outil, jamais
+        # celui de l'interface, qui lui ouvrirait la carte en attente.
+        jeton_recu = next((h.get("value", "") for h in entree.get("headers", [])
+                           if h.get("name") == "Authorization"), "")
+        verifier("avec un jeton propre à l'outil, ni celui de l'interface ni le placeholder",
+                 jeton_recu.startswith("Bearer ") and len(jeton_recu) > len("Bearer ") + 20
+                 and "jeton-b1" not in jeton_recu and "${" not in jeton_recu, f"{entree}")
         c = carte(t)
         verifier("l'appel affiche une carte : tâche, chemins, version proposée",
                  c.get("tache") == "Résume la note a." and c.get("chemins") == ["notes/a.md"]

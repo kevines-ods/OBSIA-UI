@@ -63,7 +63,7 @@ def connect(chemin: str, cible: str) -> bytes:
 
 donnees = os.path.join(FAUX_XDG, "donnees")
 os.makedirs(donnees)
-r = relais.Relais(donnees)
+r = relais.Relais(donnees, ports_de_l_interface=())
 r.demarrer()
 principal = r.chemin
 

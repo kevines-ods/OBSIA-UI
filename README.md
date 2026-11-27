@@ -168,9 +168,9 @@ Les MCP se lancent depuis le gabarit **publié** du coffre (`OBSIA/IA/MCP/mcp.ex
 
 Un MCP coché qui garde une valeur d'exemple, ou à qui manque `command` (stdio) ou `url` (http), **n'est pas envoyé** à l'agent : sa coche reste, le fil le dit une fois en nommant les champs à régler (jamais leurs valeurs), et le panneau MCP l'éprouve en échec. Une entrée qui n'est pas un objet est refusée en nommant le fichier et l'entrée.
 
-#### Le bac d'un serveur stdio d'un modèle direct — `bac`
+#### Le bac d'un serveur stdio — `bac`
 
-Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : chacun part dans un bac (bwrap), réseau coupé, `$HOME`, `/run`, `/tmp` **et le coffre** masqués, tout le reste en **lecture seule**. Ce dont il a besoin se déclare dans son entrée, sous `bac` ; rien de déclaré, rien d'ouvert :
+Pour un **modèle direct**, et pour un pont ACP qui passe par la **passerelle MCP** (`passerelle_mcp.PONTS` : vibe), c'est l'interface qui lance les serveurs stdio : chacun part dans un bac (bwrap), réseau coupé, `$HOME`, `/run`, `/tmp` **et le coffre** masqués, tout le reste en **lecture seule**. Ce dont il a besoin se déclare dans son entrée, sous `bac` ; rien de déclaré, rien d'ouvert :
 
 ```json
 {"mcpServers": {"coffre-parent": {"bac": {
@@ -186,7 +186,18 @@ Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : cha
 - **Limite** : un `CLAUDE.md`, un `package.json` ou un `Makefile` imbriqué reste modifiable par le serveur, comme tout fichier de code : déclarer des dossiers **précis**. N'ouvrir `.git` qu'au serveur qui commite — il peut réécrire l'historique, pas exécuter.
 - `reseau` : des `hôte:port` exacts ; ce qui sort passe par le relais sous le pont `mcp:<nom>` (sa propre socket), une adresse non listée est refusée et consignée.
 - npm : chaque serveur a **son** cache (`~/.cache/obsia-ui/mcp/<empreinte du nom>/npm`) ; le cache partagé `~/.npm` ne s'ouvre jamais en écriture. Un serveur npx a besoin du registre (`registry.npmjs.org:443`).
-- Sans bwrap ou sans relais vivant, le serveur ne part pas. Pour un agent ACP, rien ne change : l'agent reste le client de ses serveurs.
+- **L'adresse du relais** : un programme qui ignore `HTTPS_PROXY` la reçoit par la marque `{relais}` dans ses arguments, remplacée dans le bac. Une appli du poste (`127.0.0.1:<port>`) se joint ainsi par le relais, si son `hôte:port` est déclaré. Pour chrome-devtools, avec le Chromium de la machine :
+
+  ```json
+  {"mcpServers": {"chrome-devtools": {
+    "args": ["-y", "chrome-devtools-mcp@latest", "--headless=true", "--isolated=true",
+             "--executablePath=/usr/bin/chromium-browser",
+             "--chromeArg=--proxy-server={relais}", "--chromeArg=--proxy-bypass-list=<-loopback>"],
+    "bac": {"reseau": ["registry.npmjs.org:443", "127.0.0.1:5173"]}}}}
+  ```
+
+  `<-loopback>` lève l'exception de Chromium, qui ne fait jamais passer `127.0.0.1` par un proxy. Une adresse non listée reçoit un 503 du relais, et l'interface elle-même (bouclage sur son port) est refusée même déclarée.
+- Sans bwrap ou sans relais vivant, le serveur ne part pas. Un agent ACP hors de la passerelle reste le client de ses serveurs : rien ne change pour lui.
 
 #### L'accès distant d'une version directe — pont `admin`
 
@@ -340,6 +351,7 @@ python3 tests/test_relais_journal_route.py  # tranche S5 : GET /relais-journal s
 python3 tests/test_mise_a_jour.py  # menu « Mise à jour », U1 : sur de vrais dépôts Git — refus nommés, arbre sale, HEAD changé après le démarrage, FETCH_HEAD absent/ancien/récent, branche sans suivi, fusions avec et sans numéro, aucun fetch ; GET /mise-a-jour sous jeton
 python3 tests/test_cle_vibe_bac.py     # la clé d'abonnement de vibe en bac : lue dans ~/.vibe/.env à chaque départ (HOME de test, valeur factice), passée au processus, présente au journal par un booléen seulement ; absente : refus clair sur la carte, jamais la clé
 python3 tests/test_releve_relais_page.py   # tranche S5 : la vue du relevé sur la page Sous-agents — par hôte et port, connexions, volume, première et dernière vue, refus en évidence, lue de nouveau à la fin d'un tour sans recharger
+python3 tests/test_passerelle_mcp.py      # la passerelle MCP des ponts ACP (PR n°3a) : vibe reçoit ses MCP en http, ouverts par l'interface chacun dans son bac ; chaque appel jugé selon le niveau (carte pour un outil non déclaré), refusé hors d'un tour ; clé par conversation, oubliée à la suppression ; opencode garde l'entrée stdio ; la marque {relais} ; une appli du poste jointe par le relais si déclarée, page « / » comprise ; l'agent ne reçoit jamais le jeton de l'interface (celui de ses entrées MCP n'ouvre que sa route) ; le relais refuse l'interface elle-même ; hors d'un tour rien ne démarre, une ouverture caduque ou trop longue est refermée
 python3 tests/test_relais_bac.py           # le relais réseau du bac (mode journal) : réseau fermé, tout passe par la socket unix et y est consigné (hôte, port, octets, durée — jamais un secret), fail-closed sans relais, tunnel CONNECT opaque
 python3 tests/test_bac_selon_niveau.py    # le bac selon le niveau (correction de cap) : prudent et vibe dans le bac (coffre en lecture, dossier ouvert, relais), claude et opencode hors bac dès confiance (zones habituelles, réseau direct) ; fail-closed borné aux versions du bac ; la carte et la page Sous-agents le disent par version
 python3 tests/test_barriere_opencode_bac.py # la barrière opencode doit se retrouver dans le bac (2026-11-18) : sans elle, opencode décide seul de ses droits — écritures sans demande, juge aveugle ; le départ d'un pont opencode en bac est refusé quand l'environnement final ne la porte pas ; à chaque niveau le départ la porte

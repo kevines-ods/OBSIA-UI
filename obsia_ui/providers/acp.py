@@ -396,6 +396,9 @@ class AcpProvider(Fournisseur):
         #: fenêtre ne voyait encore aucun `_cnx` et ne faisait rien. Posé ici,
         #: lu avant `Popen` et revérifié juste après l'affectation de `_cnx`.
         self._fermeture_demandee = threading.Event()
+        #: Appelé à la fermeture du pont (passerelle MCP, PR n°3a) : ce qui
+        #: ne vit que le temps du pont s'arrête avec lui.
+        self.a_la_fermeture = None
         #: Phase 29 : un arrêt demandé pour le tour en cours (voir `annuler`).
         self._annulation = threading.Event()
 
@@ -907,6 +910,8 @@ class AcpProvider(Fournisseur):
         cnx, self._cnx = self._cnx, None
         if cnx is not None:
             self._arreter(cnx["processus"])
+        if self.a_la_fermeture is not None:
+            self.a_la_fermeture()
 
     @property
     def vivant(self) -> bool:

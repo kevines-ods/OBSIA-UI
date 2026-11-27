@@ -113,6 +113,17 @@ class McpMixin:
     def _post_mcp_interface(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._mcp_interface(morceaux[1], corps)
 
+    def _post_mcp_passerelle(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """La passerelle MCP des ponts ACP (PR n°3a) : `/mcp-passerelle/<clé>/<serveur>`.
+        Le jeton est déjà vérifié ; la clé dit la conversation."""
+        reponse = self.deps.passerelle.traiter(morceaux[1], morceaux[2], corps)
+        if reponse is None:
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._json(200, reponse)
+
     def _regler_mcp(self, identifiant: str, noms) -> None:
         """Cocher les MCP d'une version (US-56). Le refus a lieu **ici**, à
         la coche, en nommant ce qui manque — jamais en pleine conversation."""

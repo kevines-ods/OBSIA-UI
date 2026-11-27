@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
-               mise_a_jour as module_mise_a_jour, reserve_acp, sous_agents, terminal,
+               mise_a_jour as module_mise_a_jour, passerelle_mcp, reserve_acp, sous_agents, terminal,
                versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
@@ -67,29 +67,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
-    # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
-    # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
-    # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
-    # qui passe y est consigné, et sans lui aucun sous-agent ne part.
-    relais = module_relais.Relais(config.dossier_donnees)
-    relais.demarrer()
-    # Tranche 2 de la carte réseau : le relais demande à l'interface pour une
-    # destination hors liste d'une conversation identifiée ; la suppression
-    # d'une conversation ferme ses sockets.
-    relais.arbitre = arbitre_reseau.fabriquer(magasin)
-    magasin.fermeture_reseau = relais.fermer_ponts
-    # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
-    # socket du relais (même dossier 0700). Sans agent ou sans configuration
-    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
-    module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
     pupitre = sous_agents.Pupitre()
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
     # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
     arretables: dict[str, list[dict]] = {}
     verrou_arretables = threading.Lock()
-    pupitre.jeton, pupitre.hote = config.jeton, config.hote
+    pupitre.hote = config.hote  # son jeton est le sien, jamais celui de l'interface
     pupitre.delai_decision = config.delai_permission
+    # PR n°3a : la passerelle MCP des ponts ACP, servie à la même adresse.
+    passerelle = passerelle_mcp.Passerelle()
+    passerelle.hote = config.hote  # son jeton est le sien, jamais celui de l'interface
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
     #: registre qui le garantit : une page rechargée trois fois ne doit pas
@@ -101,6 +89,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         registre_disposition=registre_disposition, efforts_exposes=efforts_exposes,
         reserve=reserve, pupitre=pupitre, terminaux=terminaux,
         arretables=arretables, verrou_arretables=verrou_arretables,
+        passerelle=passerelle,
         # Tranche U1 : git résolu et commit en service figé, ici, au démarrage.
         mise_a_jour=module_mise_a_jour.Lecteur(),
     )
@@ -114,15 +103,36 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     fermer_serveur = serveur.server_close
 
     pupitre.port = serveur.server_address[1]
+    passerelle.port = serveur.server_address[1]
+    # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
+    # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
+    # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
+    # qui passe y est consigné, et sans lui aucun sous-agent ne part.
+    # Construit après le bind : il reçoit le port de l'interface, qu'aucun
+    # pont ne joint. Aucune requête n'est servie avant `serve_forever`.
+    relais = module_relais.Relais(config.dossier_donnees,
+                                  ports_de_l_interface={serveur.server_address[1]})
+    relais.demarrer()
+    # Tranche 2 de la carte réseau : le relais demande à l'interface pour une
+    # destination hors liste d'une conversation identifiée ; la suppression
+    # d'une conversation ferme ses sockets.
+    relais.arbitre = arbitre_reseau.fabriquer(magasin)
+    magasin.fermeture_reseau = relais.fermer_ponts
+    # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
+    # socket du relais (même dossier 0700). Sans agent ou sans configuration
+    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
+    module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
 
     def server_close():
         pupitre.tout_arreter()
         reserve.tout_fermer()
+        passerelle.tout_fermer()
         relais.arreter()
         fermer_serveur()
 
     serveur.server_close = server_close
     atexit.register(reserve.tout_fermer)
+    atexit.register(passerelle.tout_fermer)
     atexit.register(pupitre.tout_arreter)
     # PR #211 : sorti sans passer par `server_close` (une suite qui finit,
     # notamment), le relais plie quand même ses affaires — socket et

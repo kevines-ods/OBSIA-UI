@@ -80,7 +80,7 @@ def ecrire_la_liste(liste: dict) -> None:
 
 
 def ouvrir_le_relais():
-    r = relais.Relais(DONNEES)
+    r = relais.Relais(DONNEES, ports_de_l_interface=())
     r.demarrer()
     return r
 
@@ -234,7 +234,7 @@ def main():
     # `pont_inconnu` : la sentinelle de mtime du fichier absent (-1.0)
     # valait celle du départ, et `_la_liste` croyait « rien n'a bougé ».
     donnees_neuve = os.path.join(FAUX_XDG, "donnees-neuves")
-    r_neuf = relais.Relais(donnees_neuve)
+    r_neuf = relais.Relais(donnees_neuve, ports_de_l_interface=())
     r_neuf.demarrer()
     verifier("un relais neuf sans liste déjà posée la charge (pas vide)",
              r_neuf._la_liste().get("acp:claude")
@@ -336,7 +336,7 @@ def main():
     verifier("pont authentifié : sur la socket principale, l'en-tête ne donne rien",
              reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
     # Relecture de #279 : le nombre de ponts est borné.
-    r_plafond = relais.Relais(os.path.join(FAUX_XDG, "donnees-plafond"))
+    r_plafond = relais.Relais(os.path.join(FAUX_XDG, "donnees-plafond"), ports_de_l_interface=())
     r_plafond.demarrer()
     ouverts = [relais.socket_du_pont(r_plafond.chemin, f"essai-{n}")
                for n in range(relais.PLAFOND_PONTS + 5)]

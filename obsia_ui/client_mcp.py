@@ -96,6 +96,14 @@ ENV_PROXY = {cle: f"http://127.0.0.1:{PORT_TRANSFEREUR}"
              for cle in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
 ENV_PROXY.update({"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1",
                   "NODE_USE_ENV_PROXY": "1"})
+#: La marque qu'une entrée met dans ses arguments là où il faut l'adresse du
+#: relais (2026-11-26) : un programme qui ignore `HTTPS_PROXY` — Chromium,
+#: qui ne passe par un proxy que sur option — la reçoit dans le bac, sans que
+#: la configuration écrive le port du transféreur. Hors bac, elle reste telle
+#: quelle. Exemple, pour joindre l'appli du poste en construction :
+#: `--chromeArg=--proxy-server={relais}`, `--chromeArg=--proxy-bypass-list=<-loopback>`
+#: et `"reseau": ["127.0.0.1:5173"]`.
+MARQUE_RELAIS = "{relais}"
 #: Le cache npm **propre au serveur** (relecture de #278) : un cache partagé
 #: (`~/.npm`) laissé en écriture serait du code qu'un `npx` lancé hors bac
 #: exécuterait plus tard avec tous les droits.
@@ -401,6 +409,7 @@ class ClientStdio(Client):
         # le retire, avec la place sur la socket d'identité (relecture de #292).
         module_relais.declarer_pont(pont(nom), decl["reseau"])
         self._pont_declare = pont(nom)
+        argv = [a.replace(MARQUE_RELAIS, ENV_PROXY["HTTP_PROXY"]) for a in argv]
         return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
                            proteges=proteges, cache=cache) + argv
 

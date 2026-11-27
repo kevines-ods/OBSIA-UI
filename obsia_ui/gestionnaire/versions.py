@@ -396,6 +396,7 @@ class VersionsMixin:
             self._json(404, {"erreur": "session introuvable"})
             return
         self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
+        self.deps.passerelle.oublier(id_session)  # PR n°3a : ses MCP non plus
         module_boucle.bilans(self.deps.config.dossier_donnees).purger(id_session)  # M1b-4
         module_boucle.REGISTRE.oublier(id_session)
         self._json(200, {"supprimee": id_session})

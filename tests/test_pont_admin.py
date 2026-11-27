@@ -134,7 +134,7 @@ verifier("la liste du pont vient des HostName:Port, sans motif",
          ssh_admin.liste_du_pont(blocs))
 
 XDG = os.environ.get("XDG_RUNTIME_DIR") or tempfile.mkdtemp()
-le_relais = relais.Relais(os.path.join(maison_essai, "donnees"))
+le_relais = relais.Relais(os.path.join(maison_essai, "donnees"), ports_de_l_interface=())
 le_relais.demarrer()
 agent = ssh_admin.demarrer(os.path.join(os.path.dirname(le_relais.chemin), "admin"), config_ssh=config)
 verifier("l'agent démarre", ssh_admin.agent() is not None, agent.raison)

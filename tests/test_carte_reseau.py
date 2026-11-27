@@ -252,7 +252,7 @@ verifier("route : second clic → 409 déjà tranchée",
 LISTE = os.path.join(donnees, relais.LISTE_BLANCHE_NOM)
 with open(LISTE, "w", encoding="utf-8") as f:
     f.write('{"direct": ["pypi.org:443"]}\n')
-r = relais.Relais(donnees)
+r = relais.Relais(donnees, ports_de_l_interface=())
 r.demarrer()
 # Le relais complète la liste par ses défauts au démarrage : la photo se prend après.
 avant_liste = open(LISTE, encoding="utf-8").read()

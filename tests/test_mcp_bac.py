@@ -148,7 +148,7 @@ donnees = os.path.join(base, "donnees")
 os.makedirs(donnees)
 with open(os.path.join(donnees, relais.LISTE_BLANCHE_NOM), "w") as f:
     json.dump({"acp:claude": [f"127.0.0.1:{port_claude}"]}, f)
-le_relais = relais.Relais(donnees)
+le_relais = relais.Relais(donnees, ports_de_l_interface=())
 le_relais.demarrer()
 conf = client_mcp.Confinement(le_relais.chemin)
 ARGS = {"declare": declare, "ailleurs": ailleurs, "cache": cache,

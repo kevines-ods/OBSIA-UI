@@ -87,7 +87,7 @@ def main():
     xdg_garde = os.environ.get("XDG_RUNTIME_DIR")
     faux_xdg = tempfile.mkdtemp(prefix="obsia-xdg-barriere-")
     os.environ["XDG_RUNTIME_DIR"] = faux_xdg
-    le_relais = relais.Relais(os.path.join(faux_xdg, "donnees"))
+    le_relais = relais.Relais(os.path.join(faux_xdg, "donnees"), ports_de_l_interface=())
     le_relais.demarrer()
 
     faux = tempfile.mkdtemp(prefix="obsia-barriere-")

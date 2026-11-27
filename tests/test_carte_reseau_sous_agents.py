@@ -223,7 +223,7 @@ vu = executer(FauxFournisseur(attendre=threading.Event()), arreter=True)
 verifier("arrêt : retiré", magasin.sous_agent_reseau(vu["qui"]) is None)
 
 # 7. de bout en bout par le relais, sous bwrap
-r = relais.Relais(donnees)
+r = relais.Relais(donnees, ports_de_l_interface=())
 r.demarrer()
 r.arbitre = arbitre
 principal = r.chemin

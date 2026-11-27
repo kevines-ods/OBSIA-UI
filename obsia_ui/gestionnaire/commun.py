@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, chantiers, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import agents_cli, chantiers, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, passerelle_mcp, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -344,7 +344,8 @@ class Dependances:
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
-        "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour",
+        "journal_demandes", "refus_office", "verrou_refus_office", "passerelle",
+        "mise_a_jour",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -355,7 +356,9 @@ class Dependances:
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
                  arretables: dict, verrou_arretables: threading.Lock,
                  reveils: Reveils | None = None, file_demandes=None,
-                 journal_demandes=None, mise_a_jour=None) -> None:
+                 journal_demandes=None,
+                 passerelle: passerelle_mcp.Passerelle | None = None,
+                 mise_a_jour=None) -> None:
         self.config = config
         # Tranche U1 : le lecteur du clone, construit au démarrage — c'est là
         # que se fige le commit en service (`mise_a_jour.Lecteur`).
@@ -368,6 +371,8 @@ class Dependances:
         self.efforts_exposes = efforts_exposes
         self.reserve = reserve
         self.pupitre = pupitre
+        # PR n°3a : la passerelle MCP des ponts ACP.
+        self.passerelle = passerelle if passerelle is not None else passerelle_mcp.Passerelle()
         self.terminaux = terminaux
         self.arretables = arretables
         self.verrou_arretables = verrou_arretables
