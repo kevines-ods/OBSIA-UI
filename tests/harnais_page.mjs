@@ -1460,6 +1460,8 @@ const GESTES = [
   // Phase 13 : les serveurs MCP — ouvrir la liste, une lecture. Depuis la
   // phase 21, on n'embarque plus un outil ici, mais sur une version.
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },
+  // Tranche U1 : la section « Mise à jour » — une lecture du clone.
+  { geste: "bouton-mise-a-jour:click", cible: "GET /mise-a-jour", declencher: (p) => p.cliquer("bouton-mise-a-jour") },
   // Phase 21 : cocher un MCP sur une version — une écriture, dans le dossier de
   // données de l'interface seulement. Les cases se lisent dans le bloc de la
   // version, que la cible désigne.

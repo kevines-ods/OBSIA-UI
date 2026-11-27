@@ -158,6 +158,8 @@ GESTES_ATTENDUS = [
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
     # dossier de données de l'interface, jamais dans le coffre.
     "bouton-mcp:click",
+    # Tranche U1 : la section « Mise à jour » — une lecture du clone.
+    "bouton-mise-a-jour:click",
     "bouton-nouvelle:click",
     # 2026-11-16 : le « + » de la barre de conversation, local.
     "bouton-options:click",
