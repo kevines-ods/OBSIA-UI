@@ -66,16 +66,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
-    # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
-    # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
-    # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
-    # qui passe y est consigné, et sans lui aucun sous-agent ne part.
-    relais = module_relais.Relais(config.dossier_donnees)
-    relais.demarrer()
-    # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
-    # socket du relais (même dossier 0700). Sans agent ou sans configuration
-    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
-    module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
     pupitre = sous_agents.Pupitre()
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
@@ -111,7 +101,19 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
     pupitre.port = serveur.server_address[1]
     passerelle.port = serveur.server_address[1]
-    relais.ports_de_l_interface = {serveur.server_address[1]}
+    # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
+    # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
+    # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
+    # qui passe y est consigné, et sans lui aucun sous-agent ne part.
+    # Construit après le bind : il reçoit le port de l'interface, qu'aucun
+    # pont ne joint. Aucune requête n'est servie avant `serve_forever`.
+    relais = module_relais.Relais(config.dossier_donnees,
+                                  ports_de_l_interface={serveur.server_address[1]})
+    relais.demarrer()
+    # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
+    # socket du relais (même dossier 0700). Sans agent ou sans configuration
+    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
+    module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
 
     def server_close():
         pupitre.tout_arreter()

@@ -120,6 +120,12 @@ hors_liste = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Page)
 for s in (appli, hors_liste):
     threading.Thread(target=s.serve_forever, daemon=True).start()
 PORT_APPLI, PORT_HORS = appli.server_address[1], hors_liste.server_address[1]
+# Le port de l'interface, choisi d'avance pour que la fiche du faux
+# navigateur le déclare : le relais doit le refuser quand même (contrôle 14).
+import socket as _socket  # noqa: E402
+with _socket.socket() as _s:
+    _s.bind(("127.0.0.1", 0))
+    PORT_UI = _s.getsockname()[1]
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
     json.dump({"mcpServers": {
         "faux": {"type": "stdio", "command": sys.executable, "args": [FAUX], "bac": bac},
@@ -127,7 +133,7 @@ with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
         "arguments": {"type": "stdio", "command": sys.executable,
                       "args": [FAUX, "argv", "--proxy-server={relais}"], "bac": bac},
         "navigateur": {"type": "stdio", "command": sys.executable, "args": [FAUX, "http", "{relais}"],
-                       "bac": {**bac, "reseau": [f"127.0.0.1:{PORT_APPLI}"]}}}}, f)
+                       "bac": {**bac, "reseau": [f"127.0.0.1:{PORT_APPLI}", f"127.0.0.1:{PORT_UI}"]}}}}, f)
 
 j_vb = os.path.join(binaires, "journal-vibe")
 j_oc = os.path.join(binaires, "journal-opencode")
@@ -135,7 +141,7 @@ lanceur(binaires, "vibe-acp", j_vb)
 lanceur(binaires, "opencode", j_oc)
 
 os.environ.update(OBSIA_UI_TOKEN="jeton-de-test", OBSIA_VAULT_PATH=coffre, OBSIA_UI_HOST="127.0.0.1",
-                  OBSIA_UI_PORT="0", OBSIA_UI_DATA=donnees,
+                  OBSIA_UI_PORT=str(PORT_UI), OBSIA_UI_DATA=donnees,
                   PATH=binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
 from obsia_ui import config, server, versions  # noqa: E402
 
@@ -245,6 +251,13 @@ try:
     verifier("… ni la décision d'une carte", st == 401, st)
     st, r = avec_jeton_agent("POST", entrees["faux"]["url"], {"jsonrpc": "2.0", "id": 1, "method": "ping"})
     verifier("… mais ouvre sa passerelle", st == 200 and "result" in r, (st, r))
+    # 2e relecture de #289 : un client MCP http peut ouvrir un flux en GET sur
+    # son entrée. Il recevait 404 avec le jeton maître ; un 401 lui dirait
+    # « jeton refusé » et certains abandonneraient.
+    st, _ = avec_jeton_agent("GET", entrees["faux"]["url"])
+    verifier("un GET du jeton de l'agent sur sa passerelle : 404, pas 401", st == 404, st)
+    st_maitre, _ = requete("GET", entrees["faux"]["url"])
+    verifier("… comme avec le jeton de l'interface", st_maitre == 404, st_maitre)
     pupitre = srv.dependances.pupitre
     verifier("l'outil proposer-un-sous-agent a son propre jeton, pas celui de l'interface",
              len(pupitre.jeton) >= 32 and pupitre.jeton != "jeton-de-test"
@@ -261,6 +274,14 @@ try:
     except urllib.error.HTTPError as exc:
         st = exc.code
     verifier("… et rien d'autre", st == 401, st)
+    req = urllib.request.Request(pupitre.entree_mcp(s["id"])["url"],
+                                 headers={"Authorization": f"Bearer {pupitre.jeton}"})
+    try:
+        urllib.request.urlopen(req, timeout=30)
+        st = 200
+    except urllib.error.HTTPError as exc:
+        st = exc.code
+    verifier("un GET du jeton de l'outil sur sa route : 404, pas 401", st == 404, st)
     entree_outil = next((e for e in ouvertures(j_vb)[-1]["mcpServers"] if e["name"] == "proposer-un-sous-agent"), None) \
         if ouvertures(j_vb) else None
     if entree_outil:
@@ -292,6 +313,9 @@ try:
         verifier(f"l'appli du poste, déclarée, se joint par le relais ({chemin})", attendu in reponse, reponse)
     reponse = tour(s["id"], f'MCP navigateur lire_note {{"nom": "http://127.0.0.1:{PORT_HORS}/"}}').get("reponse") or ""
     verifier("un port du poste hors liste est refusé par le relais", "503 refusé" in reponse, reponse)
+    # Le port de l'interface, déclaré dans la fiche : refusé quand même (14).
+    reponse = tour(s["id"], f'MCP navigateur lire_note {{"nom": "http://127.0.0.1:{PORT_UI}/"}}').get("reponse") or ""
+    verifier("le relais réel refuse l'interface, même déclarée", "503 refusé" in reponse, reponse)
 
     # -- 7. deux tours, un seul pont -------------------------------------------
     verifier("plusieurs tours, une seule ouverture de session du pont", len(ouvertures(j_vb)) == 1,
@@ -370,6 +394,15 @@ try:
         verifier(f"le relais refuse l'interface elle-même ({hote}:{port_ui})",
                  module_relais.vise_l_interface(hote, port_ui, {port_ui}), hote)
     verifier("… pas une autre appli du poste", not module_relais.vise_l_interface("127.0.0.1", PORT_APPLI, {port_ui}))
+    verifier("le port choisi d'avance est bien celui de l'interface", port_ui == PORT_UI, (port_ui, PORT_UI))
+    # 2e relecture de #289 : des ports vides par défaut ouvraient le contrôle
+    # à tout relais construit hors de `construire_serveur`. Les dire est obligatoire.
+    try:
+        module_relais.Relais(donnees)
+        sans_ports = "construit"
+    except TypeError:
+        sans_ports = "refusé"
+    verifier("un relais sans les ports de l'interface ne se construit pas", sans_ports == "refusé", sans_ports)
     verifier("… ni le même port sur une autre machine",
              not module_relais.vise_l_interface("192.168.1.9", port_ui, {port_ui}))
     _, _, tete = module_relais.Relais._decortiquer("GET http://h:81?x=1 HTTP/1.1", ["GET http://h:81?x=1 HTTP/1.1"])

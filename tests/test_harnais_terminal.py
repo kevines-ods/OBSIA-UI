@@ -45,7 +45,7 @@ dossier = os.path.realpath(tempfile.mkdtemp(prefix="obsia-terminal-"))
 demandes = []
 # Le relais de l'épreuve : un dossier de données jetable, sa propre socket.
 DONNEES = os.path.realpath(tempfile.mkdtemp(prefix="obsia-terminal-donnees-"))
-le_relais = relais.Relais(DONNEES)
+le_relais = relais.Relais(DONNEES, ports_de_l_interface=())
 le_relais.demarrer()
 
 

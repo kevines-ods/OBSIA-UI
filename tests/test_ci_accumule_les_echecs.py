@@ -318,7 +318,7 @@ def main() -> int:
                     "    f.write(xdg + ' ' + oct(os.stat(xdg).st_mode)[-3:])\n"
                     "os.makedirs(os.path.join(" + repr(tmp) + ", 'donnees'))\n"
                     "from obsia_ui import relais\n"
-                    "r = relais.Relais(os.path.join(" + repr(tmp) + ", 'donnees'))\n"
+                    "r = relais.Relais(os.path.join(" + repr(tmp) + ", 'donnees'), ports_de_l_interface=())\n"
                     "r.demarrer()\n"
                     "time.sleep(600)\n"
                 )

@@ -118,7 +118,7 @@ def main():
     xdg_garde = os.environ.get("XDG_RUNTIME_DIR")
     faux_xdg = tempfile.mkdtemp(prefix="obsia-xdg-")
     os.environ["XDG_RUNTIME_DIR"] = faux_xdg
-    le_relais = module_relais.Relais(os.path.join(faux_xdg, "donnees"))
+    le_relais = module_relais.Relais(os.path.join(faux_xdg, "donnees"), ports_de_l_interface=())
     le_relais.demarrer()
     faux = tempfile.mkdtemp(prefix="obsia-bac-")
     coffre = os.path.join(faux, "coffre")
@@ -301,7 +301,7 @@ def main():
         if os.path.isdir(run_user) and os.access(run_user, os.W_OK):
             dossier_run = tempfile.mkdtemp(prefix="obsia-essai-", dir=run_user)
             relais_run = module_relais.Relais(os.path.join(faux_xdg, "donnees-run"),
-                                              chemin=os.path.join(dossier_run, "relais.sock"))
+                                              chemin=os.path.join(dossier_run, "relais.sock"), ports_de_l_interface=())
             relais_run.demarrer()
             joint = subprocess.run(
                 bac.commande(["/usr/bin/python3", "-c",

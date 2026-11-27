@@ -209,6 +209,13 @@ class SocleMixin:
             self._json(200, {"occupe": self._occupe()})
             return
 
+        # Une route des agents ne sert rien en GET : son jeton reçoit le 404
+        # qu'aurait le jeton de l'interface, pas un 401 qu'un client MCP lirait
+        # « jeton refusé » (2e relecture de #289).
+        if self._autorise_agent():
+            self._json(404, {"erreur": "route inconnue"})
+            return
+
         if not self._autorise():
             self._json(401, {"erreur": "jeton manquant ou invalide"})
             return

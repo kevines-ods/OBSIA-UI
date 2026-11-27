@@ -583,7 +583,8 @@ class Relais:
     """La socket et le journal. Un fil de l'interface, un fil par connexion,
     et une seule ligne de journal par connexion — jamais le contenu."""
 
-    def __init__(self, dossier_donnees: str, chemin: str = "") -> None:
+    def __init__(self, dossier_donnees: str, chemin: str = "", *,
+                 ports_de_l_interface) -> None:
         # S4b : la socket vit à l'empreinte du dossier de données — deux
         # instances, deux relais ; personne ne recalcule le chemin d'un
         # autre. `chemin` ne sert qu'à l'épreuve du voleur.
@@ -591,9 +592,11 @@ class Relais:
         #: Le jeton de cette instance : une socket vivante qui répond au
         #: jeton d'un autre ne se retire pas et ne se rebind pas.
         self.jeton = empreinte(dossier_donnees)
-        #: Les ports que l'interface écoute (`construire_serveur` les pose) :
-        #: aucun pont ne les joint en bouclage (`vise_l_interface`).
-        self.ports_de_l_interface: set = set()
+        #: Les ports que l'interface écoute : aucun pont ne les joint en
+        #: bouclage (`vise_l_interface`). Obligatoires, sans défaut (2e
+        #: relecture de #289) : un relais qui les oublie ne se construit pas,
+        #: au lieu d'ouvrir le contrôle en silence.
+        self.ports_de_l_interface: set = set(ports_de_l_interface)
         #: L'inode au moment du bind : à l'arrêt, on ne retire que SA
         #: socket — jamais celle d'une autre instance.
         self._ino = 0

@@ -95,7 +95,7 @@ def main():
              refuse)
 
     # ---------------------------------------- 2. démarrage et intimité
-    r = relais.Relais(DONNEES)
+    r = relais.Relais(DONNEES, ports_de_l_interface=())
     r.demarrer()
     verifier("démarré : la socket vit", relais.vivant(r.chemin))
     verifier("démarré : le dossier de la socket est privé (0700)",
@@ -103,7 +103,7 @@ def main():
              oct(os.stat(os.path.dirname(r.chemin)).st_mode))
     verifier("démarré : la socket est privée (0600)",
              (os.stat(r.chemin).st_mode & 0o777) == 0o600)
-    r2 = relais.Relais(DONNEES)
+    r2 = relais.Relais(DONNEES, ports_de_l_interface=())
     r2.demarrer()
     verifier("démarré deux fois : la même socket sert (idempotent)",
              relais.vivant(r.chemin))
@@ -516,8 +516,8 @@ print(json.dumps(r))
              refuse_sans_socket)
 
     # Deux serveurs, deux relais : chacun vit chez soi.
-    relais_1 = relais.Relais(DONNEES)   # déjà démarré plus haut, même empreinte
-    relais_2 = relais.Relais(DONNEES2)
+    relais_1 = relais.Relais(DONNEES, ports_de_l_interface=())   # déjà démarré plus haut, même empreinte
+    relais_2 = relais.Relais(DONNEES2, ports_de_l_interface=())
     relais_2.demarrer()
     verifier("S4b : deux relais vivants, chacun sur sa socket",
              relais.vivant(relais_1.chemin) and relais.vivant(relais_2.chemin))
@@ -525,7 +525,7 @@ print(json.dumps(r))
              relais_2.chemin == chemin_2, relais_2.chemin)
 
     # Un intrus qui donne le chemin de l'autre ne le vole pas : refus clair.
-    voleur = relais.Relais(DONNEES2, chemin=relais_1.chemin)
+    voleur = relais.Relais(DONNEES2, chemin=relais_1.chemin, ports_de_l_interface=())
     refuse_vu = ""
     try:
         voleur.demarrer()
@@ -586,7 +586,7 @@ print(json.dumps(r))
     # dans le XDG de la suite, pas dans le vrai : `/run/user` est un tmpfs,
     # 256 dossiers s'y étaient déjà amassés (constat de la PR #211).
     tache = os.path.join(FAUX_XDG, "donnees-3")
-    relais_3 = relais.Relais(tache)
+    relais_3 = relais.Relais(tache, ports_de_l_interface=())
     before_3 = os.listdir(os.path.join(FAUX_XDG, "obsia-bac"))
     relais_3.demarrer()
     verifier("propreté : l'empreinte de la troisième instance y est, vivante",
@@ -659,7 +659,7 @@ print(json.dumps(r))
     # qu'il est VIVANT, pas que sa socket appartient à une autre instance.
     # Le refus de départ doit le dire tel quel.
     donnees_4 = os.path.join(FAUX_XDG, "donnees-4")
-    relais_4 = relais.Relais(donnees_4)
+    relais_4 = relais.Relais(donnees_4, ports_de_l_interface=())
     relais_4.demarrer()
     muzzles = []
     for _ in range(relais.PLAFOND_CONNEXIONS + 2):
@@ -676,7 +676,7 @@ print(json.dumps(r))
             break
     time.sleep(0.5)
     requireur = relais.Relais(os.path.join(FAUX_XDG, "donnees-5"),
-                             chemin=relais_4.chemin)
+                             chemin=relais_4.chemin, ports_de_l_interface=())
     refuse_sature = ""
     try:
         requireur.demarrer()
@@ -702,7 +702,7 @@ print(json.dumps(r))
     # socket qui répond (503 compris) ne se retire jamais — déjà éprouvé au
     # §10 ci-dessus.
     donnees_5 = os.path.join(FAUX_XDG, "donnees-5")
-    r5 = relais.Relais(donnees_5)
+    r5 = relais.Relais(donnees_5, ports_de_l_interface=())
     os.makedirs(os.path.dirname(r5.chemin), exist_ok=True)
     epave = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     epave.bind(r5.chemin)
@@ -715,7 +715,7 @@ print(json.dumps(r))
     # L'épave d'une autre empreinte ne se touche pas : elle ne le regarde
     # même pas — son chemin n'est pas le sien.
     donnees_6 = os.path.join(FAUX_XDG, "donnees-6")
-    r6 = relais.Relais(donnees_6)
+    r6 = relais.Relais(donnees_6, ports_de_l_interface=())
     os.makedirs(os.path.dirname(r6.chemin), exist_ok=True)
     epave_6 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     epave_6.bind(r6.chemin)
