@@ -72,37 +72,41 @@ inchangé), dans le fichier de réglages du service. En `manuel`,
 l'interface.** Un enfant du serveur mourrait avec lui au redémarrage : le
 retour arrière du déployeur ne s'exécuterait jamais.
 - **Le déployeur et l'interface lisent les mêmes chemins.** `installer-timer`
-  écrit dans l'unité du déployeur `OBSIA_UI_ENV` et `OBSIA_UI_DATA`, repris
-  de l'unité de l'interface, en plus d'`OBSIA_UI_TRACE`. L'interface lit
-  l'environnement de l'unité du déployeur (`systemctl --user show -p
-  Environment obsia-ui-deploiement.service`) : si l'un des trois manque, ou si
-  `OBSIA_UI_ENV` diffère du sien, « Mettre à jour » et le choix du mode sont
-  grisés avec la raison (« réinstaller le timer »). Aucun chemin n'est déduit.
+  lit l'environnement de l'unité de l'interface (`systemctl --user show -p
+  Environment obsia-ui.service`) et en reprend `OBSIA_UI_ENV` dans l'unité du
+  déployeur ; il y écrit aussi `OBSIA_UI_DATA=$DEPOT/data` (le défaut de
+  `config.py`, l'interface n'en porte pas) et `OBSIA_UI_TRACE`. L'interface
+  lit l'environnement de l'unité du déployeur, variable par variable avec un
+  vrai déséchappement (un chemin peut contenir une espace). « Mettre à jour »
+  et le choix du mode sont grisés avec la raison si `OBSIA_UI_TRACE` manque,
+  ou si le fichier de réglages **résolu** du déployeur n'est pas celui de
+  l'interface (et non pas seulement si la variable manque : le déployeur a
+  ses propres replis). Aucun chemin n'est deviné.
 - **Mettre à jour** n'existe que si le timer est installé. Le clic écrit une
   **demande** dans `$OBSIA_UI_DATA/demande-de-mise-a-jour`, de façon atomique
   (temporaire puis `rename`). Elle porte un **identifiant** et sa date. Puis
   `systemctl --user start --no-block obsia-ui-deploiement.service`, l'unité
   oneshot du timer, avec son propre environnement et son propre cgroup.
-- Le déployeur **consomme la demande dès qu'il la lit**, en la renommant
-  `…en-cours`, avant toute autre vérification. Chacune de ses sorties, y
-  compris précoce (arbre modifié, fetch en échec, réglages illisibles),
-  consigne dans la trace une ligne qui reprend l'identifiant, puis supprime
-  le `…en-cours`. Une demande de plus de 24 h est abandonnée et consignée.
+- Le déployeur **consomme la demande juste après avoir pris son verrou**, en
+  la renommant `…en-cours`, avant ses autres vérifications. Toute sortie qui
+  suit consigne une ligne qui reprend l'identifiant, puis supprime le
+  `…en-cours` : arbre modifié, **fetch en échec** (capturé, plus laissé à
+  `set -e`), et **« déjà à jour »** (silencieux aujourd'hui, consigné quand une
+  demande a été consommée). Une sortie qui survient avant le verrou (réglages
+  illisibles) ne peut rien consigner : la demande expire. Une demande ou un
+  `…en-cours` de plus de 24 h (passage tué) est balayé et consigné.
   En mode manuel, il n'avance que si une demande est consommée.
 - Si le verrou est pris (passage du timer en cours), la demande n'est pas
   lue et reste : elle sera servie au passage suivant. L'écran dit « demande
   enregistrée, en attente », puis affiche la ligne de la trace qui porte
   **son** identifiant (chemin lu dans l'environnement de l'unité, jamais
   deviné), ou « en attente depuis <durée> ».
-- **Redémarrer** : si `/proc/self/cgroup` place le processus dans une unité
-  **utilisateur** (sous `user@<uid>.service/`), au suffixe `.service`, et que
-  `systemctl --user show -p MainPID` de cette unité désigne bien ce processus,
-  alors `systemctl --user restart <unité>`.
-  Le contrôle compare le cgroup (`systemctl --user show -p ControlGroup`) à
-  `/proc/self/cgroup`, et **non** le `MainPID` : le processus principal de
-  l'unité est `sops exec-env`, dont le python est un enfant (mesuré le
-  2026-11-27). Sinon `lancer-obsia-ui.sh` à côté
-  du clone. Sinon le bouton est grisé, avec la raison.
+- **Redémarrer** : si le processus est dans une unité **utilisateur** (sous
+  `user@<uid>.service/`), au suffixe `.service`, dont le cgroup (`systemctl
+  --user show -p ControlGroup`) est celui de `/proc/self/cgroup`, alors
+  `systemctl --user restart <unité>`. (Le `MainPID` ne sert pas : c'est
+  `sops exec-env`, le python en est un enfant — mesuré le 2026-11-27.) Sinon
+  `lancer-obsia-ui.sh` à côté du clone. Sinon bouton grisé, avec la raison.
 - `systemctl` et `git` sont résolus en chemin absolu au démarrage ; introuvable : les
   deux boutons sont grisés, avec la raison.
 - La réponse HTTP part **avant** l'appel, et la page affiche
