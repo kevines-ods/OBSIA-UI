@@ -154,6 +154,26 @@ de l'utilisateur 2026-11-27).** D8 est remplacé ainsi :
   niveaux) n'est pas rouverte : D9 ne concerne que les connexions qui passent
   par le relais.
 
+**D9 bis — Ce que D9 demande au code (relecture contradicteur, 2026-11-27).**
+
+- **Une identité par lancement** : `sa-<version>-<jeton court>`, et non plus
+  `sa-<version>` — deux sous-agents de la même version ne partagent ni carte,
+  ni accord, ni ligne de journal ;
+- **le niveau est déclaré au lancement** : le gestionnaire inscrit au magasin
+  (identité sa- → niveau, nom affiché) quand il lance le sous-agent et l'en
+  retire à la fin, comme les détenteurs de D1 bis. L'arbitre le lit là, par le
+  `magasin` qu'il reçoit déjà : `fabriquer(magasin)` ne change pas, et une
+  identité sa- inconnue du magasin = `refuse` ;
+- **la carte cherche le tour du parent** : pour une identité sa-, `carte_reseau`
+  prend le tour en vol **de la conversation** (le plus récent), pas un tour
+  dont l'agent porterait le nom sa- — le sous-agent n'a pas de tour à lui ;
+- **la carte et l'accord portent l'identité** : la carte garde son `identite`,
+  et la recherche d'un accord compare (pont, destination, **identité**) ;
+  un accord du parent ne sert pas au sous-agent, ni l'inverse ;
+- sous-agent toujours en marche quand le parent n'a plus de tour en vol :
+  `refuse` (D3), le refus le dit ; la réserve du `visionnaire` (un réveil côté
+  parent) reste hors de T4.
+
 ## Ce que l'identité de session ouvre ensuite (hors de ce chantier)
 
 - couper le réseau d'**une** conversation (arrêt, abus) sans toucher aux
