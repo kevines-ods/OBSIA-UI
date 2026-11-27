@@ -1511,6 +1511,14 @@ shell ; opencode écrit sans demander quand sa configuration le permet.
 
 ### Tranche S8 — un sous-agent en lecture seule part sans clic (planifiée le 2026-11-21)
 
+> **Retirée le 2026-11-27** (décision de l'utilisateur) : tout sous-agent passe
+> par la carte de choix et le clic de la personne, à tous les niveaux de
+> conversation — Autonome et Dangereux compris, même pour une version Prudent —,
+> pour qu'elle maîtrise le coût du fournisseur. Le niveau de la version choisie
+> borne toujours ses droits. Une carte persistée marquée `d_office` ne lance
+> rien. Preuve : `tests/test_sous_agent_d_office.py`. Ce qui suit est
+> l'historique de la tranche.
+
 Origine : demande de l'utilisateur du 2026-11-21 — le `visionnaire` et le
 `contradicteur` relisent sans rien modifier, et chaque relecture attendait un
 clic sur la carte. Reformulation validée le même jour : le critère est le
