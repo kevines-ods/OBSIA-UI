@@ -263,6 +263,7 @@ function donneesPlausibles(methode, chemin) {
   }
   if (chemin === "/agents") return { agents: [{ nom: "assistant" }] };
   if (chemin === "/agents-cli") return { agents: [] };
+  if (chemin === "/mise-a-jour") return ETAT_MISE_A_JOUR;
   if (chemin === "/appairage") {
     return { url: "http://127.0.0.1:8000/?token=x", qr_data_uri: "data:image/png;base64,AA" };
   }
@@ -1459,6 +1460,8 @@ const GESTES = [
   // Phase 13 : les serveurs MCP — ouvrir la liste, une lecture. Depuis la
   // phase 21, on n'embarque plus un outil ici, mais sur une version.
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },
+  // Tranche U1 : la section « Mise à jour » — une lecture du clone.
+  { geste: "bouton-mise-a-jour:click", cible: "GET /mise-a-jour", declencher: (p) => p.cliquer("bouton-mise-a-jour") },
   // Phase 21 : cocher un MCP sur une version — une écriture, dans le dossier de
   // données de l'interface seulement. Les cases se lisent dans le bloc de la
   // version, que la cible désigne.
@@ -2996,6 +2999,78 @@ async function scenarioCarteReseau() {  // T3 de la carte réseau : la carte, se
   return resultats;
 }
 
+// Cadrage du menu « Mise à jour », U1 : la section en lecture seule. Deux
+// serveurs : un clone modifié, en retard et à redémarrer ; puis un refus nommé.
+const ETAT_MISE_A_JOUR = {
+  refus: null,
+  clone: { chemin: "/srv/clones/obsia-ui", nom: "obsia-ui" },
+  en_service: "1e6786a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6",
+  disque: "2f0000000000000000000000000000000000000",
+  redemarrage_necessaire: true,
+  modifiee: true,
+  fusions: [
+    { commit: "a".repeat(40), date: "2026-11-27T10:00:00+01:00", numero: 297, titre: "Le menu <Mise à jour>" },
+    { commit: "b".repeat(40), date: "2026-11-26T10:00:00+01:00", numero: null, titre: "Merge branch 'essai'" },
+  ],
+  fusions_refus: null,
+  disponibilite: { etat: "disponible", branche_suivie: "origin/main", commits: 3, dernier_controle: null },
+  interrompue: false,
+  budget_secondes: 10,
+};
+
+async function scenarioMiseAJour() {
+  const servir = (etat) => (methode, chemin) => ({
+    statut: 200,
+    corps: chemin === "/mise-a-jour" ? etat : donneesPlausibles(methode, chemin),
+  });
+  const page = await ouvrirEtLaisserFaire(servir(ETAT_MISE_A_JOUR));
+  const entree = page.gestes().includes("bouton-mise-a-jour:click");
+  await page.cliquer("bouton-mise-a-jour");
+  const html = String(page.el("mise-a-jour").innerHTML);
+  const lit = page.appels.some((a) => a.methode === "GET" && a.chemin === "/mise-a-jour");
+
+  const refus = await ouvrirEtLaisserFaire(servir({ refus: "pas-de-depot" }));
+  await refus.cliquer("bouton-mise-a-jour");
+  const htmlRefus = String(refus.el("mise-a-jour").innerHTML);
+  const sansSuivi = await ouvrirEtLaisserFaire(servir({
+    ...ETAT_MISE_A_JOUR, disponibilite: { etat: "refus", refus: "branche-suivie-introuvable" },
+  }));
+  await sansSuivi.cliquer("bouton-mise-a-jour");
+  const htmlSansSuivi = String(sansSuivi.el("mise-a-jour").innerHTML);
+  const illisible = await ouvrirEtLaisserFaire(servir({
+    ...ETAT_MISE_A_JOUR, fusions: null, fusions_refus: "fusions-illisibles", interrompue: true, budget_secondes: 10,
+    modifiee: null, en_service: null, redemarrage_necessaire: false,
+  }));
+  await illisible.cliquer("bouton-mise-a-jour");
+  const htmlIllisible = String(illisible.el("mise-a-jour").innerHTML);
+
+  return [
+    verif("le menu Configuration porte l'entrée « Mise à jour »", entree, "gestes : " + page.gestes().join(", ")),
+    verif("l'entrée lit l'état sur le serveur", lit, "aucun GET /mise-a-jour"),
+    verif("le clone est nommé, avec son chemin", html.includes("obsia-ui") && html.includes("/srv/clones/obsia-ui"), html.slice(0, 200)),
+    verif("le commit en service est montré", html.includes("1e6786a0b1c2"), html.slice(0, 300)),
+    verif("« version locale modifiée » est dit", html.includes("Version locale modifiée"), html.slice(0, 400)),
+    verif("« redémarrage nécessaire » est dit", html.includes("Redémarrage nécessaire"), html.slice(0, 400)),
+    verif("la disponibilité dit le nombre de commits et un contrôle jamais fait",
+      html.includes("3 commits") && html.includes("dernier contrôle : jamais"), html),
+    verif("une fusion de PR montre son numéro et son titre, échappé",
+      html.includes("#297 Le menu &lt;Mise à jour&gt;"), html),
+    verif("une fusion sans numéro montre son sujet tel quel", html.includes("Merge branch 'essai'"), html),
+    verif("la section n'offre aucun geste en U1", !/<button/.test(html), "un bouton dans la section"),
+    verif("un refus nommé se dit en clair", htmlRefus.includes("ne tourne pas depuis un clone Git"), htmlRefus),
+    verif("une branche sans suivi se dit, le reste reste lisible",
+      htmlSansSuivi.includes("ne suit aucune branche distante") && htmlSansSuivi.includes("#297"), htmlSansSuivi),
+    verif("des fusions illisibles se disent, jamais « 0 dernières fusions »",
+      htmlIllisible.includes("n'ont pas pu se lire") && !htmlIllisible.includes("0 dernières"), htmlIllisible),
+    verif("une lecture interrompue dit sa limite", htmlIllisible.includes("interrompue au bout de 10 s"), htmlIllisible),
+    verif("un arbre et un commit non lus se disent « non lus », jamais « modifiée » ni « redémarrage »",
+      htmlIllisible.includes("État de l'arbre non lu") && htmlIllisible.includes("Commit en service : <span class=\"path\">non lu")
+      && !htmlIllisible.includes("Version locale modifiée") && !htmlIllisible.includes("Redémarrage nécessaire"), htmlIllisible),
+    verif("un seul en-tête de panneau : les fusions ont un sous-titre de section",
+      (html.match(/panel-head/g) || []).length === 1 && html.includes("sous-titre-mise-a-jour"), html.slice(0, 300)),
+  ];
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -3038,6 +3113,7 @@ async function main() {
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
     ["courrier traité", scenarioCourrierTraite],
     ["carte réseau", scenarioCarteReseau],
+    ["mise à jour", scenarioMiseAJour],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

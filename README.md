@@ -337,6 +337,7 @@ python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prud
 python3 tests/test_sous_agent_d_office.py        # retrait de S8 : à tout niveau de conversation, un sous-agent attend le clic ; une carte ancienne « d_office » ne lance rien
 python3 tests/test_bac_sous_agents.py          # le bac à sable des sous-agents (bubblewrap) : murs prouvés en vrai (EROFS hors dossier ouvert, ENOENT hors bac), juge et bac d'accord sur la zone, fail-closed sans bwrap ni XDG pour les versions du bac, vibe « ask » posé et vérifié
 python3 tests/test_relais_journal_route.py  # tranche S5 : GET /relais-journal sous jeton — N dernières lignes du journal, filtrables par version, un journal absent ou vide le dit, jamais de contenu d'en-tête ni d'URL (champs du journal seuls)
+python3 tests/test_mise_a_jour.py  # menu « Mise à jour », U1 : sur de vrais dépôts Git — refus nommés, arbre sale, HEAD changé après le démarrage, FETCH_HEAD absent/ancien/récent, branche sans suivi, fusions avec et sans numéro, aucun fetch ; GET /mise-a-jour sous jeton
 python3 tests/test_cle_vibe_bac.py     # la clé d'abonnement de vibe en bac : lue dans ~/.vibe/.env à chaque départ (HOME de test, valeur factice), passée au processus, présente au journal par un booléen seulement ; absente : refus clair sur la carte, jamais la clé
 python3 tests/test_releve_relais_page.py   # tranche S5 : la vue du relevé sur la page Sous-agents — par hôte et port, connexions, volume, première et dernière vue, refus en évidence, lue de nouveau à la fin d'un tour sans recharger
 python3 tests/test_relais_bac.py           # le relais réseau du bac (mode journal) : réseau fermé, tout passe par la socket unix et y est consigné (hôte, port, octets, durée — jamais un secret), fail-closed sans relais, tunnel CONNECT opaque
@@ -423,6 +424,7 @@ python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus
 python3 tests/test_courrier_traite.py  # T3b du courrier : `traité:` daté et signé, archivage §7.4 (aperçu, copie, journal), un refus par échec, reprise, filtre, route
 python3 tests/test_courrier_traite_page.py  # T3b du courrier : la carte et le geste dans la page — le nom, « Traiter », le clic qui ne porte que le tour et le nom
+python3 tests/test_mise_a_jour_page.py  # menu « Mise à jour », U1 : la section dans la page — clone, commit en service, alertes, disponibilité, fusions échappées, refus en clair, aucun geste
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px

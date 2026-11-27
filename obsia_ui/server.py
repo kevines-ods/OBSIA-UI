@@ -15,7 +15,8 @@ from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
-               reserve_acp, sous_agents, terminal, versions as module_versions)
+               mise_a_jour as module_mise_a_jour, reserve_acp, sous_agents, terminal,
+               versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
 
@@ -100,6 +101,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         registre_disposition=registre_disposition, efforts_exposes=efforts_exposes,
         reserve=reserve, pupitre=pupitre, terminaux=terminaux,
         arretables=arretables, verrou_arretables=verrou_arretables,
+        # Tranche U1 : git résolu et commit en service figé, ici, au démarrage.
+        mise_a_jour=module_mise_a_jour.Lecteur(),
     )
 
 

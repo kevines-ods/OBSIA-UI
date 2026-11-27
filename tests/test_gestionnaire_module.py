@@ -42,6 +42,7 @@ DEPENDANCES = {
     "file_demandes",  # T4-2
     "journal_demandes",  # T4-5
     "refus_office", "verrou_refus_office",  # relecture de la PR #283 : motif de refus ACP
+    "mise_a_jour",  # tranche U1 : le lecteur du clone, construit au démarrage
 }
 
 #: Les 84 méthodes du gestionnaire sur `main`, avant l'étape 4.
