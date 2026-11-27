@@ -30,49 +30,74 @@ choisir de garder la main, ni savoir ce qui a changé, ni redémarrer.
 ## Décisions techniques proposées
 
 **M1 — Ce que l'interface lit, et d'où.**
-- Le clone : le dépôt Git qui contient le code en service (le dossier du
-  paquet `obsia_ui`). Pas de dépôt Git : la section le dit et n'offre que le
-  redémarrage.
-- La version en service : le `HEAD` lu **au démarrage du processus** (et non
-  relu à chaque fois). Si le `HEAD` du disque diffère, l'interface affiche
-  « redémarrage nécessaire ».
-- Les 5 dernières PR : `git log --merges --first-parent -5` sur `HEAD`. Pour
-  chacune : numéro, titre, première ligne non vide du corps, date. Les fusions
-  sans numéro de PR sont affichées telles quelles.
-- « Disponible » : comparaison entre `HEAD` et `origin/<branche suivie>` dans
-  le clone, **sans fetch lancé par l'interface** (c'est le déployeur qui
-  fetch) ; la date du dernier fetch est affichée.
+- Le clone : le dépôt Git du dossier d'où le processus a été lancé
+  (`WorkingDirectory` de l'unité, sinon le dossier du lanceur), nommé à
+  l'écran. Pas de dépôt Git : la section le dit et n'offre que le
+  redémarrage. Arbre modifié : « version locale modifiée », jamais un commit
+  présenté comme le code servi.
+- Le **commit en service** : le `HEAD` lu **au démarrage du processus**. Si le
+  `HEAD` du disque diffère : « redémarrage nécessaire ». Ce n'est pas
+  `VERSION_SERVIE` (empreinte des fichiers statiques, en-tête
+  `X-Obsia-Version`), qui garde son rôle : les deux notions portent deux noms.
+- Les 5 dernières fusions : `git log --merges --first-parent -5` sur `HEAD`.
+  Le titre d'une PR n'est pas dans Git : on affiche le numéro (extrait du
+  sujet « Merge pull request #N »), la **première ligne non vide du corps**
+  (c'est le titre que GitHub y écrit), la date ; une fusion sans numéro
+  s'affiche avec son sujet tel quel.
+- **Disponibilité** : `HEAD` comparé à `origin/<branche suivie>`, **sans fetch
+  lancé par l'interface**. La date du dernier contrôle est le mtime de
+  `.git/FETCH_HEAD`. « À jour » ne s'affiche que si ce contrôle date de moins
+  d'une heure ; sinon « disponibilité inconnue (dernier contrôle : jamais /
+  <date>) ». Branche suivie introuvable : refus nommé.
 
-**M2 — Le mode est un réglage du déployeur, pas de l'interface.** Il vit dans
-le fichier de réglages que le déployeur lit déjà (le `.env` du service) :
+**M2 — Le mode est un réglage du déployeur, pas de l'interface.**
 `OBSIA_UI_MISE_A_JOUR=auto|manuel`, `auto` par défaut (comportement
-inchangé). En `manuel`, `deployer.sh` fait son fetch et note « disponible »,
-mais n'avance pas. L'interface écrit ce réglage, sur place, avec une copie
-datée du fichier à côté de lui ; la section affiche la commande qui la
-   restaure **à la main, sans l'interface** (un `.env` abîmé peut empêcher le
-   service de démarrer). Fichier de réglages absent ou illisible : le mode
-   n'est pas proposé, et la raison est dite. Pas de timer installé : la section le dit
-(« le suivi automatique n'est pas installé ») et le mode n'est pas proposé.
+inchangé), dans le fichier de réglages du service. En `manuel`,
+`deployer.sh` fait son fetch mais n'avance pas, **sauf demande en attente**
+(M3).
+- Le fichier : celui que nomme `OBSIA_UI_ENV` dans l'environnement du
+  service, déjà résolu par le lanceur ; jamais recalculé. Absent ou illisible :
+  le mode n'est pas proposé, et la raison est dite.
+- L'écriture est atomique : fichier temporaire dans le même dossier, puis
+  `rename` sur la cible résolue (jamais sur un lien), puis relecture de
+  contrôle. Une seule ligne change.
+- Copie datée à côté, en **0600** ; **aucune copie, et aucune écriture**, si le
+  fichier porte encore un secret (`OBSIA_UI_TOKEN` non migré) : la section dit
+  de le migrer d'abord. La section affiche la commande qui restaure la copie
+  **à la main, sans l'interface**.
+- Pas de timer installé : la section le dit (« le suivi automatique n'est pas
+  installé ») et le mode n'est pas proposé.
 
-**M3 — Les deux boutons passent par des commandes déjà existantes.**
-- **Mettre à jour** : lance `deploiement/deployer.sh --forcer-manuel` (une
-  passe, même en mode manuel) en tâche détachée. Le résultat se lit dans la
-  trace du déployeur, puis la page se recharge après le redémarrage.
-- **Redémarrer** : si le processus tourne dans une unité systemd utilisateur
-  (nom lu dans `/proc/self/cgroup`), `systemctl --user restart <unité>` en
-  tâche détachée ; sinon `lancer-obsia-ui.sh` s'il est à côté du clone ;
-  sinon bouton grisé, avec la raison.
-- La réponse HTTP part **avant** le redémarrage, et la page affiche
+**M3 — Les deux boutons passent par systemd, hors du processus de
+l'interface.** Un enfant du serveur mourrait avec lui au redémarrage : le
+retour arrière du déployeur ne s'exécuterait jamais.
+- **Mettre à jour** n'existe que si le timer est installé. Le clic écrit une
+  **demande** (un fichier `demande-de-mise-a-jour` dans le dossier de données),
+  puis lance `systemctl --user start obsia-ui-deploiement.service` : l'unité
+  oneshot du timer, avec son propre environnement (`OBSIA_UI_TRACE` compris)
+  et son propre cgroup. Le déployeur, en mode manuel, n'avance que si une
+  demande l'attend, et la supprime une fois la passe finie (déployée ou
+  revenue en arrière). Si le verrou est pris (passage du timer en cours), la
+  demande reste et sera servie au passage suivant ; l'écran dit « demande
+  enregistrée, en attente », et lit ensuite le verdict dans la trace.
+- **Redémarrer** : si `/proc/self/cgroup` place le processus dans une unité
+  **utilisateur** (sous `user@<uid>.service/`), au suffixe `.service`, et que
+  `systemctl --user show -p MainPID` de cette unité désigne bien ce processus,
+  alors `systemctl --user restart <unité>`. Sinon `lancer-obsia-ui.sh` à côté
+  du clone. Sinon le bouton est grisé, avec la raison.
+- `systemctl` est résolu en chemin absolu au démarrage ; introuvable : les
+  deux boutons sont grisés, avec la raison.
+- La réponse HTTP part **avant** l'appel, et la page affiche
   « redémarrage… » puis se reconnecte.
 
-**M4 — Qui peut cliquer.** Seule la personne, par l'interface authentifiée
-(jeton d'interface), avec une confirmation. Aucun agent ni outil du harnais
-ne peut appeler ces routes : elles sont refusées à toute requête venue d'un
-bac ou d'un relais, comme les autres actions réservées à la personne. **Une seule garde,
-commune** aux routes de M3, posée en U2 et réutilisée en U3, jamais
-recopiée. Chaque clic est consigné au journal de l'interface, **en copie** :
-ce qui a été déployé, et quand, se lit dans la trace du déployeur et dans Git,
-jamais seulement dans l'interface.
+**M4 — Qui peut cliquer.** Seule la personne, par l'interface authentifiée,
+avec une confirmation (à créer). La garde est le **jeton d'interface**, comme
+pour toute route : les bacs et les outils du harnais en sont privés
+(`bac.epurer`), c'est ce qui en écarte les agents ; aucun autre porteur n'est
+inventé. **Une seule fonction**, commune aux routes de M3, posée en U2 et
+réutilisée en U3, jamais recopiée. Chaque clic est consigné au journal de
+l'interface, **en copie** : ce qui a été déployé, et quand, se lit dans la
+trace du déployeur et dans Git, jamais seulement dans l'interface.
 
 ## Hors périmètre
 
@@ -92,4 +117,4 @@ jamais seulement dans l'interface.
 | --- | --- | --- |
 | U1 | M1 : section en lecture seule (version en service, « redémarrage nécessaire », 5 dernières PR, « disponible ») | à faire |
 | U2 | M3 Redémarrer + M4 | à faire |
-| U3 | M2 mode auto/manuel (déployeur + réglage) + M3 Mettre à jour | à faire |
+| U3 | M2 mode auto/manuel (déployeur : mode + demande en attente ; réglage) + M3 Mettre à jour | à faire |
