@@ -40,6 +40,9 @@ ATTENDUS = [
     "la section n'offre aucun geste en U1",
     "un refus nommé se dit en clair",
     "une branche sans suivi se dit, le reste reste lisible",
+    "des fusions illisibles se disent, jamais « 0 dernières fusions »",
+    "une lecture interrompue dit sa limite",
+    "un seul en-tête de panneau : les fusions ont un sous-titre de section",
 ]
 ECHECS = []
 

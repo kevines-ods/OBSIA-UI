@@ -14,7 +14,12 @@ Sur de **vrais dépôts Git temporaires** — jamais un Git simulé : ce qu'on
      (« inconnue », jamais), ancien (« inconnue », sa date), récent
      (« à jour »), et commits en attente (« disponible », leur nombre) ;
   7. aucun fetch : la lecture ne touche ni FETCH_HEAD ni les références distantes ;
-  8. la route GET /mise-a-jour : fermée sans jeton, rend l'état sous jeton.
+  8. la route GET /mise-a-jour : fermée sans jeton, rend l'état sous jeton ;
+  9. relecture de la PR n°298 : une sortie non UTF-8 (nom de fichier latin-1)
+     ne fait pas tomber la lecture ; un `git log` en échec rend
+     « fusions-illisibles », jamais « 0 fusion » ; Git ne reçoit aucun
+     secret de l'environnement ; un Git lent ne dépasse pas le budget de la
+     lecture, qui se dit interrompue.
 
 Usage : python3 tests/test_mise_a_jour.py
 """
@@ -175,6 +180,77 @@ def tests_clone(racine):
     return clone
 
 
+def enveloppe(racine, nom, corps):
+    """Un faux git qui fait `corps` puis passe la main au vrai."""
+    chemin = os.path.join(racine, nom)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(f"#!/usr/bin/env bash\n{corps}\nexec {shutil.which('git')} \"$@\"\n")
+    os.chmod(chemin, 0o755)
+    return chemin
+
+
+def tests_robustesse(racine):
+    _, _, clone = depot_avec_amont(os.path.join(racine, "robustesse"))
+
+    # 1. Un nom de fichier latin-1, rendu brut par `status` (quotepath éteint).
+    git(clone, "config", "core.quotepath", "false")
+    with open(os.path.join(clone.encode(), b"caf\xe9.txt"), "w") as f:
+        f.write("x")
+    try:
+        e = mise_a_jour.Lecteur(clone).etat()
+        ok, detail = e["modifiee"] is True, str(e.get("modifiee"))
+    except Exception as exc:  # c'était un 500 avant la relecture
+        ok, detail = False, repr(exc)
+    verifier("une sortie Git non UTF-8 se lit : l'arbre est dit modifié, sans exception", ok, detail)
+
+    # 2. `git log` en échec : la lecture le dit, ce n'est pas « aucune fusion ».
+    casse = enveloppe(racine, "git-sans-log", 'case "$*" in *" log "*) exit 128 ;; esac')
+    e = mise_a_jour.Lecteur(clone, git=casse).etat()
+    verifier("un git log en échec rend « fusions-illisibles », jamais une liste vide",
+             e["fusions"] is None and e["fusions_refus"] == "fusions-illisibles", str(e.get("fusions")))
+    e = mise_a_jour.Lecteur(clone).etat()
+    verifier("un git log lisible ne porte aucun refus", e["fusions_refus"] is None and e["fusions"])
+
+    # 4. Git ne voit aucun secret de l'interface.
+    trace = os.path.join(racine, "env-de-git.txt")
+    espion = enveloppe(racine, "git-espion", f"env >> {trace}")
+    avant = os.environ.get("OBSIA_UI_TOKEN")
+    os.environ["OBSIA_UI_TOKEN"] = "secret-de-test-u1"
+    os.environ["UN_JETON_API_KEY"] = "secret-de-test-u1"
+    try:
+        mise_a_jour.Lecteur(clone, git=espion).etat()
+    finally:
+        os.environ.pop("UN_JETON_API_KEY", None)
+        if avant is None:
+            os.environ.pop("OBSIA_UI_TOKEN", None)
+        else:
+            os.environ["OBSIA_UI_TOKEN"] = avant
+    with open(trace, encoding="utf-8") as f:
+        vu = f.read()
+    verifier("Git ne reçoit ni le jeton de l'interface ni aucun secret de l'environnement",
+             vu and "secret-de-test-u1" not in vu and "OBSIA_UI_" not in vu, vu[:200])
+    verifier("… mais garde PATH et HOME, et lit sans verrou ni invite",
+             "\nPATH=" in "\n" + vu and "GIT_OPTIONAL_LOCKS=0" in vu and "GIT_TERMINAL_PROMPT=0" in vu)
+
+    # 5. Un Git lent : le budget borne toute la lecture.
+    lent = enveloppe(racine, "git-lent", "sleep 1")
+    budget = mise_a_jour.BUDGET_GIT
+    mise_a_jour.BUDGET_GIT = 2.5
+    try:
+        lecteur = mise_a_jour.Lecteur(clone, git=lent)
+        debut = time.monotonic()
+        e = lecteur.etat()
+        duree = time.monotonic() - debut
+    finally:
+        mise_a_jour.BUDGET_GIT = budget
+    verifier("un Git lent ne dépasse pas le budget de la lecture", duree < 4, f"{duree:.1f} s")
+    verifier("et la lecture se dit interrompue, sans prétendre redémarrage ni refus de suivi",
+             e["interrompue"] is True and e["redemarrage_necessaire"] is False
+             and e["disponibilite"]["etat"] == "inconnue", str(e))
+    verifier("une lecture complète ne se dit pas interrompue",
+             mise_a_jour.Lecteur(clone).etat()["interrompue"] is False)
+
+
 def tests_route(racine, clone):
     coffre = os.path.join(racine, "coffre")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
@@ -217,6 +293,7 @@ if __name__ == "__main__":
         else:
             tests_refus(racine)
             clone = tests_clone(racine)
+            tests_robustesse(racine)
             tests_route(racine, clone)
     finally:
         shutil.rmtree(racine, ignore_errors=True)

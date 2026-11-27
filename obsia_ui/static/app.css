@@ -650,6 +650,7 @@
   box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: .85rem; max-width: calc(100vw - 2 * var(--space-3)); }
   /* La section « Mise à jour » (U1). */
   .mise-a-jour p { margin: 0 0 var(--space-2); }
+  .sous-titre-mise-a-jour { margin: var(--space-3) 0 var(--space-1); font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
   .alerte-mise-a-jour { color: var(--warn); font-weight: 600; }
   .fusions-mise-a-jour { list-style: none; margin: 0; padding: 0; }
   .fusions-mise-a-jour li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }

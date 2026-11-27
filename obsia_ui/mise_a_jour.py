@@ -33,19 +33,49 @@ from datetime import datetime, timezone
 REFUS_GIT_INTROUVABLE = "git-introuvable"
 REFUS_PAS_DE_DEPOT = "pas-de-depot"
 REFUS_BRANCHE_SUIVIE = "branche-suivie-introuvable"
+#: `git log` a échoué : ce n'est pas « aucune fusion », et la page le dit.
+REFUS_FUSIONS_ILLISIBLES = "fusions-illisibles"
 
 #: Au-delà, un contrôle est trop vieux pour dire « à jour ».
 FRAICHEUR_CONTROLE = 3600
 #: Combien de fusions la section montre.
 N_FUSIONS = 5
-#: Un appel à Git ne bloque jamais la route plus longtemps.
-DELAI_GIT = 10
+#: Le temps que tous les appels à Git d'une lecture se partagent : chaque
+#: appel n'a que le reste. Épuisé, la lecture s'arrête et rend `interrompue`.
+BUDGET_GIT = 10.0
 
+#: Ce que Git reçoit de l'environnement, et rien d'autre : jamais une clé
+#: `OBSIA_UI_*` (le jeton de l'interface), qu'un `core.fsmonitor` ou un
+#: `credential.helper` verrait sinon — sur le modèle de `bac.epurer`.
+ENV_GIT_GARDEES = frozenset({
+    "PATH", "HOME", "XDG_CONFIG_HOME",
+    "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CEILING_DIRECTORIES",
+})
 _NUMERO_PR = re.compile(r"^Merge pull request #(\d+)\b")
 
 #: Le clone par défaut : celui qui porte ce paquet — le dossier du lanceur
 #: (`lancer-obsia-ui.sh` y fait son `cd`), donc le code réellement servi.
 RACINE_PAR_DEFAUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class _Budget:
+    """Le temps qui reste à une lecture. Un par appel d'`etat()` : deux
+    requêtes simultanées ne partagent ni leur échéance ni leur drapeau."""
+
+    def __init__(self, secondes: float) -> None:
+        self.echeance = time.monotonic() + secondes
+        self.interrompu = False
+
+    def reste(self) -> float:
+        return self.echeance - time.monotonic()
+
+
+def environnement_git(environ: dict) -> dict:
+    """L'environnement d'un appel à Git : la liste gardée, et nos réglages de
+    lecture. Aucun secret : rien d'`OBSIA_UI_*`, aucun jeton."""
+    env = {c: v for c, v in environ.items() if c in ENV_GIT_GARDEES}
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    return env
 
 
 class Lecteur:
@@ -64,52 +94,76 @@ class Lecteur:
         if not self.git or not os.access(self.git, os.X_OK):
             self.git, self.refus = None, REFUS_GIT_INTROUVABLE
             return
-        racine = self._git(dossier, "rev-parse", "--show-toplevel")
+        budget = _Budget(BUDGET_GIT)
+        racine = self._git(budget, dossier, "rev-parse", "--show-toplevel")
         if racine is None:
             self.refus = REFUS_PAS_DE_DEPOT
             return
         self.racine = racine
-        self.en_service = self._git(racine, "rev-parse", "--verify", "-q", "HEAD")
+        self.en_service = self._git(budget, racine, "rev-parse", "--verify", "-q", "HEAD")
 
-    def _git(self, dossier: str, *args: str, brut: bool = False) -> str | None:
-        """Une commande Git en lecture ; `None` si elle échoue. Jamais de
-        verrou optionnel (un `status` n'écrit pas l'index), jamais d'invite.
+    def _git(self, budget: _Budget, dossier: str, *args: str, brut: bool = False) -> str | None:
+        """Une commande Git en lecture ; `None` si elle échoue ou si le budget
+        est épuisé (`budget.interrompu`). Jamais de verrou optionnel (un
+        `status` n'écrit pas l'index), jamais d'invite, aucun secret dans
+        l'environnement. La sortie se décode en UTF-8, un octet invalide
+        remplacé : un nom de fichier latin-1 ne fait pas tomber la route.
         `brut` rend la sortie sans `strip()`, qui mangerait aussi les
         séparateurs \\x1e et \\x1f : Python les tient pour des blancs."""
-        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        reste = budget.reste()
+        if reste <= 0:
+            budget.interrompu = True
+            return None
         try:
             r = subprocess.run([self.git, "-C", dossier, *args], capture_output=True,
-                               text=True, timeout=DELAI_GIT, env=env)
-        except (OSError, subprocess.TimeoutExpired):
+                               text=True, encoding="utf-8", errors="replace",
+                               timeout=reste, env=environnement_git(os.environ))
+        except subprocess.TimeoutExpired:
+            budget.interrompu = True
+            return None
+        except OSError:
             return None
         if r.returncode != 0:
             return None
         return r.stdout if brut else r.stdout.strip()
 
     def etat(self) -> dict:
-        """Tout ce que la section affiche, relu à chaque appel."""
+        """Tout ce que la section affiche, relu à chaque appel, dans un
+        budget de `BUDGET_GIT` secondes pour tous les appels à Git."""
         if self.refus:
             return {"refus": self.refus}
+        budget = _Budget(BUDGET_GIT)
         racine = self.racine
-        disque = self._git(racine, "rev-parse", "--verify", "-q", "HEAD")
-        statut = self._git(racine, "status", "--porcelain")
+        disque = self._git(budget, racine, "rev-parse", "--verify", "-q", "HEAD")
+        statut = self._git(budget, racine, "status", "--porcelain")
+        fusions = self._fusions(budget)
+        disponibilite = self._disponibilite(budget)
         return {
             "refus": None,
             "clone": {"chemin": racine, "nom": os.path.basename(racine)},
             "en_service": self.en_service,
             "disque": disque,
-            "redemarrage_necessaire": disque != self.en_service,
+            # Un HEAD illisible ne fait pas dire « redémarrage nécessaire ».
+            "redemarrage_necessaire": disque is not None and disque != self.en_service,
             # Un statut illisible ne vaut pas « propre » : la section le dit modifiée.
             "modifiee": statut is None or statut != "",
-            "fusions": self._fusions(),
-            "disponibilite": self._disponibilite(),
+            "fusions": fusions,
+            "fusions_refus": REFUS_FUSIONS_ILLISIBLES if fusions is None else None,
+            "disponibilite": disponibilite,
+            # Le budget épuisé : ce qui manque n'a pas été lu, la page le dit.
+            "interrompue": budget.interrompu,
+            "budget_secondes": BUDGET_GIT,
         }
 
-    def _fusions(self) -> list[dict]:
-        brut = self._git(self.racine, "log", "--merges", "--first-parent", f"-{N_FUSIONS}",
+    def _fusions(self, budget: _Budget) -> list[dict] | None:
+        """Les dernières fusions ; `None` si `git log` n'a pas pu se lire —
+        jamais une liste vide qui passerait pour « aucune fusion »."""
+        brut = self._git(budget, self.racine, "log", "--merges", "--first-parent", f"-{N_FUSIONS}",
                          "--format=%H%x1f%cI%x1f%s%x1f%b%x1e", brut=True)
+        if brut is None:
+            return None
         fusions = []
-        for bloc in (brut or "").split("\x1e"):
+        for bloc in brut.split("\x1e"):
             champs = bloc.strip("\n").split("\x1f")
             if len(champs) != 4:
                 continue
@@ -124,19 +178,21 @@ class Lecteur:
             })
         return fusions
 
-    def _disponibilite(self) -> dict:
+    def _disponibilite(self, budget: _Budget) -> dict:
         racine = self.racine
-        suivie = self._git(racine, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+        suivie = self._git(budget, racine, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
         if not suivie:
+            if budget.interrompu:
+                return {"etat": "inconnue", "branche_suivie": None, "commits": None, "dernier_controle": None}
             return {"etat": "refus", "refus": REFUS_BRANCHE_SUIVIE}
         controle = None
-        chemin_fetch = self._git(racine, "rev-parse", "--git-path", "FETCH_HEAD")
+        chemin_fetch = self._git(budget, racine, "rev-parse", "--git-path", "FETCH_HEAD")
         if chemin_fetch:
             try:
                 controle = os.path.getmtime(os.path.join(racine, chemin_fetch))
             except OSError:
                 controle = None
-        compte = self._git(racine, "rev-list", "--count", "HEAD..@{u}")
+        compte = self._git(budget, racine, "rev-list", "--count", "HEAD..@{u}")
         en_retard = int(compte) if compte and compte.isdigit() else None
         recent = controle is not None and self.horloge() - controle < FRAICHEUR_CONTROLE
         if en_retard:

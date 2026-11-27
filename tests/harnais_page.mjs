@@ -3012,7 +3012,10 @@ const ETAT_MISE_A_JOUR = {
     { commit: "a".repeat(40), date: "2026-11-27T10:00:00+01:00", numero: 297, titre: "Le menu <Mise à jour>" },
     { commit: "b".repeat(40), date: "2026-11-26T10:00:00+01:00", numero: null, titre: "Merge branch 'essai'" },
   ],
+  fusions_refus: null,
   disponibilite: { etat: "disponible", branche_suivie: "origin/main", commits: 3, dernier_controle: null },
+  interrompue: false,
+  budget_secondes: 10,
 };
 
 async function scenarioMiseAJour() {
@@ -3034,6 +3037,11 @@ async function scenarioMiseAJour() {
   }));
   await sansSuivi.cliquer("bouton-mise-a-jour");
   const htmlSansSuivi = String(sansSuivi.el("mise-a-jour").innerHTML);
+  const illisible = await ouvrirEtLaisserFaire(servir({
+    ...ETAT_MISE_A_JOUR, fusions: null, fusions_refus: "fusions-illisibles", interrompue: true, budget_secondes: 10,
+  }));
+  await illisible.cliquer("bouton-mise-a-jour");
+  const htmlIllisible = String(illisible.el("mise-a-jour").innerHTML);
 
   return [
     verif("le menu Configuration porte l'entrée « Mise à jour »", entree, "gestes : " + page.gestes().join(", ")),
@@ -3051,6 +3059,11 @@ async function scenarioMiseAJour() {
     verif("un refus nommé se dit en clair", htmlRefus.includes("ne tourne pas depuis un clone Git"), htmlRefus),
     verif("une branche sans suivi se dit, le reste reste lisible",
       htmlSansSuivi.includes("ne suit aucune branche distante") && htmlSansSuivi.includes("#297"), htmlSansSuivi),
+    verif("des fusions illisibles se disent, jamais « 0 dernières fusions »",
+      htmlIllisible.includes("n'ont pas pu se lire") && !htmlIllisible.includes("0 dernières"), htmlIllisible),
+    verif("une lecture interrompue dit sa limite", htmlIllisible.includes("interrompue au bout de 10 s"), htmlIllisible),
+    verif("un seul en-tête de panneau : les fusions ont un sous-titre de section",
+      (html.match(/panel-head/g) || []).length === 1 && html.includes("sous-titre-mise-a-jour"), html.slice(0, 300)),
   ];
 }
 
