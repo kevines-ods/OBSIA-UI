@@ -216,4 +216,4 @@ de l'utilisateur 2026-11-27).** D8 est remplacé ainsi :
 | T1 | refus lisible (403 qui se nomme, cadre du prompt) | **livrée** (PR #290) |
 | T2 | D1, D1 bis, D2, D7, D8 ; D3 sans carte : `accorde` (Dangereux, sorties assumées) ou `refuse` | **livrée** (PR #292) |
 | T3 | D3 `carte_posee`, D4, D5 : la carte réseau aux niveaux Confiance et Autonome | **livrée** (PR #293) |
-| T4 | D9 : la carte réseau des sous-agents, dans la conversation parente, au niveau du sous-agent | à faire |
+| T4 | D9 : la carte réseau des sous-agents, dans la conversation parente, au niveau du sous-agent | **livrée** (PR #296) |
