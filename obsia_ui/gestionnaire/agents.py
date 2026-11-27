@@ -8,8 +8,9 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 from __future__ import annotations
 
 import os
+import secrets
 
-from .. import agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -430,20 +431,6 @@ class AgentsMixin:
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
         }
-        # S8 (2026-11-21) : une version en lecture seule, proposée depuis une
-        # conversation en autonome ou plus, part sans clic. Le niveau de la
-        # conversation est lu ici, au moment de l'appel.
-        if sous_agents.part_d_office(getattr(session, "niveau", ""), proposee):
-            carte["d_office"] = True
-
-        def relire_niveau(version_id: str) -> str:
-            """S8 — le niveau de la version enregistrée, relu au départ ; vide
-            pour une version disparue ou sortie du catalogue « sous-agent »."""
-            relue = self.deps.registre_versions.obtenir(version_id) if version_id else None
-            if relue is None or relue.get("catalogue") != "sous-agent":
-                return ""
-            return relue.get("niveau", "")
-
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
@@ -571,7 +558,24 @@ class AgentsMixin:
                                     if niveau != "prudent" else ""),
                     contrat=(sous_agents.contrat_de_poche(coffre_reel)
                              if niveau != "prudent" else ""))
+                # T4 (D9 bis) : une identité **par lancement**
+                # (`sa-<version>-<jeton>`), et son niveau et son nom inscrits
+                # au magasin, où l'arbitre les lit. Le retrait est confié à la
+                # fin de l'exécution (`a_la_fin`, lu dans le `finally` du
+                # pupitre) : erreur et arrêt compris. Sans demande, rien
+                # d'inscrit — l'identité inconnue est refusée.
+                identite_sa = arbitre_reseau.identite(
+                    session.id, str(version.get("id") or version.get("agent") or ""),
+                    sous_agent=True, jeton=secrets.token_hex(3))
+                if demande is not None:
+                    self.deps.magasin.inscrire_sous_agent_reseau(
+                        identite_sa, niveau, str(version.get("nom") or version.get("agent") or ""))
+                    demande.setdefault("a_la_fin", []).append(
+                        lambda: self.deps.magasin.retirer_sous_agent_reseau(identite_sa))
                 terminal = harnais.ContexteTerminal(
+                    # Relecture de #292 : le sous-agent a son identité (`sa-…`)
+                    # — le journal du relais dit de quelle conversation il sort.
+                    identite_relais=identite_sa,
                     dossier=ouvert,
                     zones=commun.zones_de_lecture(self.deps.config),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))
@@ -698,7 +702,7 @@ class AgentsMixin:
 
         texte = self.deps.pupitre.proposer(
             session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte,
-            lancer, reveiller=self._reveiller_sur_sous_agent, relire_niveau=relire_niveau)
+            lancer, reveiller=self._reveiller_sur_sous_agent)
         return texte, False
 
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:

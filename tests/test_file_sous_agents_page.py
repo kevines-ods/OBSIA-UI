@@ -27,8 +27,6 @@ ATTENDUS = [
     "une carte en file dit son rang",
     "et elle nomme la tâche qui attend",
     "un sous-agent qui finit après son tour affiche quand même son compte rendu",
-    "une carte partie d'office le dit",
-    "une carte redevenue à trancher dit pourquoi",
 ]
 
 

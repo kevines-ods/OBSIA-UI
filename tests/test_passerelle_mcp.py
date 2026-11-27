@@ -312,7 +312,8 @@ try:
         reponse = tour(s["id"], f'MCP navigateur lire_note {{"nom": "http://127.0.0.1:{PORT_APPLI}{chemin}"}}').get("reponse") or ""
         verifier(f"l'appli du poste, déclarée, se joint par le relais ({chemin})", attendu in reponse, reponse)
     reponse = tour(s["id"], f'MCP navigateur lire_note {{"nom": "http://127.0.0.1:{PORT_HORS}/"}}').get("reponse") or ""
-    verifier("un port du poste hors liste est refusé par le relais", "503 refusé" in reponse, reponse)
+    # Refus de liste blanche : 403 qui se nomme depuis #290 ; l'interface garde le 503 muet.
+    verifier("un port du poste hors liste est refusé par le relais", "403 refusé" in reponse, reponse)
     # Le port de l'interface, déclaré dans la fiche : refusé quand même (14).
     reponse = tour(s["id"], f'MCP navigateur lire_note {{"nom": "http://127.0.0.1:{PORT_UI}/"}}').get("reponse") or ""
     verifier("le relais réel refuse l'interface, même déclarée", "503 refusé" in reponse, reponse)

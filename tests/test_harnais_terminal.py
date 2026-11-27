@@ -179,7 +179,7 @@ avant = os.path.getsize(le_relais.journal) if os.path.exists(le_relais.journal) 
 r = lancer("printf 'CONNECT exemple.invalid:443 HTTP/1.1\\r\\nHost: exemple.invalid:443\\r\\n\\r\\n'"
            " | python3 -c \"import socket,sys; s=socket.create_connection(('127.0.0.1',3128));"
            " s.sendall(sys.stdin.buffer.read()); print(s.recv(200).decode())\"")
-verifier("hors liste du pont direct : 503 par le relais", "503" in r, r)
+verifier("hors liste du pont direct : 403 par le relais (refus qui se nomme)", "403" in r, r)
 time.sleep(0.3)
 consigne = open(le_relais.journal, encoding="utf-8").read()[avant:] if os.path.exists(le_relais.journal) else ""
 verifier("… consigné sous le pont direct, refus hors_liste",
@@ -196,7 +196,7 @@ open(usurpe, "w").write("import socket, glob\n"
 r = lancer("python3 usurpe.py")
 os.remove(usurpe)
 verifier("pont authentifié : se dire « acp:claude » depuis le bac ne donne pas sa liste",
-         "REPONSE" in r and "200" not in r and "503" in r, r)
+         "REPONSE" in r and "200" not in r and "403" in r, r)
 verifier("la liste du pont direct est celle tranchée, mot pour mot",
          relais.LISTE_BLANCHE_DEFAUT["direct"] == [
              "github.com:443", "api.github.com:443", "codeload.github.com:443",

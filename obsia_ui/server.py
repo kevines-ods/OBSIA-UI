@@ -14,8 +14,9 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
-               fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
-               passerelle_mcp, reserve_acp, sous_agents, terminal, versions as module_versions)
+               arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
+               mise_a_jour as module_mise_a_jour, passerelle_mcp, reserve_acp, sous_agents, terminal,
+               versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
 
@@ -89,6 +90,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         reserve=reserve, pupitre=pupitre, terminaux=terminaux,
         arretables=arretables, verrou_arretables=verrou_arretables,
         passerelle=passerelle,
+        # Tranche U1 : git résolu et commit en service figé, ici, au démarrage.
+        mise_a_jour=module_mise_a_jour.Lecteur(),
     )
 
 
@@ -110,6 +113,11 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     relais = module_relais.Relais(config.dossier_donnees,
                                   ports_de_l_interface={serveur.server_address[1]})
     relais.demarrer()
+    # Tranche 2 de la carte réseau : le relais demande à l'interface pour une
+    # destination hors liste d'une conversation identifiée ; la suppression
+    # d'une conversation ferme ses sockets.
+    relais.arbitre = arbitre_reseau.fabriquer(magasin)
+    magasin.fermeture_reseau = relais.fermer_ponts
     # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
     # socket du relais (même dossier 0700). Sans agent ou sans configuration
     # ssh, il ne s'ouvre pas — et rien d'autre ne change.

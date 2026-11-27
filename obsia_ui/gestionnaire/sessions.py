@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, passerelle_mcp, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, passerelle_mcp, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -834,6 +834,37 @@ class SessionsMixin:
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": carte})
 
+    def _post_carte_reseau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """T3 de la carte réseau : la personne autorise une fois, ou refuse,
+        une destination hors liste. La requête ne porte qu'un tour, une carte
+        et un mot ; le magasin dit si la carte peut encore servir (D4)."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("autoriser", "refuser"):
+            self._json(400, {"erreur": "décision attendue : autoriser ou refuser",
+                             "code": "decision_inconnue"})
+            return
+        code, carte = self.deps.magasin.decider_carte_reseau(
+            session, str(corps.get("tour") or ""), str(corps.get("carte") or ""),
+            decision == "autoriser")
+        if code == "introuvable":
+            self._json(409, {"erreur": "aucune carte réseau de ce nom dans ce tour",
+                             "code": "sans_carte"})
+            return
+        if code == "deja_tranchee":
+            self._json(409, {"erreur": "cette carte a déjà été tranchée", "code": code,
+                             "carte": carte})
+            return
+        if code == "expiree":
+            self._json(409, {"erreur": "cette carte a expiré : son accord ne pourrait plus "
+                             "servir", "code": code, "carte": carte})
+            return
+        self._personne_a_agi(session.id)
+        self._json(200, {"carte": carte})
+
     def _post_courrier_traite(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """T3b du courrier : le geste de la personne qui traite un message reçu.
 
@@ -1317,7 +1348,9 @@ class SessionsMixin:
                     if (tour.agent in ("", session.agent)
                             and passerelle_mcp.par_la_passerelle(version)):
                         servis = [s for s in valides if s.nom != sous_agents.NOM_OUTIL_MCP]
-                        self.deps.passerelle.inscrire(session.id, servis, self._ouvrir_confine)
+                        identite_pont = arbitre_reseau.identite(session.id, session.agent)
+                        self.deps.passerelle.inscrire(
+                            session.id, servis, lambda s: self._ouvrir_confine(s, identite_pont))
                         serveurs_mcp = ([e for e in serveurs_mcp if e["name"] == sous_agents.NOM_OUTIL_MCP]
                                         + self.deps.passerelle.entrees(session.id))
                         par_passerelle["oui"] = True
@@ -1454,6 +1487,7 @@ class SessionsMixin:
                         except Exception:
                             noms_agents = None
                         terminal_du_tour = harnais.ContexteTerminal(
+                            identite_relais=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
@@ -2195,14 +2229,16 @@ class SessionsMixin:
         except mcp.McpIllisible:
             return None
 
-    def _ouvrir_confine(self, serveur):
+    def _ouvrir_confine(self, serveur, identite: str):
         """Ouvre un serveur MCP **dans son bac**, selon sa déclaration du
-        gabarit : la voie des modèles directs et la passerelle des ponts ACP
-        (PR n°3a) passent toutes deux par ici."""
+        gabarit, sous l'identité réseau de la conversation et de son agent :
+        la voie des modèles directs et la passerelle des ponts ACP (PR n°3a)
+        passent toutes deux par ici."""
         return client_mcp.ouvrir(
             serveur.nom, serveur.lancement,
             confinement=client_mcp.Confinement(
                 module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                identite=identite,
                 coffre=self.deps.config.chemin_coffre,
                 # Le dépôt produit porte le gabarit des déclarations :
                 # jamais en écriture, même sous un coffre déclaré.
@@ -2229,7 +2265,8 @@ class SessionsMixin:
             if serveur.nom == sous_agents.NOM_OUTIL_MCP:
                 continue  # l'outil de l'interface se joint par son entrée réelle, ci-dessous
             try:
-                ouverts[serveur.nom] = (serveur, self._ouvrir_confine(serveur))
+                ouverts[serveur.nom] = (serveur, self._ouvrir_confine(
+                    serveur, arbitre_reseau.identite(session.id, tour.agent or session.agent)))
             except client_mcp.McpInjoignable as exc:
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
         # L'outil de l'interface aux modèles directs (2026-11-22, décision de

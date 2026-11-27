@@ -541,6 +541,16 @@ function chargerReleveRelais() {
       // Un refus n'est pas une connexion établie : il ne se compte pas dans
       // les cibles, il se dit dans sa ligne, en évidence — avec son hôte si
       // le journal en porte un.
+      // T3 de la carte réseau : une carte posée n'est ni une connexion ni un
+      // refus — elle attend la personne, et se dit comme telle.
+      if (l.verdict === "carte_posee" && !l.refus) {
+        const cle = `carte|${l.hote || ""}`;
+        const f = refus.get(cle) || { raison: "", carte: true, hote: l.hote || "", fois: 0, derniere: vue };
+        f.fois += 1;
+        f.derniere = vue;
+        refus.set(cle, f);
+        continue;
+      }
       if (l.refus) {
         const f = refus.get(`${l.refus}|${l.hote || ""}`) || { raison: l.refus, hote: l.hote || "", fois: 0, derniere: vue };
         f.fois += 1;
@@ -562,6 +572,10 @@ function chargerReleveRelais() {
     }
     for (const [, f] of refus) {
       const ou = f.hote ? ` vers ${echapper(f.hote)}` : "";
+      if (f.carte) {
+        lignesVue.push(`<li class="carte-relais" data-cible="carte_posee">carte réseau posée à la personne${ou} — ${f.fois} fois, dernière vue à ${f.derniere}</li>`);
+        continue;
+      }
       lignesVue.push(`<li class="refus-relais" data-cible="${attribut(f.raison)}">refus du relais (${echapper(f.raison)})${ou} — ${f.fois} fois, dernière vue à ${f.derniere}</li>`);
     }
     conteneur.innerHTML = lignesVue.length

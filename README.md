@@ -319,6 +319,10 @@ python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du har
 python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux, MCP sans la case des outils du harnais = outils MCP seuls
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
+python3 tests/test_identite_session_relais.py  # relais : identité de session, détenteurs, arbitre par niveau
+python3 tests/test_carte_reseau.py             # carte réseau Confiance/Autonome : accord « une fois », route, bout en bout
+python3 tests/test_carte_reseau_page.py        # carte réseau dans la page : gestes, « autorisée une fois », 409 « expirée » relu
+python3 tests/test_carte_reseau_sous_agents.py # T4 : carte réseau des sous-agents — niveau du sous-agent, tour du principal, pas de fuite d'accord, admin fermé, bout en bout sous bwrap
 python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_sous_agent_direct.py      # modèle direct en sous-agent : lançable, toujours au bac ; prudent sans écriture ni terminal, confiance au seul dossier ouvert, commandes validées dans le bac, plafond de 25 appels
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
@@ -341,9 +345,10 @@ python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_t3c_ecriture_par_carte.py      # le niveau de la version dit le droit du sous-agent ; les barrières suivent le niveau ; la file, le réveil et le lanceur le portent
 python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prudent / confiance / autonome / dangereux) : la case « peut écrire » disparaît, claude et vibe lançables, migration des versions, juge et barrières par niveau
-python3 tests/test_sous_agent_d_office.py        # S8 : une version en lecture seule part sans clic depuis une conversation en autonome ou plus ; garde-fou si la version change de niveau avant le départ
+python3 tests/test_sous_agent_d_office.py        # retrait de S8 : à tout niveau de conversation, un sous-agent attend le clic ; une carte ancienne « d_office » ne lance rien
 python3 tests/test_bac_sous_agents.py          # le bac à sable des sous-agents (bubblewrap) : murs prouvés en vrai (EROFS hors dossier ouvert, ENOENT hors bac), juge et bac d'accord sur la zone, fail-closed sans bwrap ni XDG pour les versions du bac, vibe « ask » posé et vérifié
 python3 tests/test_relais_journal_route.py  # tranche S5 : GET /relais-journal sous jeton — N dernières lignes du journal, filtrables par version, un journal absent ou vide le dit, jamais de contenu d'en-tête ni d'URL (champs du journal seuls)
+python3 tests/test_mise_a_jour.py  # menu « Mise à jour », U1 : sur de vrais dépôts Git — refus nommés, arbre sale, HEAD changé après le démarrage, FETCH_HEAD absent/ancien/récent, branche sans suivi, fusions avec et sans numéro, aucun fetch ; GET /mise-a-jour sous jeton
 python3 tests/test_cle_vibe_bac.py     # la clé d'abonnement de vibe en bac : lue dans ~/.vibe/.env à chaque départ (HOME de test, valeur factice), passée au processus, présente au journal par un booléen seulement ; absente : refus clair sur la carte, jamais la clé
 python3 tests/test_releve_relais_page.py   # tranche S5 : la vue du relevé sur la page Sous-agents — par hôte et port, connexions, volume, première et dernière vue, refus en évidence, lue de nouveau à la fin d'un tour sans recharger
 python3 tests/test_passerelle_mcp.py      # la passerelle MCP des ponts ACP (PR n°3a) : vibe reçoit ses MCP en http, ouverts par l'interface chacun dans son bac ; chaque appel jugé selon le niveau (carte pour un outil non déclaré), refusé hors d'un tour ; clé par conversation, oubliée à la suppression ; opencode garde l'entrée stdio ; la marque {relais} ; une appli du poste jointe par le relais si déclarée, page « / » comprise ; l'agent ne reçoit jamais le jeton de l'interface (celui de ses entrées MCP n'ouvre que sa route) ; le relais refuse l'interface elle-même ; hors d'un tour rien ne démarre, une ouverture caduque ou trop longue est refermée
@@ -431,6 +436,7 @@ python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus
 python3 tests/test_courrier_traite.py  # T3b du courrier : `traité:` daté et signé, archivage §7.4 (aperçu, copie, journal), un refus par échec, reprise, filtre, route
 python3 tests/test_courrier_traite_page.py  # T3b du courrier : la carte et le geste dans la page — le nom, « Traiter », le clic qui ne porte que le tour et le nom
+python3 tests/test_mise_a_jour_page.py  # menu « Mise à jour », U1 : la section dans la page — clone, commit en service, alertes, disponibilité, fusions échappées, refus en clair, aucun geste
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px

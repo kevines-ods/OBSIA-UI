@@ -209,6 +209,10 @@ jobs:
           lancer python3 tests/test_harnais_mcp_session.py
           lancer python3 tests/test_mcp_bac.py
           lancer python3 tests/test_socket_principale_masquee.py
+          lancer python3 tests/test_identite_session_relais.py
+          lancer python3 tests/test_carte_reseau.py
+          lancer python3 tests/test_carte_reseau_page.py
+          lancer python3 tests/test_carte_reseau_sous_agents.py
           lancer python3 tests/test_pont_admin.py
           lancer python3 tests/test_sous_agent_direct.py
           lancer python3 tests/test_effort_de_reflexion.py
@@ -375,6 +379,7 @@ jobs:
           # … et sa carte dans la page : le message nommé, le geste qui ne porte
           # que le tour et le nom, et « Traité » une fois le geste fait.
           lancer python3 tests/test_courrier_traite_page.py
+          lancer python3 tests/test_mise_a_jour_page.py
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           lancer python3 tests/test_gestionnaire_module.py
@@ -464,6 +469,7 @@ jobs:
           # Tranche S5 — lire le relevé : la route du journal du relais, puis sa
           # vue discrète sur la page Sous-agents (après un tour, sans recharger).
           lancer python3 tests/test_relais_journal_route.py
+          lancer python3 tests/test_mise_a_jour.py
           lancer python3 tests/test_releve_relais_page.py
           # La clé d'abonnement de vibe en bac (2026-11-18) : lue dans
           # ~/.vibe/.env à chaque départ, passée au processus ; jamais recopiée.

@@ -154,6 +154,8 @@ for (const m of [
   { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer", charger: () => chargerAppairage() },
   // 2026-11-16 : les services de la voix, réglés depuis l'écran.
   { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
+  // Cadrage du menu « Mise à jour », U1 : la version en service, en lecture seule.
+  { id: "mise-a-jour", titre: "Mise à jour", element: "mise-a-jour", entree: true, charger: () => chargerMiseAJour() },
   { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
   // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.

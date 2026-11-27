@@ -15,10 +15,10 @@ Cette suite prouve :
      (`evil-api.anthropic.com` ne passe pas pour `api.anthropic.com`),
      jamais un port voisin ;
   3. le fail-closed par pont : pont non nommé, pont inconnu de la liste,
-     cible hors liste — 503 propre au pont, une ligne de journal `refus` ;
+     cible hors liste — 403 qui se nomme (2026-11-26), une ligne de journal `refus` ;
   4. le transféreur du bac porte le **pont** (pas la version) dans l'argv,
      et la preuve réelle sous bwrap : une cible listée passe, une cible
-     voisine non listée reçoit 503 ;
+     voisine non listée reçoit 403 ;
   5. la télémétrie bloquée **par défaut** : `mcp-proxy.anthropic.com`,
      `*.sentry.io`, `http-intake.logs.*.datadoghq.com`,
      `experiments.mistral.services` ne sont nulle part dans les listes.
@@ -100,6 +100,14 @@ def CONNECT(pont: str, etiquete: str, cible: str, ref_tete: bytes = b""):
             tete += f"X-Obsia-Sous-Agent-Pont: {pont}\r\n".encode()
         c.sendall(tete + f"CONNECT {cible} HTTP/1.1\r\n\r\n".encode() + ref_tete)
         bout = c.recv(200)
+        # Un refus porte son explication après la ligne de statut : lire
+        # jusqu'à la fermeture (bornée), sans attendre un tunnel ouvert.
+        if not bout.startswith(b"HTTP/1.1 200"):
+            while len(bout) < 4000:
+                suite = c.recv(1000)
+                if not suite:
+                    break
+                bout += suite
         return bout, b""
     except OSError as exc:
         return b"", str(exc).encode()
@@ -255,8 +263,16 @@ def main():
     voisine.listen(2)
     port_voisine = voisine.getsockname()[1]
     reponse, _ = CONNECT("acp:claude", "V2", f"127.0.0.1:{port_voisine}")
-    verifier("la cible voisine (port non listé) reçoit 503",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    # 2026-11-26 : un refus de liste blanche est un 403 qui se nomme — un 503
+    # muet faisait conclure l'agent à une panne réseau.
+    verifier("la cible voisine (port non listé) reçoit 403, pas 503",
+             reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
+    texte = reponse.decode("utf-8", "replace")
+    verifier("… avec l'en-tête X-Obsia-Refus: hors_liste",
+             "X-Obsia-Refus: hors_liste" in texte, texte[:300])
+    verifier("… et une explication : OBSIA-UI, liste blanche, pas une panne, le pont",
+             all(m in texte for m in ("OBSIA-UI", "liste blanche", "pas une panne", "acp:claude")),
+             texte[:400])
     lignes = journal(2)
     refus = [l for l in lignes if l.get("refus") == "hors_liste"]
     verifier("le refus est consigné au journal du relais, `refus` en évidence",
@@ -264,15 +280,26 @@ def main():
              and refus[0].get("port") == port_voisine, str(lignes[-2:]))
 
     reponse, _ = CONNECT(None, "V3", f"127.0.0.1:{port_autorise}")
-    verifier("un transféreur sans pont (cas hérité) reçoit 503",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    verifier("un transféreur sans pont (cas hérité) reçoit 403, sans « pont « ? » »",
+             reponse.startswith(b"HTTP/1.1 403") and b"X-Obsia-Refus: sans_pont" in reponse
+             and "« ? »" not in reponse.decode("utf-8", "replace")
+             and "sans pont" in reponse.decode("utf-8", "replace"), str(reponse[:300]))
+    # Une cible invalide se nomme et se consigne aussi (relecture de #290).
+    reponse, _ = CONNECT("acp:claude", "V5", "example.com.:443")
+    verifier("une cible invalide reçoit 400 qui se nomme",
+             reponse.startswith(b"HTTP/1.1 400") and b"X-Obsia-Refus: cible_invalide" in reponse
+             and "pas une panne" in reponse.decode("utf-8", "replace"), str(reponse[:200]))
+    verifier("… et se consigne au journal",
+             any(l.get("refus") == "cible_invalide" for l in journal(5)), str(journal(5)[-1:]))
     reponse, _ = CONNECT("acp:vibe", "V4", f"127.0.0.1:{port_autorise}")
-    verifier("un pont absent de la liste reçoit 503",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+    verifier("un pont absent de la liste reçoit 403, X-Obsia-Refus: pont_inconnu",
+             reponse.startswith(b"HTTP/1.1 403") and b"X-Obsia-Refus: pont_inconnu" in reponse,
+             str(reponse[:120]))
     lignes = journal(4)
     inconnus = [l for l in lignes if l.get("refus") == "pont_inconnu"]
-    verifier("les deux refus sont consignés « pont_inconnu »",
-             len(inconnus) == 2, str(lignes[-2:]))
+    sans = [l for l in lignes if l.get("refus") == "sans_pont"]
+    verifier("refus consignés : « sans_pont » (socket principale), « pont_inconnu » (pont absent)",
+             len(inconnus) == 1 and len(sans) == 1, str(lignes[-2:]))
 
     # Pont authentifié (2026-11-24) : le constat du 2026-11-22 (« le pont
     # est auto-déclaré, l'usurpation reste bornée à l'union des listes ») est
@@ -301,13 +328,13 @@ def main():
              and socket_claude != relais.socket_du_pont(chemin_relais, "acp:vibe"))
     reponse = usurper(socket_claude, f"127.0.0.1:{port_voisine}")
     verifier("pont authentifié : sur la socket de claude, se dire « acp:vibe » "
-             "ne donne pas la liste vibe", reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+             "ne donne pas la liste vibe", reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
     reponse = usurper(socket_claude, f"127.0.0.1:{port_autorise}")
     verifier("… la socket de claude garde la liste claude, quoi que dise la tête",
              reponse.startswith(b"HTTP/1.1 200"), str(reponse[:40]))
     reponse = usurper(chemin_relais, f"127.0.0.1:{port_voisine}")
     verifier("pont authentifié : sur la socket principale, l'en-tête ne donne rien",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+             reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
     # Relecture de #279 : le nombre de ponts est borné.
     r_plafond = relais.Relais(os.path.join(FAUX_XDG, "donnees-plafond"), ports_de_l_interface=())
     r_plafond.demarrer()
@@ -326,7 +353,7 @@ def main():
     ecrire_la_liste({"acp:claude": [f"127.0.0.1:{port_voisine}"]})
     reponse, _ = CONNECT("acp:claude", "V5", f"127.0.0.1:{port_autorise}")
     verifier("à chaud : l'ancienne cible devient refusée",
-             reponse.startswith(b"HTTP/1.1 503"), str(reponse[:40]))
+             reponse.startswith(b"HTTP/1.1 403"), str(reponse[:40]))
     reponse, _ = CONNECT("acp:claude", "V6", f"127.0.0.1:{port_voisine}")
     verifier("à chaud : la nouvelle cible passe sans relance",
              reponse.startswith(b"HTTP/1.1 200"), str(reponse[:40]))
@@ -345,7 +372,7 @@ def main():
     if bac.disponible():
         # La preuve réelle : sous bwrap, une sonde joint le transféreur du
         # bac comme le pont le fait (proxy). Cible listée : elle passe.
-        # Cible non listée : 503 propre, la sonde le lit.
+        # Cible non listée : 403 qui se nomme (2026-11-26), la sonde le lit.
         servie = socket.socket()
         servie.bind(("127.0.0.1", 0))
         servie.listen(2)
@@ -372,7 +399,7 @@ for nom, port in [("listee", PORT_LISTEE), ("hors_liste", PORT_HORS)]:
         c.request("GET", "/x", headers={"Authorization": "Bearer sonde"})
         r[nom] = str(c.getresponse().status)
     except Exception as e:
-        r[nom] = "echec:" + type(e).__name__
+        r[nom] = "echec:" + type(e).__name__ + ":" + str(e)[:80]
 print(json.dumps(r))
 """
         with open(sonde, "w", encoding="utf-8") as f:
@@ -394,9 +421,8 @@ print(json.dumps(r))
             pass
         verifier("sous bwrap, le pont listé voit sa cible (200)",
                  mesures.get("listee") == "200", str(mesures))
-        verifier("sous bwrap, la cible hors liste reçoit un échec réseau propre",
-                 mesures.get("hors_liste") in ("503",)
-                 or str(mesures.get("hors_liste", "")).startswith("echec:"),
+        verifier("sous bwrap, la cible hors liste reçoit le 403 du relais",
+                 "403" in str(mesures.get("hors_liste", "")),
                  f"{mesures} {sortie.stderr[-150:]!r}")
         servie.close()
     else:

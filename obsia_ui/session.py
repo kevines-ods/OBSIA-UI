@@ -114,6 +114,17 @@ class Tour:
     # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
     # `None` pour un tour qui ne propose pas de message.
     courrier: dict | None = None
+    # T3 de la carte réseau (`docs/CADRAGE-identite-session-relais.md`, D5) :
+    # les cartes réseau posées pendant ce tour — une liste, pas un emplacement :
+    # elles coexistent entre elles et avec une carte d'écriture. Chacune :
+    # `{id, destination ("hôte:port"), pont, outil, pose, statut}`, `statut`
+    # "en_attente" | "autorisee" | "refusee" | "expiree". L'accord « une fois »
+    # se lit ici, et nulle part ailleurs : rien n'entre dans la liste blanche.
+    cartes_reseau: list[dict] = field(default_factory=list)
+
+
+#: D4 : un accord « une fois » vaut au plus ce délai après la pose de sa carte.
+DUREE_ACCORD_RESEAU = 30 * 60
 
 
 @dataclass
@@ -341,7 +352,28 @@ class MagasinDeSessions:
         #: décrémenté dans `terminer_tour` — que tous les chemins d'exécution
         #: traversent, erreurs et fournisseur mal configuré compris.
         self._tours_en_vol: dict[str, set[str]] = {}
+        #: T4 (D9 bis) : les sous-agents en marche, identité du relais
+        #: (`session/sa-<version>-<jeton>`) → niveau et nom affiché. Inscrits
+        #: au lancement, retirés à la fin — erreur et arrêt compris. Ce que le
+        #: processus sait, jamais persisté : une identité inconnue est refusée.
+        self._sous_agents_reseau: dict[str, dict] = {}
         self._verrou = threading.Lock()
+
+    def inscrire_sous_agent_reseau(self, qui: str, niveau: str, nom: str) -> None:
+        """T4 : déclare le niveau et le nom d'un sous-agent qui part."""
+        with self._verrou:
+            self._sous_agents_reseau[qui] = {"niveau": niveau, "nom": nom}
+
+    def retirer_sous_agent_reseau(self, qui: str) -> None:
+        """T4 : le sous-agent a fini (ou n'est pas parti) — l'arbitre l'oublie."""
+        with self._verrou:
+            self._sous_agents_reseau.pop(qui, None)
+
+    def sous_agent_reseau(self, qui: str) -> dict | None:
+        """T4 : ce que l'arbitre lit — `None` pour une identité inconnue."""
+        with self._verrou:
+            inscrit = self._sous_agents_reseau.get(qui)
+            return dict(inscrit) if inscrit else None
 
     def tour_en_cours(self, id_session: str) -> bool:
         """Un tour tourne-t-il **maintenant** dans cette session (phase 23) ? Ce
@@ -656,6 +688,14 @@ class MagasinDeSessions:
                 os.remove(self._chemin(id_session))
             except FileNotFoundError:
                 pass
+        # Tranche 2 de la carte réseau : les sockets de cette conversation se
+        # ferment avec elle (posé par le serveur ; absent dans les tests).
+        fermeture = getattr(self, "fermeture_reseau", None)
+        if fermeture is not None:
+            try:
+                fermeture(id_session)
+            except Exception:
+                pass
         self._publier(id_session, {"type": "session_supprimee"})
         return True
 
@@ -737,6 +777,8 @@ class MagasinDeSessions:
                 raise FilOccupe(en_vol, geste="envoyer")
             session.tours.append(tour)
             self._tours_en_vol.setdefault(session.id, set()).add(tour.id)
+            # D5 : un tour de plus peut rendre inutile l'accord d'une carte.
+            self._expirer_cartes_reseau(session, time.time())
         self._publier(session.id, {"type": "tour_demarre", "tour": asdict(tour)})
         return tour
 
@@ -1055,6 +1097,143 @@ class MagasinDeSessions:
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    # Invariant sur lequel repose D4 : pendant qu'un tour vole, **un seul**
+    # autre tour peut s'ajouter à la session — le délégué que
+    # `_traiter_delegation` lance sans `seul=True`. Tout autre tour (personne,
+    # réveil, boucle) attend la fin du tour en vol (`seul=True`, `FilOccupe`).
+    # C'est ce qui permet de dire « le tour de la carte, ou au plus un tour
+    # après lui » sans confondre le délégué avec le tour suivant de la personne.
+
+    @staticmethod
+    def _carte_reseau_sert(carte: dict, maintenant: float) -> bool:
+        """D4, le délai : jamais plus de 30 minutes après la pose. Le « tour
+        de pose ou le suivant » se règle à l'appelant, par index."""
+        return maintenant - carte.get("pose", 0) <= DUREE_ACCORD_RESEAU
+
+    def _carte_tranchable(self, session: Session, index_pose: int, carte: dict,
+                          maintenant: float) -> bool:
+        """Une carte se tranche tant que son accord peut servir : dans le délai,
+        et son tour encore en vol ou suivi d'au plus un tour (l'invariant
+        ci-dessus). Appelé sous le verrou."""
+        en_vol = self._tours_en_vol.get(session.id, set())
+        # Trois cas : le tour de pose vole ; le tour suivant vole (un délégué a
+        # pu s'ajouter derrière lui — contre-relecture de #293) ; ou rien ne
+        # vole et au plus un tour a suivi (la personne tranche entre deux tours).
+        return (self._carte_reseau_sert(carte, maintenant)
+                and (session.tours[index_pose].id in en_vol
+                     or (index_pose + 1 < len(session.tours)
+                         and session.tours[index_pose + 1].id in en_vol)
+                     or len(session.tours) <= index_pose + 2))
+
+    def _expirer_cartes_reseau(self, session: Session, maintenant: float) -> bool:
+        """Marque « expirée » chaque carte dont l'accord ne peut plus servir —
+        en attente comme autorisée — pour que l'écran ne propose plus ses
+        boutons ni ne dise « autorisée une fois » à tort (D5). La décision prise
+        reste lisible dans `decision`. Appelé sous le verrou ; dit si quelque
+        chose a changé."""
+        change = False
+        for i, tour in enumerate(session.tours):
+            for carte in tour.cartes_reseau:
+                if carte.get("statut") in ("en_attente", "autorisee") \
+                        and not self._carte_tranchable(session, i, carte, maintenant):
+                    if carte["statut"] == "autorisee":
+                        carte["decision"] = "autorisee"
+                    carte["statut"] = "expiree"
+                    change = True
+        return change
+
+    def carte_reseau(self, session: Session, agent: str, pont: str, destination: str,
+                     outil: str, maintenant: float | None = None) -> tuple[str, dict | None]:
+        """Le jugement d'une destination hors liste, pour un tour de cet agent
+        (D3, D4, D5) — sous le verrou : quarante connexions simultanées ne
+        posent qu'une carte. Rend `(etat, carte)` :
+
+        - `sans_tour` : aucun tour de cet agent ne tourne (carte None) ;
+        - `autorisee` / `refusee` : la personne a déjà tranché, et l'accord sert ;
+        - `deja_posee` : une carte attend déjà pour (pont, destination) ;
+        - `posee` : une carte neuve vient d'être posée sur le tour de l'agent.
+
+        `agent` est la partie agent de l'identité du relais, déjà normalisée :
+        on compare à l'identité normalisée de chaque tour.
+
+        T4 (D9 bis) : pour un sous-agent (`sa-…`), la carte va sur le tour en vol
+        de l'agent **principal** (`session.agent`) — jamais sur celui d'un
+        délégué ; elle porte le nom du sous-agent. Partout, la carte garde son
+        `identite`, et un accord ne sert qu'à la même (pont, destination,
+        identité) : celui du parent ne sert pas au sous-agent, ni l'inverse."""
+        from . import arbitre_reseau  # import local : arbitre_reseau importe niveaux
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            en_vol = self._tours_en_vol.get(session.id, set())
+            inscrit = None
+            if agent.startswith("sa-"):
+                inscrit = self._sous_agents_reseau.get(f"{session.id}/{agent}")
+                if inscrit is None:
+                    return "sans_tour", None
+                tour = next((t for t in reversed(session.tours) if t.id in en_vol
+                             and (t.agent or session.agent) == session.agent), None)
+            else:
+                tour = next((t for t in reversed(session.tours) if t.id in en_vol
+                             and self._identite_du_tour(session, t) == agent), None)
+            if tour is None:
+                return "sans_tour", None
+            index = session.tours.index(tour)
+            # Le tour de l'agent et celui qui le précède : c'est l'index du tour
+            # **courant** qui borne l'accord à « ce tour et le suivant » — jamais
+            # la longueur de la session, qu'un délégué allonge (relecture de #293).
+            for i in range(index, max(index - 2, -1), -1):
+                for carte in reversed(session.tours[i].cartes_reseau):
+                    ident = carte.get("identite") or self._identite_du_tour(session, session.tours[i])
+                    if (carte.get("pont") != pont or carte.get("destination") != destination
+                            or ident != agent
+                            or carte.get("statut") == "expiree"
+                            or not self._carte_reseau_sert(carte, maintenant)):
+                        continue
+                    etat = carte["statut"]
+                    return ("deja_posee" if etat == "en_attente" else etat), dict(carte)
+            carte = {"id": uuid.uuid4().hex[:12], "destination": destination, "pont": pont,
+                     "outil": outil, "pose": maintenant, "statut": "en_attente",
+                     "identite": agent}
+            if inscrit is not None:
+                carte["sous_agent"] = inscrit.get("nom") or agent
+            tour.cartes_reseau.append(carte)
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "carte_reseau", "tour": tour.id, "carte": dict(carte)})
+        return "posee", dict(carte)
+
+    @staticmethod
+    def _identite_du_tour(session: Session, tour: Tour) -> str:
+        """La partie agent de l'identité du relais pour ce tour."""
+        from . import arbitre_reseau
+        return arbitre_reseau.identite(session.id, tour.agent or session.agent).partition("/")[2]
+
+    def decider_carte_reseau(self, session: Session, id_tour: str, id_carte: str,
+                             autoriser: bool, maintenant: float | None = None) -> tuple[str, dict | None]:
+        """La personne tranche une carte réseau. Rend `(code, carte)` : `ok`,
+        `introuvable`, `deja_tranchee`, ou `expiree` (son accord ne pourrait
+        plus servir — elle se marque alors expirée, comme une carte d'écriture
+        sans réponse)."""
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            index, carte = next(((i, c) for i, t in enumerate(session.tours) if t.id == id_tour
+                                 for c in t.cartes_reseau if c.get("id") == id_carte), (-1, None))
+            if carte is None:
+                return "introuvable", None
+            if carte.get("statut") == "expiree":
+                return "expiree", dict(carte)
+            if carte.get("statut") != "en_attente":
+                return "deja_tranchee", dict(carte)
+            if not self._carte_tranchable(session, index, carte, maintenant):
+                carte["statut"] = "expiree"
+                code = "expiree"
+            else:
+                carte["statut"] = "autorisee" if autoriser else "refusee"
+                code = "ok"
+            rendu = dict(carte)
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "carte_reseau", "tour": id_tour, "carte": rendu})
+        return code, rendu
 
     def poser_courrier(self, session: Session, tour: Tour, carte: dict) -> None:
         """Pose la carte d'un message (T2 du courrier) et l'annonce aux écrans.

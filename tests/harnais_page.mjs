@@ -263,13 +263,14 @@ function donneesPlausibles(methode, chemin) {
   }
   if (chemin === "/agents") return { agents: [{ nom: "assistant" }] };
   if (chemin === "/agents-cli") return { agents: [] };
+  if (chemin === "/mise-a-jour") return ETAT_MISE_A_JOUR;
   if (chemin === "/appairage") {
     return { url: "http://127.0.0.1:8000/?token=x", qr_data_uri: "data:image/png;base64,AA" };
   }
   return {};
 }
 
-// Ouvre la page. `plan(methode, chemin)` décide de chaque réponse :
+// Ouvre la page. `plan(methode, chemin, corps)` décide de chaque réponse :
 //   { statut, corps }      une réponse HTTP
 //   { statut, brut }       un corps qui n'est **pas** du JSON
 //   { reseau: true }       la requête ne part pas du tout
@@ -399,7 +400,7 @@ function ouvrirPage(plan, depart = {}) {
     },
     fetch: (chemin, options = {}) => {
       const methode = options.method || "GET";
-      const reponse = plan(methode, chemin);
+      const reponse = plan(methode, chemin, options.body);
       appels.push({ methode, chemin, corps: options.body, statut: reponse.reseau ? "réseau" : reponse.statut });
       if (reponse.reseau) return Promise.reject(new TypeError("fetch failed"));
       const rendre = () => ({
@@ -1459,6 +1460,8 @@ const GESTES = [
   // Phase 13 : les serveurs MCP — ouvrir la liste, une lecture. Depuis la
   // phase 21, on n'embarque plus un outil ici, mais sur une version.
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },
+  // Tranche U1 : la section « Mise à jour » — une lecture du clone.
+  { geste: "bouton-mise-a-jour:click", cible: "GET /mise-a-jour", declencher: (p) => p.cliquer("bouton-mise-a-jour") },
   // Phase 21 : cocher un MCP sur une version — une écriture, dans le dossier de
   // données de l'interface seulement. Les cases se lisent dans le bloc de la
   // version, que la cible désigne.
@@ -1675,16 +1678,6 @@ async function scenarioFileSousAgents() {
     id: "c2", appelant: "assistant", tache: "compter les lignes", chemins: [],
     statut: "termine", compte_rendu: "42 lignes comptées",
   };
-  // S8 : une carte partie sans clic le dit ; une carte redevenue à trancher
-  // dit pourquoi.
-  const carteDOffice = {
-    id: "c3", appelant: "assistant", tache: "relire la PR", chemins: [],
-    statut: "en_cours", d_office: true,
-  };
-  const carteRetombee = {
-    id: "c4", appelant: "assistant", tache: "relire le plan", chemins: [],
-    statut: "proposee", versions: [], raison_d_office: "la version a changé de niveau depuis la proposition",
-  };
   const page = await ouvrirEtLaisserFaire((methode, chemin) => {
     if (methode === "GET" && chemin === "/sessions/s1") {
       return {
@@ -1694,8 +1687,6 @@ async function scenarioFileSousAgents() {
           tours: [
             { ...TOUR_DU_FIL, num: 1, sous_agent: carteTerminee },
             { ...TOUR_DU_FIL, num: 2, reponse: "", sous_agent: carteEnFile },
-            { ...TOUR_DU_FIL, num: 3, sous_agent: carteDOffice },
-            { ...TOUR_DU_FIL, num: 4, reponse: "", sous_agent: carteRetombee },
           ],
         },
       };
@@ -1710,10 +1701,6 @@ async function scenarioFileSousAgents() {
       fil.includes("télécharger les données"), "fil : « " + fil.slice(0, 200) + " »"),
     verif("un sous-agent qui finit après son tour affiche quand même son compte rendu",
       fil.includes("42 lignes comptées"), "fil : « " + fil.slice(0, 200) + " »"),
-    verif("une carte partie d'office le dit",
-      fil.includes("Lancé d'office"), "fil : « " + fil.slice(0, 200) + " »"),
-    verif("une carte redevenue à trancher dit pourquoi",
-      fil.includes("a changé de niveau depuis la proposition"), "fil : « " + fil.slice(0, 200) + " »"),
   ];
 }
 
@@ -2928,6 +2915,162 @@ async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un
   return resultats;
 }
 
+async function scenarioCarteReseau() {  // T3 de la carte réseau : la carte, ses deux gestes, son expiration.
+  // Deux cartes sur le tour : l'une s'autorise (le serveur la rend « autorisée »),
+  // l'autre est refusée d'un 409 « expirée » — la page doit relire quand même,
+  // et la carte perdre ses boutons (relecture de #293).
+  const etat = { c1: "en_attente", c2: "en_attente" };
+  const carte = (id, destination) => ({
+    id, destination, pont: "direct", outil: "les commandes de l'agent",
+    pose: Date.now() / 1000, statut: etat[id],
+  });
+  const plan = (methode, chemin, corps) => {
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      return {
+        statut: 200,
+        corps: {
+          ...donneesPlausibles(methode, chemin),
+          tours: [{ ...TOUR_DU_FIL, num: 1, id: "t1", instruction: "lis la page",
+                    cartes_reseau: [carte("c1", "hf.co:443"), carte("c2", "exemple.org:443"),
+                                    // T4 (D9) : la carte d'un sous-agent, déjà autorisée
+                                    // (sans bouton : le compte des boutons reste à deux).
+                                    { id: "c3", destination: "pypi.org:443", pont: "direct",
+                                      outil: "les commandes de l'agent", pose: Date.now() / 1000,
+                                      statut: "autorisee", identite: "sa-v1-a1b2c3",
+                                      sous_agent: "relecteur" }] }],
+        },
+      };
+    }
+    if (methode === "POST" && chemin === "/sessions/s1/carte-reseau") {
+      const demande = JSON.parse(corps || "{}");
+      if (demande.carte === "c2") {
+        etat.c2 = "expiree";
+        return { statut: 409, corps: { erreur: "cette carte a expiré", code: "expiree" } };
+      }
+      etat.c1 = "autorisee";
+      return { statut: 200, corps: { carte: carte("c1", "hf.co:443") } };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  const resultats = [];
+  const page = await ouvrirEtLaisserFaire(plan);
+  const fil = page.htmlPanneau();
+  resultats.push(
+    verif("la carte réseau nomme la destination, le pont et l'outil",
+      fil.includes("Accès réseau demandé") && fil.includes("hf.co:443") && fil.includes("direct")
+        && fil.includes("les commandes de l'agent"),
+      "fil : « " + fil.slice(0, 300) + " »"),
+    verif("la carte d'un sous-agent dit « le sous-agent <nom> demande hôte:port »",
+      fil.includes("Le sous-agent relecteur demande pypi.org:443")
+        && (fil.match(/Le sous-agent /g) || []).length === 1
+        && (fil.match(/Accès réseau demandé/g) || []).length === 2,
+      "fil : « " + fil.slice(0, 400) + " »"),
+    verif("elle propose « Autoriser une fois » et « Refuser » pour chaque carte",
+      (fil.match(/data-reseau-decision="autoriser"/g) || []).length === 2
+        && (fil.match(/data-reseau-decision="refuser"/g) || []).length === 2,
+      "fil : « " + fil.slice(0, 300) + " »"),
+  );
+  const cliquer = (id, decision) => page.evenement("tache", "click", {
+    target: { closest: (sel) => (sel === "[data-reseau-decision]"
+      ? { dataset: { reseauDecision: decision, reseauTour: "t1", reseauCarte: id } } : null) },
+  });
+  await cliquer("c1", "autoriser");
+  await laisserFaire();
+  const envois = page.appels.filter((a) => a.methode === "POST" && String(a.chemin) === "/sessions/s1/carte-reseau");
+  const corps = envois.length ? JSON.parse(envois[0].corps) : {};
+  const apres = page.htmlPanneau();
+  resultats.push(
+    verif("le clic part sur sa route, avec le tour, la carte et le mot seulement",
+      envois.length === 1 && corps.tour === "t1" && corps.carte === "c1" && corps.decision === "autoriser"
+        && Object.keys(corps).length === 3,
+      "corps : " + JSON.stringify(corps)),
+    verif("après l'accord, la carte dit « autorisée une fois » sans bouton",
+      apres.includes("autorisée une fois") && (apres.match(/data-reseau-carte="c1"/g) || []).length === 0,
+      "fil : « " + apres.slice(0, 400) + " »"),
+  );
+  await cliquer("c2", "refuser");
+  await laisserFaire();
+  const fin = page.htmlPanneau();
+  resultats.push(
+    verif("un 409 « expirée » relit quand même : la carte dit « expirée » sans bouton",
+      fin.includes("— expirée") && (fin.match(/data-reseau-carte="c2"/g) || []).length === 0,
+      "fil : « " + fin.slice(0, 400) + " »"),
+  );
+  return resultats;
+}
+
+// Cadrage du menu « Mise à jour », U1 : la section en lecture seule. Deux
+// serveurs : un clone modifié, en retard et à redémarrer ; puis un refus nommé.
+const ETAT_MISE_A_JOUR = {
+  refus: null,
+  clone: { chemin: "/srv/clones/obsia-ui", nom: "obsia-ui" },
+  en_service: "1e6786a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6",
+  disque: "2f0000000000000000000000000000000000000",
+  redemarrage_necessaire: true,
+  modifiee: true,
+  fusions: [
+    { commit: "a".repeat(40), date: "2026-11-27T10:00:00+01:00", numero: 297, titre: "Le menu <Mise à jour>" },
+    { commit: "b".repeat(40), date: "2026-11-26T10:00:00+01:00", numero: null, titre: "Merge branch 'essai'" },
+  ],
+  fusions_refus: null,
+  disponibilite: { etat: "disponible", branche_suivie: "origin/main", commits: 3, dernier_controle: null },
+  interrompue: false,
+  budget_secondes: 10,
+};
+
+async function scenarioMiseAJour() {
+  const servir = (etat) => (methode, chemin) => ({
+    statut: 200,
+    corps: chemin === "/mise-a-jour" ? etat : donneesPlausibles(methode, chemin),
+  });
+  const page = await ouvrirEtLaisserFaire(servir(ETAT_MISE_A_JOUR));
+  const entree = page.gestes().includes("bouton-mise-a-jour:click");
+  await page.cliquer("bouton-mise-a-jour");
+  const html = String(page.el("mise-a-jour").innerHTML);
+  const lit = page.appels.some((a) => a.methode === "GET" && a.chemin === "/mise-a-jour");
+
+  const refus = await ouvrirEtLaisserFaire(servir({ refus: "pas-de-depot" }));
+  await refus.cliquer("bouton-mise-a-jour");
+  const htmlRefus = String(refus.el("mise-a-jour").innerHTML);
+  const sansSuivi = await ouvrirEtLaisserFaire(servir({
+    ...ETAT_MISE_A_JOUR, disponibilite: { etat: "refus", refus: "branche-suivie-introuvable" },
+  }));
+  await sansSuivi.cliquer("bouton-mise-a-jour");
+  const htmlSansSuivi = String(sansSuivi.el("mise-a-jour").innerHTML);
+  const illisible = await ouvrirEtLaisserFaire(servir({
+    ...ETAT_MISE_A_JOUR, fusions: null, fusions_refus: "fusions-illisibles", interrompue: true, budget_secondes: 10,
+    modifiee: null, en_service: null, redemarrage_necessaire: false,
+  }));
+  await illisible.cliquer("bouton-mise-a-jour");
+  const htmlIllisible = String(illisible.el("mise-a-jour").innerHTML);
+
+  return [
+    verif("le menu Configuration porte l'entrée « Mise à jour »", entree, "gestes : " + page.gestes().join(", ")),
+    verif("l'entrée lit l'état sur le serveur", lit, "aucun GET /mise-a-jour"),
+    verif("le clone est nommé, avec son chemin", html.includes("obsia-ui") && html.includes("/srv/clones/obsia-ui"), html.slice(0, 200)),
+    verif("le commit en service est montré", html.includes("1e6786a0b1c2"), html.slice(0, 300)),
+    verif("« version locale modifiée » est dit", html.includes("Version locale modifiée"), html.slice(0, 400)),
+    verif("« redémarrage nécessaire » est dit", html.includes("Redémarrage nécessaire"), html.slice(0, 400)),
+    verif("la disponibilité dit le nombre de commits et un contrôle jamais fait",
+      html.includes("3 commits") && html.includes("dernier contrôle : jamais"), html),
+    verif("une fusion de PR montre son numéro et son titre, échappé",
+      html.includes("#297 Le menu &lt;Mise à jour&gt;"), html),
+    verif("une fusion sans numéro montre son sujet tel quel", html.includes("Merge branch 'essai'"), html),
+    verif("la section n'offre aucun geste en U1", !/<button/.test(html), "un bouton dans la section"),
+    verif("un refus nommé se dit en clair", htmlRefus.includes("ne tourne pas depuis un clone Git"), htmlRefus),
+    verif("une branche sans suivi se dit, le reste reste lisible",
+      htmlSansSuivi.includes("ne suit aucune branche distante") && htmlSansSuivi.includes("#297"), htmlSansSuivi),
+    verif("des fusions illisibles se disent, jamais « 0 dernières fusions »",
+      htmlIllisible.includes("n'ont pas pu se lire") && !htmlIllisible.includes("0 dernières"), htmlIllisible),
+    verif("une lecture interrompue dit sa limite", htmlIllisible.includes("interrompue au bout de 10 s"), htmlIllisible),
+    verif("un arbre et un commit non lus se disent « non lus », jamais « modifiée » ni « redémarrage »",
+      htmlIllisible.includes("État de l'arbre non lu") && htmlIllisible.includes("Commit en service : <span class=\"path\">non lu")
+      && !htmlIllisible.includes("Version locale modifiée") && !htmlIllisible.includes("Redémarrage nécessaire"), htmlIllisible),
+    verif("un seul en-tête de panneau : les fusions ont un sous-titre de section",
+      (html.match(/panel-head/g) || []).length === 1 && html.includes("sous-titre-mise-a-jour"), html.slice(0, 300)),
+  ];
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -2969,6 +3112,8 @@ async function main() {
     ["écriture demandée", scenarioEcritureDemandee],
     ["réveil d'un sous-agent", scenarioReveilSousAgent],
     ["courrier traité", scenarioCourrierTraite],
+    ["carte réseau", scenarioCarteReseau],
+    ["mise à jour", scenarioMiseAJour],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

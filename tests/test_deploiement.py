@@ -159,6 +159,12 @@ def main():
     env = {"OBSIA_UI_DEPOT": clone, "OBSIA_UI_LANCEUR": lanceur, "OBSIA_UI_UNIT": "obsia-ui",
            "OBSIA_UI_VENV": venv, "OBSIA_UI_URL_TEST": url, "OBSIA_UI_TRACE": trace,
            "XDG_CONFIG_HOME": xdg,
+           # Relecture de la PR n°298 : le verrou et les données de l'épreuve
+           # vivent dans son dossier de travail. Sans eux, elle disputait le
+           # verrou du vrai timer (`$XDG_RUNTIME_DIR/obsia-ui-deploiement.lock`)
+           # et, dès U3, pourrait consommer une vraie demande de mise à jour.
+           "OBSIA_UI_VERROU": os.path.join(travail, "deploiement.lock"),
+           "OBSIA_UI_DATA": os.path.join(travail, "donnees"),
            "PATH": shims + os.pathsep + os.environ["PATH"]}
 
     def passer(**variantes):
@@ -186,8 +192,23 @@ def main():
         except FileNotFoundError:
             return ""
 
+    # -- l'épreuve est isolée du vrai timer -----------------------------------
+    verifier("le verrou et les données de l'épreuve sont dans son dossier de travail",
+             all(env[c].startswith(travail + os.sep) for c in ("OBSIA_UI_VERROU", "OBSIA_UI_DATA")))
+    # Le vrai timer tient son verrou, au chemin par défaut du déployeur : un
+    # `$XDG_RUNTIME_DIR` de l'épreuve le rejoue sans toucher au vrai. Ce
+    # scénario prouve que l'épreuve ne dépend pas du verrou réel : sans
+    # OBSIA_UI_VERROU, le passage ci-dessous dirait « déjà en cours ».
+    runtime = os.path.join(travail, "runtime-du-vrai-timer")
+    os.makedirs(runtime)
+    vrai = subprocess.Popen(["flock", os.path.join(runtime, "obsia-ui-deploiement.lock"), "sleep", "15"],
+                            start_new_session=True)
+    time.sleep(0.5)
+
     # -- rien à faire --------------------------------------------------------
-    r = passer()
+    r = passer(XDG_RUNTIME_DIR=runtime)
+    os.killpg(os.getpgid(vrai.pid), signal.SIGTERM)
+    vrai.wait()
     verifier("amont à jour : rien à faire, sortie 0, pas de trace",
              r.returncode == 0 and not os.path.exists(os.path.join(marqueurs, "redemarrages.log")) and trace_lue() == "",
              f"rc={r.returncode} trace={trace_lue()!r}")

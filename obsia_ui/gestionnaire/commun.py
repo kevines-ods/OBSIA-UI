@@ -345,6 +345,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "passerelle",
+        "mise_a_jour",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -356,8 +357,12 @@ class Dependances:
                  arretables: dict, verrou_arretables: threading.Lock,
                  reveils: Reveils | None = None, file_demandes=None,
                  journal_demandes=None,
-                 passerelle: passerelle_mcp.Passerelle | None = None) -> None:
+                 passerelle: passerelle_mcp.Passerelle | None = None,
+                 mise_a_jour=None) -> None:
         self.config = config
+        # Tranche U1 : le lecteur du clone, construit au démarrage — c'est là
+        # que se fige le commit en service (`mise_a_jour.Lecteur`).
+        self.mise_a_jour = mise_a_jour
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs

@@ -74,3 +74,40 @@ function carteDeCourrierRecu(noms, traites, tourId) {
     <ul class="courrier-recu-liste">${lignes}</ul>
   </div>`;
 }
+
+// --- la carte réseau, tranche 3 (docs/CADRAGE-identite-session-relais.md) ---
+//
+// Une destination hors de la liste blanche d'un pont, demandée aux niveaux
+// Confiance et Autonome, devient une carte : elle nomme la destination, le pont
+// et l'outil qui sort. « Autoriser une fois » vaut ce tour et le suivant, trente
+// minutes au plus ; rien n'entre dans la liste blanche. La carte ne décide
+// rien : le routeur de gestes (jauge.js) poste le tour, la carte et le mot.
+function cartesReseau(cartes, tourId) {
+  let html = "";
+  for (const c of cartes || []) {
+    // Le délai de l'accord (30 min) se lit aussi ici : une carte affichée
+    // longtemps sans relecture ne propose plus un geste qui serait refusé.
+    const vieille = typeof c.pose === "number" && Date.now() / 1000 - c.pose > 30 * 60;
+    const statut = vieille && (c.statut === "en_attente" || c.statut === "autorisee") ? "expiree" : (c.statut || "");
+    const suite = { autorisee: " — autorisée une fois", refusee: " — refusée", expiree: " — expirée" }[statut] || "";
+    html += `<div class="action-card carte-reseau" role="group" aria-label="accès réseau demandé">`;
+    // T4 (D9) : la carte d'un sous-agent se pose dans le fil de la
+    // conversation parente — elle dit qui demande.
+    const titre = c.sous_agent
+      ? `Le sous-agent ${echapper(String(c.sous_agent))} demande ${echapper(String(c.destination || ""))}`
+      : "Accès réseau demandé";
+    html += `<div class="courrier-titre"${c.sous_agent ? ` data-reseau-sous-agent="${attribut(String(c.sous_agent))}"` : ""}>${titre}${suite}</div>`;
+    html += `<dl class="courrier-champs"><dt>Destination</dt><dd>${echapper(String(c.destination || ""))}</dd>`;
+    html += `<dt>Pont</dt><dd>${echapper(String(c.pont || ""))}</dd>`;
+    html += `<dt>Outil</dt><dd>${echapper(String(c.outil || ""))}</dd></dl>`;
+    if (statut === "en_attente") {
+      const attrs = `data-reseau-tour="${attribut(tourId)}" data-reseau-carte="${attribut(c.id || "")}"`;
+      html += `<div>
+      <button data-reseau-decision="refuser" ${attrs}>Refuser</button>
+      <button class="accent" data-reseau-decision="autoriser" ${attrs}>Autoriser une fois</button>
+    </div>`;
+    }
+    html += `</div>`;
+  }
+  return html;
+}

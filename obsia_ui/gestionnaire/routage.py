@@ -22,6 +22,11 @@ Routes :
   GET  /relais-journal?n=…&version=…  les N dernières lignes du journal du relais (S5) :
                                   horodatage, version, hôte, port, octets, durée, refus — jamais
                                   de contenu, d'en-tête ni d'URL ; un journal absent ou vide le dit
+  GET  /mise-a-jour               la section « Mise à jour », en lecture seule (U1) :
+                                  le clone, le commit en service (HEAD du démarrage),
+                                  « redémarrage nécessaire », « version locale
+                                  modifiée », les 5 dernières fusions, la
+                                  disponibilité — aucun fetch ; refus nommés
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
@@ -54,6 +59,11 @@ Routes :
                                     "envoyer"|"renoncer"} — `envoyer` écrit le
                                     message dans `_MAINTENANCE/courrier/`, son
                                     aperçu daté et la ligne de journal
+  POST /sessions/<id>/carte-reseau la décision sur une carte réseau (T3,
+                                   D5) : {"tour", "carte", "decision":
+                                   "autoriser"|"refuser"} — un accord « une
+                                   fois », gardé en mémoire de session, jamais
+                                   dans la liste blanche
   POST /sessions/<id>/courrier-traite
                                    le geste « Traiter » d'un message reçu
                                    (tranche 3b) : {"tour", "nom"} — pose
@@ -120,6 +130,7 @@ ROUTES_GET = {
     tuple(["voix", "reglages"]): "_get_reglages_voix",
     tuple(["demandes"]): "_get_demandes",
     tuple(["relais-journal"]): "_get_relais_journal",
+    tuple(["mise-a-jour"]): "_get_mise_a_jour",
 }
 
 ROUTES_POST = {
@@ -152,4 +163,5 @@ SESSIONS_POST = {
     "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "carte-reseau": "_post_carte_reseau",
 }
