@@ -102,7 +102,9 @@ DOMAINES = {
     # Tranche S5 : le relevé du relais réseau — lire le journal, et rien d'autre.
     "relais": {"_get_relais_journal"},
     # Tranche U1 : la section « Mise à jour » — lire le clone, et rien d'autre.
-    "mise_a_jour": {"_get_mise_a_jour"},
+    "mise_a_jour": {"_get_mise_a_jour",
+                    # Tranche U2 : Redémarrer, et la garde unique des gestes (M4).
+                    "_garde_geste", "_get_geste_refuse", "_noter_geste_sans_jeton", "_post_redemarrage"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
@@ -167,7 +169,7 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 135 méthodes du gestionnaire sont toutes réparties", len(tout) == 135, len(tout))
+    verifier("les 139 méthodes du gestionnaire sont toutes réparties", len(tout) == 139, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

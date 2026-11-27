@@ -1462,6 +1462,12 @@ const GESTES = [
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },
   // Tranche U1 : la section « Mise à jour » — une lecture du clone.
   { geste: "bouton-mise-a-jour:click", cible: "GET /mise-a-jour", declencher: (p) => p.cliquer("bouton-mise-a-jour") },
+  // Tranche U2 : le bouton Redémarrer, par l'écouteur délégué du panneau.
+  {
+    geste: "mise-a-jour:click",
+    cible: "POST /mise-a-jour/redemarrage",
+    declencher: async (p) => { await p.cliquer("bouton-mise-a-jour"); return p.evenement("mise-a-jour", "click", CLIC_REDEMARRER); },
+  },
   // Phase 21 : cocher un MCP sur une version — une écriture, dans le dossier de
   // données de l'interface seulement. Les cases se lisent dans le bloc de la
   // version, que la cible désigne.
@@ -3016,7 +3022,12 @@ const ETAT_MISE_A_JOUR = {
   disponibilite: { etat: "disponible", branche_suivie: "origin/main", commits: 3, dernier_controle: null },
   interrompue: false,
   budget_secondes: 10,
+  redemarrage: { disponible: true, voie: "unite", unite: "obsia-ui.service", raisons: [] },
 };
+
+// Un clic sur le bouton Redémarrer, tel que l'écouteur délégué du panneau le reçoit.
+const CLIC_REDEMARRER = { target: { closest: (q) => (q === "[data-geste]"
+  ? { disabled: false, dataset: { geste: "redemarrage" } } : null) } };
 
 async function scenarioMiseAJour() {
   const servir = (etat) => (methode, chemin) => ({
@@ -3056,7 +3067,9 @@ async function scenarioMiseAJour() {
     verif("une fusion de PR montre son numéro et son titre, échappé",
       html.includes("#297 Le menu &lt;Mise à jour&gt;"), html),
     verif("une fusion sans numéro montre son sujet tel quel", html.includes("Merge branch 'essai'"), html),
-    verif("la section n'offre aucun geste en U1", !/<button/.test(html), "un bouton dans la section"),
+    // U1 n'offrait aucun geste ; depuis U2, Redémarrer est le seul.
+    verif("la section n'offre pas d'autre geste que Redémarrer",
+      (html.match(/<button/g) || []).length === 1 && html.includes('id="bouton-redemarrer"'), html.slice(-300)),
     verif("un refus nommé se dit en clair", htmlRefus.includes("ne tourne pas depuis un clone Git"), htmlRefus),
     verif("une branche sans suivi se dit, le reste reste lisible",
       htmlSansSuivi.includes("ne suit aucune branche distante") && htmlSansSuivi.includes("#297"), htmlSansSuivi),
@@ -3068,6 +3081,63 @@ async function scenarioMiseAJour() {
       && !htmlIllisible.includes("Version locale modifiée") && !htmlIllisible.includes("Redémarrage nécessaire"), htmlIllisible),
     verif("un seul en-tête de panneau : les fusions ont un sous-titre de section",
       (html.match(/panel-head/g) || []).length === 1 && html.includes("sous-titre-mise-a-jour"), html.slice(0, 300)),
+  ];
+}
+
+// Tranche U2 : Redémarrer — le bouton, sa raison quand il est grisé, le POST
+// confirmé, « Redémarrage… », puis la reconnexion qui réaffiche la section.
+async function scenarioRedemarrer() {
+  let page = null;
+  let echecs = 0;
+  let pendant = "";
+  const postes = [];
+  const plan = (methode, chemin, corps) => {
+    if (methode === "POST" && chemin === "/mise-a-jour/redemarrage") {
+      postes.push(typeof corps === "string" ? JSON.parse(corps) : corps);
+      return { statut: 202, corps: { redemarrage: "en-cours", voie: "unite", unite: "obsia-ui.service" } };
+    }
+    if (chemin === "/mise-a-jour" && postes.length && echecs < 2) {
+      echecs += 1;
+      const etat = page && page.el("redemarrage-etat");
+      pendant = etat ? String(etat.textContent) : "";
+      return { reseau: true };
+    }
+    return { statut: 200, corps: chemin === "/mise-a-jour" ? ETAT_MISE_A_JOUR : donneesPlausibles(methode, chemin) };
+  };
+  page = await ouvrirEtLaisserFaire(plan);
+  await page.cliquer("bouton-mise-a-jour");
+  const html = String(page.el("mise-a-jour").innerHTML);
+  await page.evenement("mise-a-jour", "click", CLIC_REDEMARRER);
+  const apres = String(page.el("mise-a-jour").innerHTML);
+  const lectures = page.appels.filter((a) => a.methode === "GET" && a.chemin === "/mise-a-jour").length;
+
+  const servir = (etat) => (methode, chemin) => ({
+    statut: 200, corps: chemin === "/mise-a-jour" ? etat : donneesPlausibles(methode, chemin),
+  });
+  const grise = await ouvrirEtLaisserFaire(servir({ ...ETAT_MISE_A_JOUR, redemarrage: {
+    disponible: false, voie: null, unite: null, raisons: ["pas-une-unite-utilisateur", "lanceur-introuvable"] } }));
+  await grise.cliquer("bouton-mise-a-jour");
+  const htmlGrise = String(grise.el("mise-a-jour").innerHTML);
+  const sansDepot = await ouvrirEtLaisserFaire(servir({ refus: "pas-de-depot", redemarrage: ETAT_MISE_A_JOUR.redemarrage }));
+  await sansDepot.cliquer("bouton-mise-a-jour");
+  const htmlSansDepot = String(sansDepot.el("mise-a-jour").innerHTML);
+
+  return [
+    verif("le bouton Redémarrer est offert quand une voie existe, avec la voie",
+      /id="bouton-redemarrer"[^>]*>Redémarrer/.test(html) && !/bouton-redemarrer"[^>]*disabled/.test(html)
+      && html.includes("par l'unité obsia-ui.service"), html.slice(-400)),
+    verif("le clic part en POST, avec la confirmation dans le corps",
+      postes.length === 1 && postes[0] && postes[0].confirmation === "redemarrer", JSON.stringify(postes)),
+    verif("pendant la coupure, la page dit « Redémarrage… »", pendant.startsWith("Redémarrage…"), pendant),
+    verif("elle se reconnecte, puis réaffiche la section",
+      echecs === 2 && lectures >= 4 && apres.includes("Commit en service") && apres.includes("bouton-redemarrer"),
+      `échecs ${echecs}, lectures ${lectures}`),
+    verif("sans voie, le bouton est grisé et la raison dite en clair",
+      /bouton-redemarrer"[^>]*disabled/.test(htmlGrise)
+      && htmlGrise.includes("ne tourne pas dans une unité systemd utilisateur")
+      && htmlGrise.includes("lancer-obsia-ui.sh est introuvable"), htmlGrise.slice(-400)),
+    verif("sans dépôt Git, la section n'offre que le redémarrage",
+      htmlSansDepot.includes("ne tourne pas depuis un clone Git") && htmlSansDepot.includes("bouton-redemarrer"), htmlSansDepot),
   ];
 }
 
@@ -3114,6 +3184,7 @@ async function main() {
     ["courrier traité", scenarioCourrierTraite],
     ["carte réseau", scenarioCarteReseau],
     ["mise à jour", scenarioMiseAJour],
+    ["redémarrer", scenarioRedemarrer],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

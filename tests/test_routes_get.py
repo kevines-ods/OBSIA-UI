@@ -59,6 +59,7 @@ CONNUES = {
     ("demandes",),
     ("relais-journal",),
     ("mise-a-jour",),
+    ("mise-a-jour", "redemarrage"),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
@@ -66,7 +67,9 @@ CONNUES = {
 STATUTS = {r: 200 for r in CONNUES}
 STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("versions", "mcp"): 400, ("terminal",): 404,
                 ("terminal", "sortie"): 404, ("chantiers", "carnet"): 404,
-                ("coffre", "recherche"): 400})
+                ("coffre", "recherche"): 400,
+                # Tranche U2 : un geste ne se fait jamais en GET.
+                ("mise-a-jour", "redemarrage"): 405})
 
 try:
     verifier("les routes GET exactes du serveur sont celles figées ici",

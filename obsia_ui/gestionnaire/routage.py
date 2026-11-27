@@ -27,6 +27,10 @@ Routes :
                                   « redémarrage nécessaire », « version locale
                                   modifiée », les 5 dernières fusions, la
                                   disponibilité — aucun fetch ; refus nommés
+  POST /mise-a-jour/redemarrage   redémarre l'interface (U2) : {"confirmation":
+                                  "redemarrer"}, jeton en en-tête seulement ; 202
+                                  puis le geste, hors du fil ; 409 sans lanceur
+                                  connu ; le GET de cette route rend 405
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
   POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
@@ -131,6 +135,7 @@ ROUTES_GET = {
     tuple(["demandes"]): "_get_demandes",
     tuple(["relais-journal"]): "_get_relais_journal",
     tuple(["mise-a-jour"]): "_get_mise_a_jour",
+    tuple(["mise-a-jour", "redemarrage"]): "_get_geste_refuse",
 }
 
 ROUTES_POST = {
@@ -145,6 +150,7 @@ ROUTES_POST = {
     tuple(["voix", "test"]): "_post_test_voix",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
+    tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",
 }
 
 SESSIONS_POST = {

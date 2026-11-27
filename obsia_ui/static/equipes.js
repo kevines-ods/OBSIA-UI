@@ -1014,13 +1014,69 @@ function disponibiliteMiseAJour(d) {
   return `Disponibilité inconnue (dernier contrôle : ${controle}).`;
 }
 
+// Tranche U2 : pourquoi le bouton Redémarrer est grisé, en clair.
+const RAISONS_REDEMARRAGE = {
+  "cgroup-illisible": "le cgroup du processus est illisible",
+  "pas-une-unite-utilisateur": "l'interface ne tourne pas dans une unité systemd utilisateur",
+  "systemctl-introuvable": "systemctl est introuvable",
+  "cgroup-ne-correspond-pas": "l'unité trouvée ne porte pas ce processus",
+  "lanceur-introuvable": "lancer-obsia-ui.sh est introuvable à côté du clone",
+};
+// L'attente avant de chercher le serveur relancé, puis entre deux essais.
+const ATTENTE_REDEMARRAGE_MS = 1000;
+const ESSAIS_RECONNEXION = 60;
+
+// Le bloc Redémarrer : le bouton, ou sa raison d'être grisé. Il existe même
+// sans dépôt Git (M1 : la section n'offre alors que lui).
+function blocRedemarrage(r) {
+  if (!r) return "";
+  const raison = r.disponible ? ""
+    : `<p class="aide" id="redemarrage-raison">Redémarrage indisponible : ${
+      echapper(r.raisons.map((x) => RAISONS_REDEMARRAGE[x] || x).join(" ; "))}.</p>`;
+  const voie = r.voie === "unite" ? `par l'unité ${r.unite}` : r.voie === "lanceur" ? "par lancer-obsia-ui.sh" : "";
+  return `<h3 class="sous-titre-mise-a-jour">Redémarrer</h3>`
+    + `<p><button type="button" id="bouton-redemarrer" data-geste="redemarrage"${r.disponible ? "" : " disabled"}>Redémarrer</button>`
+    + (voie ? ` <span class="ou">${echapper(voie)}</span>` : "") + `</p>` + raison
+    + `<p id="redemarrage-etat" class="aide" hidden></p>`;
+}
+
+// Le geste : la confirmation, le POST (le serveur la revérifie, M4), puis
+// « redémarrage… » jusqu'à ce que le serveur relancé réponde.
+async function redemarrerInterface() {
+  if (!confirm("Redémarrer l'interface ? Les conversations en cours reprendront après la reconnexion.")) return;
+  await tenter(async () => {
+    await appel("POST", "/mise-a-jour/redemarrage", { confirmation: "redemarrer" });
+    const etat = document.getElementById("redemarrage-etat");
+    const bouton = document.getElementById("bouton-redemarrer");
+    if (bouton) bouton.disabled = true;
+    if (etat) { etat.hidden = false; etat.textContent = "Redémarrage…"; }
+    for (let essai = 0; essai < ESSAIS_RECONNEXION; essai += 1) {
+      await new Promise((r) => setTimeout(r, ATTENTE_REDEMARRAGE_MS));
+      try {
+        await appel("GET", "/mise-a-jour");
+        return chargerMiseAJour();
+      } catch (e) {
+        if (etat) etat.textContent = `Redémarrage… (reconnexion, essai ${essai + 1})`;
+      }
+    }
+    if (etat) etat.textContent = "Le serveur ne répond toujours pas : rechargez la page dans un moment.";
+    return undefined;
+  });
+}
+
 function chargerMiseAJour() {
   return tenter(async () => {
     const e = await appel("GET", "/mise-a-jour");
     const bloc = document.getElementById("mise-a-jour");
     const tete = `<div class="panel-head">Mise à jour</div>`;
+    bloc.onclick = (ev) => {
+      const cible = ev && ev.target && ev.target.closest ? ev.target.closest("[data-geste]") : null;
+      if (cible && !cible.disabled && cible.dataset.geste === "redemarrage") return redemarrerInterface();
+      return undefined;
+    };
     if (e.refus) {
-      bloc.innerHTML = `${tete}<div class="etat-vide" id="mise-a-jour-refus">${echapper(REFUS_MISE_A_JOUR[e.refus] || e.refus)}</div>`;
+      bloc.innerHTML = `${tete}<div class="etat-vide" id="mise-a-jour-refus">${echapper(REFUS_MISE_A_JOUR[e.refus] || e.refus)}</div>`
+        + `<div class="panel-body mise-a-jour">${blocRedemarrage(e.redemarrage)}</div>`;
       return;
     }
     const alertes = [];
@@ -1042,6 +1098,6 @@ function chargerMiseAJour() {
       + alertes.map((a) => `<p class="alerte-mise-a-jour">${echapper(a)}</p>`).join("")
       + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
       + `<h3 class="sous-titre-mise-a-jour">${e.fusions === null ? "Les dernières fusions" : `Les ${e.fusions.length} dernières fusions`}</h3>`
-      + fusions + `</div>`;
+      + fusions + blocRedemarrage(e.redemarrage) + `</div>`;
   });
 }

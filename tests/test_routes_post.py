@@ -85,6 +85,8 @@ STATUTS = {
     "/versions": 400,
     "/disposition": 400,
     "/disposition/defaut": 400,
+    # Tranche U2 : sans confirmation, le geste est refusé — jamais lancé ici.
+    "/mise-a-jour/redemarrage": 400,
     "/fournisseurs": 400,
     "/sessions/inconnue/niveau": 404,
     "/sessions/inconnue/nom": 404,
@@ -148,6 +150,7 @@ METHODES_POST = {
     ("voix", "test"): "_post_test_voix",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
+    ("mise-a-jour", "redemarrage"): "_post_redemarrage",
 }
 METHODES_SESSIONS = {
     "tours": "_post_tours",
