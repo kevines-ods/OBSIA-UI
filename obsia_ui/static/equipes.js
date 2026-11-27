@@ -1021,7 +1021,11 @@ const RAISONS_REDEMARRAGE = {
   "systemctl-introuvable": "systemctl est introuvable",
   "cgroup-ne-correspond-pas": "l'unité trouvée ne porte pas ce processus",
   "lanceur-introuvable": "lancer-obsia-ui.sh est introuvable à côté du clone",
+  "unite-etrangere": "l'unité systemd qui porte ce processus ne sert pas ce clone (elle n'est pas relancée d'ici)",
 };
+// La naissance du processus servi, lue à chaque affichage de la section : un
+// redémarrage a abouti quand elle change, pas seulement quand le serveur répond.
+let demarreAConnu = null;
 // L'attente avant de chercher le serveur relancé, puis entre deux essais.
 const ATTENTE_REDEMARRAGE_MS = 1000;
 const ESSAIS_RECONNEXION = 60;
@@ -1050,14 +1054,25 @@ async function redemarrerInterface() {
     const bouton = document.getElementById("bouton-redemarrer");
     if (bouton) bouton.disabled = true;
     if (etat) { etat.hidden = false; etat.textContent = "Redémarrage…"; }
+    const avant = demarreAConnu;
     for (let essai = 0; essai < ESSAIS_RECONNEXION; essai += 1) {
       await new Promise((r) => setTimeout(r, ATTENTE_REDEMARRAGE_MS));
+      let lu = null;
       try {
-        await appel("GET", "/mise-a-jour");
-        return chargerMiseAJour();
+        lu = await appel("GET", "/mise-a-jour");
       } catch (e) {
         if (etat) etat.textContent = `Redémarrage… (reconnexion, essai ${essai + 1})`;
+        continue;
       }
+      // Le même processus répond encore : le geste a échoué (la raison est
+      // dite, on n'attend pas plus), ou il est en cours.
+      if (lu.redemarrage && lu.redemarrage.echec) {
+        if (etat) etat.textContent = `Le redémarrage a échoué : ${lu.redemarrage.echec}.`;
+        if (bouton) bouton.disabled = false;
+        return undefined;
+      }
+      if (lu.demarre_a !== avant) return chargerMiseAJour();
+      if (etat) etat.textContent = `Redémarrage… (en attente, essai ${essai + 1})`;
     }
     if (etat) etat.textContent = "Le serveur ne répond toujours pas : rechargez la page dans un moment.";
     return undefined;
@@ -1067,6 +1082,7 @@ async function redemarrerInterface() {
 function chargerMiseAJour() {
   return tenter(async () => {
     const e = await appel("GET", "/mise-a-jour");
+    demarreAConnu = e.demarre_a;
     const bloc = document.getElementById("mise-a-jour");
     const tete = `<div class="panel-head">Mise à jour</div>`;
     bloc.onclick = (ev) => {

@@ -3022,7 +3022,8 @@ const ETAT_MISE_A_JOUR = {
   disponibilite: { etat: "disponible", branche_suivie: "origin/main", commits: 3, dernier_controle: null },
   interrompue: false,
   budget_secondes: 10,
-  redemarrage: { disponible: true, voie: "unite", unite: "obsia-ui.service", raisons: [] },
+  redemarrage: { disponible: true, voie: "unite", unite: "obsia-ui.service", raisons: [], echec: null },
+  demarre_a: 1000,
 };
 
 // Un clic sur le bouton Redémarrer, tel que l'écouteur délégué du panneau le reçoit.
@@ -3102,7 +3103,9 @@ async function scenarioRedemarrer() {
       pendant = etat ? String(etat.textContent) : "";
       return { reseau: true };
     }
-    return { statut: 200, corps: chemin === "/mise-a-jour" ? ETAT_MISE_A_JOUR : donneesPlausibles(methode, chemin) };
+    // Après la coupure, un processus neuf : sa naissance a changé.
+    const neuf = postes.length ? { ...ETAT_MISE_A_JOUR, demarre_a: 2000 } : ETAT_MISE_A_JOUR;
+    return { statut: 200, corps: chemin === "/mise-a-jour" ? neuf : donneesPlausibles(methode, chemin) };
   };
   page = await ouvrirEtLaisserFaire(plan);
   await page.cliquer("bouton-mise-a-jour");
@@ -3118,6 +3121,22 @@ async function scenarioRedemarrer() {
     disponible: false, voie: null, unite: null, raisons: ["pas-une-unite-utilisateur", "lanceur-introuvable"] } }));
   await grise.cliquer("bouton-mise-a-jour");
   const htmlGrise = String(grise.el("mise-a-jour").innerHTML);
+  // Relecture de #299 (A3) : le même processus répond, avec l'échec du lanceur.
+  let postesEchec = 0;
+  const echoue = await ouvrirEtLaisserFaire((methode, chemin) => {
+    if (methode === "POST") { postesEchec += 1; return { statut: 202, corps: { redemarrage: "en-cours", voie: "lanceur" } }; }
+    const etat = postesEchec ? { ...ETAT_MISE_A_JOUR, redemarrage: { ...ETAT_MISE_A_JOUR.redemarrage,
+      echec: "sortie en échec (code 3) : le port est pris" } } : ETAT_MISE_A_JOUR;
+    return { statut: 200, corps: chemin === "/mise-a-jour" ? etat : donneesPlausibles(methode, chemin) };
+  });
+  await echoue.cliquer("bouton-mise-a-jour");
+  await echoue.evenement("mise-a-jour", "click", CLIC_REDEMARRER);
+  const texteEchec = String((echoue.el("redemarrage-etat") || {}).textContent || "");
+  const lecturesEchec = echoue.appels.filter((a) => a.chemin === "/mise-a-jour").length;
+  const etrangere = await ouvrirEtLaisserFaire(servir({ ...ETAT_MISE_A_JOUR, redemarrage: {
+    disponible: false, voie: null, unite: null, raisons: ["unite-etrangere"], echec: null } }));
+  await etrangere.cliquer("bouton-mise-a-jour");
+  const htmlEtrangere = String(etrangere.el("mise-a-jour").innerHTML);
   const sansDepot = await ouvrirEtLaisserFaire(servir({ refus: "pas-de-depot", redemarrage: ETAT_MISE_A_JOUR.redemarrage }));
   await sansDepot.cliquer("bouton-mise-a-jour");
   const htmlSansDepot = String(sansDepot.el("mise-a-jour").innerHTML);
@@ -3136,6 +3155,11 @@ async function scenarioRedemarrer() {
       /bouton-redemarrer"[^>]*disabled/.test(htmlGrise)
       && htmlGrise.includes("ne tourne pas dans une unité systemd utilisateur")
       && htmlGrise.includes("lancer-obsia-ui.sh est introuvable"), htmlGrise.slice(-400)),
+    verif("un lanceur en échec : la raison est dite, sans essais à n'en plus finir",
+      texteEchec.includes("Le redémarrage a échoué") && texteEchec.includes("le port est pris") && lecturesEchec <= 3,
+      `${texteEchec} — ${lecturesEchec} lectures`),
+    verif("une unité étrangère : bouton grisé, la raison dite",
+      /bouton-redemarrer"[^>]*disabled/.test(htmlEtrangere) && htmlEtrangere.includes("ne sert pas ce clone"), htmlEtrangere.slice(-300)),
     verif("sans dépôt Git, la section n'offre que le redémarrage",
       htmlSansDepot.includes("ne tourne pas depuis un clone Git") && htmlSansDepot.includes("bouton-redemarrer"), htmlSansDepot),
   ];

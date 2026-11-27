@@ -21,12 +21,15 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass, field
 
 #: Le clone qui porte ce paquet — celui que U1 lit (`mise_a_jour`).
 RACINE_PAR_DEFAUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOM_LANCEUR = "lancer-obsia-ui.sh"
 DELAI_SYSTEMCTL = 5
+#: L'instant où ce processus a chargé le module : sa « naissance », lue par la page.
+DEMARRE_A = time.time()
 
 #: Les raisons d'un bouton grisé, nommées comme les refus de U1.
 RAISON_CGROUP_ILLISIBLE = "cgroup-illisible"
@@ -34,6 +37,17 @@ RAISON_PAS_UNE_UNITE = "pas-une-unite-utilisateur"
 RAISON_SYSTEMCTL_INTROUVABLE = "systemctl-introuvable"
 RAISON_CGROUP_DIFFERENT = "cgroup-ne-correspond-pas"
 RAISON_LANCEUR_INTROUVABLE = "lanceur-introuvable"
+#: L'unité où vit le processus ne sert pas ce clone (l'hôte d'une équipe, par
+#: exemple) : on ne la relance pas, et on ne se rabat pas sur le lanceur.
+RAISON_UNITE_ETRANGERE = "unite-etrangere"
+
+#: Ce que le lanceur reçoit : de quoi tourner et ses réglages, jamais un
+#: secret (il relit les siens par sops). Liste blanche, pas liste noire.
+ENV_LANCEUR = ("PATH", "HOME", "XDG_RUNTIME_DIR", "LANG")
+ENV_LANCEUR_OBSIA = ("OBSIA_UI_ENV", "OBSIA_UI_UNIT", "OBSIA_UI_SOPS", "OBSIA_UI_VENV",
+                     "OBSIA_UI_TRACE", "OBSIA_UI_DATA", "OBSIA_UI_VERROU")
+#: La sortie d'un lanceur, gardée dans le dossier de données pour dire un échec.
+FICHIER_SORTIE = "redemarrage-sortie.log"
 
 
 @dataclass
@@ -46,10 +60,12 @@ class Lanceur:
     #: Pourquoi l'unité n'a pas été retenue (même quand le lanceur l'est), ou
     #: pourquoi rien ne l'a été.
     raisons: list[str] = field(default_factory=list)
+    #: Le dernier redémarrage en échec : code de sortie et dernière ligne.
+    echec: str | None = None
 
     def etat(self) -> dict:
         return {"disponible": self.voie is not None, "voie": self.voie,
-                "unite": self.unite, "raisons": list(self.raisons)}
+                "unite": self.unite, "raisons": list(self.raisons), "echec": self.echec}
 
 
 def lire_cgroup(chemin: str) -> str | None:
@@ -84,6 +100,37 @@ def environnement_systemctl(environ: dict) -> dict:
     return env
 
 
+def lire_proprietes(sortie: str) -> dict:
+    """`Clé=valeur` par ligne, telles que `systemctl show` les rend."""
+    return dict(l.split("=", 1) for l in sortie.splitlines() if "=" in l)
+
+
+def _chemin_execstart(valeur: str) -> str:
+    """Le `path=` du premier ExecStart (`{ path=/x ; argv[]=… }`)."""
+    for morceau in valeur.split(";"):
+        morceau = morceau.strip().lstrip("{").strip()
+        if morceau.startswith("path="):
+            return morceau[5:].strip()
+    return ""
+
+
+def unite_porte_le_clone(proprietes: dict, unite: str, clone: str) -> bool:
+    """Vrai si l'unité sert ce clone : son WorkingDirectory est le clone, ou
+    son ExecStart lance `<clone>/lancer-obsia-ui.sh` ; et, si OBSIA_UI_UNIT
+    est déclaré, c'est bien elle."""
+    declaree = os.environ.get("OBSIA_UI_UNIT", "")
+    if declaree and declaree.removesuffix(".service") != unite.removesuffix(".service"):
+        return False
+    reel = os.path.realpath(clone)
+    repertoire = proprietes.get("WorkingDirectory", "").lstrip("-!")
+    if repertoire.startswith("~"):
+        repertoire = os.path.expanduser(repertoire)
+    if repertoire and os.path.realpath(repertoire) == reel:
+        return True
+    execute = _chemin_execstart(proprietes.get("ExecStart", ""))
+    return bool(execute) and os.path.realpath(execute) == os.path.join(reel, NOM_LANCEUR)
+
+
 def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = None,
              clone: str = RACINE_PAR_DEFAUT, uid: int | None = None) -> Lanceur:
     """La voie de redémarrage de ce processus, établie une fois."""
@@ -102,13 +149,17 @@ def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = Non
         raisons.append(RAISON_SYSTEMCTL_INTROUVABLE)
     else:
         try:
-            r = subprocess.run([systemctl, "--user", "show", "-p", "ControlGroup", "--value", unite],
+            r = subprocess.run([systemctl, "--user", "show", "-p", "ControlGroup", "-p", "WorkingDirectory",
+                                "-p", "ExecStart", unite],
                                capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=DELAI_SYSTEMCTL, env=environnement_systemctl(os.environ))
-            declare = r.stdout.strip() if r.returncode == 0 else ""
+            proprietes = lire_proprietes(r.stdout) if r.returncode == 0 else {}
         except (OSError, subprocess.TimeoutExpired):
-            declare = ""
-        if declare == cgroup:
+            proprietes = {}
+        if proprietes.get("ControlGroup") == cgroup:
+            if not unite_porte_le_clone(proprietes, unite, clone):
+                # L'unité où je vis ne sert pas OBSIA-UI : ni elle, ni le lanceur.
+                return Lanceur(None, [], None, [RAISON_UNITE_ETRANGERE])
             return Lanceur("unite", [systemctl, "--user", "restart", "--no-block", unite], unite, raisons)
         raisons.append(RAISON_CGROUP_DIFFERENT)
 
@@ -119,17 +170,51 @@ def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = Non
     return Lanceur(None, [], None, raisons)
 
 
-def lancer(lanceur: Lanceur) -> None:
+def environnement_lanceur(environ: dict) -> dict:
+    """Liste blanche : PATH, HOME, XDG_RUNTIME_DIR, LANG et LC_*, et les
+    réglages `OBSIA_UI_*` du lanceur. Aucun secret venu de sops."""
+    return {c: v for c, v in environ.items()
+            if c in ENV_LANCEUR or c.startswith("LC_") or c in ENV_LANCEUR_OBSIA}
+
+
+def lancer(lanceur: Lanceur, dossier: str | None = None, noter=None) -> None:
     """Lance le redémarrage, **détaché** : sa propre session, sans les
-    tubes du serveur. Par l'unité, systemd fait le travail (`--no-block` ne
-    fait que le mettre en file) ; par le lanceur, la nouvelle session lui
-    survit à l'arrêt du serveur qu'il relance."""
+    tubes du serveur (sa sortie va dans un fichier du dossier de données, pas
+    dans un tube qu'un serveur mort casserait). Par l'unité, systemd fait le
+    travail (`--no-block` ne fait que le mettre en file) ; par le lanceur, la
+    nouvelle session lui survit à l'arrêt du serveur qu'il relance.
+
+    Un fil attend la commande : si elle sort en échec alors que ce processus
+    vit encore, le code et la dernière ligne sont retenus (`lanceur.echec`),
+    passés à `noter` (le journal) et rendus à la page."""
     if not lanceur.commande:
         return
-    # Le lanceur relit lui-même ses secrets (sops) : il ne reçoit pas le jeton.
+    lanceur.echec = None
     env = (environnement_systemctl(os.environ) if lanceur.voie == "unite"
-           else {c: v for c, v in os.environ.items() if c != "OBSIA_UI_TOKEN"})
-    subprocess.Popen(lanceur.commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
-                     cwd=os.path.dirname(lanceur.commande[0]) if lanceur.voie == "lanceur" else None,
-                     env=env)
+           else environnement_lanceur(os.environ))
+    sortie_chemin = os.path.join(dossier, FICHIER_SORTIE) if dossier else os.devnull
+    if dossier:
+        os.makedirs(dossier, exist_ok=True)
+    with open(sortie_chemin, "wb") as sortie:
+        proc = subprocess.Popen(lanceur.commande, stdin=subprocess.DEVNULL, stdout=sortie,
+                                stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
+                                cwd=os.path.dirname(lanceur.commande[0]) if lanceur.voie == "lanceur" else None,
+                                env=env)
+
+    def attendre():
+        code = proc.wait()
+        if code == 0:
+            return
+        derniere = ""
+        try:
+            with open(sortie_chemin, encoding="utf-8", errors="replace") as f:
+                lignes = [l.strip() for l in f if l.strip()]
+            derniere = lignes[-1][:300] if lignes else ""
+        except OSError:
+            pass
+        lanceur.echec = f"sortie en échec (code {code})" + (f" : {derniere}" if derniere else "")
+        if noter:
+            noter(lanceur.echec)
+
+    import threading
+    threading.Thread(target=attendre, daemon=True).start()

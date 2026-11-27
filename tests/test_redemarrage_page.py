@@ -32,6 +32,8 @@ ATTENDUS = [
     "elle se reconnecte, puis réaffiche la section",
     "sans voie, le bouton est grisé et la raison dite en clair",
     "sans dépôt Git, la section n'offre que le redémarrage",
+    "un lanceur en échec : la raison est dite, sans essais à n'en plus finir",
+    "une unité étrangère : bouton grisé, la raison dite",
 ]
 ECHECS = []
 

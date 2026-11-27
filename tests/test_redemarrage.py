@@ -61,7 +61,8 @@ def tests_detection(racine):
     proc = lambda contenu: ecrire(os.path.join(racine, "cgroup"), contenu)  # noqa: E731
     faux_systemctl = lambda rendu: ecrire(  # noqa: E731
         os.path.join(racine, "systemctl"),
-        f"#!/usr/bin/env bash\necho \"$*\" >> {racine}/systemctl.log\necho '{rendu}'\n", True)
+        f"#!/usr/bin/env bash\necho \"$*\" >> {racine}/systemctl.log\n"
+        f"echo 'ControlGroup={rendu}'\necho 'WorkingDirectory={sans_clone}'\n", True)
     sans_clone = os.path.join(racine, "sans-lanceur")
     os.makedirs(sans_clone, exist_ok=True)
     avec_clone = os.path.join(racine, "avec-lanceur")
@@ -76,7 +77,7 @@ def tests_detection(racine):
              str(l.commande))
     with open(os.path.join(racine, "systemctl.log"), encoding="utf-8") as f:
         verifier("la vérification passe par systemctl --user show -p ControlGroup",
-                 "--user show -p ControlGroup --value obsia-ui.service" in f.read())
+                 "--user show -p ControlGroup -p WorkingDirectory -p ExecStart obsia-ui.service" in f.read())
 
     scope = f"/user.slice/user-{UID}.slice/session-3.scope"
     l = redemarrage.detecter(proc(f"0::{scope}\n"), faux_systemctl(scope), sans_clone, UID)
@@ -109,10 +110,10 @@ def tests_detection(racine):
     verifier("un /proc illisible se dit", l.raisons == ["cgroup-illisible", "lanceur-introuvable"], str(l))
     verifier("l'état rendu à la page dit disponible ou non, et pourquoi",
              l.etat() == {"disponible": False, "voie": None, "unite": None,
-                          "raisons": ["cgroup-illisible", "lanceur-introuvable"]}, str(l.etat()))
+                          "raisons": ["cgroup-illisible", "lanceur-introuvable"], "echec": None}, str(l.etat()))
 
     vu = os.path.join(racine, "env-systemctl.txt")
-    espion = ecrire(os.path.join(racine, "systemctl-espion"), f"#!/usr/bin/env bash\nenv > {vu}\necho '{CGROUP_UNITE}'\n", True)
+    espion = ecrire(os.path.join(racine, "systemctl-espion"), f"#!/usr/bin/env bash\nenv > {vu}\necho 'ControlGroup={CGROUP_UNITE}'\n", True)
     os.environ["OBSIA_UI_TOKEN"] = "secret-u2"
     try:
         redemarrage.detecter(proc(f"0::{CGROUP_UNITE}\n"), espion, sans_clone, UID)
@@ -190,12 +191,12 @@ def tests_garde(racine):
                  len(lances) == 1 and lances[0] >= repondu > avant, str(lances))
 
         lignes = journal()
-        verifier("chaque clic est consigné : six refus, un accord",
-                 [l["issue"] for l in lignes] == ["refusé"] * 6 + ["accepté"], str(lignes))
+        # Le refus « sans jeton » ne va qu'à la sortie d'erreur (relecture de #299, A1).
+        verifier("chaque clic authentifié est consigné au fichier : cinq refus, un accord",
+                 [l["issue"] for l in lignes] == ["refusé"] * 5 + ["accepté"], str(lignes))
         verifier("les raisons des refus sont nommées",
-                 [l["raison"] for l in lignes[:6]] == ["méthode GET", "jeton dans l'URL", "jeton dans l'URL",
-                                                       "sans jeton", "sans confirmation",
-                                                       "sans confirmation"], str(lignes))
+                 [l["raison"] for l in lignes[:5]] == ["méthode GET", "jeton dans l'URL", "jeton dans l'URL",
+                                                       "sans confirmation", "sans confirmation"], str(lignes))
         with open(os.path.join(donnees, gestion.FICHIER_GESTES), encoding="utf-8") as f:
             verifier("le journal ne porte jamais le jeton", "jeton-u2" not in f.read())
 
@@ -209,7 +210,8 @@ def tests_garde(racine):
         st, c = requete("GET", "/mise-a-jour")
         verifier("sans voie, le GET le dit, avec les raisons",
                  c["redemarrage"] == {"disponible": False, "voie": None, "unite": None,
-                                      "raisons": ["pas-une-unite-utilisateur", "lanceur-introuvable"]}, str(c))
+                                      "raisons": ["pas-une-unite-utilisateur", "lanceur-introuvable"],
+                                      "echec": None}, str(c))
         st, c = requete("POST", "/mise-a-jour/redemarrage", ok)
         verifier("sans voie, le geste est refusé (409) avec les raisons",
                  st == 409 and c.get("code") == "sans-lanceur" and c.get("raisons"), (st, c))
@@ -219,11 +221,127 @@ def tests_garde(racine):
         fil.join(timeout=5)
 
 
+def faux_systemctl_complet(racine, nom, cgroup, repertoire, chemin_exec):
+    """Un faux systemctl qui rend, comme le vrai, `Clé=valeur` par ligne —
+    et le seul cgroup avec `--value` (ce que lisait le code d'avant)."""
+    return ecrire(os.path.join(racine, nom), f"""#!/usr/bin/env bash
+case "$*" in
+  *--value*) echo '{cgroup}' ;;
+  *) echo 'ExecStart={{ path={chemin_exec} ; argv[]={chemin_exec} service ; ignore_errors=no }}'
+     echo 'ControlGroup={cgroup}'
+     echo 'WorkingDirectory={repertoire}' ;;
+esac
+""", True)
+
+
+def tests_unite_etrangere(racine):
+    """Relecture de #299 (B) : l'unité où je vis n'est pas forcément celle qui
+    sert OBSIA-UI. Elle n'est retenue que si elle porte le clone."""
+    base = os.path.join(racine, "etrangere")
+    os.makedirs(base)
+    clone = os.path.join(base, "clone")
+    os.makedirs(clone)
+    ecrire(os.path.join(clone, "lancer-obsia-ui.sh"), "#!/usr/bin/env bash\n", True)
+    aionui = f"/user.slice/user-{UID}.slice/user@{UID}.service/app.slice/aionui-web.service"
+    proc = ecrire(os.path.join(base, "cgroup"), f"0::{aionui}\n")
+    sc = faux_systemctl_complet(base, "systemctl-aionui", aionui, "/home/x/.local/opt/aionui-web",
+                                "/home/x/.local/bin/aionui-web-avec-jeton.sh")
+    l = redemarrage.detecter(proc, sc, clone, UID)
+    verifier("aionui-web.service (cgroup égal, répertoire et ExecStart étrangers) est refusée",
+             l.voie is None and l.raisons == ["unite-etrangere"], str(l))
+    verifier("… sans repli sur le lanceur, pourtant présent", l.commande == [], str(l.commande))
+
+    proc = ecrire(os.path.join(base, "cgroup"), f"0::{CGROUP_UNITE}\n")
+    sc = faux_systemctl_complet(base, "systemctl-repertoire", CGROUP_UNITE, clone, "/usr/bin/python3")
+    l = redemarrage.detecter(proc, sc, clone, UID)
+    verifier("une unité dont le WorkingDirectory est le clone est retenue", l.voie == "unite", str(l))
+    sc = faux_systemctl_complet(base, "systemctl-exec", CGROUP_UNITE, "/ailleurs",
+                                os.path.join(clone, "lancer-obsia-ui.sh"))
+    l = redemarrage.detecter(proc, sc, clone, UID)
+    verifier("une unité dont l'ExecStart est <clone>/lancer-obsia-ui.sh est retenue", l.voie == "unite", str(l))
+
+    sc = faux_systemctl_complet(base, "systemctl-unit", CGROUP_UNITE, clone, "/usr/bin/python3")
+    os.environ["OBSIA_UI_UNIT"] = "autre-nom"
+    try:
+        l = redemarrage.detecter(proc, sc, clone, UID)
+    finally:
+        os.environ.pop("OBSIA_UI_UNIT", None)
+    verifier("OBSIA_UI_UNIT déclaré et différent : unité étrangère", l.voie is None and l.raisons == ["unite-etrangere"], str(l))
+    os.environ["OBSIA_UI_UNIT"] = "obsia-ui"
+    try:
+        l = redemarrage.detecter(proc, sc, clone, UID)
+    finally:
+        os.environ.pop("OBSIA_UI_UNIT", None)
+    verifier("OBSIA_UI_UNIT égal (avec ou sans .service) : retenue", l.voie == "unite", str(l))
+
+
+def tests_lanceur_relecture(racine):
+    """Relecture de #299 (A2, A3) : le lanceur ne reçoit qu'une liste blanche,
+    et son échec se consigne et se dit."""
+    base = os.path.join(racine, "lanceur")
+    os.makedirs(base)
+    vu = os.path.join(base, "env.txt")
+    espion = ecrire(os.path.join(base, "lancer-obsia-ui.sh"), f"#!/usr/bin/env bash\nenv > {vu}\n", True)
+    os.environ.update({"UN_SECRET_SOPS": "valeur-secrete", "OBSIA_UI_ENV": "/x/.env", "OBSIA_UI_TOKEN": "jeton-x"})
+    try:
+        l = redemarrage.Lanceur("lanceur", [espion])
+        redemarrage.lancer(l, base)
+        for _ in range(50):
+            if os.path.exists(vu) and os.path.getsize(vu):
+                break
+            time.sleep(0.1)
+    finally:
+        for c in ("UN_SECRET_SOPS", "OBSIA_UI_ENV", "OBSIA_UI_TOKEN"):
+            os.environ.pop(c, None)
+    with open(vu, encoding="utf-8") as f:
+        env = f.read()
+    verifier("le lanceur ne reçoit ni secret ni jeton (liste blanche)",
+             "valeur-secrete" not in env and "jeton-x" not in env, env[:200])
+    verifier("… mais garde PATH et ses réglages OBSIA_UI_*", "\nPATH=" in "\n" + env and "OBSIA_UI_ENV=/x/.env" in env)
+
+    casse = ecrire(os.path.join(base, "lanceur-casse"), "#!/usr/bin/env bash\necho 'le port est pris' >&2\nexit 3\n", True)
+    notes = []
+    l = redemarrage.Lanceur("lanceur", [casse])
+    redemarrage.lancer(l, base, noter=notes.append)
+    for _ in range(50):
+        if l.echec:
+            break
+        time.sleep(0.1)
+    verifier("un lanceur en échec n'est plus muet : code et dernière ligne retenus",
+             l.echec and "3" in l.echec and "le port est pris" in l.echec, str(l.echec))
+    verifier("… consignés", notes and "le port est pris" in notes[0], str(notes))
+    verifier("… et rendus à la page", l.etat().get("echec") == l.echec, str(l.etat()))
+
+
+def tests_journal_borne(racine):
+    """Relecture de #299 (A1) : un POST anonyme n'écrit aucun fichier, et le
+    journal des gestes ne grossit pas sans borne."""
+    from obsia_ui.gestionnaire import mise_a_jour as gestion
+    dossier = os.path.join(racine, "journal-borne")
+    with contextlib.redirect_stderr(io.StringIO()):
+        gestion.consigner_geste(dossier, "redemarrage", "refusé", "sans jeton", fichier=False)
+    verifier("un refus non authentifié ne crée aucun fichier",
+             not os.path.exists(os.path.join(dossier, gestion.FICHIER_GESTES)))
+    os.makedirs(dossier, exist_ok=True)
+    journal = os.path.join(dossier, gestion.FICHIER_GESTES)
+    with open(journal, "w", encoding="utf-8") as f:
+        f.write("x" * (gestion.TAILLE_MAX_JOURNAL + 1))
+    with contextlib.redirect_stderr(io.StringIO()):
+        gestion.consigner_geste(dossier, "redemarrage", "accepté", "unite")
+    verifier("au-delà de la borne, le journal tourne : l'ancien en .1, le neuf repart petit",
+             os.path.getsize(journal) < 1000 and os.path.exists(journal + ".1"), os.path.getsize(journal))
+
+
 if __name__ == "__main__":
     racine = tempfile.mkdtemp(prefix="obsia-redemarrage-")
     try:
         tests_detection(racine)
         tests_garde(racine)
+        for epreuve in (tests_unite_etrangere, tests_lanceur_relecture, tests_journal_borne):
+            try:
+                epreuve(racine)
+            except Exception as exc:  # une épreuve qui lève sur le code d'avant est un échec, pas un arrêt
+                verifier(f"{epreuve.__name__} s'exécute", False, repr(exc))
     finally:
         shutil.rmtree(racine, ignore_errors=True)
     print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")
