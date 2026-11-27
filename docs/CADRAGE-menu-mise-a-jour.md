@@ -71,27 +71,47 @@ inchangé), dans le fichier de réglages du service. En `manuel`,
 **M3 — Les deux boutons passent par systemd, hors du processus de
 l'interface.** Un enfant du serveur mourrait avec lui au redémarrage : le
 retour arrière du déployeur ne s'exécuterait jamais.
+- **Le déployeur et l'interface lisent les mêmes chemins.** `installer-timer`
+  écrit dans l'unité du déployeur `OBSIA_UI_ENV` et `OBSIA_UI_DATA`, repris
+  de l'unité de l'interface, en plus d'`OBSIA_UI_TRACE`. L'interface lit
+  l'environnement de l'unité du déployeur (`systemctl --user show -p
+  Environment obsia-ui-deploiement.service`) : si l'un des trois manque, ou si
+  `OBSIA_UI_ENV` diffère du sien, « Mettre à jour » et le choix du mode sont
+  grisés avec la raison (« réinstaller le timer »). Aucun chemin n'est déduit.
 - **Mettre à jour** n'existe que si le timer est installé. Le clic écrit une
-  **demande** (un fichier `demande-de-mise-a-jour` dans le dossier de données),
-  puis lance `systemctl --user start obsia-ui-deploiement.service` : l'unité
-  oneshot du timer, avec son propre environnement (`OBSIA_UI_TRACE` compris)
-  et son propre cgroup. Le déployeur, en mode manuel, n'avance que si une
-  demande l'attend, et la supprime une fois la passe finie (déployée ou
-  revenue en arrière). Si le verrou est pris (passage du timer en cours), la
-  demande reste et sera servie au passage suivant ; l'écran dit « demande
-  enregistrée, en attente », et lit ensuite le verdict dans la trace.
+  **demande** dans `$OBSIA_UI_DATA/demande-de-mise-a-jour`, de façon atomique
+  (temporaire puis `rename`). Elle porte un **identifiant** et sa date. Puis
+  `systemctl --user start --no-block obsia-ui-deploiement.service`, l'unité
+  oneshot du timer, avec son propre environnement et son propre cgroup.
+- Le déployeur **consomme la demande dès qu'il la lit**, en la renommant
+  `…en-cours`, avant toute autre vérification. Chacune de ses sorties, y
+  compris précoce (arbre modifié, fetch en échec, réglages illisibles),
+  consigne dans la trace une ligne qui reprend l'identifiant, puis supprime
+  le `…en-cours`. Une demande de plus de 24 h est abandonnée et consignée.
+  En mode manuel, il n'avance que si une demande est consommée.
+- Si le verrou est pris (passage du timer en cours), la demande n'est pas
+  lue et reste : elle sera servie au passage suivant. L'écran dit « demande
+  enregistrée, en attente », puis affiche la ligne de la trace qui porte
+  **son** identifiant (chemin lu dans l'environnement de l'unité, jamais
+  deviné), ou « en attente depuis <durée> ».
 - **Redémarrer** : si `/proc/self/cgroup` place le processus dans une unité
   **utilisateur** (sous `user@<uid>.service/`), au suffixe `.service`, et que
   `systemctl --user show -p MainPID` de cette unité désigne bien ce processus,
-  alors `systemctl --user restart <unité>`. Sinon `lancer-obsia-ui.sh` à côté
+  alors `systemctl --user restart <unité>`.
+  Le contrôle compare le cgroup (`systemctl --user show -p ControlGroup`) à
+  `/proc/self/cgroup`, et **non** le `MainPID` : le processus principal de
+  l'unité est `sops exec-env`, dont le python est un enfant (mesuré le
+  2026-11-27). Sinon `lancer-obsia-ui.sh` à côté
   du clone. Sinon le bouton est grisé, avec la raison.
-- `systemctl` est résolu en chemin absolu au démarrage ; introuvable : les
+- `systemctl` et `git` sont résolus en chemin absolu au démarrage ; introuvable : les
   deux boutons sont grisés, avec la raison.
 - La réponse HTTP part **avant** l'appel, et la page affiche
   « redémarrage… » puis se reconnecte.
 
 **M4 — Qui peut cliquer.** Seule la personne, par l'interface authentifiée,
-avec une confirmation (à créer). La garde est le **jeton d'interface**, comme
+avec une confirmation. Les deux routes sont en **POST**, avec le jeton **en
+en-tête**, jamais dans l'URL. La confirmation est vérifiée côté serveur : un
+champ de confirmation dans le corps, en plus de la boîte de dialogue. La garde est le **jeton d'interface**, comme
 pour toute route : les bacs et les outils du harnais en sont privés
 (`bac.epurer`), c'est ce qui en écarte les agents ; aucun autre porteur n'est
 inventé. **Une seule fonction**, commune aux routes de M3, posée en U2 et
