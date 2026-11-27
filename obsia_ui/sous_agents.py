@@ -3,9 +3,9 @@
 L'interface **sert** l'outil MCP `proposer_sous_agent` que déclare la fiche
 `OBSIA/IA/MCP/proposer-un-sous-agent.md` : le pont d'un agent l'appelle par
 HTTP (mesuré en B0 sur opencode, par `execute`), l'interface montre une
-**carte**, et rien ne part sans un clic — sauf, depuis S8, une version en
-lecture seule proposée depuis une conversation en autonome ou plus
-(`part_d_office`).
+**carte**, et rien ne part sans un clic, quel que soit le niveau de la
+conversation (retrait de S8, 2026-11-27 : la personne garde la main sur le
+coût du fournisseur).
 
 Ce que ce module tient, et rien de plus :
 
@@ -131,34 +131,6 @@ ACCUSE = (
     "Le compte rendu te reviendra dans un prochain tour de cette conversation — "
     "pas dans cet appel : ne tiens pas la tâche pour faite, et ne la relance pas."
 )
-
-#: S8 (2026-11-21) : l'accusé d'une carte partie d'office. Celui d'avant
-#: promettrait une validation qui n'aura pas lieu.
-ACCUSE_D_OFFICE = (
-    "sous-agent lancé d'office : version en lecture seule, conversation en autonome "
-    "ou plus. L'utilisateur peut l'arrêter depuis la carte. Le compte rendu te "
-    "reviendra dans un prochain tour de cette conversation — pas dans cet appel : "
-    "ne tiens pas la tâche pour faite, et ne la relance pas."
-)
-
-#: S8 : les niveaux de **conversation** qui lancent d'office un sous-agent en
-#: lecture seule. En prudent ou confiance, la personne clique comme avant.
-NIVEAUX_D_OFFICE = frozenset({"autonome", "dangereux"})
-
-
-def part_d_office(niveau_session: str, version: Optional[dict]) -> bool:
-    """S8 — la version proposée part-elle sans clic ?
-
-    Oui seulement si l'agent a proposé une version, qu'elle est lançable et de
-    niveau **prudent** (bac, coffre en lecture seule, ni écriture ni terminal),
-    et que la conversation est en autonome ou dangereux. Le niveau de session
-    n'est pas normalisé : un niveau inconnu ne lance rien.
-    """
-    if not version or not version.get("lancable"):
-        return False
-    if niveau_session not in NIVEAUX_D_OFFICE:
-        return False
-    return niveaux.normaliser(version.get("niveau")) == "prudent"
 
 #: T2b — les états d'une carte qui font revenir le compte rendu à l'agent. Tous
 #: les états finaux : l'agent doit savoir que son sous-agent a fini **et** quand
@@ -328,10 +300,7 @@ GENRES_DE_COMMANDE = ("execute",)
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
-    "minimal. Il ne part qu'après validation — sauf une version en lecture seule "
-    "proposée depuis une conversation en autonome ou plus : elle part d'office, "
-    "et l'utilisateur garde « Arrêter ». Une conversation baissée ensuite ne "
-    "rattrape pas un sous-agent déjà parti. L'appel rend **tout de suite** un "
+    "minimal. Il ne part qu'après validation, à tout niveau. L'appel rend **tout de suite** un "
     "accusé : il ne rend pas le compte rendu, qui s'affichera dans la "
     "conversation quand le sous-agent aura fini — ne tiens pas la tâche pour "
     "faite avant de le lire. Le sous-agent peut être mis en file derrière un "
@@ -1159,7 +1128,6 @@ class Pupitre:
         carte: dict,
         lancer: Callable[[dict, str, bool], "object"],
         reveiller: Optional[Callable[[str, dict], None]] = None,
-        relire_niveau: Optional[Callable[[str], str]] = None,
     ) -> str:
         """Pose la carte et rend la main **tout de suite**.
 
@@ -1177,17 +1145,14 @@ class Pupitre:
         `reveiller(id_session, etat_final)` (T2b) est appelé **une fois**, quand
         la carte atteint un état final : c'est lui qui fait revenir le compte
         rendu à l'agent, dans un tour suivant.
-        S8 : une carte marquée `d_office` (voir `part_d_office`) est tranchée
-        ici même — « valider », la version proposée — et va droit à la file.
-        `relire_niveau(version_id)` rend le niveau de la version **enregistrée**
-        : il est relu juste avant le départ (garde-fou de `_derouler`).
+        Retrait de S8 (2026-11-27) : aucune carte ne part sans clic, à aucun
+        niveau. Une carte persistée avant, marquée `d_office`, est une carte
+        ordinaire : la marque est retirée et la carte attend sa décision.
         """
         demande = self.ouvrir(id_session)
         carte = {**carte, "id": demande["id"]}
-        d_office = bool(carte.get("d_office") and carte.get("version_id"))
-        if not d_office:
-            carte.pop("d_office", None)
-        demande["relire_niveau"] = relire_niveau
+        carte.pop("d_office", None)
+        carte.pop("raison_d_office", None)
         # T2b : l'heure de la pose sert au réveil à reconnaître un « Arrêter »
         # plus récent que la proposition. `monotonic`, la même horloge que celle
         # des arrêts, insensible aux sauts d'heure du poste. Elle vit **hors de
@@ -1212,26 +1177,16 @@ class Pupitre:
         # décider. La demande garde de quoi publier son rang toute seule.
         demande["carte"], demande["poser"] = carte, poser_carte
         demande["reveiller"] = reveiller
-        if d_office:
-            # Pas d'état « proposee » : des boutons montrés un instant seraient
-            # une décision offerte qui n'existe pas.
-            demande["decision"], demande["version"] = "valider", carte["version_id"]
-            demande["decidee"].set()
-            poser_carte({**carte, "statut": "en_file", "rang": 1})
-        else:
-            poser_carte({**carte, "statut": "proposee"})
+        poser_carte({**carte, "statut": "proposee"})
         threading.Thread(
             target=self._derouler, args=(demande, carte, poser_carte, lancer), daemon=True,
         ).start()
-        return ACCUSE_D_OFFICE if d_office else ACCUSE
+        return ACCUSE
 
     def _derouler(self, demande: dict, carte: dict, poser_carte, lancer) -> None:
         """La suite de la proposition, hors de l'appel : décision, file, travail."""
         try:
-            # S8 : une carte partie d'office peut redevenir à trancher (garde-fou
-            # ci-dessous) — la décision se rejoue alors, d'où la boucle.
-            while not self._derouler_une_fois(demande, carte, poser_carte, lancer):
-                pass
+            self._derouler_une_fois(demande, carte, poser_carte, lancer)
         except Exception as exc:  # noqa: BLE001 — un fil de fond ne doit pas mourir en silence
             # Sans ce filet, une exception ici laisserait une carte « en cours »
             # pour toujours, personne pour la voir. L'appel, lui, est déjà parti.
@@ -1242,8 +1197,7 @@ class Pupitre:
             self._reveiller(demande)
 
     def _derouler_une_fois(self, demande: dict, carte: dict, poser_carte, lancer) -> bool:
-        """Décision, file, travail. Rend `False` si la carte redevient à
-        trancher (S8), `True` quand elle a atteint son état final."""
+        """Décision, file, travail, jusqu'à l'état final de la carte."""
         if not demande["decidee"].wait(self.delai_decision):
             poser_carte({**carte, "statut": "expiree", "compte_rendu":
                          f"{DEPASSE} : personne n'a tranché la proposition, rien n'a été lancé."})
@@ -1277,49 +1231,10 @@ class Pupitre:
             if demande["arret"].is_set():
                 poser_carte({**carte, "statut": "arrete", "compte_rendu": ARRETE})
                 return True
-            # S8, garde-fou : la carte d'office a figé le niveau à la pose ; la
-            # version enregistrée a pu changer pendant la file. Relu ici, au
-            # dernier moment avant le départ.
-            if carte.get("d_office"):
-                niveau = self._niveau_enregistre(demande, version_id)
-                if niveau != "prudent":
-                    self._revenir_a_trancher(demande, carte, poser_carte, niveau)
-                    return False
             self._executer(demande, carte, version_id, poser_carte, lancer)
             return True
         finally:
             self._rendre_place()
-
-    @staticmethod
-    def _niveau_enregistre(demande: dict, version_id: str) -> str:
-        """S8 — le niveau de la version enregistrée ; vide si on ne sait pas le
-        relire, ce qui ne laisse rien partir d'office."""
-        relire = demande.get("relire_niveau")
-        if relire is None:
-            return ""
-        try:
-            relu = relire(version_id)
-        except Exception:  # noqa: BLE001 — l'échec de la relecture ne lance rien
-            return ""
-        # Pas `niveaux.normaliser` : il rend le niveau par défaut, prudent, pour
-        # un niveau vide ou inconnu — exactement ce qui ne doit pas partir.
-        return relu if relu in niveaux.NIVEAUX else ""
-
-    def _revenir_a_trancher(self, demande: dict, carte: dict, poser_carte, niveau: str) -> None:
-        """S8 — la carte d'office redevient une carte ordinaire, à trancher."""
-        carte.pop("d_office", None)
-        carte["raison_d_office"] = (
-            f"la version a changé de niveau depuis la proposition (maintenant « {niveau} ») : "
-            if niveau else "le niveau de la version n'a pas pu être relu : ")
-        carte["raison_d_office"] += "rien n'est parti, à toi de trancher."
-        with self._verrou:
-            demande["decision"], demande["version"] = None, None
-            demande["decidee"].clear()
-            # Un « Arrêter » tombé entre-temps a posé `decidee` : l'effacer
-            # le perdrait, la carte attendrait sa décision pour rien.
-            if demande["arret"].is_set():
-                demande["decidee"].set()
-        poser_carte({**carte, "statut": "proposee"})
 
     def _reveiller(self, demande: dict) -> None:
         """T2b — fait revenir le compte rendu à l'agent, une fois.
