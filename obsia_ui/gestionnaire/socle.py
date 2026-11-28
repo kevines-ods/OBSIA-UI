@@ -235,6 +235,9 @@ class SocleMixin:
 
     def _traiter_post(self):
         if not self._autorise():
+            # Un geste de la section « Mise à jour » se consigne même refusé
+            # ici, avant sa garde (M4 : chaque clic au journal).
+            self._noter_geste_sans_jeton(urlparse(self.path).path)
             self._json(401, {"erreur": "jeton manquant ou invalide"})
             return
 
