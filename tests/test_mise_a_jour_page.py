@@ -8,7 +8,7 @@ scénario « mise à jour »). Ce que cette suite prouve :
   3. elle dit « version locale modifiée » et « redémarrage nécessaire » ;
   4. la disponibilité, et un contrôle jamais fait ;
   5. les fusions : numéro et titre échappé, ou le sujet tel quel ;
-  6. pas d'autre geste que Redémarrer (U2) ;
+  6. pas d'autres gestes que le mode, Mettre à jour (U3) et Redémarrer (U2) ;
   7. les refus nommés se disent en clair.
 
 La lecture de Git est la loi du serveur : `tests/test_mise_a_jour.py`
@@ -37,7 +37,7 @@ ATTENDUS = [
     "la disponibilité dit le nombre de commits et un contrôle jamais fait",
     "une fusion de PR montre son numéro et son titre, échappé",
     "une fusion sans numéro montre son sujet tel quel",
-    "la section n'offre pas d'autre geste que Redémarrer",
+    "la section n'offre que ses gestes : le mode, Mettre à jour, Redémarrer",
     "un refus nommé se dit en clair",
     "une branche sans suivi se dit, le reste reste lisible",
     "des fusions illisibles se disent, jamais « 0 dernières fusions »",

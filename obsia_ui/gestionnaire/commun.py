@@ -344,7 +344,7 @@ class Dependances:
         "arretables", "config", "efforts_exposes", "env_fournisseurs", "magasin",
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
-        "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage",
+        "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -355,13 +355,15 @@ class Dependances:
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
                  arretables: dict, verrou_arretables: threading.Lock,
                  reveils: Reveils | None = None, file_demandes=None,
-                 journal_demandes=None, mise_a_jour=None, redemarrage=None) -> None:
+                 journal_demandes=None, mise_a_jour=None, redemarrage=None, deploiement=None) -> None:
         self.config = config
         # Tranche U1 : le lecteur du clone, construit au démarrage — c'est là
         # que se fige le commit en service (`mise_a_jour.Lecteur`).
         self.mise_a_jour = mise_a_jour
         # Tranche U2 : la voie de redémarrage, établie au démarrage.
         self.redemarrage = redemarrage
+        # Tranche U3 : l'unité du déployeur, vue de l'interface (mode, demande).
+        self.deploiement = deploiement
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs

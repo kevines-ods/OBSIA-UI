@@ -69,6 +69,18 @@
 #   OBSIA_UI_UV        le binaire uv des dépendances (défaut : celui du PATH)
 #   OBSIA_UI_VERROU    le fichier-verrou qui interdit deux runs (défaut : cf. plus bas)
 #   OBSIA_UI_DEPOT     le clone de service (défaut : le dossier parent)
+#   OBSIA_UI_DATA      le dossier de données de l'interface, où elle dépose une
+#                      demande de mise à jour (défaut : $DEPOT/data, comme config.py)
+#   OBSIA_UI_DEPLOIEMENT  le nom des unités du déployeur (défaut : obsia-ui-deploiement)
+#
+# Le mode (cadrage du menu « Mise à jour », M2) : OBSIA_UI_MISE_A_JOUR=auto|manuel,
+# lu dans le fichier de réglages résolu (le même que l'interface), auto par
+# défaut — le comportement d'avant. En manuel, le passage fait son fetch mais
+# n'avance que si une **demande** déposée par l'interface a été consommée
+# ($OBSIA_UI_DATA/demande-de-mise-a-jour, renommée « …en-cours » juste après le
+# verrou ; chaque sortie qui suit la consigne avec son identifiant, puis la
+# retire ; une demande de plus de 24 h est balayée et consignée). Une valeur
+# illisible vaut manuel : jamais un déploiement qu'on n'a pas choisi.
 
 set -euo pipefail
 
@@ -83,7 +95,15 @@ URL_TEST=""
 TRACE=""
 VERROU="${OBSIA_UI_VERROU:-${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-deploiement.lock}"
 CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-NOM_TIMER="obsia-ui-deploiement"
+NOM_TIMER="${OBSIA_UI_DEPLOIEMENT:-obsia-ui-deploiement}"
+DONNEES="${OBSIA_UI_DATA:-$DEPOT/data}"
+DEMANDE="$DONNEES/demande-de-mise-a-jour"
+EN_COURS="$DEMANDE.en-cours"
+#: Au-delà (minutes), une demande ou un « …en-cours » est balayé.
+EXPIRATION_DEMANDE_MIN=1440
+DEMANDE_ID=""
+VERDICT=""
+FICHIER_REGLAGES=""
 
 commande="${1:-passer}"
 
@@ -100,23 +120,31 @@ commande="${1:-passer}"
 #     de sa divergence — lire le .env ferait éprouver 8080 à un service qui
 #     écoute 8081, et le retour ar battre à chaque sonnerie. Port illisible :
 #     refus net, le fixer par OBSIA_UI_URL_TEST.
+# Le fichier de réglages, résolu comme le lanceur le résout (et l'interface le
+# relit, pour vérifier qu'elle écrit le même) : OBSIA_UI_ENV fait foi ; deux
+# fichiers à la fois refusent ; sinon .env du clone, sinon ~/.config.
+resoudre_fichier_reglages() {
+    local xdg="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
+    if [ -n "${OBSIA_UI_ENV:-}" ]; then
+        FICHIER_REGLAGES="$OBSIA_UI_ENV"
+    elif [ -f "$xdg" ] && [ -f "$DEPOT/.env" ]; then
+        echo "Deux fichiers de réglages : $xdg et $DEPOT/.env — comme le lanceur, le déploiement refuse de choisir en silence." >&2
+        return 1
+    elif [ -f "$DEPOT/.env" ]; then
+        FICHIER_REGLAGES="$DEPOT/.env"
+    else
+        FICHIER_REGLAGES="$xdg"
+    fi
+    return 0
+}
+
 resoudre_url() {
     if [ -n "${OBSIA_UI_URL_TEST:-}" ]; then
         URL_TEST="$OBSIA_UI_URL_TEST"
         return 0
     fi
-    local fichier=""
-    local xdg="${XDG_CONFIG_HOME:-$HOME/.config}/obsia-ui/.env"
-    if [ -n "${OBSIA_UI_ENV:-}" ]; then
-        fichier="$OBSIA_UI_ENV"
-    elif [ -f "$xdg" ] && [ -f "$DEPOT/.env" ]; then
-        echo "Deux fichiers de réglages : $xdg et $DEPOT/.env — comme le lanceur, le déploiement refuse de choisir en silence." >&2
-        return 1
-    elif [ -f "$DEPOT/.env" ]; then
-        fichier="$DEPOT/.env"
-    else
-        fichier="$xdg"
-    fi
+    resoudre_fichier_reglages || return 1
+    local fichier="$FICHIER_REGLAGES"
     if [ ! -r "$fichier" ]; then
         echo "Ni OBSIA_UI_URL_TEST, ni un .env lisible ($fichier) : le déploiement refuse d'éprouver une adresse devinée." >&2
         return 1
@@ -238,6 +266,104 @@ valeur_pour_unite() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\$\$/g'
 }
 
+# Le mode : la dernière affectation OBSIA_UI_MISE_A_JOUR du fichier de réglages
+# résolu. Absent ou fichier illisible : auto (le comportement d'avant). Une
+# valeur autre qu'auto/manuel : manuel, et on le dit.
+MODE="auto"
+resoudre_mode() {
+    MODE="auto"
+    local pourquoi
+    if [ -z "$FICHIER_REGLAGES" ] && ! pourquoi=$(resoudre_fichier_reglages 2>&1); then
+        # Le repli en auto ne se tait pas : la trace dit qu'il a eu lieu, et pourquoi.
+        consigner "mode : fichier de réglages non résolu ($pourquoi) — mode auto par défaut"
+        return 0
+    fi
+    [ -n "$FICHIER_REGLAGES" ] || resoudre_fichier_reglages 2>/dev/null || true
+    if [ -e "$FICHIER_REGLAGES" ] && [ ! -r "$FICHIER_REGLAGES" ]; then
+        consigner "mode : $FICHIER_REGLAGES illisible — mode auto par défaut"
+        return 0
+    fi
+    [ -r "$FICHIER_REGLAGES" ] || return 0
+    local lu
+    lu=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_MISE_A_JOUR=["\'"'"']\{0,1\}\([^"\'"'"'[:space:]]*\).*/\2/p' "$FICHIER_REGLAGES" | tail -1)
+    case "$lu" in
+    "" | auto) MODE="auto" ;;
+    manuel) MODE="manuel" ;;
+    *)
+        echo "OBSIA_UI_MISE_A_JOUR=« $lu » n'est ni auto ni manuel ($FICHIER_REGLAGES) : traité comme manuel." >&2
+        MODE="manuel"
+        ;;
+    esac
+}
+
+# La demande de l'interface : balayée si elle a plus de 24 h, sinon consommée
+# par renommage — juste après le verrou, avant toute autre vérification. Le
+# trap de sortie consigne alors le verdict avec son identifiant.
+identifiant_de() {
+    sed -n 's/^id=\([A-Za-z0-9_-]\{1,64\}\)$/\1/p' "$1" 2>/dev/null | head -1
+}
+balayer_demandes() {
+    local f id
+    for f in "$DEMANDE" "$EN_COURS"; do
+        [ -f "$f" ] || continue
+        if [ -n "$(find "$f" -maxdepth 0 -mmin +"$EXPIRATION_DEMANDE_MIN" 2>/dev/null)" ]; then
+            id=$(identifiant_de "$f")
+            consigner "demande ${id:-sans-identifiant} : expirée (plus de 24 h), balayée sans être servie"
+            rm -f "$f"
+        fi
+    done
+}
+consommer_demande() {
+    [ -f "$DEMANDE" ] || return 0
+    mv -f "$DEMANDE" "$EN_COURS" 2>/dev/null || return 0
+    DEMANDE_ID=$(identifiant_de "$EN_COURS")
+    [ -n "$DEMANDE_ID" ] || DEMANDE_ID="sans-identifiant"
+}
+fin_de_demande() {
+    local code=$?
+    if [ -n "$DEMANDE_ID" ] && [ "${REMETTRE_DEMANDE:-0}" = "1" ]; then
+        # Un report n'est pas une réponse : la demande retourne en place, et
+        # le passage suivant la servira (en manuel, sinon, plus rien n'avancerait).
+        if [ ! -e "$DEMANDE" ] && mv -f "$EN_COURS" "$DEMANDE" 2>/dev/null; then
+            consigner "demande $DEMANDE_ID : ${VERDICT}, reprise au passage suivant"
+            return
+        fi
+    fi
+    if [ -n "$DEMANDE_ID" ]; then
+        consigner "demande $DEMANDE_ID : ${VERDICT:-sortie (code $code)}"
+        rm -f "$EN_COURS"
+    fi
+}
+
+# L'environnement de l'unité de l'interface : une valeur, déséchappée par
+# shlex (systemd la rend entre guillemets si elle porte une espace).
+# Le python qui déséchappe : celui du venv, sinon python3 ; aucun des deux, un
+# refus bruyant — jamais une sortie muette sous set -e.
+python_pour_installer() {
+    if [ -x "$VENV/bin/python" ]; then
+        printf '%s' "$VENV/bin/python"
+    elif command -v python3 >/dev/null 2>&1; then
+        command -v python3
+    else
+        return 1
+    fi
+}
+valeur_env_unite() {
+    local unite="$1" cle="$2" python
+    if ! python=$(python_pour_installer); then
+        echo "Ni le python du venv ($VENV/bin/python), ni python3 : l'environnement de $unite ne peut pas être lu (déséchappement)." >&2
+        echo "  Installer python3, ou régler OBSIA_UI_VENV, puis relancer : $0 installer-timer" >&2
+        return 1
+    fi
+    local brut
+    brut=$(systemctl --user show -p Environment --value "$unite" 2>/dev/null || true)
+    printf '%s' "$brut" | "$python" -c 'import shlex, sys
+cle = sys.argv[1]
+for mot in shlex.split(sys.stdin.read()):
+    if mot.startswith(cle + "="):
+        print(mot[len(cle) + 1:])' "$cle" | tail -1
+}
+
 installer_timer() {
     # Garde sops, arbitrage à deux filets (aperçu de vérification du
     # 2026-11-18) : la garde attrape ici l'installation où sops n'existe
@@ -268,6 +394,17 @@ installer_timer() {
     # la trace n'y est jamais écrite en dur si elle manque : le passage la
     # réclamera bruyamment, et l'unité reste celle du dépôt.
     IMPLICITES=""
+    # M3 : le déployeur et l'interface lisent les mêmes chemins. Le fichier de
+    # réglages est celui que l'unité de l'interface porte (jamais recalculé) ;
+    # les données sont le défaut de config.py, que l'interface ne porte pas.
+    local env_interface
+    env_interface=$(valeur_env_unite "$UNITE.service" OBSIA_UI_ENV) || exit 1
+    if [ -n "$env_interface" ]; then
+        IMPLICITES="$IMPLICITES
+Environment=\"OBSIA_UI_ENV=$(valeur_pour_unite "$env_interface")\""
+    fi
+    IMPLICITES="$IMPLICITES
+Environment=\"OBSIA_UI_DATA=$(valeur_pour_unite "$DEPOT/data")\""
     if [ -n "${OBSIA_UI_TRACE:-}" ]; then
         IMPLICITES="$IMPLICITES
 Environment=\"OBSIA_UI_TRACE=$(valeur_pour_unite "$OBSIA_UI_TRACE")\""
@@ -343,9 +480,14 @@ passer)
     # n'empêche rien. Non-bloquant : attendre son tour ne sert personne.
     exec 9>"$VERROU" || exit 1
     if ! flock -n 9; then
+        # La demande n'est pas lue : elle reste, servie au passage suivant.
         consigner "contrôle abandonné : un déploiement est déjà en cours"
         exit 0
     fi
+    balayer_demandes
+    consommer_demande
+    trap fin_de_demande EXIT
+    resoudre_mode
     ;;
 *)
     echo "Usage : $0 [passer|installer-timer]" >&2
@@ -358,22 +500,37 @@ cd "$DEPOT"
 # Passer par un fichier de trace et un venv avant de toucher à Git : le dépôt
 # de service se tient là où il est — un appel à la mode locale ne doit pas
 # déployer autre chose.
-git fetch --quiet origin
+# Un fetch en échec se capture (plus laissé à set -e) : une demande en cours
+# doit le voir consigné avec son identifiant.
+if ! git fetch --quiet origin; then
+    echo "Le fetch de origin a échoué — pas de déploiement." >&2
+    VERDICT="fetch en échec — rien n'a bougé"
+    exit 1
+fi
 
 BRANCHE=$(git rev-parse --abbrev-ref HEAD)
 if [ "$BRANCHE" != "main" ]; then
     echo "Le clone de service est sur « $BRANCHE », pas « main » — pas de déploiement." >&2
+    VERDICT="refus : le clone de service est sur « $BRANCHE », pas main"
     exit 1
 fi
 if ! git diff --quiet || ! git diff --cached --quiet; then
     echo "L'arbre du clone de service n'est pas propre — pas de déploiement." >&2
+    VERDICT="refus : l'arbre du clone de service est modifié"
     exit 1
 fi
 
 ICI=$(git rev-parse HEAD)
 LOIN=$(git rev-parse origin/main)
 if [ "$ICI" = "$LOIN" ]; then
-    # Rien à faire : le cas le plus fréquent, et il ne laisse pas de trace.
+    # Rien à faire : le cas le plus fréquent, et il ne laisse pas de trace —
+    # sauf pour une demande, qui doit voir sa réponse.
+    VERDICT="déjà à jour ($ICI)"
+    exit 0
+fi
+if [ "$MODE" = "manuel" ] && [ -z "$DEMANDE_ID" ]; then
+    # Manuel : le sommet se voit (fetch fait), il ne se déploie qu'à la demande.
+    echo "Mode manuel : $LOIN est disponible, il attend une demande." >&2
     exit 0
 fi
 
@@ -393,6 +550,8 @@ if printf '%s' "$OCCUPATION" | grep -q '"occupe": *true'; then
     ATTENDU=$(( $(date +%s) - $(cat "$MARQUE_ATTENTE") ))
     if [ "$ATTENDU" -lt "$ATTENTE_MAX" ]; then
         consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)"
+        VERDICT="reportée : un tour est en cours"
+        REMETTRE_DEMANDE=1
         exit 0
     fi
     consigner "attente dépassée (${ATTENDU} s) : déploiement de $LOIN malgré un tour en cours"
@@ -405,6 +564,7 @@ rm -f "$MARQUE_ATTENTE"
 if ! git merge --ff-only origin/main >/dev/null; then
     echo "La fusion ff-only de origin/main a échoué (arbre non tenu) — pas de déploiement." >&2
     consigner "refus $LOIN (fusion ff-only impossible : arbre du clone non tenu)"
+    VERDICT="refus : fusion ff-only impossible"
     exit 1
 fi
 
@@ -422,6 +582,7 @@ if [ "$DEPENDANCES_CHANGEES" = "1" ]; then
         # sous set -euo pipefail interromprait sans rien consigner.
         if git reset --hard --quiet "$ICI"; then
             consigner "retour arrière $LOIN → $ICI (dépendances : le venv n'a pas suivi requirements.txt)"
+            VERDICT="retour arrière $LOIN → $ICI (dépendances)"
         else
             echo "Le retour arrière n'a pas rejoint $ICI — l'arbre est resté sur $LOIN : à la main : git -C $DEPOT reset --hard $ICI" >&2
             consigner "retour arrière IMPOSSIBLE $LOIN → $ICI (le reset a échoué) — l'arbre est resté sur $LOIN"
@@ -437,6 +598,7 @@ if ! relancer || ! verification; then
     if ! git reset --hard --quiet "$ICI"; then
         echo "Le retour arrière n'a pas rejoint $ICI — l'arbre est resté sur $LOIN : à la main : git -C $DEPOT reset --hard $ICI, puis relancer : $LANCEUR lancer" >&2
         consigner "retour arrière IMPOSSIBLE $LOIN → $ICI (le reset a échoué) — l'arbre est resté sur $LOIN"
+        VERDICT="retour arrière IMPOSSIBLE $LOIN → $ICI"
         exit 1
     fi
     [ "$DEPENDANCES_CHANGEES" = "1" ] && reinstaller_dependances || true
@@ -454,12 +616,15 @@ if ! relancer || ! verification; then
     if [ -n "$MOTIF_INCOMPLET" ]; then
         echo "Retour arrière INCOMPLET ($MOTIF_INCOMPLET) — à la main : $LANCEUR lancer, puis reprendre." >&2
         consigner "retour arrière INCOMPLET $LOIN → $ICI (échec du retour arrière lui-même : $MOTIF_INCOMPLET)"
+        VERDICT="retour arrière INCOMPLET $LOIN → $ICI"
         exit 1
     fi
     consigner "retour arrière $LOIN → $ICI (vérification de service échouée) — service relancé et vérifié sur le sommet d'avant"
+    VERDICT="retour arrière $LOIN → $ICI (vérification de service échouée)"
     exit 1
 fi
 
 SOMMETS=$(git rev-list --count "$ICI".."$LOIN")
 consigner "déployé $ICI → $LOIN ($SOMMETS commit(s) franchi(s), dépendances $([ "$DEPENDANCES_CHANGEES" = "1" ] && echo réinstallées || echo intactes))"
+VERDICT="déployé $ICI → $LOIN ($SOMMETS commit(s))"
 echo "Déployé : $ICI → $LOIN ($SOMMETS commits)."

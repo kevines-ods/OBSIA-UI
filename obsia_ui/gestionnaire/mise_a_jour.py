@@ -20,11 +20,12 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+from .. import deploiement as module_deploiement
 from .. import redemarrage as module_redemarrage
 
 #: Chaque geste, et le mot que son corps doit porter dans `confirmation` :
 #: la boîte de dialogue de la page ne suffit pas, le serveur le revérifie.
-CONFIRMATIONS = {"redemarrage": "redemarrer"}
+CONFIRMATIONS = {"redemarrage": "redemarrer", "mode": "changer-de-mode", "demande": "mettre-a-jour"}
 
 #: Le journal des gestes, dans le dossier de données de l'interface : une
 #: **copie** — ce qui a été déployé se lit dans la trace du déployeur et Git.
@@ -77,6 +78,13 @@ class MiseAJourMixin:
         # Quand ce processus a démarré : la page sait qu'un redémarrage a
         # abouti quand cette date change, pas seulement quand le serveur répond.
         etat["demarre_a"] = module_redemarrage.DEMARRE_A
+        # U3 : le mode et « Mettre à jour », et la demande suivie par son
+        # identifiant (`?demande=<id>`) — sa ligne de trace, ou « en attente ».
+        etat["deploiement"] = self.deps.deploiement.etat()
+        identifiant = parse_qs(urlparse(self.path).query).get("demande", [""])[0]
+        if module_deploiement.FORME_IDENTIFIANT.match(identifiant):
+            ligne = self.deps.deploiement.ligne_de_trace(identifiant)
+            etat["demande"] = {"id": identifiant, "ligne": ligne, "en_attente": ligne is None}
         self._json(200, etat)
 
     def _get_geste_refuse(self, chemin: str, morceaux: list[str]) -> None:
@@ -141,3 +149,57 @@ class MiseAJourMixin:
                 noter=lambda echec: consigner_geste(dossier, "redemarrage", "échec", echec))
 
         threading.Thread(target=plus_tard, daemon=True).start()
+
+    def _post_mode(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """POST /mise-a-jour/mode — écrit OBSIA_UI_MISE_A_JOUR dans le fichier de
+        réglages que l'interface et le déployeur partagent (M2)."""
+        if not self._garde_geste("mode", corps):
+            return
+        dossier = self.deps.config.dossier_donnees
+        mode = corps.get("mode")
+        if mode not in module_deploiement.MODES:
+            consigner_geste(dossier, "mode", "refusé", f"mode inconnu : {str(mode)[:20]}")
+            self._json(400, {"erreur": "le mode est « auto » ou « manuel »", "code": "mode-inconnu"})
+            return
+        deploiement = self.deps.deploiement
+        etat = deploiement.etat()
+        if not etat["mode_modifiable"]:
+            consigner_geste(dossier, "mode", "refusé", ", ".join(etat["raisons_mode"]))
+            self._json(409, {"erreur": "le mode ne peut pas être changé d'ici", "code": "mode-indisponible",
+                             "raisons": etat["raisons_mode"]})
+            return
+        try:
+            copie, restauration = module_deploiement.ecrire_mode(deploiement.contexte()["reglages"], mode)
+        except module_deploiement.RefusMode as exc:
+            consigner_geste(dossier, "mode", "refusé", exc.code)
+            self._json(409, {"erreur": "le mode n'a pas été écrit", "code": exc.code, "raisons": [exc.code]})
+            return
+        if copie is None:
+            consigner_geste(dossier, "mode", "accepté", f"déjà {mode} : rien à écrire")
+            self._json(200, {"mode": mode, "deja": True, "message": f"déjà {mode}"})
+            return
+        consigner_geste(dossier, "mode", "accepté", f"{mode} (copie : {copie})")
+        self._json(200, {"mode": mode, "copie": copie, "restauration": restauration})
+
+    def _post_demande(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """POST /mise-a-jour/demande — « Mettre à jour » (M3) : une demande
+        déposée, le déployeur lancé dans sa propre unité. 202 : la réponse
+        dit « en attente » ; la trace dira le verdict, sous cet identifiant."""
+        if not self._garde_geste("demande", corps):
+            return
+        dossier = self.deps.config.dossier_donnees
+        deploiement = self.deps.deploiement
+        etat = deploiement.etat()
+        if not etat["disponible"]:
+            consigner_geste(dossier, "demande", "refusé", ", ".join(etat["raisons"]))
+            self._json(409, {"erreur": "« Mettre à jour » n'est pas possible d'ici", "code": "deploiement-indisponible",
+                             "raisons": etat["raisons"]})
+            return
+        try:
+            identifiant = deploiement.demander()
+        except OSError as exc:
+            consigner_geste(dossier, "demande", "échec", type(exc).__name__)
+            self._json(500, {"erreur": f"la demande n'a pas pu être déposée ({type(exc).__name__})", "code": "demande-impossible"})
+            return
+        consigner_geste(dossier, "demande", "accepté", f"demande {identifiant}")
+        self._json(202, {"id": identifiant, "etat": "en-attente"})

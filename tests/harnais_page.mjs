@@ -3024,6 +3024,8 @@ const ETAT_MISE_A_JOUR = {
   budget_secondes: 10,
   redemarrage: { disponible: true, voie: "unite", unite: "obsia-ui.service", raisons: [], echec: null },
   demarre_a: 1000,
+  deploiement: { disponible: true, raisons: [], unite: "obsia-ui-deploiement", mode: "auto",
+    mode_modifiable: true, raisons_mode: [] },
 };
 
 // Un clic sur le bouton Redémarrer, tel que l'écouteur délégué du panneau le reçoit.
@@ -3069,8 +3071,10 @@ async function scenarioMiseAJour() {
       html.includes("#297 Le menu &lt;Mise à jour&gt;"), html),
     verif("une fusion sans numéro montre son sujet tel quel", html.includes("Merge branch 'essai'"), html),
     // U1 n'offrait aucun geste ; depuis U2, Redémarrer est le seul.
-    verif("la section n'offre pas d'autre geste que Redémarrer",
-      (html.match(/<button/g) || []).length === 1 && html.includes('id="bouton-redemarrer"'), html.slice(-300)),
+    // U1 n'offrait aucun geste ; U2 a ajouté Redémarrer, U3 le mode et « Mettre à jour ».
+    verif("la section n'offre que ses gestes : le mode, Mettre à jour, Redémarrer",
+      (html.match(/<button/g) || []).length === 4 && html.includes('id="bouton-redemarrer"')
+      && html.includes('id="bouton-mettre-a-jour"') && html.includes('id="bouton-mode-manuel"'), html.slice(-600)),
     verif("un refus nommé se dit en clair", htmlRefus.includes("ne tourne pas depuis un clone Git"), htmlRefus),
     verif("une branche sans suivi se dit, le reste reste lisible",
       htmlSansSuivi.includes("ne suit aucune branche distante") && htmlSansSuivi.includes("#297"), htmlSansSuivi),
@@ -3165,6 +3169,104 @@ async function scenarioRedemarrer() {
   ];
 }
 
+// Tranche U3 : le mode et « Mettre à jour » — les gestes, leur confirmation
+// dans le corps, la demande suivie jusqu'à la ligne de trace qui porte son
+// identifiant, et les raisons d'un geste grisé.
+const clicGeste = (geste, mode) => ({ target: { closest: (q) => (q === "[data-geste]"
+  ? { disabled: false, dataset: { geste, mode } } : null) } });
+
+async function scenarioMettreAJour() {
+  const postes = [];
+  let lectures = 0;
+  let pendant = "";
+  let page = null;
+  let mode = "auto";
+  const verdict = "2026-11-28 10:01:00 demande 0123456789ab : retour arrière b → a (vérification de service échouée)";
+  const plan = (methode, chemin, corps) => {
+    if (methode === "POST" && chemin === "/mise-a-jour/mode") {
+      const c = JSON.parse(corps);
+      postes.push(["mode", c]);
+      mode = c.mode;
+      return { statut: 200, corps: { mode: c.mode, copie: "/x/.env.avant", restauration: "cp -p /x/.env.avant /x/.env" } };
+    }
+    if (methode === "POST" && chemin === "/mise-a-jour/demande") {
+      postes.push(["demande", JSON.parse(corps)]);
+      return { statut: 202, corps: { id: "0123456789ab", etat: "en-attente" } };
+    }
+    if (chemin.startsWith("/mise-a-jour?demande=0123456789ab")) {
+      lectures += 1;
+      if (lectures === 1) return { reseau: true };  // le service redémarre
+      if (lectures === 2) {
+        return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, demande: { id: "0123456789ab", ligne: null, en_attente: true } } };
+      }
+      const etat = page && page.el("demande-etat");
+      pendant = etat ? String(etat.textContent) : "";
+      return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, demande: { id: "0123456789ab", ligne: verdict, en_attente: false } } };
+    }
+    if (chemin === "/mise-a-jour") {
+      // Après le verdict, le serveur relancé sert un autre commit.
+      const servi = lectures >= 3 ? "fedcba9876543210fedcba9876543210fedcba98" : ETAT_MISE_A_JOUR.en_service;
+      return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, en_service: servi,
+        deploiement: { ...ETAT_MISE_A_JOUR.deploiement, mode } } };
+    }
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  };
+  page = await ouvrirEtLaisserFaire(plan);
+  await page.cliquer("bouton-mise-a-jour");
+  const html = String(page.el("mise-a-jour").innerHTML);
+  await page.evenement("mise-a-jour", "click", clicGeste("mode", "manuel"));
+  const apresMode = String(page.el("mise-a-jour").innerHTML);
+  await page.evenement("mise-a-jour", "click", clicGeste("demande"));
+  const fin = String((page.el("demande-etat") || {}).textContent || "");
+  const apresVerdict = String(page.el("mise-a-jour").innerHTML);
+
+  const servir = (deploiement) => (methode, chemin) => ({
+    statut: 200, corps: chemin === "/mise-a-jour" ? { ...ETAT_MISE_A_JOUR, deploiement } : donneesPlausibles(methode, chemin),
+  });
+  const grise = await ouvrirEtLaisserFaire(servir({ disponible: false, raisons: ["timer-absent"], mode: "auto",
+    mode_modifiable: false, raisons_mode: ["timer-absent"],
+    commande_installation: "/srv/clone/deploiement/deployer.sh installer-timer" }));
+  await grise.cliquer("bouton-mise-a-jour");
+  const htmlGrise = String(grise.el("mise-a-jour").innerHTML);
+  const secret = await ouvrirEtLaisserFaire(servir({ disponible: true, raisons: [], mode: "auto",
+    mode_modifiable: false, raisons_mode: ["secret-non-migre"] }));
+  await secret.cliquer("bouton-mise-a-jour");
+  const htmlSecret = String(secret.el("mise-a-jour").innerHTML);
+
+  return [
+    verif("le mode actuel est dit, et seul l'autre mode est offert",
+      html.includes("Mode actuel") && /bouton-mode-auto"[^>]*disabled/.test(html) && !/bouton-mode-manuel"[^>]*disabled/.test(html), html.slice(-700)),
+    verif("changer de mode part en POST, la confirmation et le mode dans le corps",
+      postes[0] && postes[0][0] === "mode" && postes[0][1].confirmation === "changer-de-mode" && postes[0][1].mode === "manuel",
+      JSON.stringify(postes)),
+    verif("après le changement, la commande de restauration est affichée",
+      apresMode.includes("cp -p /x/.env.avant /x/.env") && apresMode.includes("à la main"), apresMode.slice(-600)),
+    verif("Mettre à jour part en POST, avec sa confirmation",
+      postes[1] && postes[1][0] === "demande" && postes[1][1].confirmation === "mettre-a-jour", JSON.stringify(postes)),
+    verif("l'écran dit « demande enregistrée, en attente » pendant le suivi",
+      pendant.startsWith("Demande enregistrée, en attente"), pendant),
+    verif("puis il affiche la ligne de trace qui porte son identifiant — un retour arrière compris",
+      apresVerdict.includes(`Verdict : ${verdict}`), fin + " — " + apresVerdict.slice(-400)),
+    verif("après le verdict, la section se relit (le commit servi) et le verdict reste affiché",
+      apresVerdict.includes("fedcba987654") && apresVerdict.includes(verdict), apresVerdict.slice(-800)),
+    verif("sans timer, les deux gestes sont grisés, et la raison est dite",
+      /bouton-mettre-a-jour"[^>]*disabled/.test(htmlGrise) && /bouton-mode-manuel"[^>]*disabled/.test(htmlGrise)
+      && htmlGrise.includes("le suivi automatique n'est pas installé"), htmlGrise.slice(-700)),
+    // Relecture de #301 (C, G) : la commande d'installation, et un suivi plus
+    // long qu'un passage du timer, qui dit où le verdict se lira ensuite.
+    verif("une raison qui se règle en réinstallant le timer affiche la commande",
+      htmlGrise.includes("/srv/clone/deploiement/deployer.sh installer-timer"), htmlGrise.slice(-700)),
+    verif("le suivi d'une demande dure au moins 15 min (plus qu'un passage du timer)",
+      (() => { try { return page.dansPage("DUREE_SUIVI_DEMANDE_MS") >= 15 * 60 * 1000; } catch (e) { return false; } })(), ""),
+    verif("au-delà, l'écran dit que le verdict s'affichera à la prochaine ouverture",
+      (() => { try { return String(page.dansPage("MESSAGE_ATTENTE_EPUISEE")).includes("prochaine ouverture de la section"); }
+        catch (e) { return false; } })(), ""),
+    verif("un secret non migré grise le mode seul, et dit de le migrer",
+      /bouton-mode-manuel"[^>]*disabled/.test(htmlSecret) && !/bouton-mettre-a-jour"[^>]*disabled/.test(htmlSecret)
+      && htmlSecret.includes("migrez-le d'abord"), htmlSecret.slice(-700)),
+  ];
+}
+
 async function main() {
   const resultats = [];
   const scenarios = [
@@ -3209,6 +3311,7 @@ async function main() {
     ["carte réseau", scenarioCarteReseau],
     ["mise à jour", scenarioMiseAJour],
     ["redémarrer", scenarioRedemarrer],
+    ["mettre à jour", scenarioMettreAJour],
   ];
   for (const [nom, scenario] of scenarios) {
     // Le nom du scénario part avec chaque vérification : un comparateur peut

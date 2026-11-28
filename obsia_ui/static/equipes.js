@@ -1046,6 +1046,108 @@ function blocRedemarrage(r) {
 
 // Le geste : la confirmation, le POST (le serveur la revérifie, M4), puis
 // « redémarrage… » jusqu'à ce que le serveur relancé réponde.
+// Tranche U3 : le mode du déployeur et « Mettre à jour ». Chaque raison d'un
+// geste grisé, en clair.
+const RAISONS_DEPLOIEMENT = {
+  "systemctl-introuvable": "systemctl est introuvable",
+  "timer-absent": "le suivi automatique n'est pas installé (deployer.sh installer-timer)",
+  "trace-absente": "l'unité du déployeur ne porte pas OBSIA_UI_TRACE",
+  "donnees-absentes": "l'unité du déployeur ne porte pas OBSIA_UI_DATA",
+  "reglages-inconnus": "l'interface ne connaît pas son fichier de réglages (OBSIA_UI_ENV)",
+  "reglages-divergents": "le déployeur ne lit pas le même fichier de réglages que l'interface",
+  "secret-non-migre": "le fichier de réglages porte encore OBSIA_UI_TOKEN : migrez-le d'abord (lancer-obsia-ui.sh migrer-secrets)",
+};
+// Le suivi d'une demande dure plus qu'un passage du timer (5 min, jusqu'à
+// 60 s de gigue, plus le déploiement). Au-delà, la demande reste suivie : sa
+// ligne se relit à la prochaine ouverture de la section (GET ?demande=<id>).
+const DUREE_SUIVI_DEMANDE_MS = 15 * 60 * 1000;
+const MESSAGE_ATTENTE_EPUISEE = "Toujours en attente : le verdict s'affichera à la prochaine ouverture de la section.";
+// L'identifiant d'une demande dont le verdict n'est pas encore lu.
+let demandeSuivie = "";
+// La commande de restauration du dernier changement de mode, gardée pour
+// l'affichage qui suit le rechargement de la section.
+let derniereRestauration = "";
+// Le verdict de la dernière demande : il reste affiché quand la section se
+// relit après lui (le service a pu redémarrer sur un autre commit).
+let dernierVerdict = "";
+
+function raisonsDeploiement(liste) {
+  return liste.map((x) => RAISONS_DEPLOIEMENT[x] || x).join(" ; ");
+}
+
+// Le bloc du mode et de « Mettre à jour ». Grisés avec leur raison quand une
+// supposition échoue (M2, M3) — rien ne se devine.
+function blocDeploiement(d) {
+  if (!d) return "";
+  const modeLu = d.mode === null ? "illisible" : d.mode === "auto" || d.mode === "manuel" ? d.mode
+    : `« ${d.mode} » (traité comme manuel)`;
+  const boutonsMode = ["auto", "manuel"].map((m) => `<button type="button" id="bouton-mode-${m}" data-geste="mode" data-mode="${m}"`
+    + ` aria-pressed="${d.mode === m}"${d.mode_modifiable && d.mode !== m ? "" : " disabled"}>${m === "auto" ? "Automatique" : "Manuel"}</button>`).join(" ");
+  const raisonMode = d.mode_modifiable ? ""
+    : `<p class="aide" id="mode-raison">Le mode ne se change pas d'ici : ${echapper(raisonsDeploiement(d.raisons_mode))}.</p>`;
+  const restauration = derniereRestauration
+    ? `<p class="aide" id="mode-restauration">Pour revenir au fichier d'avant, à la main : <span class="path">${echapper(derniereRestauration)}</span></p>` : "";
+  const raisonMaj = d.disponible ? ""
+    : `<p class="aide" id="mise-a-jour-raison">« Mettre à jour » indisponible : ${echapper(raisonsDeploiement(d.raisons))}.</p>`;
+  const installation = d.commande_installation
+    ? `<p class="aide" id="commande-installation">À régler en (ré)installant le suivi : <span class="path">${echapper(d.commande_installation)}</span></p>` : "";
+  return `<h3 class="sous-titre-mise-a-jour">Mode</h3>`
+    + `<p>Mode actuel : <strong id="mode-actuel">${echapper(modeLu)}</strong> ${boutonsMode}</p>` + raisonMode + restauration
+    + `<h3 class="sous-titre-mise-a-jour">Mettre à jour</h3>`
+    + `<p><button type="button" id="bouton-mettre-a-jour" data-geste="demande"${d.disponible ? "" : " disabled"}>Mettre à jour</button></p>`
+    + raisonMaj + installation + (dernierVerdict ? `<p id="demande-etat" class="aide">${echapper(dernierVerdict)}</p>`
+      : `<p id="demande-etat" class="aide" hidden></p>`);
+}
+
+async function changerDeMode(mode) {
+  const texte = mode === "manuel"
+    ? "Passer en manuel ? Le suivi ne déploiera plus seul : il faudra cliquer « Mettre à jour »."
+    : "Passer en automatique ? Chaque fusion sur main sera déployée seule.";
+  if (!confirm(texte)) return;
+  await tenter(async () => {
+    const r = await appel("POST", "/mise-a-jour/mode", { confirmation: "changer-de-mode", mode });
+    derniereRestauration = r.restauration || "";
+    return chargerMiseAJour();
+  });
+}
+
+// « Mettre à jour » : la demande, puis sa ligne de trace — celle qui porte
+// **son** identifiant. Le serveur peut redémarrer pendant le déploiement :
+// une lecture qui échoue n'arrête pas le suivi.
+async function mettreAJour() {
+  if (!confirm("Mettre à jour maintenant ? Le service redémarrera ; en cas d'échec, il revient au commit d'avant.")) return;
+  await tenter(async () => {
+    const { id } = await appel("POST", "/mise-a-jour/demande", { confirmation: "mettre-a-jour" });
+    demandeSuivie = id;
+    const etat = document.getElementById("demande-etat");
+    const bouton = document.getElementById("bouton-mettre-a-jour");
+    if (bouton) bouton.disabled = true;
+    const debut = Date.now();
+    const dire = (t) => { if (etat) { etat.hidden = false; etat.textContent = t; } };
+    dire("Demande enregistrée, en attente.");
+    while (Date.now() - debut < DUREE_SUIVI_DEMANDE_MS) {
+      await new Promise((r) => setTimeout(r, ATTENTE_REDEMARRAGE_MS));
+      let lu = null;
+      try {
+        lu = await appel("GET", `/mise-a-jour?demande=${encodeURIComponent(id)}`);
+      } catch (e) {
+        dire(`Demande enregistrée — le service redémarre peut-être (${Math.round((Date.now() - debut) / 1000)} s).`);
+        continue;
+      }
+      if (lu.demande && lu.demande.ligne) {
+        // Le verdict, puis la section relue : commit servi, disponibilité.
+        dernierVerdict = `Verdict : ${lu.demande.ligne}`;
+        demandeSuivie = "";
+        return chargerMiseAJour();
+      }
+      dire(`Demande enregistrée, en attente depuis ${Math.round((Date.now() - debut) / 1000)} s.`);
+    }
+    dire(MESSAGE_ATTENTE_EPUISEE);
+    if (bouton) bouton.disabled = false;
+    return undefined;
+  });
+}
+
 async function redemarrerInterface() {
   if (!confirm("Redémarrer l'interface ? Les conversations en cours reprendront après la reconnexion.")) return;
   await tenter(async () => {
@@ -1081,13 +1183,20 @@ async function redemarrerInterface() {
 
 function chargerMiseAJour() {
   return tenter(async () => {
-    const e = await appel("GET", "/mise-a-jour");
+    const e = await appel("GET", demandeSuivie ? `/mise-a-jour?demande=${encodeURIComponent(demandeSuivie)}` : "/mise-a-jour");
     demarreAConnu = e.demarre_a;
+    if (demandeSuivie && e.demande && e.demande.ligne) {
+      dernierVerdict = `Verdict : ${e.demande.ligne}`;
+      demandeSuivie = "";
+    }
     const bloc = document.getElementById("mise-a-jour");
     const tete = `<div class="panel-head">Mise à jour</div>`;
     bloc.onclick = (ev) => {
       const cible = ev && ev.target && ev.target.closest ? ev.target.closest("[data-geste]") : null;
-      if (cible && !cible.disabled && cible.dataset.geste === "redemarrage") return redemarrerInterface();
+      if (!cible || cible.disabled) return undefined;
+      if (cible.dataset.geste === "redemarrage") return redemarrerInterface();
+      if (cible.dataset.geste === "mode") return changerDeMode(cible.dataset.mode);
+      if (cible.dataset.geste === "demande") return mettreAJour();
       return undefined;
     };
     if (e.refus) {
@@ -1114,6 +1223,6 @@ function chargerMiseAJour() {
       + alertes.map((a) => `<p class="alerte-mise-a-jour">${echapper(a)}</p>`).join("")
       + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
       + `<h3 class="sous-titre-mise-a-jour">${e.fusions === null ? "Les dernières fusions" : `Les ${e.fusions.length} dernières fusions`}</h3>`
-      + fusions + blocRedemarrage(e.redemarrage) + `</div>`;
+      + fusions + blocDeploiement(e.deploiement) + blocRedemarrage(e.redemarrage) + `</div>`;
   });
 }

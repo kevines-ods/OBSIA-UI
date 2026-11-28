@@ -87,6 +87,9 @@ STATUTS = {
     "/disposition/defaut": 400,
     # Tranche U2 : sans confirmation, le geste est refusé — jamais lancé ici.
     "/mise-a-jour/redemarrage": 400,
+    # Tranche U3 : sans confirmation, refusés — jamais écrits ni lancés ici.
+    "/mise-a-jour/mode": 400,
+    "/mise-a-jour/demande": 400,
     "/fournisseurs": 400,
     "/sessions/inconnue/niveau": 404,
     "/sessions/inconnue/nom": 404,
@@ -151,6 +154,8 @@ METHODES_POST = {
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
     ("mise-a-jour", "redemarrage"): "_post_redemarrage",
+    ("mise-a-jour", "mode"): "_post_mode",
+    ("mise-a-jour", "demande"): "_post_demande",
 }
 METHODES_SESSIONS = {
     "tours": "_post_tours",
