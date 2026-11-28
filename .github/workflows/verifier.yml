@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     # 86 suites enchaînées : ~18 min mesurées (run 41918228048). Le plafond du
     # job n'est qu'un filet de dernier recours — chaque suite a le sien dans
-    # `lancer` (`DELAI_SUITE`, 20 min), et c'est lui qui compte l'échec au lieu
+    # `lancer` (`DELAI_SUITE`, 30 min), et c'est lui qui compte l'échec au lieu
     # de laisser le job mourir sans bilan.
     timeout-minutes: 60
     steps:
