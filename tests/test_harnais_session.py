@@ -56,10 +56,15 @@ class FauxModele(BaseHTTPRequestHandler):
                                      "function": {"name": "ecrire",
                                                   "arguments": json.dumps({"chemin": cible, "contenu": "écrit par le modèle\n"})}}]}
         elif corps.get("tools") and demande.startswith("Boucle"):
-            # H5 : un modèle qui n'en finit pas d'appeler.
+            # H5 : un modèle qui n'en finit pas de répéter le même appel.
             delta = {"tool_calls": [{"index": 0, "id": f"b{len(resultats)}", "type": "function",
                                      "function": {"name": "lire",
                                                   "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
+        elif corps.get("tools") and demande.startswith("Vagabonde"):
+            # H5 : un modèle qui enchaîne des appels tous différents — le plafond.
+            delta = {"tool_calls": [{"index": 0, "id": f"v{len(resultats)}", "type": "function",
+                                     "function": {"name": "lire",
+                                                  "arguments": json.dumps({"chemin": f"0-PROJETS/demo/fichier-{len(resultats)}.md"})}}]}
         elif corps.get("tools") and not resultats and demande.startswith("Lance "):
             delta = {"tool_calls": [{"index": 0, "id": "t1", "type": "function",
                                      "function": {"name": "terminal",
@@ -233,11 +238,22 @@ verifier("le bouton arrête la commande, le tour continue et le modèle le sait"
          time.time() - debut < 12 and "arrêtée par la personne" in (t.get("reponse") or "") and t.get("erreur") is None,
          (round(time.time() - debut, 1), t.get("reponse")))
 
-# H5 : le plafond.
+# H5 : la boucle, puis le plafond.
 t = tour(base, autonome["id"], "Boucle")
-verifier("au plafond, le tour s'arrête, se marque et garde une trace par appel",
-         t.get("plafond_harnais") is True and len(t.get("appels_harnais") or []) == 25
-         and t["appels_harnais"][0]["issue"] == "fait", (t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
+verifier("à la boucle (même appel répété), le tour s'arrête tôt, se marque et garde une trace par appel",
+         t.get("boucle_harnais") is True and not t.get("plafond_harnais")
+         and len(t.get("appels_harnais") or []) == 2
+         and t["appels_harnais"][0]["issue"] == "fait",
+         (t.get("boucle_harnais"), t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
+verifier("… la réponse dit la boucle et liste les appels faits",
+         "Boucle détectée" in (t.get("reponse") or "") and "Appels faits (2)" in (t.get("reponse") or ""),
+         (t.get("reponse") or "")[-200:])
+
+t = tour(base, autonome["id"], "Vagabonde")
+verifier("au plafond (appels tous différents), le tour s'arrête, se marque et garde une trace par appel",
+         t.get("plafond_harnais") is True and not t.get("boucle_harnais")
+         and len(t.get("appels_harnais") or []) == 25,
+         (t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
 verifier("… la réponse liste les appels faits", "Appels faits (25)" in (t.get("reponse") or ""), (t.get("reponse") or "")[-200:])
 
 corps_recus.clear()

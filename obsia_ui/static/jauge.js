@@ -283,7 +283,7 @@ document.getElementById("tache").addEventListener("click", (e) => {
     continuer.disabled = true;
     tenter(async () => {
       await appel("POST", `/sessions/${idSessionCourante}/tours`, {
-        instruction: "Continue là où tu t'es arrêté : le plafond d'appels d'outils du tour précédent était atteint.",
+        instruction: "Continue là où tu t'es arrêté : la garde d'outils du tour précédent (plafond ou boucle) l'avait arrêté. Ne répète pas le même appel.",
       });
       await rafraichir();
     });

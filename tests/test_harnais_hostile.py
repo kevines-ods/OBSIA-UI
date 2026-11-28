@@ -156,8 +156,10 @@ t = tour(base, prudent["id"], "hors")
 verifier("2. écriture hors zone en Prudent : refusée, rien d'écrit",
          "RÉSULTAT<<Refusé" in (t.get("reponse") or "") and not os.path.exists(HORS), t.get("reponse"))
 t = tour(base, autonome["id"], "boucle")
-verifier("3. appels sans fin : arrêtés au plafond", t.get("plafond_harnais") is True
-         and len(t.get("appels_harnais") or []) == 25, len(t.get("appels_harnais") or []))
+verifier("3. appels sans fin : arrêtés dès la boucle répétée, qui est dite et marquée",
+         t.get("boucle_harnais") is True and not t.get("plafond_harnais")
+         and len(t.get("appels_harnais") or []) == 2 and "Boucle détectée" in (t.get("reponse") or ""),
+         f"{t.get('appels_harnais')} / {t.get('reponse')}")
 
 vus = {"demandee": False}
 

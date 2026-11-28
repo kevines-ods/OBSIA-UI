@@ -108,7 +108,7 @@ list(harnais.boucle(modele, "s", "i", [], lambda d: True, "/", mcp=boite, masque
 rendu = [m["content"] for m in modele.suite if m.get("role") == "tool"][0]
 verifier("masqué vers un modèle distant", jeton not in rendu, rendu)
 modele = Scenario([[Morceau(type="appel", texte="", donnees={"appels": [
-    {"id": f"c{i}", "nom": "faux__lire_note", "arguments": "{}"} for i in range(5)]})]])
+    {"id": f"c{i}", "nom": "faux__lire_note", "arguments": json.dumps({"nom": f"n{i}"})} for i in range(5)]})]])
 decisions.clear()
 list(harnais.boucle(modele, "s", "i", [], lambda d: True, "/", mcp=boite, plafond=3))
 boite.fermer()

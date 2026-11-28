@@ -523,8 +523,9 @@ function rendreTour(tour, index, agentSession) {
   // deux tours (le bouton disparaît dès que le suivant existe).
   const dernierTour = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
   html += boutonReprise(tour, index);
-  if (tour.plafond_harnais && tour.termine && dernierTour) {
-    html += `<div class="avis-tour" role="note">Plafond d'appels atteint.
+  if ((tour.plafond_harnais || tour.boucle_harnais) && tour.termine && dernierTour) {
+    const raison = tour.boucle_harnais ? "Boucle d'outils détectée" : "Plafond d'appels atteint";
+    html += `<div class="avis-tour" role="note">${raison}.
       <button type="button" data-continuer-harnais="1">Continuer</button></div>`;
   }
 

@@ -42,6 +42,9 @@ from .providers.base import Morceau
 LIMITE_LECTURE = 64_000
 #: Appels d'outils permis par tour (le « continuer » est H5).
 PLAFOND_DEFAUT = 25
+#: Le même appel (même outil, mêmes arguments) émis ce nombre de fois de suite
+#: est une boucle : le tour s'arrête là, sans exécuter l'appel une fois de plus.
+REPETITION_BOUCLE = 3
 
 OUTILS = [
     {
@@ -741,6 +744,8 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
     outils = (OUTILS if natifs else []) + (mcp.carte if mcp is not None else [])
     faits = 0
     traces: list[dict] = []
+    derniere_signature = ""
+    repetitions = 0
     while True:
         appels: list[dict] = []
         texte = []
@@ -779,6 +784,24 @@ def boucle(fournisseur, prompt_systeme: str, instruction: str, historique: list[
                     liste, _ = masquage.masquer(liste)
                 yield Morceau(type="reponse", texte=(
                     f"\n\n[Plafond de {plafond} appels atteint. Appels faits ({len(traces)}) : {liste}]"))
+                return
+            signature = f"{appel.get('nom') or ''}\0{appel.get('arguments') or ''}"
+            if signature == derniere_signature:
+                repetitions += 1
+            else:
+                derniere_signature = signature
+                repetitions = 1
+            if repetitions >= REPETITION_BOUCLE:
+                yield Morceau(type="avis", texte=(
+                    f"Boucle détectée : « {appel.get('nom', '')} » répété {repetitions} fois de suite "
+                    "— tour arrêté. « Continuer » en relance un nouveau."))
+                yield Morceau(type="outil", texte="", donnees={"harnais": True, "boucle": True})
+                liste = "; ".join(f"{t['nom']} {t['cible']} ({t['issue']})" for t in traces)
+                if masquer:
+                    liste, _ = masquage.masquer(liste)
+                yield Morceau(type="reponse", texte=(
+                    f"\n\n[Boucle détectée : « {appel.get('nom', '')} » répété {repetitions} fois de suite. "
+                    f"Appels faits ({len(traces)}) : {liste}]"))
                 return
             if not natifs and appel.get("nom") in NOMS_NATIFS:
                 resultat = f"Erreur : outil inconnu « {appel.get('nom')} »."
@@ -863,6 +886,8 @@ class SousAgentDirect:
                 # carte la suit sans rien savoir du harnais.
                 if donnees.get("plafond"):
                     suivi = {"title": f"plafond de {self.plafond} appels atteint", "status": "failed"}
+                elif donnees.get("boucle"):
+                    suivi = {"title": "boucle détectée (même appel répété)", "status": "failed"}
                 else:
                     issue = donnees.get("issue", "")
                     suivi = {"title": donnees.get("nom", "") + (" (refusé)" if issue == "refusé" else ""),
