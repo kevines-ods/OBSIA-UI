@@ -78,6 +78,12 @@ class Config:
     # première activation : l'ancien délai figé à 10 s faisait échouer chaque
     # premier envoi. `OBSIA_UI_DELAI_MODELE`.
     delai_modele: float = 45.0
+    # Combien de secondes on attend le **premier octet** d'une réponse de
+    # fournisseur direct, avant de le dire muet. Le chargement à froid d'un
+    # modèle (swap llama-swap : décharger le précédent puis charger le
+    # nouveau, calage MTP compris) peut dépasser `delai_modele` ; le silence
+    # en **cours** de réponse, lui, garde `delai_modele`. `OBSIA_UI_DELAI_DEMARRAGE`.
+    delai_demarrage: float = 180.0
     # Le silence toléré d'un harness avant de le dire injoignable, en secondes.
     # `None` = la constante du pont (`providers/acp.py`, 300 s), lue **à chaque
     # attente** ; `OBSIA_UI_DELAI_REPONSE` peut la régler sans toucher au code
@@ -245,6 +251,31 @@ def charger() -> Config:
         )
         sys.exit(1)
 
+    # Le premier octet attend un chargement à froid : plus long que le silence
+    # toléré ensuite, il ne doit jamais être plus court que `delai_modele`.
+    brut = os.environ.get("OBSIA_UI_DELAI_DEMARRAGE", "").strip()
+    try:
+        delai_demarrage = float(brut) if brut else 180.0
+    except ValueError:
+        delai_demarrage = -1.0
+    if not math.isfinite(delai_demarrage) or delai_demarrage <= 0:
+        print(
+            f"OBSIA_UI_DELAI_DEMARRAGE vaut {brut!r} : il faut un nombre de secondes "
+            "plus grand que zéro (180 par défaut si la variable est vide).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    # Un premier octet attendu moins longtemps que le silence toléré ensuite
+    # n'a pas de sens : le chargement à froid est précisément ce qui dépasse le
+    # silence. Refusé plutôt que de laisser un réglage contradictoire.
+    if delai_demarrage < delai_modele:
+        print(
+            f"OBSIA_UI_DELAI_DEMARRAGE vaut {delai_demarrage:g} s : il doit être "
+            f"au moins égal à OBSIA_UI_DELAI_MODELE ({delai_modele:g} s).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     # Le silence toléré d'un harness : vide = la constante du pont (300 s),
     # donc `None` ici, et non 300 en dur — c'est le pont qui la porte.
     brut = os.environ.get("OBSIA_UI_DELAI_REPONSE", "").strip()
@@ -350,6 +381,7 @@ def charger() -> Config:
         # T3a du courrier : éteint sauf allumage explicite (voir le champ).
         courrier_injection=os.environ.get("OBSIA_UI_COURRIER_INJECTION", "") == "1",
         delai_modele=delai_modele,
+        delai_demarrage=delai_demarrage,
         delai_reponse=delai_reponse,
         delai_ecriture=delai_ecriture,
         delai_permission=delai_permission,

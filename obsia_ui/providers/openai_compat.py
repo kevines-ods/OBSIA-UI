@@ -28,7 +28,8 @@ VALEURS_EFFORT = {"aucun": "none", "faible": "low", "eleve": "high"}
 
 class OpenAICompatProvider(Fournisseur):
     def __init__(self, base_url: str, cle_api: str, modele: str, delai_connexion: float = 10.0,
-                 effort: str = "normal", cle_requise: bool = True, format_reponse: dict | None = None):
+                 delai_demarrage: float = 180.0, effort: str = "normal", cle_requise: bool = True,
+                 format_reponse: dict | None = None):
         if not cle_api and cle_requise:
             # vérifié AVANT toute tentative de connexion — jamais une
             # erreur réseau qui masquerait qu'il manque juste une clé
@@ -48,6 +49,9 @@ class OpenAICompatProvider(Fournisseur):
         self.format_reponse = format_reponse
         self.modele = modele
         self.delai_connexion = delai_connexion
+        #: Le premier octet peut attendre un chargement à froid (swap
+        #: llama-swap) ; le silence en cours de réponse garde `delai_connexion`.
+        self.delai_demarrage = delai_demarrage
         #: Phase 29 : la réponse en cours de lecture, et l'arrêt demandé.
         self._reponse = None
         self._annulation = threading.Event()
@@ -114,9 +118,20 @@ class OpenAICompatProvider(Fournisseur):
         )
 
         try:
-            reponse = urllib.request.urlopen(requete, timeout=self.delai_connexion)
+            # Le premier octet peut attendre un chargement à froid (swap
+            # llama-swap) : on lui donne `delai_demarrage`, plus long.
+            reponse = urllib.request.urlopen(requete, timeout=self.delai_demarrage)
         except (urllib.error.URLError, ConnectionError, socket.timeout, OSError) as exc:
             raise serveur_muet(self.base_url, exc, self.modele, cle=self.cle_api) from exc
+
+        # Une fois la connexion ouverte (en-têtes reçus, le modèle est en train
+        # de répondre), la lecture retrouve le délai de silence normal : un
+        # modèle qui se tait en cours de route est signalé vite, sans attendre
+        # `delai_demarrage`.
+        try:
+            reponse.fp.raw._sock.settimeout(self.delai_connexion)
+        except (AttributeError, OSError):
+            pass  # attribut privé CPython absent : on garde le délai de démarrage.
 
         self._reponse = reponse
         try:
