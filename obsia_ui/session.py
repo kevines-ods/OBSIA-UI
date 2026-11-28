@@ -95,6 +95,7 @@ class Tour:
     # la marque d'un tour arrêté au plafond (l'écran y offre « continuer »).
     appels_harnais: list[dict] = field(default_factory=list)
     plafond_harnais: bool = False
+    boucle_harnais: bool = False
     # T2b : ce tour existe parce qu'un sous-agent a fini — il porte son compte
     # rendu, et `reveil` dit d'où il vient : `{carte, tache, statut, agent}`.
     # `None` pour un tour venu de la personne. Ce champ est la seule marque
@@ -795,10 +796,12 @@ class MagasinDeSessions:
         self._sauvegarder(session)
 
     def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
-        """H5 : la trace d'un appel du harnais, ou la marque du plafond."""
+        """H5 : la trace d'un appel du harnais, ou la marque du plafond ou de la boucle."""
         with self._verrou:
             if donnees.get("plafond"):
                 tour.plafond_harnais = True
+            elif donnees.get("boucle"):
+                tour.boucle_harnais = True
             else:
                 tour.appels_harnais.append({k: donnees.get(k, "") for k in ("nom", "cible", "issue")})
         self._publier(session.id, {"type": "appel_harnais"})
