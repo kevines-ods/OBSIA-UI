@@ -381,6 +381,7 @@ jobs:
           lancer python3 tests/test_courrier_traite_page.py
           lancer python3 tests/test_mise_a_jour_page.py
           lancer python3 tests/test_redemarrage_page.py
+          lancer python3 tests/test_mettre_a_jour_page.py
           # Le gestionnaire est une classe du module, ses dépendances nommées
           # sur le serveur : plus de fermeture, et aucune méthode perdue.
           lancer python3 tests/test_gestionnaire_module.py
@@ -468,6 +469,8 @@ jobs:
           lancer python3 tests/test_relais_journal_route.py
           lancer python3 tests/test_mise_a_jour.py
           lancer python3 tests/test_redemarrage.py
+          lancer python3 tests/test_mise_a_jour_deploiement.py
+          lancer python3 tests/test_deploiement_demande.py
           lancer python3 tests/test_releve_relais_page.py
           # La clé d'abonnement de vibe en bac (2026-11-18) : lue dans
           # ~/.vibe/.env à chaque départ, passée au processus ; jamais recopiée.
