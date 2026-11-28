@@ -28,6 +28,7 @@ ATTENDUS = [
     "Mettre à jour part en POST, avec sa confirmation",
     "l'écran dit « demande enregistrée, en attente » pendant le suivi",
     "puis il affiche la ligne de trace qui porte son identifiant — un retour arrière compris",
+    "après le verdict, la section se relit (le commit servi) et le verdict reste affiché",
     "sans timer, les deux gestes sont grisés, et la raison est dite",
     "un secret non migré grise le mode seul, et dit de le migrer",
 ]

@@ -3204,7 +3204,10 @@ async function scenarioMettreAJour() {
       return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, demande: { id: "0123456789ab", ligne: verdict, en_attente: false } } };
     }
     if (chemin === "/mise-a-jour") {
-      return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, deploiement: { ...ETAT_MISE_A_JOUR.deploiement, mode } } };
+      // Après le verdict, le serveur relancé sert un autre commit.
+      const servi = lectures >= 3 ? "fedcba9876543210fedcba9876543210fedcba98" : ETAT_MISE_A_JOUR.en_service;
+      return { statut: 200, corps: { ...ETAT_MISE_A_JOUR, en_service: servi,
+        deploiement: { ...ETAT_MISE_A_JOUR.deploiement, mode } } };
     }
     return { statut: 200, corps: donneesPlausibles(methode, chemin) };
   };
@@ -3215,6 +3218,7 @@ async function scenarioMettreAJour() {
   const apresMode = String(page.el("mise-a-jour").innerHTML);
   await page.evenement("mise-a-jour", "click", clicGeste("demande"));
   const fin = String((page.el("demande-etat") || {}).textContent || "");
+  const apresVerdict = String(page.el("mise-a-jour").innerHTML);
 
   const servir = (deploiement) => (methode, chemin) => ({
     statut: 200, corps: chemin === "/mise-a-jour" ? { ...ETAT_MISE_A_JOUR, deploiement } : donneesPlausibles(methode, chemin),
@@ -3241,7 +3245,9 @@ async function scenarioMettreAJour() {
     verif("l'écran dit « demande enregistrée, en attente » pendant le suivi",
       pendant.startsWith("Demande enregistrée, en attente"), pendant),
     verif("puis il affiche la ligne de trace qui porte son identifiant — un retour arrière compris",
-      fin === `Verdict : ${verdict}`, fin),
+      apresVerdict.includes(`Verdict : ${verdict}`), fin + " — " + apresVerdict.slice(-400)),
+    verif("après le verdict, la section se relit (le commit servi) et le verdict reste affiché",
+      apresVerdict.includes("fedcba987654") && apresVerdict.includes(verdict), apresVerdict.slice(-800)),
     verif("sans timer, les deux gestes sont grisés, et la raison est dite",
       /bouton-mettre-a-jour"[^>]*disabled/.test(htmlGrise) && /bouton-mode-manuel"[^>]*disabled/.test(htmlGrise)
       && htmlGrise.includes("le suivi automatique n'est pas installé"), htmlGrise.slice(-700)),

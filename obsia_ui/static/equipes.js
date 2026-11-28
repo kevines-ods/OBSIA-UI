@@ -1061,6 +1061,9 @@ const ESSAIS_DEMANDE = 300;
 // La commande de restauration du dernier changement de mode, gardée pour
 // l'affichage qui suit le rechargement de la section.
 let derniereRestauration = "";
+// Le verdict de la dernière demande : il reste affiché quand la section se
+// relit après lui (le service a pu redémarrer sur un autre commit).
+let dernierVerdict = "";
 
 function raisonsDeploiement(liste) {
   return liste.map((x) => RAISONS_DEPLOIEMENT[x] || x).join(" ; ");
@@ -1084,7 +1087,8 @@ function blocDeploiement(d) {
     + `<p>Mode actuel : <strong id="mode-actuel">${echapper(modeLu)}</strong> ${boutonsMode}</p>` + raisonMode + restauration
     + `<h3 class="sous-titre-mise-a-jour">Mettre à jour</h3>`
     + `<p><button type="button" id="bouton-mettre-a-jour" data-geste="demande"${d.disponible ? "" : " disabled"}>Mettre à jour</button></p>`
-    + raisonMaj + `<p id="demande-etat" class="aide" hidden></p>`;
+    + raisonMaj + (dernierVerdict ? `<p id="demande-etat" class="aide">${echapper(dernierVerdict)}</p>`
+      : `<p id="demande-etat" class="aide" hidden></p>`);
 }
 
 async function changerDeMode(mode) {
@@ -1122,9 +1126,9 @@ async function mettreAJour() {
         continue;
       }
       if (lu.demande && lu.demande.ligne) {
-        dire(`Verdict : ${lu.demande.ligne}`);
-        if (bouton) bouton.disabled = false;
-        return undefined;
+        // Le verdict, puis la section relue : commit servi, disponibilité.
+        dernierVerdict = `Verdict : ${lu.demande.ligne}`;
+        return chargerMiseAJour();
       }
       dire(`Demande enregistrée, en attente depuis ${Math.round((Date.now() - debut) / 1000)} s.`);
     }
