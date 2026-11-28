@@ -159,7 +159,10 @@ def enveloppe():
              "".join(m.texte for m in morceaux if m.type == "reponse") == "fini")
 
     vus.clear()
-    fournisseur = FauxFournisseur([("lire", {"chemin": "note.md"})] * 30)
+    # Le plafond de 25 ne se mesure que sur des appels *différents* : des appels
+    # identiques sont coupés plus tôt par la garde-boucle (répétition). On varie
+    # donc le chemin à chaque lecture pour atteindre le plafond sans boucle.
+    fournisseur = FauxFournisseur([("lire", {"chemin": f"note-{i}.md"}) for i in range(30)])
     sous = harnais.SousAgentDirect(fournisseur, lambda d: True, coffre,
                                    harnais.ContexteTerminal(dossier=coffre))
     morceaux = list(sous.repondre("systeme", "tâche"))
@@ -419,7 +422,10 @@ def pipeline():
             verifier("bwrap absent : l'épreuve des commandes est sautée", True)
 
         # ================================================ plafond
-        c = deleguer("direct-prudent", f"boucle|{note}")
+        # Comme le plafond de 25 ne s'atteint que sur des appels différents
+        # (la garde-boucle coupe les répétitions), on demande 30 lectures
+        # distinctes plutôt que la boucle « lire|{note} » × 40.
+        c = deleguer("direct-prudent", " ;; ".join(f"lire|{note}-{i}" for i in range(30)))
         verifier("le plafond de 25 appels arrête le sous-agent",
                  c.get("statut") == "termine"
                  and "Plafond de 25 appels atteint. Appels faits (25)" in c.get("compte_rendu", ""),

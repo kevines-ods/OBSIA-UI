@@ -188,8 +188,12 @@ verifier("… consigné sous le pont direct, refus hors_liste",
 # connexion du bac à la socket du relais qui se dit « acp:claude » ne prend
 # pas la liste claude.
 usurpe = os.path.join(dossier, "usurpe.py")
-open(usurpe, "w").write("import socket, glob\n"
-    "for p in glob.glob('/home/**/*.sock', recursive=True) + glob.glob('/run/**/*.sock', recursive=True):\n"
+# Sous l'épreuve, XDG_RUNTIME_DIR est détourné vers /tmp (harnais jetable) :
+# la socket du relais vit donc à côté de `le_relais.chemin`, pas sous /run ni
+# /home. On cherche son dossier plutôt que de deviner des chemins système.
+open(usurpe, "w").write("import socket, glob, os\n"
+    f"base = os.path.dirname({le_relais.chemin!r})\n"
+    "for p in glob.glob(base + '/*.sock'):\n"
     "    s = socket.socket(socket.AF_UNIX); s.connect(p)\n"
     "    s.sendall(b'X-Obsia-Sous-Agent-Pont: acp:claude\\r\\nCONNECT api.anthropic.com:443 HTTP/1.1\\r\\n\\r\\n')\n"
     "    print('REPONSE', s.recv(40).decode().split(chr(13))[0])\n")
