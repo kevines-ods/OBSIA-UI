@@ -174,6 +174,10 @@ class MiseAJourMixin:
             consigner_geste(dossier, "mode", "refusé", exc.code)
             self._json(409, {"erreur": "le mode n'a pas été écrit", "code": exc.code, "raisons": [exc.code]})
             return
+        if copie is None:
+            consigner_geste(dossier, "mode", "accepté", f"déjà {mode} : rien à écrire")
+            self._json(200, {"mode": mode, "deja": True, "message": f"déjà {mode}"})
+            return
         consigner_geste(dossier, "mode", "accepté", f"{mode} (copie : {copie})")
         self._json(200, {"mode": mode, "copie": copie, "restauration": restauration})
 

@@ -24,6 +24,12 @@ import tempfile
 import time
 
 NOM_PAR_DEFAUT = "obsia-ui-deploiement"
+#: Le clone qui porte ce paquet : la commande d'installation du timer y vit.
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+#: Les raisons qui se règlent en (ré)installant le timer : la page affiche la commande.
+RAISONS_INSTALLATION = ("timer-absent", "trace-absente", "donnees-absentes", "reglages-divergents")
+#: Les raisons qui tiennent au fichier de réglages : les seules qui grisent le mode.
+RAISONS_FICHIER = ("reglages-inconnus", "reglages-divergents", "reglages-illisibles", "secret-non-migre")
 FICHIER_DEMANDE = "demande-de-mise-a-jour"
 MODES = ("auto", "manuel")
 DELAI_SYSTEMCTL = 10
@@ -65,11 +71,12 @@ def porte_un_secret(fichier: str) -> bool:
         return False
 
 
-def ecrire_mode(fichier: str, mode: str) -> tuple[str, str]:
+def ecrire_mode(fichier: str, mode: str) -> tuple[str | None, str | None]:
     """Écrit le mode, une seule ligne changée, de façon atomique sur la cible
     **résolue** (jamais sur un lien) : copie datée en 0600 à côté, fichier
     temporaire dans le même dossier, `rename`, relecture de contrôle. Rend
-    (copie, commande de restauration à faire à la main)."""
+    (copie, commande de restauration à faire à la main) — ou (None, None) si
+    le fichier dit déjà ce mode : rien n'est copié ni écrit."""
     if mode not in MODES:
         raise RefusMode("mode-inconnu", mode)
     cible = os.path.realpath(fichier)
@@ -82,6 +89,8 @@ def ecrire_mode(fichier: str, mode: str) -> tuple[str, str]:
     if _SECRET.search(contenu):
         # Une copie dupliquerait le secret : rien n'est écrit, ni copie ni fichier.
         raise RefusMode("secret-non-migre")
+    if lire_mode(cible) == mode:
+        return None, None
     dossier = os.path.dirname(cible)
     base = f"{cible}.avant-mode-{time.strftime('%Y%m%d-%H%M%S')}"
     copie, rang = base, 1
@@ -171,8 +180,12 @@ class Deploiement:
 
     def contexte(self) -> dict:
         """Ce que les gestes emploient, avec les raisons de les griser."""
+        mien = self.environ.get("OBSIA_UI_ENV", "")
         if not self.systemctl or not os.access(self.systemctl, os.X_OK):
-            return {"raisons": ["systemctl-introuvable"]}
+            # Sans systemctl, le fichier du déployeur ne se compare pas : le
+            # mode n'est pas proposé (on ne saurait pas qu'il sera lu).
+            return {"raisons": ["systemctl-introuvable"] + ([] if mien and os.path.isfile(mien) else ["reglages-inconnus"]),
+                    "reglages": None}
         raisons = []
         if self._show("LoadState", f"{self.unite}.timer") != "loaded":
             raisons.append("timer-absent")
@@ -181,7 +194,6 @@ class Deploiement:
             raisons.append("trace-absente")
         if not env.get("OBSIA_UI_DATA"):
             raisons.append("donnees-absentes")
-        mien = self.environ.get("OBSIA_UI_ENV", "")
         if not mien or not os.path.isfile(mien):
             raisons.append("reglages-inconnus")
         else:
@@ -194,12 +206,22 @@ class Deploiement:
     def etat(self) -> dict:
         ctx = self.contexte()
         raisons = ctx["raisons"]
-        mode = lire_mode(ctx["reglages"]) if ctx.get("reglages") else None
-        raisons_mode = list(raisons)
-        if ctx.get("reglages") and porte_un_secret(ctx["reglages"]):
+        reglages = ctx.get("reglages")
+        mode = lire_mode(reglages) if reglages else None
+        # Le mode ne dépend que du fichier de réglages : un déployeur grisé
+        # (timer, trace, données) n'empêche pas de le choisir d'avance.
+        raisons_mode = [r for r in raisons if r in RAISONS_FICHIER]
+        if not reglages and not raisons_mode:
+            raisons_mode.append("reglages-inconnus")
+        if reglages and os.path.isfile(reglages) and not os.access(reglages, os.R_OK):
+            raisons_mode.append("reglages-illisibles")
+        elif reglages and porte_un_secret(reglages):
             raisons_mode.append("secret-non-migre")
+        installer = any(r in RAISONS_INSTALLATION for r in raisons)
         return {"disponible": not raisons, "raisons": raisons, "unite": self.unite, "mode": mode,
-                "mode_modifiable": not raisons_mode, "raisons_mode": raisons_mode}
+                "mode_modifiable": not raisons_mode, "raisons_mode": raisons_mode,
+                "commande_installation": (os.path.join(RACINE, "deploiement", "deployer.sh") + " installer-timer"
+                                          if installer else None)}
 
     def demander(self) -> str:
         """Dépose une demande (identifiant, date) de façon atomique dans les

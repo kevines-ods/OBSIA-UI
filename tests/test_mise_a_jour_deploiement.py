@@ -121,8 +121,9 @@ def main():
                  deploiement.Deploiement(systemctl=sc5, unite="u", environ=environ).etat()["raisons"] == [])
         verifier("réglages de l'interface inconnus : « reglages-inconnus »",
                  deploiement.Deploiement(systemctl=sc, unite="u", environ={}).etat()["raisons"] == ["reglages-inconnus"])
-        verifier("systemctl absent : « systemctl-introuvable »",
-                 deploiement.Deploiement(systemctl="", unite="u", environ=environ).etat()["raisons"] == ["systemctl-introuvable"])
+        sans_sc = deploiement.Deploiement(systemctl="", unite="u", environ=environ).etat()
+        verifier("systemctl absent : « systemctl-introuvable »", sans_sc["raisons"] == ["systemctl-introuvable"], str(sans_sc))
+        verifier("… et le mode n'est pas proposé sans fichier comparable", sans_sc["mode_modifiable"] is False, str(sans_sc))
 
         # 3. Écriture atomique du mode, par un lien.
         lien = os.path.join(racine, "lien.env")
@@ -162,6 +163,36 @@ def main():
         e = deploiement.Deploiement(systemctl=sc_s, unite="u", environ={"OBSIA_UI_ENV": secret}).etat()
         verifier("… et le mode n'est pas proposé, Mettre à jour l'est toujours",
                  e["disponible"] and not e["mode_modifiable"] and "secret-non-migre" in e["raisons_mode"], str(e))
+
+        # --- Relecture de #301 -------------------------------------------
+        # C. Le mode ne dépend que du fichier de réglages ; la commande d'installation se dit.
+        sc_c = faux_systemctl(os.path.join(racine, "t2"), f'"OBSIA_UI_ENV={reglages}" OBSIA_UI_TRACE={trace}')
+        e = deploiement.Deploiement(systemctl=sc_c, unite="u", environ=environ).etat()
+        verifier("un déployeur sans OBSIA_UI_DATA grise Mettre à jour, pas le mode",
+                 e["disponible"] is False and e["mode_modifiable"] is True and e["raisons_mode"] == [], str(e))
+        attendue = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(deploiement.__file__))),
+                                "deploiement", "deployer.sh") + " installer-timer"
+        verifier("une raison qui se règle en réinstallant le timer affiche la commande",
+                 e.get("commande_installation") == attendue, str(e.get("commande_installation")))
+        verifier("tout en place : aucune commande à afficher", d.etat().get("commande_installation") is None)
+        e = deploiement.Deploiement(systemctl=sc, unite="u", environ={}).etat()
+        verifier("réglages inconnus : une raison du mode aussi (le fichier)", e["raisons_mode"] == ["reglages-inconnus"], str(e))
+
+        # E. Un fichier de réglages illisible : une raison nommée.
+        illisible = ecrire(os.path.join(racine, "illisible.env"), "OBSIA_UI_MISE_A_JOUR=auto\n")
+        os.chmod(illisible, 0)
+        sc_e = faux_systemctl(os.path.join(racine, "t3"), f'"OBSIA_UI_ENV={illisible}" "OBSIA_UI_DATA={donnees}" OBSIA_UI_TRACE={trace}')
+        e = deploiement.Deploiement(systemctl=sc_e, unite="u", environ={"OBSIA_UI_ENV": illisible}).etat()
+        verifier("un fichier de réglages illisible : « reglages-illisibles », mode non lu",
+                 "reglages-illisibles" in e["raisons_mode"] and e["mode"] is None and not e["mode_modifiable"], str(e))
+
+        # F. Le même mode : rien à faire.
+        deploiement.ecrire_mode(reglages, "manuel")
+        avant = sorted(os.listdir(racine))
+        retour = deploiement.ecrire_mode(reglages, "manuel")
+        verifier("écrire le mode déjà écrit : ni copie ni écriture, « déjà »",
+                 retour == (None, None) and sorted(os.listdir(racine)) == avant, str(retour))
+        deploiement.ecrire_mode(reglages, "auto")
 
         # 5. La demande.
         identifiant = d.demander()
@@ -226,6 +257,16 @@ def main():
             verifier("le mode confirmé s'écrit, la restauration est rendue",
                      st == 200 and c.get("mode") == "manuel" and c.get("restauration", "").startswith("cp ")
                      and deploiement.lire_mode(reglages) == "manuel", (st, c))
+            st, c = requete("POST", "/mise-a-jour/mode", {"confirmation": "changer-de-mode", "mode": "manuel"})
+            verifier("le même mode : 200, « déjà manuel », sans copie",
+                     st == 200 and c.get("deja") is True and c.get("message") == "déjà manuel" and "copie" not in c, (st, c))
+            srv.dependances.deploiement = deploiement.Deploiement(systemctl=sc_e, unite="u", environ={"OBSIA_UI_ENV": illisible})
+            st, c = requete("POST", "/mise-a-jour/mode", {"confirmation": "changer-de-mode", "mode": "auto"})
+            verifier("un fichier illisible : 409 « reglages-illisibles », jamais 500",
+                     st == 409 and "reglages-illisibles" in c.get("raisons", []), (st, c))
+            st, c = requete("GET", "/mise-a-jour")
+            verifier("… et la section se lit (200)", st == 200, st)
+            srv.dependances.deploiement = d
             st, c = requete("POST", "/mise-a-jour/demande", {})
             verifier("Mettre à jour sans confirmation est refusé", st == 400, (st, c))
             st, c = requete("POST", "/mise-a-jour/demande", {"confirmation": "mettre-a-jour"})
@@ -253,6 +294,9 @@ def main():
             srv.server_close()
             fil.join(timeout=5)
     finally:
+        for nom in ("illisible.env",):
+            if os.path.exists(os.path.join(racine, nom)):
+                os.chmod(os.path.join(racine, nom), 0o600)
         shutil.rmtree(racine, ignore_errors=True)
 
 
