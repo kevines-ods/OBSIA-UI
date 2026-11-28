@@ -272,7 +272,17 @@ valeur_pour_unite() {
 MODE="auto"
 resoudre_mode() {
     MODE="auto"
-    [ -n "$FICHIER_REGLAGES" ] || resoudre_fichier_reglages 2>/dev/null || return 0
+    local pourquoi
+    if [ -z "$FICHIER_REGLAGES" ] && ! pourquoi=$(resoudre_fichier_reglages 2>&1); then
+        # Le repli en auto ne se tait pas : la trace dit qu'il a eu lieu, et pourquoi.
+        consigner "mode : fichier de réglages non résolu ($pourquoi) — mode auto par défaut"
+        return 0
+    fi
+    [ -n "$FICHIER_REGLAGES" ] || resoudre_fichier_reglages 2>/dev/null || true
+    if [ -e "$FICHIER_REGLAGES" ] && [ ! -r "$FICHIER_REGLAGES" ]; then
+        consigner "mode : $FICHIER_REGLAGES illisible — mode auto par défaut"
+        return 0
+    fi
     [ -r "$FICHIER_REGLAGES" ] || return 0
     local lu
     lu=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?OBSIA_UI_MISE_A_JOUR=["\'"'"']\{0,1\}\([^"\'"'"'[:space:]]*\).*/\2/p' "$FICHIER_REGLAGES" | tail -1)
@@ -311,6 +321,14 @@ consommer_demande() {
 }
 fin_de_demande() {
     local code=$?
+    if [ -n "$DEMANDE_ID" ] && [ "${REMETTRE_DEMANDE:-0}" = "1" ]; then
+        # Un report n'est pas une réponse : la demande retourne en place, et
+        # le passage suivant la servira (en manuel, sinon, plus rien n'avancerait).
+        if [ ! -e "$DEMANDE" ] && mv -f "$EN_COURS" "$DEMANDE" 2>/dev/null; then
+            consigner "demande $DEMANDE_ID : ${VERDICT}, reprise au passage suivant"
+            return
+        fi
+    fi
     if [ -n "$DEMANDE_ID" ]; then
         consigner "demande $DEMANDE_ID : ${VERDICT:-sortie (code $code)}"
         rm -f "$EN_COURS"
@@ -319,14 +337,31 @@ fin_de_demande() {
 
 # L'environnement de l'unité de l'interface : une valeur, déséchappée par
 # shlex (systemd la rend entre guillemets si elle porte une espace).
+# Le python qui déséchappe : celui du venv, sinon python3 ; aucun des deux, un
+# refus bruyant — jamais une sortie muette sous set -e.
+python_pour_installer() {
+    if [ -x "$VENV/bin/python" ]; then
+        printf '%s' "$VENV/bin/python"
+    elif command -v python3 >/dev/null 2>&1; then
+        command -v python3
+    else
+        return 1
+    fi
+}
 valeur_env_unite() {
-    local unite="$1" cle="$2"
-    systemctl --user show -p Environment --value "$unite" 2>/dev/null \
-        | python3 -c 'import shlex, sys
+    local unite="$1" cle="$2" python
+    if ! python=$(python_pour_installer); then
+        echo "Ni le python du venv ($VENV/bin/python), ni python3 : l'environnement de $unite ne peut pas être lu (déséchappement)." >&2
+        echo "  Installer python3, ou régler OBSIA_UI_VENV, puis relancer : $0 installer-timer" >&2
+        return 1
+    fi
+    local brut
+    brut=$(systemctl --user show -p Environment --value "$unite" 2>/dev/null || true)
+    printf '%s' "$brut" | "$python" -c 'import shlex, sys
 cle = sys.argv[1]
 for mot in shlex.split(sys.stdin.read()):
     if mot.startswith(cle + "="):
-        print(mot[len(cle) + 1:])' "$cle" 2>/dev/null | tail -1
+        print(mot[len(cle) + 1:])' "$cle" | tail -1
 }
 
 installer_timer() {
@@ -363,7 +398,7 @@ installer_timer() {
     # réglages est celui que l'unité de l'interface porte (jamais recalculé) ;
     # les données sont le défaut de config.py, que l'interface ne porte pas.
     local env_interface
-    env_interface=$(valeur_env_unite "$UNITE.service" OBSIA_UI_ENV)
+    env_interface=$(valeur_env_unite "$UNITE.service" OBSIA_UI_ENV) || exit 1
     if [ -n "$env_interface" ]; then
         IMPLICITES="$IMPLICITES
 Environment=\"OBSIA_UI_ENV=$(valeur_pour_unite "$env_interface")\""
@@ -516,6 +551,7 @@ if printf '%s' "$OCCUPATION" | grep -q '"occupe": *true'; then
     if [ "$ATTENDU" -lt "$ATTENTE_MAX" ]; then
         consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)"
         VERDICT="reportée : un tour est en cours"
+        REMETTRE_DEMANDE=1
         exit 0
     fi
     consigner "attente dépassée (${ATTENDU} s) : déploiement de $LOIN malgré un tour en cours"

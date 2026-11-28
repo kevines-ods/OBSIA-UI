@@ -51,12 +51,12 @@ def commander(cwd, *args):
     return subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
 
 
-PAGE = {"code": 200}
+PAGE = {"code": 200, "occupe": False}
 
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        corps = b'{"occupe": false}' if self.path == "/occupation" else b""
+        corps = (b'{"occupe": true}' if PAGE["occupe"] else b'{"occupe": false}') if self.path == "/occupation" else b""
         self.send_response(PAGE["code"])
         self.send_header("content-length", str(len(corps)))
         self.end_headers()
@@ -120,12 +120,12 @@ def main():
 
     def passer(**variantes):
         e = {**os.environ, **env}
+        e.pop("OBSIA_UI_URL_TEST", None)  # l'adresse se lit du lanceur, sauf variante
         for cle, valeur in variantes.items():
             if valeur is None:
                 e.pop(cle, None)
             else:
                 e[cle] = str(valeur)
-        e.pop("OBSIA_UI_URL_TEST", None)
         return subprocess.run(["bash", DEPLOYER], env=e, capture_output=True, text=True, timeout=180)
 
     def pousser(nom):
@@ -275,6 +275,65 @@ def main():
         with open(os.path.join(marqueurs, "systemctl.log"), encoding="utf-8") as f:
             verifier("… lu par systemctl --user show -p Environment de l'unité de l'interface",
                      "--user show -p Environment --value obsia-ui-essai-u3.service" in f.read())
+        # --- Relecture de #301 -------------------------------------------
+        # B. Un report (un tour en cours) remet la demande en place.
+        mode("manuel")
+        sommet = pousser("f.txt")
+        avant = tete()
+        deposer("dem-008")
+        PAGE["occupe"] = True
+        try:
+            r = passer()
+        finally:
+            PAGE["occupe"] = False
+        lignes = [l for l in trace_lue().splitlines() if "dem-008" in l]
+        verifier("un report remet la demande en place, la trace dit « reprise au passage suivant »",
+                 r.returncode == 0 and tete() == avant and os.path.exists(demande) and not os.path.exists(demande + ".en-cours")
+                 and lignes and "reprise au passage suivant" in lignes[-1], f"{lignes} demande={os.path.exists(demande)}")
+        r = passer()
+        verifier("… et le passage suivant la sert, en manuel", tete() == sommet
+                 and any("dem-008" in l and "déployé" in l for l in trace_lue().splitlines()), r.stderr[-200:])
+
+        # D. Un fichier de réglages qui ne se résout pas : le repli en auto se consigne.
+        mode(None)
+        xdg_env = os.path.join(xdg, "obsia-ui")
+        os.makedirs(xdg_env, exist_ok=True)
+        ecrire(os.path.join(xdg_env, ".env"), "OBSIA_UI_MISE_A_JOUR=manuel\n")
+        ecrire(os.path.join(clone, ".env"), "OBSIA_UI_MISE_A_JOUR=manuel\n")
+        avant_trace = trace_lue()
+        r = passer(OBSIA_UI_ENV=None, OBSIA_UI_URL_TEST=f"http://127.0.0.1:{port}")
+        nouvelles = trace_lue()[len(avant_trace):]
+        verifier("deux fichiers de réglages : le repli du mode en auto est consigné dans la trace",
+                 "mode" in nouvelles and "auto" in nouvelles, repr(nouvelles) + r.stderr[-200:])
+        os.remove(os.path.join(xdg_env, ".env"))
+        os.remove(os.path.join(clone, ".env"))
+
+        # A. installer-timer sans python3 : jamais une sortie muette.
+        sans_python = os.path.join(travail, "bin-sans-python")
+        os.makedirs(sans_python)
+        for dossier in ("/usr/bin", "/bin"):
+            for nom in os.listdir(dossier):
+                cible = os.path.join(sans_python, nom)
+                if not nom.startswith("python") and not os.path.exists(cible):
+                    os.symlink(os.path.join(dossier, nom), cible)
+        venv_vide = os.path.join(travail, "venv-vide")
+        os.makedirs(os.path.join(venv_vide, "bin"))
+        r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
+                           env={**os.environ, **env, "OBSIA_UI_DEPLOIEMENT": "obsia-ui-essai-u3-sans-python",
+                                "OBSIA_UI_VENV": venv_vide, "PATH": shims + os.pathsep + sans_python},
+                           capture_output=True, text=True, timeout=120)
+        verifier("installer-timer sans python (ni venv, ni python3) refuse bruyamment",
+                 r.returncode != 0 and "python" in r.stderr, f"rc={r.returncode} stderr={r.stderr[-300:]!r}")
+        os.symlink(shutil.which("python3"), os.path.join(venv_vide, "bin", "python"))
+        r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
+                           env={**os.environ, **env, "OBSIA_UI_DEPLOIEMENT": "obsia-ui-essai-u3-venv",
+                                "OBSIA_UI_VENV": venv_vide, "PATH": shims + os.pathsep + sans_python},
+                           capture_output=True, text=True, timeout=120)
+        service_venv = os.path.join(xdg, "systemd", "user", "obsia-ui-essai-u3-venv.service")
+        contenu = open(service_venv, encoding="utf-8").read() if os.path.exists(service_venv) else ""
+        verifier("… et, sans python3 dans le PATH, se sert du python du venv",
+                 r.returncode == 0 and 'Environment="OBSIA_UI_ENV=/srv/un coffre/obsia-ui.env"' in contenu,
+                 f"rc={r.returncode} {r.stderr[-200:]}")
     finally:
         page.shutdown()
         shutil.rmtree(travail, ignore_errors=True)
