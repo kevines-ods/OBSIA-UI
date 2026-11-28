@@ -27,6 +27,14 @@ Routes :
                                   « redémarrage nécessaire », « version locale
                                   modifiée », les 5 dernières fusions, la
                                   disponibilité — aucun fetch ; refus nommés
+  POST /mise-a-jour/mode          le mode du déployeur (U3) : {"confirmation":
+                                  "changer-de-mode", "mode": "auto"|"manuel"} ;
+                                  écriture atomique, copie datée, restauration
+                                  rendue ; 409 si grisé (raisons)
+  POST /mise-a-jour/demande       « Mettre à jour » (U3) : {"confirmation":
+                                  "mettre-a-jour"} ; 202 et l'identifiant ; la
+                                  ligne de trace se suit par GET
+                                  /mise-a-jour?demande=<id>
   POST /mise-a-jour/redemarrage   redémarre l'interface (U2) : {"confirmation":
                                   "redemarrer"}, jeton en en-tête seulement ; 202
                                   puis le geste, hors du fil ; 409 sans lanceur
@@ -136,6 +144,8 @@ ROUTES_GET = {
     tuple(["relais-journal"]): "_get_relais_journal",
     tuple(["mise-a-jour"]): "_get_mise_a_jour",
     tuple(["mise-a-jour", "redemarrage"]): "_get_geste_refuse",
+    tuple(["mise-a-jour", "mode"]): "_get_geste_refuse",
+    tuple(["mise-a-jour", "demande"]): "_get_geste_refuse",
 }
 
 ROUTES_POST = {
@@ -151,6 +161,8 @@ ROUTES_POST = {
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",
+    tuple(["mise-a-jour", "mode"]): "_post_mode",
+    tuple(["mise-a-jour", "demande"]): "_post_demande",
 }
 
 SESSIONS_POST = {
