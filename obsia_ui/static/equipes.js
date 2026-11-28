@@ -1057,7 +1057,13 @@ const RAISONS_DEPLOIEMENT = {
   "reglages-divergents": "le déployeur ne lit pas le même fichier de réglages que l'interface",
   "secret-non-migre": "le fichier de réglages porte encore OBSIA_UI_TOKEN : migrez-le d'abord (lancer-obsia-ui.sh migrer-secrets)",
 };
-const ESSAIS_DEMANDE = 300;
+// Le suivi d'une demande dure plus qu'un passage du timer (5 min, jusqu'à
+// 60 s de gigue, plus le déploiement). Au-delà, la demande reste suivie : sa
+// ligne se relit à la prochaine ouverture de la section (GET ?demande=<id>).
+const DUREE_SUIVI_DEMANDE_MS = 15 * 60 * 1000;
+const MESSAGE_ATTENTE_EPUISEE = "Toujours en attente : le verdict s'affichera à la prochaine ouverture de la section.";
+// L'identifiant d'une demande dont le verdict n'est pas encore lu.
+let demandeSuivie = "";
 // La commande de restauration du dernier changement de mode, gardée pour
 // l'affichage qui suit le rechargement de la section.
 let derniereRestauration = "";
@@ -1083,11 +1089,13 @@ function blocDeploiement(d) {
     ? `<p class="aide" id="mode-restauration">Pour revenir au fichier d'avant, à la main : <span class="path">${echapper(derniereRestauration)}</span></p>` : "";
   const raisonMaj = d.disponible ? ""
     : `<p class="aide" id="mise-a-jour-raison">« Mettre à jour » indisponible : ${echapper(raisonsDeploiement(d.raisons))}.</p>`;
+  const installation = d.commande_installation
+    ? `<p class="aide" id="commande-installation">À régler en (ré)installant le suivi : <span class="path">${echapper(d.commande_installation)}</span></p>` : "";
   return `<h3 class="sous-titre-mise-a-jour">Mode</h3>`
     + `<p>Mode actuel : <strong id="mode-actuel">${echapper(modeLu)}</strong> ${boutonsMode}</p>` + raisonMode + restauration
     + `<h3 class="sous-titre-mise-a-jour">Mettre à jour</h3>`
     + `<p><button type="button" id="bouton-mettre-a-jour" data-geste="demande"${d.disponible ? "" : " disabled"}>Mettre à jour</button></p>`
-    + raisonMaj + (dernierVerdict ? `<p id="demande-etat" class="aide">${echapper(dernierVerdict)}</p>`
+    + raisonMaj + installation + (dernierVerdict ? `<p id="demande-etat" class="aide">${echapper(dernierVerdict)}</p>`
       : `<p id="demande-etat" class="aide" hidden></p>`);
 }
 
@@ -1110,13 +1118,14 @@ async function mettreAJour() {
   if (!confirm("Mettre à jour maintenant ? Le service redémarrera ; en cas d'échec, il revient au commit d'avant.")) return;
   await tenter(async () => {
     const { id } = await appel("POST", "/mise-a-jour/demande", { confirmation: "mettre-a-jour" });
+    demandeSuivie = id;
     const etat = document.getElementById("demande-etat");
     const bouton = document.getElementById("bouton-mettre-a-jour");
     if (bouton) bouton.disabled = true;
     const debut = Date.now();
     const dire = (t) => { if (etat) { etat.hidden = false; etat.textContent = t; } };
     dire("Demande enregistrée, en attente.");
-    for (let essai = 0; essai < ESSAIS_DEMANDE; essai += 1) {
+    while (Date.now() - debut < DUREE_SUIVI_DEMANDE_MS) {
       await new Promise((r) => setTimeout(r, ATTENTE_REDEMARRAGE_MS));
       let lu = null;
       try {
@@ -1128,10 +1137,12 @@ async function mettreAJour() {
       if (lu.demande && lu.demande.ligne) {
         // Le verdict, puis la section relue : commit servi, disponibilité.
         dernierVerdict = `Verdict : ${lu.demande.ligne}`;
+        demandeSuivie = "";
         return chargerMiseAJour();
       }
       dire(`Demande enregistrée, en attente depuis ${Math.round((Date.now() - debut) / 1000)} s.`);
     }
+    dire(MESSAGE_ATTENTE_EPUISEE);
     if (bouton) bouton.disabled = false;
     return undefined;
   });
@@ -1172,8 +1183,12 @@ async function redemarrerInterface() {
 
 function chargerMiseAJour() {
   return tenter(async () => {
-    const e = await appel("GET", "/mise-a-jour");
+    const e = await appel("GET", demandeSuivie ? `/mise-a-jour?demande=${encodeURIComponent(demandeSuivie)}` : "/mise-a-jour");
     demarreAConnu = e.demarre_a;
+    if (demandeSuivie && e.demande && e.demande.ligne) {
+      dernierVerdict = `Verdict : ${e.demande.ligne}`;
+      demandeSuivie = "";
+    }
     const bloc = document.getElementById("mise-a-jour");
     const tete = `<div class="panel-head">Mise à jour</div>`;
     bloc.onclick = (ev) => {

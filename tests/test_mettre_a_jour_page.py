@@ -30,6 +30,9 @@ ATTENDUS = [
     "puis il affiche la ligne de trace qui porte son identifiant — un retour arrière compris",
     "après le verdict, la section se relit (le commit servi) et le verdict reste affiché",
     "sans timer, les deux gestes sont grisés, et la raison est dite",
+    "une raison qui se règle en réinstallant le timer affiche la commande",
+    "le suivi d'une demande dure au moins 15 min (plus qu'un passage du timer)",
+    "au-delà, l'écran dit que le verdict s'affichera à la prochaine ouverture",
     "un secret non migré grise le mode seul, et dit de le migrer",
 ]
 ECHECS = []

@@ -3224,7 +3224,8 @@ async function scenarioMettreAJour() {
     statut: 200, corps: chemin === "/mise-a-jour" ? { ...ETAT_MISE_A_JOUR, deploiement } : donneesPlausibles(methode, chemin),
   });
   const grise = await ouvrirEtLaisserFaire(servir({ disponible: false, raisons: ["timer-absent"], mode: "auto",
-    mode_modifiable: false, raisons_mode: ["timer-absent"] }));
+    mode_modifiable: false, raisons_mode: ["timer-absent"],
+    commande_installation: "/srv/clone/deploiement/deployer.sh installer-timer" }));
   await grise.cliquer("bouton-mise-a-jour");
   const htmlGrise = String(grise.el("mise-a-jour").innerHTML);
   const secret = await ouvrirEtLaisserFaire(servir({ disponible: true, raisons: [], mode: "auto",
@@ -3251,6 +3252,15 @@ async function scenarioMettreAJour() {
     verif("sans timer, les deux gestes sont grisés, et la raison est dite",
       /bouton-mettre-a-jour"[^>]*disabled/.test(htmlGrise) && /bouton-mode-manuel"[^>]*disabled/.test(htmlGrise)
       && htmlGrise.includes("le suivi automatique n'est pas installé"), htmlGrise.slice(-700)),
+    // Relecture de #301 (C, G) : la commande d'installation, et un suivi plus
+    // long qu'un passage du timer, qui dit où le verdict se lira ensuite.
+    verif("une raison qui se règle en réinstallant le timer affiche la commande",
+      htmlGrise.includes("/srv/clone/deploiement/deployer.sh installer-timer"), htmlGrise.slice(-700)),
+    verif("le suivi d'une demande dure au moins 15 min (plus qu'un passage du timer)",
+      (() => { try { return page.dansPage("DUREE_SUIVI_DEMANDE_MS") >= 15 * 60 * 1000; } catch (e) { return false; } })(), ""),
+    verif("au-delà, l'écran dit que le verdict s'affichera à la prochaine ouverture",
+      (() => { try { return String(page.dansPage("MESSAGE_ATTENTE_EPUISEE")).includes("prochaine ouverture de la section"); }
+        catch (e) { return false; } })(), ""),
     verif("un secret non migré grise le mode seul, et dit de le migrer",
       /bouton-mode-manuel"[^>]*disabled/.test(htmlSecret) && !/bouton-mettre-a-jour"[^>]*disabled/.test(htmlSecret)
       && htmlSecret.includes("migrez-le d'abord"), htmlSecret.slice(-700)),
