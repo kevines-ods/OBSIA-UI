@@ -6,12 +6,14 @@ chaque premier envoi, et « le premier modèle annoncé » était le plus lourd.
 
 Ce que cette suite prouve :
 
-  1. `OBSIA_UI_DELAI_MODELE` règle le délai des deux fournisseurs directs ;
-     45 s par défaut ; une valeur illisible ou nulle est refusée au démarrage,
-     en la nommant.
-  2. C'est le délai réglé qui gouverne : un serveur qui répond sous lui donne
-     sa réponse, au-delà l'erreur le dit — à l'attente de la réponse comme au
-     silence entre deux morceaux d'une réponse déjà commencée.
+  1. `OBSIA_UI_DELAI_MODELE` règle le **silence en cours de réponse** des deux
+     fournisseurs directs — 45 s par défaut ; `OBSIA_UI_DELAI_DEMARRAGE` règle
+     l'attente du **premier octet** — 180 s par défaut, pour laisser un
+     chargement à froid (swap llama-swap) finir. Une valeur illisible, nulle ou
+     infinie est refusée au démarrage, en la nommant.
+  2. Le premier octet attend le délai de démarrage : un serveur qui répond sous
+     lui donne sa réponse, au-delà l'erreur le dit ; le silence entre deux
+     morceaux d'une réponse déjà commencée, lui, garde le délai de silence.
   3. `OBSIA_UI_MODELE_PAR_DEFAUT` est le modèle d'une session ouverte sans
      modèle — avant « le premier annoncé », qui reste le repli ; s'il n'est pas
      annoncé, le tour le dit en nommant les modèles annoncés, et la session ne
@@ -90,7 +92,7 @@ def main():
         "OBSIA_UI_OPENAI_API_KEY": "cle-factice",
     }
     os.environ.update(base_env)
-    for v in ("OBSIA_UI_DELAI_MODELE", "OBSIA_UI_MODELE_PAR_DEFAUT"):
+    for v in ("OBSIA_UI_DELAI_MODELE", "OBSIA_UI_DELAI_DEMARRAGE", "OBSIA_UI_MODELE_PAR_DEFAUT"):
         os.environ.pop(v, None)
     from obsia_ui import config, server
     # Le fournisseur se construit dans le paquet `gestionnaire` : `server` ne le
@@ -98,23 +100,33 @@ def main():
     from obsia_ui.gestionnaire import commun
 
     try:
-        # -- 1. le délai -------------------------------------------------------
+        # -- 1. les délais ------------------------------------------------------
         cfg = config.charger()
-        verifier("sans réglage, le délai vaut 45 s", cfg.delai_modele == 45.0, str(cfg.delai_modele))
+        verifier("sans réglage, le délai de silence vaut 45 s", cfg.delai_modele == 45.0, str(cfg.delai_modele))
+        verifier("sans réglage, le délai de démarrage vaut 180 s", cfg.delai_demarrage == 180.0, str(cfg.delai_demarrage))
         for nom in ("openai_compat",):
             f = commun._construire_fournisseur(cfg, nom, "m")
-            verifier(f"{nom} reçoit le délai réglé", f.delai_connexion == 45.0, str(f.delai_connexion))
-        for mauvais in ("abc", "0", "-3", "nan", "inf"):
-            r = subprocess.run([sys.executable, "-c", "from obsia_ui import config; config.charger()"],
-                               cwd=RACINE, env={**os.environ, "OBSIA_UI_DELAI_MODELE": mauvais}, capture_output=True, text=True)
-            verifier(f"un délai illisible ou nul ({mauvais!r}) est refusé au démarrage, en le nommant",
-                     r.returncode != 0 and "OBSIA_UI_DELAI_MODELE" in r.stderr, r.stderr.strip()[-120:])
+            verifier(f"{nom} reçoit le délai de silence réglé", f.delai_connexion == 45.0, str(f.delai_connexion))
+            verifier(f"{nom} reçoit le délai de démarrage réglé", f.delai_demarrage == 180.0, str(f.delai_demarrage))
+        for variable in ("OBSIA_UI_DELAI_MODELE", "OBSIA_UI_DELAI_DEMARRAGE"):
+            for mauvais in ("abc", "0", "-3", "nan", "inf"):
+                r = subprocess.run([sys.executable, "-c", "from obsia_ui import config; config.charger()"],
+                                   cwd=RACINE, env={**os.environ, variable: mauvais}, capture_output=True, text=True)
+                verifier(f"un délai illisible ou nul ({variable}={mauvais!r}) est refusé au démarrage, en le nommant",
+                         r.returncode != 0 and variable in r.stderr, r.stderr.strip()[-120:])
+        r = subprocess.run([sys.executable, "-c", "from obsia_ui import config; config.charger()"],
+                           cwd=RACINE, env={**os.environ, "OBSIA_UI_DELAI_DEMARRAGE": "30"}, capture_output=True, text=True)
+        verifier("un délai de démarrage plus court que le délai de silence est refusé, en le nommant",
+                 r.returncode != 0 and "OBSIA_UI_DELAI_DEMARRAGE" in r.stderr and "OBSIA_UI_DELAI_MODELE" in r.stderr,
+                 r.stderr.strip()[-140:])
 
         # -- 2 et 3. un serveur lent, et le modèle par défaut ----------------------
         os.environ["OBSIA_UI_DELAI_MODELE"] = "4"
+        os.environ["OBSIA_UI_DELAI_DEMARRAGE"] = "6"
         os.environ["OBSIA_UI_MODELE_PAR_DEFAUT"] = "lfm2.5"
         cfg = config.charger()
         verifier("OBSIA_UI_DELAI_MODELE est lu", cfg.delai_modele == 4.0)
+        verifier("OBSIA_UI_DELAI_DEMARRAGE est lu", cfg.delai_demarrage == 6.0)
         verifier("OBSIA_UI_MODELE_PAR_DEFAUT est lu", cfg.modele_par_defaut == "lfm2.5")
         srv = server.construire_serveur(cfg)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -130,29 +142,6 @@ def main():
             return r.status, (json.loads(brut) if brut else {})
 
         _, s = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat"})
-        lenteur["s"] = 2.5
-        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Bonjour"})
-        tour = {}
-        for _ in range(200):
-            tours = appel("GET", f"/sessions/{s['id']}")[1].get("tours", [])
-            if tours and tours[-1].get("termine"):
-                tour = tours[-1]
-                break
-            time.sleep(0.05)
-        verifier("un serveur qui répond en 2,5 s, sous le délai réglé de 4 s, donne sa réponse",
-                 tour.get("reponse") == "arrive encore" and not tour.get("erreur"), str(tour))
-        verifier("sans modèle, la session part sur OBSIA_UI_MODELE_PAR_DEFAUT, pas sur le premier annoncé",
-                 recus and recus[-1].get("model") == "lfm2.5", str(recus[-1].get("model") if recus else None))
-
-        lenteur["s"] = 6.0
-        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Trop lent"})
-        for _ in range(300):
-            tours = appel("GET", f"/sessions/{s['id']}")[1].get("tours", [])
-            if len(tours) == 2 and tours[-1].get("termine"):
-                break
-            time.sleep(0.05)
-        verifier("au-delà du délai réglé, l'erreur le dit lisiblement",
-                 "pas de réponse dans le délai" in (tours[-1].get("erreur") or ""), tours[-1].get("erreur", ""))
 
         def dernier_tour(attendus):
             for _ in range(300):
@@ -162,9 +151,33 @@ def main():
                 time.sleep(0.05)
             return {}
 
+        lenteur["s"] = 2.5
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Bonjour"})
+        tour = dernier_tour(1)
+        verifier("un serveur qui répond en 2,5 s, sous les deux délais, donne sa réponse",
+                 tour.get("reponse") == "arrive encore" and not tour.get("erreur"), str(tour))
+        verifier("sans modèle, la session part sur OBSIA_UI_MODELE_PAR_DEFAUT, pas sur le premier annoncé",
+                 recus and recus[-1].get("model") == "lfm2.5", str(recus[-1].get("model") if recus else None))
+
+        # Un premier octet plus long que le délai de silence (4 s) mais sous le
+        # délai de démarrage (6 s) : c'est le chargement à froid (swap
+        # llama-swap) — il ne doit plus échouer.
+        lenteur["s"] = 5.0
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Chargement à froid"})
+        froid = dernier_tour(2)
+        verifier("un premier octet au-delà du délai de silence mais sous le délai de démarrage donne sa réponse",
+                 froid.get("reponse") == "arrive encore" and not froid.get("erreur"), str(froid))
+
+        # Au-delà du délai de démarrage, le premier octet est dit muet.
+        lenteur["s"] = 8.0
+        appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Démarrage trop lent"})
+        muet = dernier_tour(3)
+        verifier("au-delà du délai de démarrage, l'erreur le dit lisiblement",
+                 "pas de réponse dans le délai" in (muet.get("erreur") or ""), muet.get("erreur", ""))
+
         lenteur["s"], lenteur["silence"] = 0.0, 6.0
         appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "Silence au milieu"})
-        coupe = dernier_tour(3)
+        coupe = dernier_tour(4)
         verifier("un silence entre deux morceaux, au-delà du délai, est dit aussi",
                  coupe.get("reponse") == "arrive" and "s'est tu au milieu de sa réponse" in (coupe.get("erreur") or ""), str(coupe))
         lenteur["silence"] = 0.0

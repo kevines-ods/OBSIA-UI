@@ -224,7 +224,7 @@ def _construire_fournisseur(
     if fournisseur == "openai_compat":
         return OpenAICompatProvider(
             config.openai_base_url, config.openai_cle_api, modele, delai_connexion=config.delai_modele,
-            effort=effort, format_reponse=format_reponse,
+            delai_demarrage=config.delai_demarrage, effort=effort, format_reponse=format_reponse,
         )
     if fournisseur.startswith(module_fournisseurs.PREFIXE):
         # Un fournisseur enregistré au panneau (phase 18, tranche D) : sa clé
@@ -251,6 +251,7 @@ def _construire_fournisseur(
                 "panneau Fournisseurs."
             )
         return OpenAICompatProvider(enregistre["adresse"], cle, modele, delai_connexion=config.delai_modele,
+                                    delai_demarrage=config.delai_demarrage,
                                     effort=effort, cle_requise=not local, format_reponse=format_reponse)
     if fournisseur == "acp":
         # `modele` porte ici le nom de l'agent à lancer (docs/ACP.md). Le dossier

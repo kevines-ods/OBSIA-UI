@@ -482,7 +482,7 @@ La première version est fonctionnelle et couverte par les tests ci-dessus : plu
 
 L'interface visible est `obsia_ui/static/app.html` (sobre, sombre, polices auto-hébergées), conforme à `docs/DESIGN.md`.
 
-**Le silence toléré d'un agent en ligne de commande** est de **300 s** : passé ce temps sans un mot du pont ACP, l'interface le dit injoignable (`docs/ACP.md`). `OBSIA_UI_DELAI_REPONSE` le règle, en secondes — 900 pour un gros modèle qui réfléchit longtemps, par exemple ; vide, c'est 300, et une valeur illisible, nulle ou infinie est refusée au démarrage en nommant la variable, comme `OBSIA_UI_DELAI_MODELE`.
+**Le silence toléré d'un agent en ligne de commande** est de **300 s** : passé ce temps sans un mot du pont ACP, l'interface le dit injoignable (`docs/ACP.md`). `OBSIA_UI_DELAI_REPONSE` le règle, en secondes — 900 pour un gros modèle qui réfléchit longtemps, par exemple ; vide, c'est 300, et une valeur illisible, nulle ou infinie est refusée au démarrage en nommant la variable, comme `OBSIA_UI_DELAI_MODELE`. Pour un **fournisseur direct** (API compatible OpenAI), deux délais distincts : `OBSIA_UI_DELAI_MODELE` (45 s par défaut) borne le **silence en cours de réponse** ; `OBSIA_UI_DELAI_DEMARRAGE` (180 s par défaut) borne l'attente du **premier octet**, pour laisser un chargement à froid (swap llama-swap : décharger puis recharger un modèle, calage MTP compris) finir — il est refusé s'il est réglé plus court que le silence.
 
 **La suite** — `docs/PLAN.md` compte dix-huit phases : les dix-sept premières sont livrées, la phase 18 (retours du test mobile du 2026-10-19) est ouverte.
 

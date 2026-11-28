@@ -60,7 +60,7 @@ with open(os.path.join(donnees, "fournisseurs.json"), "w", encoding="utf-8") as 
 
 os.environ.pop("OBSIA_UI_SECRETS_ATTENDUS", None)
 config = types.SimpleNamespace(dossier_donnees=donnees, openai_cle_api="", openai_base_url="",
-                               delai_modele=5.0)
+                               delai_modele=5.0, delai_demarrage=180.0)
 
 try:
     modeles = commun._construire_fournisseur(config, "enregistre:local1", "").modeles()
