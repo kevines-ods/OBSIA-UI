@@ -19,6 +19,7 @@ from .chantiers import ChantiersMixin
 from .demandes import DemandesMixin
 from .relais import RelaisMixin
 from .mise_a_jour import MiseAJourMixin
+from .tests import TestsMixin
 
 
 class Gestionnaire(
@@ -33,6 +34,7 @@ class Gestionnaire(
     DemandesMixin,
     RelaisMixin,
     MiseAJourMixin,
+    TestsMixin,
     BaseHTTPRequestHandler,
 ):
     """Le gestionnaire HTTP du serveur : un domaine par mixin."""

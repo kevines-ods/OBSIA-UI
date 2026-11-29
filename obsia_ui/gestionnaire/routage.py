@@ -146,6 +146,8 @@ ROUTES_GET = {
     tuple(["mise-a-jour", "redemarrage"]): "_get_geste_refuse",
     tuple(["mise-a-jour", "mode"]): "_get_geste_refuse",
     tuple(["mise-a-jour", "demande"]): "_get_geste_refuse",
+    tuple(["tests"]): "_get_tests",
+    tuple(["tests", "passer"]): "_get_geste_refuse",
 }
 
 ROUTES_POST = {
@@ -163,6 +165,7 @@ ROUTES_POST = {
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",
     tuple(["mise-a-jour", "mode"]): "_post_mode",
     tuple(["mise-a-jour", "demande"]): "_post_demande",
+    tuple(["tests", "passer"]): "_post_tests_passer",
 }
 
 SESSIONS_POST = {

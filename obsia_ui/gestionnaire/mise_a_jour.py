@@ -25,7 +25,9 @@ from .. import redemarrage as module_redemarrage
 
 #: Chaque geste, et le mot que son corps doit porter dans `confirmation` :
 #: la boîte de dialogue de la page ne suffit pas, le serveur le revérifie.
-CONFIRMATIONS = {"redemarrage": "redemarrer", "mode": "changer-de-mode", "demande": "mettre-a-jour"}
+#: `passer` est le geste unique de la section « Tests » (lancer les suites).
+CONFIRMATIONS = {"redemarrage": "redemarrer", "mode": "changer-de-mode",
+                 "demande": "mettre-a-jour", "passer": "lancer-les-tests"}
 
 #: Le journal des gestes, dans le dossier de données de l'interface : une
 #: **copie** — ce qui a été déployé se lit dans la trace du déployeur et Git.
@@ -96,7 +98,7 @@ class MiseAJourMixin:
         """Appelé par le socle sur tout POST sans jeton valable : s'il visait
         un geste, le refus se consigne comme les autres."""
         morceaux = [p for p in chemin.split("/") if p]
-        if len(morceaux) == 2 and morceaux[0] == "mise-a-jour" and morceaux[1] in CONFIRMATIONS:
+        if len(morceaux) == 2 and morceaux[0] in ("mise-a-jour", "tests") and morceaux[1] in CONFIRMATIONS:
             consigner_geste(self.deps.config.dossier_donnees, morceaux[1], "refusé", "sans jeton", fichier=False)
 
     def _garde_geste(self, geste: str, corps: dict) -> bool:
