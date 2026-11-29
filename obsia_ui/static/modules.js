@@ -156,6 +156,8 @@ for (const m of [
   { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
   // Cadrage du menu « Mise à jour », U1 : la version en service, en lecture seule.
   { id: "mise-a-jour", titre: "Mise à jour", element: "mise-a-jour", entree: true, charger: () => chargerMiseAJour() },
+  // Cadrage du menu « Tests » : l'unité des suites, lue depuis l'écran (état, demande).
+  { id: "tests", titre: "Tests", element: "tests", entree: true, charger: () => chargerTests() },
   { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
   // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.

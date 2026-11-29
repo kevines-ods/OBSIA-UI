@@ -16,7 +16,7 @@ from http.server import ThreadingHTTPServer
 from . import (efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
                deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
-               versions as module_versions)
+               tests_suites as module_tests, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
 
@@ -107,6 +107,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         redemarrage=module_redemarrage.detecter(),
         # Tranche U3 : le déployeur, systemctl résolu ici, son état relu à chaque lecture.
         deploiement=module_deploiement.Deploiement(),
+        # La section « Tests » : l'unité des suites, systemctl résolu ici, son état relu à chaque lecture.
+        tests=module_tests.Tests(),
     )
 
 

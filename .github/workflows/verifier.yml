@@ -471,6 +471,11 @@ jobs:
           lancer python3 tests/test_redemarrage.py
           lancer python3 tests/test_mise_a_jour_deploiement.py
           lancer python3 tests/test_deploiement_demande.py
+          # La section « Tests » : l'unité des suites lue depuis l'écran (faux
+          # systemctl, routes), et `deploiement/tester.sh` de bout en bout (faux
+          # python3/systemctl/sops, amont nu local, demandes servies).
+          lancer python3 tests/test_tests_suites.py
+          lancer python3 tests/test_tests_passer.py
           lancer python3 tests/test_releve_relais_page.py
           # La clé d'abonnement de vibe en bac (2026-11-18) : lue dans
           # ~/.vibe/.env à chaque départ, passée au processus ; jamais recopiée.

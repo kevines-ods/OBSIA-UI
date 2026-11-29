@@ -1227,3 +1227,100 @@ function chargerMiseAJour() {
       + fusions + blocDeploiement(e.deploiement) + blocRedemarrage(e.redemarrage) + `</div>`;
   });
 }
+
+// ── La section « Tests » ─────────────────────────────────────────────────────
+// L'unité des suites (obsia-ui-tests), lue depuis l'écran : son état, ses
+// raisons d'être grisée, la commande d'installation, le dernier passage, et
+// « Lancer les tests » (une demande déposée, servie par l'unité). Rien ne se
+// devine : chaque supposition qui échoue arrive en raison nommée.
+const RAISONS_TESTS = {
+  "systemctl-introuvable": "systemctl est introuvable",
+  "service-absent": "l'unité des tests n'est pas installée (tester.sh installer-timer)",
+  "clone-absent": "l'unité ne porte pas OBSIA_UI_CLONE_TESTS",
+  "trace-absente": "l'unité ne porte pas OBSIA_UI_TRACE_TESTS",
+  "donnees-absentes": "l'unité ne porte pas OBSIA_UI_DATA_TESTS",
+};
+
+// Le suivi d'une demande de tests (le passage dure une grosse quinzaine de
+// minutes, au-delà du passage du timer de déploiement) : on l'attend plus
+// longtemps qu'une mise à jour, et au-delà la demande reste suivie — sa ligne
+// se relit à la prochaine ouverture de la section.
+const DUREE_SUIVI_TESTS_MS = 25 * 60 * 1000;
+// L'identifiant de la demande de tests dont le verdict n'est pas encore lu.
+let demandeTestsSuivie = "";
+
+function raisonsTests(liste) {
+  return liste.map((x) => RAISONS_TESTS[x] || x).join(" ; ");
+}
+
+function blocTests(t) {
+  if (!t) return "";
+  const automatique = t.automatique ? "les suites se relancent seules (timer actif)"
+    : "les suites ne se relancent pas seules (timer inactif ou absent)";
+  const dernier = t.dernier_passage ? `Dernier passage : ${t.dernier_passage}` : "Aucun passage encore tracé.";
+  const raison = t.disponible ? ""
+    : `<p class="aide" id="tests-raison">« Lancer les tests » indisponible : ${echapper(raisonsTests(t.raisons))}.</p>`;
+  const installation = t.commande_installation
+    ? `<p class="aide" id="tests-commande-installation">À régler en (ré)installant le suivi : <span class="path">${echapper(t.commande_installation)}</span></p>` : "";
+  const chemins = (t.clone || t.trace)
+    ? `<p class="aide">Clone : <span class="path" title="${attribut(t.clone || "")}">${echapper(t.clone || "—")}</span>`
+      + ` · Trace : <span class="path" title="${attribut(t.trace || "")}">${echapper(t.trace || "—")}</span></p>` : "";
+  return `<h3 class="sous-titre-mise-a-jour">Suites de tests</h3>`
+    + `<p>Unité : <strong>${echapper(t.unite)}</strong> — ${echapper(automatique)}.</p>`
+    + `<p id="tests-dernier" class="aide">${echapper(dernier)}</p>` + chemins
+    + `<h3 class="sous-titre-mise-a-jour">Lancer les tests</h3>`
+    + `<p><button type="button" id="bouton-lancer-tests" data-geste="passer"${t.disponible ? "" : " disabled"}>Lancer les tests</button></p>`
+    + raison + installation
+    + `<p id="tests-etat" class="aide" hidden></p>`;
+}
+
+// « Lancer les tests » : la demande, puis sa ligne de trace — celle qui porte
+// **son** identifiant. Le passage est long : le suivi ne s'arrête pas à une
+// lecture qui échoue.
+async function lancerTests() {
+  if (!confirm("Lancer les tests maintenant ? Les suites tournent une grosse quinzaine de minutes ; l'alerte de secours part en cas d'échec.")) return;
+  await tenter(async () => {
+    const { id } = await appel("POST", "/tests/passer", { confirmation: "lancer-les-tests" });
+    demandeTestsSuivie = id;
+    const etat = document.getElementById("tests-etat");
+    const bouton = document.getElementById("bouton-lancer-tests");
+    if (bouton) bouton.disabled = true;
+    const debut = Date.now();
+    const dire = (t) => { if (etat) { etat.hidden = false; etat.textContent = t; } };
+    dire("Demande enregistrée, les suites démarrent.");
+    while (Date.now() - debut < DUREE_SUIVI_TESTS_MS) {
+      await new Promise((r) => setTimeout(r, ATTENTE_REDEMARRAGE_MS));
+      let lu = null;
+      try {
+        lu = await appel("GET", `/tests?demande=${encodeURIComponent(id)}`);
+      } catch (e) {
+        dire(`Demande enregistrée — lecture en attente (${Math.round((Date.now() - debut) / 1000)} s).`);
+        continue;
+      }
+      if (lu.demande && lu.demande.ligne) {
+        dire(`Verdict : ${lu.demande.ligne}`);
+        demandeTestsSuivie = "";
+        return chargerTests();
+      }
+      dire(`Demande enregistrée, en attente depuis ${Math.round((Date.now() - debut) / 1000)} s.`);
+    }
+    dire(MESSAGE_ATTENTE_EPUISEE);
+    if (bouton) bouton.disabled = false;
+    return undefined;
+  });
+}
+
+function chargerTests() {
+  return tenter(async () => {
+    const e = await appel("GET", demandeTestsSuivie ? `/tests?demande=${encodeURIComponent(demandeTestsSuivie)}` : "/tests");
+    const bloc = document.getElementById("tests");
+    const tete = `<div class="panel-head">Tests</div>`;
+    bloc.onclick = (ev) => {
+      const cible = ev && ev.target && ev.target.closest ? ev.target.closest("[data-geste]") : null;
+      if (!cible || cible.disabled) return undefined;
+      if (cible.dataset.geste === "passer") return lancerTests();
+      return undefined;
+    };
+    bloc.innerHTML = tete + `<div class="panel-body mise-a-jour">` + blocTests(e) + `</div>`;
+  });
+}

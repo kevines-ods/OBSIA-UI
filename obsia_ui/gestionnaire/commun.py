@@ -346,6 +346,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
+        "tests",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -356,7 +357,8 @@ class Dependances:
                  pupitre: sous_agents.Pupitre, terminaux: terminal.Registre,
                  arretables: dict, verrou_arretables: threading.Lock,
                  reveils: Reveils | None = None, file_demandes=None,
-                 journal_demandes=None, mise_a_jour=None, redemarrage=None, deploiement=None) -> None:
+                 journal_demandes=None, mise_a_jour=None, redemarrage=None, deploiement=None,
+                 tests=None) -> None:
         self.config = config
         # Tranche U1 : le lecteur du clone, construit au démarrage — c'est là
         # que se fige le commit en service (`mise_a_jour.Lecteur`).
@@ -365,6 +367,8 @@ class Dependances:
         self.redemarrage = redemarrage
         # Tranche U3 : l'unité du déployeur, vue de l'interface (mode, demande).
         self.deploiement = deploiement
+        # La section « Tests » : l'unité des suites, vue de l'interface.
+        self.tests = tests
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs

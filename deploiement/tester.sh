@@ -18,6 +18,8 @@
 # Rien n'est deviné :
 #   OBSIA_UI_CLONE_TESTS   le clone où tournent les suites (obligatoire).
 #   OBSIA_UI_TRACE_TESTS   le journal Markdown de chaque tentative (obligatoire).
+#   OBSIA_UI_DATA_TESTS    le dossier des demandes déposées par l'interface
+#                          (« Lancer les tests ») ; l'unité le porte.
 #   python3 du PATH        le python des suites (avec segno, comme la CI). Jamais
 #                          le venv : sous $HOME, le bac des serveurs MCP le masque.
 #   OBSIA_UI_NTFY_URL / _JETON / _SUJET  la notification de secours, lue de
@@ -48,6 +50,13 @@ SECRETS_COMMUN="${OBSIA_UI_SECRETS_COMMUN:-${XDG_CONFIG_HOME:-$HOME/.config}/obs
 VERROU="${OBSIA_UI_VERROU_TESTS:-${XDG_RUNTIME_DIR:-/tmp}/obsia-ui-tests.lock}"
 CHEMIN_UNITES="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 NOM_TIMER="${OBSIA_UI_TESTS_UNITE:-obsia-ui-tests}"
+# Les demandes que l'interface dépose pour « Lancer les tests » (même régime que
+# le déployeur : un fichier atomique, un identifiant, un verdict dans la trace).
+DONNEES_TESTS="${OBSIA_UI_DATA_TESTS:-${XDG_DATA_HOME:-$HOME/.local/share}/obsia-ui-tests/data}"
+DEMANDE="$DONNEES_TESTS/demande-de-tests"
+EN_COURS="$DEMANDE.en-cours"
+DEMANDE_ID=""
+VERDICT=""
 
 commande="${1:-passer}"
 
@@ -75,6 +84,32 @@ consigner() {
     local trace
     trace=$(resoudre_trace) || return 0
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$trace"
+}
+
+# ── La demande déposée par l'interface ───────────────────────────────────────
+# Même protocole que le déployeur : le fichier `demande-de-tests` porte `id=` et
+# `date=` ; le passage qui le trouve le consomme (renomme en `.en-cours`), et le
+# verdict est tracé sous la forme « demande <id> : <verdict> », que l'interface
+# relit par `?demande=<id>`.
+identifiant_de() {
+    sed -n 's/^id=\([0-9a-f]\{12\}\)$/\1/p' "$1" 2>/dev/null | tail -1
+}
+
+consommer_demande() {
+    [ -f "$DEMANDE" ] || return 0
+    mkdir -p "$(dirname "$EN_COURS")"
+    mv -f "$DEMANDE" "$EN_COURS" 2>/dev/null || return 0
+    DEMANDE_ID=$(identifiant_de "$EN_COURS")
+    if [ -z "$DEMANDE_ID" ]; then
+        rm -f "$EN_COURS"
+    fi
+}
+
+clore_demande() {
+    if [ -n "${DEMANDE_ID:-}" ]; then
+        consigner "demande $DEMANDE_ID : ${VERDICT:-sortie}"
+        rm -f "$EN_COURS"
+    fi
 }
 
 # La barrière anti-secret de la trace (mêmes formes que deployer.sh) : la trace
@@ -212,13 +247,20 @@ tester() {
         exit 0
     fi
 
+    # La demande déposée par l'interface (s'il y en a une) est servie par ce
+    # passage : consommée, son verdict est tracé sous son identifiant à la sortie.
+    consommer_demande
+    trap clore_demande EXIT
+
     if [ ! -d "$CLONE_TESTS/.git" ]; then
+        VERDICT="clone absent"
         consigner "échec : le clone $CLONE_TESTS n'existe pas — relancer « $0 installer-timer » pour le créer"
         notifier_echec "tests impossibles" "le clone de tests n'existe pas ($CLONE_TESTS)"
         exit 1
     fi
 
     if ! git -C "$CLONE_TESTS" fetch --quiet origin; then
+        VERDICT="fetch refusé"
         consigner "échec : le fetch de origin a refusé"
         notifier_echec "tests impossibles" "le fetch de origin a refusé ($CLONE_TESTS)"
         exit 1
@@ -226,6 +268,7 @@ tester() {
     actuel=$(git -C "$CLONE_TESTS" rev-parse HEAD)
     distant=$(git -C "$CLONE_TESTS" rev-parse origin/main)
     if [ "$actuel" = "$distant" ]; then
+        VERDICT="déjà au sommet"
         exit 0  # rien de neuf : un passage muet, comme le déployeur
     fi
 
@@ -234,6 +277,7 @@ tester() {
     if ! git -C "$CLONE_TESTS" merge --ff-only --quiet origin/main; then
         git -C "$CLONE_TESTS" checkout --quiet main 2>/dev/null || true
         if ! git -C "$CLONE_TESTS" reset --hard --quiet origin/main; then
+            VERDICT="avance impossible"
             consigner "échec : impossible d'avancer le clone à origin/main"
             notifier_echec "tests impossibles" "impossible d'avancer le clone à origin/main"
             exit 1
@@ -241,6 +285,7 @@ tester() {
     fi
 
     bloc=$(extraire_les_suites "$CLONE_TESTS/.github/workflows/verifier.yml") || {
+        VERDICT="suites illisibles"
         consigner "échec : la liste des suites est illisible dans .github/workflows/verifier.yml"
         notifier_echec "tests impossibles" "la liste des suites est illisible dans verifier.yml"
         exit 1
@@ -260,8 +305,10 @@ tester() {
     # « ::error::N suites …, K en échec : … » — masqué avant la trace.
     resume=$(grep -E 'Toutes les suites ont réussi|::error::[0-9]+ suite' "$journal" | tail -1 | masquer_formes_de_secret)
     if [ "$code" -eq 0 ]; then
+        VERDICT="réussi : $resume"
         consigner "testé ${actuel:0:9} → ${distant:0:9} : $resume"
     else
+        VERDICT="échec : $resume"
         consigner "échec ${actuel:0:9} → ${distant:0:9} : $resume"
         notifier_echec "suites en échec" "$resume"
     fi
@@ -322,6 +369,10 @@ installer_timer() {
         echo "Clone de tests créé : $CLONE_TESTS"
     fi
 
+    # Le dossier des demandes, créé une fois pour toutes : l'interface y dépose
+    # « Lancer les tests » (demande-de-tests), l'unité le lit.
+    mkdir -p "$DONNEES_TESTS"
+
     mkdir -p "$CHEMIN_UNITES"
     # L'adresse ntfy suit l'installation : lue du fichier de réglages de
     # l'application (le même que l'interface), elle est portée par l'unité —
@@ -340,6 +391,7 @@ Environment=\"OBSIA_UI_NTFY_URL=$(valeur_pour_unite "$url_ntfy")\""
     IMPLICITES="$IMPLICITES
 Environment=\"OBSIA_UI_CLONE_TESTS=$(valeur_pour_unite "$CLONE_TESTS")\"
 Environment=\"OBSIA_UI_TRACE_TESTS=$(valeur_pour_unite "$TRACE_TESTS")\"
+Environment=\"OBSIA_UI_DATA_TESTS=$(valeur_pour_unite "$DONNEES_TESTS")\"
 Environment=\"OBSIA_UI_SECRETS_COMMUN=$(valeur_pour_unite "$SECRETS_COMMUN")\"
 Environment=\"PATH=$(valeur_pour_unite "$PATH")\""
     cat >"$CHEMIN_UNITES/$NOM_TIMER.service" <<UNITE
