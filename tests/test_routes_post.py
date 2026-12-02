@@ -155,6 +155,7 @@ METHODES_POST = {
     ("disposition", "defaut"): "_post_disposition_defaut",
     ("mise-a-jour", "redemarrage"): "_post_redemarrage",
     ("mise-a-jour", "mode"): "_post_mode",
+    ("tests", "passer"): "_post_tests_passer",
     ("mise-a-jour", "demande"): "_post_demande",
 }
 METHODES_SESSIONS = {

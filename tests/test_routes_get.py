@@ -62,6 +62,9 @@ CONNUES = {
     ("mise-a-jour", "redemarrage"),
     ("mise-a-jour", "mode"),
     ("mise-a-jour", "demande"),
+    # La section Tests (#304) : l'état des suites, et la relance — un geste, jamais en GET.
+    ("tests",),
+    ("tests", "passer"),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
@@ -73,7 +76,9 @@ STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("versio
                 # Tranche U2 : un geste ne se fait jamais en GET.
                 ("mise-a-jour", "redemarrage"): 405,
                 # Tranche U3 : le mode et la demande non plus.
-                ("mise-a-jour", "mode"): 405, ("mise-a-jour", "demande"): 405})
+                ("mise-a-jour", "mode"): 405, ("mise-a-jour", "demande"): 405,
+                # La section Tests : la relance ne se fait pas en GET non plus.
+                ("tests", "passer"): 405})
 
 try:
     verifier("les routes GET exactes du serveur sont celles figées ici",
