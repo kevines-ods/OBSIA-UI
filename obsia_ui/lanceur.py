@@ -30,6 +30,7 @@ from pathlib import Path
 NOM_SERVICE = "obsia-ui"
 TEMOIN_DU_SERVICE = "OBSIA_FICHIER_DE_SERVICE"
 VARIABLE_JETON = "OBSIA_UI_TOKEN"
+PREFIXE_CLE = "OBSIA_UI_CLE_"
 RACINE = Path(__file__).resolve().parent.parent
 
 
@@ -110,6 +111,18 @@ def construire_environnement(config: Path, sops: str) -> dict:
     env_sops = environnement_sops(config)
     commun = dechiffrer(sops, config / "obsia" / "secrets.enc.yaml", env_sops)
     service = dechiffrer(sops, config / "obsia" / f"{NOM_SERVICE}.secrets.enc.yaml", env_sops)
+    # Comme lancer-obsia-ui.sh : une clé de fournisseur ne vit que dans le fichier
+    # du service, et un même nom dans les deux fichiers est refusé plutôt que
+    # tranché en silence. Seuls les NOMS sont cités, jamais une valeur.
+    cles_dans_commun = sorted(n for n in commun if n.startswith(PREFIXE_CLE))
+    if cles_dans_commun:
+        raise Refus(f"Clé de fournisseur dans le fichier commun ({', '.join(cles_dans_commun)}) : "
+                    f"elle doit vivre dans le fichier du service — Provider key in the shared file "
+                    f"({', '.join(cles_dans_commun)}): it belongs in the service file")
+    doublons = sorted(set(commun) & set(service))
+    if doublons:
+        raise Refus(f"Noms présents dans les deux fichiers de secrets : {', '.join(doublons)} — "
+                    f"Names present in both secret files: {', '.join(doublons)}")
     if service.get(TEMOIN_DU_SERVICE) != NOM_SERVICE:
         raise Refus(f"Le fichier du service ne porte pas {TEMOIN_DU_SERVICE}={NOM_SERVICE} : refus — "
                     f"The service file does not carry {TEMOIN_DU_SERVICE}={NOM_SERVICE}: refused")
@@ -139,6 +152,8 @@ def main(argv=None, executer=subprocess.run) -> int:
                     "Starts OBSIA-UI in the foreground (sops secrets, starter settings).")
     parseur.add_argument("--appairer", action="store_true",
                          help="affiche l'adresse d'appairage (jeton compris) — prints the pairing URL (with token)")
+    # Non documentés : désigner une autre configuration ou un autre sops (tests,
+    # installation déplacée). Ils ne changent aucune règle de sécurité.
     parseur.add_argument("--config", help=argparse.SUPPRESS)
     parseur.add_argument("--sops", help=argparse.SUPPRESS)
     args = parseur.parse_args(argv)

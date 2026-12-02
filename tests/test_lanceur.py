@@ -45,16 +45,17 @@ def chiffrer(installe, chemin, valeurs):
         f.write("\n".join(lignes) + "\n")
 
 
-def installation(temoin="obsia-ui", jeton=JETON, env=True):
+def installation(temoin="obsia-ui", jeton=JETON, env=True, commun_en_plus=None, service_en_plus=None):
     installe = fake_sops.installer()
     os.environ["OBSIA_FAUX_SOPS_JOURNAL"] = installe.journal
     config = os.path.join(installe.dossier, "cfg")
     os.makedirs(os.path.join(config, "obsia"))
     if jeton is not None:
         chiffrer(installe, os.path.join(config, "obsia", "secrets.enc.yaml"),
-                 {"OBSIA_UI_TOKEN": jeton})
+                 dict({"OBSIA_UI_TOKEN": jeton} if jeton else {}, **(commun_en_plus or {})))
     chiffrer(installe, os.path.join(config, "obsia", "obsia-ui.secrets.enc.yaml"),
-             {"OBSIA_FICHIER_DE_SERVICE": temoin, "OBSIA_UI_CLE_EXEMPLE": "cle-fournisseur"})
+             dict({"OBSIA_FICHIER_DE_SERVICE": temoin, "OBSIA_UI_CLE_EXEMPLE": "cle-fournisseur"},
+                  **(service_en_plus or {})))
     if env:
         with open(os.path.join(config, "obsia", "obsia-ui.env"), "w", encoding="utf-8") as f:
             f.write("# aucun secret ici\nOBSIA_UI_HOST=127.0.0.1\nOBSIA_UI_PORT=8080\n"
@@ -156,6 +157,38 @@ finally:
         os.environ["SOPS_AGE_KEY_FILE"] = ancien
 verifier("clé age trouvée sous <config>",
          env_sops.get("SOPS_AGE_KEY_FILE") == os.path.join(config, "sops", "age", "keys.txt"))
+nettoyer(installe)
+
+# 9. Fichier commun présent mais sans jeton → refus nommé.
+installe, config = installation(jeton="", commun_en_plus={"AUTRE": "x"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("commun sans jeton : refus nommé", code != 0 and appel.commande is None
+         and "OBSIA_UI_TOKEN" in erreur, erreur)
+nettoyer(installe)
+
+# 10. Un jeton déjà exporté dans le shell est surclassé par le fichier commun.
+installe, config = installation()
+os.environ["OBSIA_UI_TOKEN"] = "jeton-du-shell"
+try:
+    code, appel, sortie, erreur = lancer(installe, config)
+finally:
+    del os.environ["OBSIA_UI_TOKEN"]
+verifier("le fichier commun l'emporte sur le shell", (appel.env or {}).get("OBSIA_UI_TOKEN") == JETON)
+nettoyer(installe)
+
+# 11. Clé de fournisseur dans le fichier commun → refus, nom cité, valeur jamais.
+installe, config = installation(commun_en_plus={"OBSIA_UI_CLE_EGAREE": "valeur-egaree"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("clé dans le commun : refus", code != 0 and appel.commande is None, erreur)
+verifier("clé dans le commun : nom cité, valeur tue",
+         "OBSIA_UI_CLE_EGAREE" in erreur and "valeur-egaree" not in erreur, erreur)
+nettoyer(installe)
+
+# 12. Un même nom dans les deux fichiers → refus, plutôt qu'un choix silencieux.
+installe, config = installation(service_en_plus={"OBSIA_UI_TOKEN": "autre-jeton"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("doublon commun/service : refus", code != 0 and appel.commande is None
+         and "OBSIA_UI_TOKEN" in erreur and "autre-jeton" not in erreur and JETON not in erreur, erreur)
 nettoyer(installe)
 
 print()
