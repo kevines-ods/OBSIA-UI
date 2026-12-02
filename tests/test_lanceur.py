@@ -1,0 +1,165 @@
+"""Le lanceur multiplateforme `lancer.py` (tranche T1.5 de l'all-in-one).
+
+Ce que ces tests prouvent : les réglages viennent de `<config>/obsia/obsia-ui.env`
+(guillemets shell compris), les secrets des deux fichiers sops déchiffrés en JSON,
+le service ne démarre que si son témoin est le bon et si le jeton est là, le
+serveur reçoit tout par son environnement — jamais par un argument, jamais par un
+shell — et aucune valeur secrète ne sort sur la console, sauf l'adresse
+d'appairage demandée par `--appairer`. Le vrai sops est simulé par
+`tests/fake_sops.py` : jamais la vraie clé, jamais `~/.config`.
+"""
+
+import contextlib
+import io
+import os
+import shutil
+import sys
+import tempfile
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ICI)
+sys.path.insert(0, os.path.dirname(ICI))
+
+import fake_sops  # noqa: E402
+
+from obsia_ui import lanceur  # noqa: E402
+
+ECHECS = []
+JETON = "jeton-de-test-" + "x" * 29
+
+
+def verifier(nom, condition, detail=""):
+    if condition:
+        print(f"[OK] {nom}")
+    else:
+        print(f"ÉCHEC {nom} — {detail}")
+        ECHECS.append(nom)
+
+
+def chiffrer(installe, chemin, valeurs):
+    """Écrit un fichier « chiffré » à la façon du faux sops (ENC[base64])."""
+    import base64
+    lignes = ["sops:"] + [f"{nom}: ENC[{base64.b64encode(v.encode()).decode()}]"
+                          for nom, v in valeurs.items()]
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+
+
+def installation(temoin="obsia-ui", jeton=JETON, env=True):
+    installe = fake_sops.installer()
+    os.environ["OBSIA_FAUX_SOPS_JOURNAL"] = installe.journal
+    config = os.path.join(installe.dossier, "cfg")
+    os.makedirs(os.path.join(config, "obsia"))
+    if jeton is not None:
+        chiffrer(installe, os.path.join(config, "obsia", "secrets.enc.yaml"),
+                 {"OBSIA_UI_TOKEN": jeton})
+    chiffrer(installe, os.path.join(config, "obsia", "obsia-ui.secrets.enc.yaml"),
+             {"OBSIA_FICHIER_DE_SERVICE": temoin, "OBSIA_UI_CLE_EXEMPLE": "cle-fournisseur"})
+    if env:
+        with open(os.path.join(config, "obsia", "obsia-ui.env"), "w", encoding="utf-8") as f:
+            f.write("# aucun secret ici\nOBSIA_UI_HOST=127.0.0.1\nOBSIA_UI_PORT=8080\n"
+                    "OBSIA_VAULT_PATH='/coffre d'\"'\"'essai é'\n")
+    return installe, config
+
+
+class Appel:
+    """Remplace subprocess.run : garde la commande et l'environnement reçus."""
+
+    def __init__(self, code=0):
+        self.code, self.commande, self.env, self.kwargs = code, None, None, None
+
+    def __call__(self, commande, env=None, **kwargs):
+        self.commande, self.env, self.kwargs = commande, env, kwargs
+        return type("R", (), {"returncode": self.code})()
+
+
+def lancer(installe, config, *args, appel=None):
+    sops = os.path.join(installe.bacs, "sops")
+    sortie, erreur = io.StringIO(), io.StringIO()
+    appel = appel or Appel()
+    with contextlib.redirect_stdout(sortie), contextlib.redirect_stderr(erreur):
+        code = lanceur.main(["--config", config, "--sops", sops, *args], executer=appel)
+    return code, appel, sortie.getvalue(), erreur.getvalue()
+
+
+def nettoyer(installe):
+    shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
+# 1. Démarrage nominal : réglages + secrets dans l'environnement du serveur.
+installe, config = installation()
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("démarrage : code de sortie du serveur", code == 0, f"code={code} {erreur}")
+verifier("commande : python -m obsia_ui, sans shell",
+         appel.commande == [sys.executable, "-m", "obsia_ui"] and not appel.kwargs.get("shell"),
+         str(appel.commande))
+env = appel.env or {}
+verifier("jeton dans l'environnement", env.get("OBSIA_UI_TOKEN") == JETON)
+verifier("clé du service dans l'environnement", env.get("OBSIA_UI_CLE_EXEMPLE") == "cle-fournisseur")
+verifier("réglages lus (guillemets shell)", env.get("OBSIA_VAULT_PATH") == "/coffre d'essai é"
+         and env.get("OBSIA_UI_PORT") == "8080", env.get("OBSIA_VAULT_PATH"))
+verifier("témoin retiré de l'environnement", "OBSIA_FICHIER_DE_SERVICE" not in env)
+verifier("aucun secret en argument", JETON not in " ".join(appel.commande))
+verifier("aucun secret sur la console", JETON not in sortie + erreur and "cle-fournisseur" not in sortie + erreur)
+journal = open(installe.journal, encoding="utf-8").read() if os.path.exists(installe.journal) else ""
+verifier("sops appelé en déchiffrement JSON", '"--output-type", "json"' in journal, journal[:200])
+nettoyer(installe)
+
+# 2. --appairer affiche l'adresse d'appairage (et seulement alors le jeton).
+installe, config = installation()
+code, appel, sortie, erreur = lancer(installe, config, "--appairer")
+verifier("--appairer : adresse avec jeton", f"http://127.0.0.1:8080/?token={JETON}" in sortie, sortie)
+nettoyer(installe)
+
+# 3. Témoin d'un voisin → refus, serveur jamais lancé.
+installe, config = installation(temoin="autre-service")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("témoin étranger : refus", code != 0 and appel.commande is None, f"code={code}")
+verifier("témoin étranger : raison nommée", "OBSIA_FICHIER_DE_SERVICE" in erreur, erreur)
+nettoyer(installe)
+
+# 4. Jeton absent → refus avant le serveur.
+installe, config = installation(jeton=None)
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("fichier commun absent : refus", code != 0 and appel.commande is None, erreur)
+nettoyer(installe)
+
+# 5. Réglages absents → refus nommé (l'amorceur les écrit).
+installe, config = installation(env=False)
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("réglages absents : refus nommé", code != 0 and "obsia-ui.env" in erreur, erreur)
+nettoyer(installe)
+
+# 6. Une ligne de réglage illisible est refusée, sans être recopiée si elle porte un secret.
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("ceci n'est pas un réglage\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("ligne illisible : refus", code != 0 and appel.commande is None, erreur)
+nettoyer(installe)
+
+# 7. Le code du serveur est rendu tel quel.
+installe, config = installation()
+code, appel, sortie, erreur = lancer(installe, config, appel=Appel(code=3))
+verifier("code du serveur rendu", code == 3, f"code={code}")
+nettoyer(installe)
+
+# 8. Clé age : posée depuis <config>/sops/age/keys.txt si elle existe et que rien ne la fixe.
+installe, config = installation()
+os.makedirs(os.path.join(config, "sops", "age"))
+open(os.path.join(config, "sops", "age", "keys.txt"), "w").close()
+ancien = os.environ.pop("SOPS_AGE_KEY_FILE", None)
+try:
+    env_sops = lanceur.environnement_sops(config)
+finally:
+    if ancien is not None:
+        os.environ["SOPS_AGE_KEY_FILE"] = ancien
+verifier("clé age trouvée sous <config>",
+         env_sops.get("SOPS_AGE_KEY_FILE") == os.path.join(config, "sops", "age", "keys.txt"))
+nettoyer(installe)
+
+print()
+if ECHECS:
+    print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")
+    sys.exit(1)
+print("Lanceur : tout est vert.")

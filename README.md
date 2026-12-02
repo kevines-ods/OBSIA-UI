@@ -30,6 +30,22 @@ L'interface qui **connaît le coffre OBSIA**. Elle lit les projets, les chantier
 
 ## Lancer
 
+**Installation faite par l'amorceur d'[obsia-all-in-one](https://github.com/kevines-ods/obsia-all-in-one)**
+(Linux et Windows) : réglages, clé age et secrets sont déjà en place, il suffit de
+
+```bash
+python3 lancer.py              # Windows : py -3 lancer.py
+python3 lancer.py --appairer   # affiche aussi l'adresse d'appairage (jeton compris)
+```
+
+`lancer.py` lit `<config>/obsia/obsia-ui.env`, déchiffre les deux fichiers sops et
+démarre le serveur au premier plan. Le lanceur de service ci-dessous
+(`lancer-obsia-ui.sh` : systemd, pare-feu, réseau privé) reste celui d'une machine
+qui sert OBSIA-UI en continu. Sous Windows, la clé age hérite des droits de
+`%APPDATA%`, propres au compte.
+
+**Installation manuelle (Linux)** :
+
 ```bash
 mkdir -p ~/.config/obsia-ui && cp .env.example ~/.config/obsia-ui/.env && chmod 600 ~/.config/obsia-ui/.env
 # puis remplir OBSIA_VAULT_PATH et OBSIA_UI_PUBLIC_HOST ; le jeton, lui, ne va
@@ -247,6 +263,7 @@ python3 tests/test_session_et_agent.py
 python3 tests/test_ecriture_par_permission.py
 python3 tests/test_sessions_multiples.py
 python3 tests/test_fournisseur_openai.py
+python3 tests/test_lanceur.py    # lancer.py, multiplateforme : réglages de l'amorceur, secrets sops en JSON, témoin, jeton jamais affiché hors --appairer
 python3 tests/test_fournisseur_local_sans_cle.py  # fournisseur local : sans clé, modèles listés
 python3 tests/test_corps_erreur_http.py           # refus HTTP du serveur de modèles : sa raison citée, masquée ; contexte dépassé dit en mots
 python3 tests/test_fil_des_tours.py
