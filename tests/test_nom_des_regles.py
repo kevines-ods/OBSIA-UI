@@ -182,10 +182,15 @@ def main() -> int:
         )
         # En CI, la règle est toujours posée par le travail « plancher » : son
         # absence veut dire que ce contrôle a été déplacé ailleurs, et un saut
-        # y serait un vert à chaque PR. Sauf quand la mesure de couverture
-        # relance cette suite avec `--traceur` : elle mesure, elle ne pose aucune
-        # règle, et c'est au travail « plancher » de dire si elle est posée.
-        if "--traceur" in sys.argv:
+        # y serait un vert à chaque PR. Sauf quand la suite est relancée pour la
+        # mesure de couverture : elle mesure, elle ne pose aucune règle, et
+        # c'est au travail « plancher » de dire si elle est posée. Deux marques
+        # équivalentes : `--traceur` en `sys.argv` — le lancement direct, éprouvé
+        # par `test_plancher_couverture.py` — ou le marqueur d'environnement
+        # `OBSIA_UI_TRACEUR` posé par `mesurer_couverture.py` : celle-ci remplace
+        # `sys.argv` par le chemin du script, comme le README le demande, et la
+        # suite ne verrait plus `--traceur` sans lui.
+        if "--traceur" in sys.argv or os.environ.get("OBSIA_UI_TRACEUR"):
             print("       Relancée par la mesure de couverture : ce n'est pas elle qui la pose.")
             return 0
         return 1 if os.environ.get("CI") else 0
