@@ -61,7 +61,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from . import bac, ecritures as ecritures_temoin, niveaux
+from . import bac, bornes, ecritures as ecritures_temoin, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -1406,6 +1406,15 @@ class Pupitre:
             # deux). Le `finally` garde le constat pour les chemins d'arrêt et
             # d'erreur, où il n'y a pas de « terminé » à annoncer.
             self.constater_ecritures(demande)
+            # Borne le compte rendu rendu au parent, au point unique qui
+            # alimente **les deux** destinataires : l'écran (cette carte, champ
+            # `compte_rendu`) et l'agent parent (le réveil lit ce même champ).
+            # Coupe tête 3/4 + queue 1/4 ; sous la borne, inchangé. Le texte
+            # intégral n'a pas d'autre dépôt que cette carte — la mention le
+            # dit sans le masquer.
+            texte = bornes.tronquer(
+                texte, bornes.limite_sous_agent(),
+                "le compte rendu intégral n'est pas conservé")
             poser_carte({**carte, "statut": "termine", "compte_rendu": texte})
             return texte
         finally:
