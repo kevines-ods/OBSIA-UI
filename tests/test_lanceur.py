@@ -222,6 +222,45 @@ verifier("jeton seulement dans le shell : nom cité, valeur tue",
          "OBSIA_UI_TOKEN" in erreur and "jeton-du-shell" not in erreur, erreur)
 nettoyer(installe)
 
+# 15. Épreuve 2a — une clé du shell est purgée de l'environnement reçu par le
+#      serveur : la boucle de purge a un effet propre, et le service démarre
+#      quand même (fichier commun valide).
+installe, config = installation()
+os.environ["OBSIA_UI_CLE_SHELL"] = "x"
+try:
+    code, appel, sortie, erreur = lancer(installe, config)
+finally:
+    os.environ.pop("OBSIA_UI_CLE_SHELL", None)
+verifier("clé de shell : le service démarre", code == 0 and appel.commande is not None, erreur)
+verifier("clé de shell : absente de l'environnement du serveur",
+         "OBSIA_UI_CLE_SHELL" not in (appel.env or {}),
+         (appel.env or {}).get("OBSIA_UI_CLE_SHELL"))
+nettoyer(installe)
+
+# 16. Épreuve 2b — jeton seulement dans le fichier de service, absent du commun :
+#      refus. L'environnement fusionné porte « x » (via le fichier de service),
+#      donc c'est bien commun.get qui décide, pas env.get.
+installe, config = installation(jeton="", service_en_plus={"OBSIA_UI_TOKEN": "x"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("jeton dans le service, absent du commun : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("jeton dans le service, absent du commun : valeur jamais en console",
+         "x" not in erreur and "OBSIA_UI_TOKEN" in erreur, erreur)
+nettoyer(installe)
+
+# 17. N1 — le jeton NTFY est un secret : une ligne en clair dans obsia-ui.env est
+#      refusée, le nom cité, jamais la valeur (le README le déclare secret).
+installe, config = installation()
+os.environ.pop("OBSIA_UI_NTFY_JETON", None)
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("OBSIA_UI_NTFY_JETON=ntfy-secret\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("jeton NTFY en clair dans les réglages : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("jeton NTFY en clair : nom cité, valeur tue",
+         "OBSIA_UI_NTFY_JETON" in erreur and "ntfy-secret" not in erreur, erreur)
+nettoyer(installe)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")

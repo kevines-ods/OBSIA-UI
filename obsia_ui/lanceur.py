@@ -32,14 +32,16 @@ TEMOIN_DU_SERVICE = "OBSIA_FICHIER_DE_SERVICE"
 VARIABLE_JETON = "OBSIA_UI_TOKEN"
 PREFIXE_CLE = "OBSIA_UI_CLE_"
 NOM_CLE_MODELES = "OBSIA_UI_OPENAI_API_KEY"
+NOM_JETON_NTFY = "OBSIA_UI_NTFY_JETON"
 RACINE = Path(__file__).resolve().parent.parent
 
 
 def est_nom_secret(nom: str) -> bool:
     """Un nom qui ne vit que dans les fichiers chiffrés : le jeton, la clé des
-    modèles, les clés de fournisseurs. Jamais dans les réglages, jamais dans le
-    shell — les deux seules sources non chiffrées d'un service."""
-    return (nom == VARIABLE_JETON or nom == NOM_CLE_MODELES
+    modèles, le jeton NTFY (le README le déclare secret), les clés de
+    fournisseurs. Jamais dans les réglages, jamais dans le shell — les deux
+    seules sources non chiffrées d'un service."""
+    return (nom in (VARIABLE_JETON, NOM_CLE_MODELES, NOM_JETON_NTFY)
             or nom.startswith(PREFIXE_CLE))
 
 
