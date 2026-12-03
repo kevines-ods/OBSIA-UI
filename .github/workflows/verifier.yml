@@ -604,6 +604,26 @@ jobs:
 
           # Rien après : c'est le bilan qui fait échouer l'étape.
           bilan
+  # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
+  # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne
+  # s'exécute pas tel quel sous Windows (pas de shebang). `py -3` : le
+  # lanceur Windows de l'installation python 3.11 posée ci-dessus. La suite
+  # reste aussi dans le job `verifier` : le même fichier doit passer sur les
+  # deux OS — un saut conditionnel se lirait comme un vert.
+  windows-lanceur:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: La suite du lanceur sous Windows
+        # Sortie de console prévisible (é, ÉCHEC) : les pipes de la CI n'ont
+        # pas de codepage Unicode.
+        env:
+          PYTHONUTF8: "1"
+        run: py -3 tests/test_lanceur.py
   # Le plancher du *diff* : `garde_plancher.py` refuse un changement qui desserre
   # la barre — faire taire un vérificateur, alléger un test, laisser du travail
   # inachevé, desserrer un seuil. Les suites ci-dessus mesurent l'arbre ; ce

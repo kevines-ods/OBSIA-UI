@@ -172,5 +172,6 @@ verifier("compte rendu sous-agent petit (sous la borne) : inchangé",
 print()
 if echecs:
     print(f"{echecs} échec(s)")
-    sys.exit(1)
-print("OK — toutes les bornes des sorties d'outils passent.")
+else:
+    print("OK — toutes les bornes des sorties d'outils passent.")
+sys.exit(1 if echecs else 0)

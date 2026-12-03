@@ -210,13 +210,22 @@ def installer(dossier=None, avec_regles=True):
     dossier = dossier or tempfile.mkdtemp(prefix="obsia-faux-sops-")
     bacs = os.path.join(dossier, "bin")
     os.makedirs(bacs, exist_ok=True)
-    executable = os.path.join(bacs, "sops")
+    script = os.path.join(bacs, "sops")
     # Le shebang porte le python absolu : un test peut réduire le PATH au sien
     # (épreuves hermétiques) sans que le faux sops se perde en « commande
     # introuvable » — le vrai sops, lui, est un binaire.
-    with open(executable, "w", encoding="utf-8") as f:
+    with open(script, "w", encoding="utf-8") as f:
         f.write("#!%s\n%s" % (sys.executable, _PROGRAMME.split("\n", 1)[1]))
-    os.chmod(executable, os.stat(executable).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(script, os.stat(script).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    # Sous Windows, un shebang ne s'exécute pas : le même programme part d'un
+    # .cmd qui appelle le python du test sur le script ci-dessus — le lanceur
+    # reçoit `executable` et l'appelle tel quel, sans shell.
+    if os.name == "nt":
+        executable = os.path.join(bacs, "sops.cmd")
+        with open(executable, "w", encoding="utf-8") as f:
+            f.write('@echo off\r\n"%s" "%s" %%*\r\n' % (sys.executable, script))
+    else:
+        executable = script
     config = os.path.join(dossier, "config")
     os.makedirs(config, exist_ok=True)
     regles = os.path.join(config, ".sops.yaml")
@@ -225,7 +234,8 @@ def installer(dossier=None, avec_regles=True):
             f.write("creation_rules:\n  - path_regex: .*\\.yaml$\n    age: %s\n" % CLE_PUBLIQUE_FACTICE)
     return SimpleNamespace(dossier=dossier, bacs=bacs, config=config, regles=regles,
                            fichier=os.path.join(config, "obsia-ui.secrets.enc.yaml"),
-                           journal=os.path.join(dossier, "journal.jsonl"))
+                           journal=os.path.join(dossier, "journal.jsonl"),
+                           executable=executable)
 
 
 def poser(installe):
