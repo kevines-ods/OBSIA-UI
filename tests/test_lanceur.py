@@ -191,6 +191,37 @@ verifier("doublon commun/service : refus", code != 0 and appel.commande is None
          and "OBSIA_UI_TOKEN" in erreur and "autre-jeton" not in erreur and JETON not in erreur, erreur)
 nettoyer(installe)
 
+# 13. Jeton dans le shell ET dans les réglages, absent du fichier commun : refus —
+#     le fichier chiffré est la seule source (le lanceur bash `unset` ces noms).
+#     Le refus cite le nom, jamais une valeur.
+installe, config = installation(jeton="")
+os.environ["OBSIA_UI_TOKEN"] = "jeton-du-shell"
+try:
+    with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+        f.write("OBSIA_UI_TOKEN=jeton-des-reglages\n")
+    code, appel, sortie, erreur = lancer(installe, config)
+finally:
+    del os.environ["OBSIA_UI_TOKEN"]
+verifier("jeton shell+réglages, absent du commun : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("jeton shell+réglages, absent du commun : valeurs tuées",
+         "jeton-du-shell" not in erreur and "jeton-des-reglages" not in erreur, erreur)
+nettoyer(installe)
+
+# 14. Jeton seulement dans le shell (ni réglages ni commun) : refus — le contrôle
+#     porte sur le fichier commun, pas sur l'environnement fusionné.
+installe, config = installation(jeton="")
+os.environ["OBSIA_UI_TOKEN"] = "jeton-du-shell"
+try:
+    code, appel, sortie, erreur = lancer(installe, config)
+finally:
+    del os.environ["OBSIA_UI_TOKEN"]
+verifier("jeton seulement dans le shell, absent du commun : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("jeton seulement dans le shell : nom cité, valeur tue",
+         "OBSIA_UI_TOKEN" in erreur and "jeton-du-shell" not in erreur, erreur)
+nettoyer(installe)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")

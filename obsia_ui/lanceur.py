@@ -31,7 +31,21 @@ NOM_SERVICE = "obsia-ui"
 TEMOIN_DU_SERVICE = "OBSIA_FICHIER_DE_SERVICE"
 VARIABLE_JETON = "OBSIA_UI_TOKEN"
 PREFIXE_CLE = "OBSIA_UI_CLE_"
+NOM_CLE_MODELES = "OBSIA_UI_OPENAI_API_KEY"
 RACINE = Path(__file__).resolve().parent.parent
+
+
+def est_nom_secret(nom: str) -> bool:
+    """Un nom qui ne vit que dans les fichiers chiffrés : le jeton, la clé des
+    modèles, les clés de fournisseurs. Jamais dans les réglages, jamais dans le
+    shell — les deux seules sources non chiffrées d'un service."""
+    return (nom == VARIABLE_JETON or nom == NOM_CLE_MODELES
+            or nom.startswith(PREFIXE_CLE))
+
+
+def noms_secrets(noms) -> list[str]:
+    """Les noms de secret d'un dictionnaire, triés — jamais une valeur."""
+    return sorted(n for n in noms if est_nom_secret(n))
 
 
 class Refus(Exception):
@@ -108,6 +122,15 @@ def dechiffrer(sops: str, fichier: Path, env: dict) -> dict:
 def construire_environnement(config: Path, sops: str) -> dict:
     config = Path(config)
     reglages = lire_reglages(config / "obsia" / "obsia-ui.env")
+    # obsia-ui.env ne porte aucun secret : une ligne qui porte un nom de secret
+    # est refusée, le nom cité — jamais la valeur. Comme le lanceur bash qui
+    # `unset` ces noms pour que le fichier chiffré soit la seule source.
+    secrets_en_reglages = noms_secrets(reglages)
+    if secrets_en_reglages:
+        raise Refus(f"Réglages portant un nom de secret : {', '.join(secrets_en_reglages)} "
+                    f"— ce fichier ne porte aucun secret : "
+                    f"Settings carrying a secret name: {', '.join(secrets_en_reglages)} "
+                    f"— this file carries no secret")
     env_sops = environnement_sops(config)
     commun = dechiffrer(sops, config / "obsia" / "secrets.enc.yaml", env_sops)
     service = dechiffrer(sops, config / "obsia" / f"{NOM_SERVICE}.secrets.enc.yaml", env_sops)
@@ -127,11 +150,18 @@ def construire_environnement(config: Path, sops: str) -> dict:
         raise Refus(f"Le fichier du service ne porte pas {TEMOIN_DU_SERVICE}={NOM_SERVICE} : refus — "
                     f"The service file does not carry {TEMOIN_DU_SERVICE}={NOM_SERVICE}: refused")
     env = dict(os.environ)
+    # Les noms secrets ne viennent que des fichiers chiffrés : ceux venus du
+    # shell sont retirés avant la fusion (les réglages n'en portent pas, ci-dessus).
+    for nom in noms_secrets(env):
+        del env[nom]
     env.update(reglages)
     env.update(commun)
     env.update(service)
     env.pop(TEMOIN_DU_SERVICE, None)
-    if not env.get(VARIABLE_JETON):
+    # Le contrôle porte sur le fichier commun, pas sur l'environnement fusionné :
+    # un jeton resté dans le shell ou dans les réglages ne doit pas faire démarrer
+    # le service — le fichier chiffré est la seule source.
+    if not commun.get(VARIABLE_JETON):
         raise Refus(f"{VARIABLE_JETON} absent des secrets communs — {VARIABLE_JETON} missing from shared secrets")
     return env
 
