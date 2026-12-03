@@ -194,5 +194,6 @@ nettoyer(installe)
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")
-    sys.exit(1)
-print("Lanceur : tout est vert.")
+else:
+    print("Lanceur : tout est vert.")
+sys.exit(1 if ECHECS else 0)
