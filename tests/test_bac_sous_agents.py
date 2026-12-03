@@ -343,6 +343,13 @@ def main():
                                        modes=json.dumps(modes),
                                        chemin=json.dumps(CHEMIN)))
         os.chmod(pont, 0o755)
+        # L'agent lui-même, pas seulement son pont : `present` exige le binaire
+        # `vibe` sur le PATH avant de regarder `vibe-acp` — sans ce stub, la
+        # suite ne passe que sur un poste où le vrai vibe est installé.
+        agent_faux = os.path.join(dossier_pont, "vibe")
+        with open(agent_faux, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nexit 0\n")
+        os.chmod(agent_faux, 0o755)
         os.environ["PATH"] = dossier_pont + os.pathsep + os.environ.get("PATH", "")
         return pont
 
