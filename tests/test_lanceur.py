@@ -311,8 +311,10 @@ try:
         f.write("@echo off\r\nexit /b 0\r\n" if sys.platform.startswith("win") else "#!/bin/sh\nexit 0\n")
     os.chmod(sur_le_chemin, 0o755)
     os.environ["PATH"] = essai + os.pathsep + anciens.get("PATH", "")
+    # `shutil.which` retourne l'extension telle que dans PATHEXT (« .CMD ») :
+    # la comparaison passe par normcase, une identité sous Linux.
     verifier("sops_par_defaut : candidat absent → le PATH est consulté",
-             lanceur.sops_par_defaut() == sur_le_chemin)
+             os.path.normcase(lanceur.sops_par_defaut()) == os.path.normcase(sur_le_chemin))
 finally:
     for nom, valeur in anciens.items():
         if valeur is None:
