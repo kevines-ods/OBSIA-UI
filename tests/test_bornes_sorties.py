@@ -206,6 +206,9 @@ verifier("compte rendu intégral : le fichier porte le texte intégral",
 verifier("compte rendu intégral : la mention porte le chemin",
          os.path.isfile(chemin_grand) and str(chemin_grand) in carte_fichier["compte_rendu"],
          f"{carte_fichier['compte_rendu']!r}")
+verifier("compte rendu intégral : la mention garde le nombre de caractères tronqués",
+         os.path.isfile(chemin_grand) and "car. tronqués" in carte_fichier["compte_rendu"],
+         f"{carte_fichier['compte_rendu']!r}")
 verifier("compte rendu intégral : version tronquée (agent == écran)",
          rendu_fichier == carte_fichier["compte_rendu"],
          f"{rendu_fichier!r} vs {carte_fichier['compte_rendu']!r}")
@@ -230,8 +233,41 @@ verifier("compte rendu intégral : texte sous la borne inchangé, pas de mention
          rendu_sans == "P" * 1000 and carte_sans["compte_rendu"] == "P" * 1000,
          f"{rendu_sans!r} / {carte_sans['compte_rendu']!r}")
 
+# Écriture impossible (dossier non inscriptible) : pas d'exception, la carte
+# « terminé » est toujours posée, et la mention retombe sur l'ancienne note.
+# On simule l'échec en posant un **fichier** `comptes-rendus` là où un dossier
+# doit être créé : `os.makedirs(exist_ok=True)` lève alors `FileExistsError`
+# (sous-classe de `OSError`), indépendamment des droits.
+_tmp_panne = tempfile.mkdtemp(prefix="obsia-ui-compte-rendu-")
+dossier_panne = os.path.join(_tmp_panne, "comptes-rendus")
+with open(dossier_panne, "w") as _f:
+    _f.write("un fichier, pas un dossier")
+demande_panne = {"id": "test-0000000003", "arret": threading.Event(),
+                 "ecritures": [], "etat": None}
+pupitre_panne = sous_agents.Pupitre(dossier_donnees=_tmp_panne)
+captures_panne: list[dict] = []
+poser_carte_panne = lambda carte: captures_panne.append(dict(carte))
+fournisseur_panne = _FournisseurGrand("S" * 10000)
+lancer_panne = lambda dossier, version_id, demande=None: (fournisseur_panne, "ps", "instr")
+rendu_panne = pupitre_panne._executer(
+    demande_panne, {"nom": "test"}, "v1", poser_carte_panne, lancer_panne)
+carte_panne = captures_panne[-1]
+verifier("compte rendu intégral : dossier non inscriptible → carte terminée posée",
+         carte_panne.get("statut") == "termine", f"{carte_panne!r}")
+verifier("compte rendu intégral : dossier non inscriptible → pas d'exception, "
+         "repli sur l'ancienne note",
+         "le compte rendu intégral n'est pas conservé" in carte_panne["compte_rendu"]
+         and "car. tronqués" in carte_panne["compte_rendu"]
+         and f"compte rendu intégral : {dossier_panne}" not in carte_panne["compte_rendu"],
+         f"{carte_panne['compte_rendu']!r}")
+verifier("compte rendu intégral : dossier non inscriptible → pas de fichier créé",
+         not os.path.isfile(os.path.join(_tmp_panne, "comptes-rendus",
+                                        "test-0000000003.md")),
+         f"un fichier a quand même été écrit")
+
 shutil.rmtree(_tmp, ignore_errors=True)
 shutil.rmtree(_tmp_sans, ignore_errors=True)
+shutil.rmtree(_tmp_panne, ignore_errors=True)
 
 
 print()

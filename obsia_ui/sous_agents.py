@@ -1439,15 +1439,18 @@ class Pupitre:
             # `<dossier de données>/comptes-rendus/<id>.md` et la mention porte
             # le chemin — le point de relâche, plus de coupe sans dépôt.
             borne = bornes.limite_sous_agent()
-            texte_final = bornes.tronquer(texte, borne,
-                                          "le compte rendu intégral n'est pas conservé")
-            if texte_final != texte:
-                chemin = self._compte_rendu_integre(texte, demande)
-                tete = borne * 3 // 4
-                queue = borne - tete
-                texte_final = (f"{texte[:tete]}\n"
-                               f"… compte rendu intégral : {chemin} …\n"
-                               f"{texte[-queue:]}")
+            note = "le compte rendu intégral n'est pas conservé"
+            if len(texte) > borne:
+                # Au-delà de la borne, le texte intégral est rangé dans
+                # <dossier de données>/comptes-rendus/<id>.md et la mention
+                # porte le chemin. Si l'écriture échoue (dossier non
+                # inscriptible, …), on retombe sur la note : la carte « terminé »
+                # est toujours posée, sans exception.
+                try:
+                    note = f"compte rendu intégral : {self._compte_rendu_integre(texte, demande)}"
+                except OSError:
+                    pass
+            texte_final = bornes.tronquer(texte, borne, note)
             poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final})
             return texte_final
         finally:
