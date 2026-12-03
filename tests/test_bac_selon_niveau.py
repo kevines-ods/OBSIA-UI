@@ -190,7 +190,11 @@ def pipeline():
         "OBSIA_UI_TOKEN": "jeton-bn", "OBSIA_VAULT_PATH": coffre,
         "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
         "OBSIA_UI_DATA": donnees, "HOME": racine,
-        "PATH": binaires + os.pathsep + "/usr/bin:/bin",
+        # Les faux ponts gardent la tête du PATH ; le reste suit l'ambiant :
+        # le runner de la CI garde node et chromium hors de /usr/bin
+        # (setup-node les met dans /opt/hostedtoolcache), et l'épreuve de
+        # page en a besoin.
+        "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
     })
 
     from obsia_ui import config, server
