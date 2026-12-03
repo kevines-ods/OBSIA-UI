@@ -195,6 +195,8 @@ GESTES_ATTENDUS = [
     # ne demandent rien au serveur ; ce qu'ils font est mesuré dans Chromium
     # par `tests/test_panneau_agents_page.py`.
     "bouton-tester-voix:click",
+    # La section Tests (#304) : ouvrir le tiroir des suites.
+    "bouton-tests:click",
     "bouton-version-defaut:click",
     "bouton-version-defaut:keydown",
     # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).

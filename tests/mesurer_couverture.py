@@ -174,8 +174,13 @@ def mesurer_un_script(script: str) -> int:
     # qui lit `sys.argv` (les `unittest.main()`, par exemple) recevait
     # `--traceur` et sortait en 2, ce qui rendait la mesure impossible pour
     # tout le dépôt. `runpy` ne touche pas à `sys.argv` ; c'est donc à nous de
-    # le poser.
+    # le poser. Mais ce `sys.argv` a effacé la trace de ce qui a relancé la
+    # suite : elle ne voit plus `--traceur`. Le marqueur d'environnement
+    # `OBSIA_UI_TRACEUR` dit alors ce que `sys.argv` ne peut plus dire — posé
+    # ici, retiré après ; les suites qui s'en soucient l'acceptent comme
+    # `--traceur` (voir `test_nom_des_regles.py`).
     sys.argv = [os.path.abspath(script)]
+    os.environ["OBSIA_UI_TRACEUR"] = "1"
     try:
         with contextlib.redirect_stdout(sys.stderr):
             runpy.run_path(script, run_name="__main__")
@@ -189,6 +194,7 @@ def mesurer_un_script(script: str) -> int:
         print(f"{type(erreur).__name__} : {erreur}", file=sys.stderr)
         raise
     finally:
+        os.environ.pop("OBSIA_UI_TRACEUR", None)
         sys.settrace(None)
         threading.settrace(None)
 

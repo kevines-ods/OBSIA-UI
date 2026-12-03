@@ -99,6 +99,10 @@ def main():
     finally:
         os.environ.clear()
         os.environ.update(avant)
+        # Le faux opencode reste trouvable pendant les requêtes : le serveur
+        # relit les outils à chaque appel (agents_cli.detecter), et une machine
+        # sans opencode installé refuserait « acp:opencode ».
+        os.environ["PATH"] = bin + os.pathsep + avant.get("PATH", "")
     fil = threading.Thread(target=srv.serve_forever, daemon=True)
     fil.start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"

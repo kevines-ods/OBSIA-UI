@@ -135,6 +135,15 @@ def main():
                 f"printf '%s\\n' \"$*\" >> {marqueurs}/redemarrages.log\n")
     os.chmod(lanceur_sans_port, 0o755)
 
+    # Un sops factice, séparé des shims : l'épreuve « sops absent » garde son
+    # PATH sans lui, et l'installation qui doit réussir en a un — le runner de
+    # la CI n'installe pas sops, contrairement au poste de développement.
+    shims_sops = os.path.join(travail, "shims-sops")
+    os.makedirs(shims_sops)
+    with open(os.path.join(shims_sops, "sops"), "w", encoding="utf-8") as f:
+        f.write("#!/usr/bin/env bash\nexit 0\n")
+    os.chmod(os.path.join(shims_sops, "sops"), 0o755)
+
     # Le systemctl factice : actif.
     with open(os.path.join(shims, "systemctl"), "w", encoding="utf-8") as f:
         f.write("#!/usr/bin/env bash\n"
@@ -503,7 +512,8 @@ def main():
     r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
                        env={**os.environ, **env,
                             "OBSIA_UI_TRACE": "/srv/mon coffre/_MAINTENANCE/deploiements-$chose.md",
-                            "OBSIA_UI_URL_TEST": "http://100.64.0.6:8081"},
+                            "OBSIA_UI_URL_TEST": "http://100.64.0.6:8081",
+                            "PATH": shims + os.pathsep + shims_sops + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")},
                        capture_output=True, text=True, timeout=120)
     unites = os.path.join(xdg, "systemd", "user")
     service_ecrit = os.path.join(unites, "obsia-ui-deploiement.service")

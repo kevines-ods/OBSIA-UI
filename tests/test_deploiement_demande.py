@@ -314,7 +314,11 @@ def main():
         for dossier in ("/usr/bin", "/bin"):
             for nom in os.listdir(dossier):
                 cible = os.path.join(sans_python, nom)
-                if not nom.startswith("python") and not os.path.exists(cible):
+                # lexists, pas exists : un lien cassé de /usr/bin (le runner de
+                # la CI en a) existe sans être suivable, et le symlinker
+                # soulèverait FileExistsError. Ubuntu, elle, lie /bin à
+                # /usr/bin : le second passage passe par le même dossier.
+                if not nom.startswith("python") and not os.path.lexists(cible):
                     os.symlink(os.path.join(dossier, nom), cible)
         venv_vide = os.path.join(travail, "venv-vide")
         os.makedirs(os.path.join(venv_vide, "bin"))
