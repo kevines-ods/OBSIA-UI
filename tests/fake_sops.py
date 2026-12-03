@@ -9,6 +9,8 @@ temporaire et rend les chemins à poser dans l'environnement (`poser`) :
 - `sops exec-env fichier commande…` relit ce YAML et lance la commande par
   `sh -c`, comme le vrai, avec les valeurs dans l'environnement — ce qui permet
   d'éprouver les deux étages imbriqués du lanceur ;
+- `sops decrypt --output-type json fichier` rend un objet JSON (le lanceur
+  Python `lancer.py`) ;
 - `sops decrypt --output-type dotenv fichier` rend les NOMS et les valeurs en
   forme `nom=valeur` sur la sortie standard, comme le vrai : le lanceur n'en
   garde que les noms, pour refuser un doublon ;
@@ -101,6 +103,11 @@ if sys.argv[1] in ("decrypt", "--decrypt"):
     except Exception:
         sys.stderr.write("sops metadata not found\\n")
         sys.exit(1)
+    # `--output-type json` : un objet JSON, comme le vrai (le lanceur Python
+    # s'en sert : aucune valeur à découper à la main).
+    if "--output-type" in sys.argv and sys.argv[sys.argv.index("--output-type") + 1] == "json":
+        sys.stdout.write(json.dumps(valeurs))
+        sys.exit(0)
     for nom, valeur in valeurs.items():
         sys.stdout.write(nom + "=" + valeur + "\\n")
     sys.exit(0)
