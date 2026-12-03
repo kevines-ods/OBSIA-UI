@@ -82,8 +82,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # socket du relais (même dossier 0700). Sans agent ou sans configuration
     # ssh, il ne s'ouvre pas — et rien d'autre ne change.
     module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
-    # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface.
-    pupitre = sous_agents.Pupitre()
+    # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface. Le
+    # dossier de données porte le compte rendu intégral des sous-agents au-delà
+    # de la borne (dossier `comptes-rendus/`, même dossier que bilans.json).
+    pupitre = sous_agents.Pupitre(dossier_donnees=config.dossier_donnees)
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
     # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
     arretables: dict[str, list[dict]] = {}

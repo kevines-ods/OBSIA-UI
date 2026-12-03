@@ -12,7 +12,9 @@ Ce que ce fichier prouve, et rien de plus :
 """
 import contextlib
 import os
+import shutil
 import sys
+import tempfile
 import threading
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -139,14 +141,24 @@ class _FournisseurGrand:
         self.fermé = True
 
 
-def _compte_rendu(texte: str):
-    pupitre = sous_agents.Pupitre()
+def _compte_rendu(texte: str, pupitre=None, demande=None):
+    """Fait partir un compte rendu de bout en bout, sans vrai modèle. Renvoie
+    ``(texte rendu au parent, carte posée)``.
+
+    ``pupitre`` et ``demande`` sont injectables : le dossier de données du
+    pupitre (donc le compte rendu intégral) et l'id de la demande sont ceux de
+    la demande réelle."""
+    if pupitre is None:
+        pupitre = sous_agents.Pupitre(
+            dossier_donnees=tempfile.mkdtemp(prefix="obsia-ui-compte-rendu-"))
+    if demande is None:
+        demande = {"id": "test-0000000001",
+                  "arret": threading.Event(), "ecritures": [], "etat": None}
     captures: list[dict] = []
 
     def poser_carte(carte: dict) -> None:
         captures.append(dict(carte))
 
-    demande = {"arret": threading.Event(), "ecritures": [], "etat": None}
     fournisseur = _FournisseurGrand(texte)
     lancer = lambda dossier, version_id, demande=None: (fournisseur, "ps", "instr")
     texte_retourne = pupitre._executer(demande, {"nom": "test"}, "v1", poser_carte, lancer)
@@ -156,8 +168,8 @@ def _compte_rendu(texte: str):
 rendu_grand, carte_grand = _compte_rendu("S" * 10000)
 verifier("compte rendu sous-agent grand : borné dans la carte",
          len(carte_grand["compte_rendu"]) < 10000, f"{len(carte_grand['compte_rendu'])}")
-verifier("compte rendu sous-agent grand : mention présente",
-         "car. tronqués" in carte_grand["compte_rendu"], f"{carte_grand['compte_rendu']!r}")
+verifier("compte rendu sous-agent grand : mention du compte rendu intégral",
+         "compte rendu intégral" in carte_grand["compte_rendu"], f"{carte_grand['compte_rendu']!r}")
 verifier("compte rendu sous-agent grand : tête conservée",
          carte_grand["compte_rendu"].startswith("S" * 6000), f"{carte_grand['compte_rendu'][:30]!r}")
 verifier("même version tronquée : agent (retour) == écran (carte)",
@@ -167,6 +179,59 @@ rendu_petit, carte_petit = _compte_rendu("P" * 1000)
 verifier("compte rendu sous-agent petit (sous la borne) : inchangé",
          rendu_petit == "P" * 1000 and carte_petit["compte_rendu"] == "P" * 1000,
          f"{rendu_petit!r} / {carte_petit['compte_rendu']!r}")
+
+# --- le compte rendu intégral est rangé dans un fichier ---------------
+
+# Au-delà de la borne : le texte intégral est écrit dans
+# <dossier de données>/comptes-rendus/<id de la demande>.md (dossier créé
+# s'il manque, même dossier que bilans.json), et la mention porte le chemin.
+_tmp = tempfile.mkdtemp(prefix="obsia-ui-compte-rendu-")
+demande_grand = {"id": "test-0000000001", "arret": threading.Event(),
+                 "ecritures": [], "etat": None}
+pupitre_grand = sous_agents.Pupitre(dossier_donnees=_tmp)
+captures_grand: list[dict] = []
+poser_carte_grand = lambda carte: captures_grand.append(dict(carte))
+fournisseur_grand = _FournisseurGrand("S" * 10000)
+lancer_grand = lambda dossier, version_id, demande=None: (fournisseur_grand, "ps", "instr")
+rendu_fichier = pupitre_grand._executer(
+    demande_grand, {"nom": "test"}, "v1", poser_carte_grand, lancer_grand)
+carte_fichier = captures_grand[-1]
+chemin_grand = os.path.join(_tmp, "comptes-rendus", "test-0000000001.md")
+verifier("compte rendu intégral : fichier écrit au-delà de la borne",
+         os.path.isfile(chemin_grand), f"{chemin_grand} absent")
+verifier("compte rendu intégral : le fichier porte le texte intégral",
+         os.path.isfile(chemin_grand)
+         and open(chemin_grand, encoding="utf-8").read() == "S" * 10000,
+         f"contenu divergent de {chemin_grand}")
+verifier("compte rendu intégral : la mention porte le chemin",
+         os.path.isfile(chemin_grand) and str(chemin_grand) in carte_fichier["compte_rendu"],
+         f"{carte_fichier['compte_rendu']!r}")
+verifier("compte rendu intégral : version tronquée (agent == écran)",
+         rendu_fichier == carte_fichier["compte_rendu"],
+         f"{rendu_fichier!r} vs {carte_fichier['compte_rendu']!r}")
+
+# Sous la borne : aucun fichier, texte inchangé, mention absente.
+_tmp_sans = tempfile.mkdtemp(prefix="obsia-ui-compte-rendu-")
+demande_sans = {"id": "test-0000000002", "arret": threading.Event(),
+                "ecritures": [], "etat": None}
+pupitre_sans = sous_agents.Pupitre(dossier_donnees=_tmp_sans)
+captures_sans: list[dict] = []
+poser_carte_sans = lambda carte: captures_sans.append(dict(carte))
+fournisseur_sans = _FournisseurGrand("P" * 1000)
+lancer_sans = lambda dossier, version_id, demande=None: (fournisseur_sans, "ps", "instr")
+rendu_sans = pupitre_sans._executer(
+    demande_sans, {"nom": "test"}, "v1", poser_carte_sans, lancer_sans)
+carte_sans = captures_sans[-1]
+dossier_comptes_rendus_sans = os.path.join(_tmp_sans, "comptes-rendus")
+verifier("compte rendu intégral : aucun fichier sous la borne",
+         not os.path.exists(dossier_comptes_rendus_sans),
+         f"{dossier_comptes_rendus_sans} a été créé")
+verifier("compte rendu intégral : texte sous la borne inchangé, pas de mention",
+         rendu_sans == "P" * 1000 and carte_sans["compte_rendu"] == "P" * 1000,
+         f"{rendu_sans!r} / {carte_sans['compte_rendu']!r}")
+
+shutil.rmtree(_tmp, ignore_errors=True)
+shutil.rmtree(_tmp_sans, ignore_errors=True)
 
 
 print()

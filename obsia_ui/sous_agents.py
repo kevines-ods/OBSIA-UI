@@ -721,7 +721,7 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
 class Pupitre:
     """Les sous-agents de l'interface : clés, cartes en attente, file à une place."""
 
-    def __init__(self):
+    def __init__(self, dossier_donnees: Optional[str] = None):
         self._verrou = threading.Lock()
         self._cles: dict[str, str] = {}  # clé → session
         self._par_session: dict[str, str] = {}
@@ -734,6 +734,31 @@ class Pupitre:
         self.jeton = ""
         self.ferme = False
         self.delai_decision = DELAI_DECISION
+        # Dossier de données (celui de bilans.json) : un compte rendu de
+        # sous-agent au-delà de la borne est rangé dans son `comptes-rendus/`.
+        # À None, on relit la configuration.
+        self._dossier_donnees = dossier_donnees
+
+    def _compte_rendu_integre(self, texte: str, demande: dict) -> str:
+        """Rangé le compte rendu intégral d'un sous-agent au-delà de la borne et
+        renvoie le chemin du fichier.
+
+        Dans ``<dossier de données>/comptes-rendus/<id de la demande>.md`` — même
+        dossier de données que ``bilans.json`` (``boucle.py``) ; le dossier est
+        créé s'il manque. C'est le point de relâche : au lieu de couper sans
+        garde-fou, le texte entier reste accessible hors mémoire du service.
+        """
+        dossier = self._dossier_donnees
+        if dossier is None:
+            from . import config
+            dossier = config.charger().dossier_donnees
+        cible = os.path.join(dossier, "comptes-rendus")
+        os.makedirs(cible, exist_ok=True)
+        identifiant = demande.get("id") or "sans-id"
+        chemin = os.path.join(cible, f"{identifiant}.md")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(texte)
+        return chemin
 
     # ------------------------------------------------------------ adresse
     def cle_de(self, id_session: str) -> str:
@@ -1409,14 +1434,22 @@ class Pupitre:
             # Borne le compte rendu rendu au parent, au point unique qui
             # alimente **les deux** destinataires : l'écran (cette carte, champ
             # `compte_rendu`) et l'agent parent (le réveil lit ce même champ).
-            # Coupe tête 3/4 + queue 1/4 ; sous la borne, inchangé. Le texte
-            # intégral n'a pas d'autre dépôt que cette carte — la mention le
-            # dit sans le masquer.
-            texte = bornes.tronquer(
-                texte, bornes.limite_sous_agent(),
-                "le compte rendu intégral n'est pas conservé")
-            poser_carte({**carte, "statut": "termine", "compte_rendu": texte})
-            return texte
+            # Coupe tête 3/4 + queue 1/4 ; sous la borne, inchangé. Au-delà de
+            # la borne, le texte intégral est rangé dans
+            # `<dossier de données>/comptes-rendus/<id>.md` et la mention porte
+            # le chemin — le point de relâche, plus de coupe sans dépôt.
+            borne = bornes.limite_sous_agent()
+            texte_final = bornes.tronquer(texte, borne,
+                                          "le compte rendu intégral n'est pas conservé")
+            if texte_final != texte:
+                chemin = self._compte_rendu_integre(texte, demande)
+                tete = borne * 3 // 4
+                queue = borne - tete
+                texte_final = (f"{texte[:tete]}\n"
+                               f"… compte rendu intégral : {chemin} …\n"
+                               f"{texte[-queue:]}")
+            poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final})
+            return texte_final
         finally:
             # T3b : l'écriture accordée a-t-elle vraiment eu lieu ? On le dit
             # avant de ranger le dossier — une écriture annoncée mais absente ne
