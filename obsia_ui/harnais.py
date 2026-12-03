@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import bornes, client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -689,9 +689,16 @@ class OutilsMcp:
         if verdict is not True:
             return _refus(demande, verdict, f"l'outil « {serveur} · {outil} »")
         try:
-            return self.clients[serveur].appeler(outil, valeurs)
+            resultat = self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:
             return f"Erreur : {exc}"
+        # Le résultat est le texte que le modèle intègre à son contexte : au-delà
+        # de la borne, il dévore la fenêtre de la conversation. Coupe au point
+        # unique qui l'alimente (l'écran ne fait qu'afficher la trace, pas le
+        # corps) — sous la borne, inchangé.
+        return bornes.tronquer(
+            resultat, bornes.limite_mcp(),
+            "relancer l'outil avec un filtre ou relire la source")
 
 
 def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",

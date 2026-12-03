@@ -397,6 +397,7 @@ python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés 
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord et d'une carte de sous-agent (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
+python3 tests/test_bornes_sorties.py   # bornes des résultats MCP et des comptes rendus de sous-agent
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)
 python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/erreur/arrete/interrompu) exposé aux membres suivants (étape 4, tranche 1)
 python3 tests/test_equipe_historique_borne.py     # historique borné d un membre d équipe (étape 4, tranche 2)
