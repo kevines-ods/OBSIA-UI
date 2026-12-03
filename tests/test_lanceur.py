@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
@@ -75,7 +76,7 @@ class Appel:
 
 
 def lancer(installe, config, *args, appel=None):
-    sops = os.path.join(installe.bacs, "sops")
+    sops = installe.executable
     sortie, erreur = io.StringIO(), io.StringIO()
     appel = appel or Appel()
     with contextlib.redirect_stdout(sortie), contextlib.redirect_stderr(erreur):
@@ -260,6 +261,67 @@ verifier("jeton NTFY en clair dans les réglages : refus",
 verifier("jeton NTFY en clair : nom cité, valeur tue",
          "OBSIA_UI_NTFY_JETON" in erreur and "ntfy-secret" not in erreur, erreur)
 nettoyer(installe)
+
+# 18. dossier_config() : %APPDATA% sous Windows, XDG_CONFIG_HOME ailleurs —
+#      la variable fixée gagne, absente le défaut du profil.
+essai = tempfile.mkdtemp(prefix="obsia-dossier-config-")
+if sys.platform.startswith("win"):
+    ancien = os.environ.get("APPDATA")
+    try:
+        os.environ["APPDATA"] = essai
+        verifier("dossier_config : %APPDATA% fixé gagne", lanceur.dossier_config() == Path(essai))
+        del os.environ["APPDATA"]
+        verifier("dossier_config : %APPDATA% absent → AppData\\Roaming du profil",
+                 lanceur.dossier_config() == Path.home() / "AppData" / "Roaming")
+    finally:
+        if ancien is not None:
+            os.environ["APPDATA"] = ancien
+else:
+    ancien = os.environ.get("XDG_CONFIG_HOME")
+    try:
+        os.environ["XDG_CONFIG_HOME"] = essai
+        verifier("dossier_config : XDG_CONFIG_HOME fixé gagne", lanceur.dossier_config() == Path(essai))
+        del os.environ["XDG_CONFIG_HOME"]
+        verifier("dossier_config : XDG absent → ~/.config",
+                 lanceur.dossier_config() == Path.home() / ".config")
+    finally:
+        if ancien is not None:
+            os.environ["XDG_CONFIG_HOME"] = ancien
+shutil.rmtree(essai, ignore_errors=True)
+
+# 19. sops_par_defaut() : le sops épinglé de l'amorceur (`<données>/obsia/bin/`)
+#      d'abord, sinon celui du PATH — jamais un chemin qui n'existe pas.
+essai = tempfile.mkdtemp(prefix="obsia-sops-defaut-")
+epingle = os.path.join(essai, "obsia", "bin", "sops.exe" if sys.platform.startswith("win") else "sops")
+os.makedirs(os.path.dirname(epingle))
+anciens = {nom: os.environ.get(nom) for nom in ("LOCALAPPDATA", "XDG_DATA_HOME", "PATH")}
+try:
+    # Le candidat épinglé existe : il gagne, même si un sops traîne dans le PATH.
+    if sys.platform.startswith("win"):
+        os.environ["LOCALAPPDATA"] = essai
+    else:
+        os.environ["XDG_DATA_HOME"] = essai
+    open(epingle, "w").close()
+    verifier("sops_par_defaut : le candidat épinglé existant gagne",
+             lanceur.sops_par_defaut() == epingle)
+    # Candidat absent : le PATH est consulté, un sops qui y traîne est trouvé.
+    os.remove(epingle)
+    sur_le_chemin = os.path.join(essai, "sops.cmd" if sys.platform.startswith("win") else "sops")
+    with open(sur_le_chemin, "w") as f:
+        f.write("@echo off\r\nexit /b 0\r\n" if sys.platform.startswith("win") else "#!/bin/sh\nexit 0\n")
+    os.chmod(sur_le_chemin, 0o755)
+    os.environ["PATH"] = essai + os.pathsep + anciens.get("PATH", "")
+    # `shutil.which` retourne l'extension telle que dans PATHEXT (« .CMD ») :
+    # la comparaison passe par normcase, une identité sous Linux.
+    verifier("sops_par_defaut : candidat absent → le PATH est consulté",
+             os.path.normcase(lanceur.sops_par_defaut()) == os.path.normcase(sur_le_chemin))
+finally:
+    for nom, valeur in anciens.items():
+        if valeur is None:
+            os.environ.pop(nom, None)
+        else:
+            os.environ[nom] = valeur
+shutil.rmtree(essai, ignore_errors=True)
 
 print()
 if ECHECS:
