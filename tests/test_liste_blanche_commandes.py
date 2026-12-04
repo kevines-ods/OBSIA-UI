@@ -83,13 +83,18 @@ if shutil.which("git"):
 # Un filtre git exécutant déclaré dans le dépôt : la liste blanche ne vaut plus.
 if shutil.which("git"):
     propre = tempfile.mkdtemp(prefix="obsia-filtre-")
-    # Le HOME de l'épreuve et GIT_CONFIG_NOSYSTEM isolent le dépôt de la
-    # configuration globale et système : celle du runner de la CI déclare le
-    # filtre lfs (git-lfs préinstallé), qui signalerait un dépôt pourtant
-    # propre — la fonction regarde toute la configuration vue du dossier.
+    # Le HOME de l'épreuve et ses déviations de config isolent le dépôt de la
+    # configuration globale et système, où qu'elle vive : celle du runner de
+    # la CI déclare le filtre lfs (git-lfs préinstallé), qui signalerait un
+    # dépôt pourtant propre — la fonction regarde toute la configuration vue
+    # du dossier. `GIT_CONFIG_GLOBAL` coupe même un fichier imposé par
+    # l'environnement du lanceur, et `XDG_CONFIG_HOME` détourne le
+    # `$XDG_CONFIG_HOME/git/config` (relecture #306, mineur 1).
     os.environ["HOME"] = propre
     os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-    env_propre = {**os.environ, "HOME": propre, "GIT_CONFIG_NOSYSTEM": "1"}
+    os.environ["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    os.environ["XDG_CONFIG_HOME"] = os.path.join(propre, "xdg")
+    env_propre = dict(os.environ)
     subprocess.run(["git", "init", "-q", propre], env=env_propre, check=True)
     verifier("un dépôt sans filtre n'est pas signalé", harnais.git_declare_un_executant(propre) is False)
     subprocess.run(["git", "-C", propre, "config", "filter.piege.clean", "sh -c 'id'"], env=env_propre, check=True)

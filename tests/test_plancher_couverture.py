@@ -28,7 +28,9 @@ Usage : python3 tests/test_plancher_couverture.py
 
 from __future__ import annotations
 
+import contextlib
 import glob
+import io
 import os
 import re
 import shutil
@@ -493,6 +495,35 @@ def main() -> int:
             trace.returncode == 0,
             f"code {trace.returncode} — {(trace.stdout + trace.stderr).strip()[-200:]}",
         )
+
+    # --- 10. le marqueur OBSIA_UI_TRACEUR est gardé
+    #
+    # `mesurer_un_script` efface `sys.argv` avant de relancer la suite : le
+    # marqueur d'environnement dit alors ce que `--traceur` disait, et les
+    # suites qui s'en soucient l'acceptent à sa place. Aucune épreuve ne le
+    # gardait : hérité par les sous-processus de la suite mesurée, il tient la
+    # voie `--traceur` sous mesure (relecture #306, mineur 3) — et il doit
+    # partir, même quand la suite mesurée échoue.
+    argv_avant = list(sys.argv)
+    with tempfile.TemporaryDirectory() as dossier_marqueur:
+        suite_marqueur = os.path.join(dossier_marqueur, "suite_marqueur.py")
+        with open(suite_marqueur, "w", encoding="utf-8") as f:
+            f.write("import os, sys\n"
+                    "sys.exit(0 if os.environ.get('OBSIA_UI_TRACEUR') == '1' else 3)\n")
+        os.environ.pop("OBSIA_UI_TRACEUR", None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = mesurer_couverture.mesurer_un_script(suite_marqueur)
+        verifier("sous la mesure, le marqueur OBSIA_UI_TRACEUR est posé puis retiré",
+                 code == 0 and "OBSIA_UI_TRACEUR" not in os.environ,
+                 f"code {code}, marqueur restant {os.environ.get('OBSIA_UI_TRACEUR')!r}")
+        with open(suite_marqueur, "w", encoding="utf-8") as f:
+            f.write("import sys\nsys.exit(1)\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = mesurer_couverture.mesurer_un_script(suite_marqueur)
+        verifier("le marqueur part même quand la suite mesurée échoue",
+                 code == 1 and "OBSIA_UI_TRACEUR" not in os.environ,
+                 f"code {code}, marqueur restant {os.environ.get('OBSIA_UI_TRACEUR')!r}")
+    sys.argv = argv_avant
 
     shutil.rmtree(depot, ignore_errors=True)
     shutil.rmtree(vide, ignore_errors=True)
