@@ -356,6 +356,36 @@ shutil.rmtree(_tmp_sans, ignore_errors=True)
 shutil.rmtree(_tmp_panne, ignore_errors=True)
 
 
+# --- deux tours simultanés : chacun garde ses bornes (relecture 2b) ---
+import threading as _threading
+_tmp_conc = tempfile.mkdtemp(prefix="obsia-ui-bornes-conc-")
+_reg_conc = bornes.Registre(_tmp_conc)
+_reg_conc.enregistrer({"niveau": "large"})
+_premier_actif, _second_fait, _vu = _threading.Event(), _threading.Event(), {}
+
+def _tour_long():
+    bornes.activer(_tmp_conc)
+    _premier_actif.set()
+    _second_fait.wait(5)
+    _vu["premier"] = bornes.limite_mcp()
+
+def _tour_court():
+    _premier_actif.wait(5)
+    _reg_conc.enregistrer({"niveau": "serre"})
+    bornes.activer(_tmp_conc)
+    _vu["second"] = bornes.limite_mcp()
+    _second_fait.set()
+
+_fils = [_threading.Thread(target=_tour_long), _threading.Thread(target=_tour_court)]
+for _f in _fils: _f.start()
+for _f in _fils: _f.join(10)
+verifier("tour commencé en Large : un tour concurrent passé à Serré ne le coupe pas",
+         _vu.get("premier") == 32000, f"{_vu!r}")
+verifier("le tour suivant prend Serré", _vu.get("second") == 8000, f"{_vu!r}")
+bornes.desactiver()
+shutil.rmtree(_tmp_conc, ignore_errors=True)
+
+
 print()
 if echecs:
     print(f"{echecs} échec(s)")

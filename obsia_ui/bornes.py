@@ -154,6 +154,10 @@ class Registre:
 #: Les bornes en service, figées par ``activer`` au début du tour — ou ``None``
 #: avant le premier tour : l'environnement se relit alors à l'usage.
 _reglage: tuple[int, int] | None = None
+# Le réglage du tour, propre à son fil : un tour concurrent qui s'active
+# ne change pas les bornes d'un tour déjà commencé. `_reglage` (le dernier
+# activé) ne sert qu'à un fil sans tour à lui.
+_du_tour = threading.local()
 
 
 def activer(dossier_donnees: str) -> None:
@@ -165,30 +169,37 @@ def activer(dossier_donnees: str) -> None:
     """
     global _reglage
     regle = valeurs(Registre(dossier_donnees).lire())
-    if regle is not None:
-        _reglage = regle
-    else:
-        _reglage = (_limite(_VAR_MCP, LIMITE_MCP_DEFAUT),
-                    _limite(_VAR_SOUS_AGENT, LIMITE_SOUS_AGENT_DEFAUT))
+    if regle is None:
+        regle = (_limite(_VAR_MCP, LIMITE_MCP_DEFAUT),
+                 _limite(_VAR_SOUS_AGENT, LIMITE_SOUS_AGENT_DEFAUT))
+    _du_tour.reglage = regle
+    _reglage = regle
 
 
 def desactiver() -> None:
     """Rend la lecture à l'environnement (pour les tests, entre deux tours)."""
     global _reglage
     _reglage = None
+    _du_tour.reglage = None
+
+
+def _en_service() -> tuple[int, int] | None:
+    return getattr(_du_tour, "reglage", None) or _reglage
 
 
 def limite_mcp() -> int:
     """La borne d'un résultat MCP, en service."""
-    if _reglage is not None:
-        return _reglage[0]
+    reglage = _en_service()
+    if reglage is not None:
+        return reglage[0]
     return _limite(_VAR_MCP, LIMITE_MCP_DEFAUT)
 
 
 def limite_sous_agent() -> int:
     """La borne d'un compte rendu de sous-agent, en service."""
-    if _reglage is not None:
-        return _reglage[1]
+    reglage = _en_service()
+    if reglage is not None:
+        return reglage[1]
     return _limite(_VAR_SOUS_AGENT, LIMITE_SOUS_AGENT_DEFAUT)
 
 
