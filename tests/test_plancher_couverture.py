@@ -524,6 +524,24 @@ def main() -> int:
                  code == 1 and "OBSIA_UI_TRACEUR" not in os.environ,
                  f"code {code}, marqueur restant {os.environ.get('OBSIA_UI_TRACEUR')!r}")
     sys.argv = argv_avant
+    # La voie du marqueur, éprouvée sur une vraie suite : `test_nom_des_regles`
+    # ne passe sous CI que si `--traceur` est dans `sys.argv` ou si le marqueur
+    # est posé — or la mesure efface `sys.argv`, c'est donc lui qui tient la
+    # voie. Les deux lancements partent d'un environnement explicite d'où le
+    # marqueur est retiré, pour ne pas hériter du nôtre (relecture #306, m3).
+    env_sans_marqueur = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_TRACEUR"}
+    regles = os.path.join(RACINE, "tests", "test_nom_des_regles.py")
+    r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
+                       timeout=300, cwd=RACINE,
+                       env={**env_sans_marqueur, "CI": "1", "OBSIA_UI_TRACEUR": "1"})
+    verifier("sans --traceur, le marqueur OBSIA_UI_TRACEUR tient la voie — test_nom_des_regles vert, message dit",
+             r.returncode == 0 and "Relancée par la mesure de couverture" in r.stdout + r.stderr,
+             f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
+    r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
+                       timeout=300, cwd=RACINE, env={**env_sans_marqueur, "CI": "1"})
+    verifier("sans le marqueur ni --traceur, la même suite échoue — c'est bien lui qui tient la voie",
+             r.returncode == 1,
+             f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
 
     shutil.rmtree(depot, ignore_errors=True)
     shutil.rmtree(vide, ignore_errors=True)

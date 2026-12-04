@@ -466,9 +466,15 @@ def main():
             cible = os.path.join(bin_sans_sops, nom)
             if nom != "sops" and not os.path.lexists(cible):
                 os.symlink(os.path.join(racine, nom), cible)
+    # L'épreuve dit elle-même qu'elle est hermétique : si un sops traînait
+    # encore dans ce PATH, le refus éprouvé ne viendrait pas de son absence.
+    path_sans_sops = shims + os.pathsep + bin_sans_sops
+    verifier("le PATH de l'épreuve « sops absent » n'y contient pas sops",
+             shutil.which("sops", path=path_sans_sops) is None,
+             f"sops trouvé : {shutil.which('sops', path=path_sans_sops)}")
     r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
                        env={**os.environ, **env,
-                            "PATH": shims + os.pathsep + bin_sans_sops},
+                            "PATH": path_sans_sops},
                        capture_output=True, text=True, timeout=120)
     verifier("installer-timer sans sops dans le PATH : refus bruyant, sortie non nulle, pas d'unité écrite",
              r.returncode == 1 and "sops est absent du PATH" in r.stderr
@@ -553,6 +559,13 @@ def main():
              and shims_sops in lignes_path[0]
              and lignes_path[0].endswith('"'),
              str(lignes_path))
+    # Et pas seulement par coïncidence de mise en page : le PATH embarqué,
+    # extrait de l'unité, doit rendre le sops factice à qui le cherche.
+    chemin_path = lignes_path[0][len('Environment="PATH='):-1]
+    sops_embarque = shutil.which("sops", path=chemin_path)
+    verifier("le PATH embarqué de l'unité rend le sops de l'installation",
+             sops_embarque is not None and sops_embarque.startswith(shims_sops + os.sep),
+             f"trouvé : {sops_embarque}")
 
     shutil.rmtree(travail, ignore_errors=True)
     print()
