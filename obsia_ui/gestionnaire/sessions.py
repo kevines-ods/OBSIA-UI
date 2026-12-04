@@ -366,8 +366,8 @@ class SessionsMixin:
             # mauvais agent se reprend sur un autre. Le chantier se résout
             # comme plus bas : ce qui n'est pas un carnet en cours est refusé.
             chantier_version = None
-            if "chantier" in corps:
-                identifiant = corps.get("chantier")
+            identifiant = corps.get("chantier")
+            if identifiant not in (None, ""):
                 if isinstance(identifiant, str):
                     chantier_version = chantiers.resoudre(self.deps.config.chemin_coffre, identifiant)
                 if chantier_version is None:

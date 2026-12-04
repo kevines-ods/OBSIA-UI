@@ -605,6 +605,66 @@ function chargerAgentsCli() {
   });
 }
 
+// Le sous-menu « agent ▾ → ses versions » (cadrage 2026-11-06), partagé par le
+// panneau Agents et « Nouvelle session » (2026-12-04). `agents` (facultatif)
+// ajoute les agents sans version, qui le disent ; `rendreVersion` rend le
+// bouton d'une version.
+function groupesParAgent(versions, agents) {
+  const groupes = [];
+  for (const nom of agents || []) groupes.push({ agent: nom, versions: [] });
+  for (const v of versions) {
+    let g = groupes.find((x) => x.agent === v.agent);
+    if (!g) { g = { agent: v.agent, versions: [] }; groupes.push(g); }
+    g.versions.push(v);
+  }
+  return groupes;
+}
+
+function menuAgentsVersions(groupes, rendreVersion) {
+  return groupes.map((g) => `
+        <li>
+          <button type="button" class="nom-version" data-groupe-agent="${attribut(g.agent)}" aria-expanded="false">${echapper(g.agent)} ▾</button>
+          <ul class="sous-menu-agent" hidden>
+            ${g.versions.length ? g.versions.map((v) => `
+        <li>
+          ${rendreVersion(v)}
+        </li>`).join("") : `<li><div class="ou">aucune version</div></li>`}
+          </ul>
+        </li>`).join("");
+}
+
+// Déplier un agent : même geste partout où le sous-menu est rendu.
+function deplierGroupeAgent(groupe) {
+  const sous = groupe.parentElement.querySelector(".sous-menu-agent");
+  if (!sous) return;
+  sous.hidden = !sous.hidden;
+  groupe.setAttribute("aria-expanded", sous.hidden ? "false" : "true");
+}
+
+// Le menu de « Nouvelle session » : un clic sur une version la choisit (la
+// liste masquée #nouveau-version en garde la valeur), « sans version » la défait.
+function rendreMenuNouvelleVersion(agents, versions) {
+  const choisie = document.getElementById("nouveau-version").value;
+  const groupes = groupesParAgent(versions, agents.map((a) => a.nom));
+  document.getElementById("menu-nouvelle-version").innerHTML =
+    `<ul class="serveurs-mcp">${menuAgentsVersions(groupes, (v) =>
+      `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" aria-pressed="${v.id === choisie}">${echapper(v.nom)}</button>`)}
+      <li><button type="button" class="nom-version" data-choisir-version="" aria-pressed="${!choisie}">— sans version —</button></li></ul>`;
+}
+
+document.getElementById("menu-nouvelle-version").addEventListener("click", (e) => {
+  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
+  if (groupe) { deplierGroupeAgent(groupe); return; }
+  const bouton = e.target.closest ? e.target.closest("[data-choisir-version]") : null;
+  if (!bouton) return;
+  const liste = document.getElementById("nouveau-version");
+  liste.value = bouton.dataset.choisirVersion;
+  liste.dispatchEvent(new Event("change"));
+  for (const b of document.querySelectorAll("#menu-nouvelle-version [data-choisir-version]")) {
+    b.setAttribute("aria-pressed", String(b === bouton));
+  }
+});
+
 document.getElementById("bouton-nouvelle").onclick = () => {
   const bloc = document.getElementById("nouvelle-session");
   bloc.style.display = bloc.style.display === "none" ? "block" : "none";
@@ -635,6 +695,16 @@ document.getElementById("bouton-nouvelle").onclick = () => {
       + versions.filter((v) => (v.catalogue || "agent") !== "sous-agent").map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
     // Le formulaire part de la version par défaut (US-59), qu'on peut changer.
     document.getElementById("nouveau-version").value = defaut || "";
+    rendreMenuNouvelleVersion(agents, versions.filter((v) => (v.catalogue || "agent") !== "sous-agent" && !v.orpheline));
+    // Un chantier ouvert : la nouvelle session peut s'y rattacher, avec
+    // l'agent choisi — c'est ainsi qu'un carnet ouvert avec le mauvais agent
+    // se reprend (2026-12-04).
+    const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
+    document.getElementById("bloc-rattacher").hidden = !chantier;
+    if (chantier) {
+      document.getElementById("nouveau-rattacher-texte").textContent =
+        `rattacher au chantier ${dernierEtat.projet || chantier}`;
+    }
     alignerChampsDeSession();
   });
 };
@@ -660,7 +730,12 @@ document.getElementById("bouton-creer").onclick = () => {
     const agent = document.getElementById("nouveau-agent").value;
     const fournisseur = document.getElementById("nouveau-fournisseur").value;
     const modele = document.getElementById("nouveau-modele").value || "";
-    const session = await appel("POST", "/sessions", version ? { version } : { agent, fournisseur, modele });
+    const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
+    const rattacher = chantier && !document.getElementById("bloc-rattacher").hidden
+      && document.getElementById("nouveau-rattacher").checked;
+    const session = await appel("POST", "/sessions", version
+      ? { version, ...(rattacher ? { chantier } : {}) }
+      : { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
     choisirSession(session.id);
