@@ -117,8 +117,12 @@ def _inscrire(coffre: str, carnet: str, ligne: str, precedente: str | None) -> s
     sommet = _git(racine, "rev-parse", "--show-toplevel")
     if sommet.returncode != 0 or os.path.realpath(sommet.stdout.strip()) != racine:
         raise LigneRefusee("le coffre n'est pas la racine d'un dépôt Git")
-    # POSIX seulement : le verrou du serveur ne tourne pas sous Windows.
-    import fcntl
+    # POSIX seulement : le verrou du serveur ne tourne pas sous Windows. Les
+    # appelants ne rattrapent que `LigneRefusee` : le refus passe par elle.
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        raise LigneRefusee("verrou indisponible sous Windows")
     dossier_git = _git(racine, "rev-parse", "--absolute-git-dir").stdout.strip()
     with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
         fcntl.flock(verrou, fcntl.LOCK_EX)
@@ -204,8 +208,12 @@ def commiter_carnet(coffre: str, carnet: str, objet: str, attendu: str | None = 
     if sommet.returncode != 0 or os.path.realpath(sommet.stdout.strip()) != racine:
         return ""
     relatif, _ = ecritures.chemin_lisible(coffre, carnet)
-    # POSIX seulement : le verrou du serveur ne tourne pas sous Windows.
-    import fcntl
+    # POSIX seulement : le verrou du serveur ne tourne pas sous Windows. Les
+    # appelants ne rattrapent que `LigneRefusee` : le refus passe par elle.
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        raise LigneRefusee("verrou indisponible sous Windows")
     dossier_git = _git(racine, "rev-parse", "--absolute-git-dir").stdout.strip()
     with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
         fcntl.flock(verrou, fcntl.LOCK_EX)

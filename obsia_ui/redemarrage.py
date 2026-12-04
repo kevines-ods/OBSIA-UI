@@ -37,6 +37,8 @@ RAISON_PAS_UNE_UNITE = "pas-une-unite-utilisateur"
 RAISON_SYSTEMCTL_INTROUVABLE = "systemctl-introuvable"
 RAISON_CGROUP_DIFFERENT = "cgroup-ne-correspond-pas"
 RAISON_LANCEUR_INTROUVABLE = "lanceur-introuvable"
+#: Windows : ni cgroup ni systemd — pas de voie de redémarrage ici.
+RAISON_PAS_POSIX = "pas-un-systeme-posix"
 #: Rien ne prouve que l'unité où vit le processus sert ce clone (l'hôte d'une équipe, par
 #: exemple) : on ne la relance pas, et on ne se rabat pas sur le lanceur.
 RAISON_UNITE_ETRANGERE = "unite-etrangere"
@@ -129,6 +131,10 @@ def unite_porte_le_clone(proprietes: dict, unite: str, clone: str, environ: dict
 def detecter(proc_cgroup: str = "/proc/self/cgroup", systemctl: str | None = None,
              clone: str = RACINE_PAR_DEFAUT, uid: int | None = None) -> Lanceur:
     """La voie de redémarrage de ce processus, établie une fois."""
+    if uid is None and not hasattr(os, "getuid"):
+        # Windows : ni cgroup ni uid — la voie de redémarrage s'éteint nommée,
+        # le serveur démarre quand même.
+        return Lanceur(None, [], None, [RAISON_PAS_POSIX])
     uid = os.getuid() if uid is None else uid
     systemctl = systemctl if systemctl is not None else shutil.which("systemctl")
     systemctl = os.path.abspath(systemctl) if systemctl else None

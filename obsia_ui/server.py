@@ -72,7 +72,17 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
     # qui passe y est consigné, et sans lui aucun sous-agent ne part.
     relais = module_relais.Relais(config.dossier_donnees)
-    relais.demarrer()
+    try:
+        relais.demarrer()
+    except Exception as exc:
+        # POSIX seulement : pas de socket Unix utilisable sous Windows — le
+        # relais s'éteint nommé au journal et le serveur démarre quand même
+        # (sans lui, aucun sous-agent ne part, et chaque route le dit).
+        # Sous Linux, un relais qui ne démarre pas reste fatal : une interface
+        # qui ne sait pas servir ses sous-agents ne doit pas le taire.
+        if not sys.platform.startswith("win"):
+            raise
+        print(f"relais indisponible : {exc}", file=sys.stderr)
     # Tranche 2 de la carte réseau : le relais demande à l'interface pour une
     # destination hors liste d'une conversation identifiée ; la suppression
     # d'une conversation ferme ses sockets.

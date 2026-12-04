@@ -337,6 +337,21 @@ def main():
             statut == 200 and etat.get("ouvert") is False,
             preciser(etat.get("ouvert") is False, f"état {etat}"),
         )
+
+        # -- 8. pas de pty sur la machine ----------------------------------
+        # Le registre avec un pty simulé absent : la route répond nommée
+        # (501, JSON), pas une panne (500) ni une connexion coupée.
+        registre = srv.dependances.terminaux
+        registre._fabrique = lambda: (_ for _ in ()).throw(
+            __import__("obsia_ui.terminal", fromlist=["TerminalIndisponible"])
+            .TerminalIndisponible("le terminal demande un pseudo-terminal (pty) : absent sous Windows")
+        )
+        statut, refus = requete("POST", "/terminal")
+        verifier(
+            "pty absent : le terminal se refuse nommé (501), en JSON",
+            statut == 501 and "pty" in (refus.get("erreur") or ""),
+            preciser(statut == 501, f"statut {statut}, corps {refus}"),
+        )
     finally:
         for conn, reponse in flux_ouverts:
             try:

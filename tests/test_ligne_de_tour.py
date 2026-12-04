@@ -283,6 +283,23 @@ def main():
         f.write("# Carnet\n")
     refuse("6. coffre hors dépôt Git : refus", lambda: ldt.inscrire(nu, CARNET, ligne, precedente=None))
 
+    # fcntl absent (Windows) : le verrou indisponible se refuse nommé —
+    # les appelants ne rattrapent que `LigneRefusee`. Un vrai dépôt : le
+    # refus doit venir du verrou, pas d'un porte d'entrée manquante.
+    original_fcntl = sys.modules.get("fcntl")
+    sys.modules["fcntl"] = None
+    try:
+        verrou = coffre_neuf()
+        refuse("fcntl absent : le verrou indisponible se refuse nommé",
+               lambda: ldt.inscrire(verrou, CARNET, ligne, precedente=None))
+        refuse("fcntl absent : commiter_carnet se refuse nommé",
+               lambda: ldt.commiter_carnet(verrou, CARNET, "essai"))
+    finally:
+        if original_fcntl is None:
+            sys.modules.pop("fcntl", None)
+        else:
+            sys.modules["fcntl"] = original_fcntl
+
     print()
     print(f"{len(ECHECS)} échec(s)" if ECHECS else "Tout est vert.")
 

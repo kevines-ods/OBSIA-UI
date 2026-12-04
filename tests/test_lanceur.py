@@ -337,6 +337,22 @@ verifier("nom de secret en minuscules : nom cité, valeur tue",
          "obsia_ui_token" in erreur and "secret-minuscule" not in erreur, erreur)
 nettoyer(installe)
 
+# 21. m3 — deux noms qui ne diffèrent que par la casse sont le même nom :
+#      `obsia_ui_token` dans le fichier du service, `OBSIA_UI_TOKEN` dans le
+#      commun → refus (l'environnement Windows ne distingue pas la casse).
+installe, config = installation(service_en_plus={"obsia_ui_token": "autre-jeton"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("doublon cassé en casse : refus", code != 0 and appel.commande is None, erreur)
+verifier("doublon cassé en casse : nom cité", "OBSIA_UI_TOKEN" in erreur, erreur)
+nettoyer(installe)
+
+# 22. Une clé de fournisseur en minuscules dans le commun : même contrôle,
+#      refus nommé.
+installe, config = installation(commun_en_plus={"obsia_ui_cle_egaree": "valeur-egaree"})
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("clé en minuscules dans le commun : refus", code != 0 and appel.commande is None, erreur)
+nettoyer(installe)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")

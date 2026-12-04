@@ -623,6 +623,42 @@ jobs:
       # nommé ; verrous : importés au moment de l'usage).
       - name: Le serveur s'importe sous Windows
         run: py -3 -c "import obsia_ui.server"
+      # M1 #310 : le serveur **démarre** et répond sous Windows — port
+      # éphémère, dossier de données et coffre jetables, et la route
+      # /disposition rend du JSON sous jeton. Ce qui ne peut pas tourner
+      # ici (socket Unix du relais, systemd) s'éteint nommé au journal
+      # sans empêcher le démarrage.
+      - name: Le serveur démarre et répond sous Windows
+        env:
+          PYTHONUTF8: "1"
+          OBSIA_UI_TOKEN: "jeton-de-ci-serveur"
+          OBSIA_UI_HOST: "127.0.0.1"
+        shell: bash
+        run: |
+          export OBSIA_UI_PORT=$((20000 + RANDOM % 20000))
+          export OBSIA_VAULT_PATH="${RUNNER_TEMP}/obsia-vault"
+          export OBSIA_UI_DATA="${RUNNER_TEMP}/obsia-data"
+          export XDG_RUNTIME_DIR="${RUNNER_TEMP}/obsia-xdg"
+          mkdir -p "$OBSIA_VAULT_PATH" "$OBSIA_UI_DATA" "$XDG_RUNTIME_DIR"
+          py -3 -m obsia_ui &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          py -3 - <<'PY'
+          import json, os, sys, time, urllib.request
+          url = ("http://127.0.0.1:%s/disposition?token=%s"
+                 % (os.environ["OBSIA_UI_PORT"], os.environ["OBSIA_UI_TOKEN"]))
+          for _ in range(150):
+              try:
+                  with urllib.request.urlopen(url, timeout=2) as r:
+                      corps = r.read().decode("utf-8", "replace")
+                      json.loads(corps)
+                      print("route rendue sous jeton : %s" % r.status)
+                      sys.exit(0)
+              except Exception:
+                  time.sleep(0.5)
+          print("le serveur n'a pas répondu sous Windows", file=sys.stderr)
+          sys.exit(1)
+          PY
       - name: La suite du lanceur sous Windows
         # Sortie de console prévisible (é, ÉCHEC) : les pipes de la CI n'ont
         # pas de codepage Unicode.
