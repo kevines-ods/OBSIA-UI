@@ -1023,6 +1023,7 @@ const RAISONS_REDEMARRAGE = {
   "cgroup-ne-correspond-pas": "l'unité trouvée ne porte pas ce processus",
   "lanceur-introuvable": "lancer-obsia-ui.sh est introuvable à côté du clone",
   "unite-etrangere": "rien ne prouve que l'unité systemd qui porte ce processus sert ce clone (ni son ExecStart ni OBSIA_UI_UNIT) : elle n'est pas relancée d'ici",
+  "pas-un-systeme-posix": "l'interface ne tourne pas sur une machine POSIX (Windows) : ni cgroup ni systemd",
 };
 // La naissance du processus servi, lue à chaque affichage de la section : un
 // redémarrage a abouti quand elle change, pas seulement quand le serveur répond.
