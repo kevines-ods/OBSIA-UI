@@ -27,15 +27,22 @@ miettes ici, c'est la route qui ferme.
 """
 
 import errno
-import fcntl
 import os
-import pty
 import select
 import signal
 import struct
 import threading
-import termios
 import time
+
+try:
+    # POSIX seulement : un pty, ses réglages de ligne, le verrou de descripteur.
+    import fcntl
+    import pty
+    import termios
+except ImportError:  # Windows : pas de pty — le terminal se refuse nommé (Terminal.__init__)
+    fcntl = None
+    pty = None
+    termios = None
 
 #: Ce que le tampon garde de la sortie, en octets. Au-delà, le plus ancien cède.
 TAILLE_TAMPON = 64 * 1024
@@ -57,6 +64,11 @@ TAILLE_MAX = 65535
 
 class TerminalFerme(Exception):
     """On a demandé à un terminal déjà fermé d'écrire : c'est un refus, pas un silence."""
+
+
+class TerminalIndisponible(Exception):
+    """Le terminal demande un pty : il n'y en a pas sous Windows — un refus
+    nommé, pas une commande introuvable."""
 
 
 class Sortie:
@@ -86,6 +98,10 @@ class Terminal:
         colonnes: int = COLONNES_PAR_DEFAUT,
         tampon: int = TAILLE_TAMPON,
     ) -> None:
+        if pty is None:
+            raise TerminalIndisponible(
+                "le terminal demande un pseudo-terminal (pty) : absent sous Windows — "
+                "the terminal needs a pseudo-terminal (pty): absent on Windows")
         self._shell = shell or os.environ.get("SHELL") or "/bin/sh"
         self._tampon_max = max(int(tampon), 1)
         self._verrou = threading.Lock()

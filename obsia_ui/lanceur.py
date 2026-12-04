@@ -40,7 +40,10 @@ def est_nom_secret(nom: str) -> bool:
     """Un nom qui ne vit que dans les fichiers chiffrés : le jeton, la clé des
     modèles, le jeton NTFY (le README le déclare secret), les clés de
     fournisseurs. Jamais dans les réglages, jamais dans le shell — les deux
-    seules sources non chiffrées d'un service."""
+    seules sources non chiffrées d'un service. Comparé sur `nom.upper()` :
+    l'environnement Windows ne distingue pas la casse des noms.
+    """
+    nom = nom.upper()
     return (nom in (VARIABLE_JETON, NOM_CLE_MODELES, NOM_JETON_NTFY)
             or nom.startswith(PREFIXE_CLE))
 

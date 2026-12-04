@@ -11,7 +11,6 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
-import fcntl
 import hmac
 import json
 import os
@@ -48,6 +47,9 @@ def consigner_geste(dossier: str, geste: str, issue: str, raison: str = "",
     anonyme ne remplit pas un fichier. Jamais le jeton."""
     ligne = {"horodatage": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "geste": geste,
              "issue": issue, "raison": raison}
+    # POSIX seulement : le verrou du journal des gestes ne tourne pas sous
+    # Windows (le service ne consigne un geste que de la machine qui le sert).
+    import fcntl
     print(f"geste {geste} : {issue}" + (f" ({raison})" if raison else ""), file=sys.stderr)
     if not fichier:
         return

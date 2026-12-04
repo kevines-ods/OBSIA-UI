@@ -323,6 +323,20 @@ finally:
             os.environ[nom] = valeur
 shutil.rmtree(essai, ignore_errors=True)
 
+# 20. N2 — la casse des noms de secrets : l'environnement Windows ne la
+#      distingue pas. `est_nom_secret` compare sur nom.upper() : un nom en
+#      minuscules dans les réglages est refusé, le nom cité, jamais la valeur.
+installe, config = installation()
+os.environ.pop("OBSIA_UI_TOKEN", None)
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("obsia_ui_token=secret-minuscule\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("nom de secret en minuscules dans les réglages : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("nom de secret en minuscules : nom cité, valeur tue",
+         "obsia_ui_token" in erreur and "secret-minuscule" not in erreur, erreur)
+nettoyer(installe)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")

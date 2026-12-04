@@ -618,6 +618,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+      # M1 #309 : le serveur s'importe sous Windows — les modules frères ne
+      # portent plus d'import POSIX au niveau du module (terminal : pty refusé
+      # nommé ; verrous : importés au moment de l'usage).
+      - name: Le serveur s'importe sous Windows
+        run: py -3 -c "import obsia_ui.server"
       - name: La suite du lanceur sous Windows
         # Sortie de console prévisible (é, ÉCHEC) : les pipes de la CI n'ont
         # pas de codepage Unicode.
