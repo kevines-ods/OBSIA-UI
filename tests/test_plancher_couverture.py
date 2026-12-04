@@ -552,19 +552,26 @@ def main() -> int:
     # ne passe sous CI que si `--traceur` est dans `sys.argv` ou si le marqueur
     # est posé — or la mesure efface `sys.argv`, c'est donc lui qui tient la
     # voie. Les deux lancements partent d'un environnement explicite d'où le
-    # marqueur est retiré, pour ne pas hériter du nôtre.
+    # marqueur est retiré, pour ne pas hériter du nôtre. Ils supposent que la
+    # règle n'est PAS posée dans ce dépôt : si `.regle/` existe, la suite passe
+    # la confrontation réelle et sort en 0 sans le marqueur — l'épreuve serait
+    # un faux rouge. Elle se saute en le disant (relecture de la tranche B, m3).
     regles = os.path.join(RACINE, "tests", "test_nom_des_regles.py")
-    r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
-                       timeout=300, cwd=RACINE,
-                       env={**env_sans_marqueur, "CI": "1", "OBSIA_UI_TRACEUR": "1"})
-    verifier("sans --traceur, le marqueur OBSIA_UI_TRACEUR tient la voie — test_nom_des_regles vert, message dit",
-             r.returncode == 0 and "Relancée par la mesure de couverture" in r.stdout + r.stderr,
-             f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
-    r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
-                       timeout=300, cwd=RACINE, env={**env_sans_marqueur, "CI": "1"})
-    verifier("sans le marqueur ni --traceur, la même suite échoue — c'est bien lui qui tient la voie",
-             r.returncode == 1,
-             f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
+    if os.path.exists(os.path.join(RACINE, ".regle")):
+        print("[SAUT] la voie du marqueur : `.regle/` est posée — test_nom_des_regles "
+              "passe sans le marqueur, l'épreuve ne dirait rien ici.")
+    else:
+        r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
+                           timeout=300, cwd=RACINE,
+                           env={**env_sans_marqueur, "CI": "1", "OBSIA_UI_TRACEUR": "1"})
+        verifier("sans --traceur, le marqueur OBSIA_UI_TRACEUR tient la voie — test_nom_des_regles vert, message dit",
+                 r.returncode == 0 and "Relancée par la mesure de couverture" in r.stdout + r.stderr,
+                 f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
+        r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
+                           timeout=300, cwd=RACINE, env={**env_sans_marqueur, "CI": "1"})
+        verifier("sans le marqueur ni --traceur, la même suite échoue — c'est bien lui qui tient la voie",
+                 r.returncode == 1,
+                 f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
 
     shutil.rmtree(depot, ignore_errors=True)
     shutil.rmtree(vide, ignore_errors=True)
