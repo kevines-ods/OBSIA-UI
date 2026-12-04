@@ -153,7 +153,9 @@ class OpenAICompatProvider(Fournisseur):
                         # réellement consommés par ce tour.
                         yield Morceau(type="usage", texte="", donnees={
                             "used": usage["prompt_tokens"],
-                            "size": usage.get("total_tokens"),
+                            # total_tokens = prompt + réponse : ce n'est pas
+                            # la taille de la fenêtre, que l'API ne donne pas.
+                            "size": None,
                             "cost": None,
                         })
                     choix = (objet.get("choices") or [{}])[0]

@@ -937,6 +937,38 @@ async function scenarioJaugeEtSeuil() {
     ),
   );
 
+  // 4 bis. Jauge en tokens (2026-12-04) : des tokens rapportés font foi, et la
+  //    fenêtre du modèle donne la limite — sans seuil, et propre à chaque modèle.
+  const avecTokens = (usage) => (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (chemin === "/sessions/s1" && methode === "GET") corps.usage_contexte = { caracteres: 99999, tours: 1, ...usage };
+    return { statut: 200, corps };
+  };
+  const fenetre = await ouvrirEtLaisserFaire(avecTokens({ tokens: 170000, fenetre: 200000 }));
+  resultats.push(
+    verif(
+      "tokens et fenêtre : la jauge donne la part de la fenêtre du modèle, sans seuil",
+      fenetre.el("jauge").innerHTML.includes("85 %") && fenetre.el("jauge").innerHTML.includes("tokens"),
+      "jauge : « " + fenetre.el("jauge").innerHTML + " »",
+    ),
+  );
+  resultats.push(
+    verif(
+      "tokens et fenêtre : l'alerte prévient avant la fin de la fenêtre",
+      fenetre.htmlPanneau().includes("approche de la fenêtre du modèle") && fenetre.htmlPanneau().includes(MILLIERS(170000)),
+      "fil : « " + fenetre.htmlPanneau().slice(0, 160) + " »",
+    ),
+  );
+  const tokensSeuls = await ouvrirEtLaisserFaire(avecTokens({ tokens: 4321 }));
+  resultats.push(
+    verif(
+      "tokens sans fenêtre ni seuil : le compte en tokens, pas les caractères, sans pourcentage",
+      tokensSeuls.el("jauge").innerHTML.includes(MILLIERS(4321)) && !tokensSeuls.el("jauge").innerHTML.includes(MILLIERS(99999))
+        && !tokensSeuls.el("jauge").innerHTML.includes("%"),
+      "jauge : « " + tokensSeuls.el("jauge").innerHTML + " »",
+    ),
+  );
+
   // 5. Un compte inconnu ne se lit pas « zéro » : un zéro n'avertirait jamais.
   const inconnu = await ouvrirEtLaisserFaire((methode, chemin) => {
     const corps = donneesPlausibles(methode, chemin);
