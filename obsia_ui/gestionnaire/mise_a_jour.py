@@ -19,6 +19,13 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+try:
+    # POSIX seulement : le verrou du journal des gestes. Sous Windows, la
+    # consignation continue sans verrou — jamais un ImportError sur une route.
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 from .. import deploiement as module_deploiement
 from .. import redemarrage as module_redemarrage
 
@@ -47,9 +54,6 @@ def consigner_geste(dossier: str, geste: str, issue: str, raison: str = "",
     anonyme ne remplit pas un fichier. Jamais le jeton."""
     ligne = {"horodatage": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "geste": geste,
              "issue": issue, "raison": raison}
-    # POSIX seulement : le verrou du journal des gestes ne tourne pas sous
-    # Windows (le service ne consigne un geste que de la machine qui le sert).
-    import fcntl
     print(f"geste {geste} : {issue}" + (f" ({raison})" if raison else ""), file=sys.stderr)
     if not fichier:
         return
@@ -59,6 +63,14 @@ def consigner_geste(dossier: str, geste: str, issue: str, raison: str = "",
         # Un verrou autour de la rotation et de l'écriture : deux gestes
         # simultanés ne tournent pas deux fois (l'archive .1 écrasée par un
         # journal neuf) et aucune ligne ne part dans un fichier renommé.
+        # POSIX seulement : sous Windows (fcntl absent), consigné sans verrou,
+        # en le disant — le geste lui-même ne perd jamais sa réponse.
+        if fcntl is None:
+            print("journal des gestes : écrit sans verrou (fcntl absent sous Windows)",
+                  file=sys.stderr)
+            with open(journal, "a", encoding="utf-8") as f:
+                f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+            return
         with open(journal + ".verrou", "a") as verrou:
             fcntl.flock(verrou, fcntl.LOCK_EX)
             if os.path.exists(journal) and os.path.getsize(journal) > TAILLE_MAX_JOURNAL:

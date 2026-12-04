@@ -48,6 +48,14 @@ class TerminalMixin:
         """
         try:
             courant, nouveau = self.deps.terminaux.ouvrir()
+        except terminal.TerminalIndisponible as exc:
+            # Windows n'a pas de pty : la fonctionnalité s'éteint nommée
+            # (501), pas en panne (500) ni en silence.
+            self._json(
+                501,
+                {"erreur": f"le terminal n'existe pas sur cette machine : {exc}"},
+            )
+            return
         except OSError as exc:
             self._json(
                 500,

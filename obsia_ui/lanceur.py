@@ -142,12 +142,14 @@ def construire_environnement(config: Path, sops: str) -> dict:
     # Comme lancer-obsia-ui.sh : une clé de fournisseur ne vit que dans le fichier
     # du service, et un même nom dans les deux fichiers est refusé plutôt que
     # tranché en silence. Seuls les NOMS sont cités, jamais une valeur.
-    cles_dans_commun = sorted(n for n in commun if n.startswith(PREFIXE_CLE))
+    # Sans la casse : l'environnement Windows ne la distingue pas, deux noms
+    # qui ne diffèrent que par elle sont le même nom.
+    cles_dans_commun = sorted(n for n in commun if n.upper().startswith(PREFIXE_CLE))
     if cles_dans_commun:
         raise Refus(f"Clé de fournisseur dans le fichier commun ({', '.join(cles_dans_commun)}) : "
                     f"elle doit vivre dans le fichier du service — Provider key in the shared file "
                     f"({', '.join(cles_dans_commun)}): it belongs in the service file")
-    doublons = sorted(set(commun) & set(service))
+    doublons = sorted({n.upper() for n in commun} & {n.upper() for n in service})
     if doublons:
         raise Refus(f"Noms présents dans les deux fichiers de secrets : {', '.join(doublons)} — "
                     f"Names present in both secret files: {', '.join(doublons)}")
