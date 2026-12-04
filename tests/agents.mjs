@@ -78,6 +78,24 @@ async function main() {
   await attendre(1500);
   const options = await evaluer(`[...document.querySelectorAll("#nouveau-version option")].map((o) => ({ texte: o.textContent, desactivee: o.disabled, valeur: o.value }))`);
   emettre({ scenario: "choix-conversation", options });
+  // Choix agent/version (2026-12-04) : le sous-menu par agent de « Nouvelle
+  // session » — les agents en titre, un clic déplie, un clic choisit.
+  const menu = await evaluer(`(() => {
+    const m = document.getElementById("menu-nouvelle-version");
+    const groupes = [...m.querySelectorAll("[data-groupe-agent]")].map((b) => b.dataset.groupeAgent);
+    const premier = m.querySelector("[data-groupe-agent]");
+    const fermeAvant = premier.parentElement.querySelector(".sous-menu-agent").hidden;
+    premier.click();
+    const ouvertApres = !premier.parentElement.querySelector(".sous-menu-agent").hidden;
+    const cible = [...m.querySelectorAll("[data-choisir-version]")].find((b) => b.textContent === "assistant (écran)");
+    if (cible) cible.click();
+    const choisie = document.getElementById("nouveau-version").selectedOptions[0].textContent;
+    const masques = ["nouveau-agent", "nouveau-fournisseur", "nouveau-modele"].map((id) => document.getElementById(id).hidden);
+    const sousAgent = [...m.querySelectorAll("[data-choisir-version]")].some((b) => b.textContent === "Petite main (écran)");
+    m.querySelector('[data-choisir-version=""]').click();
+    return { groupes, fermeAvant, ouvertApres, choisie, masques, sousAgent, rattacherVisible: !document.getElementById("bloc-rattacher").hidden };
+  })()`);
+  emettre({ scenario: "menu-nouvelle-version", menu });
   // 2026-11-17 : une version choisie fait foi — elle porte son agent, son
   // outil et son modèle. Les champs agent, fournisseur et modèle ne servent
   // qu'à ouvrir une discussion sans version : masqués quand une version est

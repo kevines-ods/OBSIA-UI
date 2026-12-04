@@ -361,9 +361,24 @@ class SessionsMixin:
                 raise RefusHttp(400, {"erreur": (
                     f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
                     f"cette machine (« {version['outil']} »). Corrigez-la ou supprimez-la au panneau Agents.")})
+            # Choix agent/version (2026-12-04) : une version désignée avec un
+            # chantier s'y rattache — c'est ainsi qu'un carnet ouvert avec le
+            # mauvais agent se reprend sur un autre. Le chantier se résout
+            # comme plus bas : ce qui n'est pas un carnet en cours est refusé.
+            chantier_version = None
+            identifiant = corps.get("chantier")
+            if identifiant not in (None, ""):
+                if isinstance(identifiant, str):
+                    chantier_version = chantiers.resoudre(self.deps.config.chemin_coffre, identifiant)
+                if chantier_version is None:
+                    raise RefusHttp(400, {"erreur": (
+                        f"Chantier inconnu : {identifiant!r}. L'interface "
+                        "ne propose que les chantiers en cours du coffre.")})
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             session = self.deps.magasin.creer(
                 version["agent"], fournisseur, modele,
+                chantier=chantier_version.carnet if chantier_version else "",
+                projet=chantier_version.nom if chantier_version else "",
                 version=version["nom"], modele_outil=modele_outil,
                 version_id=version["id"], niveau=version.get("niveau", "prudent"),
             )

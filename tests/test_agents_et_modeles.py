@@ -395,6 +395,14 @@ def main():
                  and any("orpheline" in o["texte"] and o["desactivee"] for o in options), str(options))
         verifier("une version de sous-agent n'apparaît pas dans le choix de conversation",
                  all(o["texte"] != "Petite main (écran)" for o in options), str(options))
+        menu = vu.get("menu-nouvelle-version", {}).get("menu", {})
+        verifier("« Nouvelle session » : un sous-menu par agent du coffre, replié",
+                 "assistant" in menu.get("groupes", []) and menu.get("fermeAvant") is True, str(menu))
+        verifier("« Nouvelle session » : un clic sur l'agent déplie ses versions", menu.get("ouvertApres") is True, str(menu))
+        verifier("« Nouvelle session » : un clic sur une version la choisit et masque les trois champs",
+                 menu.get("choisie") == "assistant (écran)" and menu.get("masques") == [True, True, True], str(menu))
+        verifier("« Nouvelle session » : ni version de sous-agent, ni case de chantier sans chantier ouvert",
+                 menu.get("sousAgent") is False and menu.get("rattacherVisible") is False, str(menu))
         verifier("sans version choisie, les champs agent, fournisseur et modèle se voient",
                  vu.get("champs-sans", {}).get("sansVersion") == [False, False, False], str(vu.get("champs-sans")))
         verifier("une version choisie masque les champs agent, fournisseur et modèle — elle fait foi",
