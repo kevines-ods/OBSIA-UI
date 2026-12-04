@@ -677,7 +677,7 @@ jobs:
           # Le terminal se refuse nommé (501) — pas de pty ici.
           terminal = reponse("/terminal?token=" + os.environ["OBSIA_UI_TOKEN"], data=b"")
           print("terminal : %s" % terminal[0])
-          assert terminal[0] == 501 and "erreur" in json.loads(terminal[1])
+          assert terminal[0] == 501 and "pty" in json.loads(terminal[1])["erreur"]
           sys.exit(0)
           PY
       - name: La suite du lanceur sous Windows

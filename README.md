@@ -44,6 +44,16 @@ démarre le serveur au premier plan. Le lanceur de service ci-dessous
 qui sert OBSIA-UI en continu. Sous Windows, la clé age hérite des droits de
 `%APPDATA%`, propres au compte.
 
+**Limites sous Windows** (l'installation par l'amorceur démarre, le serveur
+répond, et chaque route dit sa limite au lieu de se taire) :
+
+- **pas de terminal** : il n'y a pas de pty — `POST /terminal` répond 501 ;
+- **pas de redémarrage depuis l'interface** : la voie de redémarrage répond
+  `pas-un-systeme-posix` (ni cgroup ni systemd) ;
+- **pas de relais, donc pas de sous-agents** : pas de socket Unix —
+  le comportement exact de l'interface sans relais n'est pas éprouvé ;
+- le **journal des gestes** s'écrit sans verrou (`fcntl` absent).
+
 **Installation manuelle (Linux)** :
 
 ```bash
