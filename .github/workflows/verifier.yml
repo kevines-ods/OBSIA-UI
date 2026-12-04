@@ -672,7 +672,7 @@ jobs:
           print("geste en GET : %s" % geste[0])
           assert geste[0] == 405
           # Le terminal se refuse nommé (501) — pas de pty ici.
-          terminal = reponse("/terminal", data=b"")
+          terminal = reponse("/terminal?token=" + os.environ["OBSIA_UI_TOKEN"], data=b"")
           print("terminal : %s" % terminal[0])
           assert terminal[0] == 501 and "erreur" in json.loads(terminal[1])
           sys.exit(0)
