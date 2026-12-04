@@ -341,11 +341,12 @@ def main():
         # -- 8. pas de pty sur la machine ----------------------------------
         # Le registre avec un pty simulé absent : la route répond nommée
         # (501, JSON), pas une panne (500) ni une connexion coupée.
+        def fabrique_sans_pty():
+            raise server.terminal.TerminalIndisponible(
+                "le terminal demande un pseudo-terminal (pty) : absent sous Windows")
+
         registre = srv.dependances.terminaux
-        registre._fabrique = lambda: (_ for _ in ()).throw(
-            __import__("obsia_ui.terminal", fromlist=["TerminalIndisponible"])
-            .TerminalIndisponible("le terminal demande un pseudo-terminal (pty) : absent sous Windows")
-        )
+        registre._fabrique = fabrique_sans_pty
         statut, refus = requete("POST", "/terminal")
         verifier(
             "pty absent : le terminal se refuse nommé (501), en JSON",

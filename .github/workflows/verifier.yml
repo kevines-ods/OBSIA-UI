@@ -644,20 +644,38 @@ jobs:
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true' EXIT
           py -3 - <<'PY'
-          import json, os, sys, time, urllib.request
-          url = ("http://127.0.0.1:%s/disposition?token=%s"
-                 % (os.environ["OBSIA_UI_PORT"], os.environ["OBSIA_UI_TOKEN"]))
+          import json, os, sys, time, urllib.request, urllib.error
+
+          def reponse(chemin, data=None):
+              demande = urllib.request.Request(
+                  "http://127.0.0.1:%s%s" % (os.environ["OBSIA_UI_PORT"], chemin),
+                  data=data)
+              try:
+                  with urllib.request.urlopen(demande, timeout=2) as r:
+                      return r.status, r.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")
+
           for _ in range(150):
               try:
-                  with urllib.request.urlopen(url, timeout=2) as r:
-                      corps = r.read().decode("utf-8", "replace")
-                      json.loads(corps)
-                      print("route rendue sous jeton : %s" % r.status)
-                      sys.exit(0)
+                  disposition = reponse("/disposition?token=" + os.environ["OBSIA_UI_TOKEN"])
+                  break
               except Exception:
                   time.sleep(0.5)
-          print("le serveur n'a pas répondu sous Windows", file=sys.stderr)
-          sys.exit(1)
+          else:
+              sys.exit("le serveur n'a pas répondu sous Windows")
+          json.loads(disposition[1])
+          print("disposition rendue sous jeton : %s" % disposition[0])
+          assert disposition[0] == 200
+          # Un geste en GET se refuse nommé (405) — pas une page d'erreur nue.
+          geste = reponse("/mise-a-jour/redemarrage?token=" + os.environ["OBSIA_UI_TOKEN"])
+          print("geste en GET : %s" % geste[0])
+          assert geste[0] == 405
+          # Le terminal se refuse nommé (501) — pas de pty ici.
+          terminal = reponse("/terminal", data=b"")
+          print("terminal : %s" % terminal[0])
+          assert terminal[0] == 501 and "erreur" in json.loads(terminal[1])
+          sys.exit(0)
           PY
       - name: La suite du lanceur sous Windows
         # Sortie de console prévisible (é, ÉCHEC) : les pipes de la CI n'ont

@@ -66,8 +66,13 @@ def consigner_geste(dossier: str, geste: str, issue: str, raison: str = "",
         # POSIX seulement : sous Windows (fcntl absent), consigné sans verrou,
         # en le disant — le geste lui-même ne perd jamais sa réponse.
         if fcntl is None:
+            # Rotation sans verrou : deux gestes simultanés pourraient écrire
+            # ensemble — le risque est connu et borné (une ligne déplacée dans
+            # l'archive), jamais une panne du serveur.
             print("journal des gestes : écrit sans verrou (fcntl absent sous Windows)",
                   file=sys.stderr)
+            if os.path.exists(journal) and os.path.getsize(journal) > TAILLE_MAX_JOURNAL:
+                os.replace(journal, journal + ".1")
             with open(journal, "a", encoding="utf-8") as f:
                 f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
             return
