@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 from typing import Callable
-from .. import arbitre_reseau, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -1185,6 +1185,11 @@ class SessionsMixin:
         d'UN agent confiant une sous-tâche à UN autre), et ça évite
         d'emblée toute boucle A délègue à B qui délègue à A.
         """
+        # Tranche 2b du carnet bornes : le réglage des bornes se lit une
+        # fois, ici — une coupe au milieu d'un tour laisserait la
+        # conversation moitié bornée, moitié non. Prise d'effet au tour
+        # suivant, jamais au milieu.
+        bornes.activer(self.deps.config.dossier_donnees)
 
         def demander_permission(demande: dict) -> bool | None:
             # Passé au fournisseur ACP : c'est par ici, et par ici

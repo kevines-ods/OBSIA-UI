@@ -408,6 +408,7 @@ python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règ
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_bornes_sorties.py   # bornes des résultats MCP et des comptes rendus de sous-agent
+python3 tests/test_reglages_bornes.py   # le réglage des bornes depuis l'écran : bornes.json dans le dossier de données, niveaux Serré/Normal/Large/Personnalisé, prise d'effet au tour suivant
 python3 tests/test_cache_prefixe.py     # ordre du message système : contrat, fiche, contexte, puis le reste (cache de préfixe, étape 2)
 python3 tests/test_statut_tours_equipe.py     # statut de chaque tour (termine/erreur/arrete/interrompu) exposé aux membres suivants (étape 4, tranche 1)
 python3 tests/test_equipe_historique_borne.py     # historique borné d un membre d équipe (étape 4, tranche 2)

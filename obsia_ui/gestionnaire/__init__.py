@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler
 from .socle import SocleMixin
 from .statique import StatiqueMixin
 from .sessions import SessionsMixin
+from .bornes import BornesMixin
 from .versions import VersionsMixin
 from .agents import AgentsMixin
 from .mcp import McpMixin
@@ -26,6 +27,7 @@ class Gestionnaire(
     SocleMixin,
     StatiqueMixin,
     SessionsMixin,
+    BornesMixin,
     VersionsMixin,
     AgentsMixin,
     McpMixin,

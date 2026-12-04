@@ -111,10 +111,13 @@ DOMAINES = {
     # « Lancer les tests » (une demande déposée, servie par l'unité) — par la
     # même garde que « Mise à jour », sans la recopier.
     "tests": {"_get_tests", "_post_tests_passer"},
+    # Tranche 2b du carnet bornes : le réglage des bornes de sortie, lu et
+    # écrit depuis l'écran — deux routes, rien d'autre.
+    "bornes": {"_get_bornes", "_post_bornes"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
-ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "VersionsMixin",
+ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "BornesMixin", "VersionsMixin",
          "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "DemandesMixin",
          "RelaisMixin", "MiseAJourMixin", "TestsMixin"]
 
@@ -175,11 +178,11 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    verifier("les 143 méthodes du gestionnaire sont toutes réparties", len(tout) == 143, len(tout))
+    verifier("les 145 méthodes du gestionnaire sont toutes réparties", len(tout) == 145, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
-    verifier("les douze mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("les treize mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
     verifier("le gestionnaire reste une seule classe du module",
              inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
 

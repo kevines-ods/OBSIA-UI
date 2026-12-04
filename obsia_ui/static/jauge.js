@@ -150,6 +150,62 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
 const seuilRanger = seuilFixe();
 if (seuilRanger !== null) document.getElementById("seuil").value = String(seuilRanger);
 
+// --- les bornes de sortie (tranche 2b du carnet bornes) ---------------------
+// Contrairement au seuil, ce réglage vit **côté serveur** (`bornes.json`, dans
+// le dossier de données) : il vaut pour tout le service, et prend effet au
+// tour suivant — jamais au milieu d'un tour. Ce que l'écran affiche est ce que
+// le serveur vient de dire, jamais ce qu'on a tapé en dernier.
+function afficherBornes(reglage) {
+  if (!reglage) return;
+  const choix = document.getElementById("choix-bornes");
+  const regle = reglage.source === "fichier";
+  choix.value = reglage.niveau || "";
+  // « défaut » ne se choisit que tant qu'aucun réglage n'existe : le serveur
+  // n'a pas de route qui l'efface, et un choix qui ne ferait rien mentirait.
+  choix.querySelector('option[value=""]').disabled = regle;
+  document.getElementById("bornes-personnalise").hidden = reglage.niveau !== "personnalise";
+  if (reglage.niveau === "personnalise") {
+    document.getElementById("bornes-mcp").value = reglage.mcp;
+    document.getElementById("bornes-sous-agent").value = reglage.sous_agent;
+  }
+  document.getElementById("bornes-valeurs").textContent =
+    `${grouper(reglage.mcp)} / ${grouper(reglage.sous_agent)}`;
+  document.getElementById("reglage-bornes").title =
+    `Bornes de sortie : résultats MCP ${grouper(reglage.mcp)}, comptes rendus `
+    + `de sous-agent ${grouper(reglage.sous_agent)} (${regle ? "réglé" : "défaut"}) `
+    + `— effectif au tour suivant.`;
+}
+
+function relireBornes() {
+  // Un écran sans réglage tient : la jauge et le fil n'attendent pas les bornes.
+  return appel("GET", "/bornes").then(afficherBornes).catch(() => { /* la barre reste */ });
+}
+
+document.getElementById("choix-bornes").addEventListener("change", () => {
+  const niveau = document.getElementById("choix-bornes").value;
+  document.getElementById("bornes-personnalise").hidden = niveau !== "personnalise";
+  if (!niveau) return relireBornes();
+  tenter(async () => {
+    afficherBornes(await appel("POST", "/bornes", { niveau }));
+  });
+});
+
+// Personnalisé : les deux bornes se tapent, puis « Fixer ». Le serveur valide
+// la plage (1 000 – 64 000) et refuse le reste en le disant.
+document.getElementById("bouton-bornes").addEventListener("click", () => {
+  const mcp = Number(document.getElementById("bornes-mcp").value);
+  const sousAgent = Number(document.getElementById("bornes-sous-agent").value);
+  tenter(async () => {
+    afficherBornes(await appel("POST", "/bornes", {
+      niveau: "personnalise",
+      mcp: Math.floor(mcp),
+      sous_agent: Math.floor(sousAgent),
+    }));
+  });
+});
+
+relireBornes();
+
 // `aucuneSession` distingue deux situations que la même phrase servait à tort :
 // il n'y a **aucune** session (US-6, l'état vide prévu), ou il y a une session
 // ouverte qui n'a simplement pas encore de tour. Dans le second cas, dire
