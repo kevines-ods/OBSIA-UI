@@ -73,6 +73,8 @@ STATUTS = {
     "/terminal/fermeture": 404,
     "/mcp/xyz/activation": 410,
     "/mcp/xyz/desactivation": 410,
+    # Tranche 2b du carnet bornes : sans niveau, le réglage est refusé.
+    "/bornes": 400,
     "/sessions": 201,
     "/sessions/inconnue/tours": 404,
     "/voix/ecoute": 400,
@@ -142,6 +144,7 @@ FRAGMENTS = {
 #: orthographiée (`_post_niveau_`) ne lèverait qu'à l'appel, donc en production,
 #: en 500 « panne imprévue ».
 METHODES_POST = {
+    ("bornes",): "_post_bornes",
     ("terminal",): "_post_terminal",
     ("terminal", "frappe"): "_post_pilotage_terminal",
     ("terminal", "taille"): "_post_pilotage_terminal",

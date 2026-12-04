@@ -113,6 +113,11 @@ GESTES_ATTENDUS = [
     "bouton-apparence:keydown",
     # Phase 29 (US-86) : arrêter le tour en cours.
     "bouton-arreter:click",
+    # Tranche 2b du carnet bornes : « Fixer » un réglage personnalisé des
+    # bornes de sortie — une écriture au serveur (`POST /bornes`), refusée
+    # elle nomme sa route ; le reste du contrôle vit dans
+    # `tests/test_reglages_bornes.py`.
+    "bouton-bornes:click",
     "bouton-chantiers:click",
     # Phase 18, tranche C : le sous-menu Configuration. Des gestes **locaux**
     # (ouvrir, fermer, parcourir) : ils ne demandent rien au serveur, et sont
@@ -202,6 +207,9 @@ GESTES_ATTENDUS = [
     # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).
     "bouton-voix:click",
     "chantiers:click",
+    # Tranche 2b du carnet bornes : choisir un niveau de coupure des sorties
+    # d'outils — une écriture au serveur (`POST /bornes`).
+    "choix-bornes:change",
     # Niveaux, tranche B : régler le niveau de la conversation ouverte — une
     # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).

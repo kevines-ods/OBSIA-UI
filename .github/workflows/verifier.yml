@@ -283,6 +283,8 @@ jobs:
           # Étape 1 plan optimisation : usage en tokens réels (ACP + OpenAI).
           lancer python3 tests/test_usage_tokens.py
           lancer python3 tests/test_bornes_sorties.py
+          # Tranche 2b du carnet bornes : le réglage des bornes depuis l'écran.
+          lancer python3 tests/test_reglages_bornes.py
           # Tranche 1 équipe par tickets : statut de chaque tour transmis aux suivants.
           lancer python3 tests/test_statut_tours_equipe.py
           # Tranche 2 équipe par tickets : historique borné (propres tours entiers + comptes rendus bornés).

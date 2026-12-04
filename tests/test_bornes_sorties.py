@@ -8,9 +8,14 @@ Ce que ce fichier prouve, et rien de plus :
   unique qui alimente le modèle ;
 - le compte rendu de sous-agent rendu au parent est borné à
   `OBSIA_UI_LIMITE_SOUS_AGENT` (défaut 8 000), et la **même** version tronquée
-  part à l'agent (retour) et à l'écran (carte) — pas de coupe d'un seul côté.
+  part à l'agent (retour) et à l'écran (carte) — pas de coupe d'un seul côté ;
+- le réglage depuis l'écran (tranche 2b) : `bornes.json` dans le dossier de
+  données, niveaux Serré/Normal/Large et Personnalisé (1 000 – 64 000,
+  le reste refusé sans rien écrire), lu **une fois** au début du tour —
+  jamais au milieu.
 """
 import contextlib
+import json
 import os
 import shutil
 import sys
@@ -84,6 +89,87 @@ for var, valeur, lecture, attendu in [
 ]:
     with _avec_env(var, valeur):
         verifier(f"{var}={valeur!r} → {attendu}", lecture() == attendu, f"{lecture()}")
+
+
+# --- le réglage depuis l'écran (tranche 2b) : bornes.json ---------------
+
+_tmp_reglage = tempfile.mkdtemp(prefix="obsia-ui-bornes-reglage-")
+registre = bornes.Registre(_tmp_reglage)
+
+verifier("réglage : sans fichier, rien à lire", registre.lire() == {})
+with open(registre.chemin, "w", encoding="utf-8") as _f:
+    _f.write("{ illisible")
+verifier("réglage : fichier illisible, sans planter", registre.lire() == {})
+with open(registre.chemin, "w", encoding="utf-8") as _f:
+    _f.write("[1, 2]")
+verifier("réglage : fichier qui n'est pas un objet, sans planter", registre.lire() == {})
+os.unlink(registre.chemin)
+
+for _niveau, _attendu in [("serre", (8000, 4000)), ("normal", (16000, 8000)),
+                          ("large", (32000, 16000))]:
+    verifier(f"niveau {_niveau} : {_attendu[0]} / {_attendu[1]}",
+             bornes.valeurs({"niveau": _niveau}) == _attendu, f"{bornes.valeurs({'niveau': _niveau})!r}")
+verifier("niveau personnalisé dans la plage",
+         bornes.valeurs({"niveau": "personnalise", "mcp": 20000, "sous_agent": 10000}) == (20000, 10000))
+for _mauvais in [{"niveau": "aucune-coupe"},
+                 {"niveau": "personnalise", "mcp": 999, "sous_agent": 4000},
+                 {"niveau": "personnalise", "mcp": 64001, "sous_agent": 4000},
+                 {"niveau": "personnalise", "mcp": 20000},
+                 {"niveau": "personnalise", "mcp": True, "sous_agent": 4000},
+                 {}, "pas un objet"]:
+    verifier(f"réglage lu hors règles : rien — {str(_mauvais)[:40]}",
+             bornes.valeurs(_mauvais) is None, f"{bornes.valeurs(_mauvais)!r}")
+
+for _refus in [{"niveau": "aucune-coupe"},
+               {"niveau": "personnalise", "mcp": 999, "sous_agent": 4000},
+               {"niveau": "personnalise", "mcp": 64001, "sous_agent": 4000},
+               {"niveau": "personnalise", "mcp": 20000},
+               {"niveau": "normal", "inconnu": 1}, {}]:
+    _refuse = False
+    try:
+        registre.enregistrer(_refus)
+    except bornes.ReglageRefuse:
+        _refuse = True
+    verifier(f"enregistrement refusé : {str(_refus)[:40]}",
+             _refuse and not os.path.exists(registre.chemin),
+             f"refusé : {_refuse}, écrit : {os.path.exists(registre.chemin)}")
+
+propres = registre.enregistrer({"niveau": "personnalise", "mcp": 20000, "sous_agent": 10000})
+verifier("enregistrement : le réglage est renvoyé tel qu'écrit",
+         propres == {"niveau": "personnalise", "mcp": 20000, "sous_agent": 10000}, f"{propres!r}")
+verifier("bornes.json en 600", (os.stat(registre.chemin).st_mode & 0o777) == 0o600,
+         oct(os.stat(registre.chemin).st_mode))
+
+# Prise d'effet au tour suivant, jamais au milieu : `activer` lit une fois,
+# ce qui est en service ne bouge plus même si le fichier change dessous.
+bornes.desactiver()
+with _avec_env("OBSIA_UI_LIMITE_MCP", "12000"), _avec_env("OBSIA_UI_LIMITE_SOUS_AGENT", "6000"):
+    bornes.activer(_tmp_reglage)
+    verifier("réglage enregistré : l'emporte sur l'environnement au tour suivant",
+             (bornes.limite_mcp(), bornes.limite_sous_agent()) == (20000, 10000),
+             f"{bornes.limite_mcp()} / {bornes.limite_sous_agent()}")
+    with open(registre.chemin, "w", encoding="utf-8") as _f:
+        json.dump({"niveau": "serre"}, _f)
+    verifier("le tour en cours ne voit pas le fichier changer dessous",
+             (bornes.limite_mcp(), bornes.limite_sous_agent()) == (20000, 10000),
+             f"{bornes.limite_mcp()} / {bornes.limite_sous_agent()}")
+    bornes.activer(_tmp_reglage)
+    verifier("au tour suivant, le nouveau réglage s'applique",
+             (bornes.limite_mcp(), bornes.limite_sous_agent()) == (8000, 4000),
+             f"{bornes.limite_mcp()} / {bornes.limite_sous_agent()}")
+    os.unlink(registre.chemin)
+    bornes.activer(_tmp_reglage)
+    verifier("sans fichier : l'environnement fait foi",
+             (bornes.limite_mcp(), bornes.limite_sous_agent()) == (12000, 6000),
+             f"{bornes.limite_mcp()} / {bornes.limite_sous_agent()}")
+    with open(registre.chemin, "w", encoding="utf-8") as _f:
+        _f.write("{ illisible")
+    bornes.activer(_tmp_reglage)
+    verifier("fichier illisible : l'environnement fait foi, sans planter",
+             (bornes.limite_mcp(), bornes.limite_sous_agent()) == (12000, 6000),
+             f"{bornes.limite_mcp()} / {bornes.limite_sous_agent()}")
+bornes.desactiver()
+shutil.rmtree(_tmp_reglage, ignore_errors=True)
 
 
 # --- le résultat MCP est borné (OutilsMcp.executer) ------------------
@@ -268,6 +354,36 @@ verifier("compte rendu intégral : dossier non inscriptible → pas de fichier c
 shutil.rmtree(_tmp, ignore_errors=True)
 shutil.rmtree(_tmp_sans, ignore_errors=True)
 shutil.rmtree(_tmp_panne, ignore_errors=True)
+
+
+# --- deux tours simultanés : chacun garde ses bornes (relecture 2b) ---
+import threading as _threading
+_tmp_conc = tempfile.mkdtemp(prefix="obsia-ui-bornes-conc-")
+_reg_conc = bornes.Registre(_tmp_conc)
+_reg_conc.enregistrer({"niveau": "large"})
+_premier_actif, _second_fait, _vu = _threading.Event(), _threading.Event(), {}
+
+def _tour_long():
+    bornes.activer(_tmp_conc)
+    _premier_actif.set()
+    _second_fait.wait(5)
+    _vu["premier"] = bornes.limite_mcp()
+
+def _tour_court():
+    _premier_actif.wait(5)
+    _reg_conc.enregistrer({"niveau": "serre"})
+    bornes.activer(_tmp_conc)
+    _vu["second"] = bornes.limite_mcp()
+    _second_fait.set()
+
+_fils = [_threading.Thread(target=_tour_long), _threading.Thread(target=_tour_court)]
+for _f in _fils: _f.start()
+for _f in _fils: _f.join(10)
+verifier("tour commencé en Large : un tour concurrent passé à Serré ne le coupe pas",
+         _vu.get("premier") == 32000, f"{_vu!r}")
+verifier("le tour suivant prend Serré", _vu.get("second") == 8000, f"{_vu!r}")
+bornes.desactiver()
+shutil.rmtree(_tmp_conc, ignore_errors=True)
 
 
 print()

@@ -8,6 +8,11 @@ Routes :
   GET  /agents                   liste des agents du coffre (US-5)
   GET  /agents-cli                les agents CLI de la machine et leur état (US-32)
   GET  /appairage                 QR code + URL pour rejoindre depuis le téléphone
+  GET  /bornes                    le réglage des bornes de sortie (tranche 2b) :
+                                  niveau, bornes (MCP, sous-agent), source
+  POST /bornes                    l'enregistre : {"niveau": "serre"|"normal"|
+                                  "large"|"personnalise", "mcp"?, "sous_agent"?}
+                                  — 400 et rien d'écrit sur un réglage refusé
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
@@ -131,6 +136,7 @@ ROUTES_GET = {
     tuple(["outils", "modeles"]): "_get_modeles_des_outils",
     tuple(["agents-cli"]): "_get_agents_cli",
     tuple(["appairage"]): "_get_appairage",
+    tuple(["bornes"]): "_get_bornes",
     tuple(["terminal"]): "_get_terminal",
     tuple(["terminal", "sortie"]): "_get_sortie_terminal",
     tuple(["chantiers"]): "_get_chantiers",
@@ -151,6 +157,7 @@ ROUTES_GET = {
 }
 
 ROUTES_POST = {
+    tuple(["bornes"]): "_post_bornes",
     tuple(["terminal"]): "_post_terminal",
     tuple(["terminal", "frappe"]): "_post_pilotage_terminal",
     tuple(["terminal", "taille"]): "_post_pilotage_terminal",
