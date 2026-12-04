@@ -77,12 +77,24 @@ def sops_par_defaut() -> str:
 
 
 def lire_reglages(chemin: Path) -> dict:
-    """`NOM=valeur` par ligne ; lignes vides et commentaires ignorés."""
+    """`NOM=valeur` par ligne ; lignes vides et commentaires ignorés.
+
+    Une valeur non quotée doit donner un seul mot : « /home/x/Mon coffre »
+    serait tronquée au premier mot en silence, et un chemin Windows non quoté
+    perd ses backslashes (shlex en mode posix) — les deux sont refusés nommés.
+    """
     if not chemin.is_file():
         raise Refus(f"Réglages introuvables : {chemin} (l'amorceur les écrit) — "
                     f"Settings not found: {chemin} (written by the starter)")
+    try:
+        texte = chemin.read_text(encoding="utf-8")
+    except OSError as e:
+        raise Refus(f"Réglages illisibles : {chemin} ({e.strerror}) — "
+                    f"Settings unreadable: {chemin} ({e.strerror})")
+    except UnicodeDecodeError:
+        raise Refus(f"Réglages non UTF-8 : {chemin} — Settings not UTF-8: {chemin}")
     reglages = {}
-    for numero, ligne in enumerate(chemin.read_text(encoding="utf-8").splitlines(), 1):
+    for numero, ligne in enumerate(texte.splitlines(), 1):
         ligne = ligne.strip()
         if not ligne or ligne.startswith("#"):
             continue
@@ -94,6 +106,13 @@ def lire_reglages(chemin: Path) -> dict:
             morceaux = shlex.split(brut, posix=True)
         except ValueError:
             raise Refus(f"Ligne {numero} illisible dans {chemin} — Unreadable line {numero} in {chemin}")
+        quotée = brut[:1] in ("'", '"')
+        if len(morceaux) > 1 or (not quotée and "\\" in brut):
+            # Le nom est cité, jamais la ligne : elle porterait la valeur.
+            raise Refus(f"Ligne {numero} de {chemin} ({nom}) : valeur non quotée ambiguë "
+                        f"(plusieurs mots, ou backslashes) — quoter la valeur — "
+                        f"Line {numero} of {chemin} ({nom}): ambiguous unquoted value "
+                        f"(multiple words, or backslashes) — quote it")
         reglages[nom] = morceaux[0] if morceaux else ""
     return reglages
 
@@ -120,6 +139,9 @@ def dechiffrer(sops: str, fichier: Path, env: dict) -> dict:
         valeurs = json.loads(r.stdout)
     except ValueError:
         raise Refus(f"Sortie de sops illisible pour {fichier.name} — Unreadable sops output for {fichier.name}")
+    if not isinstance(valeurs, dict):
+        raise Refus(f"Sortie de sops inattendue pour {fichier.name} (pas un objet) — "
+                    f"Unexpected sops output for {fichier.name} (not an object)")
     # Seules les valeurs simples sont des variables ; le reste est ignoré.
     return {str(k): str(v) for k, v in valeurs.items() if isinstance(v, (str, int, float, bool))}
 
@@ -174,11 +196,22 @@ def construire_environnement(config: Path, sops: str) -> dict:
 
 
 def adresse_d_appairage(env: dict) -> str:
-    """Même adresse que l'interface (`config.adresse_d_appairage`)."""
-    publique = env.get("OBSIA_UI_PUBLIC_URL", "").strip().rstrip("/")
+    """Même adresse que l'interface (`config.adresse_d_appairage`).
+
+    L'adresse porte le jeton : une configuration qui la rendrait morte est
+    refusée AVANT d'afficher — URL publique invalide, ou hôte public posé vide
+    (un hôte simplement absent replie sur `OBSIA_UI_HOST`, puis 127.0.0.1).
+    """
+    publique = env.get("OBSIA_UI_PUBLIC_URL", "").strip()
     if publique:
-        return f"{publique}/?token={env[VARIABLE_JETON]}"
-    hote = env.get("OBSIA_UI_PUBLIC_HOST") or env.get("OBSIA_UI_HOST") or "127.0.0.1"
+        if not publique.startswith(("http://", "https://")):
+            raise Refus("OBSIA_UI_PUBLIC_URL invalide : doit commencer par http:// ou https:// — "
+                        "Invalid OBSIA_UI_PUBLIC_URL: must start with http:// or https://")
+        return f"{publique.rstrip('/')}/?token={env[VARIABLE_JETON]}"
+    if "OBSIA_UI_PUBLIC_HOST" in env and not env["OBSIA_UI_PUBLIC_HOST"].strip():
+        raise Refus("OBSIA_UI_PUBLIC_HOST est posé vide : le retirer, ou poser OBSIA_UI_HOST — "
+                    "OBSIA_UI_PUBLIC_HOST is set empty: remove it, or set OBSIA_UI_HOST")
+    hote = (env.get("OBSIA_UI_PUBLIC_HOST") or env.get("OBSIA_UI_HOST") or "127.0.0.1").strip()
     return f"http://{hote}:{env.get('OBSIA_UI_PORT', '8080')}/?token={env[VARIABLE_JETON]}"
 
 
@@ -206,8 +239,15 @@ def main(argv=None, executer=subprocess.run) -> int:
               f"sops missing or unusable", file=sys.stderr)
         return 1
     if args.appairer:
+        # Refus avant d'afficher : l'adresse porte le jeton, elle ne part pas
+        # morte à l'écran. Refusée ici, le serveur ne démarre pas non plus.
+        try:
+            adresse = adresse_d_appairage(env)
+        except Refus as e:
+            print(f"ERREUR / ERROR : {e}", file=sys.stderr)
+            return 1
         # Vidé tout de suite : le serveur écrit ensuite sur la même console.
-        print(f"Adresse d'appairage / Pairing URL : {adresse_d_appairage(env)}", flush=True)
+        print(f"Adresse d'appairage / Pairing URL : {adresse}", flush=True)
     try:
         r = executer([sys.executable, "-m", "obsia_ui"], env=env, cwd=str(RACINE))
     except KeyboardInterrupt:
