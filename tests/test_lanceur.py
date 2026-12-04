@@ -390,8 +390,9 @@ nettoyer(installe)
 
 # 25. m3 — réglages illisibles (chmod 000) : refus nommé, jamais « sops
 #      introuvable » — la lecture des réglages est séparée de celle de sops.
-#      POSIX seulement : sous Windows, chmod 000 ne rend pas le fichier illisible.
-if os.name != "nt":
+#      POSIX seulement : sous Windows, chmod 000 ne rend pas le fichier
+#      illisible ; et en root (Linux), chmod 000 ne ferme rien — sautée aussi.
+if os.name != "nt" and not (hasattr(os, "geteuid") and os.geteuid() == 0):
     installe, config = installation()
     os.chmod(os.path.join(config, "obsia", "obsia-ui.env"), 0)
     code, appel, sortie, erreur = lancer(installe, config)
@@ -432,13 +433,15 @@ nettoyer(installe)
 
 # 28. m4 — URL publique invalide : refus AVANT d'afficher (l'adresse porte le
 #      jeton ; une adresse morte ne part pas à l'écran, le serveur non plus).
+#      Ici un chemin collé à l'origine ; les autres cas (port hors bornes,
+#      `user:pass@`, `https://` seul) suivent en 31.
 installe, config = installation()
 with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
-    f.write("OBSIA_UI_PUBLIC_URL=ftp://exemple.net\n")
+    f.write("OBSIA_UI_PUBLIC_URL=https://h/chemin\n")
 code, appel, sortie, erreur = lancer(installe, config, "--appairer")
-verifier("URL publique invalide : refus avant d'afficher",
+verifier("URL publique avec chemin : refus avant d'afficher",
          code != 0 and appel.commande is None and "Adresse d'appairage" not in sortie, erreur)
-verifier("URL publique invalide : jeton jamais imprimé", JETON not in sortie + erreur, sortie + erreur)
+verifier("URL publique avec chemin : jeton jamais imprimé", JETON not in sortie + erreur, sortie + erreur)
 nettoyer(installe)
 
 # 29. m4 — URL publique valide : l'adresse l'utilise (nominal inchangé).
@@ -459,6 +462,71 @@ code, appel, sortie, erreur = lancer(installe, config, "--appairer")
 verifier("hôte public posé vide : refus avant d'afficher",
          code != 0 and "OBSIA_UI_PUBLIC_HOST" in erreur and "Adresse d'appairage" not in sortie, erreur)
 verifier("hôte public posé vide : jeton jamais imprimé", JETON not in sortie + erreur, sortie + erreur)
+nettoyer(installe)
+
+# 31. m1 — la validation de l'URL publique est celle du serveur : un
+#      `user:pass@` est refusé avant d'afficher, et le message ne recopie ni
+#      le mot de passe ni le jeton (le refus de config ne montre que
+#      scheme://hôte, privé de son userinfo).
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("OBSIA_UI_PUBLIC_URL=https://moi:mot-de-passe@h.exemple\n")
+code, appel, sortie, erreur = lancer(installe, config, "--appairer")
+verifier("URL publique avec user:pass@ : refus avant d'afficher",
+         code != 0 and appel.commande is None and "Adresse d'appairage" not in sortie, erreur)
+verifier("URL publique avec user:pass@ : mot de passe et jeton jamais imprimés",
+         "mot-de-passe" not in sortie + erreur and JETON not in sortie + erreur, sortie + erreur)
+nettoyer(installe)
+
+# 32. m1 — port hors bornes et `https://` seul : refusés par la même validation.
+for valeur, nom_cas in (("https://h.exemple:84443", "port hors bornes"),
+                        ("https://", "https:// seul")):
+    installe, config = installation()
+    with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+        f.write(f"OBSIA_UI_PUBLIC_URL={valeur}\n")
+    code, appel, sortie, erreur = lancer(installe, config, "--appairer")
+    verifier(f"URL publique, {nom_cas} : refus avant d'afficher",
+             code != 0 and appel.commande is None and "Adresse d'appairage" not in sortie, erreur)
+    verifier(f"URL publique, {nom_cas} : jeton jamais imprimé",
+             JETON not in sortie + erreur, sortie + erreur)
+    nettoyer(installe)
+
+# 33. m2 — un commentaire de fin de ligne part, sans affaiblir le refus
+#      multi-mots : `NOM="valeur" # commentaire` est accepté (valeur quotée),
+#      et `NOM=valeur un deux # commentaire` reste refusé, message juste.
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write('OBSIA_VAULT_PATH="coffre à commentaire" # le chemin du coffre\n')
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("valeur quotée avec commentaire : acceptée, commentaire parti",
+         code == 0 and (appel.env or {}).get("OBSIA_VAULT_PATH") == "coffre à commentaire", erreur)
+nettoyer(installe)
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("OBSIA_VAULT_PATH=coffre à commentaire # caché derrière un commentaire\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("valeur multi-mots avec commentaire : refus, message juste",
+         code != 0 and appel.commande is None and "valeur non quotée ambiguë" in erreur, erreur)
+nettoyer(installe)
+
+# 34. m3 — une double barre oblique inversée entre guillemets doubles se
+#      replierait en une en silence (chemin UNC amputé) : refus nommée ; les
+#      guillemets simples, ceux de l'amorceur, la gardent telle quelle.
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write(r'OBSIA_VAULT_PATH="\\serveur\partage"' + "\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("double backslash entre guillemets doubles : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("double backslash entre guillemets doubles : nom cité",
+         "OBSIA_VAULT_PATH" in erreur and "guillemets simples" in erreur, erreur)
+nettoyer(installe)
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write(r"OBSIA_VAULT_PATH='\\serveur\partage'" + "\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("double backslash entre guillemets simples : acceptée telle quelle",
+         code == 0 and (appel.env or {}).get("OBSIA_VAULT_PATH") == "\\\\serveur\\partage", erreur)
 nettoyer(installe)
 
 print()

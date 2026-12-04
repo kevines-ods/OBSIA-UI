@@ -21,11 +21,14 @@ Aucune valeur secrète n'est affichée, sauf l'adresse d'appairage quand
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from obsia_ui import config as module_config
 
 NOM_SERVICE = "obsia-ui"
 TEMOIN_DU_SERVICE = "OBSIA_FICHIER_DE_SERVICE"
@@ -82,6 +85,10 @@ def lire_reglages(chemin: Path) -> dict:
     Une valeur non quotée doit donner un seul mot : « /home/x/Mon coffre »
     serait tronquée au premier mot en silence, et un chemin Windows non quoté
     perd ses backslashes (shlex en mode posix) — les deux sont refusés nommés.
+    Un commentaire de fin de ligne part sans affaiblir ces refus. Entre
+    guillemets doubles, une double barre oblique inversée se replierait en une
+    seule en silence (un chemin UNC en sortirait amputé) : refusée aussi —
+    les guillemets simples, ceux que l'amorceur écrit, la gardent telle quelle.
     """
     if not chemin.is_file():
         raise Refus(f"Réglages introuvables : {chemin} (l'amorceur les écrit) — "
@@ -103,9 +110,16 @@ def lire_reglages(chemin: Path) -> dict:
             # La ligne n'est pas recopiée : elle pourrait porter un secret égaré.
             raise Refus(f"Ligne {numero} illisible dans {chemin} — Unreadable line {numero} in {chemin}")
         try:
-            morceaux = shlex.split(brut, posix=True)
+            morceaux = shlex.split(brut, comments=True, posix=True)
         except ValueError:
             raise Refus(f"Ligne {numero} illisible dans {chemin} — Unreadable line {numero} in {chemin}")
+        for segment in re.findall(r'"([^"]*)"', brut):
+            if "\\\\" in segment:
+                # Le nom est cité, jamais la ligne : elle porterait la valeur.
+                raise Refus(f"Ligne {numero} de {chemin} ({nom}) : double barre oblique inversée "
+                            f"entre guillemets doubles — quoter en guillemets simples — "
+                            f"Line {numero} of {chemin} ({nom}): doubled backslash inside double "
+                            f"quotes — use single quotes")
         quotée = brut[:1] in ("'", '"')
         if len(morceaux) > 1 or (not quotée and "\\" in brut):
             # Le nom est cité, jamais la ligne : elle porterait la valeur.
@@ -204,10 +218,18 @@ def adresse_d_appairage(env: dict) -> str:
     """
     publique = env.get("OBSIA_UI_PUBLIC_URL", "").strip()
     if publique:
-        if not publique.startswith(("http://", "https://")):
-            raise Refus("OBSIA_UI_PUBLIC_URL invalide : doit commencer par http:// ou https:// — "
-                        "Invalid OBSIA_UI_PUBLIC_URL: must start with http:// or https://")
-        return f"{publique.rstrip('/')}/?token={env[VARIABLE_JETON]}"
+        # La même validation que la configuration du serveur (`_valider_adresse_publique`) :
+        # une origine seule, port dans les bornes, pas d'identifiant — un chemin,
+        # un port hors bornes, un `user:pass@` ou un `https://` seul sont refusés
+        # AVANT d'afficher. Elle refuse par `sys.exit` après avoir dit sa raison
+        # sur la sortie d'erreur (message qui ne recopie jamais le userinfo) :
+        # le SystemExit est rattrapé ici pour finir en refus du lanceur.
+        try:
+            origine = module_config._valider_adresse_publique(publique)
+        except SystemExit:
+            raise Refus("OBSIA_UI_PUBLIC_URL refusée par la validation du serveur — "
+                        "OBSIA_UI_PUBLIC_URL refused by the server-side validation")
+        return f"{origine}/?token={env[VARIABLE_JETON]}"
     if "OBSIA_UI_PUBLIC_HOST" in env and not env["OBSIA_UI_PUBLIC_HOST"].strip():
         raise Refus("OBSIA_UI_PUBLIC_HOST est posé vide : le retirer, ou poser OBSIA_UI_HOST — "
                     "OBSIA_UI_PUBLIC_HOST is set empty: remove it, or set OBSIA_UI_HOST")
