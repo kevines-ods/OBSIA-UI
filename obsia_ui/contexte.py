@@ -77,7 +77,11 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
         tokens = getattr(t, "tokens", None)
         if tokens is not None and t.agent:
             par_agent[t.agent] = tokens  # dernier rapporté par agent
+    # La fenêtre : la dernière que le fournisseur a rapportée (ACP) — la jauge
+    # s'y rapporte ; sans elle, l'écran retombe sur le seuil de la personne.
+    fenetres = [t.fenetre for t in tous if getattr(t, "fenetre", None)]
     return {
+        "fenetre": fenetres[-1] if fenetres else None,
         "caracteres": caracteres(corps_de_l_agent, tous),
         "tours": len(tous),
         "tokens": rapportes[-1] if rapportes else None,

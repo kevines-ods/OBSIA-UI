@@ -86,6 +86,13 @@ def verifier_contexte():
              u.get("tours_sans_tokens") == 1, f"{u}")
     verifier("usage : tokens = None quand aucun tour ne rapporte",
              contexte.usage("corps", [t3]).get("tokens") is None)
+    # Jauge en tokens (2026-12-04) : la fenêtre est celle que le fournisseur
+    # rapporte au dernier tour qui la donne ; aucune, None.
+    t4 = types.SimpleNamespace(instruction="g", reponse="h", agent="assistant", tokens=300, fenetre=200000)
+    verifier("usage : fenetre = dernière fenêtre rapportée",
+             contexte.usage("corps", [t4, t3]).get("fenetre") == 200000, f"{contexte.usage('corps', [t4, t3])}")
+    verifier("usage : fenetre = None quand aucun tour ne la rapporte",
+             contexte.usage("corps", [t1, t3]).get("fenetre") is None)
     verifier("usage : un tour sans champ tokens ne casse pas (migration)",
              contexte.usage("corps", [types.SimpleNamespace(instruction="x", reponse="y", agent="a")]).get("tokens") is None)
 
@@ -131,6 +138,8 @@ def verifier_direct():
                  f"{fake_openai.DERNIER_CORPS.get('stream_options')}")
         verifier("l'usage renvoyé par le fournisseur alimente usage_contexte.tokens",
                  isinstance(usage.get("tokens"), int) and usage["tokens"] > 0, f"{usage}")
+        verifier("API compatible : total_tokens n'est pas pris pour la fenêtre",
+                 usage.get("fenetre") is None, f"{usage}")
         verifier("usage_contexte garde le compte de caractères",
                  isinstance(usage.get("caracteres"), int), f"{usage}")
     finally:
@@ -189,6 +198,8 @@ def verifier_acp():
         usage = etat.get("usage_contexte", {})
         verifier("ACP : un usage_update renseigne usage_contexte.tokens",
                  usage.get("tokens") == 1200, f"{usage}")
+        verifier("ACP : la taille du contexte (size) devient usage_contexte.fenetre",
+                 usage.get("fenetre") == 200000, f"{usage}")
     finally:
         srv.shutdown()
         srv.server_close()
