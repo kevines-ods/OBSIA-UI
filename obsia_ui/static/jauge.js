@@ -53,46 +53,66 @@ function grouper(n) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
 }
 
+// Ce que la jauge compte (2026-12-04) : les **tokens** rapportés par le
+// fournisseur quand il y en a, sinon les caractères. La limite : la fenêtre du
+// modèle quand le fournisseur la donne — propre à chaque modèle —, sinon le
+// seuil fixé sur cet appareil. Sans aucune des deux, le compte seul.
+function mesureDuContexte(usage) {
+  if (!usage) return null;
+  const tokens = Number.isInteger(usage.tokens) && usage.tokens >= 0;
+  const valeur = tokens ? usage.tokens : usage.caracteres;
+  if (valeur === null || valeur === undefined) return null;
+  const fenetre = tokens && Number.isInteger(usage.fenetre) && usage.fenetre > 0 ? usage.fenetre : null;
+  const seuil = seuilFixe();
+  return {
+    valeur,
+    unite: tokens ? "tokens" : "caractères",
+    limite: fenetre || seuil,
+    nomLimite: fenetre ? "la fenêtre du modèle" : "le seuil fixé",
+  };
+}
+
 // Un compte inconnu (`null`) ne se remplace pas par un zéro : un zéro se lirait
 // « contexte vide » et n'avertirait jamais. On dit qu'on ne sait pas.
 function afficherJauge(usage) {
   const jauge = document.getElementById("jauge");
   if (!jauge) return;
-  if (!usage || usage.caracteres === null || usage.caracteres === undefined) {
+  const mesure = mesureDuContexte(usage);
+  if (!mesure) {
     jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
     return;
   }
-  const seuil = seuilFixe();
-  if (seuil === null) {
+  const suffixe = mesure.unite === "tokens" ? " tokens" : "";
+  if (mesure.limite === null) {
     // « elle existe sans que l'utilisateur ait fixé de seuil, et n'avertit de rien »
     // (critère 14) : le nombre, pas de pourcentage qu'on ne saurait pas calculer.
-    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${grouper(usage.caracteres)}</span>`;
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${grouper(mesure.valeur)}${suffixe}</span>`;
     return;
   }
-  const part = usage.caracteres / seuil;
+  const part = mesure.valeur / mesure.limite;
   const pleines = Math.min(5, Math.round(part * 5));
   const barre = "▓".repeat(pleines) + "░".repeat(5 - pleines);
   jauge.innerHTML = `<span class="aide">contexte</span> `
     + `<span class="barre" aria-hidden="true">${barre}</span> `
-    + `<span class="part">${Math.round(part * 100)} %</span>`;
+    + `<span class="part" title="${grouper(mesure.valeur)} ${mesure.unite} sur ${grouper(mesure.limite)}">${Math.round(part * 100)} %${suffixe}</span>`;
 }
 
 // L'alerte vit **dans le fil** : c'est un fait de la session, pas un ornement du
-// cadre. Sans seuil fixé elle n'existe pas — et ce n'est pas un oubli, c'est le
-// cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu ».
+// cadre. Sans limite connue elle n'existe pas — et ce n'est pas un oubli, c'est le
+// cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu » ; la
+// fenêtre rapportée par le modèle est une limite connue.
 // Elle ne promet rien : elle constate un compte, elle ne commande pas de geste.
 function alerteDeContexte(usage) {
-  const seuil = seuilFixe();
-  if (seuil === null) return "";
-  if (!usage || usage.caracteres === null || usage.caracteres === undefined) return "";
-  if (usage.caracteres < seuil * PART_DE_L_ALERTE) return "";
-  const depasse = usage.caracteres >= seuil;
+  const mesure = mesureDuContexte(usage);
+  if (!mesure || mesure.limite === null) return "";
+  if (mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
+  const depasse = mesure.valeur >= mesure.limite;
   const tete = depasse
-    ? "Le contexte a atteint le seuil fixé."
-    : "Le contexte approche du seuil fixé.";
+    ? `Le contexte a atteint ${mesure.nomLimite}.`
+    : `Le contexte approche ${mesure.nomLimite === "le seuil fixé" ? "du seuil fixé" : "de la fenêtre du modèle"}.`;
   return `<div class="alerte-contexte" id="alerte-contexte" role="status">`
     + `<p>${tete}</p>`
-    + `<p class="compte">${grouper(usage.caracteres)} caractères sur un seuil de ${grouper(seuil)}.</p>`
+    + `<p class="compte">${grouper(mesure.valeur)} ${mesure.unite} sur ${mesure.nomLimite === "le seuil fixé" ? "un seuil" : "une fenêtre"} de ${grouper(mesure.limite)}.</p>`
     + `</div>`;
 }
 
