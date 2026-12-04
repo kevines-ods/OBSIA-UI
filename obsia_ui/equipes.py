@@ -2,7 +2,7 @@
 
 Une équipe est une **composition nommée** : des agents, le fournisseur et le
 modèle de chacun, leur rôle, et un ordre explicite — tournée vers un chantier.
-Elle vit **dans le coffre**, sous `0-PROJETS/OBSIA-UI/documents/équipes/`, un
+Elle vit **dans le coffre**, sous `PROJETS/OBSIA-UI/documents/équipes/`, un
 fichier par équipe. `documents/` est une zone d'écriture que le contrat autorise,
 et le sous-dossier `équipes/` y met la frontière : on ne confond pas une équipe
 avec une note quelconque du projet. L'interface ne fait que la lire : elle
@@ -16,7 +16,7 @@ même format que les carnets, lu par la même fonction que le reste du coffre
 
     ---
     nom: Revue de code
-    chantier: 0-PROJETS/OBSIA-UI/carnets/2026-10-16-OBSIA-UI-phase8-les-equipes.md
+    chantier: PROJETS/OBSIA-UI/carnets/2026-10-16-OBSIA-UI-phase8-les-equipes.md
     agents:
       - contradicteur | acp | claude | relire le changement
       - batisseur | openai_compat | qwen3 | corriger
@@ -54,11 +54,11 @@ from . import vault
 #: Où vivent les équipes, sous la racine du coffre. Un fichier par équipe.
 #:
 #: Sous `documents/`, et non dans un dossier de premier rang : le contrat range
-#: `0-PROJETS/<projet>/` en quatre zones — ` — résumé`, `carnets/`, `documents/`,
+#: `PROJETS/<projet>/` en quatre zones — ` — résumé`, `carnets/`, `documents/`,
 #: `code/` (VAULT-CONTRACT.md §7.3) — et un dossier `équipes/` posé à côté
 #: n'existerait dans aucune. Le sous-dossier garde la frontière explicite : on ne
 #: lit pas tout `documents/` en espérant y reconnaître une équipe.
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
 
 #: Ce qui sépare les champs d'une ligne d'agent.
 SEPARATEUR = "|"

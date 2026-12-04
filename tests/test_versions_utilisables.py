@@ -77,7 +77,7 @@ for nom in ("batisseur", "assistant", "administrateur"):
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nname: {nom}\ndescription: un agent\nread_only: true\nmcp: []\n---\n\nBonjour.\n")
 for projet, agent in (("alpha", "batisseur"), ("beta", "assistant"), ("gamma", "administrateur")):
-    chemin = os.path.join(coffre, "0-PROJETS", projet, "carnets")
+    chemin = os.path.join(coffre, "PROJETS", projet, "carnets")
     os.makedirs(chemin)
     with open(os.path.join(chemin, f"2026-10-28-{projet}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nprojet: {projet}\nagent: {agent}\nstatut: en cours\n---\n\n# Carnet\n")
@@ -134,7 +134,7 @@ def prompts_acp():
 
 
 def carnet(projet):
-    return f"0-PROJETS/{projet}/carnets/2026-10-28-{projet}.md"
+    return f"PROJETS/{projet}/carnets/2026-10-28-{projet}.md"
 
 
 try:

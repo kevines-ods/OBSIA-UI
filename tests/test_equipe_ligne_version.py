@@ -82,7 +82,7 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     binaires = os.path.join(racine, "bin")
-    dossier = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    dossier = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     os.makedirs(dossier)
     os.makedirs(donnees)

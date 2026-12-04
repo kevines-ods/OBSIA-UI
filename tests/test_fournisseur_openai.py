@@ -95,7 +95,7 @@ def main() -> int:
     session_ollama = {"id": MagasinDeSessions(os.environ["OBSIA_UI_DATA"]).creer("assistant", "ollama", "test-model").id}
     # Une équipe dont une ligne vise encore Ollama, et une version enregistrée
     # sur Ollama avant la phase 27 (relecture PR #98).
-    dossier_equipes = os.path.join(dossier_temp, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    dossier_equipes = os.path.join(dossier_temp, "PROJETS", "OBSIA-UI", "documents", "équipes")
     os.makedirs(dossier_equipes)
     with open(os.path.join(dossier_equipes, "vieille-equipe.md"), "w", encoding="utf-8") as f:
         f.write("---\nnom: Vieille équipe\nagents:\n  - assistant | ollama | qwen3 | corriger\n---\n\nUne équipe.\n")

@@ -172,9 +172,9 @@ agents:
 Une équipe pour relire un changement avant de le fusionner.
 """
 
-CARN = os.path.join("0-PROJETS", "OBSIA-UI", "carnets",
+CARN = os.path.join("PROJETS", "OBSIA-UI", "carnets",
                     "2026-10-16-OBSIA-UI-le-coffre-qui-ne-se-lit-pas.md")
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
 DOSSIER_AGENTS = os.path.join("OBSIA", "IA", "agents")
 
 FRONTMATTER_JAMAIS_REFERME = (

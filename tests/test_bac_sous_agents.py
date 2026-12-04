@@ -3,7 +3,7 @@
 
 Tout sous-agent lancé (claude, opencode, vibe) tourne sous `bwrap` : le coffre
 monté en lecture seule, un seul dossier ouvert en écriture —
-`0-EN-VRAC/<nom-assaini-de-la-version>/` —, `$HOME` en tmpfs avec seulement
+`EN-VRAC/<nom-assaini-de-la-version>/` —, `$HOME` en tmpfs avec seulement
 ce que le pont exige en lecture, `/proc` isolé (`--unshare-pid`) et
 l'environnement épuré **avant** exec (jamais de valeur dans argv). Le réseau
 est fermé depuis le relais (mode journal) : tout passe par lui, tout y est
@@ -16,7 +16,7 @@ Cette suite prouve :
 
   1. `bwrap` absent : aucun sous-agent lançable, raison affichée (fail-closed) ;
   2. le nom de dossier assaini, le dossier créé s'il manque, et le juge qui
-     n'accorde l'écriture QUE dans ce dossier — le reste de `0-EN-VRAC/`
+     n'accorde l'écriture QUE dans ce dossier — le reste de `EN-VRAC/`
      compris ;
   3. les murs de la commande : coffre en lecture seule, dossier ouvert et
      dossier de travail en écriture, `--unshare-pid`, réseau fermé (`--unshare-net`)
@@ -123,7 +123,7 @@ def main():
     faux = tempfile.mkdtemp(prefix="obsia-bac-")
     coffre = os.path.join(faux, "coffre")
     travail = os.path.join(faux, "chantier")
-    os.makedirs(os.path.join(coffre, "0-EN-VRAC"))
+    os.makedirs(os.path.join(coffre, "EN-VRAC"))
     os.makedirs(travail)
 
     # ------------------------------------------------- 1. fail-closed bwrap
@@ -157,7 +157,7 @@ def main():
     dossier = bac.dossier_ouvert(coffre, "Écrivain (claude)")
     verifier("le dossier ouvert se crée manquant, au nom assaini",
              os.path.isdir(dossier)
-             and dossier == os.path.join(coffre, "0-EN-VRAC", "ecrivain-claude"), dossier)
+             and dossier == os.path.join(coffre, "EN-VRAC", "ecrivain-claude"), dossier)
     verifier("un dossier déjà là ne se recrée pas",
              bac.dossier_ouvert(coffre, "Écrivain (claude)") == dossier)
 
@@ -165,10 +165,10 @@ def main():
     dans = os.path.join(dossier, "compte-rendu.md")
     verifier("le juge accorde l'écriture dans le dossier ouvert",
              est_dans_le_bac([dans], dossier))
-    verifier("le juge refuse le reste de 0-EN-VRAC",
-             not est_dans_le_bac([os.path.join(coffre, "0-EN-VRAC", "ailleurs.md")], dossier))
+    verifier("le juge refuse le reste de EN-VRAC",
+             not est_dans_le_bac([os.path.join(coffre, "EN-VRAC", "ailleurs.md")], dossier))
     verifier("le juge refuse les autres zones du coffre",
-             not est_dans_le_bac([os.path.join(coffre, "0-SAVOIRS", "une-note.md")], dossier))
+             not est_dans_le_bac([os.path.join(coffre, "SAVOIRS", "une-note.md")], dossier))
     verifier("le juge refuse une demande sans chemin", not est_dans_le_bac([], dossier))
 
     # ------------------------------------------- 3. les murs et l'environnement
@@ -209,11 +209,11 @@ def main():
         temoin_hors_bac = os.path.join(faux, "temoin-hors-bac.txt")
         with open(temoin_hors_bac, "w", encoding="utf-8") as f:
             f.write("dehors\n")
-        note_lisible = os.path.join(coffre, "0-EN-VRAC", "a-lire.md")
+        note_lisible = os.path.join(coffre, "EN-VRAC", "a-lire.md")
         with open(note_lisible, "w", encoding="utf-8") as f:
             f.write("à lire\n")
         essai_ecrit = os.path.join(dossier, "ecrit.md")
-        interdit = os.path.join(coffre, "0-EN-VRAC", "ailleurs.md")
+        interdit = os.path.join(coffre, "EN-VRAC", "ailleurs.md")
         sonde = os.path.join(travail, "sonde.py")
         ssh_config = os.path.expanduser("~/.ssh/config")
         cibles = {
@@ -411,7 +411,7 @@ def main():
     # ouvert ne peut être un lien symbolique : sinon le bac monterait la
     # cible en écriture et le juge la suivrait — le sous-agent ne part pas.
     from obsia_ui.bac import RefusBac
-    # Un faux coffre frais : le cas « 0-EN-VRAC lui-même en lien » exige
+    # Un faux coffre frais : le cas « EN-VRAC lui-même en lien » exige
     # l'absence du vrai dossier.
     coffre_liens = os.path.join(faux, "coffre-liens")
     os.makedirs(coffre_liens)
@@ -419,17 +419,17 @@ def main():
     donnees = os.path.join(faux, "donnees")
     os.makedirs(dehors)
     os.makedirs(donnees)
-    vrac_reel = os.path.join(coffre_liens, "0-EN-VRAC")
+    vrac_reel = os.path.join(coffre_liens, "EN-VRAC")
     cas_de_lien = [
-        ("le lien sur 0-EN-VRAC/ lui-même (cible hors coffre)",
+        ("le lien sur EN-VRAC/ lui-même (cible hors coffre)",
          vrac_reel, dehors, "N'importe"),
         ("le lien sur le dossier d'une version (cible hors coffre)",
-         os.path.join(coffre_liens, "0-EN-VRAC", "espion"), dehors, "Espion"),
+         os.path.join(coffre_liens, "EN-VRAC", "espion"), dehors, "Espion"),
         ("le lien sur le dossier d'une version (cible = dossier de données)",
-         os.path.join(coffre_liens, "0-EN-VRAC", "cleptoman"), donnees, "Cleptoman"),
+         os.path.join(coffre_liens, "EN-VRAC", "cleptoman"), donnees, "Cleptoman"),
     ]
     for legende, nom_du_lien, cible_du_lien, nom_version in cas_de_lien:
-        # Le dossier d'une version vit sous 0-EN-VRAC/ : réel pour lier
+        # Le dossier d'une version vit sous EN-VRAC/ : réel pour lier
         # l'enfant ; le premier cas, lui, exige l'absence du parent.
         if nom_du_lien != vrac_reel:
             if os.path.islink(vrac_reel):
@@ -452,7 +452,7 @@ def main():
             refuse = True
         verifier(f"revue #205 : les murs refusent {legende}", refuse)
         os.remove(nom_du_lien)
-    # 0-EN-VRAC/ revient, réel : le lancement normal n'a pas changé.
+    # EN-VRAC/ revient, réel : le lancement normal n'a pas changé.
     os.makedirs(vrac_reel, exist_ok=True)
     verifier("revue #205 : après un lien retiré, le vrai dossier ouvre",
              os.path.isdir(bac.dossier_ouvert(coffre_liens, "Écrivain (claude)")))
@@ -488,7 +488,7 @@ def main():
 
     # Le chantier ne dépend plus de TMPDIR : il naît dans une racine fixe
     # hors coffre (XDG_RUNTIME_DIR — pas de repli dans la maison).
-    piege = os.path.join(coffre, "0-EN-VRAC", "piege-tmpdir")
+    piege = os.path.join(coffre, "EN-VRAC", "piege-tmpdir")
     os.makedirs(piege, exist_ok=True)
     tmpdir_garde = os.environ.get("TMPDIR")
     os.environ["TMPDIR"] = piege

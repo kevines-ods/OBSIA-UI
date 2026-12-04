@@ -170,7 +170,7 @@ def declaration(lancement: dict, maison: str = "", coffre: str = "") -> dict:
 
 
 #: Profondeur de la recherche des dépôts git sous une écriture déclarée
-#: (`0-PROJETS/<projet>/code/.git` : 3) ; ce qu'on ne descend jamais.
+#: (`PROJETS/<projet>/code/.git` : 3) ; ce qu'on ne descend jamais.
 PROFONDEUR_DEPOTS = 5
 _SANS_DESCENTE = {"node_modules", ".venv", "venv", "__pycache__", ".git", ".cache"}
 

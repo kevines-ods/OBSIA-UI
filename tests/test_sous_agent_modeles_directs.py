@@ -118,7 +118,7 @@ def main():
     journal = os.path.join(racine, "journal.jsonl")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
-    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "0-EN-VRAC")):
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "EN-VRAC")):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
         f.write("CONTRAT-AGENTS-DD\n")

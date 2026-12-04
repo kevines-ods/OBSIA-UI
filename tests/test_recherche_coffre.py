@@ -78,25 +78,25 @@ def main():
     try:
         racine = os.path.join(tmp, "coffre")
         dehors = os.path.join(tmp, "dehors")
-        note = ecrire(os.path.join(racine, "0-SAVOIRS", "pompe à chaleur.md"),
+        note = ecrire(os.path.join(racine, "SAVOIRS", "pompe à chaleur.md"),
                       "# Pompe\n\nLe réglage du circulateur se fait en hiver.\n")
-        ecrire(os.path.join(racine, "0-PROJETS", "jardin.md"), "Rien à voir.\n")
-        ecrire(os.path.join(racine, "0-PROJETS", "image.md"), b"\xff\xfecirculateur\x00", "wb")
+        ecrire(os.path.join(racine, "PROJETS", "jardin.md"), "Rien à voir.\n")
+        ecrire(os.path.join(racine, "PROJETS", "image.md"), b"\xff\xfecirculateur\x00", "wb")
         ecrire(os.path.join(racine, ".obsidian", "cache.md"), "circulateur caché\n")
         ecrire(os.path.join(dehors, "secret.md"), "circulateur hors du coffre\n")
         os.symlink(dehors, os.path.join(racine, "lien-dehors"))
         # Un lien de FICHIER qui sort : `resoudre` ne le voit pas (le départ
         # est la racine), seul le filtre par fichier l'écarte.
-        os.symlink(os.path.join(dehors, "secret.md"), os.path.join(racine, "0-PROJETS", "lien-note.md"))
+        os.symlink(os.path.join(dehors, "secret.md"), os.path.join(racine, "PROJETS", "lien-note.md"))
         ecrire(os.path.join(racine, ".git", "COMMIT_EDITMSG.md"), "circulateur dans git\n")
-        ecrire(os.path.join(racine, "0-PROJETS", "depot", ".git", "notes.md"), "circulateur dans git\n")
+        ecrire(os.path.join(racine, "PROJETS", "depot", ".git", "notes.md"), "circulateur dans git\n")
         for i in range(30):
-            ecrire(os.path.join(racine, "0-EN-VRAC", f"vrac {i:02d}.md"), "écureuil\n")
+            ecrire(os.path.join(racine, "EN-VRAC", f"vrac {i:02d}.md"), "écureuil\n")
 
         # --- 1. le module ---------------------------------------------------
         r = coffre.chercher(racine, "Circulateur")
         verifier("un mot connu trouve le bon fichier, sans tenir compte de la casse",
-                 [x["chemin"] for x in r["resultats"]] == ["0-SAVOIRS/pompe à chaleur.md"]
+                 [x["chemin"] for x in r["resultats"]] == ["SAVOIRS/pompe à chaleur.md"]
                  and r["resultats"][0]["ligne"] == 3 and "circulateur" in r["resultats"][0]["extrait"]
                  and r["total"] == 1 and r["tronque"] is False, repr(r))
         verifier("un lien de fichier qui sort du coffre n'est pas lu",
@@ -116,7 +116,7 @@ def main():
                  len(r["resultats"]) == 20 and r["total"] == 30 and r["tronque"] is True, repr(r)[:200])
         r = coffre.chercher(racine, "introuvable-xyz")
         verifier("zéro résultat n'est pas une erreur", r == {"resultats": [], "total": 0, "tronque": False, "portee": ["md", "txt"]}, repr(r))
-        r = coffre.chercher(racine, "circulateur", chemin="0-SAVOIRS")
+        r = coffre.chercher(racine, "circulateur", chemin="SAVOIRS")
         verifier("un sous-dossier borne la recherche", r["total"] == 1, repr(r))
         for chemin in ("../../etc/passwd", "/etc", "lien-dehors"):
             try:
@@ -155,7 +155,7 @@ def main():
             duree = time.monotonic() - debut
             verifier("GET /coffre/recherche trouve le bon fichier",
                      statut == 200 and [x["chemin"] for x in corps.get("resultats", [])]
-                     == ["0-SAVOIRS/pompe à chaleur.md"], f"{statut} {corps!r}")
+                     == ["SAVOIRS/pompe à chaleur.md"], f"{statut} {corps!r}")
             verifier("la réponse vient en moins de 2 s", duree < 2, f"{duree:.2f} s")
             verifier("aucun chemin absolu ne fuit", tmp not in json.dumps(corps), json.dumps(corps))
 
@@ -178,7 +178,7 @@ def main():
             statut, corps = requete(url_recherche(base, q="circulateur", chemin="absent"), jeton)
             verifier("un sous-dossier absent : 404 nommé",
                      statut == 404 and corps.get("code") == "absent", f"{statut} {corps!r}")
-            statut, corps = requete(url_recherche(base, q="circulateur", chemin="0-SAVOIRS/pompe à chaleur.md"), jeton)
+            statut, corps = requete(url_recherche(base, q="circulateur", chemin="SAVOIRS/pompe à chaleur.md"), jeton)
             verifier("un fichier passé comme sous-dossier : 400 nommé",
                      statut == 400 and corps.get("code") == "pas_un_dossier", f"{statut} {corps!r}")
             statut, corps = requete(url_recherche(base, q="introuvable-xyz"), jeton)

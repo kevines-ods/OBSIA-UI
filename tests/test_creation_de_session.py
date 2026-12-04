@@ -43,7 +43,7 @@ agents:
 
 Une équipe de test.
 """
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
 CHAMPS = ("agent", "fournisseur", "modele", "chantier", "projet", "version", "niveau")
 
 
@@ -97,7 +97,7 @@ def main():
         donnees = os.path.join(tmp, "donnees")
         for nom in ("assistant", "batisseur", "contradicteur"):
             ecrire(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), AGENT_MD.format(nom=nom))
-        carnet_rel = "0-PROJETS/Alpha/carnets/2026-11-08-alpha.md"
+        carnet_rel = "PROJETS/Alpha/carnets/2026-11-08-alpha.md"
         ecrire(os.path.join(coffre, carnet_rel), CARNET)
         from obsia_ui import chantiers
         carnet = chantiers.lister_chantiers(coffre)[0].carnet

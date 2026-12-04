@@ -377,7 +377,7 @@ jobs:
           # comptes rendus (cadrage T3, commit coffre 3662506).
           lancer python3 tests/test_reveil_courrier.py
           # La tranche 3b du courrier : le geste de la personne pose `traité:`
-          # daté et signé, puis range le message dans 0-MEMOIRES/courrier/ selon
+          # daté et signé, puis range le message dans MEMOIRES/courrier/ selon
           # §7.4 — un refus par échec, jamais de message perdu à moitié rangé.
           lancer python3 tests/test_courrier_traite.py
           # … et sa carte dans la page : le message nommé, le geste qui ne porte

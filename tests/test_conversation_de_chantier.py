@@ -31,10 +31,10 @@ def verifier(libelle, condition, detail=""):
 # --- 1. le magasin -----------------------------------------------------------
 with tempfile.TemporaryDirectory() as dossier:
     magasin = MagasinDeSessions(dossier)
-    a = magasin.creer("batisseur", "acp", "claude", chantier="0-PROJETS/X/carnets/c.md", projet="OBSIA-UI")
+    a = magasin.creer("batisseur", "acp", "claude", chantier="PROJETS/X/carnets/c.md", projet="OBSIA-UI")
     verifier("le nom par défaut est le nom du projet", a.nom == "OBSIA-UI", a.nom)
     verifier("le projet est rangé dans la session", a.vers_dict().get("projet") == "OBSIA-UI")
-    b = magasin.creer("batisseur", "acp", "claude", chantier="0-PROJETS/X/carnets/c.md", projet="OBSIA-UI")
+    b = magasin.creer("batisseur", "acp", "claude", chantier="PROJETS/X/carnets/c.md", projet="OBSIA-UI")
     verifier("un second fil du même projet est numéroté", b.nom == "OBSIA-UI (2)", b.nom)
     c = magasin.creer("assistant", "openai_compat", "")
     verifier("sans projet, le nom reste « agent — date »", c.nom.startswith("assistant — "), c.nom)
@@ -50,13 +50,13 @@ donnees = tempfile.mkdtemp(prefix="obsia-us77-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write(AGENT)
-carnet = "0-PROJETS/alpha/carnets/2026-10-27-alpha.md"
-carnet_ancien = "0-PROJETS/beta/carnets/2026-10-27-beta.md"
+carnet = "PROJETS/alpha/carnets/2026-10-27-alpha.md"
+carnet_ancien = "PROJETS/beta/carnets/2026-10-27-beta.md"
 for chemin, texte in ((carnet, CARNET), (carnet_ancien, CARNET_ANCIEN)):
     os.makedirs(os.path.join(coffre, os.path.dirname(chemin)), exist_ok=True)
     with open(os.path.join(coffre, chemin), "w", encoding="utf-8") as f:
         f.write(texte)
-dossier_equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
 os.makedirs(dossier_equipes)
 with open(os.path.join(dossier_equipes, "equipe-alpha.md"), "w", encoding="utf-8") as f:
     f.write(f"---\nnom: Équipe alpha\nchantier: {carnet}\nagents:\n  - assistant | openai_compat | test-model | faire\n---\n\nUne équipe.\n")

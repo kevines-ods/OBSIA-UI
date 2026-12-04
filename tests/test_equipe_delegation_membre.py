@@ -82,12 +82,12 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes"))
     os.makedirs(donnees)
     for nom in ("assistant", "visionnaire", "etranger"):
         with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w") as f:
             f.write(AGENT.format(nom=nom))
-    with open(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
+    with open(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
         f.write(EQUIPE)
     serveur_openai, port = fake_openai.demarrer()
     avant = dict(os.environ)

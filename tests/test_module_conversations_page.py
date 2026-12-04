@@ -68,7 +68,7 @@ def fabriquer_coffre():
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write(AGENT)
-    dossier_carnets = os.path.join(coffre, "0-PROJETS", "alpha", "carnets")
+    dossier_carnets = os.path.join(coffre, "PROJETS", "alpha", "carnets")
     os.makedirs(dossier_carnets)
     with open(os.path.join(dossier_carnets, "2026-10-25-alpha.md"), "w", encoding="utf-8") as f:
         f.write(CARNET)

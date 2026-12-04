@@ -43,7 +43,7 @@ def verifier(nom: str, condition: bool, detail: str = "") -> None:
 
 
 AGENT = "---\nname: {nom}\ndescription: un agent\nread_only: false\n---\n\nBonjour.\n"
-CARNET_ID = "0-PROJETS/alpha/carnets/2026-11-02-alpha-cadrage.md"
+CARNET_ID = "PROJETS/alpha/carnets/2026-11-02-alpha-cadrage.md"
 CARNET = """---
 titre: Cadrage du menu
 projet: alpha
@@ -76,7 +76,7 @@ def main() -> None:
     os.makedirs(os.path.dirname(fichier))
     with open(fichier, "w", encoding="utf-8") as f:
         f.write(CARNET)
-    with open(os.path.join(coffre, "0-PROJETS", "alpha", "alpha — résumé.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(coffre, "PROJETS", "alpha", "alpha — résumé.md"), "w", encoding="utf-8") as f:
         f.write("---\ntype: projet\n---\n\n# alpha\n")
 
     import fake_openai
@@ -150,7 +150,7 @@ def main() -> None:
              o.get("nombre") == (o.get("avant") or 0) + 1 and o.get("instruction", "").startswith("Reprise depuis le carnet")
              and CARNET_ID in o.get("instruction", ""), f"{o}")
     verifier("I9 l'amorce d'« Ouvrir » cite le résumé du projet",
-             "Résumé du projet : `0-PROJETS/alpha/alpha — résumé.md`." in o.get("instruction", ""), f"{o}")
+             "Résumé du projet : `PROJETS/alpha/alpha — résumé.md`." in o.get("instruction", ""), f"{o}")
     verifier("I6 aucune exception dans la page", erreurs == [], f"{erreurs}")
     print(f"\n{len(ECHECS)} échec(s)")
 

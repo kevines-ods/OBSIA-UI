@@ -131,8 +131,8 @@ function basculerConversations() {
   appliquerDisposition(dispositionCourante);
 }
 
-// Le dossier d'un carnet relatif : « 0-PROJETS/x/carnets/y.md » →
-// « 0-PROJETS/x » — le chantier, tel que `GET /chantiers` le rend. Partagé
+// Le dossier d'un carnet relatif : « PROJETS/x/carnets/y.md » →
+// « PROJETS/x » — le chantier, tel que `GET /chantiers` le rend. Partagé
 // par « Chantiers en cours » (indexer les sessions par dossier) et
 // « Sessions » (détecter les sessions dont le chantier n'est plus en cours).
 function dossierDeCarnet(carnet) {

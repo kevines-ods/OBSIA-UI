@@ -33,7 +33,7 @@ racine = os.path.realpath(tempfile.mkdtemp(prefix="obsia-lecture-bornee-"))
 coffre = os.path.join(racine, "coffre")
 worktrees = os.path.join(racine, "worktrees")
 dehors = os.path.join(racine, "dehors")
-for d in (os.path.join(coffre, "0-PROJETS", "p", "code"), os.path.join(worktrees, "batisseur-x"), dehors):
+for d in (os.path.join(coffre, "PROJETS", "p", "code"), os.path.join(worktrees, "batisseur-x"), dehors):
     os.makedirs(d)
 # Un lien du coffre qui pointe dehors : suivi, il sortirait de la zone.
 os.symlink(dehors, os.path.join(coffre, "lien-dehors"))
@@ -41,14 +41,14 @@ ZONES = (coffre, worktrees)
 C, W = coffre, worktrees
 
 PERMISES = [
-    f"ls -la {C}/0-PROJETS/", f"ls {C}", f"cat {C}/0-PROJETS/p/code/a.py",
-    f"head -n 20 {W}/batisseur-x/README.md", f"grep -n def {C}/0-PROJETS/p/code/a.py",
-    f"grep -rn motif {W}/batisseur-x", f"find {C}/0-PROJETS -maxdepth 2 -type d",
-    f"wc -l {C}/0-PROJETS/p/code/a.py",
-    f'cd "{C}/0-PROJETS/p/code" && grep -n x a.py', f"cd {W}/batisseur-x && cat README.md",
-    f"ls -la {C}/0-PROJETS/ 2>/dev/null", f"cat {C}/a.md 2>&1 | head -5", "cat a.md 2> /dev/null",
+    f"ls -la {C}/PROJETS/", f"ls {C}", f"cat {C}/PROJETS/p/code/a.py",
+    f"head -n 20 {W}/batisseur-x/README.md", f"grep -n def {C}/PROJETS/p/code/a.py",
+    f"grep -rn motif {W}/batisseur-x", f"find {C}/PROJETS -maxdepth 2 -type d",
+    f"wc -l {C}/PROJETS/p/code/a.py",
+    f'cd "{C}/PROJETS/p/code" && grep -n x a.py', f"cd {W}/batisseur-x && cat README.md",
+    f"ls -la {C}/PROJETS/ 2>/dev/null", f"cat {C}/a.md 2>&1 | head -5", "cat a.md 2> /dev/null",
     'echo "=== fichiers ==="', "echo ---", "whoami", "hostname",
-    f'ls -la {C}/0-PROJETS/ 2>/dev/null; echo "---"; ls {C}',
+    f'ls -la {C}/PROJETS/ 2>/dev/null; echo "---"; ls {C}',
     "git log --oneline --since=yesterday -n 5", "git log --format='%h %s' -- docs",
     "git log --author=kev --grep=fil -i --no-merges --date=short", "git log -S motif -G 'a.b' main..HEAD",
     "git diff --stat origin/main...HEAD -- src/a.py", "git show HEAD~2:docs/PLAN.md",
@@ -66,7 +66,7 @@ DEMANDEES = [
     # Un nom voisin d'une zone n'est pas la zone.
     f"cat {C}-bis/x", f"ls {W}2",
     # Cachés et secrets, même dans une zone
-    f"cat {C}/.git/config", f"cat {C}/0-PROJETS/p/code/.env", f"ls {C}/.obsidian",
+    f"cat {C}/.git/config", f"cat {C}/PROJETS/p/code/.env", f"ls {C}/.obsidian",
     f"cat {W}/batisseur-x/server.key", f"head {C}/id_ed25519",
     # Ce que bash développerait, `ls` compris désormais
     "ls ~", "echo sk-proj-A1b2C3d4E5f6G7h8I9j0KlMnOp", f"grep -r sk-proj-A1b2C3d4E5f6G7h8I9j0KlMnOp {C}", "ls $HOME", "ls -la \"$HOME\"", "echo $HOME", 'echo "HOME=$HOME"', "echo ~", "ls *",
@@ -114,7 +114,7 @@ verifier("sans zone, un chemin absolu reste demandé", not niveaux.commande_sans
 d = lambda niveau, c, local=False: niveaux.decider(
     niveau, "commande", lecture_seule=False, modele_local=local, harnais=True, commande=c, zones=ZONES)
 verifier("autonome + distant + lecture dans le coffre : accordée",
-         d("autonome", f"ls -la {C}/0-PROJETS/ 2>/dev/null") == niveaux.ACCORDER)
+         d("autonome", f"ls -la {C}/PROJETS/ 2>/dev/null") == niveaux.ACCORDER)
 verifier("autonome + distant + lecture hors zone : demandée", d("autonome", "ls /home") == niveaux.DEMANDER)
 verifier("confiance + distant + lecture dans le coffre : demandée", d("confiance", f"ls {C}") == niveaux.DEMANDER)
 verifier("autonome + local : jamais moins qu'un distant", d("autonome", f"ls {C}", local=True) == niveaux.ACCORDER)
@@ -122,7 +122,7 @@ verifier("autonome + local : jamais moins qu'un distant", d("autonome", f"ls {C}
 # Le grep récursif d'un chemin absolu reçoit les exclusions, comme le relatif :
 # sans quoi il passerait sans carte et lirait `.env`.
 ex = lambda c: niveaux.exclusions_du_grep(c, zones=ZONES)
-r = ex(f"grep -rn motif {C}/0-PROJETS 2>/dev/null")
+r = ex(f"grep -rn motif {C}/PROJETS 2>/dev/null")
 verifier("grep récursif absolu : cachés exclus", "--exclude='.[!/]*'" in r, r)
 verifier("grep récursif absolu : la redirection est gardée", r.endswith("2>/dev/null"), r)
 for c in (f"2>&1 grep -r motif {C}", f"2>/dev/null grep -rn motif .", f"grep 2>&1 -r motif {C}"):

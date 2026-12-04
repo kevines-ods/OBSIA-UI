@@ -750,7 +750,7 @@ function mcpDeVersion(v) {
 function situationDuBac(v) {
   if (!v) return "";
   if (v.bac) {
-    return "Dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/<version>/, réseau par le relais)";
+    return "Dans le bac (coffre en lecture, écrit dans EN-VRAC/<version>/, réseau par le relais)";
   }
   return "Hors bac (écrit dans les zones permises, réseau direct)";
 }

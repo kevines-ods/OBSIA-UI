@@ -128,8 +128,8 @@ def appel(chemin=None, brut=None, ident="c1"):
 
 base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-harnais-"))
 coffre = os.path.join(base, "coffre")
-os.makedirs(os.path.join(coffre, "0-PROJETS", "demo"))
-note = os.path.join(coffre, "0-PROJETS", "demo", "demo — résumé.md")
+os.makedirs(os.path.join(coffre, "PROJETS", "demo"))
+note = os.path.join(coffre, "PROJETS", "demo", "demo — résumé.md")
 open(note, "w", encoding="utf-8").write("Le mot de passe du jour est banane.")
 gros = os.path.join(coffre, "gros.txt")
 open(gros, "w").write("x" * (harnais.LIMITE_LECTURE + 5000))
@@ -152,7 +152,7 @@ def resultat(scenario, rang=1):
 
 
 # 2. bout à bout
-s = Scenario([[appel("0-PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="Banane.")]])
+s = Scenario([[appel("PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="Banane.")]])
 rendus = list(harnais.boucle(s, "sys", "lis la note", [], accorder, coffre))
 verifier("l'outil est offert au modèle", s.recus[0]["outils"] == harnais.OUTILS)
 verifier("la demande a la forme ACP (lecture, chemin absolu)",
@@ -172,7 +172,7 @@ s = Scenario([[appel(os.path.expanduser("~/.ssh/id_rsa"))], [Morceau(type="repon
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un secret est refusé même accordé", resultat(s).startswith("Refusé") and "BEGIN" not in resultat(s), resultat(s))
 
-s = Scenario([[appel("0-PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="ok")]])
+s = Scenario([[appel("PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], refuser, coffre))
 verifier("une lecture refusée n'ouvre rien", resultat(s).startswith("Refusé") and "banane" not in resultat(s), resultat(s))
 
@@ -187,15 +187,15 @@ s = Scenario([[Morceau(type="appel", texte="", donnees={"appels": [{"id": "c1", 
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un outil inconnu : erreur rendue", resultat(s).startswith("Erreur"), resultat(s))
 
-s = Scenario([[appel("0-PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
+s = Scenario([[appel("PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un fichier absent : erreur rendue", resultat(s).startswith("Erreur"), resultat(s))
 verifier("… avec les fichiers du dossier, pour corriger le chemin", "demo — résumé.md" in resultat(s), resultat(s))
-open(os.path.join(coffre, "0-PROJETS", "demo", ".cache"), "w").write("x")
-s = Scenario([[appel("0-PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
+open(os.path.join(coffre, "PROJETS", "demo", ".cache"), "w").write("x")
+s = Scenario([[appel("PROJETS/demo/absent.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("… sans les éléments cachés", ".cache" not in resultat(s), resultat(s))
-s = Scenario([[appel("0-PROJETS/nulle-part/absent.md")], [Morceau(type="reponse", texte="ok")]])
+s = Scenario([[appel("PROJETS/nulle-part/absent.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 verifier("un dossier absent : erreur sans liste", resultat(s).startswith("Erreur") and "Fichiers" not in resultat(s), resultat(s))
 hors = os.path.join(base, "hors-coffre")
@@ -212,7 +212,7 @@ verifier("la lecture est bornée et la troncature dite",
          len(resultat(s)) < harnais.LIMITE_LECTURE + 500 and "tronqué" in resultat(s), len(resultat(s)))
 
 # 5. le niveau ne part jamais
-s = Scenario([[appel("0-PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="ok")]])
+s = Scenario([[appel("PROJETS/demo/demo — résumé.md")], [Morceau(type="reponse", texte="ok")]])
 list(harnais.boucle(s, "sys", "i", [], accorder, coffre))
 envoye = json.dumps(s.recus, ensure_ascii=False).lower()
 verifier("le modèle ne reçoit jamais le niveau",

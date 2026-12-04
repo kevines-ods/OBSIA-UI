@@ -91,7 +91,7 @@ Bonjour.
 
 
 def ecrire_carnet(coffre, dossier_chantier, nom_fichier, *, agent, projet, modifie_le):
-    dossier = os.path.join(coffre, "0-PROJETS", dossier_chantier, "carnets")
+    dossier = os.path.join(coffre, "PROJETS", dossier_chantier, "carnets")
     os.makedirs(dossier, exist_ok=True)
     chemin = os.path.join(dossier, nom_fichier)
     with open(chemin, "w", encoding="utf-8") as f:
@@ -273,7 +273,7 @@ def main():
 
             # 8. Une cible chantier inexistant ou session inexistante est refusée.
             statut, corps = requete("POST", f"{base}/disposition", {
-                "cible": "chantier:0-PROJETS/inexistant/carnets/x.md",
+                "cible": "chantier:PROJETS/inexistant/carnets/x.md",
                 "preset": "deux-fil-large",
                 "colonnes": [["conversations"], ["fil"]],
             })
@@ -287,7 +287,7 @@ def main():
             verifier("8. une session inexistante est refusée (400)", statut == 400,
                      f"statut={statut} corps={corps}")
             # La garde d'existence couvre les trois routes.
-            statut, corps = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/inexistant/carnets/x.md")
+            statut, corps = requete("GET", f"{base}/disposition?cible=chantier:PROJETS/inexistant/carnets/x.md")
             verifier("8. GET avec un chantier inexistant est refusé (400)", statut == 400,
                      f"statut={statut} corps={corps}")
             statut, corps = requete("POST", f"{base}/disposition/defaut",
@@ -357,7 +357,7 @@ def main():
             # hors ce carnet ajouté volontairement.
             instantane_fin = instantane_coffre()
             delta = {k: v for k, v in instantane_fin.items()
-                     if k != os.path.join("0-PROJETS", "epsilon", "carnets", "2026-10-20-epsilon.md")}
+                     if k != os.path.join("PROJETS", "epsilon", "carnets", "2026-10-20-epsilon.md")}
             verifier("10. le coffre est inchangé depuis le début des épreuves (critère 16)",
                      delta == instantane_debut, str(sorted(set(delta) ^ set(instantane_debut))))
 

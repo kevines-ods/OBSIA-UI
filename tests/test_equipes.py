@@ -12,7 +12,7 @@ Critères d'acceptation, écrits **avant** le code (`construction-dune-tranche`)
 Ce que ce fichier éprouve, et pourquoi :
 
   * la composition vit dans le **coffre**, un fichier par équipe, sous
-    `0-PROJETS/OBSIA-UI/documents/équipes/` — donc elle survit à la disparition de
+    `PROJETS/OBSIA-UI/documents/équipes/` — donc elle survit à la disparition de
     l'interface (critère 5). La suite le montre en effaçant les données locales et
     en relisant ;
   * le fichier reste du Markdown à frontmatter, lisible et corrigeable **à la
@@ -117,7 +117,7 @@ Ceci n'est pas une équipe.
 """
 
 
-CARN = os.path.join("0-PROJETS", "OBSIA-UI", "carnets",
+CARN = os.path.join("PROJETS", "OBSIA-UI", "carnets",
                     "2026-10-16-OBSIA-UI-phase8-les-equipes.md")
 
 #: Où le coffre range les équipes. Écrit ici en clair, et non repris de
@@ -125,7 +125,7 @@ CARN = os.path.join("0-PROJETS", "OBSIA-UI", "carnets",
 #: `documents/` est une zone d'écriture autorisée par le contrat §7.3 ; le
 #: sous-dossier `équipes/` dit ce qu'on y trouve. Déplacer les équipes doit faire
 #: échouer cette suite, sinon elle ne fixe rien.
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
 
 
 def fabriquer_coffre() -> str:
@@ -143,7 +143,7 @@ def fabriquer_coffre() -> str:
             f.write(AGENT.format(nom=nom))
 
     # le chantier que l'équipe vise — un carnet « en cours » du coffre
-    dossier_carnets = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "carnets")
+    dossier_carnets = os.path.join(coffre, "PROJETS", "OBSIA-UI", "carnets")
     os.makedirs(dossier_carnets)
     with open(os.path.join(coffre, CARN), "w", encoding="utf-8") as f:
         f.write(CARNET)
@@ -292,7 +292,7 @@ def main() -> int:
     code, session3 = requete(
         "POST", f"{base}/sessions", jeton,
         {"equipe": "Revue de code", "agent": "assistant", "modele": "autre",
-         "chantier": "0-PROJETS/inventé/carnets/faux.md"},
+         "chantier": "PROJETS/inventé/carnets/faux.md"},
     )
     verifier(
         "l'équipe rangée est celle qu'on rappelle, pas ce qu'une requête propose",

@@ -117,10 +117,10 @@ def main():
     try:
         # --- un coffre en miniature, avec tout ce qu'un chemin peut tenter ----
         ecrire(os.path.join(coffre_racine, "OBSIA", "IA", "agents", "assistant.md"), AGENT_MD)
-        note = ecrire(os.path.join(coffre_racine, "0-SAVOIRS", "note.md"), NOTE)
-        ecrire(os.path.join(coffre_racine, "0-SAVOIRS", "sous", "dedans.txt"), "dedans\n")
-        ecrire(os.path.join(coffre_racine, "0-SAVOIRS", "note avec espace.md"), "espace\n")
-        ecrire(os.path.join(coffre_racine, "0-SAVOIRS", "vide.txt"), "")
+        note = ecrire(os.path.join(coffre_racine, "SAVOIRS", "note.md"), NOTE)
+        ecrire(os.path.join(coffre_racine, "SAVOIRS", "sous", "dedans.txt"), "dedans\n")
+        ecrire(os.path.join(coffre_racine, "SAVOIRS", "note avec espace.md"), "espace\n")
+        ecrire(os.path.join(coffre_racine, "SAVOIRS", "vide.txt"), "")
         ecrire(os.path.join(coffre_racine, "binaire.bin"), b"\xff\xfe\x00\x01\x80", mode="wb")
         ecrire(os.path.join(coffre_racine, "a.md"), "a\n")
         ecrire(os.path.join(coffre_racine, "B.md"), "B\n")
@@ -134,7 +134,7 @@ def main():
         secret = ecrire(os.path.join(dehors, "secret.txt"), "secret\n")
         os.symlink(secret, os.path.join(coffre_racine, "lien-dehors"))
         os.symlink(note, os.path.join(coffre_racine, "lien-dedans"))
-        os.symlink(os.path.join(coffre_racine, "0-SAVOIRS"), os.path.join(coffre_racine, "lien-dossier"))
+        os.symlink(os.path.join(coffre_racine, "SAVOIRS"), os.path.join(coffre_racine, "lien-dossier"))
         os.symlink(os.path.join(coffre_racine, "disparu.txt"), os.path.join(coffre_racine, "lien-casse"))
         # Un dossier **voisin** dont le nom commence par celui du coffre :
         # `/…/coffre-voleur` commence par `/…/coffre` sans être dedans. C'est le
@@ -155,14 +155,14 @@ def main():
         )
         verifier(
             "un chemin qui reste dedans se résout, même avec des « .. » au milieu",
-            coffre.resoudre(coffre_racine, "0-SAVOIRS/../OBSIA")
+            coffre.resoudre(coffre_racine, "SAVOIRS/../OBSIA")
             == os.path.realpath(os.path.join(coffre_racine, "OBSIA")),
-            "0-SAVOIRS/../OBSIA devrait être accepté",
+            "SAVOIRS/../OBSIA devrait être accepté",
         )
 
         refus = [
             ("../dehors", "un « .. » qui sort"),
-            ("0-SAVOIRS/../../dehors", "un « .. » plus profond qui sort"),
+            ("SAVOIRS/../../dehors", "un « .. » plus profond qui sort"),
             ("/etc/passwd", "un chemin absolu"),
             ("lien-dehors", "un lien symbolique qui pointe dehors"),
             ("lien-dehors/secret.txt", "un fichier derrière un lien qui sort"),
@@ -206,7 +206,7 @@ def main():
             "et chaque groupe est trié par nom, sans que la casse décide",
             noms
             == [
-                "0-SAVOIRS",
+                "SAVOIRS",
                 "C",
                 "d",
                 "lien-dossier",
@@ -241,10 +241,10 @@ def main():
             f"B.md : {fichier_b['octets']!r}, Vide : {dossier_vide['octets']!r}",
         )
 
-        sous = coffre.lister(coffre_racine, "0-SAVOIRS")
+        sous = coffre.lister(coffre_racine, "SAVOIRS")
         verifier(
             "un sous-dossier connaît son parent, et le nomme",
-            sous["chemin"] == "0-SAVOIRS" and sous["parent"] == "",
+            sous["chemin"] == "SAVOIRS" and sous["parent"] == "",
             f"chemin {sous['chemin']!r}, parent {sous['parent']!r}",
         )
         ok, message = _refus(coffre.lister, coffre_racine, "binaire.bin", coffre.PasUnDossier, "dossier")
@@ -259,7 +259,7 @@ def main():
         )
 
         # --- 3. lire ----------------------------------------------------------
-        lu = coffre.lire(coffre_racine, "0-SAVOIRS/note.md")
+        lu = coffre.lire(coffre_racine, "SAVOIRS/note.md")
         verifier(
             "ouvrir une note rend son texte exact, octet pour octet",
             lu["texte"] == NOTE and lu["octets"] == len(NOTE.encode()),
@@ -272,12 +272,12 @@ def main():
         )
         verifier(
             "un fichier vide ne rend pas d'erreur : il rend zéro octet",
-            coffre.lire(coffre_racine, "0-SAVOIRS/vide.txt") == {
-                "chemin": "0-SAVOIRS/vide.txt",
+            coffre.lire(coffre_racine, "SAVOIRS/vide.txt") == {
+                "chemin": "SAVOIRS/vide.txt",
                 "texte": "",
                 "octets": 0,
             },
-            f"{coffre.lire(coffre_racine, '0-SAVOIRS/vide.txt')!r}",
+            f"{coffre.lire(coffre_racine, 'SAVOIRS/vide.txt')!r}",
         )
         ok, message = _refus(coffre.lire, coffre_racine, "binaire.bin", coffre.PasDuTexte, "binaire.bin")
         verifier("un binaire est refusé en le nommant, pas rendu en octets bruts", ok, message)
@@ -308,9 +308,9 @@ def main():
             ok,
             message,
         )
-        ok, message = _refus(coffre.lire, coffre_racine, "0-SAVOIRS", coffre.PasUnFichier, "fichier")
+        ok, message = _refus(coffre.lire, coffre_racine, "SAVOIRS", coffre.PasUnFichier, "fichier")
         verifier("un dossier passé à la lecture est refusé en disant quoi faire", ok, message)
-        ok, message = _refus(coffre.lire, coffre_racine, "0-SAVOIRS/absent.md", coffre.Absent, "absent")
+        ok, message = _refus(coffre.lire, coffre_racine, "SAVOIRS/absent.md", coffre.Absent, "absent")
         verifier("le mensonge de trop : un fichier absent n'est pas un fichier illisible", ok, message)
 
         # --- 4. le serveur HTTP ----------------------------------------------
@@ -337,18 +337,18 @@ def main():
         verifier(
             "GET /coffre rend la racine du coffre",
             statut == 200 and corps.get("chemin") == "" and corps.get("parent") is None
-            and any(e["nom"] == "0-SAVOIRS" for e in corps.get("entrees", [])),
+            and any(e["nom"] == "SAVOIRS" for e in corps.get("entrees", [])),
             f"statut {statut}, corps {corps!r}",
         )
 
-        statut, corps = requete("GET", url_coffre(base, "0-SAVOIRS"), jeton)
+        statut, corps = requete("GET", url_coffre(base, "SAVOIRS"), jeton)
         verifier(
             "GET /coffre?chemin=… rend un sous-dossier et son parent",
-            statut == 200 and corps.get("chemin") == "0-SAVOIRS" and corps.get("parent") == "",
+            statut == 200 and corps.get("chemin") == "SAVOIRS" and corps.get("parent") == "",
             f"statut {statut}, corps {corps!r}",
         )
 
-        statut, corps = requete("GET", url_coffre(base, "0-SAVOIRS/sous"), jeton)
+        statut, corps = requete("GET", url_coffre(base, "SAVOIRS/sous"), jeton)
         verifier(
             "une barre oblique encodée dans la requête est comprise",
             statut == 200 and [e["nom"] for e in corps.get("entrees", [])] == ["dedans.txt"],
@@ -375,14 +375,14 @@ def main():
             f"statut {statut}, corps {corps!r}",
         )
 
-        statut, corps = requete("GET", url_coffre(base, "0-SAVOIRS/note.md"), jeton)
+        statut, corps = requete("GET", url_coffre(base, "SAVOIRS/note.md"), jeton)
         verifier(
             "un fichier demandé à la liste est refusé en disant qu'il faut l'ouvrir",
             statut == 400 and "fichier" in corps.get("erreur", "").lower(),
             f"statut {statut}, corps {corps!r}",
         )
 
-        statut, corps = requete("GET", url_coffre(base, "0-SAVOIRS/note.md", fichier=True), jeton)
+        statut, corps = requete("GET", url_coffre(base, "SAVOIRS/note.md", fichier=True), jeton)
         verifier(
             "GET /coffre/fichier rend le texte exact et son nombre d'octets",
             statut == 200 and corps.get("texte") == NOTE
@@ -390,7 +390,7 @@ def main():
             f"statut {statut}, corps {corps!r}",
         )
 
-        statut, corps = requete("GET", url_coffre(base, "0-SAVOIRS", fichier=True), jeton)
+        statut, corps = requete("GET", url_coffre(base, "SAVOIRS", fichier=True), jeton)
         verifier(
             "un dossier demandé à l'ouverture est refusé en disant qu'il faut l'ouvrir comme dossier",
             statut == 400 and "dossier" in corps.get("erreur", "").lower(),
@@ -416,8 +416,8 @@ def main():
         for methode, route in [
             ("POST", "/coffre"),
             ("POST", "/coffre/fichier"),
-            ("PUT", "/coffre/fichier?chemin=0-SAVOIRS/note.md"),
-            ("DELETE", "/coffre/fichier?chemin=0-SAVOIRS/note.md"),
+            ("PUT", "/coffre/fichier?chemin=SAVOIRS/note.md"),
+            ("DELETE", "/coffre/fichier?chemin=SAVOIRS/note.md"),
         ]:
             statut, corps = requete(methode, base + route, jeton, {} if methode == "POST" else None)
             verifier(

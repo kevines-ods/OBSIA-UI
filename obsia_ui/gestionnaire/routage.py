@@ -85,7 +85,7 @@ Routes :
                                    le geste « Traiter » d'un message reçu
                                    (tranche 3b) : {"tour", "nom"} — pose
                                    `traité:` daté et signé de la personne, puis
-                                   range le fichier dans `0-MEMOIRES/courrier/`
+                                   range le fichier dans `MEMOIRES/courrier/`
                                    selon §7.4 (aperçu, copie datée, journal)
 
 **Deux routes écrivent dans le coffre, et deux seulement : l'envoi d'un message
@@ -103,7 +103,7 @@ par l'écran ni par le bloc, et la destination est la boîte
 l'autre bout du même canal, et il est plus étroit encore : la requête ne porte
 qu'un nom de fichier **déjà reçu par ce tour** (la liste blanche est le tour
 lui-même), la marque `traité:` est une exemption bornée du §7.4, et le
-déplacement vers `0-MEMOIRES/courrier/` passe par l'aperçu, la copie datée et
+déplacement vers `MEMOIRES/courrier/` passe par l'aperçu, la copie datée et
 la consignation du même §7.4 — jamais d'effacement, jamais d'écrasement. (Les
 sessions, elles,
 s'écrivent dans le dossier de données de l'interface depuis la phase 2 : ce

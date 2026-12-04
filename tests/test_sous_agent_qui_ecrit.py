@@ -78,13 +78,13 @@ def main():
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
     # T3a : le témoin vit dans une zone d'écriture du contrat (§7.3) —
-    # `0-EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
-    dossier_ecrivain = os.path.join(coffre, "0-EN-VRAC", "ecrivain")
+    # `EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
+    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
     temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
-              os.path.join(coffre, "0-EN-VRAC"), dossier_ecrivain):
+              os.path.join(coffre, "EN-VRAC"), dossier_ecrivain):
         os.makedirs(d, exist_ok=True)
     # Le contrat réel du coffre est `AGENTS.md` (c'est ce qu'opencode charge,
     # mesuré en B0) — `CLAUDE.md` n'est qu'un pointeur `@OBSIA/CLAUDE.md`.
@@ -287,7 +287,7 @@ def main():
         vider()
         _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
-        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["0-EN-VRAC/"], "version": "écrivain"})
+        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["EN-VRAC/"], "version": "écrivain"})
         lancer_tour(s2["id"])
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee")
         c = carte(t)

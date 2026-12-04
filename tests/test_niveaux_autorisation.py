@@ -39,7 +39,7 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 base = tempfile.mkdtemp(prefix="obsia-niveaux-")
 coffre = os.path.join(base, "coffre")
-for d in ("0-PROJETS/demo", "0-DOCUMENTS", "OBSIA/IA/agents"):
+for d in ("PROJETS/demo", "DOCUMENTS", "OBSIA/IA/agents"):
     os.makedirs(os.path.join(coffre, d), exist_ok=True)
 
 
@@ -53,25 +53,25 @@ def k(chemins, genre="edit", lecture_seule=False, ecrit=False):
 
 # --- 1. catégories -----------------------------------------------------------
 cas = [
-    ([c("0-PROJETS", "demo", "x.md")], "read", "lecture_coffre"),
+    ([c("PROJETS", "demo", "x.md")], "read", "lecture_coffre"),
     (["/etc/fstab"], "read", "lecture_hors_coffre"),
-    ([c("0-PROJETS", "demo", "x.md")], "edit", "ecriture_zone"),
-    ([c("0-DOCUMENTS", "d.md")], "edit", "ecriture_hors_zone"),
+    ([c("PROJETS", "demo", "x.md")], "edit", "ecriture_zone"),
+    ([c("DOCUMENTS", "d.md")], "edit", "ecriture_hors_zone"),
     (["/etc/fstab"], "edit", "ecriture_hors_zone"),
     ([os.path.expanduser("~/.ssh/id_ed25519")], "read", "secret"),
-    ([c("0-PROJETS", "demo", ".env")], "edit", "secret"),
+    ([c("PROJETS", "demo", ".env")], "edit", "secret"),
     ([], "execute", "commande"),
-    ([c("0-PROJETS", "a.md"), c("0-DOCUMENTS", "b.md")], "edit", "ecriture_hors_zone"),
+    ([c("PROJETS", "a.md"), c("DOCUMENTS", "b.md")], "edit", "ecriture_hors_zone"),
 ]
 for chemins, genre, attendu in cas:
     obtenu = k(chemins, genre)[0]
     verifier(f"{genre} {[os.path.basename(x) for x in chemins]} → {attendu}", obtenu == attendu, obtenu)
 # Relecture #115 : un fichier caché ordinaire écrit dans une zone n'est pas un secret.
 for nom in (".gitignore", ".env.example", ".editorconfig", os.path.join(".github", "workflows", "ci.yml")):
-    obtenu = k([c("0-PROJETS", "demo", nom)], "edit")[0]
+    obtenu = k([c("PROJETS", "demo", nom)], "edit")[0]
     verifier(f"écrire {nom} dans une zone → ecriture_zone", obtenu == "ecriture_zone", obtenu)
 for nom in (".env", os.path.join(".git", "config"), os.path.join(".ssh", "authorized_keys"), "cle.pem"):
-    obtenu = k([c("0-PROJETS", "demo", nom)], "edit")[0]
+    obtenu = k([c("PROJETS", "demo", nom)], "edit")[0]
     verifier(f"écrire {nom} dans une zone → secret", obtenu == "secret", obtenu)
 from obsia_ui.permissions import porte_une_ecriture  # noqa: E402
 verifier("un fetch avec method et headers reste une lecture",
@@ -79,10 +79,10 @@ verifier("un fetch avec method et headers reste une lecture",
 verifier("une lecture avec start_line/end_line reste une lecture",
          not porte_une_ecriture({"toolCall": {"kind": "read", "rawInput": {"file_path": "/etc/fstab", "start_line": 1, "end_line": 9}}}))
 verifier("une écriture hors zone garde sa raison même quand elle se demande",
-         k([c("0-DOCUMENTS", "d.md")], "edit")[1] != "")
+         k([c("DOCUMENTS", "d.md")], "edit")[1] != "")
 verifier("chemin relatif : refus sans catégorie", k(["x.md"], "read")[0] == "refus" and k(["x.md"], "read")[1])
 verifier("écriture sans fichier : refus", k([], "edit")[0] == "refus")
-verifier("agent en lecture seule qui écrit : refus", k([c("0-PROJETS", "x")], "edit", lecture_seule=True)[0] == "refus")
+verifier("agent en lecture seule qui écrit : refus", k([c("PROJETS", "x")], "edit", lecture_seule=True)[0] == "refus")
 
 # --- 2. le tableau -----------------------------------------------------------
 A, D, R = "accorder", "demander", "refuser"

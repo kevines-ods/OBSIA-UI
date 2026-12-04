@@ -109,7 +109,7 @@ def verifier(nom, condition, detail=""):
 
 def main():
     coffre = os.path.join(FAUX_XDG, "coffre")
-    ouvert = os.path.join(coffre, "0-EN-VRAC", "claude")
+    ouvert = os.path.join(coffre, "EN-VRAC", "claude")
     os.makedirs(ouvert)
     chantier = os.path.join(FAUX_XDG, "chantier")
     os.makedirs(chantier)

@@ -9,7 +9,7 @@ plus — l'audio ne fait que traverser, l'interface l'enregistre et le relit ave
 ce que le navigateur sait déjà faire.
 
 Le point qui compte : **ces deux services n'existent pas encore** sur le
-homelab (`0-PROJETS/Homelab/Voix et dictée/`, quatre étapes, la première à
+homelab (`PROJETS/Homelab/Voix et dictée/`, quatre étapes, la première à
 faire). C'est une situation prévue, pas un incident : sans adresse configurée,
 les deux commandes sont **indisponibles** — elles ne s'affichent pas, rien ne
 lève, et le reste de l'interface ne s'en aperçoit pas. Avec une adresse mais le

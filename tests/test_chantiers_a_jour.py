@@ -39,7 +39,7 @@ with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", en
 
 
 def carnet(projet):
-    chemin = os.path.join(coffre, "0-PROJETS", projet, "carnets", f"2026-10-30-{projet}.md")
+    chemin = os.path.join(coffre, "PROJETS", projet, "carnets", f"2026-10-30-{projet}.md")
     os.makedirs(os.path.dirname(chemin), exist_ok=True)
     with open(chemin, "w", encoding="utf-8") as f:
         f.write(f"---\nprojet: {projet}\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")

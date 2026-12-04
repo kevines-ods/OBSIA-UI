@@ -157,10 +157,10 @@ def main() -> int:
 
         # --- 5. MOYEN 1 (relecture #90) : les copies propres d'avant E4
         #        sont migrées aussi ------------------------------------------
-        # Il faut un vrai chantier dans le coffre (0-PROJETS/<projet>/carnets/
+        # Il faut un vrai chantier dans le coffre (PROJETS/<projet>/carnets/
         # avec frontmatter statut: en cours et agent:) pour que la cible soit
         # résolue par le serveur.
-        dossier_carnets = os.path.join(dossier_temp, "0-PROJETS", "mon-projet", "carnets")
+        dossier_carnets = os.path.join(dossier_temp, "PROJETS", "mon-projet", "carnets")
         os.makedirs(dossier_carnets, exist_ok=True)
         with open(os.path.join(dossier_carnets, "mon-carnet.md"), "w", encoding="utf-8") as f:
             f.write("---\nstatut: en cours\nagent: assistant\nprojet: Mon projet\n---\n\n# Mon carnet\n")
@@ -169,7 +169,7 @@ def main() -> int:
                 "preset": "deux-fil-large",
                 "colonnes": [["conversations"], ["fil"]],
                 "propres": {
-                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                    "chantier:PROJETS/mon-projet/carnets/mon-carnet.md": {
                         "preset": "une-colonne-fil-seul",
                         "colonnes": [["fil"]],
                     },
@@ -177,7 +177,7 @@ def main() -> int:
             }, f)
         # GET /disposition?cible=... doit rendre la copie migrée (conversations
         # ajouté), pas retomber sur le défaut avec une alerte.
-        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
         verifier(
             "5. une copie propre d'avant E4 est migrée aussi (relecture #90, MOYEN 1)",
             code == 200 and rep.get("colonnes") == [["conversations", "fil"]]
@@ -227,7 +227,7 @@ def main() -> int:
                 "preset": "une-colonne-fil-seul",
                 "colonnes": [["fil"]],
                 "propres": {
-                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": "corrompu",
+                    "chantier:PROJETS/mon-projet/carnets/mon-carnet.md": "corrompu",
                 },
             }, f)
         # Le défaut global est migré (conversations ajouté), le fichier reste
@@ -239,7 +239,7 @@ def main() -> int:
             f"reçu {code}, colonnes={rep.get('colonnes')!r}",
         )
         # La lecture par cible retombe sur le défaut avec une alerte.
-        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
         verifier(
             "8. … et la copie corrompue retombe sur le défaut avec une alerte",
             code == 200 and rep.get("propre") is False and rep.get("alerte") is not None,
@@ -253,7 +253,7 @@ def main() -> int:
                 "preset": "une-colonne-fil-seul",
                 "colonnes": [["fil"]],
                 "propres": {
-                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                    "chantier:PROJETS/mon-projet/carnets/mon-carnet.md": {
                         "preset": "deux-fil-large",
                         "colonnes": [["fil"], ["conversations"]],
                     },
@@ -261,7 +261,7 @@ def main() -> int:
             }, f)
         # La migration du global réussit ; la copie valide doit rester telle
         # quelle (conversations en colonne 2, pas déplacé en colonne 1).
-        code, rep = requete("GET", f"{base}/disposition?cible=chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
+        code, rep = requete("GET", f"{base}/disposition?cible=chantier:PROJETS/mon-projet/carnets/mon-carnet.md", jeton)
         verifier(
             "9. une copie valide d'avant E4 n'est pas réécrite par la migration (relecture #90, 3e passe, MOYEN B)",
             code == 200 and rep.get("colonnes") == [["fil"], ["conversations"]]
@@ -273,7 +273,7 @@ def main() -> int:
         # valide n'a pas été altérée sur disque.
         with open(chemin_disposition, encoding="utf-8") as f:
             relu = _json.load(f)
-        copie_relue = relu.get("propres", {}).get("chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md", {})
+        copie_relue = relu.get("propres", {}).get("chantier:PROJETS/mon-projet/carnets/mon-carnet.md", {})
         verifier(
             "9. … et le fichier conserve la copie valide telle quelle (relecture #90, 4e passe, FAIBLE H)",
             copie_relue.get("colonnes") == [["fil"], ["conversations"]],
@@ -288,7 +288,7 @@ def main() -> int:
                 "preset": "deux-fil-large",
                 "colonnes": [["conversations"], ["fil"]],
                 "propres": {
-                    "chantier:0-PROJETS/mon-projet/carnets/mon-carnet.md": {
+                    "chantier:PROJETS/mon-projet/carnets/mon-carnet.md": {
                         "preset": "une-colonne-fil-seul",
                         "colonnes": [["fil"]],
                     },

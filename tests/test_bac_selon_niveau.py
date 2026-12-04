@@ -6,7 +6,7 @@ sous-agents en lecture seule » ; la consigne de la tranche T-bac l'avait
 élargie à « tout sous-agent dans bwrap ». Règle désormais :
 
   - niveau **prudent** → bac (coffre en lecture seule, seul
-    `0-EN-VRAC/<version>/` en écriture, réseau par le relais) ;
+    `EN-VRAC/<version>/` en écriture, réseau par le relais) ;
   - **vibe** → toujours dans le bac, quel que soit son niveau (il contourne
     un refus de lecture par le shell) ;
   - claude et opencode en confiance / autonome / dangereux → **hors bac** :
@@ -145,7 +145,7 @@ def pipeline():
         f.write("MISTRAL_API_KEY=factice-du-test-jamais-vraie\n")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "OBSIA", "scripts"),
               os.path.join(coffre, "OBSIA", "IA", "system"),
-              os.path.join(coffre, "0-EN-VRAC")):
+              os.path.join(coffre, "EN-VRAC")):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
         f.write("CONTRAT-AGENTS\n")
@@ -354,11 +354,11 @@ def pipeline():
         os.environ.pop("FAKE_ACP_APPEL", None)
 
         # ========================= un hors bac de confiance écrit dans une zone
-        # HORS de son dossier ouvert : le juge des zones l'accorde (0-EN-VRAC
+        # HORS de son dossier ouvert : le juge des zones l'accorde (EN-VRAC
         # entier, voies déléguées comprises). Le bac ne borne plus : ce n'est
         # pas lui qui parle — c'est le contrat.
         _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
-        temoin_zone = os.path.join(coffre, "0-EN-VRAC", "ailleurs", "temoin.md")
+        temoin_zone = os.path.join(coffre, "EN-VRAC", "ailleurs", "temoin.md")
         os.makedirs(os.path.dirname(temoin_zone), exist_ok=True)
         t = cible(s1["id"], "-", "éditeur", temoin_zone)
         verifier("un sous-agent de confiance hors bac écrit dans une zone hors de son dossier ouvert",
@@ -392,14 +392,14 @@ def pipeline():
         _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
         # (a) l'écriture HORS du dossier ouvert de la version : refusée, même
         # en zone — dans le bac, le juge ne connaît que ce dossier.
-        temoin_dehors = os.path.join(coffre, "0-EN-VRAC", "ailleurs", "hors-veille.md")
+        temoin_dehors = os.path.join(coffre, "EN-VRAC", "ailleurs", "hors-veille.md")
         t = cible(s3["id"], "-", "veille", temoin_dehors)
         verifier("vibe de confiance dans le bac : une écriture hors de son dossier ouvert est refusée",
                  not os.path.exists(temoin_dehors),
                  f"{temoin_dehors} existe ! carte={carte(t).get('statut')}")
         # (b) l'écriture DANS le dossier ouvert de la version (« veille ») :
         # accordée (carte de confiance) et réellement écrite.
-        openness_x = os.path.join(coffre, "0-EN-VRAC", "veille", "dedans.md")
+        openness_x = os.path.join(coffre, "EN-VRAC", "veille", "dedans.md")
         t = cible(s3["id"], "-", "veille", openness_x)
         verifier("vibe de confiance dans le bac : une écriture dans son dossier ouvert passe",
                  os.path.exists(openness_x),
@@ -416,7 +416,7 @@ def pipeline():
         # plantage (décision du 2026-11-18). Fichier retiré du HOME factice —
         # la carte doit dire où la ranger, pas « Missing API key » de vibe.
         os.remove(os.path.join(racine, ".vibe", ".env"))
-        temoin_sans = os.path.join(coffre, "0-EN-VRAC", "veille", "sans-cle.md")
+        temoin_sans = os.path.join(coffre, "EN-VRAC", "veille", "sans-cle.md")
         os.environ["FAKE_ACP_APPEL"] = json.dumps(
             {"tache": "Écris le témoin.", "chemins": [], "version": "veille"},
             ensure_ascii=False)
@@ -457,7 +457,7 @@ def pipeline():
         tombees = [v["nom"] for v in du_scenario if not v.get("ok")]
         reussies = {v["nom"] for v in du_scenario if v.get("ok")}
         for nom in ("la version prudente dit « Dans le bac (coffre en lecture, "
-                    "écrit dans 0-EN-VRAC/&lt;version&gt;/, réseau par le relais) »",
+                    "écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais) »",
                     "la version de confiance dit « Hors bac (écrit dans les zones "
                     "permises, réseau direct) »"):
             verifier(nom, nom in reussies, " ; ".join(tombees), )

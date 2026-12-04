@@ -47,7 +47,7 @@ def ecrire(chemin: str, texte: str, modifie_le: float | None = None) -> None:
 
 def carnet(coffre: str, dossier: str, nom: str, agent: str, modifie_le: float) -> None:
     ecrire(
-        os.path.join(coffre, "0-PROJETS", dossier, "carnets", nom),
+        os.path.join(coffre, "PROJETS", dossier, "carnets", nom),
         f"---\nagent: {agent}\nprojet: {os.path.basename(dossier)}\nstatut: en cours\n---\n\n# {nom}\n",
         modifie_le,
     )
@@ -56,7 +56,7 @@ def carnet(coffre: str, dossier: str, nom: str, agent: str, modifie_le: float) -
 def resume(coffre: str, dossier: str, entete: str) -> None:
     nom = os.path.basename(dossier)
     ecrire(
-        os.path.join(coffre, "0-PROJETS", dossier, f"{nom} — résumé.md"),
+        os.path.join(coffre, "PROJETS", dossier, f"{nom} — résumé.md"),
         f"---\n{entete}statut: en cours\n---\n\n# {nom}\n",
     )
 
@@ -114,7 +114,7 @@ def main() -> int:
             enfant is not None and enfant.agent == "assistant",
             f"agent : {enfant.agent if enfant else None!r}",
         )
-        veille = chantiers.resoudre(coffre, os.path.join("0-PROJETS", "optim", "carnets", "2026-11-10-optim-veille.md"))
+        veille = chantiers.resoudre(coffre, os.path.join("PROJETS", "optim", "carnets", "2026-11-10-optim-veille.md"))
         verifier(
             "R-4 : un carnet ouvert par son identifiant garde son agent",
             veille is not None and veille.agent == "administrateur",

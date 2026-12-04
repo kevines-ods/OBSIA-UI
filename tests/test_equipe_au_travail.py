@@ -213,9 +213,9 @@ Une équipe pour relire un changement avant de le fusionner : d'abord la
 relecture adverse, puis la correction.
 """
 
-CARN = os.path.join("0-PROJETS", "OBSIA-UI", "carnets",
+CARN = os.path.join("PROJETS", "OBSIA-UI", "carnets",
                     "2026-10-16-OBSIA-UI-phase9-l-equipe-au-travail.md")
-DOSSIER_EQUIPES = os.path.join("0-PROJETS", "OBSIA-UI", "documents", "équipes")
+DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
 DOSSIER_AGENTS = os.path.join("OBSIA", "IA", "agents")
 
 
@@ -232,7 +232,7 @@ def fabriquer_coffre() -> str:
         with open(os.path.join(dossier_agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT.format(nom=nom))
 
-    dossier_carnets = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "carnets")
+    dossier_carnets = os.path.join(coffre, "PROJETS", "OBSIA-UI", "carnets")
     os.makedirs(dossier_carnets)
     with open(os.path.join(coffre, CARN), "w", encoding="utf-8") as f:
         f.write(CARNET)

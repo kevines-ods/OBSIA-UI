@@ -1,7 +1,7 @@
 """Les chantiers du coffre — la porte d'entrée de l'interface (phase 7, US-1 à US-4).
 
 Un chantier, tel que le coffre le décrit **déjà** : le dossier d'un projet, ou
-d'un sous-projet, sous `0-PROJETS/`, dont les `carnets/*.md` portent un
+d'un sous-projet, sous `PROJETS/`, dont les `carnets/*.md` portent un
 frontmatter `statut: en cours` (VAULT-CONTRACT.md §6). Le carnet dit aussi qui
 exécute (`agent:`) et sur quoi (`projet:`) — c'est cette note qui décide de
 l'agent que l'interface charge (US-3) ; quand un projet a plusieurs carnets en
@@ -27,11 +27,11 @@ from . import vault
 STATUT_EN_COURS = "en cours"
 
 #: Le dossier, sous la racine du coffre, où vivent les chantiers.
-DOSSIER_PROJETS = "0-PROJETS"
+DOSSIER_PROJETS = "PROJETS"
 
-#: Jusqu'où descendre sous `0-PROJETS/` pour trouver un `carnets/`. Un chantier
+#: Jusqu'où descendre sous `PROJETS/` pour trouver un `carnets/`. Un chantier
 #: est « un dossier à lui sous son projet » (§6) : deux niveaux suffisent
-#: (`0-PROJETS/gamma/delta/carnets/`). La borne évite de parcourir le coffre
+#: (`PROJETS/gamma/delta/carnets/`). La borne évite de parcourir le coffre
 #: entier — ses documents, ses savoirs — pour trois dossiers de carnets.
 PROFONDEUR_MAX = 3
 
