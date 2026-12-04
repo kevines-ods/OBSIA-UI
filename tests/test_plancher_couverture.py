@@ -539,15 +539,20 @@ def main() -> int:
             with open(releve, encoding="utf-8") as f:
                 return f.read().strip()
 
+        # Un seul lancement par suite : le détail d'un échec doit parler du
+        # passage qui a échoué, pas d'un second passage (relecture).
+        releve_marqueur = mesurer_au_loin(suite_marqueur)
         verifier("sous la mesure, le marqueur OBSIA_UI_TRACEUR est posé puis retiré",
-                 mesurer_au_loin(suite_marqueur) == "CODE=0 MARQUEUR=0",
-                 mesurer_au_loin(suite_marqueur))
+                 releve_marqueur == "CODE=0 MARQUEUR=0",
+                 releve_marqueur)
+        releve_echec = mesurer_au_loin(suite_echoue)
         verifier("le marqueur part même quand la suite mesurée échoue",
-                 mesurer_au_loin(suite_echoue) == "CODE=1 MARQUEUR=0",
-                 mesurer_au_loin(suite_echoue))
+                 releve_echec == "CODE=1 MARQUEUR=0",
+                 releve_echec)
+        releve_leve = mesurer_au_loin(suite_leve)
         verifier("le marqueur part même quand la suite mesurée lève (chemin de l'exception)",
-                 mesurer_au_loin(suite_leve) == "CODE=-1 MARQUEUR=0",
-                 mesurer_au_loin(suite_leve))
+                 releve_leve == "CODE=-1 MARQUEUR=0",
+                 releve_leve)
     # La voie du marqueur, éprouvée sur une vraie suite : `test_nom_des_regles`
     # ne passe sous CI que si `--traceur` est dans `sys.argv` ou si le marqueur
     # est posé — or la mesure efface `sys.argv`, c'est donc lui qui tient la
