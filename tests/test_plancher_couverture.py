@@ -28,9 +28,7 @@ Usage : python3 tests/test_plancher_couverture.py
 
 from __future__ import annotations
 
-import contextlib
 import glob
-import io
 import os
 import re
 import shutil
@@ -501,35 +499,60 @@ def main() -> int:
     # `mesurer_un_script` efface `sys.argv` avant de relancer la suite : le
     # marqueur d'environnement dit alors ce que `--traceur` disait, et les
     # suites qui s'en soucient l'acceptent à sa place. Aucune épreuve ne le
-    # gardait : hérité par les sous-processus de la suite mesurée, il tient la
-    # voie `--traceur` sous mesure (relecture #306, mineur 3) — et il doit
-    # partir, même quand la suite mesurée échoue.
-    argv_avant = list(sys.argv)
+    # gardait (relecture #306, mineur 3). Tout se joue en SOUS-PROCESSUS, comme
+    # `executer_la_suite` : un appel imbriqué remplacerait le traceur de la
+    # mesure qui, elle-même, relance cette suite — et couperait sa trace en
+    # sortant (relecture de la tranche B). Un conducteur rapporte le code de
+    # sortie de la suite factice ET l'état du marqueur après coup, dans un
+    # fichier : rien ne se lit sur la sortie du sous-processus.
+    env_sans_marqueur = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_TRACEUR"}
     with tempfile.TemporaryDirectory() as dossier_marqueur:
         suite_marqueur = os.path.join(dossier_marqueur, "suite_marqueur.py")
         with open(suite_marqueur, "w", encoding="utf-8") as f:
             f.write("import os, sys\n"
                     "sys.exit(0 if os.environ.get('OBSIA_UI_TRACEUR') == '1' else 3)\n")
-        os.environ.pop("OBSIA_UI_TRACEUR", None)
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = mesurer_couverture.mesurer_un_script(suite_marqueur)
-        verifier("sous la mesure, le marqueur OBSIA_UI_TRACEUR est posé puis retiré",
-                 code == 0 and "OBSIA_UI_TRACEUR" not in os.environ,
-                 f"code {code}, marqueur restant {os.environ.get('OBSIA_UI_TRACEUR')!r}")
-        with open(suite_marqueur, "w", encoding="utf-8") as f:
+        suite_echoue = os.path.join(dossier_marqueur, "suite_echoue.py")
+        with open(suite_echoue, "w", encoding="utf-8") as f:
             f.write("import sys\nsys.exit(1)\n")
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = mesurer_couverture.mesurer_un_script(suite_marqueur)
+        suite_leve = os.path.join(dossier_marqueur, "suite_leve.py")
+        with open(suite_leve, "w", encoding="utf-8") as f:
+            f.write("raise RuntimeError('épreuve : la suite lève')\n")
+        conducteur = os.path.join(dossier_marqueur, "conducteur.py")
+        with open(conducteur, "w", encoding="utf-8") as f:
+            f.write("import os, sys\n"
+                    "suite, releve, chemin_tests = sys.argv[1:4]\n"
+                    "sys.path.insert(0, chemin_tests)\n"
+                    "import mesurer_couverture\n"
+                    "code = 0\n"
+                    "try:\n"
+                    "    code = mesurer_couverture.mesurer_un_script(suite)\n"
+                    "except BaseException:\n"
+                    "    code = -1\n"
+                    "with open(releve, 'w') as sortie:\n"
+                    "    sortie.write(f\"CODE={code} MARQUEUR={1 if os.environ.get('OBSIA_UI_TRACEUR') else 0}\\n\")\n")
+        releve = os.path.join(dossier_marqueur, "releve.txt")
+
+        def mesurer_au_loin(suite):
+            subprocess.run([sys.executable, conducteur, suite, releve, os.path.join(RACINE, "tests")],
+                           capture_output=True, text=True, timeout=300, cwd=RACINE,
+                           env=env_sans_marqueur, check=True)
+            with open(releve, encoding="utf-8") as f:
+                return f.read().strip()
+
+        verifier("sous la mesure, le marqueur OBSIA_UI_TRACEUR est posé puis retiré",
+                 mesurer_au_loin(suite_marqueur) == "CODE=0 MARQUEUR=0",
+                 mesurer_au_loin(suite_marqueur))
         verifier("le marqueur part même quand la suite mesurée échoue",
-                 code == 1 and "OBSIA_UI_TRACEUR" not in os.environ,
-                 f"code {code}, marqueur restant {os.environ.get('OBSIA_UI_TRACEUR')!r}")
-    sys.argv = argv_avant
+                 mesurer_au_loin(suite_echoue) == "CODE=1 MARQUEUR=0",
+                 mesurer_au_loin(suite_echoue))
+        verifier("le marqueur part même quand la suite mesurée lève (chemin de l'exception)",
+                 mesurer_au_loin(suite_leve) == "CODE=-1 MARQUEUR=0",
+                 mesurer_au_loin(suite_leve))
     # La voie du marqueur, éprouvée sur une vraie suite : `test_nom_des_regles`
     # ne passe sous CI que si `--traceur` est dans `sys.argv` ou si le marqueur
     # est posé — or la mesure efface `sys.argv`, c'est donc lui qui tient la
     # voie. Les deux lancements partent d'un environnement explicite d'où le
-    # marqueur est retiré, pour ne pas hériter du nôtre (relecture #306, m3).
-    env_sans_marqueur = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_TRACEUR"}
+    # marqueur est retiré, pour ne pas hériter du nôtre.
     regles = os.path.join(RACINE, "tests", "test_nom_des_regles.py")
     r = subprocess.run([sys.executable, regles], capture_output=True, text=True,
                        timeout=300, cwd=RACINE,
