@@ -529,6 +529,29 @@ verifier("double backslash entre guillemets simples : acceptée telle quelle",
          code == 0 and (appel.env or {}).get("OBSIA_VAULT_PATH") == "\\\\serveur\\partage", erreur)
 nettoyer(installe)
 
+nettoyer(installe)
+
+# 35. n1 — un # collé dans une valeur non quotée : refus nommé (shlex le
+#      prendrait pour un commentaire et tronquerait la valeur en silence).
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write("OBSIA_VAULT_PATH=/home/kev/C#projets\n")
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("# dans une valeur non quotée : refus",
+         code != 0 and appel.commande is None, erreur)
+verifier("# dans une valeur non quotée : nom cité, valeur jamais recopiée",
+         "OBSIA_VAULT_PATH" in erreur and "/home/kev/C#projets" not in erreur, erreur)
+nettoyer(installe)
+
+# 36. n1 — une valeur quotée garde son # intact.
+installe, config = installation()
+with open(os.path.join(config, "obsia", "obsia-ui.env"), "a", encoding="utf-8") as f:
+    f.write('OBSIA_VAULT_PATH="/home/kev/C#projets"\n')
+code, appel, sortie, erreur = lancer(installe, config)
+verifier("# dans une valeur quotée : acceptée telle quelle",
+         code == 0 and (appel.env or {}).get("OBSIA_VAULT_PATH") == "/home/kev/C#projets", erreur)
+nettoyer(installe)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} échec(s) : {', '.join(ECHECS)}")

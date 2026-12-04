@@ -121,6 +121,12 @@ def lire_reglages(chemin: Path) -> dict:
                             f"Line {numero} of {chemin} ({nom}): doubled backslash inside double "
                             f"quotes — use single quotes")
         quotée = brut[:1] in ("'", '"')
+        if not quotée and brut.split() and "#" in brut.split()[0]:
+            # Le # serait pris pour un commentaire par shlex : la valeur sortirait
+            # tronquée en silence — refus nommé, la ligne n'est pas recopiée.
+            raise Refus(f"Ligne {numero} de {chemin} ({nom}) : # dans une valeur non quotée — "
+                        f"quoter la valeur — Line {numero} of {chemin} ({nom}): "
+                        f"hash inside an unquoted value — quote it")
         if len(morceaux) > 1 or (not quotée and "\\" in brut):
             # Le nom est cité, jamais la ligne : elle porterait la valeur.
             raise Refus(f"Ligne {numero} de {chemin} ({nom}) : valeur non quotée ambiguë "
