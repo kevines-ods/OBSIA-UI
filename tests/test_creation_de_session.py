@@ -118,6 +118,7 @@ def main():
         v_sous = registre.creer("Petite main", "batisseur", "openai_compat", "qwen3", catalogue="sous-agent")
         v_orph = registre.creer("Orpheline", "disparu", "openai_compat", "qwen3")
         v_outil = registre.creer("Sans outil", "batisseur", "acp:outil-inexistant", "m")
+        v_assist = registre.creer("Contradicteur local", "contradicteur", "openai_compat", "qwen3")
 
         # Un fournisseur qui accepte la connexion et ne répond jamais : le
         # premier tour reste en vol, le second doit trouver le fil occupé.
@@ -154,6 +155,8 @@ def main():
                  "La version « Sans outil » vise un outil qui n'est plus disponible sur cette machine "
                  "(« acp:outil-inexistant »). Corrigez-la ou supprimez-la au panneau Agents."),
                 ("chantier inconnu", {"chantier": "rien"}, 400,
+                 "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
+                ("version et chantier inconnu", {"version": v_ok["id"], "chantier": "rien"}, 400,
                  "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
                 ("chantier non textuel", {"chantier": 7}, 400,
                  "Chantier inconnu : 7. L'interface ne propose que les chantiers en cours du coffre."),
@@ -199,6 +202,11 @@ def main():
                 ("chantier et agent nommé : sans version", {"chantier": carnet, "agent": "assistant"}, {
                     **vide, "agent": "assistant", "fournisseur": "openai_compat", "modele": "",
                     "chantier": carnet, "projet": "Alpha", "niveau": "prudent"}),
+                # Choix agent/version (2026-12-04) : un carnet ouvert avec le
+                # mauvais agent se reprend sur la version d'un autre agent.
+                ("version d'un autre agent rattachée au chantier", {"version": v_assist["id"], "chantier": carnet}, {
+                    **vide, "agent": "contradicteur", "fournisseur": "openai_compat", "modele": "qwen3",
+                    "chantier": carnet, "projet": "Alpha", "version": "Contradicteur local", "niveau": "prudent"}),
             ]
             for nom, corps, attendu in creations:
                 statut, rendu = poster(base, corps)
