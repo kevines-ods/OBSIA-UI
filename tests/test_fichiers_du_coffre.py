@@ -206,11 +206,11 @@ def main():
             "et chaque groupe est trié par nom, sans que la casse décide",
             noms
             == [
-                "SAVOIRS",
                 "C",
                 "d",
                 "lien-dossier",
                 "OBSIA",
+                "SAVOIRS",
                 "Vide",
                 "a.md",
                 "B.md",
