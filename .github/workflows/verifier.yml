@@ -639,6 +639,9 @@ jobs:
           export OBSIA_VAULT_PATH="${RUNNER_TEMP}/obsia-vault"
           export OBSIA_UI_DATA="${RUNNER_TEMP}/obsia-data"
           export XDG_RUNTIME_DIR="${RUNNER_TEMP}/obsia-xdg"
+          # La route du terminal est éteinte par défaut : le POST /terminal
+          # de la preuve la demande allumée (il doit rendre 501, pas 404).
+          export OBSIA_UI_TERMINAL=1
           mkdir -p "$OBSIA_VAULT_PATH" "$OBSIA_UI_DATA" "$XDG_RUNTIME_DIR"
           py -3 -m obsia_ui &
           PID=$!
