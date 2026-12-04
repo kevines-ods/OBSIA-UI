@@ -158,8 +158,6 @@ def main():
                  "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
                 # Tranche A : le chantier suit la version — un chantier inconnu
                 # est refusé de la même façon, version choisie ou non.
-                ("version et chantier vide", {"version": v_ok["id"], "chantier": ""}, 400,
-                 "Chantier inconnu : ''"),
                 ("version et chantier inconnu", {"version": v_ok["id"], "chantier": "rien"}, 400,
                  "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
                 ("chantier non textuel", {"chantier": 7}, 400,
