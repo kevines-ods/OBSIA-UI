@@ -180,6 +180,16 @@ Il faut donc `sops` **et la clé age privée sur le compte qui lance l'interface
 
 **L'interface répond alors sur `http://<adresse-de-la-machine>:8081/?token=<le jeton>`** — le jeton des secrets, celui de `nouveau-jeton`, que le fichier commun chiffré porte. Le script prend le port 8081, là où le lancement à la main décrit ci-dessus ouvre le 8080 par défaut. Une valeur de `.env` qui contient un espace se cite : `CLE="valeur avec espace"`.
 
+### Le moteur d'inférence — le vôtre, au choix
+
+L'interface n'embarque et n'installe aucun moteur : elle parle à toute API compatible OpenAI **avec streaming et appel d'outils** — c'est ce que le service envoie, et un moteur ou un modèle qui ignore les outils échouera au premier tour d'agent. Le choix du moteur, sa version, son installation appartiennent à l'utilisateur — llama.cpp (`llama-server`), llama-swap, Ollama, LM Studio, vLLM conviennent tous, et le lanceur n'en dépend jamais. Le geste complet :
+
+1. lancer le moteur sur un port qui n'est pas celui de l'interface — par exemple `llama-server -m modele.gguf --jinja --port 8090` (`--jinja` pour l'appel d'outils, selon la version ; l'interface écoute sur 8080 au lancement à la main ou par `lancer.py`, sur 8081 par le script d'hébergement) ;
+2. au **panneau Fournisseurs**, ajouter le fournisseur avec son adresse — `http://127.0.0.1:8090/v1` — : une adresse locale (boucle, IP privée, tailnet) n'exige **aucune clé** ;
+3. choisir le modèle dans la session — il se liste si le moteur expose `/v1/models`, ce que font les cinq moteurs cités —, puis vérifier au premier tour.
+
+Changer de moteur, c'est changer cette seule adresse au panneau — rien d'autre à défaire.
+
 ### Le panneau se met à jour seul
 
 Les conversations et les chantiers du panneau de gauche sont relus à la fin de chaque tour, au retour sur l'onglet, et toutes les 60 s tant que la page est visible — jamais quand elle est cachée. Un carnet ouvert, clos ou touché par un agent apparaît donc sans recharger la page ; si rien n'a changé, rien n'est redessiné.
