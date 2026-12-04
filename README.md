@@ -182,11 +182,11 @@ Il faut donc `sops` **et la clé age privée sur le compte qui lance l'interface
 
 ### Le moteur d'inférence — le vôtre, au choix
 
-L'interface n'embarque et n'installe aucun moteur : elle parle à toute API compatible OpenAI, et c'est tout. Le choix du moteur, sa version, son installation appartiennent à l'utilisateur — llama.cpp (`llama-server`), llama-swap, Ollama, LM Studio, vLLM conviennent tous, et le lanceur n'en dépend jamais. Le geste complet :
+L'interface n'embarque et n'installe aucun moteur : elle parle à toute API compatible OpenAI **avec streaming et appel d'outils** — c'est ce que le service envoie, et un moteur ou un modèle qui ignore les outils échouera au premier tour d'agent. Le choix du moteur, sa version, son installation appartiennent à l'utilisateur — llama.cpp (`llama-server`), llama-swap, Ollama, LM Studio, vLLM conviennent tous, et le lanceur n'en dépend jamais. Le geste complet :
 
-1. lancer le moteur là où il doit écouter, par exemple `llama-server -m modele.gguf --port 8080` (l'interface du script d'hébergement écoute sur 8081, justement pour laisser ce port libre) ;
-2. au **panneau Fournisseurs**, ajouter le fournisseur avec son adresse — `http://127.0.0.1:8080/v1` — : une adresse locale (boucle, IP privée, tailnet) n'exige **aucune clé**, et les modèles s'y listent d'eux-mêmes ;
-3. choisir le modèle dans la session, et vérifier au premier tour.
+1. lancer le moteur sur un port qui n'est pas celui de l'interface — par exemple `llama-server -m modele.gguf --jinja --port 8090` (`--jinja` pour l'appel d'outils, selon la version ; l'interface écoute sur 8080 au lancement à la main, sur 8081 par le script d'hébergement) ;
+2. au **panneau Fournisseurs**, ajouter le fournisseur avec son adresse — `http://127.0.0.1:8090/v1` — : une adresse locale (boucle, IP privée, tailnet) n'exige **aucune clé** ;
+3. choisir le modèle dans la session — il se liste si le moteur expose `/v1/models`, ce que font les cinq moteurs cités —, puis vérifier au premier tour.
 
 Changer de moteur, c'est changer cette seule adresse au panneau — rien d'autre à défaire.
 
