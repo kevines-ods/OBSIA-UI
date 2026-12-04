@@ -158,8 +158,8 @@ def main():
                  "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
                 # Tranche A : le chantier suit la version — un chantier inconnu
                 # est refusé de la même façon, version choisie ou non.
-                ("version et chantier inconnu", {"version": v_ok["id"], "chantier": "rien"}, 400,
-                 "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
+                ("version et chantier vide", {"version": v_ok["id"], "chantier": ""}, 400,
+                 "Chantier inconnu : ''"),
                 ("version et chantier inconnu", {"version": v_ok["id"], "chantier": "rien"}, 400,
                  "Chantier inconnu : 'rien'. L'interface ne propose que les chantiers en cours du coffre."),
                 ("chantier non textuel", {"chantier": 7}, 400,
@@ -196,7 +196,7 @@ def main():
                     "version": "Bâtisseur local", "niveau": "confiance"}),
                 # Tranche A : la version ne court-circuite plus le chantier —
                 # la session se rattache au chantier donné, l'agent restant
-                # celui de la version ; un chantier vide ne rattache rien.
+                # celui de la version.
                 ("version et chantier", {"version": v_ok["id"], "chantier": carnet}, {
                     **vide, "agent": "batisseur", "fournisseur": "openai_compat", "modele": "qwen3",
                     "chantier": carnet, "projet": "Alpha", "version": "Bâtisseur local",
