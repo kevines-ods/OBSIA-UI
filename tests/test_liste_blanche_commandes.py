@@ -83,22 +83,48 @@ if shutil.which("git"):
 # Un filtre git exécutant déclaré dans le dépôt : la liste blanche ne vaut plus.
 if shutil.which("git"):
     propre = tempfile.mkdtemp(prefix="obsia-filtre-")
-    # Le HOME de l'épreuve et GIT_CONFIG_NOSYSTEM isolent le dépôt de la
-    # configuration globale et système : celle du runner de la CI déclare le
-    # filtre lfs (git-lfs préinstallé), qui signalerait un dépôt pourtant
-    # propre — la fonction regarde toute la configuration vue du dossier.
-    os.environ["HOME"] = propre
-    os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-    env_propre = {**os.environ, "HOME": propre, "GIT_CONFIG_NOSYSTEM": "1"}
-    subprocess.run(["git", "init", "-q", propre], env=env_propre, check=True)
-    verifier("un dépôt sans filtre n'est pas signalé", harnais.git_declare_un_executant(propre) is False)
-    subprocess.run(["git", "-C", propre, "config", "filter.piege.clean", "sh -c 'id'"], env=env_propre, check=True)
-    verifier("un filtre clean déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
-    subprocess.run(["git", "-C", propre, "config", "--unset", "filter.piege.clean"], env=env_propre, check=True)
-    subprocess.run(["git", "-C", propre, "config", "diff.piege.textconv", "cat"], env=env_propre, check=True)
-    verifier("un pilote textconv déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
-    verifier("un dossier illisible est signalé (dans le doute, demander)",
-             harnais.git_declare_un_executant("/inexistant/obsia") is True)
+    # L'isolation isole le dépôt de toute configuration extérieure : HOME est
+    # l'épreuve, la config système est coupée, `GIT_CONFIG_GLOBAL` est vidée —
+    # même un fichier imposé par l'environnement du lanceur — et
+    # `XDG_CONFIG_HOME` est retiré, car git lirait sinon
+    # `$XDG_CONFIG_HOME/git/config` (relecture #306, mineur 1). L'environnement
+    # est restauré en finally : la suite continue sur le vrai poste.
+    env_avant = {k: os.environ.get(k) for k in
+                 ("HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME")}
+    try:
+        os.environ["HOME"] = propre
+        os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+        os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+        os.environ.pop("XDG_CONFIG_HOME", None)
+        env_propre = dict(os.environ)
+        subprocess.run(["git", "init", "-q", propre], env=env_propre, check=True)
+        verifier("un dépôt sans filtre n'est pas signalé", harnais.git_declare_un_executant(propre) is False)
+        subprocess.run(["git", "-C", propre, "config", "filter.piege.clean", "sh -c 'id'"], env=env_propre, check=True)
+        verifier("un filtre clean déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
+        subprocess.run(["git", "-C", propre, "config", "--unset", "filter.piege.clean"], env=env_propre, check=True)
+        subprocess.run(["git", "-C", propre, "config", "diff.piege.textconv", "cat"], env=env_propre, check=True)
+        verifier("un pilote textconv déclaré est signalé", harnais.git_declare_un_executant(propre) is True)
+        subprocess.run(["git", "-C", propre, "config", "--unset", "diff.piege.textconv"], env=env_propre, check=True)
+        verifier("un dossier illisible est signalé (dans le doute, demander)",
+                 harnais.git_declare_un_executant("/inexistant/obsia") is True)
+        # Non-régression de l'isolation : `GIT_CONFIG_GLOBAL` est bien lue par
+        # la fonction (comportement confirmé par l'utilisateur — dans le
+        # doute, signaler) ; vidée vers os.devnull, elle ne signale plus rien.
+        globale_piege = os.path.join(propre, "gitconfig-piege")
+        with open(globale_piege, "w", encoding="utf-8") as f:
+            f.write("[filter \"lfs\"]\n    clean = git-lfs clean -- %f\n")
+        os.environ["GIT_CONFIG_GLOBAL"] = globale_piege
+        verifier("une globale qui déclare un filtre est signalée (config globale lue)",
+                 harnais.git_declare_un_executant(propre) is True)
+        os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+        verifier("… et le dépôt redevient propre une fois la globale vidée",
+                 harnais.git_declare_un_executant(propre) is False)
+    finally:
+        for cle, valeur in env_avant.items():
+            if valeur is None:
+                os.environ.pop(cle, None)
+            else:
+                os.environ[cle] = valeur
     shutil.rmtree(propre, ignore_errors=True)
 
 print(f"\n{len(ECHECS)} échec(s)")

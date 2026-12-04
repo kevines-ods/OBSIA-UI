@@ -453,10 +453,28 @@ def main():
 
     # -- sops absent : le timer refuse de s'installer en silence -----------
     # Le PATH de systemd --user ne voit pas ~/.local/bin : l'installation
-    # doit exiger sops ici, avant d'écrire une unité condamnée.
+    # doit exiger sops ici, avant d'écrire une unité condamnée. Le PATH est
+    # reconstruit sans sops, où qu'il vive : un poste de développement qui
+    # l'a dans /usr/bin ne doit pas faire échouer l'épreuve (relecture #306,
+    # mineur 4).
+    bin_sans_sops = os.path.join(travail, "bin-sans-sops")
+    os.makedirs(bin_sans_sops)
+    for racine in ("/usr/bin", "/bin"):
+        if not os.path.isdir(racine):
+            continue
+        for nom in os.listdir(racine):
+            cible = os.path.join(bin_sans_sops, nom)
+            if nom != "sops" and not os.path.lexists(cible):
+                os.symlink(os.path.join(racine, nom), cible)
+    # L'épreuve dit elle-même qu'elle est hermétique : si un sops traînait
+    # encore dans ce PATH, le refus éprouvé ne viendrait pas de son absence.
+    path_sans_sops = shims + os.pathsep + bin_sans_sops
+    verifier("le PATH de l'épreuve « sops absent » n'y contient pas sops",
+             shutil.which("sops", path=path_sans_sops) is None,
+             f"sops trouvé : {shutil.which('sops', path=path_sans_sops)}")
     r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
                        env={**os.environ, **env,
-                            "PATH": shims + os.pathsep + "/usr/bin:/bin"},
+                            "PATH": path_sans_sops},
                        capture_output=True, text=True, timeout=120)
     verifier("installer-timer sans sops dans le PATH : refus bruyant, sortie non nulle, pas d'unité écrite",
              r.returncode == 1 and "sops est absent du PATH" in r.stderr
@@ -532,11 +550,22 @@ def main():
     # en silence à chaque passage (aperçu de vérification du 2026-11-18).
     lignes_path = [l for l in unites_contenu.splitlines() if l.startswith("Environment=\"PATH=")]
     path_instal = os.environ.get("PATH", "")
+    # Le dossier où l'installation a trouvé sops doit y rester visible : le
+    # PATH écrit est celui du shell qui vient de réussir, pas une coïncidence
+    # de mise en page (relecture #306, mineur 5).
     verifier("l'unité porte le PATH de l'installation, quoté — sops y reste visible",
              len(lignes_path) == 1 and lignes_path[0].startswith("Environment=\"PATH=")
              and path_instal.split(os.pathsep)[0] in lignes_path[0]
+             and shims_sops in lignes_path[0]
              and lignes_path[0].endswith('"'),
              str(lignes_path))
+    # Et pas seulement par coïncidence de mise en page : le PATH embarqué,
+    # extrait de l'unité, doit rendre le sops factice à qui le cherche.
+    chemin_path = lignes_path[0][len('Environment="PATH='):-1]
+    sops_embarque = shutil.which("sops", path=chemin_path)
+    verifier("le PATH embarqué de l'unité rend le sops de l'installation",
+             sops_embarque is not None and sops_embarque.startswith(shims_sops + os.sep),
+             f"trouvé : {sops_embarque}")
 
     shutil.rmtree(travail, ignore_errors=True)
     print()
