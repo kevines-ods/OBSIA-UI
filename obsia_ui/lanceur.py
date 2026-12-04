@@ -21,11 +21,14 @@ Aucune valeur secrète n'est affichée, sauf l'adresse d'appairage quand
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from obsia_ui import config as module_config
 
 NOM_SERVICE = "obsia-ui"
 TEMOIN_DU_SERVICE = "OBSIA_FICHIER_DE_SERVICE"
@@ -77,12 +80,28 @@ def sops_par_defaut() -> str:
 
 
 def lire_reglages(chemin: Path) -> dict:
-    """`NOM=valeur` par ligne ; lignes vides et commentaires ignorés."""
+    """`NOM=valeur` par ligne ; lignes vides et commentaires ignorés.
+
+    Une valeur non quotée doit donner un seul mot : « /home/x/Mon coffre »
+    serait tronquée au premier mot en silence, et un chemin Windows non quoté
+    perd ses backslashes (shlex en mode posix) — les deux sont refusés nommés.
+    Un commentaire de fin de ligne part sans affaiblir ces refus. Entre
+    guillemets doubles, une double barre oblique inversée se replierait en une
+    seule en silence (un chemin UNC en sortirait amputé) : refusée aussi —
+    les guillemets simples, ceux que l'amorceur écrit, la gardent telle quelle.
+    """
     if not chemin.is_file():
         raise Refus(f"Réglages introuvables : {chemin} (l'amorceur les écrit) — "
                     f"Settings not found: {chemin} (written by the starter)")
+    try:
+        texte = chemin.read_text(encoding="utf-8")
+    except OSError as e:
+        raise Refus(f"Réglages illisibles : {chemin} ({e.strerror}) — "
+                    f"Settings unreadable: {chemin} ({e.strerror})")
+    except UnicodeDecodeError:
+        raise Refus(f"Réglages non UTF-8 : {chemin} — Settings not UTF-8: {chemin}")
     reglages = {}
-    for numero, ligne in enumerate(chemin.read_text(encoding="utf-8").splitlines(), 1):
+    for numero, ligne in enumerate(texte.splitlines(), 1):
         ligne = ligne.strip()
         if not ligne or ligne.startswith("#"):
             continue
@@ -91,9 +110,29 @@ def lire_reglages(chemin: Path) -> dict:
             # La ligne n'est pas recopiée : elle pourrait porter un secret égaré.
             raise Refus(f"Ligne {numero} illisible dans {chemin} — Unreadable line {numero} in {chemin}")
         try:
-            morceaux = shlex.split(brut, posix=True)
+            morceaux = shlex.split(brut, comments=True, posix=True)
         except ValueError:
             raise Refus(f"Ligne {numero} illisible dans {chemin} — Unreadable line {numero} in {chemin}")
+        for segment in re.findall(r'"([^"]*)"', brut):
+            if "\\\\" in segment:
+                # Le nom est cité, jamais la ligne : elle porterait la valeur.
+                raise Refus(f"Ligne {numero} de {chemin} ({nom}) : double barre oblique inversée "
+                            f"entre guillemets doubles — quoter en guillemets simples — "
+                            f"Line {numero} of {chemin} ({nom}): doubled backslash inside double "
+                            f"quotes — use single quotes")
+        quotée = brut[:1] in ("'", '"')
+        if not quotée and brut.split() and "#" in brut.split()[0]:
+            # Le # serait pris pour un commentaire par shlex : la valeur sortirait
+            # tronquée en silence — refus nommé, la ligne n'est pas recopiée.
+            raise Refus(f"Ligne {numero} de {chemin} ({nom}) : # dans une valeur non quotée — "
+                        f"quoter la valeur — Line {numero} of {chemin} ({nom}): "
+                        f"hash inside an unquoted value — quote it")
+        if len(morceaux) > 1 or (not quotée and "\\" in brut):
+            # Le nom est cité, jamais la ligne : elle porterait la valeur.
+            raise Refus(f"Ligne {numero} de {chemin} ({nom}) : valeur non quotée ambiguë "
+                        f"(plusieurs mots, ou backslashes) — quoter la valeur — "
+                        f"Line {numero} of {chemin} ({nom}): ambiguous unquoted value "
+                        f"(multiple words, or backslashes) — quote it")
         reglages[nom] = morceaux[0] if morceaux else ""
     return reglages
 
@@ -120,6 +159,9 @@ def dechiffrer(sops: str, fichier: Path, env: dict) -> dict:
         valeurs = json.loads(r.stdout)
     except ValueError:
         raise Refus(f"Sortie de sops illisible pour {fichier.name} — Unreadable sops output for {fichier.name}")
+    if not isinstance(valeurs, dict):
+        raise Refus(f"Sortie de sops inattendue pour {fichier.name} (pas un objet) — "
+                    f"Unexpected sops output for {fichier.name} (not an object)")
     # Seules les valeurs simples sont des variables ; le reste est ignoré.
     return {str(k): str(v) for k, v in valeurs.items() if isinstance(v, (str, int, float, bool))}
 
@@ -174,11 +216,30 @@ def construire_environnement(config: Path, sops: str) -> dict:
 
 
 def adresse_d_appairage(env: dict) -> str:
-    """Même adresse que l'interface (`config.adresse_d_appairage`)."""
-    publique = env.get("OBSIA_UI_PUBLIC_URL", "").strip().rstrip("/")
+    """Même adresse que l'interface (`config.adresse_d_appairage`).
+
+    L'adresse porte le jeton : une configuration qui la rendrait morte est
+    refusée AVANT d'afficher — URL publique invalide, ou hôte public posé vide
+    (un hôte simplement absent replie sur `OBSIA_UI_HOST`, puis 127.0.0.1).
+    """
+    publique = env.get("OBSIA_UI_PUBLIC_URL", "").strip()
     if publique:
-        return f"{publique}/?token={env[VARIABLE_JETON]}"
-    hote = env.get("OBSIA_UI_PUBLIC_HOST") or env.get("OBSIA_UI_HOST") or "127.0.0.1"
+        # La même validation que la configuration du serveur (`_valider_adresse_publique`) :
+        # une origine seule, port dans les bornes, pas d'identifiant — un chemin,
+        # un port hors bornes, un `user:pass@` ou un `https://` seul sont refusés
+        # AVANT d'afficher. Elle refuse par `sys.exit` après avoir dit sa raison
+        # sur la sortie d'erreur (message qui ne recopie jamais le userinfo) :
+        # le SystemExit est rattrapé ici pour finir en refus du lanceur.
+        try:
+            origine = module_config._valider_adresse_publique(publique)
+        except SystemExit:
+            raise Refus("OBSIA_UI_PUBLIC_URL refusée par la validation du serveur — "
+                        "OBSIA_UI_PUBLIC_URL refused by the server-side validation")
+        return f"{origine}/?token={env[VARIABLE_JETON]}"
+    if "OBSIA_UI_PUBLIC_HOST" in env and not env["OBSIA_UI_PUBLIC_HOST"].strip():
+        raise Refus("OBSIA_UI_PUBLIC_HOST est posé vide : le retirer, ou poser OBSIA_UI_HOST — "
+                    "OBSIA_UI_PUBLIC_HOST is set empty: remove it, or set OBSIA_UI_HOST")
+    hote = (env.get("OBSIA_UI_PUBLIC_HOST") or env.get("OBSIA_UI_HOST") or "127.0.0.1").strip()
     return f"http://{hote}:{env.get('OBSIA_UI_PORT', '8080')}/?token={env[VARIABLE_JETON]}"
 
 
@@ -206,8 +267,15 @@ def main(argv=None, executer=subprocess.run) -> int:
               f"sops missing or unusable", file=sys.stderr)
         return 1
     if args.appairer:
+        # Refus avant d'afficher : l'adresse porte le jeton, elle ne part pas
+        # morte à l'écran. Refusée ici, le serveur ne démarre pas non plus.
+        try:
+            adresse = adresse_d_appairage(env)
+        except Refus as e:
+            print(f"ERREUR / ERROR : {e}", file=sys.stderr)
+            return 1
         # Vidé tout de suite : le serveur écrit ensuite sur la même console.
-        print(f"Adresse d'appairage / Pairing URL : {adresse_d_appairage(env)}", flush=True)
+        print(f"Adresse d'appairage / Pairing URL : {adresse}", flush=True)
     try:
         r = executer([sys.executable, "-m", "obsia_ui"], env=env, cwd=str(RACINE))
     except KeyboardInterrupt:
