@@ -33,7 +33,7 @@ async function main() {
   }`;
   const avant = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);
 
-  await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
+  await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
   await attendre(200);
   await evaluer(`document.querySelector('button[data-lire-carnet="${carnet}"]').click()`);
   await attendre(600);
@@ -71,7 +71,7 @@ async function main() {
     if (bloc.style.display !== "block") document.getElementById("bouton-chantiers").click();
   })()`);
   await attendre(300);
-  await evaluer(`(document.querySelector('button[data-carnets="0-PROJETS/alpha"]') || {click(){}}).click()`);
+  await evaluer(`(document.querySelector('button[data-carnets="PROJETS/alpha"]') || {click(){}}).click()`);
   await attendre(200);
   await evaluer(`(document.querySelector('button[data-lire-carnet="${carnet}"]') || {click(){}}).click()`);
   await attendre(800);
@@ -109,7 +109,7 @@ async function main() {
   })()`)) });
   // Relecture PR #199 : le premier tour refusé laisse l'amorce dans la saisie
   // de la conversation créée, sans en créer une seconde.
-  await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
+  await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
   await attendre(200);
   await evaluer(`document.querySelector('button[data-lire-carnet="${carnet}"]').click()`);
   await attendre(600);

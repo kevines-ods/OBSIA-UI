@@ -39,8 +39,8 @@ def refuse(coffre: str, chemin: str) -> str:
 
 base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-lecture-"))
 coffre = os.path.join(base, "coffre")
-os.makedirs(os.path.join(coffre, "0-PROJETS", "demo"))
-note = os.path.join(coffre, "0-PROJETS", "demo", "demo — résumé.md")
+os.makedirs(os.path.join(coffre, "PROJETS", "demo"))
+note = os.path.join(coffre, "PROJETS", "demo", "demo — résumé.md")
 open(note, "w").write("note")
 
 verifier("une note du coffre se lit", chemin_lisible(coffre, note) == note)
@@ -97,7 +97,7 @@ for chemin in (
     categorie, _ = classer(coffre, "batisseur", False, "", [chemin], "edit")
     verifier(f"écriture hors zone sous un dossier caché : secret ({chemin})", categorie == "secret", categorie)
 
-lien = os.path.join(coffre, "0-PROJETS", "demo", "anodin.md")
+lien = os.path.join(coffre, "PROJETS", "demo", "anodin.md")
 os.symlink(os.path.expanduser("~/.ssh/id_rsa"), lien)
 verifier("un lien vers un secret est refusé", "n'est pas lisible" in refuse(coffre, lien))
 

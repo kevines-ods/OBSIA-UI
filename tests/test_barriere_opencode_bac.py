@@ -93,7 +93,7 @@ def main():
     faux = tempfile.mkdtemp(prefix="obsia-barriere-")
     coffre = os.path.join(faux, "coffre")
     travail = os.path.join(faux, "chantier")
-    os.makedirs(os.path.join(coffre, "0-EN-VRAC"))
+    os.makedirs(os.path.join(coffre, "EN-VRAC"))
     os.makedirs(travail)
     ouvert = None
 

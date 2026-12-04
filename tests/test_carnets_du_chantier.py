@@ -57,21 +57,21 @@ def carnet(coffre: str, relatif: str, statut: str, agent: str | None, titre: str
 def main() -> int:
     coffre = tempfile.mkdtemp(prefix="obsia-carnets-")
     try:
-        ancien = carnet(coffre, "0-PROJETS/alpha/carnets/2026-01-01-alpha-ancien.md", "en cours", "batisseur", "Ancien", 300)
-        recent = carnet(coffre, "0-PROJETS/alpha/carnets/2026-01-02-alpha-recent.md", "en cours", "assistant", "Récent", 100)
-        clos = carnet(coffre, "0-PROJETS/alpha/carnets/2026-01-03-alpha-clos.md", "clos", "batisseur", "Clos", 50)
-        carnet(coffre, "0-PROJETS/alpha/carnets/2026-01-04-alpha-sans-agent.md", "en cours", None, "Sans agent", 40)
-        autre = carnet(coffre, "0-PROJETS/beta/carnets/2026-01-05-beta.md", "en cours", "batisseur", "Bêta", 200)
+        ancien = carnet(coffre, "PROJETS/alpha/carnets/2026-01-01-alpha-ancien.md", "en cours", "batisseur", "Ancien", 300)
+        recent = carnet(coffre, "PROJETS/alpha/carnets/2026-01-02-alpha-recent.md", "en cours", "assistant", "Récent", 100)
+        clos = carnet(coffre, "PROJETS/alpha/carnets/2026-01-03-alpha-clos.md", "clos", "batisseur", "Clos", 50)
+        carnet(coffre, "PROJETS/alpha/carnets/2026-01-04-alpha-sans-agent.md", "en cours", None, "Sans agent", 40)
+        autre = carnet(coffre, "PROJETS/beta/carnets/2026-01-05-beta.md", "en cours", "batisseur", "Bêta", 200)
 
         trouves = chantiers.lister_chantiers(coffre)
         verifier("C1 une entrée par dossier, le plus récent", [c.carnet for c in trouves] == [recent, autre],
                  f"{[c.carnet for c in trouves]}")
         verifier("C2 resoudre refuse l'inventé et le clos",
-                 chantiers.resoudre(coffre, "0-PROJETS/alpha/carnets/invente.md") is None
+                 chantiers.resoudre(coffre, "PROJETS/alpha/carnets/invente.md") is None
                  and chantiers.resoudre(coffre, clos) is None)
 
         lister = getattr(chantiers, "lister_carnets", None)
-        dossier = os.path.join(coffre, "0-PROJETS/alpha")
+        dossier = os.path.join(coffre, "PROJETS/alpha")
         liste = lister(coffre, dossier) if lister else []
         verifier("N1 tous les carnets en cours du dossier, récent d'abord",
                  [c.carnet for c in liste] == [recent, ancien], f"{[c.carnet for c in liste]}")

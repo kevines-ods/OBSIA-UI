@@ -59,12 +59,12 @@ class FauxModele(BaseHTTPRequestHandler):
             # H5 : un modèle qui n'en finit pas de répéter le même appel.
             delta = {"tool_calls": [{"index": 0, "id": f"b{len(resultats)}", "type": "function",
                                      "function": {"name": "lire",
-                                                  "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
+                                                  "arguments": json.dumps({"chemin": "PROJETS/demo/demo — résumé.md"})}}]}
         elif corps.get("tools") and demande.startswith("Vagabonde"):
             # H5 : un modèle qui enchaîne des appels tous différents — le plafond.
             delta = {"tool_calls": [{"index": 0, "id": f"v{len(resultats)}", "type": "function",
                                      "function": {"name": "lire",
-                                                  "arguments": json.dumps({"chemin": f"0-PROJETS/demo/fichier-{len(resultats)}.md"})}}]}
+                                                  "arguments": json.dumps({"chemin": f"PROJETS/demo/fichier-{len(resultats)}.md"})}}]}
         elif corps.get("tools") and not resultats and demande.startswith("Lance "):
             delta = {"tool_calls": [{"index": 0, "id": "t1", "type": "function",
                                      "function": {"name": "terminal",
@@ -72,7 +72,7 @@ class FauxModele(BaseHTTPRequestHandler):
         elif corps.get("tools") and not resultats:
             delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
                                      "function": {"name": "lire",
-                                                  "arguments": json.dumps({"chemin": "0-PROJETS/demo/demo — résumé.md"})}}]}
+                                                  "arguments": json.dumps({"chemin": "PROJETS/demo/demo — résumé.md"})}}]}
         else:
             delta = {"content": "J'ai lu : " + (resultats[0] if resultats else "rien")}
         self.send_response(200)
@@ -113,8 +113,8 @@ temp = tempfile.mkdtemp(prefix="obsia-harnais-session-")
 os.makedirs(os.path.join(temp, "OBSIA", "IA", "agents"))
 with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: agent\nname: assistant\ndescription: test\nskills: []\nread_only: false\n---\n\nAgent.\n")
-os.makedirs(os.path.join(temp, "0-PROJETS", "demo"))
-with open(os.path.join(temp, "0-PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
+os.makedirs(os.path.join(temp, "PROJETS", "demo"))
+with open(os.path.join(temp, "PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
     f.write("Le fruit du jour est la banane. ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQr")
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
@@ -164,8 +164,8 @@ verifier("… et l'écran le dit", any("masquée" in a for a in t.get("avis") or
 # H3 : écrire, au niveau Autonome (écriture en zone accordée d'office) puis
 # au niveau Prudent (écriture hors zone refusée d'office).
 autonome = registre.creer("autonome", "assistant", "enregistre:loc", "m", niveau="autonome", outils_harnais=True)
-t = tour(base, autonome["id"], "Écris 0-PROJETS/demo/ecrit.md")
-ecrit = os.path.join(temp, "0-PROJETS", "demo", "ecrit.md")
+t = tour(base, autonome["id"], "Écris PROJETS/demo/ecrit.md")
+ecrit = os.path.join(temp, "PROJETS", "demo", "ecrit.md")
 verifier("Autonome : l'écriture en zone est faite", os.path.exists(ecrit) and "écrit par le modèle" in open(ecrit).read(),
          t.get("reponse"))
 perm = t.get("permission") or {}

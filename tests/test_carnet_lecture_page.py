@@ -61,7 +61,7 @@ def fabriquer_coffre() -> str:
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "batisseur.md"), "w", encoding="utf-8") as f:
         f.write(AGENT)
     for relatif, (titre, corps, age) in CARNETS.items():
-        chemin = os.path.join(coffre, "0-PROJETS", relatif)
+        chemin = os.path.join(coffre, "PROJETS", relatif)
         os.makedirs(os.path.dirname(chemin), exist_ok=True)
         statut = "clos" if "clos" in relatif else "en cours"
         projet = relatif.split("/")[0]
@@ -124,8 +124,8 @@ def main() -> None:
     for l in ("1920", "390"):
         b = {x["dossier"]: x for x in (vu.get(f"boutons-{l}") or {}).get("boutons", [])}
         verifier(f"P1 [{l}] icône et nombre de carnets en cours, repliée",
-                 b.get("0-PROJETS/alpha", {}).get("compte") == "2" and b.get("0-PROJETS/beta", {}).get("compte") == "1"
-                 and b.get("0-PROJETS/alpha", {}).get("deplie") == "false", f"{b}")
+                 b.get("PROJETS/alpha", {}).get("compte") == "2" and b.get("PROJETS/beta", {}).get("compte") == "1"
+                 and b.get("PROJETS/alpha", {}).get("deplie") == "false", f"{b}")
         li = vu.get(f"liste-{l}") or {}
         verifier(f"P2 [{l}] les carnets en cours de ce projet seulement, récent d'abord",
                  li.get("deplie") == "true" and li.get("titres") == ["Cadrage du menu", "Carnet sans étape"], f"{li}")

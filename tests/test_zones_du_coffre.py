@@ -2,15 +2,15 @@
 
 Les zones étaient figées sur l'ancien contrat (`OBSIA/brouillon/`,
 `OBSIA/mémoire/<agent>/`) et s'appliquaient à toute demande, lecture comprise :
-lire un carnet de `0-PROJETS/`, ou écrire dans un worktree, était refusé
+lire un carnet de `PROJETS/`, ou écrire dans un worktree, était refusé
 d'office, sans que la question soit posée. Ce que cette suite prouve, sur la
 fonction que le serveur appelle (`permissions.juger`) :
 
   1. une lecture est jugée recevable partout dans le coffre, jamais hors ;
-  2. une écriture l'est dans les zones du contrat — `0-EN-VRAC/`, `0-SAVOIRS/`,
+  2. une écriture l'est dans les zones du contrat — `EN-VRAC/`, `SAVOIRS/`,
      `_MAINTENANCE/` (dont la boîte du courrier, `_MAINTENANCE/courrier/`),
-     `0-PROJETS/`, `0-MEMOIRES/préférences/`, les `expériences/` de son seul
-     agent, la boîte commune `0-MEMOIRES/courrier/`, le profil,
+     `PROJETS/`, `MEMOIRES/préférences/`, les `expériences/` de son seul
+     agent, la boîte commune `MEMOIRES/courrier/`, le profil,
      `OBSIA/brouillon/`, l'ancien `OBSIA/mémoire/<agent>/` (transition) et les
      worktrees `<agent>-*` ;
   3. hors de ces zones, ou pour un autre agent, ou pour un agent en lecture
@@ -43,15 +43,15 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 base = tempfile.mkdtemp(prefix="obsia-zones-")
 coffre = os.path.join(base, "coffre")
 worktrees = os.path.join(base, "worktrees")
-for d in ("0-PROJETS/demo/carnets", "0-MEMOIRES/préférences", "0-MEMOIRES/batisseur/expériences",
-          "0-MEMOIRES/assistant/expériences", "0-PERSONNELS", "0-DOCUMENTS", "OBSIA/IA/agents",
-          "OBSIA/brouillon", "0-EN-VRAC", "0-SAVOIRS", "_MAINTENANCE"):
+for d in ("PROJETS/demo/carnets", "MEMOIRES/préférences", "MEMOIRES/batisseur/expériences",
+          "MEMOIRES/assistant/expériences", "PERSONNELS", "DOCUMENTS", "OBSIA/IA/agents",
+          "OBSIA/brouillon", "EN-VRAC", "SAVOIRS", "_MAINTENANCE"):
     os.makedirs(os.path.join(coffre, d), exist_ok=True)
 for d in ("batisseur-demo", "assistant-demo", "assistant-veille-demo"):
     os.makedirs(os.path.join(worktrees, d), exist_ok=True)
 dehors = os.path.join(base, "dehors")
 os.makedirs(dehors)
-os.symlink(dehors, os.path.join(coffre, "0-PROJETS", "lien-dehors"))
+os.symlink(dehors, os.path.join(coffre, "PROJETS", "lien-dehors"))
 
 
 def c(*morceaux: str) -> str:
@@ -67,29 +67,29 @@ def j(chemin, genre="edit", agent="batisseur", lecture_seule=False, chemins=None
 
 
 # --- 1. lecture --------------------------------------------------------------
-for chemin in (c("0-PROJETS", "demo", "carnets", "x.md"), c("0-PERSONNELS", "note.md"),
-               c("OBSIA", "IA", "agents", "batisseur.md"), c("0-MEMOIRES", "assistant", "expériences", "x.md")):
+for chemin in (c("PROJETS", "demo", "carnets", "x.md"), c("PERSONNELS", "note.md"),
+               c("OBSIA", "IA", "agents", "batisseur.md"), c("MEMOIRES", "assistant", "expériences", "x.md")):
     verifier(f"lecture recevable : {os.path.relpath(chemin, coffre)}", j(chemin, "read") == "", j(chemin, "read"))
 verifier("lecture d'un worktree de son agent recevable",
          j(os.path.join(worktrees, "batisseur-demo", "a.py"), "read") == "")
 # Hors du coffre, une lecture se demande (l'Administrateur lit le système) ;
 # seuls les secrets restent refusés d'office.
-for chemin in ("/etc/fstab", "/var/log/messages", c("AGENTS.md"), c("0-PROJETS", "demo", "llama.log"),
-               c("0-PROJETS", "demo", "x.LOG"), c("dossier-hors-liste", "n.md")):
+for chemin in ("/etc/fstab", "/var/log/messages", c("AGENTS.md"), c("PROJETS", "demo", "llama.log"),
+               c("PROJETS", "demo", "x.LOG"), c("dossier-hors-liste", "n.md")):
     verifier(f"lecture demandée : {chemin}", j(chemin, "read") == "", j(chemin, "read"))
 for chemin in ("/etc/shadow", "/etc/gshadow", "/proc/self/environ", "/proc/1/cmdline", "/dev/sda",
                os.path.expanduser("~/.ssh/id_ed25519"), os.path.expanduser("~/.config/obsia/noms-interdits"),
                "/srv/x/cle.key", "/srv/x/cert.PEM", "/srv/x/coffre.kdbx", "/home/u/id_rsa"):
     verifier(f"secret refusé à la lecture : {chemin}", j(chemin, "read") != "")
 verifier("lecture d'un agent en lecture seule recevable",
-         j(c("0-PROJETS", "demo", "x.md"), "read", lecture_seule=True) == "")
+         j(c("PROJETS", "demo", "x.md"), "read", lecture_seule=True) == "")
 
 # --- 2. écriture dans les zones ----------------------------------------------
-for morceaux in (("0-EN-VRAC", "n.md"), ("0-SAVOIRS", "n.md"), ("_MAINTENANCE", "n.md"),
-                 ("0-PROJETS", "demo", "carnets", "c.md"), ("0-PROJETS", "demo", "code", "a.py"),
-                 ("0-MEMOIRES", "préférences", "p.md"), ("0-MEMOIRES", "batisseur", "expériences", "e.md"),
-                 ("_MAINTENANCE", "courrier", "m.md"), ("0-MEMOIRES", "courrier", "m.md"),
-                 ("0-PERSONNELS", "profil-utilisateur.md"), ("OBSIA", "brouillon", "b.md"),
+for morceaux in (("EN-VRAC", "n.md"), ("SAVOIRS", "n.md"), ("_MAINTENANCE", "n.md"),
+                 ("PROJETS", "demo", "carnets", "c.md"), ("PROJETS", "demo", "code", "a.py"),
+                 ("MEMOIRES", "préférences", "p.md"), ("MEMOIRES", "batisseur", "expériences", "e.md"),
+                 ("_MAINTENANCE", "courrier", "m.md"), ("MEMOIRES", "courrier", "m.md"),
+                 ("PERSONNELS", "profil-utilisateur.md"), ("OBSIA", "brouillon", "b.md"),
                  ("OBSIA", "mémoire", "batisseur", "m.md")):
     chemin = c(*morceaux)
     verifier(f"écriture recevable : {'/'.join(morceaux)}", j(chemin) == "", j(chemin))
@@ -97,24 +97,24 @@ verifier("écriture dans un worktree de son agent recevable",
          j(os.path.join(worktrees, "batisseur-demo", "a.py")) == "")
 
 # --- 3. écriture refusée -----------------------------------------------------
-for morceaux in (("0-MEMOIRES", "assistant", "expériences", "e.md"), ("0-PERSONNELS", "autre.md"),
-                 ("0-DOCUMENTS", "d.md"), ("OBSIA", "IA", "agents", "batisseur.md"),
-                 ("OBSIA", "mémoire", "assistant", "m.md"), ("0-MEMOIRES", "batisseur", "autre.md"),
-                 ("0-PROJETS", "demo", "..", "..", "0-DOCUMENTS", "d.md"),
-                 ("0-PROJETS", "lien-dehors", "x")):
+for morceaux in (("MEMOIRES", "assistant", "expériences", "e.md"), ("PERSONNELS", "autre.md"),
+                 ("DOCUMENTS", "d.md"), ("OBSIA", "IA", "agents", "batisseur.md"),
+                 ("OBSIA", "mémoire", "assistant", "m.md"), ("MEMOIRES", "batisseur", "autre.md"),
+                 ("PROJETS", "demo", "..", "..", "DOCUMENTS", "d.md"),
+                 ("PROJETS", "lien-dehors", "x")):
     chemin = c(*morceaux)
     verifier(f"écriture refusée : {'/'.join(morceaux)}", j(chemin) != "")
 verifier("écriture dans le worktree d'un autre agent refusée",
          j(os.path.join(worktrees, "assistant-demo", "a.py")) != "")
 verifier("écriture hors du coffre refusée", j("/etc/passwd") != "")
 verifier("écriture d'un agent en lecture seule refusée, même en zone",
-         j(c("0-PROJETS", "demo", "x.md"), lecture_seule=True) != "")
+         j(c("PROJETS", "demo", "x.md"), lecture_seule=True) != "")
 verifier("sans dossier de worktrees configuré, un worktree est refusé",
          juger(coffre, "batisseur", False, "", [os.path.join(worktrees, "batisseur-demo", "a")], "edit") != "")
 verifier("genre inconnu jugé comme une écriture",
-         j(c("0-DOCUMENTS", "d.md"), "delete") != "" and j(c("0-PROJETS", "x"), "delete") == "")
+         j(c("DOCUMENTS", "d.md"), "delete") != "" and j(c("PROJETS", "x"), "delete") == "")
 verifier("un seul chemin hors zone suffit à refuser",
-         j(None, chemins=[c("0-PROJETS", "a"), c("0-DOCUMENTS", "b")]) != "")
+         j(None, chemins=[c("PROJETS", "a"), c("DOCUMENTS", "b")]) != "")
 
 # --- 3 bis. relecture de sécurité de la PR #114 -------------------------------
 # Le genre est une prétention du modèle : une demande qui porte de quoi écrire
@@ -130,28 +130,28 @@ verifier("une écriture déguisée en « read » hors zone est refusée",
 verifier("agent en lecture seule : une commande se demande (l'écran la montre, le serveur ne la lit pas)",
          j(None, "execute", lecture_seule=True, chemins=[]) == "")
 verifier("agent en lecture seule : une commande qui nomme un fichier à écrire est refusée",
-         j(c("0-PROJETS", "x"), "execute", lecture_seule=True) != "")
+         j(c("PROJETS", "x"), "execute", lecture_seule=True) != "")
 for genre in ("delete", "move", "other", ""):
     verifier(f"agent en lecture seule : « {genre or 'sans genre'} » sans chemin refusé",
              j(None, genre, lecture_seule=True, chemins=[]) != "")
 for morceaux in ((".git", "config"), ("OBSIA", ".git", "config"), (".stversions", "v.md"), (".env",),
-                 ("0-PROJETS", "demo", ".env"), (".obsidian", "app.json")):
+                 ("PROJETS", "demo", ".env"), (".obsidian", "app.json")):
     verifier(f"lecture refusée : {'/'.join(morceaux)}", j(c(*morceaux), "read") != "")
 verifier("lecture du .git d'un worktree refusée",
          j(os.path.join(worktrees, "batisseur-demo", ".git", "config"), "read") != "")
-verifier("chemin relatif refusé, même s'il ressemble à une zone", j("0-SAVOIRS/x.md") != "" and j("0-SAVOIRS/x.md", "read") != "")
-verifier("chemin avec un octet nul refusé sans exception", j(c("0-PROJETS", "a\x00b")) != "")
+verifier("chemin relatif refusé, même s'il ressemble à une zone", j("SAVOIRS/x.md") != "" and j("SAVOIRS/x.md", "read") != "")
+verifier("chemin avec un octet nul refusé sans exception", j(c("PROJETS", "a\x00b")) != "")
 verifier("l'agent assistant n'hérite pas des worktrees de assistant-veille",
          j(os.path.join(worktrees, "assistant-veille-demo", "a"), agent="assistant") != ""
          and j(os.path.join(worktrees, "assistant-demo", "a"), agent="assistant") == "")
 verifier("un nom d'agent avec un séparateur est refusé",
-         j(c("0-MEMOIRES", "x", "expériences", "e.md"), agent="../0-MEMOIRES/x") != "")
+         j(c("MEMOIRES", "x", "expériences", "e.md"), agent="../MEMOIRES/x") != "")
 import unicodedata  # noqa: E402
 verifier("« préférences » en forme NFD reconnu comme zone",
-         j(unicodedata.normalize("NFD", c("0-MEMOIRES", "préférences", "p.md"))) == "")
+         j(unicodedata.normalize("NFD", c("MEMOIRES", "préférences", "p.md"))) == "")
 verifier("la destination d'un déplacement est lue dans rawInput",
-         c("0-DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
-             "rawInput": {"source": c("0-PROJETS", "a"), "destination": c("0-DOCUMENTS", "d.md")}}}))
+         c("DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
+             "rawInput": {"source": c("PROJETS", "a"), "destination": c("DOCUMENTS", "d.md")}}}))
 
 # --- 3 ter. seconde relecture ------------------------------------------------
 # Une lecture ne porte que des clés de lecture : toute autre clé vaut écriture.
@@ -193,12 +193,12 @@ for chemin in ("/home/u/appli/prod.env", "/home/u/appli/credentials.json", "/hom
                "/var/run/secrets/kubernetes.io/serviceaccount/token", "/root/notes.txt",
                "/var/lib/docker/volumes/x/_data/a", "/etc/ssl/private/srv.crt"):
     verifier(f"secret refusé à la lecture : {chemin}", j(chemin, "read") != "")
-verifier("une note nommée id_notes.md reste lisible", j(c("0-SAVOIRS", "id_notes.md"), "read") == "")
+verifier("une note nommée id_notes.md reste lisible", j(c("SAVOIRS", "id_notes.md"), "read") == "")
 cache = os.path.join(base, ".coffre-cache")
-for d in ("0-SAVOIRS",):
+for d in ("SAVOIRS",):
     os.makedirs(os.path.join(cache, d), exist_ok=True)
 verifier("un coffre rangé sous un dossier caché reste lisible",
-         juger(cache, "batisseur", False, "", [os.path.join(cache, "0-SAVOIRS", "x.md")], "read") == "")
+         juger(cache, "batisseur", False, "", [os.path.join(cache, "SAVOIRS", "x.md")], "read") == "")
 verifier("… mais pas son .git", juger(cache, "batisseur", False, "", [os.path.join(cache, ".git", "config")], "read") != "")
 
 verifier("un accord « toujours » seul se repère ; « une fois » ou aucun accord, non",

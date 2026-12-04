@@ -67,17 +67,17 @@ def accorde(ecrire, dem, nom="assistant"):
 
 # ---- avec le droit d'écrire (niveau confiance depuis le 2026-11-14) ----------
 verifier(
-    "écrire dans 0-EN-VRAC est accordé",
-    accorde(True, demande("write", chemin("0-EN-VRAC", "note.md"))),
+    "écrire dans EN-VRAC est accordé",
+    accorde(True, demande("write", chemin("EN-VRAC", "note.md"))),
 )
 verifier(
     "écrire dans _MAINTENANCE est accordé (preview et copies datées y vivent)",
     accorde(True, demande("write", chemin("_MAINTENANCE", "2026-11-04-apercu.md"))),
 )
 verifier(
-    "écrire dans 0-PROJETS est REFUSÉ dans cette voie : la boucle principale y "
+    "écrire dans PROJETS est REFUSÉ dans cette voie : la boucle principale y "
     "écrit avec Kev qui valide, ici personne ne le fait (viendra avec T3b)",
-    not accorde(True, demande("write", chemin("0-PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
+    not accorde(True, demande("write", chemin("PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
 )
 verifier(
     "écrire dans le brouillon de OBSIA/ est refusé aussi",
@@ -93,27 +93,27 @@ verifier(
 )
 verifier(
     "écrire dans les mémoires d'un autre agent est refusé",
-    not accorde(True, demande("write", chemin("0-MEMOIRES", "un-autre", "expériences", "x.md"))),
+    not accorde(True, demande("write", chemin("MEMOIRES", "un-autre", "expériences", "x.md"))),
 )
 verifier(
     "écrire dans les mémoires de l'agent du tour est accordé",
-    accorde(True, demande("write", chemin("0-MEMOIRES", "assistant", "expériences", "x.md"))),
+    accorde(True, demande("write", chemin("MEMOIRES", "assistant", "expériences", "x.md"))),
 )
 # Les deux surfaces propres à la personne, communes à tous les agents : un
 # délégué ne les écrit pas sans témoin jusqu'à T3b.
 verifier(
-    "écrire 0-MEMOIRES/préférences/ est REFUSÉ à cette voie (surface de la personne)",
-    not accorde(True, demande("write", chemin("0-MEMOIRES", "préférences", "2026-11-04-x.md"))),
+    "écrire MEMOIRES/préférences/ est REFUSÉ à cette voie (surface de la personne)",
+    not accorde(True, demande("write", chemin("MEMOIRES", "préférences", "2026-11-04-x.md"))),
 )
 verifier(
-    "écrire 0-PERSONNELS/profil-utilisateur.md est REFUSÉ à cette voie (surface de la personne)",
-    not accorde(True, demande("write", chemin("0-PERSONNELS", "profil-utilisateur.md"))),
+    "écrire PERSONNELS/profil-utilisateur.md est REFUSÉ à cette voie (surface de la personne)",
+    not accorde(True, demande("write", chemin("PERSONNELS", "profil-utilisateur.md"))),
 )
-# Lire n'est pas écrire : la restriction de `0-PROJETS/` ne doit pas fermer la
+# Lire n'est pas écrire : la restriction de `PROJETS/` ne doit pas fermer la
 # lecture des carnets et des plans, dont le sous-agent a besoin pour travailler.
 verifier(
-    "LIRE dans 0-PROJETS reste accordé (la restriction ne parle que d'écriture)",
-    accorde(True, demande("read", chemin("0-PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
+    "LIRE dans PROJETS reste accordé (la restriction ne parle que d'écriture)",
+    accorde(True, demande("read", chemin("PROJETS", "un-projet", "carnets", "2026-11-04-x.md"))),
 )
 verifier(
     "écrire hors du coffre est refusé",
@@ -125,25 +125,25 @@ verifier(
 )
 verifier(
     "un chemin relatif n'est pas jugeable : refusé",
-    not accorde(True, demande("write", "0-EN-VRAC/relatif.md")),
+    not accorde(True, demande("write", "EN-VRAC/relatif.md")),
 )
 verifier(
     "une commande reste refusée, même avec le droit d'écrire (shell est à deny)",
-    not accorde(True, demande("execute", chemin("0-EN-VRAC", "x.md"))),
+    not accorde(True, demande("execute", chemin("EN-VRAC", "x.md"))),
 )
 verifier(
     "lire dans le coffre est accordé",
-    accorde(True, demande("read", chemin("0-SAVOIRS", "un-savoir.md"))),
+    accorde(True, demande("read", chemin("SAVOIRS", "un-savoir.md"))),
 )
 
 # ---- sans le droit d'écrire -------------------------------------------------
 verifier(
     "sans `ecrire` : écrire dans une zone est refusé",
-    not accorde(False, demande("write", chemin("0-EN-VRAC", "note.md"))),
+    not accorde(False, demande("write", chemin("EN-VRAC", "note.md"))),
 )
 verifier(
     "sans `ecrire` : lire reste accordé",
-    accorde(False, demande("read", chemin("0-SAVOIRS", "un-savoir.md"))),
+    accorde(False, demande("read", chemin("SAVOIRS", "un-savoir.md"))),
 )
 verifier(
     "sans `ecrire` : lire hors du coffre est refusé",
@@ -161,12 +161,12 @@ verifier(
 )
 verifier(
     "un nom d'agent invalide ne donne aucune zone : refus d'écriture",
-    not accorde(True, demande("write", chemin("0-EN-VRAC", "x.md")), nom=""),
+    not accorde(True, demande("write", chemin("EN-VRAC", "x.md")), nom=""),
 )
 
 # ---- les contournements de chemin -------------------------------------------
-os.makedirs(chemin("0-EN-VRAC"), exist_ok=True)
-lien = chemin("0-EN-VRAC", "vers-ailleurs.md")
+os.makedirs(chemin("EN-VRAC"), exist_ok=True)
+lien = chemin("EN-VRAC", "vers-ailleurs.md")
 if not os.path.islink(lien):
     os.symlink("/tmp/t3a-ailleurs.md", lien)
 verifier(
@@ -175,26 +175,26 @@ verifier(
 )
 verifier(
     "`..` dans un chemin de zone ne ressort pas de la zone",
-    not accorde(True, demande("write", chemin("0-EN-VRAC", "..", "OBSIA", "AGENTS.md"))),
+    not accorde(True, demande("write", chemin("EN-VRAC", "..", "OBSIA", "AGENTS.md"))),
 )
 verifier(
     "un déplacement dont la destination sort de la zone est refusé",
-    not accorde(True, demande("move", chemin("0-EN-VRAC", "a.md"), "/tmp/b.md")),
+    not accorde(True, demande("move", chemin("EN-VRAC", "a.md"), "/tmp/b.md")),
 )
 verifier(
     "un déplacement de zone à zone est accordé",
-    accorde(True, demande("move", chemin("0-EN-VRAC", "a.md"), chemin("_MAINTENANCE", "a.md"))),
+    accorde(True, demande("move", chemin("EN-VRAC", "a.md"), chemin("_MAINTENANCE", "a.md"))),
 )
 # Un `apply_patch` arrive avec `kind = "edit"` et **deux** lieux : le fichier et,
 # pour une mise à jour qui déplace, `movePath`. La destination doit être jugée.
 verifier(
-    "un patch de zone vers 0-PROJETS est refusé (la destination movePath est jugée)",
-    not accorde(True, demande("edit", chemin("0-EN-VRAC", "a.md"),
-                              chemin("0-PROJETS", "p", "carnets", "a.md"))),
+    "un patch de zone vers PROJETS est refusé (la destination movePath est jugée)",
+    not accorde(True, demande("edit", chemin("EN-VRAC", "a.md"),
+                              chemin("PROJETS", "p", "carnets", "a.md"))),
 )
 verifier(
     "un patch de zone vers zone est accordé",
-    accorde(True, demande("edit", chemin("0-EN-VRAC", "a.md"), chemin("0-SAVOIRS", "a.md"))),
+    accorde(True, demande("edit", chemin("EN-VRAC", "a.md"), chemin("SAVOIRS", "a.md"))),
 )
 
 # ---- la barrière doit régler TOUTES les catégories d'écriture ----------------

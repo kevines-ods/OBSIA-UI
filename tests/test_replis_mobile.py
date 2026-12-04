@@ -31,7 +31,7 @@ donnees = tempfile.mkdtemp(prefix="obsia-p28-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
-carnet = "0-PROJETS/alpha/carnets/2026-10-28-alpha.md"
+carnet = "PROJETS/alpha/carnets/2026-10-28-alpha.md"
 os.makedirs(os.path.join(coffre, os.path.dirname(carnet)))
 with open(os.path.join(coffre, carnet), "w", encoding="utf-8") as f:
     f.write("---\nprojet: Voix et dictée\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")

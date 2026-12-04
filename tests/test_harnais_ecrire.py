@@ -37,7 +37,7 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 coffre = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ecrire-"))
 subprocess.run(["git", "init", "-q", coffre], check=True)
-demo = os.path.join(coffre, "0-PROJETS", "demo")
+demo = os.path.join(coffre, "PROJETS", "demo")
 code = os.path.join(demo, "code")
 os.makedirs(code)
 subprocess.run(["git", "init", "-q", code], check=True)
@@ -70,7 +70,7 @@ def fichiers(sous):
 verifier("l'outil « ecrire » est offert", any(o["function"]["name"] == "ecrire" for o in harnais.OUTILS))
 
 # 1 et 2. dans le coffre : témoins
-r = ecrire("0-PROJETS/demo/carnet.md", "ligne 1\nligne 2\n")
+r = ecrire("PROJETS/demo/carnet.md", "ligne 1\nligne 2\n")
 d = demandes[-1]["toolCall"]
 verifier("la demande est une écriture ACP, chemin absolu", d["kind"] == "edit" and d["locations"] == [{"path": carnet}], d)
 verifier("… elle montre le diff", "+ligne 2" in json.dumps(d.get("content"), ensure_ascii=False), d.get("content"))
@@ -80,23 +80,23 @@ verifier("preview conservé", len(fichiers("previews")) == 1, fichiers("previews
 journal = os.path.join(coffre, "_MAINTENANCE", "journal.md")
 verifier("action consignée au journal", os.path.exists(journal) and "carnet.md" in open(journal).read())
 
-r = ecrire("0-PROJETS/demo/neuve.md", "Une note neuve.\n")
+r = ecrire("PROJETS/demo/neuve.md", "Une note neuve.\n")
 verifier("un fichier neuf : note de création", any("creation" in f for f in fichiers("copies")) and r.startswith("Écrit"),
          (r, fichiers("copies")))
 
 # 3. dans code/ : sans copie
 avant = (fichiers("copies"), fichiers("previews"))
-r = ecrire("0-PROJETS/demo/code/app.py", "print('ok')\n")
+r = ecrire("PROJETS/demo/code/app.py", "print('ok')\n")
 verifier("dans code/ : écrit", open(os.path.join(code, "app.py")).read() == "print('ok')\n", r)
 verifier("… sans copie ni preview", (fichiers("copies"), fichiers("previews")) == avant)
 
 # 4. refus
-r = ecrire("0-PROJETS/demo/carnet.md", "écrasé\n", refuser)
+r = ecrire("PROJETS/demo/carnet.md", "écrasé\n", refuser)
 verifier("le refus dit sa cause, pas un chemin faux", "ce n'est pas une erreur de chemin" in r, r)
 verifier("refusée : rien n'est écrit", r.startswith("Refusé") and open(carnet).read() == "ligne 1\nligne 2\n", r)
-r = ecrire("0-PROJETS/demo/code/.git/config", "[core]\n")
+r = ecrire("PROJETS/demo/code/.git/config", "[core]\n")
 verifier("un secret (.git) est refusé même accordé", r.startswith("Refusé") and "[core]\n" != open(os.path.join(code, ".git", "config")).read(), r)
-r = ecrire("0-PROJETS/demo/code/.env", "CLE=x\n")
+r = ecrire("PROJETS/demo/code/.env", "CLE=x\n")
 verifier("un .env est refusé même accordé", r.startswith("Refusé") and not os.path.exists(os.path.join(code, ".env")), r)
 # Un lien posé entre la décision et l'écriture ne la détourne pas.
 dehors = os.path.realpath(tempfile.mkdtemp(prefix="obsia-dehors-"))
@@ -108,13 +108,13 @@ def accorder_puis_detourner(d):
     return True
 
 
-r = ecrire("0-PROJETS/demo/piege.md", "détourné\n", accorder_puis_detourner)
+r = ecrire("PROJETS/demo/piege.md", "détourné\n", accorder_puis_detourner)
 verifier("un lien posé après l'accord : refusé, rien hors zone",
          r.startswith("Refusé") and not os.path.exists(os.path.join(dehors, "vole.md")), r)
 r = ecrire("NOUVEAU-DOSSIER/note.md", "x\n")
 verifier("un dossier de premier niveau du coffre ne se crée pas",
          r.startswith("Erreur") and not os.path.exists(os.path.join(coffre, "NOUVEAU-DOSSIER")), r)
-r = ecrire("0-PROJETS/demo/sous/neuve.md", "x\n")
+r = ecrire("PROJETS/demo/sous/neuve.md", "x\n")
 verifier("un sous-dossier d'un dossier existant se crée", r.startswith("Écrit"), r)
 
 demandes.clear()
@@ -122,9 +122,9 @@ r = ecrire(None, None, brut=json.dumps({"chemin": "x.md"}))
 verifier("sans contenu : erreur, aucune question", r.startswith("Erreur") and not demandes, r)
 r = ecrire(None, None, brut="{cassé")
 verifier("JSON cassé : erreur, aucune question", r.startswith("Erreur") and not demandes, r)
-r = ecrire("0-PROJETS/demo/gros.md", "x" * (harnais.LIMITE_ECRITURE + 1))
+r = ecrire("PROJETS/demo/gros.md", "x" * (harnais.LIMITE_ECRITURE + 1))
 verifier("un contenu trop long : erreur, aucune question", r.startswith("Erreur") and not demandes, r)
-r = ecrire("0-PROJETS/demo", "x")
+r = ecrire("PROJETS/demo", "x")
 verifier("un dossier ne s'écrase pas", r.startswith("Erreur") and os.path.isdir(demo), r)
 
 print()

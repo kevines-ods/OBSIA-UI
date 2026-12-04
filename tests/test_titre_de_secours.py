@@ -31,7 +31,7 @@ verifier("un projet avec espaces", t("c/2026-10-25-Voix et dictée-phase-impleme
 verifier("un nom hors convention reste lisible", t("c/notes-de-travail.md", "p") == "Notes de travail")
 
 coffre = tempfile.mkdtemp(prefix="obsia-titre-")
-dossier = os.path.join(coffre, "0-PROJETS", "alpha", "carnets")
+dossier = os.path.join(coffre, "PROJETS", "alpha", "carnets")
 os.makedirs(dossier)
 sans = os.path.join(dossier, "2026-11-19-alpha-reprise-du-banc.md")
 avec = os.path.join(dossier, "2026-11-19-alpha-autre.md")

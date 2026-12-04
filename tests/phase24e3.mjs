@@ -34,7 +34,7 @@ async function main() {
       });
       return rep.json();
     };
-    const carnet = "0-PROJETS/alpha/carnets/2026-10-25-alpha.md";
+    const carnet = "PROJETS/alpha/carnets/2026-10-25-alpha.md";
     const s1 = await appel("POST", "/sessions", {
       agent: "assistant", fournisseur: "openai_compat", modele: "test-model", nom: "session-simple",
     });

@@ -16,7 +16,7 @@ Ce que ce fichier éprouve, et pourquoi chaque épreuve peut tomber :
   4. un second envoi au même nom est refusé sans écraser : le premier message
      reste identique, octet pour octet ;
   5. `projet:` est normalisé (casse, accents, esperluette) et vérifié contre
-     `0-PROJETS/` : le fichier porte le nom **réel** du dossier, pas celui qui
+     `PROJETS/` : le fichier porte le nom **réel** du dossier, pas celui qui
      a été tapé ;
   6. un envoi valide écrit **trois** choses, pas quatre : le message dans la
      boîte, son aperçu daté, la ligne de journal — et un journal en échec
@@ -88,7 +88,7 @@ def coffre_de_test() -> str:
         with open(os.path.join(agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT_MD.format(nom=nom))
     for projet in ("obsia", "OBSIA-UI", "Mémoire & co"):
-        os.makedirs(os.path.join(racine, "0-PROJETS", projet))
+        os.makedirs(os.path.join(racine, "PROJETS", projet))
     return racine
 
 
@@ -266,7 +266,7 @@ def verifier_le_projet() -> None:
     verifier("le destinataire aussi : le nom réel de l'agent",
              "\npour: administrateur\n" in texte, texte[:160])
     refus, _ = courrier.ecrire(racine, bloc(projet="INCONNU"), "assistant", QUAND)
-    verifier("un projet absent de 0-PROJETS/ est refusé",
+    verifier("un projet absent de PROJETS/ est refusé",
              (refus or {}).get("code") == "projet_inconnu", refus)
 
 
@@ -677,9 +677,9 @@ def verifier_l_injection() -> None:
     # 1. Le projet : le champ déclaré fait foi, le chemin ne sert qu'en repli.
     verifier("le projet d'un chantier se lit dans son chemin",
              courrier.projet_du_chantier(
-                 "0-PROJETS/obsia/courrier-inter-agents/carnets/x.md") == "obsia",
-             courrier.projet_du_chantier("0-PROJETS/obsia/x.md"))
-    verifier("un chemin hors de 0-PROJETS/ ne donne aucun projet",
+                 "PROJETS/obsia/courrier-inter-agents/carnets/x.md") == "obsia",
+             courrier.projet_du_chantier("PROJETS/obsia/x.md"))
+    verifier("un chemin hors de PROJETS/ ne donne aucun projet",
              courrier.projet_du_chantier("") == ""
              and courrier.projet_du_chantier("ailleurs/obsia/x.md") == "",
              courrier.projet_du_chantier("ailleurs/obsia/x.md"))
@@ -897,7 +897,7 @@ def main() -> int:
     for nom in ("assistant", "administrateur"):
         with open(os.path.join(dossier_agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT_MD.format(nom=nom))
-    os.makedirs(os.path.join(racine, "0-PROJETS", "obsia"))
+    os.makedirs(os.path.join(racine, "PROJETS", "obsia"))
 
     os.environ["OBSIA_UI_TOKEN"] = "jeton-de-test"
     os.environ["OBSIA_VAULT_PATH"] = racine

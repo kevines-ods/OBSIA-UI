@@ -72,7 +72,7 @@ verifier("… le texte autour reste", masque.startswith("avant") and masque.ends
 
 ORDINAIRES = [
     "Le fruit du jour est la banane, et la note le dit en toutes lettres.",
-    "/srv/mon-coffre/0-PROJETS/OBSIA-UI/code/obsia_ui/providers/openai_compat.py",
+    "/srv/mon-coffre/PROJETS/OBSIA-UI/code/obsia_ui/providers/openai_compat.py",
     "commit 5223bdf0c1a2e3f4b5c6d7e8f9a0b1c2d3e4f5a6",
     "id 3f2b8c1e-9a4d-4e7b-8c2f-1a2b3c4d5e6f",
     "OBSIA_UI_OPENAI_API_KEY",

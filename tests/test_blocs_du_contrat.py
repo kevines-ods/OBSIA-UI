@@ -39,7 +39,7 @@ CONTRAT_BALISE = """# Contrat du coffre
 Un agent décide. Le reste est détaillé.
 
 <!-- regle-ecriture: debut -->
-- L'écriture directe se limite à : `0-EN-VRAC/`, `0-PROJETS/<projet>/`.
+- L'écriture directe se limite à : `EN-VRAC/`, `PROJETS/<projet>/`.
 - Tout le reste par patch revu.
 <!-- regle-ecriture: fin -->
 

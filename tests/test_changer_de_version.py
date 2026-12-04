@@ -70,7 +70,7 @@ AGENT = "---\nname: {nom}\ndescription: un agent\nread_only: true\n---\n\nBonjou
 coffre = tempfile.mkdtemp(prefix="obsia-us78-coffre-")
 donnees = tempfile.mkdtemp(prefix="obsia-us78-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-dossier_equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
 os.makedirs(dossier_equipes)
 with open(os.path.join(dossier_equipes, "equipe-essai.md"), "w", encoding="utf-8") as f:
     f.write("---\nnom: Équipe essai\nagents:\n  - assistant | openai_compat | modele-a | faire\n---\n\nUne équipe.\n")

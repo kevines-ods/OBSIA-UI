@@ -9,7 +9,7 @@ harness. Les décisions du 2026-11-15 :
 
 - le coffre monte en **lecture seule** ;
 - un seul dossier du coffre est ouvert en écriture :
-  `0-EN-VRAC/<nom-assaini-de-la-version>/` — créé s'il manque. C'est la zone
+  `EN-VRAC/<nom-assaini-de-la-version>/` — créé s'il manque. C'est la zone
   d'écriture de la voie sous-agent, exprimée à l'identique par le juge
   (`gestionnaire.est_dans_le_bac`) et par les murs ci-dessous : les deux
   doivent dire la même chose (option A, validée par l'utilisateur ;
@@ -84,7 +84,7 @@ _BINAIRE = shutil.which("bwrap") or "/usr/bin/bwrap"
 
 #: Le dossier des sous-agents dans le coffre — le seul qui se remonte en
 #: écriture, à son sous-dossier.
-VRAC = "0-EN-VRAC"
+VRAC = "EN-VRAC"
 
 #: Ce que l'environnement du bac garde **de l'hôte** : le minimum vital d'un
 #: processus qui parle à une API. Tout le reste est jeté — le jeton de
@@ -127,7 +127,7 @@ def assainir(nom: object) -> str:
 def dossier_ouvert(coffre: str, nom_version: str) -> str:
     """Le dossier du coffre ouvert en écriture pour cette version — créé s'il
     manque. `os.makedirs` sans écraser : un dossier déjà là sert tel quel.
-    Revue #205 : aucun composant du chemin (notamment `0-EN-VRAC/` lui-même)
+    Revue #205 : aucun composant du chemin (notamment `EN-VRAC/` lui-même)
     ne peut être un lien symbolique — vérifié **avant** la création et
     **après** coup (création atomique, puis re-lire), sans quoi le bac
     monterait la cible du lien en écriture."""

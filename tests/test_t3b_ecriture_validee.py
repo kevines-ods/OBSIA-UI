@@ -14,7 +14,7 @@ suite prouve les critères de la tranche T3b (`docs/PLAN.md`, carnet
   3. « Refuser » laisse le fichier intact et le dit au modèle ;
   4. une demande **sans contenu** est refusée sans attendre : on ne montre pas
      d'aperçu, on n'accorde rien ;
-  5. hors zone (`0-PROJETS/`), aucune carte d'écriture : le refus est immédiat,
+  5. hors zone (`PROJETS/`), aucune carte d'écriture : le refus est immédiat,
      comme en T3a ;
   6. personne ne répond : la demande **expire** (`OBSIA_UI_DELAI_ECRITURE`), le
      fichier reste intact, le tour repart en lecture seule ;
@@ -138,19 +138,19 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal_faux = os.path.join(racine, "journal.jsonl")
-    dossier_ecrivain = os.path.join(coffre, "0-EN-VRAC", "ecrivain")
+    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
     temoin = os.path.join(dossier_ecrivain, "existant.md")
     nouveau = os.path.join(dossier_ecrivain, "nouveau.md")
-    interdit = os.path.join(coffre, "0-PROJETS", "interdit.md")
+    interdit = os.path.join(coffre, "PROJETS", "interdit.md")
     maintenance = os.path.join(coffre, "_MAINTENANCE")
     previews = os.path.join(maintenance, "previews")
     copies = os.path.join(maintenance, "copies")
     journal_coffre = os.path.join(maintenance, "journal.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
-    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "0-EN-VRAC"),
+    for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "EN-VRAC"),
               dossier_ecrivain,
-              os.path.join(coffre, "0-PROJETS"), maintenance):
+              os.path.join(coffre, "PROJETS"), maintenance):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
         f.write("CONTRAT-AGENTS-77\nseconde ligne du contrat\n")
@@ -271,7 +271,7 @@ def main():
         os.environ["FAKE_ACP_SOUS_CONTENU"] = CONTENU
         os.environ.update({k: str(v) for k, v in reglages.items()})
         os.environ["FAKE_ACP_APPEL"] = json.dumps(
-            {"tache": "Écris.", "chemins": ["0-EN-VRAC/"], "version": "écrivain"},
+            {"tache": "Écris.", "chemins": ["EN-VRAC/"], "version": "écrivain"},
             ensure_ascii=False)
         _, rep = appel("POST", "/sessions", {"version": v_app["id"]})
         return rep["id"]
@@ -320,9 +320,9 @@ def main():
         t, e = attendre_ecriture(s)
         verifier("une écriture en zone est proposée, pas appliquée", e is not None,
                  f"carte {carte(t).get('statut')!r} — écritures {ecritures(t)!r}")
-        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == "0-EN-VRAC/ecrivain/existant.md",
+        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == "EN-VRAC/ecrivain/existant.md",
                  f"{e and e.get('chemin')!r}")
-        verifier("l'aperçu dit la zone", bool(e) and e.get("zone") == "0-EN-VRAC",
+        verifier("l'aperçu dit la zone", bool(e) and e.get("zone") == "EN-VRAC",
                  f"{e and e.get('zone')!r}")
         diff = (e or {}).get("diff") or ""
         verifier("l'aperçu porte le diff proposé", "avant" in diff and "après" in diff, repr(diff))
@@ -349,7 +349,7 @@ def main():
                  bool(apercus) and apercus[-1].endswith(".md")
                  and not apercus[-1].endswith(".md.md"), f"{apercus!r}")
         journal_t3b = lire(journal_coffre) or ""
-        verifier("le journal nomme l'écriture", "0-EN-VRAC/ecrivain/existant.md" in journal_t3b,
+        verifier("le journal nomme l'écriture", "EN-VRAC/ecrivain/existant.md" in journal_t3b,
                  journal_t3b[-300:])
         options = [j for j in lus(journal_faux) if j.get("ecriture_option")]
         verifier("l'accord n'est jamais un laissez-passer de session",
@@ -466,7 +466,7 @@ def main():
                 chemins.append(e.get("chemin"))
                 accords += 1
         verifier("les deux demandes ont été proposées l'une après l'autre",
-                 accords == 2 and chemins == ["0-EN-VRAC/ecrivain/existant.md", "0-EN-VRAC/ecrivain/nouveau.md"],
+                 accords == 2 and chemins == ["EN-VRAC/ecrivain/existant.md", "EN-VRAC/ecrivain/nouveau.md"],
                  f"{chemins!r}")
         t = attendre(s, lambda t: carte(t).get("statut") == "termine")
         verifier("les deux fichiers portent le contenu proposé",
@@ -589,15 +589,15 @@ def main():
         from obsia_ui.sous_agents import PLAFOND_ECRITURES, Pupitre
 
         essai = os.path.join(racine, "essai-memoire")
-        os.makedirs(os.path.join(essai, "0-EN-VRAC"), exist_ok=True)
-        cible = os.path.join(essai, "0-EN-VRAC", "memoire.md")
+        os.makedirs(os.path.join(essai, "EN-VRAC"), exist_ok=True)
+        cible = os.path.join(essai, "EN-VRAC", "memoire.md")
         with open(cible, "w", encoding="utf-8") as f:
             f.write("avant\n")
         p = Pupitre()
         demande = p.ouvrir("s-essai")
 
         def demande_de(contenu):
-            return {"toolCall": {"rawInput": {"file_path": "0-EN-VRAC/memoire.md",
+            return {"toolCall": {"rawInput": {"file_path": "EN-VRAC/memoire.md",
                                               "content": contenu}}}
 
         def repondre_cle(cle, accorde=True):
@@ -657,7 +657,7 @@ def main():
 
         # L'aperçu ne montre que 60 lignes : au-delà, il annonce ce qu'il coupe.
         long_diff = module_ecritures.diff_de(
-            "0-EN-VRAC/long.md", "".join(f"ligne {i}\n" for i in range(90)), None)
+            "EN-VRAC/long.md", "".join(f"ligne {i}\n" for i in range(90)), None)
         verifier("l'aperçu s'arrête à 60 lignes et dit combien il en coupe",
                  "lignes de plus" in long_diff and len(long_diff.splitlines()) <= 70,
                  f"{len(long_diff.splitlines())} ligne(s)")

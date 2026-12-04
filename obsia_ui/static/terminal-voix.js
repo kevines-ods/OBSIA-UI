@@ -495,7 +495,7 @@ function mcpNonTransmis(v) {
 function bacDeVersionPage(v) {
   if (!v || v.au_bac === null || v.au_bac === undefined) return "";
   return v.au_bac
-    ? ` <span class="aide">dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/<version>/, réseau par le relais)</span>`
+    ? ` <span class="aide">dans le bac (coffre en lecture, écrit dans EN-VRAC/<version>/, réseau par le relais)</span>`
     : ` <span class="aide">hors bac (écrit dans les zones permises, réseau direct)</span>`;
 }
 

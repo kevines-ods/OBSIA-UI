@@ -32,7 +32,7 @@ base = os.path.realpath(tempfile.mkdtemp(prefix="obsia-garde-"))
 coffre = os.path.join(base, "coffre")
 worktrees = os.path.join(base, "worktrees")
 dehors = os.path.join(base, "maison")
-for d in (os.path.join(coffre, "0-PROJETS"), os.path.join(worktrees, "batisseur-x"),
+for d in (os.path.join(coffre, "PROJETS"), os.path.join(worktrees, "batisseur-x"),
           os.path.join(worktrees, "assistant-y"), dehors):
     os.makedirs(d)
 from obsia_ui.permissions import zones_autorisees  # noqa: E402
@@ -75,7 +75,7 @@ verifier("hors zone, sans élément caché : l'accord vaut", os.path.exists(ordi
 # Sans terminal (appel direct) : repli sur les zones du coffre, jamais sur
 # « tout est en zone » — une note cachée du projet s'écrit, `.git` non.
 import json  # noqa: E402
-sans = os.path.join(coffre, "0-PROJETS", "demo", ".gitignore")
+sans = os.path.join(coffre, "PROJETS", "demo", ".gitignore")
 r = harnais.executer({"nom": "ecrire", "arguments": json.dumps({"chemin": sans, "contenu": "x\n"})},
                      accorde, coffre, "batisseur")
 verifier("sans terminal : un fichier caché anodin du projet s'écrit", os.path.exists(sans), r)

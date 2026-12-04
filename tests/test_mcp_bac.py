@@ -215,7 +215,7 @@ verifier("le pont déclaré part avec le serveur fermé",
 # lecture seule même sous un coffre déclaré en écriture.
 coffre = os.path.realpath(tempfile.mkdtemp(prefix="obsia-mcp-coffre-", dir="/var/tmp"))
 protege = os.path.join(coffre, "OBSIA")
-note = os.path.join(coffre, "0-PERSONNELS")
+note = os.path.join(coffre, "PERSONNELS")
 for d in (protege, note):
     os.makedirs(d)
 open(os.path.join(note, "secret.md"), "w").write("privé")
@@ -231,7 +231,7 @@ def sonder_coffre(nom, bac, plus):
 r = sonder_coffre("coffre-ferme", {}, {"lire_plus": [os.path.join(note, "secret.md")]})
 verifier("coffre masqué sans déclaration : une note ne se lit pas",
          r["plus_lu"][os.path.join(note, "secret.md")] != "privé", r["plus_lu"])
-projets = os.path.join(coffre, "0-PROJETS")
+projets = os.path.join(coffre, "PROJETS")
 git_conf = os.path.join(coffre, ".git", "hooks")
 for d in (projets, git_conf):
     os.makedirs(d)

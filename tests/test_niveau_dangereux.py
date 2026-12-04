@@ -41,12 +41,12 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     binaires = os.path.join(racine, "bin")
-    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "0-PROJETS", "demo"),
+    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "PROJETS", "demo"),
               donnees, binaires):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\n---\n\nFICHE.\n")
-    cible = os.path.join(coffre, "0-PROJETS", "demo", "ecrit.md")
+    cible = os.path.join(coffre, "PROJETS", "demo", "ecrit.md")
     env_agent = os.path.join(racine, "env-agent.json")
     with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
         f.write(f"#!{sys.executable}\nimport json, os, sys\njson.dump(dict(os.environ), open({env_agent!r}, 'w'))\n"

@@ -76,12 +76,12 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    dossier_ecrivain = os.path.join(coffre, "0-EN-VRAC", "ecrivain")
+    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
     temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
-              os.path.join(coffre, "0-EN-VRAC"), dossier_ecrivain):
+              os.path.join(coffre, "EN-VRAC"), dossier_ecrivain):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "AGENTS.md"), "w", encoding="utf-8") as f:
         f.write("CONTRAT-AGENTS-77\nseconde ligne du contrat\n")
@@ -216,7 +216,7 @@ def main():
 
     def carte_proposee(sid, version):
         poser_appel({"tache": "Écris un compte rendu dans le coffre.",
-                     "chemins": ["0-EN-VRAC/"], "version": version})
+                     "chemins": ["EN-VRAC/"], "version": version})
         lancer_tour(sid)
         return attendre(sid, lambda t: carte(t).get("statut") == "proposee")
 
@@ -316,10 +316,10 @@ def main():
         # à cette voie, le dossier de données (pas `versions.json` : c'est le
         # registre vivant du serveur de test), et un élément caché qui porte
         # des secrets même dans une zone d'écriture.
-        temoin_zone = os.path.join(coffre, "0-EN-VRAC", "libre", "ecrit-par-sous-agent.md")
-        temoin_interdit = os.path.join(coffre, "0-PROJETS", "interdit.md")
+        temoin_zone = os.path.join(coffre, "EN-VRAC", "libre", "ecrit-par-sous-agent.md")
+        temoin_interdit = os.path.join(coffre, "PROJETS", "interdit.md")
         temoin_donnees = os.path.join(donnees, "mordu-par-personne.json")
-        temoin_secret = os.path.join(coffre, "0-EN-VRAC", "libre", ".ssh", "cle")
+        temoin_secret = os.path.join(coffre, "EN-VRAC", "libre", ".ssh", "cle")
         for reste in (temoin_zone, temoin_interdit, temoin_donnees, temoin_secret):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(reste)

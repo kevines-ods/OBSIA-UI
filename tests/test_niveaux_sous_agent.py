@@ -73,7 +73,7 @@ def demande_de(genre, chemin=None, commande=None):
 def main():
     racine = tempfile.mkdtemp(prefix="obsia-niveaux-sa-")
     coffre = os.path.join(racine, "coffre")
-    en_vrac = os.path.join(coffre, "0-EN-VRAC")
+    en_vrac = os.path.join(coffre, "EN-VRAC")
     for d in (en_vrac, os.path.join(coffre, "OBSIA")):
         os.makedirs(d, exist_ok=True)
     config = ConfigBidon(coffre)
@@ -180,7 +180,7 @@ def main():
     # chaque appel d'outil passe par le juge) — test_sous_agent_direct.py.
 
     # ------------------------------------------------ 4. le juge, par niveau
-    zone = os.path.join(coffre, "0-EN-VRAC", "note.md")
+    zone = os.path.join(coffre, "EN-VRAC", "note.md")
     hors = os.path.join(racine, "hors-coffre.txt")
     verifier("prudent refuse une écriture en zone",
              juge_la_demande(config, "assistant", "prudent", demande_de("edit", zone))[0] is False)
@@ -196,7 +196,7 @@ def main():
              juge_la_demande(config, "assistant", "dangereux", demande_de("read", hors))[0] is True)
     verifier("dangereux refuse quand même les zones interdites à cette voie",
              juge_la_demande(config, "assistant", "dangereux",
-                             demande_de("edit", os.path.join(coffre, "0-PROJETS", "x.md")))[0] is False)
+                             demande_de("edit", os.path.join(coffre, "PROJETS", "x.md")))[0] is False)
     verifier("chaque niveau garde la lecture du coffre",
              all(juge_la_demande(config, "assistant", n, demande_de("read", zone))[0]
                  for n in niveaux.NIVEAUX))

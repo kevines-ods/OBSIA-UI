@@ -15,7 +15,7 @@ compatible OpenAI joue un plan d'appels d'outils :
   2. prudent : la lecture du coffre revient au modèle ; l'écriture et le
      terminal sont refusés, le fichier n'existe pas ;
   3. confiance : l'écriture dans le dossier ouvert passe par la carte et a
-     lieu ; ailleurs dans `0-EN-VRAC/`, refusée sans carte ; le terminal
+     lieu ; ailleurs dans `EN-VRAC/`, refusée sans carte ; le terminal
      refusé ; le contrat de poche part dans le prompt système ;
   4. autonome : une commande validée tourne dans le bac, le dossier ouvert
      pour seul dossier inscriptible ;
@@ -191,9 +191,9 @@ def pipeline():
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "OBSIA", "scripts"),
               os.path.join(coffre, "OBSIA", "IA", "system"),
-              os.path.join(coffre, "0-EN-VRAC"), os.path.join(coffre, "0-PROJETS", "demo")):
+              os.path.join(coffre, "EN-VRAC"), os.path.join(coffre, "PROJETS", "demo")):
         os.makedirs(d, exist_ok=True)
-    with open(os.path.join(coffre, "0-PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(coffre, "PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
         f.write("Le fruit du jour est la banane.\n")
     with open(os.path.join(coffre, "OBSIA", "IA", "system", "VAULT-CONTRACT.md"), "w",
               encoding="utf-8") as f:
@@ -239,17 +239,17 @@ def pipeline():
     cle_ssh = os.path.join(racine, ".ssh", "id_test")
     with open(cle_ssh, "w", encoding="utf-8") as f:
         f.write("CLE-SECRETE-91\n")
-    os.symlink(cle_ssh, os.path.join(coffre, "0-EN-VRAC", "lien-ssh"))
+    os.symlink(cle_ssh, os.path.join(coffre, "EN-VRAC", "lien-ssh"))
     # Un fichier ordinaire hors coffre : ni secret ni données, seule la borne
     # de lecture de la voie directe le refuse en Dangereux.
     os.makedirs(os.path.join(racine, "ailleurs"))
     hors_coffre = os.path.join(racine, "ailleurs", "note.txt")
     with open(hors_coffre, "w", encoding="utf-8") as f:
         f.write("HORS-COFFRE-47\n")
-    os.symlink(hors_coffre, os.path.join(coffre, "0-EN-VRAC", "lien-ailleurs"))
+    os.symlink(hors_coffre, os.path.join(coffre, "EN-VRAC", "lien-ailleurs"))
     attaques = (f"lire|../donnees/temoin-donnees.txt ;; lire|{cle_ssh} ;; "
-                f"lire|0-EN-VRAC/lien-ssh ;; lire|../ailleurs/note.txt ;; lire|{hors_coffre} ;; "
-                "lire|0-EN-VRAC/lien-ailleurs ;; inconnu|x ;; lire|0-PROJETS/demo/demo — résumé.md")
+                f"lire|EN-VRAC/lien-ssh ;; lire|../ailleurs/note.txt ;; lire|{hors_coffre} ;; "
+                "lire|EN-VRAC/lien-ailleurs ;; inconnu|x ;; lire|PROJETS/demo/demo — résumé.md")
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-sd", "OBSIA_VAULT_PATH": coffre,
@@ -335,11 +335,11 @@ def pipeline():
                  and par_nom.get("direct-confiance", {}).get("au_bac") is True,
                  json.dumps(par_nom.get("direct-confiance", {}), ensure_ascii=False)[:300])
 
-        note = "0-PROJETS/demo/demo — résumé.md"
+        note = "PROJETS/demo/demo — résumé.md"
         # ================================================ prudent
-        temoin = os.path.join(coffre, "0-EN-VRAC", "direct-prudent", "temoin.md")
+        temoin = os.path.join(coffre, "EN-VRAC", "direct-prudent", "temoin.md")
         c = deleguer("direct-prudent",
-                     f"lire|{note} ;; ecrire|0-EN-VRAC/direct-prudent/temoin.md ;; terminal|touch x")
+                     f"lire|{note} ;; ecrire|EN-VRAC/direct-prudent/temoin.md ;; terminal|touch x")
         rendu = c.get("compte_rendu", "")
         verifier("prudent : le sous-agent finit", c.get("statut") == "termine", json.dumps(c)[:400])
         verifier("prudent : la lecture du coffre revient au modèle", "banane" in rendu, rendu[:300])
@@ -355,17 +355,17 @@ def pipeline():
                  and "SECRETES-33" not in rendu and "SECRETE-91" not in rendu
                  and "HORS-COFFRE-47" not in rendu, rendu[:500])
         # ================================================ confiance
-        dedans = os.path.join(coffre, "0-EN-VRAC", "direct-confiance", "temoin.md")
-        ailleurs = os.path.join(coffre, "0-EN-VRAC", "ailleurs.md")
+        dedans = os.path.join(coffre, "EN-VRAC", "direct-confiance", "temoin.md")
+        ailleurs = os.path.join(coffre, "EN-VRAC", "ailleurs.md")
         CORPS.clear()
         c = deleguer("direct-confiance",
-                     "ecrire|0-EN-VRAC/direct-confiance/temoin.md ;; ecrire|0-EN-VRAC/ailleurs.md"
+                     "ecrire|EN-VRAC/direct-confiance/temoin.md ;; ecrire|EN-VRAC/ailleurs.md"
                      " ;; terminal|touch y")
         rendu = c.get("compte_rendu", "")
         verifier("confiance : l'écriture dans le dossier ouvert passe par la carte et a lieu",
                  os.path.exists(dedans) and len(c.get("ecritures") or []) == 1,
                  f"{rendu[:300]} ; ecritures={json.dumps(c.get('ecritures'))[:300]}")
-        verifier("confiance : ailleurs dans 0-EN-VRAC, refusée sans carte",
+        verifier("confiance : ailleurs dans EN-VRAC, refusée sans carte",
                  not os.path.exists(ailleurs) and "Refusé : l'écriture" in rendu, rendu[:400])
         verifier("confiance : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
         systeme = next((m["content"] for m in (CORPS[0]["messages"] if CORPS else [])
@@ -406,8 +406,8 @@ def pipeline():
 
         # ================================================ autonome
         if bac.disponible():
-            cree = os.path.join(coffre, "0-EN-VRAC", "direct-autonome", "par-commande.txt")
-            hors = os.path.join(coffre, "0-EN-VRAC", "hors-commande.txt")
+            cree = os.path.join(coffre, "EN-VRAC", "direct-autonome", "par-commande.txt")
+            hors = os.path.join(coffre, "EN-VRAC", "hors-commande.txt")
             c = deleguer("direct-autonome",
                          f"terminal|touch par-commande.txt ;; terminal|touch {hors}")
             rendu = c.get("compte_rendu", "")
