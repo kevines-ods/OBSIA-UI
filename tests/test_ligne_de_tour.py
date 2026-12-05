@@ -30,7 +30,7 @@ sys.path.insert(0, RACINE)
 from obsia_ui import ligne_de_tour as ldt  # noqa: E402
 
 ECHECS = []
-CARNET = "0-PROJETS/X/carnets/2026-11-11-X-essai.md"
+CARNET = "PROJETS/X/carnets/2026-11-11-X-essai.md"
 EQUIPE = ["assistant", "visionnaire"]
 
 
@@ -172,7 +172,7 @@ def main():
              lire(sans).endswith("- dernière ligne sans saut\n" + ligne + "\n"), lire(sans)[-120:])
 
     # 9. chemin à espaces et accents, deux tours de suite
-    accents = "0-PROJETS/Optimisation écosystèmes X/carnets/2026-11-20-Optimisation écosystèmes X-essai.md"
+    accents = "PROJETS/Optimisation écosystèmes X/carnets/2026-11-20-Optimisation écosystèmes X-essai.md"
     ea = coffre_neuf(accents)
     try:
         ldt.inscrire(ea, accents, ligne, precedente=None)

@@ -8,7 +8,7 @@
 # de `main` et ne déploie que s'il diffère du HEAD du clone de service.
 #
 # Le clone de service est celui où vit ce script — sur `ia`,
-# `/srv/mon-coffre/0-PROJETS/OBSIA-UI/code` (méthode constante depuis la
+# `/srv/mon-coffre/PROJETS/OBSIA-UI/code` (méthode constante depuis la
 # première trace de déploiement). Le service, l'écoute, le venv et les
 # vérifications relèvent de `lancer-obsia-ui.sh`, qui reste l'unique pilotage :
 # ce script ne fait que décider **si** l'instance doit suivre `main`, et

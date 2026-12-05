@@ -67,7 +67,7 @@ DOMAINES = {
         # les non-lus ouvrent — éteint par défaut (cadrage T3, Q1)
         "_courrier_apres_tour", "_courrier_un_tour",
         # T3b du courrier : le geste de la personne qui traite un message reçu —
-        # marque `traité:` et rangement §7.4 dans 0-MEMOIRES/courrier/
+        # marque `traité:` et rangement §7.4 dans MEMOIRES/courrier/
         "_post_courrier_traite",
         "_post_carte_reseau",
     },

@@ -37,12 +37,12 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     binaires = os.path.join(racine, "bin")
-    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "0-PROJETS", "demo"),
+    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "PROJETS", "demo"),
               donnees, binaires):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\n---\n\nFICHE.\n")
-    cible = os.path.join(coffre, "0-PROJETS", "demo", "ecrit.md")
+    cible = os.path.join(coffre, "PROJETS", "demo", "ecrit.md")
     env_agent = os.path.join(racine, "env-agent.json")
     with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
         f.write(f"#!{sys.executable}\nimport json, os, sys\njson.dump(dict(os.environ), open({env_agent!r}, 'w'))\n"
@@ -152,11 +152,11 @@ def main():
         _, s3 = appel("POST", "/sessions", {})
         verifier("un fil neuf sur la version par défaut part à son niveau", s3.get("niveau") == "confiance", s3)
         # Par un chantier : le carnet nomme l'agent, la version de l'agent donne le niveau.
-        carnets = os.path.join(coffre, "0-PROJETS", "demo", "carnets")
+        carnets = os.path.join(coffre, "PROJETS", "demo", "carnets")
         os.makedirs(carnets, exist_ok=True)
         with open(os.path.join(carnets, "2026-10-31-demo.md"), "w", encoding="utf-8") as f:
             f.write("---\ntype: carnet\nagent: assistant\nprojet: demo\nstatut: en cours\n---\n# demo\n")
-        _, s4 = appel("POST", "/sessions", {"chantier": "0-PROJETS/demo/carnets/2026-10-31-demo.md"})
+        _, s4 = appel("POST", "/sessions", {"chantier": "PROJETS/demo/carnets/2026-10-31-demo.md"})
         verifier("une session ouverte par un chantier part au niveau de la version", s4.get("niveau") == "confiance",
                  (s4.get("niveau"), s4.get("erreur")))
         # US-78 : changer de version en cours de route ne change pas le niveau.

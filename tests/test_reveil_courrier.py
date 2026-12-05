@@ -243,7 +243,7 @@ def main():
     poser_message(coffre9, "2026-11-12-11h00-repli.md", pour="", projet="obsia",
                   sujet="repli par le chantier")
     session9 = magasin.creer("assistant", "acp", "opencode",
-                             chantier="0-PROJETS/obsia/courrier-inter-agents/carnets/x.md")
+                             chantier="PROJETS/obsia/courrier-inter-agents/carnets/x.md")
     faux9 = FauxServeur(magasin, coffre9)
     un_tour(faux9, session9.id)
     verifier("9. sans champ projet, le chemin du chantier sert de repli",

@@ -62,14 +62,14 @@ def zones_autorisees(
 ) -> list[str]:
     """Chemins absolus et résolus des zones où l'agent **écrit** (§7.3) :
 
-    - `0-EN-VRAC/`, `0-SAVOIRS/`, `_MAINTENANCE/`, `0-PROJETS/` (en entier,
+    - `EN-VRAC/`, `SAVOIRS/`, `_MAINTENANCE/`, `PROJETS/` (en entier,
       décision de l'utilisateur : chaque écriture lui est de toute façon
       demandée) ;
-    - `0-MEMOIRES/préférences/`, `0-MEMOIRES/<nom_agent>/expériences/` (jamais
-      celles d'un autre agent), `0-MEMOIRES/courrier/` (la boîte commune du
+    - `MEMOIRES/préférences/`, `MEMOIRES/<nom_agent>/expériences/` (jamais
+      celles d'un autre agent), `MEMOIRES/courrier/` (la boîte commune du
       courrier inter-agents, annexe `contrat-courrier.md` : elle n'appartient à
       aucun agent, donc elle ne suit pas la règle des expériences),
-      `0-PERSONNELS/profil-utilisateur.md` ;
+      `PERSONNELS/profil-utilisateur.md` ;
     - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
       clause de transition du contrat court ;
     - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`.
@@ -84,10 +84,10 @@ def zones_autorisees(
         return _norme(os.path.join(chemin_coffre, *morceaux))
 
     return [
-        r("0-EN-VRAC"), r("0-SAVOIRS"), r("_MAINTENANCE"), r("0-PROJETS"),
-        r("0-MEMOIRES", "préférences"), r("0-MEMOIRES", nom_agent, "expériences"),
-        r("0-MEMOIRES", "courrier"),
-        r("0-PERSONNELS", "profil-utilisateur.md"),
+        r("EN-VRAC"), r("SAVOIRS"), r("_MAINTENANCE"), r("PROJETS"),
+        r("MEMOIRES", "préférences"), r("MEMOIRES", nom_agent, "expériences"),
+        r("MEMOIRES", "courrier"),
+        r("PERSONNELS", "profil-utilisateur.md"),
         r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
     ] + _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
 

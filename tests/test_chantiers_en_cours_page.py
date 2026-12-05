@@ -126,19 +126,19 @@ def fabriquer_coffre():
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write(AGENT)
     for projet, carnet in (("alpha", CARNET_ALPHA), ("bêta", CARNET_BETA)):
-        dossier_carnets = os.path.join(coffre, "0-PROJETS", projet, "carnets")
+        dossier_carnets = os.path.join(coffre, "PROJETS", projet, "carnets")
         os.makedirs(dossier_carnets)
         with open(os.path.join(dossier_carnets, f"2026-10-25-{projet}.md"), "w", encoding="utf-8") as f:
             f.write(carnet)
     # Delta : un carnet `clos` — pas un chantier en cours.
-    dossier_carnets_delta = os.path.join(coffre, "0-PROJETS", "delta", "carnets")
+    dossier_carnets_delta = os.path.join(coffre, "PROJETS", "delta", "carnets")
     os.makedirs(dossier_carnets_delta)
     with open(os.path.join(dossier_carnets_delta, "2026-10-20-delta.md"), "w", encoding="utf-8") as f:
         f.write(CARNET_DELTA_CLOS)
     # Gamma : deux carnets dans le même dossier. L'ancien est créé en premier
     # (mtime plus ancien), le nouveau en second (mtime plus récent) — c'est le
     # nouveau que `GET /chantiers` rend comme représentant du dossier.
-    dossier_carnets_gamma = os.path.join(coffre, "0-PROJETS", "gamma", "carnets")
+    dossier_carnets_gamma = os.path.join(coffre, "PROJETS", "gamma", "carnets")
     os.makedirs(dossier_carnets_gamma)
     with open(os.path.join(dossier_carnets_gamma, "2026-10-24-gamma-ancien.md"), "w", encoding="utf-8") as f:
         f.write(CARNET_GAMMA_ANCIEN)
@@ -180,7 +180,7 @@ def derouler(node, coffre):
     magasin = MagasinDeSessions(donnees)
     session_gamma = magasin.creer(
         "assistant", "openai_compat", "test-model",
-        chantier="0-PROJETS/gamma/carnets/2026-10-24-gamma-ancien.md",
+        chantier="PROJETS/gamma/carnets/2026-10-24-gamma-ancien.md",
     )
     session_gamma.nom = "gamma-ancien"
     magasin._sauvegarder(session_gamma)
@@ -191,7 +191,7 @@ def derouler(node, coffre):
     # résiduel remonté par la relecture de la correction PR #93.
     session_delta = magasin.creer(
         "assistant", "openai_compat", "test-model",
-        chantier="0-PROJETS/delta/carnets/2026-10-20-delta.md",
+        chantier="PROJETS/delta/carnets/2026-10-20-delta.md",
     )
     session_delta.nom = "delta-clos"
     magasin._sauvegarder(session_delta)

@@ -8,7 +8,7 @@ Ce que cette suite prouve, sur un vrai serveur et un agent ACP factice :
      aussi tant que sa confirmation n'existe pas (tranche D) ; une session
      inconnue répond 404 ;
   2. le niveau d'une session ne touche pas celui d'une autre ;
-  3. bout à bout : l'agent demande à écrire dans `0-PROJETS/` — en Prudent la
+  3. bout à bout : l'agent demande à écrire dans `PROJETS/` — en Prudent la
      question est posée, en Autonome l'écriture est accordée d'office, le
      fichier est écrit par l'agent et le fil dit « acceptee_auto ».
 """
@@ -40,12 +40,12 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     binaires = os.path.join(racine, "bin")
-    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "0-PROJETS", "demo"),
+    for d in (os.path.join(coffre, "OBSIA", "IA", "agents"), os.path.join(coffre, "PROJETS", "demo"),
               donnees, binaires):
         os.makedirs(d, exist_ok=True)
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: l'agent assistant\nread_only: false\n---\n\nFICHE.\n")
-    cible = os.path.join(coffre, "0-PROJETS", "demo", "ecrit.md")
+    cible = os.path.join(coffre, "PROJETS", "demo", "ecrit.md")
     env_agent = os.path.join(racine, "env-agent.json")
     with open(os.path.join(binaires, "opencode"), "w", encoding="utf-8") as f:
         f.write(f"#!{sys.executable}\nimport json, os, sys\njson.dump(dict(os.environ), open({env_agent!r}, 'w'))\n"
@@ -124,7 +124,7 @@ def main():
         # -- 3. bout à bout ---------------------------------------------------
         appel("POST", f"/sessions/{autre}/tours", {"instruction": "Écris."})
         p = permission_du_dernier_tour(autre, ("en_attente", "acceptee_auto", "hors_zone"))
-        verifier("en prudent, l'écriture dans 0-PROJETS se demande", p and p["statut"] == "en_attente", p)
+        verifier("en prudent, l'écriture dans PROJETS se demande", p and p["statut"] == "en_attente", p)
         if p:
             appel("POST", f"/sessions/{autre}/permissions", {"id": p["id"], "accepte": False})
 

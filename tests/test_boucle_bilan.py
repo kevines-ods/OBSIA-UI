@@ -96,9 +96,9 @@ def main():
     with open(os.path.join(coffre, *registre.CHEMIN_SCHEMA), "w") as f:
         json.dump(SCHEMA, f)
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"), exist_ok=True)
-    equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
     os.makedirs(equipes)
-    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "carnets"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "carnets"))
     os.makedirs(os.path.join(coffre, "_MAINTENANCE"))
     os.makedirs(donnees)
     with open(os.path.join(coffre, CARNET), "w") as f:

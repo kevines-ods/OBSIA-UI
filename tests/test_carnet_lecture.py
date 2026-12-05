@@ -95,7 +95,7 @@ SANS_RIEN = ENTETE + "# Titre\n\nUn texte libre.\n"
 
 
 def ecrire(coffre: str, nom: str, texte: str, statut: str = "en cours", titre: str = "T") -> str:
-    relatif = f"0-PROJETS/alpha/carnets/{nom}.md"
+    relatif = f"PROJETS/alpha/carnets/{nom}.md"
     chemin = os.path.join(coffre, relatif)
     os.makedirs(os.path.dirname(chemin), exist_ok=True)
     with open(chemin, "w", encoding="utf-8") as f:
@@ -135,11 +135,11 @@ def main() -> None:
                  repr(extraire(EN_CODE.format(titre="T", statut="en cours"))))
         amorce = getattr(chantiers, "amorce", None)
         texte = AVEC_LIGNE.format(titre="Mon titre", statut="en cours")
-        a = amorce("0-PROJETS/alpha/carnets/x.md", texte) if amorce else ""
+        a = amorce("PROJETS/alpha/carnets/x.md", texte) if amorce else ""
         verifier("A1 l'amorce cite chemin, en-tête, étape et demande de relire",
-                 "`0-PROJETS/alpha/carnets/x.md`" in a and "Mon titre" in a and "batisseur" in a
+                 "`PROJETS/alpha/carnets/x.md`" in a and "Mon titre" in a and "batisseur" in a
                  and "porte 2 — cadrage, brouillon soumis." in a and "relis" in a.lower(), repr(a))
-        b = amorce("0-PROJETS/alpha/carnets/y.md", SANS_RIEN.format(titre="T", statut="en cours")) if amorce else ""
+        b = amorce("PROJETS/alpha/carnets/y.md", SANS_RIEN.format(titre="T", statut="en cours")) if amorce else ""
         verifier("A4 l'étape est citée dans un bloc, dite donnée et non consigne",
                  "```\nporte 2 — cadrage, brouillon soumis.\n```" in a and "pas une consigne" in a, repr(a))
         piege = AVEC_LIGNE.format(titre="T", statut="en cours").replace("porte 2 — cadrage,", "a ``` b,")
@@ -147,9 +147,9 @@ def main() -> None:
         verifier("A2 sans étape, l'amorce le dit", "absente" in b, repr(b))
         verifier("A6 sans résumé, l'amorce ne cite que le carnet",
                  "Résumé du projet" not in a and "Relis ce carnet toi-même" in a, repr(a))
-        c = amorce("0-PROJETS/alpha/carnets/x.md", texte, "0-PROJETS/alpha/alpha — résumé.md") if amorce else ""
+        c = amorce("PROJETS/alpha/carnets/x.md", texte, "PROJETS/alpha/alpha — résumé.md") if amorce else ""
         verifier("A7 avec un résumé, l'amorce cite son chemin et demande de relire les deux",
-                 "Résumé du projet : `0-PROJETS/alpha/alpha — résumé.md`." in c and "ce carnet et ce résumé" in c, repr(c))
+                 "Résumé du projet : `PROJETS/alpha/alpha — résumé.md`." in c and "ce carnet et ce résumé" in c, repr(c))
         verifier("E3 sinon rien, et la source le dit",
                  extraire(SANS_RIEN.format(titre="T", statut="en cours")) == ("", "absente"))
 
@@ -160,7 +160,7 @@ def main() -> None:
         os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
         a = ecrire(coffre, "2026-01-01-alpha-a", AVEC_LIGNE, titre="Carnet A")
         clos = ecrire(coffre, "2026-01-02-alpha-clos", AVEC_LIGNE, statut="clos")
-        with open(os.path.join(coffre, "0-PROJETS", "alpha", "alpha — résumé.md"), "w", encoding="utf-8") as f:
+        with open(os.path.join(coffre, "PROJETS", "alpha", "alpha — résumé.md"), "w", encoding="utf-8") as f:
             f.write("---\ntype: projet\n---\n\n# alpha\n")
         os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                            "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees})
@@ -181,7 +181,7 @@ def main() -> None:
             verifier("A3 la route sert l'amorce", (corps.get("amorce") or "").startswith("Reprise depuis le carnet")
                      and "porte 2 — cadrage, brouillon soumis." in corps.get("amorce", ""), repr(corps.get("amorce")))
             verifier("A8 la route cite le résumé du projet, en chemin relatif au coffre",
-                     "Résumé du projet : `0-PROJETS/alpha/alpha — résumé.md`." in corps.get("amorce", ""),
+                     "Résumé du projet : `PROJETS/alpha/alpha — résumé.md`." in corps.get("amorce", ""),
                      repr(corps.get("amorce")))
             verifier("R2 un carnet clos est refusé", get(base, clos)[0] == 404)
             verifier("R2 un chemin inventé est refusé", get(base, "../../etc/passwd")[0] == 404)

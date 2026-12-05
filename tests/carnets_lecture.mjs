@@ -55,12 +55,12 @@ async function main() {
       return { boutons: b.map((x) => ({ dossier: x.dataset.carnets, compte: x.querySelector(".compte").textContent, deplie: x.getAttribute("aria-expanded") })) };
     })()`)) });
 
-    await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
+    await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
     await attendre(200);
     emettre({ scenario: `liste-${suffixe}`, ...(await evaluer(`(() => {
       const ul = document.querySelector("ul.sous-carnets");
       return {
-        deplie: document.querySelector('button[data-carnets="0-PROJETS/alpha"]').getAttribute("aria-expanded"),
+        deplie: document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded"),
         titres: ul ? [...ul.querySelectorAll("button[data-lire-carnet]")].map((x) => x.textContent) : [],
         carnets: ul ? [...ul.querySelectorAll("button[data-lire-carnet]")].map((x) => x.dataset.lireCarnet) : [],
       };
@@ -75,10 +75,10 @@ async function main() {
     await capturer(`2026-11-14-carnets-t2-menu-${suffixe}.png`);
 
     for (const [nom, carnet] of [
-      ["ligne", "0-PROJETS/alpha/carnets/2026-11-02-alpha-cadrage.md"],
-      ["absente", "0-PROJETS/alpha/carnets/2026-11-01-alpha-libre.md"],
+      ["ligne", "PROJETS/alpha/carnets/2026-11-02-alpha-cadrage.md"],
+      ["absente", "PROJETS/alpha/carnets/2026-11-01-alpha-libre.md"],
     ]) {
-      await evaluer(`document.querySelector('button[data-carnets="0-PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="0-PROJETS/alpha"]').click()`);
+      await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
       if (mobile) {
         await evaluer(`document.getElementById("panneau-gauche").classList.contains("ouvert-mobile") || document.getElementById("bouton-conversations").click()`);
         await attendre(200);

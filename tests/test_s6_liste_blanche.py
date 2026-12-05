@@ -44,7 +44,7 @@ os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
 DONNEES = os.path.join(FAUX_XDG, "donnees")
 CHANTIER = os.path.join(FAUX_XDG, "chantier")
 COFFRE = os.path.join(FAUX_XDG, "coffre")
-OUVERT = os.path.join(COFFRE, "0-EN-VRAC", "v1")
+OUVERT = os.path.join(COFFRE, "EN-VRAC", "v1")
 
 from obsia_ui import bac, relais  # noqa: E402
 

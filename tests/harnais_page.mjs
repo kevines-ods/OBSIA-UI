@@ -180,8 +180,8 @@ function donneesPlausibles(methode, chemin) {
   if (chemin === "/sessions" && methode === "POST") return { id: "s1" };
   if (chemin === "/chantiers") {
     return {
-      chantiers: [{ nom: "Un chantier", carnet: "0-PROJETS/x/carnets/c.md", agent: "assistant", dossier: "0-PROJETS/x" }],
-      courant: "0-PROJETS/x/carnets/c.md",
+      chantiers: [{ nom: "Un chantier", carnet: "PROJETS/x/carnets/c.md", agent: "assistant", dossier: "PROJETS/x" }],
+      courant: "PROJETS/x/carnets/c.md",
     };
   }
   if (chemin === "/equipes") {
@@ -189,7 +189,7 @@ function donneesPlausibles(methode, chemin) {
       equipes: [
         {
           nom: "Revue de code",
-          chantier: "0-PROJETS/x/carnets/c.md",
+          chantier: "PROJETS/x/carnets/c.md",
           agents: [{ agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" }],
         },
       ],
@@ -242,24 +242,24 @@ function donneesPlausibles(methode, chemin) {
       chemin: "",
       parent: null,
       entrees: [
-        { nom: "0-SAVOIRS", chemin: "0-SAVOIRS", type: "dossier", octets: null },
+        { nom: "SAVOIRS", chemin: "SAVOIRS", type: "dossier", octets: null },
         { nom: "OBSIA", chemin: "OBSIA", type: "dossier", octets: null },
         { nom: "note.md", chemin: "note.md", type: "fichier", octets: 412 },
       ],
     };
   }
-  if (chemin === "/coffre?chemin=0-SAVOIRS") {
+  if (chemin === "/coffre?chemin=SAVOIRS") {
     return {
-      chemin: "0-SAVOIRS",
+      chemin: "SAVOIRS",
       parent: "",
       entrees: [
-        { nom: "note.md", chemin: "0-SAVOIRS/note.md", type: "fichier", octets: 412 },
-        { nom: "vide.txt", chemin: "0-SAVOIRS/vide.txt", type: "fichier", octets: 0 },
+        { nom: "note.md", chemin: "SAVOIRS/note.md", type: "fichier", octets: 412 },
+        { nom: "vide.txt", chemin: "SAVOIRS/vide.txt", type: "fichier", octets: 0 },
       ],
     };
   }
-  if (chemin === "/coffre/fichier?chemin=0-SAVOIRS%2Fnote.md") {
-    return { chemin: "0-SAVOIRS/note.md", texte: "Une note.\n", octets: 10 };
+  if (chemin === "/coffre/fichier?chemin=SAVOIRS%2Fnote.md") {
+    return { chemin: "SAVOIRS/note.md", texte: "Une note.\n", octets: 10 };
   }
   if (chemin === "/agents") return { agents: [{ nom: "assistant" }] };
   if (chemin === "/agents-cli") return { agents: [] };
@@ -1260,7 +1260,7 @@ async function scenarioServeursMcp() {
 // Phase 14 : les fichiers du coffre, en lecture seule.
 //
 // Ce scénario ne vérifie pas seulement que la liste s'affiche : il vérifie que
-// la page **ne compose pas** de chemin. Elle reçoit « 0-SAVOIRS/note.md » du
+// la page **ne compose pas** de chemin. Elle reçoit « SAVOIRS/note.md » du
 // serveur, et c'est ce qu'elle redemande — un « .. » fabriqué côté page serait
 // un chemin que le serveur n'a jamais validé.
 //
@@ -1279,12 +1279,12 @@ async function scenarioFichiersCoffre() {
   const visible = page.el("fichiers").style.display;
 
   await page.evenement("fichiers", "click", {
-    target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "0-SAVOIRS" } }) },
+    target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "SAVOIRS" } }) },
   });
   const dossier = String(page.el("fichiers").innerHTML);
 
   // Relecture de la PR #43, point (c) : le geste « remonter » doit demander le
-  // **parent** reçu du serveur (`parent: ""` pour 0-SAVOIRS), pas le dossier
+  // **parent** reçu du serveur (`parent: ""` pour SAVOIRS), pas le dossier
   // qu'on vient de quitter. Sans ce contrôle, une régression qui transmettrait
   // le chemin courant laisserait le panneau sur place, sans que rien ne
   // proteste : aucune autre suite ne rejoue ce geste.
@@ -1299,12 +1299,12 @@ async function scenarioFichiersCoffre() {
   const racineRetrouvee = String(page.el("fichiers").innerHTML);
 
   await page.evenement("fichiers", "click", {
-    target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
+    target: { closest: () => ({ dataset: { coffre: "lire", chemin: "SAVOIRS/note.md" } }) },
   });
   const fichier = String(page.el("fichiers").innerHTML);
 
   await page.evenement("fichiers", "click", {
-    target: { closest: () => ({ dataset: { coffre: "copier", chemin: "0-SAVOIRS/note.md" } }) },
+    target: { closest: () => ({ dataset: { coffre: "copier", chemin: "SAVOIRS/note.md" } }) },
   });
   const apresCopie = String(page.el("fichiers").innerHTML);
 
@@ -1320,7 +1320,7 @@ async function scenarioFichiersCoffre() {
     ),
     verif(
       "la racine s'affiche avec ses dossiers et ses fichiers",
-      visible === "block" && racine.includes("0-SAVOIRS") && racine.includes("note.md"),
+      visible === "block" && racine.includes("SAVOIRS") && racine.includes("note.md"),
       "panneau : " + racine.slice(0, 200),
     ),
     verif(
@@ -1330,14 +1330,14 @@ async function scenarioFichiersCoffre() {
     ),
     verif(
       "ouvrir un dossier redemande exactement le chemin reçu, sans le composer",
-      lus.includes("/coffre?chemin=0-SAVOIRS") && dossier.includes("vide.txt"),
+      lus.includes("/coffre?chemin=SAVOIRS") && dossier.includes("vide.txt"),
       "appels : " + lus.join(" | "),
     ),
     verif(
       "remonter demande le dossier parent, pas celui qu'on vient de quitter",
       apresMontee.length === 1 && apresMontee[0] === "/coffre?chemin=",
       "appels après le geste : " + (apresMontee.join(" | ") || "(aucun)") +
-        " — le dossier courant était 0-SAVOIRS",
+        " — le dossier courant était SAVOIRS",
     ),
     verif(
       "après avoir remonté, le panneau montre de nouveau la racine",
@@ -1346,7 +1346,7 @@ async function scenarioFichiersCoffre() {
     ),
     verif(
       "un fichier ouvert montre son chemin et son contenu",
-      fichier.includes("0-SAVOIRS/note.md") && fichier.includes("Une note."),
+      fichier.includes("SAVOIRS/note.md") && fichier.includes("Une note."),
       "panneau : " + fichier.slice(0, 240),
     ),
     verif(
@@ -1394,7 +1394,7 @@ const GESTES = [
     geste: "chantiers:click",
     cible: "POST /sessions",
     declencher: (p) =>
-      p.evenement("chantiers", "click", { target: { closest: () => ({ dataset: { chantier: "0-PROJETS/x/carnets/c.md" } }) } }),
+      p.evenement("chantiers", "click", { target: { closest: () => ({ dataset: { chantier: "PROJETS/x/carnets/c.md" } }) } }),
   },
   {
     geste: "equipes:click",
@@ -1509,7 +1509,7 @@ const GESTES = [
     declencher: async (p) => {
       await p.cliquer("bouton-fichiers");
       await p.evenement("fichiers", "click", {
-        target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "0-SAVOIRS" } }) },
+        target: { closest: () => ({ dataset: { coffre: "ouvrir", chemin: "SAVOIRS" } }) },
       });
       await p.evenement("fichiers", "click", {
         target: { closest: () => ({ dataset: { coffre: "monter", chemin: "" } }) },
@@ -1518,10 +1518,10 @@ const GESTES = [
   },
   {
     geste: "fichiers:click",
-    cible: "GET /coffre/fichier?chemin=0-SAVOIRS%2Fnote.md",
+    cible: "GET /coffre/fichier?chemin=SAVOIRS%2Fnote.md",
     declencher: (p) =>
       p.evenement("fichiers", "click", {
-        target: { closest: () => ({ dataset: { coffre: "lire", chemin: "0-SAVOIRS/note.md" } }) },
+        target: { closest: () => ({ dataset: { coffre: "lire", chemin: "SAVOIRS/note.md" } }) },
       }),
   },
   // Phase 16 : « Dicter » est le **seul** geste de la voix qui parte d'un clic.
@@ -1655,7 +1655,7 @@ async function scenarioBacSelonNiveau() {
   };
   const resultats = [];
   for (const [id, attendu] of [
-    ["v-prudent", "Dans le bac (coffre en lecture, écrit dans 0-EN-VRAC/&lt;version&gt;/, réseau par le relais)"],
+    ["v-prudent", "Dans le bac (coffre en lecture, écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais)"],
     ["v-editeur", "Hors bac (écrit dans les zones permises, réseau direct)"],
   ]) {
     const p = await ouvrirEtLaisserFaire(plan(id));
@@ -1677,7 +1677,7 @@ async function scenarioBacSelonNiveau() {
 // longue se lirait comme une panne.
 async function scenarioFileSousAgents() {
   const carteEnFile = {
-    id: "c1", appelant: "assistant", tache: "télécharger les données", chemins: ["0-PROJETS/x"],
+    id: "c1", appelant: "assistant", tache: "télécharger les données", chemins: ["PROJETS/x"],
     statut: "en_file", rang: 2,
   };
   const carteTerminee = {
@@ -1795,17 +1795,17 @@ async function scenarioEcritureParCarte() {
 // propre route, et elle porte true ou false : la page ne devine rien.
 async function scenarioEcritureDemandee() {
   const attente = {
-    id: "e1", chemin: "0-EN-VRAC/idee.md", zone: "contribution",
+    id: "e1", chemin: "EN-VRAC/idee.md", zone: "contribution",
     plus: 1, moins: 1,
-    diff: "--- a/0-EN-VRAC/idee.md\n+++ b/0-EN-VRAC/idee.md\n@@ -1 +1,2 @@\n idée\n+une ligne écrite",
+    diff: "--- a/EN-VRAC/idee.md\n+++ b/EN-VRAC/idee.md\n@@ -1 +1,2 @@\n idée\n+une ligne écrite",
     etat: "attente",
   };
   const constatee = {
-    id: "e2", chemin: "0-SAVOIRS/note.md", zone: "savoirs",
+    id: "e2", chemin: "SAVOIRS/note.md", zone: "savoirs",
     plus: 2, moins: 1, diff: "", etat: "constatee",
   };
   const nonConstatee = {
-    id: "e3", chemin: "0-EN-VRAC/autre.md", zone: "contribution",
+    id: "e3", chemin: "EN-VRAC/autre.md", zone: "contribution",
     plus: 0, moins: 0, diff: "", etat: "non_constatee",
     raison: "le fichier a changé depuis l'aperçu : redemande",
   };
@@ -1816,7 +1816,7 @@ async function scenarioEcritureDemandee() {
         {
           ...TOUR_DU_FIL, num: 1, reponse: "",
           sous_agent: {
-            id: "c1", appelant: "assistant", tache: "écrire une note", chemins: ["0-EN-VRAC/"],
+            id: "c1", appelant: "assistant", tache: "écrire une note", chemins: ["EN-VRAC/"],
             statut: "en_cours", ecritures: [attente],
           },
         },
@@ -1836,7 +1836,7 @@ async function scenarioEcritureDemandee() {
   const resultats = [
     verif(
       "la carte montre le chemin qui serait écrit",
-      fil.includes("0-EN-VRAC/idee.md"),
+      fil.includes("EN-VRAC/idee.md"),
       "fil : « " + fil.slice(0, 240) + " »",
     ),
     verif(
@@ -2057,7 +2057,7 @@ function sessionEquipe(presence, tours) {
     id: "s1",
     agent: "contradicteur",
     modele: "claude",
-    chantier: "0-PROJETS/x/carnets/c.md",
+    chantier: "PROJETS/x/carnets/c.md",
     equipe: { nom: "Revue de code", agents: EQUIPE_CINQ },
     tours,
     presence_agents: presence,
@@ -2227,7 +2227,7 @@ async function scenarioEquipeNomHorsAttribut() {
           id: "s1",
           agent: NOM_QUI_SORT,
           modele: "qwen3",
-          chantier: "0-PROJETS/x/carnets/c.md",
+          chantier: "PROJETS/x/carnets/c.md",
           equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "openai_compat", modele: "qwen3", role: "piégé" }] },
           tours: [],
           presence_agents: { [NOM_QUI_SORT]: "present" },
@@ -2853,7 +2853,7 @@ async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un
       traite = true;
       return {
         statut: 200,
-        corps: { courrier: { nom, statut: "traite", archive: "0-MEMOIRES/courrier/" + nom } },
+        corps: { courrier: { nom, statut: "traite", archive: "MEMOIRES/courrier/" + nom } },
       };
     }
     return { statut: 200, corps: donneesPlausibles(methode, chemin) };
@@ -2874,7 +2874,7 @@ async function scenarioCourrierTraite() {  // T3b : un message reçu, lu dans un
     ),
     verif(
       "elle dit où le message ira, sans faire semblant d'y être déjà",
-      fil.includes("0-MEMOIRES/courrier") && !fil.includes(">Traité<"),
+      fil.includes("MEMOIRES/courrier") && !fil.includes(">Traité<"),
       "fil : « " + fil.slice(0, 240) + " »",
     ),
     verif(

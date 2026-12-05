@@ -71,7 +71,7 @@ read_only: false
 # {nom} de test
 """
 
-CARNET = "0-PROJETS/OBSIA-UI/carnets/2026-11-10-OBSIA-UI-essai.md"
+CARNET = "PROJETS/OBSIA-UI/carnets/2026-11-10-OBSIA-UI-essai.md"
 CARNET_TEXTE = """---
 statut: en cours
 agent: assistant
@@ -109,16 +109,16 @@ def main():
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes"))
     os.makedirs(donnees)
-    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "carnets"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "carnets"))
     os.makedirs(os.path.join(coffre, "_MAINTENANCE"))
     with open(os.path.join(coffre, CARNET), "w") as f:
         f.write(CARNET_TEXTE)
     for nom in ("assistant", "visionnaire"):
         with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w") as f:
             f.write(AGENT.format(nom=nom))
-    equipes = os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes")
+    equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
     with open(os.path.join(equipes, "duo.md"), "w") as f:
         f.write(EQUIPE.format(chantier=f"chantier: {CARNET}\n"))
     with open(os.path.join(equipes, "sans.md"), "w") as f:

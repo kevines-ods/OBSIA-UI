@@ -91,7 +91,7 @@ Corps de carnet, sans importance pour la vérification.
 
 def ecrire_carnet(coffre: str, dossier_chantier: str, nom_fichier: str, *, agent: str,
                   projet: str, statut: str, modifie_le: float) -> str:
-    dossier = os.path.join(coffre, "0-PROJETS", dossier_chantier, "carnets")
+    dossier = os.path.join(coffre, "PROJETS", dossier_chantier, "carnets")
     os.makedirs(dossier, exist_ok=True)
     chemin = os.path.join(dossier, nom_fichier)
     with open(chemin, "w", encoding="utf-8") as f:
@@ -125,13 +125,13 @@ def fabriquer_coffre() -> str:
     ecrire_carnet(coffre, "beta", "2026-08-01-beta-termine.md",
                   agent="assistant", projet="beta", statut="clos",
                   modifie_le=maintenant - 2000)
-    # un chantier **imbriqué** (`0-PROJETS/gamma/delta/`), le plus récent :
+    # un chantier **imbriqué** (`PROJETS/gamma/delta/`), le plus récent :
     # c'est lui le « chantier en cours » à l'ouverture
     ecrire_carnet(coffre, os.path.join("gamma", "delta"), "2026-10-16-delta-en-cours.md",
                   agent="assistant", projet="delta", statut="en cours",
                   modifie_le=maintenant - 10)
     # un index sans frontmatter, qui ne doit pas faire tomber la lecture
-    chemin_sommaire = os.path.join(coffre, "0-PROJETS", "alpha", "carnets", "sommaire.md")
+    chemin_sommaire = os.path.join(coffre, "PROJETS", "alpha", "carnets", "sommaire.md")
     with open(chemin_sommaire, "w", encoding="utf-8") as f:
         f.write("# Sommaire — alpha\n\n- une ligne\n")
     return coffre
@@ -256,7 +256,7 @@ def main() -> int:
     verifier(
         "US-4 : le dossier de travail vient du coffre, pas du nom du chantier",
         courant is not None
-        and courant.dossier == os.path.join(coffre, "0-PROJETS", "gamma", "delta"),
+        and courant.dossier == os.path.join(coffre, "PROJETS", "gamma", "delta"),
         f"dossier : {courant.dossier if courant else None!r}",
     )
 
@@ -321,7 +321,7 @@ def main() -> int:
     # C'est la correction d'un choix de la phase 7, qui restreignait le dossier
     # au chantier en cours. Un chantier est un contexte à présenter, pas une
     # clôture : re-restreindre ce dossier fera tomber cette vérification.
-    dossier_du_chantier = os.path.join(coffre, "0-PROJETS", "gamma", "delta")
+    dossier_du_chantier = os.path.join(coffre, "PROJETS", "gamma", "delta")
     recus: dict = {}
 
     class FauxAcp:
@@ -363,7 +363,7 @@ def main() -> int:
 
     code, refus = requete(
         "POST", f"{base}/sessions", jeton,
-        {"chantier": os.path.join("0-PROJETS", "..", "..", "etc")},
+        {"chantier": os.path.join("PROJETS", "..", "..", "etc")},
     )
     verifier(
         "US-4 : un chantier qui n'est pas dans la liste est refusé (400)",

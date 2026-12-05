@@ -146,7 +146,7 @@ def main():
     binaires = os.path.join(racine, "bin")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-    os.makedirs(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes"))
     os.makedirs(fiches)
     os.makedirs(donnees)
     os.makedirs(binaires)
@@ -157,7 +157,7 @@ def main():
     # l'agent hors équipe déclare aussi l'outil de délégation
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "etranger.md"), "w") as f:
         f.write(agent_fiche("etranger", ["alpha", "proposer-un-sous-agent"]))
-    with open(os.path.join(coffre, "0-PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
+    with open(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
         f.write(EQUIPE)
     with open(os.path.join(fiches, "alpha.md"), "w") as f:
         f.write(FICHE_MCP)

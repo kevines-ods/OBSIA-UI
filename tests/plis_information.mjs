@@ -22,7 +22,7 @@ const [url, idSession] = process.argv.slice(2);
 const sortieLongue = Array.from({ length: 12 }, (_, i) => `ligne ${i + 1} de la sortie`).join("\n");
 const appels = Array.from({ length: 8 }, (_, i) => ({ nom: `outil ${i + 1}`, cible: `chemin/${i}`, issue: "fait" }));
 const avisLong = `MCP « coffre-parent » non envoyé : <b>ceci n'est pas du gras</b> — ` + Array.from({ length: 40 }, (_, i) => `raison ${i + 1}`).join(", ");
-const commandeLongue = `cd "/srv/mon-coffre"; f="0-PROJETS/x/carnets/c.md"; echo '- 2026-11-18 — résumé mis à jour' >> "$f"; git add "$f"; git commit -q -m "consigne" && git log -1 --format=%h; git status --short | grep -i optimisation`;
+const commandeLongue = `cd "/srv/mon-coffre"; f="PROJETS/x/carnets/c.md"; echo '- 2026-11-18 — résumé mis à jour' >> "$f"; git add "$f"; git commit -q -m "consigne" && git log -1 --format=%h; git status --short | grep -i optimisation`;
 const tacheLongue = "Lecture seule : les 88 % de M0 sont-ils des jetons ou du coût facturé ? " + Array.from({ length: 30 }, (_, i) => `ligne ${i + 1} du journal brut de M0 recopié dans la consigne`).join(" ");
 const etat = JSON.stringify({
   id: idSession, agent: "assistant", tours: [
@@ -30,24 +30,24 @@ const etat = JSON.stringify({
       terminal: { en_cours: false, code: 0, commande: "gcc --version", sortie: sortieLongue },
       appels_harnais: appels,
       permission: { id: "p1", statut: "en_attente", genre: "ecriture_zone", titre: "Écrire une note",
-        chemins: ["0-EN-VRAC/note.md"], niveau: "prudent", apercu: "ligne 1\nligne 2" },
+        chemins: ["EN-VRAC/note.md"], niveau: "prudent", apercu: "ligne 1\nligne 2" },
       avis: ["tour terminé sans erreur"] },
     { agent: "assistant", instruction: "délègue", reponse: "…", termine: false,
       sous_agent: { id: "sa1", statut: "en_cours", appelant: "assistant", tache: "lire pour moi", niveau: "prudent",
-        evenements: [{ title: "lecture", chemin: "0-SAVOIRS/note.md", status: "completed" },
-                     { title: "outil", chemin: "0-EN-VRAC/note.md", status: "completed" }],
-        ecritures: [{ id: "e1", chemin: "0-EN-VRAC/note.md", zone: "0-EN-VRAC", plus: 2, moins: 1,
+        evenements: [{ title: "lecture", chemin: "SAVOIRS/note.md", status: "completed" },
+                     { title: "outil", chemin: "EN-VRAC/note.md", status: "completed" }],
+        ecritures: [{ id: "e1", chemin: "EN-VRAC/note.md", zone: "EN-VRAC", plus: 2, moins: 1,
                       diff: "> du texte ajouté", etat: "constatee" }] } },
     { agent: "assistant", instruction: "envoie", reponse: "voilà", termine: true,
       raisonnement: "je pèse les deux options avant d'envoyer",
       avis: [avisLong],
       erreur: Array.from({ length: 10 }, (_, i) => `trace ${i + 1} de l'erreur`).join("\n"),
       courrier: { statut: "en_attente", de: "assistant", pour: "contradicteur", projet: "OBSIA-UI",
-        sujet: "Relecture", date: "2026-11-17", chemin: "0-MEMOIRES/courrier/message.md",
+        sujet: "Relecture", date: "2026-11-17", chemin: "MEMOIRES/courrier/message.md",
         apercu: Array.from({ length: 20 }, (_, i) => `ligne ${i + 1} du message à envoyer`).join("\n") } },
     { agent: "assistant", instruction: "lance seul", reponse: "voilà", termine: true,
       permission: { id: "p2", statut: "acceptee_auto", genre: "commande", titre: "Livrer la consigne",
-        niveau: "autonome", commande: `bash <<'EOF'\ngit add -A && git commit -m "Consigne"\ngh pr comment 236 --body-file /srv/mon-coffre/0-PROJETS/OBSIA-UI/carnets/carnet.md\nEOF` } },
+        niveau: "autonome", commande: `bash <<'EOF'\ngit add -A && git commit -m "Consigne"\ngh pr comment 236 --body-file /srv/mon-coffre/PROJETS/OBSIA-UI/carnets/carnet.md\nEOF` } },
     { agent: "assistant", instruction: "propose", reponse: "…", termine: false,
       sous_agent: { id: "sa2", statut: "proposee", appelant: "assistant",
         tache: "lire le contrat pour moi", chemins: ["OBSIA/IA/system/VAULT-CONTRACT.md"], version_id: "v9",

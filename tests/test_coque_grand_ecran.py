@@ -48,7 +48,7 @@ def main():
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"), exist_ok=True)
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
-    carnets = os.path.join(coffre, "0-PROJETS", "Essai", "carnets")
+    carnets = os.path.join(coffre, "PROJETS", "Essai", "carnets")
     os.makedirs(carnets, exist_ok=True)
     with open(os.path.join(carnets, "2026-10-20-Essai-chantier.md"), "w", encoding="utf-8") as f:
         f.write("---\nschema: 1\nkind: carnet\nstatut: en cours\nprojet: Essai\nagent: assistant\n---\n\n# Carnet\n")
@@ -65,7 +65,7 @@ def main():
     # session de chaque chantier — il faut une session sous le chantier pour
     # qu'il apparaisse dans le panneau de gauche.
     magasin.creer(agent="assistant", fournisseur="ollama", modele="m",
-                  chantier="0-PROJETS/Essai/carnets/2026-10-20-Essai-chantier.md")
+                  chantier="PROJETS/Essai/carnets/2026-10-20-Essai-chantier.md")
 
     srv = server.construire_serveur(config.charger())
     fil = threading.Thread(target=srv.serve_forever, daemon=True)

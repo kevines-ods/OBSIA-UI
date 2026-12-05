@@ -22,7 +22,7 @@ def est_dans_le_bac(chemins, bac: str) -> bool:
     """Vrai si **tous** les chemins d'une demande d'écriture restent dans le
     dossier ouvert du sous-agent. Bac à sable (2026-11-15, option A validée) :
     la zone d'écriture de la voie sous-agent EST ce dossier — pas l'habituel
-    `0-EN-VRAC/` entier. Le juge et les murs de `bac.commande` disent la même
+    `EN-VRAC/` entier. Le juge et les murs de `bac.commande` disent la même
     chose : ce que l'un refuse, l'autre n'aura pas de toute façon (lecture
     seule), et personne ne se voit accorder ce que la machine ne laissera pas
     faire. Une demande sans chemin reste sans droit.
@@ -43,20 +43,20 @@ def est_dans_le_bac(chemins, bac: str) -> bool:
 def interdite_a_cette_voie(racine: str, chemins) -> bool:
     """Vrai si un chemin d'**écriture** tombe dans une zone qu'un délégué n'écrit pas.
 
-    `0-PROJETS/` est une zone d'écriture du contrat, mais pour la boucle
+    `PROJETS/` est une zone d'écriture du contrat, mais pour la boucle
     principale seulement : là, chaque écriture passe par Kev. Dans la voie
     déléguée personne ne valide, donc l'accorder reviendrait à écrire sans
     témoin. Même raison pour `OBSIA/brouillon/`, et pour les deux surfaces
-    propres à la personne — `0-MEMOIRES/préférences/` et
-    `0-PERSONNELS/profil-utilisateur.md` — que tous les agents partagent.
+    propres à la personne — `MEMOIRES/préférences/` et
+    `PERSONNELS/profil-utilisateur.md` — que tous les agents partagent.
 
     **La lecture reste libre** : c'est l'écriture qui est refusée, et fermer la
     lecture des carnets et des plans priverait le délégué de ce dont il a besoin
     pour travailler. L'appelant ne consulte donc cette fonction que pour les
     genres d'écriture.
     """
-    for interdit in ("0-PROJETS", "OBSIA/brouillon",
-                     "0-MEMOIRES/préférences", "0-PERSONNELS/profil-utilisateur.md"):
+    for interdit in ("PROJETS", "OBSIA/brouillon",
+                     "MEMOIRES/préférences", "PERSONNELS/profil-utilisateur.md"):
         cible = os.path.realpath(os.path.join(racine, interdit))
         for chemin in chemins or ():
             texte = str(chemin)
@@ -123,8 +123,8 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
     if genre in sous_agents.GENRES_D_ECRITURE and interdite_a_cette_voie(
         config.chemin_coffre, chemins
     ):
-        return False, ("0-PROJETS/, OBSIA/brouillon/, 0-MEMOIRES/préférences/ et "
-                       "0-PERSONNELS/profil-utilisateur.md ne sont pas accordés en "
+        return False, ("PROJETS/, OBSIA/brouillon/, MEMOIRES/préférences/ et "
+                       "PERSONNELS/profil-utilisateur.md ne sont pas accordés en "
                        "écriture à un sous-agent : dans la boucle principale, Kev "
                        "valide chaque écriture ; ici personne ne le fait (ce sera T3b).")
     try:

@@ -9,7 +9,7 @@ le §7.4 du contrat (aperçu, copie datée, exécution, consignation). Ce fichie
      et le corps comme `lu:` restent identiques — l'écriture ne touche qu'un
      champ ;
   2. l'archivage §7.4 : le message **quitte** la boîte, arrive dans
-     `0-MEMOIRES/courrier/` sous le même nom et les mêmes octets, avec son
+     `MEMOIRES/courrier/` sous le même nom et les mêmes octets, avec son
      aperçu, sa copie datée et sa ligne de journal — et aucun temporaire ne
      reste ;
   3. les refus, un par un : nom absent ou chemin déguisé, nom déjà pris dans
@@ -72,10 +72,10 @@ def coffre_de_test():
     for nom in ("assistant", "batisseur", "administrateur"):
         with open(os.path.join(agents, f"{nom}.md"), "w", encoding="utf-8") as f:
             f.write(AGENT_MD.format(nom=nom))
-    os.makedirs(os.path.join(racine, "0-PROJETS", "obsia"))
+    os.makedirs(os.path.join(racine, "PROJETS", "obsia"))
     boite = os.path.join(racine, "_MAINTENANCE", "courrier")
     os.makedirs(boite)
-    os.makedirs(os.path.join(racine, "0-MEMOIRES", "courrier"))
+    os.makedirs(os.path.join(racine, "MEMOIRES", "courrier"))
     with open(os.path.join(racine, "_MAINTENANCE", "journal.md"),
               "w", encoding="utf-8") as f:
         f.write("---\nschema: 1\ntype: maintenance\n---\n\n## Journal\n\n")
@@ -123,7 +123,7 @@ def journal(racine):
     return lire(os.path.join(racine, "_MAINTENANCE", "journal.md"))
 
 def dossier_archive(racine):
-    return os.path.join(racine, "0-MEMOIRES", "courrier")
+    return os.path.join(racine, "MEMOIRES", "courrier")
 
 def nouveau(prefixe="message"):
     """Un nom daté à l'heure, comme ceux que la boîte porte vraiment."""
@@ -184,7 +184,7 @@ def verifier_l_archive():
     if apercus:
         contenu = lire(os.path.join(racine, "_MAINTENANCE", "previews", apercus[0]))
         verifier("2. l'aperçu montre le message et son emplacement d'arrivée",
-                 "0-MEMOIRES/courrier" in contenu and "Un corps à retrouver." in contenu,
+                 "MEMOIRES/courrier" in contenu and "Un corps à retrouver." in contenu,
                  contenu[:200])
         verifier("2. l'aperçu dit qui a appliqué : l'interface, sur le geste de la personne",
                  "interface" in contenu and ("geste" in contenu or "personne" in contenu))
@@ -196,12 +196,12 @@ def verifier_l_archive():
                  copie == lire(archive), copie[:80])
     lignes = journal(racine)
     verifier("2. la ligne de journal consigne le rangement",
-             lignes.count("- ") == 1 and nom in lignes and "0-MEMOIRES/courrier" in lignes,
+             lignes.count("- ") == 1 and nom in lignes and "MEMOIRES/courrier" in lignes,
              lignes[-160:])
     verifier("2. aucun temporaire ne reste dans la boîte ni dans l'archive",
              contenu_dossier(racine, "_MAINTENANCE", "courrier") == []
-             and contenu_dossier(racine, "0-MEMOIRES", "courrier") == [nom],
-             contenu_dossier(racine, "0-MEMOIRES", "courrier"))
+             and contenu_dossier(racine, "MEMOIRES", "courrier") == [nom],
+             contenu_dossier(racine, "MEMOIRES", "courrier"))
     verifier("2. l'empreinte d'arrivée n'est pas celle d'avant la marque",
              empreinte(archive) != avant)
 
@@ -281,13 +281,13 @@ def verifier_les_refus():
                      os.path.exists(chemin) and empreinte(chemin) == avant.get(
                          os.path.relpath(chemin, racine)))
             verifier(f"3. refus `{code}` : rien n'est arrivé dans l'archive",
-                     contenu_dossier(racine, "0-MEMOIRES", "courrier") == [])
+                     contenu_dossier(racine, "MEMOIRES", "courrier") == [])
         else:
             verifier(f"3. refus `{code}` : le message reste dans la boîte, marqué",
                      os.path.exists(chemin)
                      and 'traité: "2026-11-12 utilisateur"' in lire(chemin))
             verifier(f"3. refus `{code}` : rien n'est arrivé dans l'archive",
-                     contenu_dossier(racine, "0-MEMOIRES", "courrier") == [])
+                     contenu_dossier(racine, "MEMOIRES", "courrier") == [])
         # on rend les droits pour que le ménage du dossier temporaire passe
         for dossier, droits in (
                 (os.path.join(racine, "_MAINTENANCE", "courrier"), 0o700),
@@ -380,7 +380,7 @@ def verifier_la_route():
     verifier("6. un nom qui n'est pas dans le tour est refusé",
              statut == 409 and corps.get("code") == "non_injecte", (statut, corps))
     verifier("6. et rien n'a bougé dans le coffre",
-             contenu_dossier(racine, "0-MEMOIRES", "courrier") == []
+             contenu_dossier(racine, "MEMOIRES", "courrier") == []
              and os.path.exists(os.path.join(racine, "_MAINTENANCE", "courrier", nom)))
 
     faux._post_courrier_traite(f"/sessions/{session.id}/courrier-traite",

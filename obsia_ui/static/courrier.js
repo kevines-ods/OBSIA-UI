@@ -51,7 +51,7 @@ function carteDeMessage(courrier, tourId) {
 // Elle nomme le message et dit ce que le geste fera ; elle ne décide rien et
 // n'écrit rien. Le routeur de gestes (jauge.js) poste le tour et le nom, et
 // `courrier.py` fait la loi : marque `traité:` datée et signée de la personne,
-// puis rangement dans `0-MEMOIRES/courrier/` selon §7.4.
+// puis rangement dans `MEMOIRES/courrier/` selon §7.4.
 //
 // Un message déjà traité le dit et n'a plus de bouton : la personne ne peut pas
 // cliquer deux fois sur un geste qui a réussi.
@@ -70,7 +70,7 @@ function carteDeCourrierRecu(noms, traites, tourId) {
     .join("");
   return `<div class="action-card courrier-recu" role="group" aria-label="courrier reçu">
     <div class="courrier-titre">${recus.length > 1 ? "Messages reçus" : "Message reçu"}</div>
-    <p class="courrier-recu-dit">« Traiter » pose <code>traité:</code> et range le message dans <code>0-MEMOIRES/courrier/</code>.</p>
+    <p class="courrier-recu-dit">« Traiter » pose <code>traité:</code> et range le message dans <code>MEMOIRES/courrier/</code>.</p>
     <ul class="courrier-recu-liste">${lignes}</ul>
   </div>`;
 }

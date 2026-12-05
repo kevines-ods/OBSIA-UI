@@ -77,7 +77,7 @@ def fabriquer_coffre():
         ("alpha", "alpha", "batisseur", 3000),
         (os.path.join("gamma", "delta"), "delta", "assistant", 0),
     ):
-        d = os.path.join(coffre, "0-PROJETS", dossier, "carnets")
+        d = os.path.join(coffre, "PROJETS", dossier, "carnets")
         os.makedirs(d, exist_ok=True)
         chemin = os.path.join(d, f"2026-10-20-{projet}.md")
         with open(chemin, "w", encoding="utf-8") as f:

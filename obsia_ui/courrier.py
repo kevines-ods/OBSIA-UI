@@ -25,7 +25,7 @@ ni aperçu ni journal (cadrage T3, décisions Q2 et Q6).
 
 La **tranche 3b** ferme la boucle par le geste de la personne : `traiter` pose la
 marque `traité:` — datée et signée `utilisateur`, jamais par un agent seul — puis
-range le fichier dans `0-MEMOIRES/courrier/` selon le §7.4 : aperçu daté, copie
+range le fichier dans `MEMOIRES/courrier/` selon le §7.4 : aperçu daté, copie
 datée, déplacement, consignation. Jamais d'effacement, jamais d'écrasement : un
 nom déjà pris se refuse. Un message traité n'est plus injecté — c'est le filtre
 de la T3a qui le dit, sans rien ajouter ici.
@@ -43,7 +43,7 @@ from obsia_ui import chantiers, ecritures, garde_des_secrets, vault
 
 #: La boîte vivante et son archive (annexe, « les deux dossiers de la boîte »).
 BOITE = ("_MAINTENANCE", "courrier")
-ARCHIVE = ("0-MEMOIRES", "courrier")
+ARCHIVE = ("MEMOIRES", "courrier")
 
 #: Les deux bornes du cadrage, en signes : au-delà, le refus `trop_long`.
 LONGUEUR_SUJET = 120
@@ -79,7 +79,7 @@ REFUS = {
     "adresses_vides": "`pour:` et `projet:` sont vides : ce message ne vise personne et ne se range nulle part.",
     "sujet_vide": "le sujet est vide : un message sans sujet ne se retrouve pas.",
     "pour_inconnu": "`pour:` ne nomme aucun agent du coffre.",
-    "projet_inconnu": "`projet:` ne correspond à aucun projet de `0-PROJETS/`.",
+    "projet_inconnu": "`projet:` ne correspond à aucun projet de `PROJETS/`.",
     "corps_vide": "le corps du message est vide.",
     "trop_long": "le message dépasse les bornes : 120 signes de sujet, 8 000 de corps.",
     "nom_pris": "un message de ce nom existe déjà dans la boîte : rien n'a été écrasé.",
@@ -194,7 +194,7 @@ def _resoudre_agent(coffre, brute):
 
 
 def _resoudre_projet(coffre, brute):
-    """Le nom réel du dossier de `0-PROJETS/`, ou `None` s'il n'existe pas."""
+    """Le nom réel du dossier de `PROJETS/`, ou `None` s'il n'existe pas."""
     voulu = normaliser(brute)
     if not voulu:
         return None
@@ -714,13 +714,13 @@ REFUS.update({
     "introuvable": "aucun message de ce nom dans la boîte.",
     "illisible": ("le message n'a pas de frontmatter lisible : il reste dans la boîte, "
                   "tel quel."),
-    "archive_nom_pris": ("un fichier du même nom existe déjà dans `0-MEMOIRES/courrier/` : "
+    "archive_nom_pris": ("un fichier du même nom existe déjà dans `MEMOIRES/courrier/` : "
                          "rien n'a été écrasé, et le message reste dans la boîte."),
     "marque_en_echec": ("la marque `traité:` n'a pas pu être écrite : rien n'a bougé, le "
                         "message est intact dans la boîte."),
     "trace_en_echec": ("l'aperçu ou la copie datée n'a pas pu être écrit : rien n'a été "
                        "rangé, le message est intact dans la boîte."),
-    "depot_en_echec": ("le message n'a pas pu être déplacé vers `0-MEMOIRES/courrier/` : "
+    "depot_en_echec": ("le message n'a pas pu être déplacé vers `MEMOIRES/courrier/` : "
                        "il est intact dans la boîte."),
     "journal_en_echec_depot": ("le journal n'a pas pu consigner le rangement : le message a "
                               "été ramené dans la boîte, intact — rien sans trace."),
@@ -852,7 +852,7 @@ def traiter(coffre, nom, quand=None):
     try:
         ecritures.journaliser(
             coffre,
-            f"courrier traité : `{nom}` rangé dans `0-MEMOIRES/courrier/` "
+            f"courrier traité : `{nom}` rangé dans `MEMOIRES/courrier/` "
             f"(aperçu `{apercu}`, copie `{copie}`)",
             date,
         )

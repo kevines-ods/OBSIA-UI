@@ -22,7 +22,7 @@ n'importe quel `git fetch`.
 | `_MAINTENANCE/deploiements-ia.md` | le journal : une ligne par déploiement et par retour arrière |
 
 Le clone de service est celui où vit ce script sur `ia` —
-`/srv/mon-coffre/0-PROJETS/OBSIA-UI/code` — la méthode constante depuis la
+`/srv/mon-coffre/PROJETS/OBSIA-UI/code` — la méthode constante depuis la
 première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entier à
 `lancer-obsia-ui.sh` : `deployer.sh` ne sait pas lancer le serveur, il sait le
 **faire suivre**.
@@ -91,7 +91,7 @@ contrôle manqué au boot). Un contrôle qui n'a rien à déployer ne coûte qu'
 
 Le clone de service étant à jour de `main` (la PR fusionnée) :
 
-    cd /srv/mon-coffre/0-PROJETS/OBSIA-UI/code
+    cd /srv/mon-coffre/PROJETS/OBSIA-UI/code
     ./deploiement/deployer.sh installer-timer
     systemctl --user list-timers obsia-ui-deploiement.timer
 
