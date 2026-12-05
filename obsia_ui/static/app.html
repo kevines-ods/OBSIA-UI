@@ -278,8 +278,8 @@
            Contexte, plus sous le fil (Kev, 2026-12-06). Il prend effet au tour
            suivant, jamais au milieu d'un tour. -->
       <span class="bornes" id="reglage-bornes">
-        <label for="choix-bornes">bornes</label>
-        <select id="choix-bornes" aria-label="Niveau de coupure des sorties d'outils">
+        <label for="choix-bornes">bornes des sorties d'outils</label>
+        <select id="choix-bornes" aria-label="Niveau de coupure des sorties d'outils" aria-describedby="bornes-aide">
           <option value="">défaut</option>
           <option value="serre">Serré</option>
           <option value="normal">Normal</option>
@@ -294,6 +294,7 @@
           <button id="bouton-bornes" type="button">Fixer</button>
         </span>
         <span id="bornes-valeurs" class="aide"></span>
+        <span id="bornes-aide" class="aide">Taille maximale d'un résultat d'outil MCP ou d'un compte rendu de sous-agent transmis à l'agent. Au-delà, seuls le début et la fin sont gardés. Plus serré : moins de tokens par tour. Vaut pour tout le service.</span>
       </span>
     </div>
   </div>
