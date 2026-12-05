@@ -172,8 +172,10 @@ for identifiant in ("reglage-bornes", "choix-bornes", "bornes-mcp", "bornes-sous
 with open(os.path.join(dossier_statique, "jauge.js"), encoding="utf-8") as f:
     jauge = f.read()
 verifier("le contrôle des bornes vit dans jauge.js", "/bornes" in jauge)
-verifier("le contrôle est à côté de la jauge",
-         page.index('id="jauge"') < page.index('id="reglage-bornes"') < page.index('id="bouton-reinitialiser"'))
+# Réglage général du service (Kev, 2026-12-06) : dans le menu Contexte, plus sous le fil.
+verifier("le contrôle est dans le menu Contexte, pas sous le fil",
+         page.index('id="contexte"') < page.index('id="reglage-bornes"') < page.index('id="fichiers"')
+         and not (page.index('id="barre-etat"') < page.index('id="reglage-bornes"')))
 
 srv.shutdown()
 print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")

@@ -102,8 +102,8 @@ def main():
             verifier(f"{cle} : n°13, la corbeille du haut a disparu, et le crayon aussi (tranche UX 2026-11-05)",
                      page.get("corbeilleHaut") is False and page.get("crayonHaut") is False, str(page))
             verifier(f"{cle} : n°10, plus de phrase sous « Envoyer »", page.get("phraseEnvoi") is False)
-            verifier(f"{cle} : n°11, sous le fil ne restent que la jauge, le réglage des bornes et le bouton ↻",
-                     page.get("barre") == ["jauge", "reglage-bornes", "bouton-reinitialiser"], str(page.get("barre")))
+            verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻ (les bornes sont au menu Contexte)",
+                     page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))
             raz = page.get("boutonRaz") or {}
             verifier(f"{cle} : n°11, le bouton est une icône qui se nomme pour un lecteur d'écran",
                      raz.get("texte") == "↻" and "contexte" in raz.get("etiquette", ""), str(raz))
