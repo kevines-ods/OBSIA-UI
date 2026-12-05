@@ -54,7 +54,8 @@ def caracteres(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> int
     return total
 
 
-def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
+def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte],
+          version_id: str | None = None) -> dict:
     """L'usage, prêt pour la réponse de session : le compte et le nombre de tours.
 
     La forme est volontairement plate et sans unité dans les clés : c'est l'écran qui
@@ -71,7 +72,11 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
     # None quand aucun tour ne le rapporte : un zéro se lirait « contexte
     # vide ». `tours_sans_tokens` dit combien de tours ne rapportent pas, pour
     # que l'écran affiche un « ≈ » plutôt qu'un faux total certain.
-    rapportes = [t.tokens for t in tous if getattr(t, "tokens", None) is not None]
+    # Propre à chaque version (2026-12-06) : avec `version_id`, tokens et
+    # fenêtre ne viennent que des tours de cette version.
+    siens = tous if version_id is None else [
+        t for t in tous if (getattr(t, "version_id", "") or "") == version_id]
+    rapportes = [t.tokens for t in siens if getattr(t, "tokens", None) is not None]
     par_agent: dict[str, int] = {}
     for t in tous:
         tokens = getattr(t, "tokens", None)
@@ -79,7 +84,7 @@ def usage(corps_de_l_agent: str | None, tours: Iterable[TourCompte]) -> dict:
             par_agent[t.agent] = tokens  # dernier rapporté par agent
     # La fenêtre : la dernière que le fournisseur a rapportée (ACP) — la jauge
     # s'y rapporte ; sans elle, l'écran retombe sur le seuil de la personne.
-    fenetres = [t.fenetre for t in tous if getattr(t, "fenetre", None)]
+    fenetres = [t.fenetre for t in siens if getattr(t, "fenetre", None)]
     return {
         "fenetre": fenetres[-1] if fenetres else None,
         "caracteres": caracteres(corps_de_l_agent, tous),

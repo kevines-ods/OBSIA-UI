@@ -87,6 +87,25 @@ class GestionnaireFauxOpenAI(BaseHTTPRequestHandler):
         # GET /models : annonce un seul modèle, pour que le serveur puisse
         # choisir le premier disponible au premier tour d'une session créée
         # sans modèle explicite.
+        # Jauge en tokens (2026-12-04) : llama-swap relaie /props du serveur
+        # llama.cpp d'un modèle sous /upstream/<modèle>/props ; n_ctx = la
+        # fenêtre d'un slot.
+        if self.path.rstrip("/") == "/running":
+            corps = json.dumps({"running": [{"model": "test-model", "state": "ready"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
+        if self.path.rstrip("/") == "/upstream/test-model/props":
+            corps = json.dumps({"default_generation_settings": {"n_ctx": 32768}}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         if self.path.rstrip("/").endswith("/models"):
             corps = json.dumps({"data": [{"id": "test-model", "object": "model"}]}).encode("utf-8")
             self.send_response(200)
