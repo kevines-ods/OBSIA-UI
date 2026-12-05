@@ -158,6 +158,16 @@ def main():
              and cs.get("formulaireDansSousAgents") is True
              and "sous-agent" in (cs.get("titre") or "").lower(), f"{cs}")
 
+    mb = vu.get("menu-agent-base", {}).get("menu", {})
+    verifier("sous-agent : l'agent de base se choisit par le sous-menu des agents du coffre",
+             mb.get("visible") is True and "assistant" in (mb.get("groupes") or []), f"{mb}")
+    verifier("sous-agent : un clic sur l'agent le choisit et déplie ses versions",
+             mb.get("deplie") is True and mb.get("agent") == "assistant", f"{mb}")
+    verifier("sous-agent : une version existante sert de modèle (outil repris)",
+             mb.get("outilAttendu") is not None and mb.get("outil") == mb.get("outilAttendu"), f"{mb}")
+    verifier("sous-agent : le formulaire fermé, le sous-menu se replie",
+             mb.get("refermee") is True, f"{mb}")
+
     print()
     if ECHECS:
         print(f"{len(ECHECS)} vérification(s) en échec :")
