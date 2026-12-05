@@ -365,23 +365,9 @@ function chargerVersions() {
       `Version par défaut : ${choisie ? choisie.nom : "aucune"} ▾`;
     // Sous-menu par agent (cadrage 2026-11-06) : les versions d'agent sont
     // groupées sous leur agent, dépliable au clic (même motif que les menus).
-    const groupes = [];
-    for (const v of versionsAgent) {
-      let g = groupes.find((x) => x.agent === v.agent);
-      if (!g) { g = { agent: v.agent, versions: [] }; groupes.push(g); }
-      g.versions.push(v);
-    }
+    const groupes = groupesParAgent(versionsAgent);
     document.getElementById("liste-versions").innerHTML = versionsAgent.length
-      ? groupes.map((g) => `
-        <li>
-          <button type="button" class="nom-version" data-groupe-agent="${attribut(g.agent)}" aria-expanded="false">${echapper(g.agent)} ▾</button>
-          <ul class="sous-menu-agent" hidden>
-            ${g.versions.map((v) => `
-        <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>
-        </li>`).join("")}
-          </ul>
-        </li>`).join("")
+      ? menuAgentsVersions(groupes, (v) => `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>`)
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
       // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
@@ -937,11 +923,7 @@ for (const id of ["agents", "sous-agents"]) {
 document.getElementById("agents").addEventListener("click", (e) => {
   const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
   if (groupe) {
-    const sous = groupe.parentElement.querySelector(".sous-menu-agent");
-    if (sous) {
-      sous.hidden = !sous.hidden;
-      groupe.setAttribute("aria-expanded", sous.hidden ? "false" : "true");
-    }
+    deplierGroupeAgent(groupe);
     return undefined;
   }
   const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;

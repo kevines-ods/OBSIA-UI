@@ -300,7 +300,11 @@
     <div class="panel-body" style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
       <!-- Une version (tranche E) apporte agent, outil et modèle : choisie, elle
            fait foi, et les trois champs suivants ne servent plus. -->
-      <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
+      <!-- Choix agent/version (2026-12-04) : le sous-menu par agent choisit la
+           version ; la liste ci-dessous, masquée, en garde la valeur. -->
+      <div id="menu-nouvelle-version" class="menu-config" role="group" aria-label="Agent et version"></div>
+      <select id="nouveau-version" aria-label="Version d'agent" hidden><option value="">— sans version —</option></select>
+      <label class="ou" id="bloc-rattacher" hidden><input type="checkbox" id="nouveau-rattacher" checked> <span id="nouveau-rattacher-texte">rattacher au chantier</span></label>
       <select id="nouveau-agent"></select>
       <select id="nouveau-fournisseur">
         <option value="openai_compat" selected>API compatible OpenAI</option>
