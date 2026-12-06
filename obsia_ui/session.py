@@ -47,6 +47,13 @@ class Tour:
     # fournisseur pour ce tour — None quand il ne les rapporte pas (ACP sans
     # usage_update, API sans include_usage, ou session d'avant ce champ).
     tokens: int | None = None
+    # Jauge en tokens (2026-12-04) : la taille du contexte du modèle, quand le
+    # fournisseur la rapporte (`size` d'un usage_update ACP) ; None sinon.
+    fenetre: int | None = None
+    # La version de la session quand le tour est parti : la jauge est propre à
+    # chaque version (Kev, 2026-12-06) — un tour d'une autre version ne prête
+    # pas ses chiffres.
+    version_id: str = ""
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
@@ -768,7 +775,7 @@ class MagasinDeSessions:
         l'agent doivent pouvoir le dire.
         """
         tour = Tour(instruction=instruction, agent=agent or session.agent, reveil=reveil,
-                    affichage=affichage)
+                    affichage=affichage, version_id=session.version_id or "")
         with self._verrou:
             # Phase 23 : `seul` refuse, **sous le même verrou**, un tour lancé
             # pendant qu'un autre tourne — deux messages presque simultanés ne
@@ -855,8 +862,11 @@ class MagasinDeSessions:
         used = donnees.get("used")
         if not isinstance(used, int) or used < 0:
             return
+        fenetre = donnees.get("size")
         with self._verrou:
             tour.tokens = used
+            if isinstance(fenetre, int) and fenetre > 0:
+                tour.fenetre = fenetre
         self._publier(session.id, {"type": "usage", "tokens": used})
 
     def ajouter_reponse(self, session: Session, tour: Tour, morceau: str) -> None:

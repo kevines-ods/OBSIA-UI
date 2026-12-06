@@ -86,6 +86,25 @@ def verifier_contexte():
              u.get("tours_sans_tokens") == 1, f"{u}")
     verifier("usage : tokens = None quand aucun tour ne rapporte",
              contexte.usage("corps", [t3]).get("tokens") is None)
+    # Jauge en tokens (2026-12-04) : la fenêtre est celle que le fournisseur
+    # rapporte au dernier tour qui la donne ; aucune, None.
+    t4 = types.SimpleNamespace(instruction="g", reponse="h", agent="assistant", tokens=300, fenetre=200000)
+    verifier("usage : fenetre = dernière fenêtre rapportée",
+             contexte.usage("corps", [t4, t3]).get("fenetre") == 200000, f"{contexte.usage('corps', [t4, t3])}")
+    verifier("usage : fenetre = None quand aucun tour ne la rapporte",
+             contexte.usage("corps", [t1, t3]).get("fenetre") is None)
+    # Indépendante par version (Kev, 2026-12-06) : seuls comptent les tours
+    # de la version courante ; une autre version garde ses propres chiffres.
+    va = types.SimpleNamespace(instruction="i", reponse="j", agent="assistant", tokens=900, fenetre=200000, version_id="claude")
+    vb = types.SimpleNamespace(instruction="k", reponse="l", agent="assistant", tokens=50, fenetre=32768, version_id="qwen")
+    u_b = contexte.usage("corps", [va, vb, va], version_id="qwen")
+    verifier("usage : tokens et fenêtre de la seule version courante",
+             u_b.get("tokens") == 50 and u_b.get("fenetre") == 32768, f"{u_b}")
+    u_a = contexte.usage("corps", [va, vb], version_id="claude")
+    verifier("usage : l'autre version garde les siens",
+             u_a.get("tokens") == 900 and u_a.get("fenetre") == 200000, f"{u_a}")
+    verifier("usage : une version sans tour rapporté n'emprunte pas les chiffres d'une autre",
+             contexte.usage("corps", [va], version_id="qwen").get("tokens") is None)
     verifier("usage : un tour sans champ tokens ne casse pas (migration)",
              contexte.usage("corps", [types.SimpleNamespace(instruction="x", reponse="y", agent="a")]).get("tokens") is None)
 
@@ -131,6 +150,8 @@ def verifier_direct():
                  f"{fake_openai.DERNIER_CORPS.get('stream_options')}")
         verifier("l'usage renvoyé par le fournisseur alimente usage_contexte.tokens",
                  isinstance(usage.get("tokens"), int) and usage["tokens"] > 0, f"{usage}")
+        verifier("API compatible : la fenêtre vient de /props (n_ctx), pas de total_tokens",
+                 usage.get("fenetre") == 32768, f"{usage}")
         verifier("usage_contexte garde le compte de caractères",
                  isinstance(usage.get("caracteres"), int), f"{usage}")
     finally:
@@ -141,6 +162,38 @@ def verifier_direct():
         serveur_openai.server_close()
         os.environ.clear()
         os.environ.update(avant)
+
+
+def verifier_garde_du_swap():
+    """La fenêtre ne se lit pas au prix d'un swap : un modèle que llama-swap
+    ne dit pas prêt (`/running`) n'est pas interrogé."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from obsia_ui.providers.openai_compat import OpenAICompatProvider
+    vus = []
+
+    class Muet(BaseHTTPRequestHandler):
+        def do_GET(self):
+            vus.append(self.path)
+            corps = json.dumps({"running": [{"model": "autre", "state": "ready"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *args):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Muet)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        fournisseur = OpenAICompatProvider.__new__(OpenAICompatProvider)
+        fournisseur.base_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+        fournisseur.modele, fournisseur.cle_api = "pas-charge", ""
+        verifier("fenêtre : un modèle non prêt n'est pas interrogé (aucun swap)",
+                 fournisseur.fenetre() is None and vus == ["/running"], f"{vus}")
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def verifier_acp():
@@ -189,6 +242,8 @@ def verifier_acp():
         usage = etat.get("usage_contexte", {})
         verifier("ACP : un usage_update renseigne usage_contexte.tokens",
                  usage.get("tokens") == 1200, f"{usage}")
+        verifier("ACP : la taille du contexte (size) devient usage_contexte.fenetre",
+                 usage.get("fenetre") == 200000, f"{usage}")
     finally:
         srv.shutdown()
         srv.server_close()
@@ -201,6 +256,7 @@ def main():
     blocs = (
         ("contexte.usage", verifier_contexte),
         ("fournisseur direct", verifier_direct),
+        ("garde du swap", verifier_garde_du_swap),
         ("ACP", verifier_acp),
     )
     for nom, bloc in blocs:

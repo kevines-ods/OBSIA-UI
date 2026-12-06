@@ -2116,7 +2116,7 @@ class SessionsMixin:
             agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
         except (vault.AgentIntrouvable, vault.FicheIllisible,
                 vault.CoffreIntrouvable):
-            return contexte.usage(None, session.tours[session.debut_contexte:])
+            return contexte.usage(None, session.tours[session.debut_contexte:], session.version_id or "")
         # Ce qui part vraiment comme message système : pour un fournisseur
         # direct, la fiche **et** le contexte OBSIA compact (phase 18).
         if memoire.est_direct(session.fournisseur):
@@ -2124,7 +2124,7 @@ class SessionsMixin:
         else:
             corps = agent.corps
         # US-83 : la jauge compte ce qui part — depuis un contexte vierge.
-        return contexte.usage(corps, session.tours[session.debut_contexte:])
+        return contexte.usage(corps, session.tours[session.debut_contexte:], session.version_id or "")
 
     def _presence_des_agents(self, session: Session) -> dict:
         """Ce que le coffre dit **maintenant** de chaque agent que la session
