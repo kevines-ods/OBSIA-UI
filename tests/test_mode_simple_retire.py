@@ -135,8 +135,8 @@ def main():
         verifier("… sans bascule, sans attribut de mode, sans erreur",
                  o.get("bascule") is False and o.get("modeSurLeDocument") is False and o.get("erreurs") == [], str(o))
         c = vu.get("contexte", {})
-        verifier("3. la section Contexte garde le seuil, et plus aucune bascule",
-                 c.get("ouvert") is True and c.get("seuil") is True and c.get("boutons") == ["bouton-seuil"], str(c))
+        verifier("3. la section Contexte garde le seuil, et plus aucune bascule",  # les bornes y vivent depuis le 2026-12-06
+                 c.get("ouvert") is True and c.get("seuil") is True and c.get("boutons") == ["bouton-seuil", "bouton-bornes"], str(c))
         # 2026-11-16 : « Voix » (réglages STT/TTS du fil) s'ajoute entre
         # « Appairer » et « Fournisseurs ».
         verifier("4. le menu Configuration montre ses entrées (douze : Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304)",
