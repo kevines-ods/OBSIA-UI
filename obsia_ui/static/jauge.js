@@ -30,6 +30,21 @@ function memoriserSession(id) {
 }
 
 
+// Le seuil se compte en **tokens** (2026-12-06). Un seuil rangé avant, en
+// caractères et sans marque d'unité, est converti une fois (÷ 4), au chargement.
+const CLE_UNITE_SEUIL = "obsia.seuil.unite";
+const CARACTERES_PAR_TOKEN = 4;
+try {
+  const ancien = localStorage.getItem(CLE_SEUIL);
+  if (ancien !== null && ancien !== "" && localStorage.getItem(CLE_UNITE_SEUIL) !== "tokens") {
+    const n = Number(ancien);
+    if (Number.isFinite(n) && n > 0) {
+      localStorage.setItem(CLE_SEUIL, String(Math.max(1, Math.floor(n / CARACTERES_PAR_TOKEN))));
+    }
+    localStorage.setItem(CLE_UNITE_SEUIL, "tokens");
+  }
+} catch (_) { /* un stockage refusé n'a rien à convertir */ }
+
 function seuilFixe() {
   try {
     const brut = localStorage.getItem(CLE_SEUIL);
@@ -44,7 +59,10 @@ function seuilFixe() {
 function rangerSeuil(valeur) {
   try {
     if (valeur === null) localStorage.removeItem(CLE_SEUIL);
-    else localStorage.setItem(CLE_SEUIL, String(valeur));
+    else {
+      localStorage.setItem(CLE_SEUIL, String(valeur));
+      localStorage.setItem(CLE_UNITE_SEUIL, "tokens");
+    }
   } catch (_) { /* tant pis pour la persistance : le reste de l'écran tient */ }
 }
 
@@ -54,19 +72,21 @@ function grouper(n) {
 }
 
 // Ce que la jauge compte (2026-12-04) : les **tokens** rapportés par le
-// fournisseur quand il y en a, sinon les caractères. La limite : la fenêtre du
-// modèle quand le fournisseur la donne — propre à chaque modèle —, sinon le
-// seuil fixé sur cet appareil. Sans aucune des deux, le compte seul.
+// fournisseur quand il y en a, sinon une estimation (caractères ÷ 4), marquée
+// « ≈ ». La limite : la fenêtre du modèle quand le fournisseur la donne —
+// propre à chaque modèle —, sinon le seuil fixé sur cet appareil, en tokens.
+// Sans aucune des deux, le compte seul.
 function mesureDuContexte(usage) {
   if (!usage) return null;
   const tokens = Number.isInteger(usage.tokens) && usage.tokens >= 0;
-  const valeur = tokens ? usage.tokens : usage.caracteres;
-  if (valeur === null || valeur === undefined) return null;
+  if (!tokens && (usage.caracteres === null || usage.caracteres === undefined)) return null;
+  const valeur = tokens ? usage.tokens : Math.round(usage.caracteres / CARACTERES_PAR_TOKEN);
   const fenetre = tokens && Number.isInteger(usage.fenetre) && usage.fenetre > 0 ? usage.fenetre : null;
   const seuil = seuilFixe();
   return {
     valeur,
-    unite: tokens ? "tokens" : "caractères",
+    unite: "tokens",
+    estime: !tokens,
     limite: fenetre || seuil,
     nomLimite: fenetre ? "la fenêtre du modèle" : "le seuil fixé",
   };
@@ -82,11 +102,12 @@ function afficherJauge(usage) {
     jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
     return;
   }
-  const suffixe = mesure.unite === "tokens" ? " tokens" : "";
+  const suffixe = " tokens";
+  const environ = mesure.estime ? "≈ " : "";
   if (mesure.limite === null) {
     // « elle existe sans que l'utilisateur ait fixé de seuil, et n'avertit de rien »
     // (critère 14) : le nombre, pas de pourcentage qu'on ne saurait pas calculer.
-    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${grouper(mesure.valeur)}${suffixe}</span>`;
+    jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">${environ}${grouper(mesure.valeur)}${suffixe}</span>`;
     return;
   }
   const part = mesure.valeur / mesure.limite;
@@ -94,7 +115,7 @@ function afficherJauge(usage) {
   const barre = "▓".repeat(pleines) + "░".repeat(5 - pleines);
   jauge.innerHTML = `<span class="aide">contexte</span> `
     + `<span class="barre" aria-hidden="true">${barre}</span> `
-    + `<span class="part" title="${grouper(mesure.valeur)} ${mesure.unite} sur ${grouper(mesure.limite)}">${Math.round(part * 100)} %${suffixe}</span>`;
+    + `<span class="part" title="${environ}${grouper(mesure.valeur)} tokens sur ${grouper(mesure.limite)}">${environ}${Math.round(part * 100)} %</span>`;
 }
 
 // L'alerte vit **dans le fil** : c'est un fait de la session, pas un ornement du
@@ -112,7 +133,7 @@ function alerteDeContexte(usage) {
     : `Le contexte approche ${mesure.nomLimite === "le seuil fixé" ? "du seuil fixé" : "de la fenêtre du modèle"}.`;
   return `<div class="alerte-contexte" id="alerte-contexte" role="status">`
     + `<p>${tete}</p>`
-    + `<p class="compte">${grouper(mesure.valeur)} ${mesure.unite} sur ${mesure.nomLimite === "le seuil fixé" ? "un seuil" : "une fenêtre"} de ${grouper(mesure.limite)}.</p>`
+    + `<p class="compte">${mesure.estime ? "environ " : ""}${grouper(mesure.valeur)} tokens sur ${mesure.nomLimite === "le seuil fixé" ? "un seuil" : "une fenêtre"} de ${grouper(mesure.limite)}.</p>`
     + `</div>`;
 }
 
