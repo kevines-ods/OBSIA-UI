@@ -236,9 +236,6 @@ GESTES_ATTENDUS = [
     "menu-configuration:click",
     "menu-configuration:keydown",
     # 2026-11-16 : le menu « + » de la barre (version et niveau), local.
-    # Choix agent/version (2026-12-04) : le sous-menu de « Nouvelle session »
-    # déplie un agent et choisit une version — un geste local.
-    "menu-nouvelle-version:click",
     "menu-options:keydown",
     # Phase 24, tranche E2 (US-67) : choisir dans le sous-menu « Version par
     # défaut » ferme le menu ; le clic et le clavier y sont relevés comme pour
@@ -248,7 +245,10 @@ GESTES_ATTENDUS = [
     # 2026-12-06 : le « + » d'Envoyer — sous-menu agents → versions (même
     # agent : changement sur place ; autre agent : session neuve).
     "menu-versions-session:click",
-    # 2026-11-17 : une version choisie masque les champs agent, fournisseur et
+    # 2026-12-06 : changer d'agent recharge la liste de ses versions dans le
+    # formulaire « Nouvelle session » — un geste local.
+    "nouveau-agent:change",
+    # 2026-11-17 : une version choisie masque les champs fournisseur et
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",
     "panneau-gauche:click",

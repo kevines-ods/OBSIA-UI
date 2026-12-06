@@ -606,9 +606,9 @@ function chargerAgentsCli() {
 }
 
 // Le sous-menu « agent ▾ → ses versions » (cadrage 2026-11-06), partagé par le
-// panneau Agents et « Nouvelle session » (2026-12-04). `agents` (facultatif)
-// ajoute les agents sans version, qui le disent ; `rendreVersion` rend le
-// bouton d'une version.
+// panneau Agents, les sous-agents et le « + » d'Envoyer (2026-12-06).
+// `agents` (facultatif) ajoute les agents sans version, qui le disent ;
+// `rendreVersion` rend le bouton d'une version.
 function groupesParAgent(versions, agents) {
   const groupes = [];
   for (const nom of agents || []) groupes.push({ agent: nom, versions: [] });
@@ -641,29 +641,22 @@ function deplierGroupeAgent(groupe) {
   groupe.setAttribute("aria-expanded", sous.hidden ? "false" : "true");
 }
 
-// Le menu de « Nouvelle session » : un clic sur une version la choisit (la
-// liste masquée #nouveau-version en garde la valeur), « sans version » la défait.
-function rendreMenuNouvelleVersion(agents, versions) {
-  const choisie = document.getElementById("nouveau-version").value;
-  const groupes = groupesParAgent(versions, agents.map((a) => a.nom));
-  document.getElementById("menu-nouvelle-version").innerHTML =
-    `<ul class="serveurs-mcp">${menuAgentsVersions(groupes, (v) =>
-      `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" aria-pressed="${v.id === choisie}">${echapper(v.nom)}</button>`)}
-      <li><button type="button" class="nom-version" data-choisir-version="" aria-pressed="${!choisie}">— sans version —</button></li></ul>`;
-}
-
-document.getElementById("menu-nouvelle-version").addEventListener("click", (e) => {
-  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
-  if (groupe) { deplierGroupeAgent(groupe); return; }
-  const bouton = e.target.closest ? e.target.closest("[data-choisir-version]") : null;
-  if (!bouton) return;
+// 2026-12-06 : « Nouvelle session » allégé — la liste #nouveau-version, visible,
+// liste les versions de l'agent choisi, « sans version » en premier ; elle se
+// recharge quand on change d'agent. La version par défaut (US-59) n'est
+// présélectionnée que si elle appartient à l'agent choisi.
+let versionsNouvelleSession = [];
+let versionDefautNouvelleSession = "";
+function remplirVersionsNouvelleSession() {
+  const agent = document.getElementById("nouveau-agent").value;
   const liste = document.getElementById("nouveau-version");
-  liste.value = bouton.dataset.choisirVersion;
+  const siennes = versionsNouvelleSession.filter((v) => v.agent === agent);
+  liste.innerHTML = `<option value="">— sans version —</option>`
+    + siennes.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
+  liste.value = siennes.some((v) => v.id === versionDefautNouvelleSession) ? versionDefautNouvelleSession : "";
   liste.dispatchEvent(new Event("change"));
-  for (const b of document.querySelectorAll("#menu-nouvelle-version [data-choisir-version]")) {
-    b.setAttribute("aria-pressed", String(b === bouton));
-  }
-});
+}
+document.getElementById("nouveau-agent").addEventListener("change", remplirVersionsNouvelleSession);
 
 document.getElementById("bouton-nouvelle").onclick = () => {
   const bloc = document.getElementById("nouvelle-session");
@@ -691,30 +684,18 @@ document.getElementById("bouton-nouvelle").onclick = () => {
     // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
     // que `coque.js` pour le choix de version d'une conversation ouverte.
     const { versions, defaut } = await appel("GET", "/versions");
-    document.getElementById("nouveau-version").innerHTML = `<option value="">— sans version, sans MCP —</option>`
-      + versions.filter((v) => (v.catalogue || "agent") !== "sous-agent").map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
-    // Le formulaire part de la version par défaut (US-59), qu'on peut changer.
-    document.getElementById("nouveau-version").value = defaut || "";
-    rendreMenuNouvelleVersion(agents, versions.filter((v) => (v.catalogue || "agent") !== "sous-agent" && !v.orpheline));
-    // Un chantier ouvert : la nouvelle session peut s'y rattacher, avec
-    // l'agent choisi — c'est ainsi qu'un carnet ouvert avec le mauvais agent
-    // se reprend (2026-12-04).
-    const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
-    document.getElementById("bloc-rattacher").hidden = !chantier;
-    if (chantier) {
-      document.getElementById("nouveau-rattacher-texte").textContent =
-        `rattacher au chantier ${dernierEtat.projet || chantier}`;
-    }
-    alignerChampsDeSession();
+    versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
+    versionDefautNouvelleSession = defaut || "";
+    remplirVersionsNouvelleSession();
   });
 };
 
 // Une version choisie fait foi : elle porte son agent, son outil et son modèle
-// — les trois champs ne servent qu'à ouvrir une discussion sans version. Ils
-// se masquent dès qu'une version l'est, et reviennent si elle est défaite.
+// — fournisseur et modèle ne servent qu'à ouvrir une discussion sans version.
+// L'agent, lui, reste : c'est lui qui pilote la liste des versions.
 function alignerChampsDeSession() {
   const sans = !document.getElementById("nouveau-version").value;
-  for (const id of ["nouveau-agent", "nouveau-fournisseur", "nouveau-modele"]) {
+  for (const id of ["nouveau-fournisseur", "nouveau-modele"]) {
     document.getElementById(id).hidden = !sans;
   }
 }
@@ -730,12 +711,13 @@ document.getElementById("bouton-creer").onclick = () => {
     const agent = document.getElementById("nouveau-agent").value;
     const fournisseur = document.getElementById("nouveau-fournisseur").value;
     const modele = document.getElementById("nouveau-modele").value || "";
+    // 2026-12-06 : un chantier ouvert rattachera toujours la session neuve,
+    // sans rien demander (c'est ainsi qu'un carnet ouvert avec le mauvais
+    // agent se reprend sur un autre, #318).
     const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
-    const rattacher = chantier && !document.getElementById("bloc-rattacher").hidden
-      && document.getElementById("nouveau-rattacher").checked;
     const session = await appel("POST", "/sessions", version
-      ? { version, ...(rattacher ? { chantier } : {}) }
-      : { agent, fournisseur, modele });
+      ? { version, ...(chantier ? { chantier } : {}) }
+      : { agent, fournisseur, modele, ...(chantier ? { chantier } : {}) });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
     choisirSession(session.id);

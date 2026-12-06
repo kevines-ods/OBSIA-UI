@@ -326,13 +326,12 @@
     <div class="panel-head">Nouvelle session</div>
     <div class="panel-body" style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
       <!-- Une version (tranche E) apporte agent, outil et modèle : choisie, elle
-           fait foi, et les trois champs suivants ne servent plus. -->
-      <!-- Choix agent/version (2026-12-04) : le sous-menu par agent choisit la
-           version ; la liste ci-dessous, masquée, en garde la valeur. -->
-      <div id="menu-nouvelle-version" class="menu-config" role="group" aria-label="Agent et version"></div>
-      <select id="nouveau-version" aria-label="Version d'agent" hidden><option value="">— sans version —</option></select>
-      <label class="ou" id="bloc-rattacher" hidden><input type="checkbox" id="nouveau-rattacher" checked> <span id="nouveau-rattacher-texte">rattacher au chantier</span></label>
+           fait foi, et les champs fournisseur/modèle ne servent plus.
+           2026-12-06 : formulaire allégé — la liste des versions de l'agent
+           choisi, « sans version » en premier ; plus de sous-menu, et un
+           chantier ouvert rattachera toujours la session, sans rien demander. -->
       <select id="nouveau-agent"></select>
+      <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
       <select id="nouveau-fournisseur">
         <option value="openai_compat" selected>API compatible OpenAI</option>
         <option value="acp">Agent en ligne de commande (ACP)</option>
