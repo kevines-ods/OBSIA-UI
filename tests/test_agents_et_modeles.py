@@ -416,6 +416,8 @@ def main():
                  and form.get("apresChange") == "", str(form.get("optionsBatisseur")))
         verifier("une version choisie fait foi : fournisseur et modèle masqués, l'agent reste (il pilote la liste)",
                  form.get("masques") == [False, True, True] and form.get("sousAgent") is False, str(form.get("masques")))
+        verifier("PR #323 : aucun champ du formulaire « Nouvelle session » ne dépasse du panneau",
+                 (form.get("panneau") or {}).get("aucunDeborde") is True, str(form.get("panneau")))
         verifier("sans version choisie, les champs agent, fournisseur et modèle se voient",
                  vu.get("champs-sans", {}).get("sansVersion") == [False, False, False], str(vu.get("champs-sans")))
         verifier("une version choisie masque fournisseur et modèle — elle fait foi",

@@ -31,6 +31,20 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1000);
   emettre({ scenario: "avant", ...(await n.evaluer(ETAT)) });
+  // 2026-12-06 (PR #323) : un agent déplié montre ses versions EN DESSOUS du
+  // titre, en retrait, sur toute la largeur du menu — pas à droite.
+  emettre({ scenario: "sous-menu-geometrie", ...(await n.evaluer(`(() => {
+    ${OUVRIR}
+    const m = document.getElementById("menu-versions-session");
+    const g = m.querySelector("[data-groupe-agent='assistant']");
+    if (g && g.getAttribute("aria-expanded") !== "true") g.click();
+    const rg = g.getBoundingClientRect();
+    const b = m.querySelector("[data-choisir-version]");
+    const rb = b.getBoundingClientRect();
+    const rm = document.getElementById("menu-options").getBoundingClientRect();
+    return { dessous: rb.top >= rg.bottom - 1, retrait: rb.left >= rg.left + 4,
+             pleineLargeur: rb.width >= (rm.width - 32) * 0.8, largeurMenu: rm.width, largeurBouton: rb.width };
+  })()`)) });
   await n.evaluer(CLIQUER(idCible));
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });

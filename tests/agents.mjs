@@ -99,6 +99,14 @@ async function main() {
       sousMenuAbsent: !m, rattacherAbsent: !document.getElementById("bloc-rattacher"),
       listeVisible: !liste.hidden, agents, optionsInit, premier, optionsBatisseur, apresChange, masques,
       sousAgent: [...liste.options].some((o) => o.textContent === "Petite main (écran)"),
+      // 2026-12-06 (PR #323) : aucun champ du formulaire ne dépasse du panneau.
+      panneau: (() => {
+        const p = document.getElementById("nouvelle-session").getBoundingClientRect();
+        const champs = ["nouveau-agent", "nouveau-version", "nouveau-fournisseur", "nouveau-modele", "bouton-creer"]
+          .map((id) => document.getElementById(id).getBoundingClientRect());
+        return { aucunDeborde: champs.every((c) => c.right <= p.right + 0.5 && c.width <= p.width + 0.5),
+                 largeurPanneau: p.width, maxChamp: Math.max(...champs.map((c) => c.width)) };
+      })(),
     };
     // Restaurer le formulaire pour la suite du scénario.
     agent.value = "assistant";

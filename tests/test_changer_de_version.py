@@ -216,6 +216,9 @@ try:
                  rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))
         verifier("US-83 : « Continuer » change la version et ferme la question",
                  m.get("reprise-continuee", {}).get("panneau") is False and apres.get("version_id") == va["id"], str(m.get("reprise-continuee")))
+        geo = m.get("sous-menu-geometrie", {})
+        verifier("PR #323 : un agent déplié montre ses versions en dessous, en retrait, sur toute la largeur",
+                 geo.get("dessous") is True and geo.get("retrait") is True and geo.get("pleineLargeur") is True, str(geo))
         rg = m.get("rerendu-garde-deplies", {})
         verifier("relecture : un re-rendu ne replie pas le groupe ouvert et garde le focus sur la version",
                  rg.get("deplie") is True and bool(rg.get("focus")), str(rg))
