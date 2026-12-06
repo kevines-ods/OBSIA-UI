@@ -85,7 +85,9 @@ def veiller(fini):
 
 
 try:
-    session = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model"})
+    # La session ouverte est sous chantier (Alpha) : le formulaire « Nouvelle
+    # session » ne doit pourtant jamais s'y rattacher (2026-12-06).
+    session = appel("POST", "/sessions", {"chantier": os.path.join("PROJETS", "Alpha", "carnets", "2026-10-30-Alpha.md")})
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
@@ -95,8 +97,8 @@ try:
                                 capture_output=True, text=True, timeout=240)
         fini.set()
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
-        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 7, sortie.stderr.strip()[-300:])
-        d, sg, vi, rn, ca, ft, mi = (m.get(k, {}) for k in ("depart", "sans-geste", "visibilite", "rien-de-neuf", "cachee", "fin-de-tour", "minuterie"))
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 8, sortie.stderr.strip()[-300:])
+        d, sg, vi, rn, ca, ft, mi, fs = (m.get(k, {}) for k in ("depart", "sans-geste", "visibilite", "rien-de-neuf", "cachee", "fin-de-tour", "minuterie", "formulaire-sans-chantier"))
         verifier("la page est visible (sinon rien ne se relirait, et ce serait voulu)", d.get("visible") is True, str(d))
         verifier("au départ, le chantier existant est listé", "Alpha" in d.get("noms", []), str(d))
         verifier("sans geste, aucune relecture en 5 s — même si un carnet naît",
@@ -109,6 +111,8 @@ try:
         verifier("… le tour est bien terminé sans erreur", ft.get("fini") is True, str(ft))
         verifier("… et une seule demande de relecture pour tout le tour, pas une par morceau", ft.get("delta") == 1, str(ft))
         verifier("sans aucun geste, au bout de 60 s, un nouveau carnet apparaît", "Delta" in mi.get("noms", []), str(mi))
+        verifier("2026-12-06 : « Nouvelle session » crée une session vierge, sans chantier, même avec un chantier ouvert",
+                 fs.get("bascule") is True and fs.get("chantier") == "" and fs.get("agent") == "assistant", str(fs))
 finally:
     srv.shutdown()
     srv.server_close()

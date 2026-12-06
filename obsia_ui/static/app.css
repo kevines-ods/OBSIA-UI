@@ -420,7 +420,17 @@
   .menu-options { position: relative; flex: 0 0 auto; }
   .menu-options-liste { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: grid; gap: var(--space-2); min-width: 14rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .menu-options-liste[hidden] { display: none; }
-  .menu-options-liste .choix-version { max-width: none; }
+  /* 2026-12-06 : le sous-menu agents → versions dans le « + » d'Envoyer.
+     PR #323 : un agent déplié montre ses versions EN DESSOUS du titre, en
+     retrait, sur toute la largeur du menu — pas à droite (le li en flex
+     plaçait le sous-menu à côté du bouton). */
+  .menu-options-liste #menu-versions-session .serveurs-mcp { max-height: 40vh; overflow: auto; }
+  .menu-options-liste #menu-versions-session .serveurs-mcp li { display: block; }
+  .menu-options-liste .sous-menu-agent { list-style: none; margin: 0 0 0 var(--space-3); padding: 0; }
+  .menu-options-liste .sous-menu-agent .nom-version { display: block; width: 100%; }
+  .menu-options-liste .nom-version { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 500; color: var(--text); }
+  .menu-options-liste .nom-version:hover, .menu-options-liste .nom-version:focus-visible { color: var(--accent); }
+  .menu-options-liste button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   .voix-etat:empty { display: none; }
   #voix-reglages label.ou { display: grid; gap: 4px; }
   #voix-reglages label.ou input { width: 100%; box-sizing: border-box; }
@@ -431,8 +441,11 @@
      (US-83) prend toute la largeur en dessous. L'ancien nom du modèle
      (US-65) a disparu de la page. */
   .lancer-choix { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-  .choix-version { font-size: .78rem; max-width: 14rem; }
   .reprise-version { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
+  /* PR #323 : les champs du formulaire « Nouvelle session » ne dépassent
+     jamais de la largeur du panneau (la liste des fournisseurs, longue,
+     débordait à droite). */
+  #nouvelle-session .panel-body select, #nouvelle-session .panel-body input { max-width: 100%; box-sizing: border-box; }
   .reprise-version[hidden] { display: none; }
   .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
 

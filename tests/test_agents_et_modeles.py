@@ -335,6 +335,13 @@ def main():
         _, v_sous = appel("POST", "/versions", {"nom": "Petite main (écran)", "agent": "assistant",
                                                 "outil": "acp:opencode", "modele": "oc/defaut",
                                                 "catalogue": "sous-agent"})
+        # 2026-12-06 : un second agent déclaré, avec sa version — pour éprouver
+        # que le « + » d'Envoyer ouvre une session neuve sur un autre agent.
+        # (`contradicteur` reste absent : sa version garde le cas orpheline.)
+        ecrire_agent(coffre, "batisseur")
+        statut, v_bat = appel("POST", "/versions", {"nom": "batisseur (vibe)", "agent": "batisseur",
+                                                    "outil": "acp:vibe", "modele": "v-petit"})
+        verifier("une version d'un second agent est créée pour l'épreuve de page", statut == 201, f"{statut} {v_bat}")
         node = shutil.which("node", path="/usr/bin:/usr/local/bin")
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
@@ -366,7 +373,7 @@ def main():
                  "assistant (opencode)" in panneau.get("texte", "") and "orpheline" in panneau.get("texte", ""),
                  panneau.get("texte", "")[:300])
         verifier("l'agent de base se choisit dans la liste du coffre — aucun champ pour en saisir un",
-                 panneau.get("agents") == ["assistant"]
+                 panneau.get("agents") == ["assistant", "batisseur"]
                  # les seuls champs libres : le nom de la version, et le modèle
                  # quand l'outil n'en propose pas — jamais l'agent
                  and set(panneau.get("champsTexte") or []) <= {"version-nom", "version-modele-libre"},
@@ -390,27 +397,50 @@ def main():
         verifier("une version créée à l'écran apparaît dans la liste",
                  "assistant (écran)" in vu.get("creee", {}).get("texte", ""), vu.get("creee", {}).get("texte", "")[:300])
         options = vu.get("choix-conversation", {}).get("options", [])
-        verifier("les versions apparaissent dans le choix de la conversation, l'orpheline non choisissable",
-                 any(o["texte"] == "assistant (écran)" and not o["desactivee"] for o in options)
-                 and any("orpheline" in o["texte"] and o["desactivee"] for o in options), str(options))
+        verifier("les versions de l'agent choisi apparaissent dans le choix de la conversation",
+                 any(o["texte"] == "assistant (écran)" and not o["desactivee"] for o in options), str(options))
         verifier("une version de sous-agent n'apparaît pas dans le choix de conversation",
                  all(o["texte"] != "Petite main (écran)" for o in options), str(options))
-        menu = vu.get("menu-nouvelle-version", {}).get("menu", {})
-        verifier("« Nouvelle session » : un sous-menu par agent du coffre, replié",
-                 "assistant" in menu.get("groupes", []) and menu.get("fermeAvant") is True, str(menu))
-        verifier("« Nouvelle session » : un clic sur l'agent déplie ses versions", menu.get("ouvertApres") is True, str(menu))
-        verifier("« Nouvelle session » : un clic sur une version la choisit et masque les trois champs",
-                 menu.get("choisie") == "assistant (écran)" and menu.get("masques") == [True, True, True], str(menu))
-        verifier("« Nouvelle session » : ni version de sous-agent, ni case de chantier sans chantier ouvert",
-                 menu.get("sousAgent") is False and menu.get("rattacherVisible") is False, str(menu))
+        form = vu.get("formulaire-nouvelle-session", {}).get("form", {})
+        verifier("formulaire allégé : plus de sous-menu agents → versions, plus de case « rattacher »",
+                 form.get("sousMenuAbsent") is True and form.get("rattacherAbsent") is True, str(form))
+        verifier("la liste des versions est visible, « sans version » en premier, agents du coffre proposés",
+                 form.get("listeVisible") is True and "sans version" in (form.get("premier") or "")
+                 and form.get("agents") == ["assistant", "batisseur"], str(form))
+        verifier("la liste liste les versions de l'agent choisi (assistant), pas celles d'un autre agent",
+                 any(o[1] == "assistant (écran)" for o in form.get("optionsInit", []))
+                 and all("batisseur" not in o[1] for o in form.get("optionsInit", [])), str(form.get("optionsInit")))
+        verifier("changer d'agent recharge la liste avec ses versions, « sans version » par défaut",
+                 any(o[1] == "batisseur (vibe)" for o in form.get("optionsBatisseur", []))
+                 and all("assistant" not in o[1] for o in form.get("optionsBatisseur", []))
+                 and form.get("apresChange") == "", str(form.get("optionsBatisseur")))
+        verifier("une version choisie fait foi : fournisseur et modèle masqués, l'agent reste (il pilote la liste)",
+                 form.get("masques") == [False, True, True] and form.get("sousAgent") is False, str(form.get("masques")))
+        verifier("PR #323 : aucun champ du formulaire « Nouvelle session » ne dépasse du panneau",
+                 (form.get("panneau") or {}).get("aucunDeborde") is True, str(form.get("panneau")))
         verifier("sans version choisie, les champs agent, fournisseur et modèle se voient",
                  vu.get("champs-sans", {}).get("sansVersion") == [False, False, False], str(vu.get("champs-sans")))
-        verifier("une version choisie masque les champs agent, fournisseur et modèle — elle fait foi",
-                 vu.get("champs-avec", {}).get("avecVersion") == [True, True, True], str(vu.get("champs-avec")))
+        verifier("une version choisie masque fournisseur et modèle — elle fait foi",
+                 vu.get("champs-avec", {}).get("avecVersion") == [False, True, True], str(vu.get("champs-avec")))
         verifier("la version défaite, les trois champs reviennent",
                  vu.get("champs-sans-apres", {}).get("sansVersionApres") == [False, False, False], str(vu.get("champs-sans-apres")))
         verifier("une conversation ouverte à l'écran sur une version tourne sur son modèle",
                  "[modèle v-moyen]" in vu.get("tour", {}).get("fil", ""), vu.get("tour", {}).get("fil", "")[-300:])
+        mo = vu.get("menu-options", {}).get("menuOptions", {})
+        verifier("« + » d'Envoyer : le sous-menu agents → versions groupe par agent",
+                 "assistant" in mo.get("groupes", []) and "batisseur" in mo.get("groupes", []), str(mo))
+        verifier("« + » d'Envoyer, même agent : la reprise est demandée sur un fil non vide, puis le changement se fait sur place",
+                 mo.get("question", {}).get("vu") is True
+                 and mo.get("apresMeme", {}).get("memeSession") is True
+                 and mo.get("apresMeme", {}).get("versionId") == mo.get("apresMeme", {}).get("cible"), str(mo))
+        verifier("« + » d'Envoyer, autre agent : une session neuve sur cet agent et l'écran a basculé dessus",
+                 mo.get("autre", {}).get("bascule") is True
+                 and mo.get("autre", {}).get("agent") == "batisseur"
+                 and mo.get("autre", {}).get("version") == "batisseur (vibe)", str(mo))
+        verifier("la session de l'autre agent existe bien côté serveur",
+                 any(s.get("agent") == "batisseur" and s.get("version") == "batisseur (vibe)"
+                     for s in appel("GET", "/sessions")[1].get("sessions", [])),
+                 str(appel("GET", "/sessions")[1].get("sessions", [])))
         verifier("l'avis d'un modèle non tenu s'affiche dans le fil",
                  any("saisi-a-la-main" in a for a in vu.get("avis", {}).get("avis", [])), str(vu.get("avis")))
         ecrire_agent(coffre, "contradicteur")

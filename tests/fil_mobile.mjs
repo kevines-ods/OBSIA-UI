@@ -36,7 +36,7 @@ try {
       expanded: document.getElementById("bouton-options")?.getAttribute("aria-expanded"),
       controls: document.getElementById("bouton-options")?.getAttribute("aria-controls"),
       niveauDansMenu: !!menu && menu.contains(document.getElementById("choix-niveau")),
-      versionDansMenu: !!menu && menu.contains(document.getElementById("choix-version")),
+      versionDansMenu: !!menu && menu.contains(document.getElementById("menu-versions-session")),
     };
   })()`)) });
 

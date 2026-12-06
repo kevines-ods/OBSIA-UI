@@ -1076,7 +1076,10 @@ document.getElementById("sous-agents").addEventListener("click", (e) => {
     else fermer(true);
   };
   menu.addEventListener("keydown", (e) => {
-    const liste = [...menu.querySelectorAll("select")].filter((c) => !c.hidden && !c.disabled);
+    // 2026-12-06 : le sous-menu agents → versions apporte des boutons (dont
+    // certains repliés) à côté du sélecteur de niveau.
+    const liste = [...menu.querySelectorAll("select, button")].filter((c) => !c.hidden && !c.disabled
+      && (typeof c.getClientRects !== "function" || c.getClientRects().length > 0));
     const i = liste.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
     else if (!liste.length) return;

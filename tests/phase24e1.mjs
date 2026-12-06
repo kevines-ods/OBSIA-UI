@@ -91,31 +91,22 @@ async function main() {
   })()`);
   emettre({ scenario: "couleurs", ...couleurs });
 
-  // 2. Mesurer la rangée sous le bouton « Envoyer » : la version de l'agent
-  //    et le niveau d'autorisation y sont, côte à côte ; le nom du modèle
+  // 2. Mesurer la rangée sous le bouton « Envoyer » : le sous-menu des
+  //    versions et le niveau d'autorisation y sont ; le nom du modèle
   //    (US-65) n'est plus affiché.
   const sousEnvoyer = await evaluer(`(() => {
     const envoyer = document.getElementById("bouton-lancer");
     const plus = document.getElementById("bouton-options");
     const menu = document.getElementById("menu-options");
-    const version = document.getElementById("choix-version");
+    const version = document.getElementById("menu-versions-session");
     const niveau = document.getElementById("choix-niveau");
     const re = envoyer ? envoyer.getBoundingClientRect() : null;
     const rp = plus ? plus.getBoundingClientRect() : null;
-    // Le choix de version est caché quand il n'y a qu'une version
-    // possible, et le menu « + » l'abrite : on relève l'état réel AVANT
-    // de forcer l'ouverture du menu — sinon la mesure prouverait la
-    // géométrie d'un sélecteur que la page n'affiche peut-être pas
-    // (relecture #134).
+    // Le menu des versions est caché sans session (ou sans version) et le
+    // menu « + » l'abrite : on relève l'état réel AVANT de forcer l'ouverture
+    // du menu — sinon la mesure prouverait la géométrie d'un menu que la
+    // page n'affiche peut-être pas (relecture #134).
     const versionVisible = version ? !version.hidden : false;
-    const sauvMenu = menu ? menu.hidden : null;
-    const sauvVersion = version ? version.hidden : null;
-    if (menu) menu.hidden = false;
-    if (version) version.hidden = false;
-    const rv = version ? version.getBoundingClientRect() : null;
-    const rn = niveau ? niveau.getBoundingClientRect() : null;
-    if (menu) menu.hidden = sauvMenu;
-    if (version) version.hidden = sauvVersion;
     return {
       versionVisible,
       modeleCourantAbsent: !document.getElementById("modele-courant"),
@@ -123,7 +114,6 @@ async function main() {
       dansMenuPlus: !!version && !!menu && menu.contains(version),
       ouvertsParLePlus: !!plus && plus.getAttribute("aria-controls") === "menu-options",
       plusEtEnvoyerAlignes: !!re && !!rp && Math.abs(re.top - rp.top) < 2,
-      coteACote: !!rv && !!rn && rv.width > 0 && rn.width > 0 && Math.abs(rv.top - rn.top) < 2,
       niveauActif: !!niveau && !niveau.disabled,
     };
   })()`);
@@ -144,7 +134,7 @@ async function main() {
     derniereListeSessions = [];
     idSessionCourante = null;
     if (typeof afficherChoixVersionCourante === "function") afficherChoixVersionCourante();
-    const versionCachee = document.getElementById("choix-version").hidden;
+    const versionCachee = document.getElementById("menu-versions-session").hidden;
     // Restaurer.
     derniereListeSessions = sauv;
     idSessionCourante = sauvId;

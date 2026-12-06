@@ -22,27 +22,93 @@ function afficherChoixVersionCourante() {
   afficherChoixVersion(s);
 }
 
-// US-78, US-82 (phase 27) : les versions où la conversation peut passer —
-// toutes celles de son agent, quel que soit l'outil (le serveur exige le même
-// agent). Les versions dont l'outil a disparu ne sont pas proposées.
+// La liste des agents du coffre, pour grouper le sous-menu (lue une fois, comme
+// les versions ; remise à zéro avec elles).
+let agentsConnus = null;
+
+// 2026-12-06 : le « + » d'Envoyer porte le sous-menu agents → versions (le même
+// que « Nouvelle session », #318) — toutes les versions utilisables de tous
+// les agents du coffre, groupées par agent. Une version du même agent que la
+// conversation change celle-ci sur place (US-78, US-82) ; une version d'un
+// autre agent ouvre une session neuve. Les versions dont l'outil a disparu ou
+// orphelines ne sont pas proposées.
 async function afficherChoixVersion(s) {
-  const choix = document.getElementById("choix-version");
-  if (!choix) return;
-  if (!s || s.equipe) { choix.hidden = true; return; }
+  const menu = document.getElementById("menu-versions-session");
+  if (!menu) return;
+  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
   if (versionsConnues === null) {
     // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
     // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
-    try { const r = await appel("GET", "/versions"); versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent"); } catch (e) { choix.hidden = true; return; }
+    try { const r = await appel("GET", "/versions"); versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent"); } catch (e) { menu.hidden = true; return; }
     // Une réponse arrivée après un changement de conversation ne s'affiche pas.
     if (s.id !== idSessionCourante) return;
   }
-  const compatibles = (versionsConnues || []).filter((v) => v.agent === s.agent && !v.outil_disparu && !v.orpheline);
-  const actuelle = compatibles.some((v) => v.id === s.version_id) ? s.version_id : "";
-  if (!compatibles.length || (compatibles.length === 1 && actuelle)) { choix.hidden = true; return; }
-  choix.innerHTML = (actuelle ? "" : `<option value="" selected disabled>version : ${echapper(s.version || "aucune")}</option>`)
-    + compatibles.map((v) => `<option value="${echapper(v.id)}"${v.id === actuelle ? " selected" : ""}>version : ${echapper(v.nom)}</option>`).join("");
-  choix.hidden = false;
+  if (agentsConnus === null) {
+    // Une lecture en échec garde la dernière liste connue (relecture 2026-12-06) ;
+    // sans aucune liste encore lue, on retombe sur la liste vide.
+    try { const r = await appel("GET", "/agents"); agentsConnus = (Array.isArray(r && r.agents) ? r.agents : []).map((a) => a.nom); } catch (e) { agentsConnus = agentsConnus || []; }
+    if (s.id !== idSessionCourante) return;
+  }
+  const utilisables = (versionsConnues || []).filter((v) => !v.outil_disparu && !v.orpheline);
+  if (!utilisables.length) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  // Relecture 2026-12-06 : un re-rendu (SSE, relecture des listes) ne réécrit le
+  // menu que si quelque chose a changé ; sinon le groupe déplié et le focus
+  // restent tels quels. S'il réécrit, il restaure les deux.
+  const signature = JSON.stringify([s.id, s.version_id, agentsConnus, utilisables.map((v) => v.id)]);
+  if (!menu.hidden && menu.dataset.signature === signature) return;
+  const ouverts = new Set([...menu.querySelectorAll("[data-groupe-agent][aria-expanded='true']")].map((b) => b.dataset.groupeAgent));
+  const focus = menu.contains(document.activeElement) && document.activeElement.dataset
+    ? (document.activeElement.dataset.choisirVersion || document.activeElement.dataset.groupeAgent || "") : "";
+  const groupes = groupesParAgent(utilisables, agentsConnus);
+  menu.dataset.signature = signature;
+  menu.innerHTML = `<ul class="serveurs-mcp">${menuAgentsVersions(groupes, (v) =>
+    `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" data-agent-version="${attribut(v.agent)}" aria-pressed="${v.id === s.version_id}">${echapper(v.nom)}</button>`)}</ul>`;
+  for (const g of menu.querySelectorAll("[data-groupe-agent]")) {
+    if (ouverts.has(g.dataset.groupeAgent)) deplierGroupeAgent(g);
+  }
+  if (focus) {
+    const b = [...menu.querySelectorAll("[data-choisir-version], [data-groupe-agent]")]
+      .find((x) => (x.dataset.choisirVersion || x.dataset.groupeAgent) === focus);
+    if (b) b.focus();
+  }
+  menu.hidden = false;
 }
+
+// Un clic sur une version : même agent, la conversation change sur place (la
+// route de US-78, avec sa question de reprise) ; autre agent, une session neuve
+// s'ouvre — avec le chantier de la session ouverte quand il y en a un (mécanisme
+// de #318) — et l'écran bascule dessus.
+document.getElementById("menu-versions-session").addEventListener("click", (e) => {
+  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
+  if (groupe) { deplierGroupeAgent(groupe); return; }
+  const bouton = e.target.closest ? e.target.closest("[data-choisir-version]") : null;
+  if (!bouton) return;
+  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
+    ? dernierEtat
+    : derniereListeSessions.find((x) => x.id === idSessionCourante);
+  const v = (versionsConnues || []).find((x) => x.id === bouton.dataset.choisirVersion);
+  if (!s || !v) return;
+  if (v.agent === s.agent) {
+    // Relecture 2026-12-06 : comme l'ancien onchange de #choix-version, le
+    // changement est enveloppé dans `tenter` — un échec s'affiche, et la
+    // demande est remise à zéro.
+    return tenter(async () => {
+      try { await demanderChangementVersion(v.id, v.nom); }
+      catch (e) { versionDemandee = null; sessionDemandee = null; throw e; }
+    });
+  }
+  return tenter(async () => {
+    // Relecture 2026-12-06 : le chantier ne vient que de l'état de la session
+    // courante (dernierEtat), jamais d'un état d'une autre conversation.
+    const chantier = s.chantier;
+    const session = await appel("POST", "/sessions", { version: v.id, agent: v.agent, ...(chantier ? { chantier } : {}) });
+    // Les listes ont changé : versions et agents seront relus au prochain rendu.
+    versionsConnues = null;
+    agentsConnus = null;
+    await chargerSessions();
+    choisirSession(session.id);
+  });
+});
 // US-83 : le changement attend la réponse à « continuer ou repartir à vide »
 // quand le fil a déjà des échanges ; sur un fil vide, il part tout de suite.
 // La conversation visée est figée au moment du choix : un changement de
@@ -51,7 +117,7 @@ function fermerReprise(rendreFocus) {
   document.getElementById("reprise-version").hidden = true;
   versionDemandee = null;
   sessionDemandee = null;
-  if (rendreFocus) document.getElementById("choix-version").focus();
+  if (rendreFocus) document.getElementById("menu-versions-session").focus();
 }
 function changerVersion(reprise) {
   const id = sessionDemandee || idSessionCourante;
@@ -68,11 +134,12 @@ function changerVersion(reprise) {
     }
   });
 }
-document.getElementById("choix-version").onchange = (e) => tenter(async () => {
-  if (!idSessionCourante || !e.target.value) return;
-  versionDemandee = e.target.value;
+// Le changement sur place d'une version du MÊME agent (US-78), demandé depuis
+// le sous-menu du « + » d'Envoyer.
+async function demanderChangementVersion(version, nom) {
+  if (!idSessionCourante || !version) return;
+  versionDemandee = version;
   sessionDemandee = idSessionCourante;
-  const nom = e.target.selectedOptions[0] ? e.target.selectedOptions[0].textContent.replace(/^version : /, "") : "";
   // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
   // rien demander (relecture PR #101, FAIBLE 3).
   let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
@@ -87,7 +154,7 @@ document.getElementById("choix-version").onchange = (e) => tenter(async () => {
     `Passer à « ${nom} » : la nouvelle version reprend-elle la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).`;
   document.getElementById("reprise-version").hidden = false;
   document.getElementById("reprise-continuer").focus();
-});
+}
 document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
 document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
 function annulerReprise() {
