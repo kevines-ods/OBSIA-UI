@@ -57,6 +57,16 @@ try {
   // 6. Sans geste, la minuterie de 60 s.
   await demander("minuterie");
   emettre({ scenario: "minuterie", ...(await sonder((e) => e.noms.includes("Delta"), 66000)) });
+  // 7. 2026-12-06 : le formulaire « Nouvelle session » n'envoie JAMAIS de
+  // chantier, même quand la session ouverte est sous chantier.
+  await n.evaluer(`document.getElementById("bouton-nouvelle").click()`);
+  await attendre(800);
+  await n.evaluer(`document.getElementById("bouton-creer").click()`);
+  await attendre(1200);
+  emettre({ scenario: "formulaire-sans-chantier", ...(await n.evaluer(`(() => {
+    const s = derniereListeSessions.find((x) => x.id === idSessionCourante);
+    return { bascule: !!s && s.id !== ${JSON.stringify(idSession)}, chantier: s && s.chantier, agent: s && s.agent };
+  })()`)) });
 } finally {
   n.fermer();
 }

@@ -711,13 +711,12 @@ document.getElementById("bouton-creer").onclick = () => {
     const agent = document.getElementById("nouveau-agent").value;
     const fournisseur = document.getElementById("nouveau-fournisseur").value;
     const modele = document.getElementById("nouveau-modele").value || "";
-    // 2026-12-06 : un chantier ouvert rattachera toujours la session neuve,
-    // sans rien demander (c'est ainsi qu'un carnet ouvert avec le mauvais
-    // agent se reprend sur un autre, #318).
-    const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
+    // 2026-12-06 : une session créée depuis ce formulaire est simple et vierge :
+    // elle n'envoie **jamais** de chantier, même quand un chantier est ouvert
+    // (seul le « + » d'Envoyer reprend le chantier de la session ouverte).
     const session = await appel("POST", "/sessions", version
-      ? { version, ...(chantier ? { chantier } : {}) }
-      : { agent, fournisseur, modele, ...(chantier ? { chantier } : {}) });
+      ? { version }
+      : { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
     choisirSession(session.id);
