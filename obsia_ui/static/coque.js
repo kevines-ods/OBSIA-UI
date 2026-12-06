@@ -35,7 +35,7 @@ let agentsConnus = null;
 async function afficherChoixVersion(s) {
   const menu = document.getElementById("menu-versions-session");
   if (!menu) return;
-  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; return; }
+  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
   if (versionsConnues === null) {
     // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
     // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
@@ -44,14 +44,33 @@ async function afficherChoixVersion(s) {
     if (s.id !== idSessionCourante) return;
   }
   if (agentsConnus === null) {
-    try { const r = await appel("GET", "/agents"); agentsConnus = (Array.isArray(r && r.agents) ? r.agents : []).map((a) => a.nom); } catch (e) { agentsConnus = []; }
+    // Une lecture en échec garde la dernière liste connue (relecture 2026-12-06) ;
+    // sans aucune liste encore lue, on retombe sur la liste vide.
+    try { const r = await appel("GET", "/agents"); agentsConnus = (Array.isArray(r && r.agents) ? r.agents : []).map((a) => a.nom); } catch (e) { agentsConnus = agentsConnus || []; }
     if (s.id !== idSessionCourante) return;
   }
   const utilisables = (versionsConnues || []).filter((v) => !v.outil_disparu && !v.orpheline);
-  if (!utilisables.length) { menu.hidden = true; menu.innerHTML = ""; return; }
+  if (!utilisables.length) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  // Relecture 2026-12-06 : un re-rendu (SSE, relecture des listes) ne réécrit le
+  // menu que si quelque chose a changé ; sinon le groupe déplié et le focus
+  // restent tels quels. S'il réécrit, il restaure les deux.
+  const signature = JSON.stringify([s.id, s.version_id, agentsConnus, utilisables.map((v) => v.id)]);
+  if (!menu.hidden && menu.dataset.signature === signature) return;
+  const ouverts = new Set([...menu.querySelectorAll("[data-groupe-agent][aria-expanded='true']")].map((b) => b.dataset.groupeAgent));
+  const focus = menu.contains(document.activeElement) && document.activeElement.dataset
+    ? (document.activeElement.dataset.choisirVersion || document.activeElement.dataset.groupeAgent || "") : "";
   const groupes = groupesParAgent(utilisables, agentsConnus);
+  menu.dataset.signature = signature;
   menu.innerHTML = `<ul class="serveurs-mcp">${menuAgentsVersions(groupes, (v) =>
     `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" data-agent-version="${attribut(v.agent)}" aria-pressed="${v.id === s.version_id}">${echapper(v.nom)}</button>`)}</ul>`;
+  for (const g of menu.querySelectorAll("[data-groupe-agent]")) {
+    if (ouverts.has(g.dataset.groupeAgent)) deplierGroupeAgent(g);
+  }
+  if (focus) {
+    const b = [...menu.querySelectorAll("[data-choisir-version], [data-groupe-agent]")]
+      .find((x) => (x.dataset.choisirVersion || x.dataset.groupeAgent) === focus);
+    if (b) b.focus();
+  }
   menu.hidden = false;
 }
 
@@ -69,9 +88,19 @@ document.getElementById("menu-versions-session").addEventListener("click", (e) =
     : derniereListeSessions.find((x) => x.id === idSessionCourante);
   const v = (versionsConnues || []).find((x) => x.id === bouton.dataset.choisirVersion);
   if (!s || !v) return;
-  if (v.agent === s.agent) return demanderChangementVersion(v.id, v.nom);
+  if (v.agent === s.agent) {
+    // Relecture 2026-12-06 : comme l'ancien onchange de #choix-version, le
+    // changement est enveloppé dans `tenter` — un échec s'affiche, et la
+    // demande est remise à zéro.
+    return tenter(async () => {
+      try { await demanderChangementVersion(v.id, v.nom); }
+      catch (e) { versionDemandee = null; sessionDemandee = null; throw e; }
+    });
+  }
   return tenter(async () => {
-    const chantier = idSessionCourante && dernierEtat && dernierEtat.chantier;
+    // Relecture 2026-12-06 : le chantier ne vient que de l'état de la session
+    // courante (dernierEtat), jamais d'un état d'une autre conversation.
+    const chantier = s.chantier;
     const session = await appel("POST", "/sessions", { version: v.id, agent: v.agent, ...(chantier ? { chantier } : {}) });
     // Les listes ont changé : versions et agents seront relus au prochain rendu.
     versionsConnues = null;

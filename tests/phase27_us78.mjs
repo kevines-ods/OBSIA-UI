@@ -70,6 +70,45 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(800);
   emettre({ scenario: "reprise-quittee", ouvert, panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
+  // Relecture : un re-rendu (SSE, relecture des listes) ne replie pas le groupe
+  // ouvert du sous-menu et ne perd pas le focus.
+  await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
+  await attendre(1000);
+  await n.evaluer(`(() => {
+    const m = document.getElementById("menu-options");
+    if (m.hidden) document.getElementById("bouton-options").click();
+    const g = document.querySelector("#menu-versions-session [data-groupe-agent='assistant']");
+    if (g) g.click();
+    const b = document.querySelector("#menu-versions-session [data-choisir-version]");
+    if (b) b.focus();
+  })()`);
+  await n.evaluer(`afficherChoixVersionCourante(); relireListes();`);
+  await attendre(800);
+  emettre({ scenario: "rerendu-garde-deplies", ...(await n.evaluer(`(() => {
+    const g = document.querySelector("#menu-versions-session [data-groupe-agent='assistant']");
+    const sous = g && g.parentElement.querySelector(".sous-menu-agent");
+    const a = document.activeElement;
+    return { deplie: !!sous && !sous.hidden,
+             focus: a && a.dataset ? (a.dataset.choisirVersion || a.dataset.groupeAgent || a.id || "") : "" };
+  })()`)) });
+  // Relecture : un échec pendant le changement (lecture du fil rompue) affiche
+  // l'erreur et remet versionDemandee/sessionDemandee à zéro.
+  await n.evaluer(`(() => {
+    dernierFil = null;  // forcer la relecture du fil par GET /sessions/<id>
+    window.__appelSauv = appel; window.__rate = true;
+    appel = async (m, c, b) => {
+      if (window.__rate && m === "GET" && /^\\/sessions\\/[^/]+$/.test(String(c))) throw new Error("lecture rompue");
+      return window.__appelSauv(m, c, b);
+    };
+  })()`);
+  await n.evaluer(CLIQUER(idCible));
+  await attendre(800);
+  emettre({ scenario: "echec-changement", ...(await n.evaluer(`(() => {
+    const r = document.getElementById("refus");
+    return { vu: r.style.display !== "none" && r.textContent.length > 0, texte: r.textContent,
+             versionDemandee, sessionDemandee };
+  })()`)) });
+  await n.evaluer(`window.__rate = false; appel = window.__appelSauv;`);
   // 2026-12-06 : une version d'un AUTRE agent ouvre une session neuve et
   // l'écran bascule dessus.
   const idAvant = idSession;

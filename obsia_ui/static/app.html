@@ -328,8 +328,9 @@
       <!-- Une version (tranche E) apporte agent, outil et modèle : choisie, elle
            fait foi, et les champs fournisseur/modèle ne servent plus.
            2026-12-06 : formulaire allégé — la liste des versions de l'agent
-           choisi, « sans version » en premier ; plus de sous-menu, et un
-           chantier ouvert rattachera toujours la session, sans rien demander. -->
+           choisi, « sans version » en premier ; plus de sous-menu. Règle :
+           une session créée ici ne porte JAMAIS de chantier, même quand un
+           chantier est ouvert — c'est une session simple et vierge. -->
       <select id="nouveau-agent"></select>
       <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
       <select id="nouveau-fournisseur">

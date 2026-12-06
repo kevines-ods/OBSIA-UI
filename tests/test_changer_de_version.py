@@ -216,6 +216,12 @@ try:
                  rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))
         verifier("US-83 : « Continuer » change la version et ferme la question",
                  m.get("reprise-continuee", {}).get("panneau") is False and apres.get("version_id") == va["id"], str(m.get("reprise-continuee")))
+        rg = m.get("rerendu-garde-deplies", {})
+        verifier("relecture : un re-rendu ne replie pas le groupe ouvert et garde le focus sur la version",
+                 rg.get("deplie") is True and bool(rg.get("focus")), str(rg))
+        ec = m.get("echec-changement", {})
+        verifier("relecture : un échec pendant le changement affiche l'erreur et remet la demande à zéro",
+                 ec.get("vu") is True and ec.get("versionDemandee") is None and ec.get("sessionDemandee") is None, str(ec))
         aa = m.get("autre-agent", {})
         verifier("2026-12-06 : une version d'un autre agent dans le « + » ouvre une session neuve et l'écran bascule",
                  aa.get("bascule") is True and aa.get("agent") == "batisseur" and aa.get("version") == "batisseur (a)", str(aa))
