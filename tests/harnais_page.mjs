@@ -846,8 +846,8 @@ async function scenarioJaugeEtSeuil() {
   const sansSeuil = await ouvrirEtLaisserFaire(avecUsage(4800));
   resultats.push(
     verif(
-      "sans seuil, la jauge existe et montre le compte",
-      sansSeuil.el("jauge").innerHTML.includes(MILLIERS(4800)),
+      "sans seuil, la jauge existe et montre le compte, estimé en tokens (caractères ÷ 4)",
+      sansSeuil.el("jauge").innerHTML.includes("≈ " + MILLIERS(1200)),
       "jauge : « " + sansSeuil.el("jauge").innerHTML + " »",
     ),
   );
@@ -878,13 +878,14 @@ async function scenarioJaugeEtSeuil() {
   // 2. Le seuil se fixe à la main. 4 800 pour un seuil de 5 000 : l'usage est encore
   //    **sous** la limite quand l'alerte se montre — c'est tout le critère 11.
   const avecSeuil = await ouvrirEtLaisserFaire(avecUsage(4800));
-  avecSeuil.el("seuil").value = "5000";
+  // Seuil en tokens (2026-12-06) : 1 200 tokens estimés pour un seuil de 1 250.
+  avecSeuil.el("seuil").value = "1250";
   await avecSeuil.evenement("bouton-seuil", "click", {});
   const filAvecSeuil = avecSeuil.htmlPanneau();
   resultats.push(
     verif(
       "le seuil fixé est rangé sur l'appareil",
-      avecSeuil.stockage()["obsia.seuil"] === "5000",
+      avecSeuil.stockage()["obsia.seuil"] === "1250" && avecSeuil.stockage()["obsia.seuil.unite"] === "tokens",
       "stockage : " + JSON.stringify(avecSeuil.stockage()),
     ),
   );
@@ -906,7 +907,7 @@ async function scenarioJaugeEtSeuil() {
   // 3. Au-delà du seuil, l'alerte ne se tait pas : elle change de mot. Une alerte qui
   //    disparaîtrait au pire moment ne servirait à rien.
   const depasse = await ouvrirEtLaisserFaire(avecUsage(4800));
-  depasse.el("seuil").value = "3000";
+  depasse.el("seuil").value = "750";
   await depasse.evenement("bouton-seuil", "click", {});
   resultats.push(
     verif(
@@ -922,6 +923,15 @@ async function scenarioJaugeEtSeuil() {
   const ancienSimple = await ouvrirEtLaisserFaire(avecUsage(4800), {
     stockage: { "obsia.mode": "simple", "obsia.seuil": "5000" },
   });
+  // Un seuil rangé avant le passage aux tokens (en caractères, sans marque
+  // d'unité) est converti une fois : 5 000 caractères → 1 250 tokens.
+  resultats.push(
+    verif(
+      "un seuil rangé en caractères est converti une fois en tokens (÷ 4)",
+      ancienSimple.stockage()["obsia.seuil"] === "1250" && ancienSimple.stockage()["obsia.seuil.unite"] === "tokens",
+      "stockage : " + JSON.stringify(ancienSimple.stockage()),
+    ),
+  );
   resultats.push(
     verif(
       "sur un appareil qui avait retenu l'ancien mode simple, la jauge s'affiche",
@@ -1141,7 +1151,8 @@ async function scenarioRepartirAZero() {
   resultats.push(
     verif(
       "la jauge retombe au corps de l'agent, pas à zéro",
-      page.el("jauge").innerHTML.includes(">" + MILLIERS(CORPS_SEUL) + "<"),
+      // Estimé en tokens depuis le 2026-12-06 (caractères ÷ 4).
+      page.el("jauge").innerHTML.includes(">≈ " + MILLIERS(Math.round(CORPS_SEUL / 4)) + " tokens<"),
       "jauge : « " + page.el("jauge").innerHTML + " »",
     ),
   );
