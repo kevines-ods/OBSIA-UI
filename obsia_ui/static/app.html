@@ -273,6 +273,29 @@
         <button id="bouton-seuil" type="button">Fixer</button>
         <span id="seuil-aide" class="aide">laisser vide pour effacer</span>
       </span>
+      <!-- Bornes des sorties d'outils (tranche 2b) : un réglage général du
+           service, rangé côté serveur (`bornes.json`) — donc ici, dans le menu
+           Contexte, plus sous le fil (Kev, 2026-12-06). Il prend effet au tour
+           suivant, jamais au milieu d'un tour. -->
+      <span class="bornes" id="reglage-bornes">
+        <label for="choix-bornes">bornes des sorties d'outils</label>
+        <select id="choix-bornes" aria-label="Niveau de coupure des sorties d'outils" aria-describedby="bornes-aide">
+          <option value="">défaut</option>
+          <option value="serre">Serré</option>
+          <option value="normal">Normal</option>
+          <option value="large">Large</option>
+          <option value="personnalise">Personnalisé</option>
+        </select>
+        <span id="bornes-personnalise" hidden>
+          <input id="bornes-mcp" type="number" min="1000" max="64000" step="100" inputmode="numeric"
+                 aria-label="Borne des résultats MCP (caractères)" placeholder="MCP">
+          <input id="bornes-sous-agent" type="number" min="1000" max="64000" step="100" inputmode="numeric"
+                 aria-label="Borne des comptes rendus de sous-agent (caractères)" placeholder="sous-agent">
+          <button id="bouton-bornes" type="button">Fixer</button>
+        </span>
+        <span id="bornes-valeurs" class="aide"></span>
+        <span id="bornes-aide" class="aide">Taille maximale d'un résultat d'outil MCP ou d'un compte rendu de sous-agent transmis à l'agent. Au-delà, seuls le début et la fin sont gardés. Plus serré : moins de tokens par tour. Vaut pour tout le service.</span>
+      </span>
     </div>
   </div>
 
@@ -414,28 +437,6 @@
        sans fermer la session (phase 12, US-27). -->
   <div class="barre-etat" id="barre-etat">
     <span class="jauge" id="jauge"></span>
-    <!-- Tranche 2b du carnet bornes : les bornes de sortie, réglées à côté de
-         la jauge, dans le même style que le seuil. Le réglage vit côté serveur
-         (`bornes.json`, dossier de données) et vaut pour tout le service ; il
-         prend effet au tour suivant, jamais au milieu d'un tour. -->
-    <span class="bornes" id="reglage-bornes">
-      <label for="choix-bornes">bornes</label>
-      <select id="choix-bornes" aria-label="Niveau de coupure des sorties d'outils">
-        <option value="">défaut</option>
-        <option value="serre">Serré</option>
-        <option value="normal">Normal</option>
-        <option value="large">Large</option>
-        <option value="personnalise">Personnalisé</option>
-      </select>
-      <span id="bornes-personnalise" hidden>
-        <input id="bornes-mcp" type="number" min="1000" max="64000" step="100" inputmode="numeric"
-               aria-label="Borne des résultats MCP (caractères)" placeholder="MCP">
-        <input id="bornes-sous-agent" type="number" min="1000" max="64000" step="100" inputmode="numeric"
-               aria-label="Borne des comptes rendus de sous-agent (caractères)" placeholder="sous-agent">
-        <button id="bouton-bornes" type="button">Fixer</button>
-      </span>
-      <span id="bornes-valeurs" class="aide"></span>
-    </span>
     <!-- Réinitialiser le contexte (phase 19, retour n°11) : une icône, et une
          question avant d'agir — un appui malencontreux effaçait le fil. -->
     <button class="reinitialiser" id="bouton-reinitialiser" type="button" aria-label="Réinitialiser le contexte" title="Réinitialiser le contexte">↻</button>
