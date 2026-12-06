@@ -189,6 +189,10 @@
              formulaire reste ouvert et le champ garde le focus, au lieu
              d'un refus loin des yeux (visible sur téléphone aussi). -->
         <p class="aide erreur" id="version-nom-erreur" role="alert" hidden></p>
+        <!-- Choix agent/version (2026-12-04) : pour un sous-agent, l'agent de
+             base se choisit par le sous-menu ; une version existante sert de
+             modèle (outil et modèle repris). La liste garde la valeur. -->
+        <div id="menu-agent-base" class="menu-config" role="group" aria-label="Agent de base" hidden></div>
         <select id="version-agent" aria-label="Agent de base"></select>
         <select id="version-outil" aria-label="Outil"></select>
         <select id="version-modele-choix" aria-label="Modèle" hidden></select>
