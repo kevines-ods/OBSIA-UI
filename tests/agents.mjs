@@ -114,6 +114,37 @@ async function main() {
   await attendre(3000);
   emettre({ scenario: "tour", fil: await evaluer(`document.getElementById("tache").innerText`) });
 
+  // 2026-12-06 : le « + » à côté d'Envoyer porte le sous-menu agents → versions.
+  // Même agent : changement sur place (la question de reprise se pose, le fil
+  // n'étant pas vide) ; autre agent : une session neuve et l'écran bascule.
+  const menuOptions = await evaluer(`(async () => {
+    const attendreLe = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ouvrir = () => { const m = document.getElementById("menu-options"); if (m.hidden) document.getElementById("bouton-options").click(); };
+    const m = document.getElementById("menu-versions-session");
+    const sessionCourante = () => derniereListeSessions.find((x) => x.id === idSessionCourante);
+    ouvrir();
+    const groupes = [...m.querySelectorAll("[data-groupe-agent]")].map((b) => b.dataset.groupeAgent);
+    // Même agent que la session : « assistant (opencode) ».
+    const idAvant = idSessionCourante;
+    [...m.querySelectorAll("[data-groupe-agent]")].find((b) => b.dataset.groupeAgent === "assistant").click();
+    const cibleMeme = [...m.querySelectorAll("[data-choisir-version]")].find((b) => b.textContent === "assistant (opencode)");
+    cibleMeme.click();
+    await attendreLe(400);
+    const question = { vu: !document.getElementById("reprise-version").hidden };
+    document.getElementById("reprise-vierge").click();
+    await attendreLe(1200);
+    const apresMeme = { memeSession: idSessionCourante === idAvant, versionId: dernierEtat && dernierEtat.version_id, cible: cibleMeme.dataset.choisirVersion };
+    // Autre agent : « batisseur (vibe) » — une session neuve, l'écran bascule.
+    ouvrir();
+    [...m.querySelectorAll("[data-groupe-agent]")].find((b) => b.dataset.groupeAgent === "batisseur").click();
+    [...m.querySelectorAll("[data-choisir-version]")].find((b) => b.textContent === "batisseur (vibe)").click();
+    await attendreLe(1500);
+    const s = sessionCourante();
+    return { groupes, question, apresMeme, autre: { bascule: idSessionCourante !== idAvant, agent: s && s.agent, version: s && s.version } };
+    // apresMeme.versionId est comparé à apresMeme.cible côté Python.
+  })()`);
+  emettre({ scenario: "menu-options", menuOptions });
+
   const claude = options.find((o) => o.texte === "assistant (claude)");
   await evaluer(`document.getElementById("bouton-nouvelle").click()`);
   await attendre(1500);

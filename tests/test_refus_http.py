@@ -214,8 +214,6 @@ GESTES_ATTENDUS = [
     # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).
     "choix-niveau:change",
-    # Phase 27 (US-78) : changer la version de la conversation ouverte.
-    "choix-version:change",
     "equipes:click",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
     # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par
@@ -247,6 +245,9 @@ GESTES_ATTENDUS = [
     # le menu Apparence.
     "menu-version-defaut:click",
     "menu-version-defaut:keydown",
+    # 2026-12-06 : le « + » d'Envoyer — sous-menu agents → versions (même
+    # agent : changement sur place ; autre agent : session neuve).
+    "menu-versions-session:click",
     # 2026-11-17 : une version choisie masque les champs agent, fournisseur et
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",

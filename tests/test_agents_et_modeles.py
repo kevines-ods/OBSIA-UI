@@ -335,6 +335,13 @@ def main():
         _, v_sous = appel("POST", "/versions", {"nom": "Petite main (écran)", "agent": "assistant",
                                                 "outil": "acp:opencode", "modele": "oc/defaut",
                                                 "catalogue": "sous-agent"})
+        # 2026-12-06 : un second agent déclaré, avec sa version — pour éprouver
+        # que le « + » d'Envoyer ouvre une session neuve sur un autre agent.
+        # (`contradicteur` reste absent : sa version garde le cas orpheline.)
+        ecrire_agent(coffre, "batisseur")
+        statut, v_bat = appel("POST", "/versions", {"nom": "batisseur (vibe)", "agent": "batisseur",
+                                                    "outil": "acp:vibe", "modele": "v-petit"})
+        verifier("une version d'un second agent est créée pour l'épreuve de page", statut == 201, f"{statut} {v_bat}")
         node = shutil.which("node", path="/usr/bin:/usr/local/bin")
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
@@ -366,7 +373,7 @@ def main():
                  "assistant (opencode)" in panneau.get("texte", "") and "orpheline" in panneau.get("texte", ""),
                  panneau.get("texte", "")[:300])
         verifier("l'agent de base se choisit dans la liste du coffre — aucun champ pour en saisir un",
-                 panneau.get("agents") == ["assistant"]
+                 panneau.get("agents") == ["assistant", "batisseur"]
                  # les seuls champs libres : le nom de la version, et le modèle
                  # quand l'outil n'en propose pas — jamais l'agent
                  and set(panneau.get("champsTexte") or []) <= {"version-nom", "version-modele-libre"},
@@ -411,6 +418,21 @@ def main():
                  vu.get("champs-sans-apres", {}).get("sansVersionApres") == [False, False, False], str(vu.get("champs-sans-apres")))
         verifier("une conversation ouverte à l'écran sur une version tourne sur son modèle",
                  "[modèle v-moyen]" in vu.get("tour", {}).get("fil", ""), vu.get("tour", {}).get("fil", "")[-300:])
+        mo = vu.get("menu-options", {}).get("menuOptions", {})
+        verifier("« + » d'Envoyer : le sous-menu agents → versions groupe par agent",
+                 "assistant" in mo.get("groupes", []) and "batisseur" in mo.get("groupes", []), str(mo))
+        verifier("« + » d'Envoyer, même agent : la reprise est demandée sur un fil non vide, puis le changement se fait sur place",
+                 mo.get("question", {}).get("vu") is True
+                 and mo.get("apresMeme", {}).get("memeSession") is True
+                 and mo.get("apresMeme", {}).get("versionId") == mo.get("apresMeme", {}).get("cible"), str(mo))
+        verifier("« + » d'Envoyer, autre agent : une session neuve sur cet agent et l'écran a basculé dessus",
+                 mo.get("autre", {}).get("bascule") is True
+                 and mo.get("autre", {}).get("agent") == "batisseur"
+                 and mo.get("autre", {}).get("version") == "batisseur (vibe)", str(mo))
+        verifier("la session de l'autre agent existe bien côté serveur",
+                 any(s.get("agent") == "batisseur" and s.get("version") == "batisseur (vibe)"
+                     for s in appel("GET", "/sessions")[1].get("sessions", [])),
+                 str(appel("GET", "/sessions")[1].get("sessions", [])))
         verifier("l'avis d'un modèle non tenu s'affiche dans le fil",
                  any("saisi-a-la-main" in a for a in vu.get("avis", {}).get("avis", [])), str(vu.get("avis")))
         ecrire_agent(coffre, "contradicteur")

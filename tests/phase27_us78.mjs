@@ -1,22 +1,28 @@
 // US-78 (phase 27) : le choix de version dans la conversation, dans Chromium.
-// Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session d'équipe> <id session à fil> <id version pour ce fil>
+// 2026-12-06 : le choix vit dans le sous-menu agents → versions du « + » de la
+// barre — même agent : changement sur place ; autre agent : session neuve.
+// Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session d'équipe> <id session à fil> <id version pour ce fil> <id session sans version> <id version d'un autre agent>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion] = process.argv.slice(2);
+const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion, idVersionAutre] = process.argv.slice(2);
 // 2026-11-16 : le choix de version vit dans le menu « + » de la barre ; on
 // l'ouvre comme le ferait la personne avant de regarder ou de choisir.
 const OUVRIR = `(() => { const m = document.getElementById("menu-options"); if (m.hidden) document.getElementById("bouton-options").click(); })();`;
 const ETAT = `(() => {
   ${OUVRIR}
-  const c = document.getElementById("choix-version");
-  const r = c.getBoundingClientRect();
+  const m = document.getElementById("menu-versions-session");
+  const r = m.getBoundingClientRect();
   return {
-    vu: !c.hidden && r.width > 0,
-    options: [...c.options].map((o) => [o.value, o.textContent, o.selected, o.disabled]),
+    vu: !m.hidden && r.width > 0,
+    groupes: [...m.querySelectorAll("[data-groupe-agent]")].map((b) => b.dataset.groupeAgent),
+    versions: [...m.querySelectorAll("[data-choisir-version]")].map((b) => [b.dataset.choisirVersion, b.textContent, b.getAttribute("aria-pressed") === "true"]),
     modeleAffiche: !!document.getElementById("modele-courant"),
-    nom: c.getAttribute("aria-label"),
   };
 })()`;
+const CLIQUER = (id) => `(() => { ${OUVRIR}
+  const m = document.getElementById("menu-versions-session");
+  const b = [...m.querySelectorAll("[data-choisir-version]")].find((x) => x.dataset.choisirVersion === ${JSON.stringify(id)});
+  if (b) b.click(); })()`;
 const n = await ouvrirNavigateur();
 try {
   await n.s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -25,7 +31,7 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1000);
   emettre({ scenario: "avant", ...(await n.evaluer(ETAT)) });
-  await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idCible)}; c.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(CLIQUER(idCible));
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });
   await n.evaluer(`choisirSession(${JSON.stringify(idEquipe)})`);
@@ -38,16 +44,16 @@ try {
   // US-83 : sur un fil non vide, le changement demande « continuer ou vierge ».
   await n.evaluer(`choisirSession(${JSON.stringify(idFil)})`);
   await attendre(1000);
-  await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(idVersionFil)}; c.dispatchEvent(new Event("change")); })()`);
+  await n.evaluer(CLIQUER(idVersionFil));
   await attendre(300);
   emettre({ scenario: "reprise-demandee", panneau: await n.evaluer(`(() => { const p = document.getElementById("reprise-version"); return { vu: !p.hidden && p.getBoundingClientRect().height > 0, question: document.getElementById("reprise-version-question").textContent, focus: document.activeElement.id }; })()`) });
   await n.evaluer(`document.getElementById("reprise-continuer").click()`);
   await attendre(1200);
   emettre({ scenario: "reprise-continuee", panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
-  // Relecture PR #101 : « Annuler » rend le focus au sélecteur ; changer de
-  // conversation referme la question.
+  // Relecture PR #101 : « Annuler » rend le focus au menu des versions ; changer
+  // de conversation referme la question.
   const choisir = async (v) => {
-    await n.evaluer(`(() => { ${OUVRIR} const c = document.getElementById("choix-version"); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event("change")); })()`);
+    await n.evaluer(CLIQUER(v));
     await attendre(400);
   };
   await choisir(idCible);
@@ -64,6 +70,15 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(800);
   emettre({ scenario: "reprise-quittee", ouvert, panneau: await n.evaluer(`!document.getElementById("reprise-version").hidden`) });
+  // 2026-12-06 : une version d'un AUTRE agent ouvre une session neuve et
+  // l'écran bascule dessus.
+  const idAvant = idSession;
+  await n.evaluer(CLIQUER(idVersionAutre));
+  await attendre(1500);
+  emettre({ scenario: "autre-agent", ...(await n.evaluer(`(() => {
+    const s = derniereListeSessions.find((x) => x.id === idSessionCourante);
+    return { bascule: idSessionCourante !== ${JSON.stringify(idAvant)}, agent: s && s.agent, version: s && s.version };
+  })()`)) });
 } finally {
   n.fermer();
 }

@@ -186,16 +186,18 @@ try:
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"], nue["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"], nue["id"], vautre["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
         av, ap = m.get("avant", {}), m.get("apres", {})
-        ids = [o[0] for o in av.get("options", [])]
-        verifier("la page propose toutes les versions de l'agent, tous outils, pas celles d'un autre agent (US-82)",
-                 av.get("vu") and ids == [va["id"], vb["id"], vautre_outil["id"]] and av.get("nom") == "Version de l'agent", str(av))
+        ids = [o[0] for o in av.get("versions", []) if o[0]]
+        verifier("le menu « + » groupe par agent et propose toutes les versions de l'agent, tous outils (US-82)",
+                 av.get("vu") and "assistant" in av.get("groupes", []) and "batisseur" in av.get("groupes", [])
+                 and ids == [va["id"], vb["id"], vautre_outil["id"], vautre["id"]]
+                 and any(o[0] == va["id"] and o[2] for o in av.get("versions", [])), str(av))
         verifier("choisir une version la fait suivre : version cochée, et le nom du modèle n'est plus affiché",
-                 ap.get("modeleAffiche") is False and any(o[0] == vb["id"] and o[2] for o in ap.get("options", [])), str(ap))
+                 ap.get("modeleAffiche") is False and any(o[0] == vb["id"] and o[2] for o in ap.get("versions", [])), str(ap))
         verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
         verifier("US-81 : une conversation sans version dit comment en créer une",
                  "créez-en une au panneau Agents" in m.get("sans-version", {}).get("texte", ""), m.get("sans-version", {}).get("texte", "")[:200])
@@ -204,16 +206,22 @@ try:
                  rd.get("vu") and "reprend" in rd.get("question", "") and rd.get("focus") == "reprise-continuer", str(rd))
         _, apres = appel("GET", f"/sessions/{s['id']}")
         ra = m.get("reprise-annulee", {})
-        verifier("« Annuler » ferme la question et rend le focus au choix de version",
-                 ra.get("panneau") is False and ra.get("focus") == "choix-version", str(ra))
+        verifier("« Annuler » ferme la question et rend le focus au menu des versions",
+                 ra.get("panneau") is False and ra.get("focus") == "menu-versions-session", str(ra))
         re_ = m.get("reprise-echap", {})
         verifier("Échap ferme la question, rend le focus, et ne remonte pas (les tiroirs restent)",
-                 re_.get("panneau") is False and re_.get("focus") == "choix-version" and re_.get("remonte") == 0, str(re_))
+                 re_.get("panneau") is False and re_.get("focus") == "menu-versions-session" and re_.get("remonte") == 0, str(re_))
         rq = m.get("reprise-quittee", {})
         verifier("changer de conversation pendant la question la referme",
                  rq.get("ouvert") is True and rq.get("panneau") is False, str(rq))
         verifier("US-83 : « Continuer » change la version et ferme la question",
                  m.get("reprise-continuee", {}).get("panneau") is False and apres.get("version_id") == va["id"], str(m.get("reprise-continuee")))
+        aa = m.get("autre-agent", {})
+        verifier("2026-12-06 : une version d'un autre agent dans le « + » ouvre une session neuve et l'écran bascule",
+                 aa.get("bascule") is True and aa.get("agent") == "batisseur" and aa.get("version") == "batisseur (a)", str(aa))
+        verifier("la session de l'autre agent existe côté serveur",
+                 any(x.get("agent") == "batisseur" and x.get("version") == "batisseur (a)"
+                     for x in appel("GET", "/sessions")[1].get("sessions", [])), str(appel("GET", "/sessions")[1]))
 finally:
     srv.shutdown()
     srv.server_close()
