@@ -14,6 +14,8 @@ Aperçu vivant : `docs/design-preview.html` (et ses captures dans `docs/design/`
 
 > **Note du 2026-10-21 (phase 20, tranche B)** — la coque **fixe** décrite en §4 (largeurs 196/216 px) et §6 (trois zones) est **remplacée** par la disposition modulaire : des colonnes de largeurs toutes faites portent des **modules** (défaut : les conversations à gauche, le fil sur le reste) ; un module non placé s'ouvre en **tiroir temporaire** depuis Configuration. Voir les avertissements en tête des §4, §6 et §7.
 
+> **Note du 2026-12-08** — l'interface est **pensée d'abord pour le téléphone** : une seule application, un seul code, **deux mises en page** selon la largeur (§1 bis). La disposition modulaire du bureau (§4, §6) reste celle de 900 px et plus. Le pari du §16.5 (le cadre au survol) est **rouvert** pour le doigt.
+
 ## 1. Direction
 
 > Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se
@@ -31,8 +33,110 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    (recharger, phase 14), ✎ (renommer, phase 18) et l'engrenage de Configuration
    (US-79, phase 27, demandé par l'utilisateur). Chacune porte un nom accessible
    et une infobulle ; toute nouvelle icône seule s'ajoute ici, avec sa raison.
+   *Ajout du 2026-12-08 (§1 bis)* : les icônes de la **barre d'onglets du
+   téléphone**. Elles ne sont jamais seules : chacune est **suivie de son mot**,
+   parce qu'au pouce, sur quatre cibles, la forme se repère avant la lecture.
 4. **Rien ne bouge pour le plaisir** — un mouvement dit qu'il s'est passé quelque
    chose, ou il n'existe pas.
+
+---
+
+## 1 bis. Le téléphone d'abord — une application, deux mises en page
+
+> **Décidé le 2026-12-08.** L'utilisateur travaille avec OBSIA-UI **surtout depuis son
+> téléphone**. Jusqu'ici, le téléphone recevait la mise en page du bureau, rétrécie :
+> des colonnes qui disparaissent, des boutons qui se cachent, un menu de réglages
+> resserré. Désormais, le téléphone est **le cas de départ**, et le bureau un cas élargi.
+
+### Ce qui est décidé
+
+- **Une seule application, un seul code.** Le serveur, la lecture du coffre, les
+  agents, les sessions et les permissions sont les mêmes partout. Seule la
+  **présentation** change, selon la largeur de la fenêtre. Il n'y a **pas** d'application
+  mobile séparée, ni native ni web : elle doublerait chaque fonction, et l'une des deux
+  prendrait du retard.
+- **Deux mises en page, un seuil : 900 px** (celui que le §6 emploie déjà).
+  - **900 px et plus** : la disposition modulaire du §4 et du §6, **inchangée** — colonnes,
+    modules, tiroir en troisième colonne.
+  - **Moins de 900 px** : la **coque du téléphone**, décrite ci-dessous. Ce n'est pas la
+    coque du bureau à laquelle on aurait retiré des morceaux : c'est une coque à part, qui
+    affiche **les mêmes modules**.
+- **Rien n'est réservé à une seule taille.** Tout ce que le bureau permet, le téléphone
+  le permet aussi, au plus à un écran de distance. Aucun bouton ne disparaît sans qu'un
+  autre chemin, visible, le remplace.
+
+### La coque du téléphone (< 900 px)
+
+1. **Une barre d'onglets en bas**, toujours visible hors saisie, avec **quatre entrées au
+   plus** : **Fil**, **Conversations**, **Chantiers**, **Réglages**. Chaque entrée est une
+   icône suivie de son mot (§1, point 3). L'onglet actif porte l'accent. Le bas de
+   l'écran est la zone du pouce : c'est là que vont les gestes de tous les jours, et non
+   dans les coins du haut.
+2. **Un écran à la fois, plein format.** Conversations, Chantiers et chaque réglage
+   ouvrent un **écran entier**, avec un en-tête qui le nomme et un retour **à gauche**.
+   Le geste « retour » du téléphone y ramène aussi. Le fil reste là où on l'a laissé.
+3. **Le fil occupe toute la largeur.** La saisie est en bas, au-dessus de la barre
+   d'onglets. Pendant la saisie, la barre d'onglets s'efface pour laisser la place au
+   clavier.
+4. **Les réglages sont triés par usage**, et non dans l'ordre du registre : en haut, ce
+   qui sert pendant le travail (contexte, agents, équipes, voix) ; ensuite, sous un
+   intertitre, ce qu'on règle une fois (fournisseurs, MCP, appairage, mise à jour, tests,
+   apparence). Le même tri vaut pour le menu Configuration du bureau.
+5. **La nouvelle session part d'un choix d'agent**, puis on écrit. Version, fournisseur et
+   modèle ont une valeur par défaut, et se dévoilent sur demande, au lieu de quatre menus
+   déroulants alignés.
+
+### Les mesures, au doigt
+
+| Mesure | Valeur | Pourquoi |
+| --- | --- | --- |
+| Cible tactile | **44 × 44 px** au moins, zone touchable comprise | en dessous, on touche le voisin |
+| Écart entre deux cibles | 8 px (`--space-2`) au moins | même raison |
+| Texte du champ de saisie | **16 px** au moins | en dessous, iOS zoome la page au toucher du champ |
+| Texte courant | 15 px (§2) ; rien sous 12 px | lisible à bout de bras |
+| Bords de l'écran | `viewport-fit=cover` et `env(safe-area-inset-*)` | l'encoche et la barre de gestes ne mangent ni la saisie ni la barre d'onglets |
+
+Ces mesures valent pour **tout pointeur grossier** (`pointer: coarse`), y compris une
+tablette ou un PC tactile, même au-dessus de 900 px. Au doigt, **il n'y a pas de survol** :
+les contrôles libellés y portent le **trait franc** (3,62:1) dès le repos, et non au
+survol seulement (§16.5, rouvert).
+
+### L'application s'installe
+
+Elle porte un **manifeste** (nom, icône, couleur de fond `#0B0E14`, ouverture plein
+écran) et une **couleur de barre système** (`theme-color`), pour s'ouvrir depuis l'écran
+d'accueil comme une application, **sans store** et sans service en ligne. Elle ne garde
+**aucune donnée hors ligne** : sans réseau privé, elle le dit, comme aujourd'hui (§14).
+
+### Ce qui reste ouvert, à trancher par l'utilisateur
+
+- **Le sens du fil.** Le §16.1 place tes messages à gauche ; c'est une demande de
+  l'utilisateur, maquette validée le 2026-10-28. Les messageries et les interfaces d'agents
+  font l'inverse (tes messages à droite, la réponse de l'agent en pleine largeur), et au
+  téléphone la bulle étroite de l'agent coûte de la place aux réponses longues, au code et
+  aux tableaux. **Proposé** : au téléphone, inverser le sens et donner à l'agent toute la
+  largeur. **Non décidé** tant que l'utilisateur ne l'a pas tranché.
+- **Un repère par agent qui ne soit pas une couleur** (initiale ou icône monochrome), pour
+  reconnaître un agent d'un coup d'œil sans enfreindre le §16.2.
+- **Un thème clair**, pour le plein jour (la limite du §3 n'est toujours pas mesurée
+  dehors).
+
+### Comment on le vérifie
+
+Chaque tranche qui touche la coque du téléphone produit ses **captures à 390 × 844** et
+ses **mesures dans le navigateur** : aucune cible sous 44 px, un champ de saisie à 16 px
+au moins, pas de défilement en largeur. Ce sont les épreuves de page existantes
+(`tests/*.mjs`) qui les portent, et non un contrôle à l'œil.
+
+### L'ordre de livraison
+
+1. La barre d'onglets et les écrans pleins (Conversations, Chantiers, Réglages).
+2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc).
+3. Le tri des réglages et la nouvelle session en deux temps.
+4. Le manifeste.
+5. Les points ouverts, une fois tranchés.
+
+Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.
 
 ---
 
@@ -858,6 +962,9 @@ nommant.
 - Barre latérale repliable sous 900 px, masquée sous 700 px ; la barre d'état ne disparaît
   jamais.
 - L'**anneau de focus** visible partout.
+- Au téléphone (§1 bis), une **barre d'onglets en bas**, des écrans pleins avec un retour à
+  gauche et des cibles de 44 px : c'est ce que fait toute application de téléphone, on ne
+  l'apprend pas non plus.
 
 ---
 
@@ -920,6 +1027,10 @@ repos, ces boutons se lisent comme du texte ; et **au doigt il n'y a pas de surv
 pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; **à rouvrir
 avant toute utilisation tactile**, et c'est le premier point à revoir si Kev ouvre
 l'interface sur une tablette.
+
+> **Rouvert le 2026-12-08 (§1 bis).** L'interface sert surtout au téléphone : sous un
+> pointeur grossier, les contrôles libellés portent le trait franc **dès le repos**. Le
+> pari tient toujours à la souris.
 
 ---
 
