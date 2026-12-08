@@ -57,7 +57,8 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
   prendrait du retard.
 - **Deux mises en page, un seuil : 900 px** (celui que le §6 emploie déjà).
   - **900 px et plus** : la disposition modulaire du §4 et du §6, **inchangée** — colonnes,
-    modules, tiroir en troisième colonne.
+    modules, tiroir en troisième colonne. Seul l'**ordre des entrées** de Configuration
+    suit le tri du point 4 ci-dessous.
   - **Moins de 900 px** : la **coque du téléphone**, décrite ci-dessous. Ce n'est pas la
     coque du bureau à laquelle on aurait retiré des morceaux : c'est une coque à part, qui
     affiche **les mêmes modules**.
@@ -71,17 +72,27 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    plus** : **Fil**, **Conversations**, **Chantiers**, **Réglages**. Chaque entrée est une
    icône suivie de son mot (§1, point 3). L'onglet actif porte l'accent. Le bas de
    l'écran est la zone du pouce : c'est là que vont les gestes de tous les jours, et non
-   dans les coins du haut.
+   dans les coins du haut. Elle **remplace** ☰ et l'engrenage de la barre du haut.
+   *L'onglet Chantiers rouvre au téléphone ce que la décision du 2026-10-20 avait retiré de
+   la barre du haut (doublon avec la liste du panneau des conversations) : l'onglet ouvre
+   la liste **complète** des chantiers, le panneau ne montre que ceux en cours. À confirmer
+   par l'utilisateur ; sans confirmation, l'onglet se retire.*
 2. **Un écran à la fois, plein format.** Conversations, Chantiers et chaque réglage
    ouvrent un **écran entier**, avec un en-tête qui le nomme et un retour **à gauche**.
    Le geste « retour » du téléphone y ramène aussi. Le fil reste là où on l'a laissé.
-3. **Le fil occupe toute la largeur.** La saisie est en bas, au-dessus de la barre
-   d'onglets. Pendant la saisie, la barre d'onglets s'efface pour laisser la place au
-   clavier.
+3. **Le fil occupe toute la largeur.** De haut en bas : le fil, la saisie, la **barre
+   d'état** (jauge, ↻ — elle ne disparaît jamais, §6), puis la barre d'onglets. Pendant la
+   saisie, **la barre d'onglets seule** s'efface pour laisser la place au clavier ; la barre
+   d'état reste. Le signal est le **focus du champ de saisie** (`:focus`), et non une
+   détection du clavier : une page web ne sait pas de façon fiable qu'il est ouvert (sur
+   iOS, la fenêtre ne rétrécit pas).
 4. **Les réglages sont triés par usage**, et non dans l'ordre du registre : en haut, ce
-   qui sert pendant le travail (contexte, agents, équipes, voix) ; ensuite, sous un
-   intertitre, ce qu'on règle une fois (fournisseurs, MCP, appairage, mise à jour, tests,
-   apparence). Le même tri vaut pour le menu Configuration du bureau.
+   qui sert pendant le travail (contexte, agents, équipes, sous-agents, voix, fichiers,
+   terminal) ; ensuite, sous un intertitre, ce qu'on règle une fois (fournisseurs, MCP,
+   appairage, mise à jour, tests, apparence). Tout module qui a une entrée dans
+   Configuration (`modules.js`) figure dans l'une des deux listes : aucun ne perd son
+   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau. Le
+   même ordre vaut pour le menu Configuration du bureau.
 5. **La nouvelle session part d'un choix d'agent**, puis on écrit. Version, fournisseur et
    modèle ont une valeur par défaut, et se dévoilent sur demande, au lieu de quatre menus
    déroulants alignés.
@@ -92,30 +103,49 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
 | --- | --- | --- |
 | Cible tactile | **44 × 44 px** au moins, zone touchable comprise | en dessous, on touche le voisin |
 | Écart entre deux cibles | 8 px (`--space-2`) au moins | même raison |
-| Texte du champ de saisie | **16 px** au moins | en dessous, iOS zoome la page au toucher du champ |
-| Texte courant | 15 px (§2) ; rien sous 12 px | lisible à bout de bras |
+| Texte de **tout** champ (`input`, `select`, `textarea`) | **16 px** au moins | en dessous, iOS zoome la page au toucher du champ — la saisie du fil comme les formulaires des réglages |
+| Texte qu'on lit | pas plus petit qu'aujourd'hui (le fil est à .86rem, choix du 2026-11-16) ; les étiquettes en monospace gardent leurs 11 px (§2) | aucune réduction de plus au nom de la densité |
 | Bords de l'écran | `viewport-fit=cover` et `env(safe-area-inset-*)` | l'encoche et la barre de gestes ne mangent ni la saisie ni la barre d'onglets |
 
 Ces mesures valent pour **tout pointeur grossier** (`pointer: coarse`), y compris une
 tablette ou un PC tactile, même au-dessus de 900 px. Au doigt, **il n'y a pas de survol** :
 les contrôles libellés y portent le **trait franc** (3,62:1) dès le repos, et non au
-survol seulement (§16.5, rouvert).
+survol seulement (§16.5, rouvert). *Écart connu* : le code ne porte aujourd'hui ni
+`--line-strong` ni `--rule` (sa bordure est `--border: #232838`) ; l'étape 2 ajoute le jeton
+et remesure les contrastes du §3 sur les vraies surfaces.
 
 ### L'application s'installe
 
-Elle porte un **manifeste** (nom, icône, couleur de fond `#0B0E14`, ouverture plein
-écran) et une **couleur de barre système** (`theme-color`), pour s'ouvrir depuis l'écran
-d'accueil comme une application, **sans store** et sans service en ligne. Elle ne garde
-**aucune donnée hors ligne** : sans réseau privé, elle le dit, comme aujourd'hui (§14).
+Elle porte un **manifeste** (nom, icône, couleur de fond `#0B0E14`, `display: standalone`)
+et une **couleur de barre système** (`theme-color`), pour s'ouvrir depuis l'écran d'accueil
+comme une application, **sans store** et sans service en ligne. Elle ne garde **aucune
+donnée hors ligne** : sans réseau privé, elle le dit, comme aujourd'hui (§14).
+
+Trois limites, à résoudre **avant** l'étape 4 et non découvertes après :
+
+- **Le serveur change** : le manifeste et son icône s'ajoutent à la liste fermée des
+  fichiers servis sans jeton (`tests/test_fichiers_sans_jeton.py`). C'est l'exception à
+  « seule la présentation change », et le manifeste ne porte jamais le jeton.
+- **Android (Chrome)** n'installe une vraie application qu'en **HTTPS** ; sur une adresse
+  `http://` du réseau privé, on obtient un simple raccourci.
+- **iOS** : l'application installée ne partage pas le `localStorage` de Safari ; elle
+  démarre **sans jeton** et demande un nouvel appairage. La page sans jeton doit alors le
+  dire, et non rester muette.
 
 ### Le sens du fil, au téléphone — tranché le 2026-12-08
 
-Sous 900 px, le fil **s'inverse** : vos messages passent **à droite**, dans leur bulle
-bleutée (85 % de la largeur au plus) ; la réponse de l'agent prend **toute la largeur**
-du fil, sans bulle décalée. C'est le sens de toutes les messageries, et c'est ce qui rend
-la place aux réponses longues, au code et aux tableaux. Les avis de l'interface restent
-centrés. Au bureau, le §16.1 tient tel quel : décision de l'utilisateur, qui ne change
-qu'à sa demande.
+Sous 900 px — de 0 à 899 px, sans palier à 600 px —, le fil **s'inverse** : vos messages
+passent **à droite**, dans leur bulle bleutée (85 % de la largeur au plus) ; la réponse de
+l'agent prend **toute la largeur** du fil, sans bulle décalée. C'est le sens de toutes les
+messageries, et c'est ce qui rend la place aux réponses longues, au code et aux tableaux.
+
+Tout ce qui **n'est pas votre parole** suit l'agent, en pleine largeur et calé à gauche : la
+consigne d'un tour délégué (elle vient de l'agent délégant, relecture de la PR #102), le
+compte rendu d'un sous-agent, les cartes d'action, les erreurs du fil. Ils gardent leur
+filet à gauche, qui les distingue de la réponse. Les avis de l'interface restent centrés.
+
+Au bureau, le §16.1 tient tel quel : décision de l'utilisateur, qui ne change qu'à sa
+demande.
 
 ### Ce qui reste ouvert, à trancher par l'utilisateur
 
@@ -127,9 +157,14 @@ qu'à sa demande.
 ### Comment on le vérifie
 
 Chaque tranche qui touche la coque du téléphone produit ses **captures à 390 × 844** et
-ses **mesures dans le navigateur** : aucune cible sous 44 px, un champ de saisie à 16 px
-au moins, pas de défilement en largeur. Ce sont les épreuves de page existantes
-(`tests/*.mjs`) qui les portent, et non un contrôle à l'œil.
+ses **mesures dans le navigateur** : aucune cible sous 44 px, aucun champ sous 16 px,
+pas de défilement en largeur. Ce sont les épreuves de page existantes (`tests/*.mjs`) qui
+les portent, et non un contrôle à l'œil.
+
+**Le sens du fil a déjà ses assertions** : `tests/test_fil_en_bulles_et_langue.py` affirme
+à 390 px « vos bulles au bord gauche, l'agent à droite ». La tranche qui inverse le fil les
+**remplace par l'assertion inverse**, dans le même changement — `CONSTRAINTS.md` interdit de
+retirer une assertion sans la remplacer.
 
 ### L'ordre de livraison
 
@@ -963,7 +998,8 @@ nommant.
 - Le **monospace** pour les chemins, les modèles, les heures, les identifiants — comme dans
   un éditeur de code.
 - Barre latérale repliable sous 900 px, masquée sous 700 px ; la barre d'état ne disparaît
-  jamais.
+  jamais. *(Depuis le 2026-12-08, cette ligne et celle des trois zones ne valent plus qu'au
+  bureau : sous 900 px, c'est la coque du téléphone du §1 bis.)*
 - L'**anneau de focus** visible partout.
 - Au téléphone (§1 bis), une **barre d'onglets en bas**, des écrans pleins avec un retour à
   gauche et des cibles de 44 px : c'est ce que fait toute application de téléphone, on ne

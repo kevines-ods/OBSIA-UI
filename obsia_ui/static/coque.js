@@ -457,3 +457,99 @@ if (dispositionCourante === DISPOSITION_PAR_DEFAUT) appliquerDisposition(DISPOSI
 chargerChantiersGauche();
 
 chargerSessions();
+
+// --- La barre d'onglets du téléphone (DESIGN §1 bis, 2026-12-08) -----------
+// Quatre gestes, à portée du pouce : Fil, Conversations, Chantiers, Réglages.
+// Elle ne crée aucun écran : elle ouvre ceux qui existent déjà (le panneau des
+// conversations, le module Chantiers dans le tiroir, la liste de Configuration),
+// que le CSS du téléphone pose en plein écran. Le geste « retour » du téléphone
+// referme l'écran ouvert et rend le fil.
+(() => {
+  const barre = document.getElementById("barre-onglets");
+  if (!barre) return;
+  const gauche = document.getElementById("panneau-gauche");
+  const tiroirs = document.getElementById("tiroirs");
+  const menu = document.getElementById("menu-configuration");
+  const chantiers = document.getElementById("chantiers");
+  const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 899px)").matches;
+
+  const fermerMenus = () => {
+    if (!menu.hidden) {
+      menu.hidden = true;
+      document.getElementById("bouton-configuration").setAttribute("aria-expanded", "false");
+    }
+    const apparence = document.getElementById("menu-apparence");
+    if (apparence && !apparence.hidden) {
+      apparence.hidden = true;
+      document.getElementById("bouton-apparence")?.setAttribute("aria-expanded", "false");
+    }
+  };
+  // Revenir au fil : tout écran plein se referme.
+  const allerAuFil = () => {
+    fermerMenus();
+    if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
+    fermerTiroir();
+  };
+  const gestes = {
+    fil: allerAuFil,
+    conversations: () => { fermerMenus(); tiroirConversations(true); },
+    chantiers: () => {
+      fermerMenus();
+      if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
+      if (chantiers.style.display !== "block") basculerModule("chantiers");
+    },
+    reglages: () => {
+      if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
+      fermerTiroir();
+      if (menu.hidden) document.getElementById("bouton-configuration").click();
+    },
+  };
+  barre.addEventListener("click", (e) => {
+    const onglet = e.target.closest ? e.target.closest("button[data-onglet]") : null;
+    if (!onglet) return;
+    // Le clic ne descend pas jusqu'au document : il y fermerait aussitôt
+    // l'écran qu'il vient d'ouvrir (« clic à côté »).
+    e.stopPropagation();
+    gestes[onglet.dataset.onglet]();
+  });
+
+  // L'onglet actif suit l'écran réellement ouvert, quel que soit le chemin
+  // qui l'a ouvert (onglet, lien d'un chantier, Échap…).
+  const ecranOuvert = () => {
+    if (gauche.classList.contains("ouvert-mobile")) return "conversations";
+    if (!menu.hidden) return "reglages";
+    if (tiroirs.classList.contains("ouvert")) {
+      return chantiers.style.display === "block" && getComputedStyle(chantiers).display !== "none" ? "chantiers" : "reglages";
+    }
+    return "fil";
+  };
+  let dansHistorique = false;
+  const accorder = () => {
+    const actif = ecranOuvert();
+    for (const b of barre.querySelectorAll("button[data-onglet]")) {
+      if (b.dataset.onglet === actif) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    }
+    // Un écran plein ouvert au téléphone pose une entrée d'historique, une
+    // seule : le geste « retour » la consomme et rend le fil.
+    if (actif !== "fil" && enTelephone() && !dansHistorique && typeof history !== "undefined" && history.pushState) {
+      history.pushState({ obsiaEcran: true }, "");
+      dansHistorique = true;
+    }
+  };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("popstate", () => {
+      dansHistorique = false;
+      if (ecranOuvert() !== "fil") allerAuFil();
+      // Rien d'ouvert : l'entrée restait d'un écran refermé autrement (✕,
+      // onglet Fil) ; le retour continue alors son chemin hors de la page.
+      else history.back();
+    });
+  }
+  const observateur = new MutationObserver(accorder);
+  observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });
+  observateur.observe(menu, { attributes: true, attributeFilter: ["hidden"] });
+  observateur.observe(tiroirs, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+  accorder();
+})();

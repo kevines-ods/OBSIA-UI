@@ -1,0 +1,93 @@
+"""DESIGN §1 bis (2026-12-08) : sous 900 px, une barre d'onglets en bas — Fil,
+Conversations, Chantiers, Réglages —, chaque onglet ouvre son écran plein sans
+recouvrir la barre, l'onglet actif suit l'écran ouvert, le geste « retour »
+rend le fil, la barre s'efface pendant la saisie ; au bureau, elle n'existe pas
+(Chromium)."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+sys.path.insert(0, ICI)
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+coffre = tempfile.mkdtemp(prefix="obsia-onglets-coffre-")
+donnees = tempfile.mkdtemp(prefix="obsia-onglets-donnees-")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+carnet = "PROJETS/alpha/carnets/2026-12-08-alpha.md"
+os.makedirs(os.path.join(coffre, os.path.dirname(carnet)))
+with open(os.path.join(coffre, carnet), "w", encoding="utf-8") as f:
+    f.write("---\nprojet: Alpha\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")
+
+avant = dict(os.environ)
+os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                   "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
+from obsia_ui import config, server  # noqa: E402
+
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        srv = server.construire_serveur(config.charger())
+finally:
+    os.environ.clear()
+    os.environ.update(avant)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+try:
+    node = shutil.which("node")
+    verifier("node est là (requis pour l'épreuve de page)", bool(node))
+    if node:
+        sortie = subprocess.run([node, os.path.join(ICI, "barre_onglets.mjs"), f"{base}/?token=j"],
+                                capture_output=True, text=True, timeout=240)
+        m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
+        b, fil = m.get("bureau", {}), m.get("fil", {})
+        verifier("au bureau, la barre d'onglets n'est pas affichée", b.get("affichee") is False, str(b))
+        verifier("au téléphone, la barre d'onglets est affichée", fil.get("affichee") is True, str(fil))
+        verifier("quatre onglets, dans l'ordre Fil, Conversations, Chantiers, Réglages",
+                 fil.get("onglets") == ["fil", "conversations", "chantiers", "reglages"], str(fil.get("onglets")))
+        verifier("chaque onglet porte son mot", fil.get("libelles") == ["Fil", "Conversations", "Chantiers", "Réglages"], str(fil.get("libelles")))
+        verifier("chaque onglet est une cible d'au moins 44 × 44 px",
+                 bool(fil.get("cibles")) and all(w >= 44 and h >= 44 for w, h in fil["cibles"]), str(fil.get("cibles")))
+        verifier("la barre est collée au bas de l'écran", fil.get("enBas") == 0, str(fil.get("enBas")))
+        verifier("sur le fil, l'onglet Fil est actif", fil.get("actif") == ["fil"], str(fil.get("actif")))
+        c, ch, rg, mo, rt, sa = (m.get(k, {}) for k in ("conversations", "chantiers", "reglages", "module", "retour", "saisie"))
+        verifier("Conversations ouvre le panneau en plein écran et devient actif",
+                 c.get("conversationsPlein") is True and c.get("actif") == ["conversations"], str(c))
+        verifier("Chantiers ouvre le tiroir et devient actif", ch.get("tiroirPlein") is True and ch.get("actif") == ["chantiers"]
+                 and ch.get("conversationsPlein") is False, str(ch))
+        verifier("Réglages ouvre la liste en plein écran et devient actif",
+                 rg.get("reglagesPlein") is True and rg.get("actif") == ["reglages"] and rg.get("tiroirPlein") is False, str(rg))
+        verifier("un module ouvert depuis Réglages garde l'onglet Réglages actif",
+                 mo.get("tiroirPlein") is True and mo.get("actif") == ["reglages"], str(mo))
+        for nom, x in (("conversations", c), ("chantiers", ch), ("réglages", rg), ("module", mo)):
+            verifier(f"écran {nom} ouvert : la barre reste touchable", x.get("barreTouchable") is True, str(x))
+            verifier(f"écran {nom} ouvert : la page ne défile pas en largeur", x.get("largeurPage", 9999) <= 390, str(x))
+        verifier("le geste « retour » referme l'écran et rend le fil",
+                 rt.get("tiroirPlein") is False and rt.get("reglagesPlein") is False and rt.get("actif") == ["fil"], str(rt))
+        verifier("pendant la saisie, la barre s'efface", sa.get("affichee") is False, str(sa))
+finally:
+    srv.shutdown()
+    srv.server_close()
+    shutil.rmtree(coffre, ignore_errors=True)
+    shutil.rmtree(donnees, ignore_errors=True)
+
+sys.exit(1 if echecs else 0)

@@ -318,6 +318,8 @@ jobs:
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           lancer python3 tests/test_replis_mobile.py
+          # DESIGN §1 bis : la barre d'onglets du téléphone (Chromium).
+          lancer python3 tests/test_barre_onglets.py
           # 2026-11-17 : les blocs d'information du fil — commande du harnais,
           # outils appelés, avis et erreurs longs, aperçu d'une demande ou
           # d'un message, suivi d'un sous-agent, « où vit ce sous-agent » — se

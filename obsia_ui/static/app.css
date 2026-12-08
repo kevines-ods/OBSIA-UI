@@ -680,3 +680,61 @@
   .fusions-mise-a-jour li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
   .fusions-mise-a-jour li:first-child { border-top: 0; }
   .fusions-mise-a-jour .ou { white-space: nowrap; color: var(--text-muted); font-size: .85rem; }
+
+/* La coque du téléphone (DESIGN §1 bis, 2026-12-08) — étape 1 : la barre
+   d'onglets en bas et les écrans pleins. Au-dessus de 900 px, rien de ce
+   bloc ne s'applique : la disposition modulaire reste telle quelle. */
+  :root { --hauteur-onglets: 56px; --bas-ecran: calc(var(--hauteur-onglets) + env(safe-area-inset-bottom, 0px)); }
+  .barre-onglets { display: none; }
+  @media (max-width: 899px) {
+    /* Une troisième rangée pour la barre ; la marge du bas passe à la barre,
+       qui porte aussi la zone de la barre de gestes (safe-area). */
+    main {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      padding-left: max(var(--space-3), env(safe-area-inset-left, 0px));
+      padding-right: max(var(--space-3), env(safe-area-inset-right, 0px));
+      padding-top: max(var(--space-2), env(safe-area-inset-top, 0px));
+      padding-bottom: 0;
+    }
+    .barre-onglets {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-inline: calc(-1 * max(var(--space-3), env(safe-area-inset-left, 0px)));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      border-top: 1px solid var(--border); background: var(--surface);
+      position: relative; z-index: 50;
+    }
+    .barre-onglets button {
+      height: var(--hauteur-onglets); min-width: 44px; border: 0; border-radius: 0; background: transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      color: var(--text-muted); font-size: .75rem; padding: 4px 2px;
+    }
+    .barre-onglets button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .barre-onglets button[aria-current="page"] { color: var(--accent); }
+    .barre-onglets button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+    /* Pendant la saisie, la barre laisse la place au clavier. */
+    main:has(#instruction:focus) .barre-onglets { display: none; }
+    /* La barre remplace ☰ et l'engrenage : ils restent dans la page (leurs
+       gestes servent), mais ne se montrent plus en haut. */
+    #bouton-conversations, #bouton-configuration { display: none !important; }
+    /* Les écrans pleins s'arrêtent au-dessus de la barre d'onglets. */
+    #panneau-gauche.ouvert-mobile { bottom: var(--bas-ecran); box-shadow: none; padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
+    #tiroirs.ouvert { bottom: var(--bas-ecran); padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
+    /* Réglages : la liste de Configuration devient un écran entier. */
+    #menu-configuration {
+      position: fixed; inset: 0 0 var(--bas-ecran) 0; z-index: 46; min-width: 0;
+      align-content: start; gap: 2px; padding: max(var(--space-3), env(safe-area-inset-top, 0px)) var(--space-3) var(--space-3);
+      border: 0; border-radius: 0; box-shadow: none; background: var(--bg); overflow-y: auto;
+    }
+    #menu-configuration::before {
+      content: "Réglages"; display: block; margin-bottom: var(--space-2);
+      font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: .06em;
+    }
+    #menu-configuration > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+    #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; }
+    /* Le retour d'un écran plein se tient à gauche, comme partout au téléphone. */
+    .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }
+    .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
+    #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
+    #panneau-gauche li .nom-conv { min-height: 44px; }
+  }
