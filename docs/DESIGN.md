@@ -108,14 +108,17 @@ Elle porte un **manifeste** (nom, icône, couleur de fond `#0B0E14`, ouverture p
 d'accueil comme une application, **sans store** et sans service en ligne. Elle ne garde
 **aucune donnée hors ligne** : sans réseau privé, elle le dit, comme aujourd'hui (§14).
 
+### Le sens du fil, au téléphone — tranché le 2026-12-08
+
+Sous 900 px, le fil **s'inverse** : vos messages passent **à droite**, dans leur bulle
+bleutée (85 % de la largeur au plus) ; la réponse de l'agent prend **toute la largeur**
+du fil, sans bulle décalée. C'est le sens de toutes les messageries, et c'est ce qui rend
+la place aux réponses longues, au code et aux tableaux. Les avis de l'interface restent
+centrés. Au bureau, le §16.1 tient tel quel : décision de l'utilisateur, qui ne change
+qu'à sa demande.
+
 ### Ce qui reste ouvert, à trancher par l'utilisateur
 
-- **Le sens du fil.** Le §16.1 place tes messages à gauche ; c'est une demande de
-  l'utilisateur, maquette validée le 2026-10-28. Les messageries et les interfaces d'agents
-  font l'inverse (tes messages à droite, la réponse de l'agent en pleine largeur), et au
-  téléphone la bulle étroite de l'agent coûte de la place aux réponses longues, au code et
-  aux tableaux. **Proposé** : au téléphone, inverser le sens et donner à l'agent toute la
-  largeur. **Non décidé** tant que l'utilisateur ne l'a pas tranché.
 - **Un repère par agent qui ne soit pas une couleur** (initiale ou icône monochrome), pour
   reconnaître un agent d'un coup d'œil sans enfreindre le §16.2.
 - **Un thème clair**, pour le plein jour (la limite du §3 n'est toujours pas mesurée
@@ -134,7 +137,7 @@ au moins, pas de défilement en largeur. Ce sont les épreuves de page existante
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc).
 3. Le tri des réglages et la nouvelle session en deux temps.
 4. Le manifeste.
-5. Les points ouverts, une fois tranchés.
+5. Le sens du fil au téléphone, puis les points ouverts, une fois tranchés.
 
 Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.
 
@@ -988,6 +991,10 @@ bornée par les bulles (560 et 680 px).
 - **Payé** : sur très grand écran, l'espace entre vos bulles et celles de l'agent est
   large ; plusieurs agents dans un fil se distinguent par leur en-tête, pas par la couleur
   (le §2 tient toujours).
+
+> **Amendé le 2026-12-08 (§1 bis).** Au téléphone (moins de 900 px), le sens s'inverse :
+> vos messages à droite, l'agent en pleine largeur — décision de l'utilisateur. Ce qui
+> précède vaut pour le bureau.
 
 ### 2. Un seul accent, et jamais pour identifier un agent
 
