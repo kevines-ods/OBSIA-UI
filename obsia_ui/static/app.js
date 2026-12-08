@@ -10,3 +10,12 @@ if (params.has("token")) {
   const reste = params.toString();
   history.replaceState(null, "", location.pathname + (reste ? "?" + reste : "") + location.hash);
 }
+
+// Le bouton qui reprend le focus après une fermeture : `id` s'il se voit, sinon
+// `repli`. Au téléphone (DESIGN §1 bis), ☰ et l'engrenage sont cachés au profit
+// de la barre d'onglets : le focus revient à l'onglet qui a ouvert l'écran.
+function boutonVisible(id, repli) {
+  const e = document.getElementById(id);
+  if (e && e.offsetParent !== null) return e;
+  return document.getElementById(repli) || e;
+}

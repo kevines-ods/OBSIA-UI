@@ -9,7 +9,8 @@ Critères d'acceptation de la tranche UX du 2026-11-05, écrits **avant** le cod
      et zone de saisie comprises —, il nomme le module ouvert, porte son ✕, et
      prend le focus dessus à l'ouverture.
   3. Téléphone : le fond ne défile plus tant qu'il est ouvert.
-  4. Téléphone : Échap le referme et rend le focus au bouton Configuration.
+  4. Téléphone : Échap le referme et rend le focus au bouton Configuration —
+     à l'onglet Réglages depuis le 2026-12-08 (DESIGN §1 bis).
   5. Grand écran (1440×900) : le tiroir est une 3e colonne pleine hauteur à
      droite ; le fil n'est pas recouvert et répond encore au clic ; le fond
      n'est pas figé.
@@ -88,11 +89,14 @@ def main() -> int:
             # -- téléphone ----------------------------------------------------
             t, f = tel.get("tiroir") or {}, tel.get("fenetre") or {}
             verifier("téléphone : le tiroir est ouvert", tel.get("ouvert") is True, str(tel.get("ouvert")))
+            # DESIGN §1 bis (2026-12-08) : la barre d'onglets reste visible sous
+            # l'écran plein ; le tiroir couvre tout le reste, jusqu'à elle.
             verifier(
-                "téléphone : le tiroir couvre la fenêtre entière",
+                "téléphone : le tiroir couvre la fenêtre entière, jusqu'à la barre d'onglets",
                 t.get("gauche", 1) <= 0 and t.get("haut", 1) <= 0
-                and t.get("droite", 0) >= f.get("largeur", 0) and t.get("bas", 0) >= f.get("hauteur", 0),
-                str(tel.get("tiroir")),
+                and t.get("droite", 0) >= f.get("largeur", 0)
+                and tel.get("hautOnglets") is not None and t.get("bas", 0) >= tel["hautOnglets"],
+                f"{tel.get('tiroir')} · haut des onglets {tel.get('hautOnglets')}",
             )
             verifier("téléphone : la zone de saisie n'est pas visible", tel.get("dessusSaisie") == "tiroirs", str(tel.get("dessusSaisie")))
             verifier("téléphone : le tiroir nomme le module ouvert", tel.get("titre") == "MCP", str(tel.get("titre")))
@@ -106,14 +110,18 @@ def main() -> int:
             verifier("téléphone : la tabulation ne réveille aucun contrôle recouvert",
                      tab.get("focusDansRecouvert") is False and not any(p in zones for p in passages),
                      f"passages {passages!r} — focus {tab.get('focus')!r}")
-            verifier("téléphone : la tabulation reste dans le tiroir (ou nulle part)",
-                     bool(passages) and all(p in ("tiroirs", "corps") for p in passages),
+            # La barre d'onglets n'est pas recouverte (DESIGN §1 bis) : la
+            # tabulation peut y passer, et nulle part ailleurs hors du tiroir.
+            verifier("téléphone : la tabulation reste dans le tiroir ou la barre d'onglets (ou nulle part)",
+                     bool(passages) and all(p in ("tiroirs", "corps") or p.startswith("onglet-") for p in passages),
                      f"passages {passages!r}")
 
             verifier("téléphone : Échap referme le tiroir", echap.get("ouvert") is False, str(echap.get("ouvert")))
+            # Au téléphone, l'engrenage est caché : le focus revient à l'onglet
+            # Réglages, qui ouvre la même liste (DESIGN §1 bis, 2026-12-08).
             verifier(
-                "téléphone : le focus revient au bouton Configuration",
-                echap.get("focus") == "bouton-configuration", str(echap.get("focus")),
+                "téléphone : le focus revient à l'onglet Réglages",
+                echap.get("focus") == "onglet-reglages", str(echap.get("focus")),
             )
 
             # -- grand écran --------------------------------------------------

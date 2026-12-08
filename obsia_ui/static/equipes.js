@@ -464,7 +464,16 @@ function rendreTour(tour, index, agentSession) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
 
-  html += `<div class="panel-body">${reponseEnHtml(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
+  // DESIGN §5 (signal « travail en cours », 2026-12-08) : tant que le tour
+  // n'est pas fini, trois points ondulent dans la bulle — avant la réponse
+  // (l'agent réfléchit), puis à sa suite (il écrit). Le « … » reste dans le
+  // texte, lu par un lecteur d'écran et par qui ne voit pas l'animation.
+  const enCours = !tour.termine && !tour.arrete && !tour.erreur;
+  const points = (dit) => `<span class="points-travail" role="status" aria-label="${dit}"><span class="points-texte">…</span><i></i><i></i><i></i></span>`;
+  const reponse = reponseEnHtml(tour.reponse);
+  html += `<div class="panel-body">${reponse
+    ? reponse + (enCours ? points("L'agent écrit") : "")
+    : (tour.arrete ? "" : (enCours ? points("L'agent réfléchit") : "…"))}</div></div>`;
   // Phase 29 (US-86) : un tour arrêté n'est pas une erreur — ce qu'il a
   // produit reste au-dessus, et le fil dit pourquoi il s'est arrêté là.
   if (tour.arrete) {

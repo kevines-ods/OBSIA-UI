@@ -382,8 +382,9 @@ document.getElementById("bouton-conversations").onclick = (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) {
     tiroirConversations(false);
-    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert.
-    document.getElementById("bouton-conversations").focus();
+    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert : ☰,
+    // ou l'onglet Conversations au téléphone (DESIGN §1 bis).
+    boutonVisible("bouton-conversations", "onglet-conversations").focus();
   }
 });
 document.addEventListener("click", (e) => {
@@ -459,18 +460,21 @@ chargerChantiersGauche();
 chargerSessions();
 
 // --- La barre d'onglets du téléphone (DESIGN §1 bis, 2026-12-08) -----------
-// Quatre gestes, à portée du pouce : Fil, Conversations, Chantiers, Réglages.
+// Trois gestes, à portée du pouce : Fil, Conversations, Réglages. Les chantiers
+// vivent dans Conversations (sessions et chantiers en cours, une seule liste —
+// décision du 2026-12-08, qui garde celle du 2026-10-20 : pas de doublon).
 // Elle ne crée aucun écran : elle ouvre ceux qui existent déjà (le panneau des
-// conversations, le module Chantiers dans le tiroir, la liste de Configuration),
-// que le CSS du téléphone pose en plein écran. Le geste « retour » du téléphone
-// referme l'écran ouvert et rend le fil.
+// conversations, la liste de Configuration), que le CSS du téléphone pose en
+// plein écran. Le geste « retour » du téléphone referme l'écran ouvert et rend
+// le fil ; le titre de la barre du haut ouvre la liste d'un toucher.
 (() => {
   const barre = document.getElementById("barre-onglets");
   if (!barre) return;
   const gauche = document.getElementById("panneau-gauche");
   const tiroirs = document.getElementById("tiroirs");
   const menu = document.getElementById("menu-configuration");
-  const chantiers = document.getElementById("chantiers");
+  // Les modules qu'on atteint depuis Conversations, et non depuis Réglages.
+  const depuisConversations = ["chantiers", "carnet"];
   const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 899px)").matches;
 
@@ -494,11 +498,6 @@ chargerSessions();
   const gestes = {
     fil: allerAuFil,
     conversations: () => { fermerMenus(); tiroirConversations(true); },
-    chantiers: () => {
-      fermerMenus();
-      if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
-      if (chantiers.style.display !== "block") basculerModule("chantiers");
-    },
     reglages: () => {
       if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
       fermerTiroir();
@@ -520,7 +519,8 @@ chargerSessions();
     if (gauche.classList.contains("ouvert-mobile")) return "conversations";
     if (!menu.hidden) return "reglages";
     if (tiroirs.classList.contains("ouvert")) {
-      return chantiers.style.display === "block" && getComputedStyle(chantiers).display !== "none" ? "chantiers" : "reglages";
+      const vu = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== "none"; };
+      return depuisConversations.some(vu) ? "conversations" : "reglages";
     }
     return "fil";
   };
@@ -546,6 +546,20 @@ chargerSessions();
       // onglet Fil) ; le retour continue alors son chemin hors de la page.
       else history.back();
     });
+  }
+  // Le titre de la conversation (et « OBSIA » quand il n'y en a pas) ouvre la
+  // liste d'un toucher, au téléphone seulement : au bureau, la liste est déjà là.
+  const parTitre = (e) => {
+    if (!enTelephone()) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+    gestes.conversations();
+  };
+  for (const el of [document.getElementById("titre-app"), document.getElementById("projet-courant")]) {
+    if (!el) continue;
+    el.addEventListener("click", parTitre);
+    el.addEventListener("keydown", parTitre);
   }
   const observateur = new MutationObserver(accorder);
   observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });

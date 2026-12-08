@@ -123,7 +123,7 @@ function chargerAppairage() {
     // « Configuration », par lequel on rouvre.
     const revenir = origine && origine.isConnected && origine.offsetParent !== null
       ? origine
-      : document.getElementById("bouton-configuration");
+      : boutonVisible("bouton-configuration", "onglet-reglages");
     if (revenir) revenir.focus();
     origine = null;
   };
@@ -165,7 +165,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     bouton.setAttribute("aria-expanded", "false");
-    if (rendreFocus) bouton.focus();
+    if (rendreFocus) boutonVisible("bouton-configuration", "onglet-reglages").focus();
   };
   const ouvrir = () => {
     const panneaux = panneauDe();

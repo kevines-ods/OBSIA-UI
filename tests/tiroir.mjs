@@ -57,6 +57,10 @@ const MESURE = `(() => {
     ouvert: tiroirs.classList.contains("ouvert"),
     tiroir: rect(tiroirs), zone: rect(zone), saisie: rect(saisie), bas: rect(bas),
     fenetre: { largeur: window.innerWidth, hauteur: window.innerHeight },
+    // DESIGN §1 bis (2026-12-08) : au téléphone, la barre d'onglets reste sous
+    // l'écran plein — son haut est la limite basse du tiroir.
+    hautOnglets: (() => { const b = document.getElementById("barre-onglets"); const r = b && b.getBoundingClientRect();
+      return r && r.height > 0 ? Math.round(r.top) : null; })(),
     dessusSaisie: dessus(saisie), dessusFil: dessus(zone),
     titre: titre ? titre.textContent.trim() : null,
     croix: !!document.getElementById("fermer-tiroir"),

@@ -35,7 +35,7 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    et une infobulle ; toute nouvelle icône seule s'ajoute ici, avec sa raison.
    *Ajout du 2026-12-08 (§1 bis)* : les icônes de la **barre d'onglets du
    téléphone**. Elles ne sont jamais seules : chacune est **suivie de son mot**,
-   parce qu'au pouce, sur quatre cibles, la forme se repère avant la lecture.
+   parce qu'au pouce, sur trois cibles, la forme se repère avant la lecture.
 4. **Rien ne bouge pour le plaisir** — un mouvement dit qu'il s'est passé quelque
    chose, ou il n'existe pas.
 
@@ -68,15 +68,18 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
 
 ### La coque du téléphone (< 900 px)
 
-1. **Une barre d'onglets en bas**, toujours visible hors saisie, avec **quatre entrées au
-   plus** : **Fil**, **Conversations**, **Chantiers**, **Réglages**. Chaque entrée est une
-   icône suivie de son mot (§1, point 3). L'onglet actif porte l'accent. Le bas de
-   l'écran est la zone du pouce : c'est là que vont les gestes de tous les jours, et non
-   dans les coins du haut. Elle **remplace** ☰ et l'engrenage de la barre du haut.
-   *L'onglet Chantiers rouvre au téléphone ce que la décision du 2026-10-20 avait retiré de
-   la barre du haut (doublon avec la liste du panneau des conversations) : l'onglet ouvre
-   la liste **complète** des chantiers, le panneau ne montre que ceux en cours. À confirmer
-   par l'utilisateur ; sans confirmation, l'onglet se retire.*
+1. **Une barre d'onglets en bas**, toujours visible hors saisie, avec **trois entrées** :
+   **Fil** (la conversation ouverte), **Conversations** (les sessions **et** les chantiers
+   en cours, une seule liste), **Réglages**. Chaque entrée est une icône suivie de son mot
+   (§1, point 3). L'onglet actif porte l'accent, et suit l'écran réellement ouvert : un
+   chantier ou un carnet ouverts depuis la liste allument Conversations. Le bas de l'écran
+   est la zone du pouce : c'est là que vont les gestes de tous les jours, et non dans les
+   coins du haut. Elle **remplace** ☰ et l'engrenage de la barre du haut, et le **titre**
+   de la barre du haut ouvre la liste des conversations d'un toucher. *Tranché le
+   2026-12-08 : pas d'onglet Chantiers — il doublait la liste des conversations, ce que la
+   décision du 2026-10-20 avait déjà retiré de la barre du haut.* Toucher **Réglages**
+   alors qu'un réglage est ouvert ramène à la liste, comme l'onglet courant de toute
+   application.
 2. **Un écran à la fois, plein format.** Conversations, Chantiers et chaque réglage
    ouvrent un **écran entier**, avec un en-tête qui le nomme et un retour **à gauche**.
    Le geste « retour » du téléphone y ramène aussi. Le fil reste là où on l'a laissé.
@@ -168,7 +171,7 @@ retirer une assertion sans la remplacer.
 
 ### L'ordre de livraison
 
-1. La barre d'onglets et les écrans pleins (Conversations, Chantiers, Réglages).
+1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc).
 3. Le tri des réglages et la nouvelle session en deux temps.
 4. Le manifeste.
@@ -326,6 +329,15 @@ qu'on ne se perd pas en basculant : on retrouve son fil au même endroit, à la 
 Si l'appareil demande moins de mouvement (`prefers-reduced-motion`), le signal de travail
 s'arrête et reste visible, doucement allumé. Rien d'autre ne dépend du mouvement pour être
 compris : **aucune information ne se lit uniquement dans une animation**.
+
+> **Construit le 2026-12-08** (demande de l'utilisateur : le fil était monotone, rien n'y
+> disait qu'un tour était en route). Le signal est **trois points** qui ondulent, l'un après
+> l'autre, sur 1,4 s, dans la bulle de l'agent tant que le tour n'est pas fini : **à la
+> place** de la réponse tant qu'il n'y en a pas (« L'agent réfléchit »), **à sa suite**
+> pendant qu'elle s'écrit (« L'agent écrit »). Ils disparaissent quand le tour se termine,
+> s'arrête ou échoue. Le « … » reste dans le texte, pour un lecteur d'écran et pour qui
+> demande moins de mouvement — les points restent alors immobiles, à demi allumés. C'est le
+> **seul** mouvement du fil (`tests/test_points_travail.py`).
 
 ---
 

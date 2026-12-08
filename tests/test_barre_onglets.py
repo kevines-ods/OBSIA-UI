@@ -1,5 +1,5 @@
 """DESIGN §1 bis (2026-12-08) : sous 900 px, une barre d'onglets en bas — Fil,
-Conversations, Chantiers, Réglages —, chaque onglet ouvre son écran plein sans
+Conversations, Réglages (les chantiers vivent dans Conversations) —, chaque onglet ouvre son écran plein sans
 recouvrir la barre, l'onglet actif suit l'écran ouvert, le geste « retour »
 rend le fil, la barre s'efface pendant la saisie ; au bureau, elle n'existe pas
 (Chromium)."""
@@ -62,18 +62,20 @@ try:
         b, fil = m.get("bureau", {}), m.get("fil", {})
         verifier("au bureau, la barre d'onglets n'est pas affichée", b.get("affichee") is False, str(b))
         verifier("au téléphone, la barre d'onglets est affichée", fil.get("affichee") is True, str(fil))
-        verifier("quatre onglets, dans l'ordre Fil, Conversations, Chantiers, Réglages",
-                 fil.get("onglets") == ["fil", "conversations", "chantiers", "reglages"], str(fil.get("onglets")))
-        verifier("chaque onglet porte son mot", fil.get("libelles") == ["Fil", "Conversations", "Chantiers", "Réglages"], str(fil.get("libelles")))
+        verifier("trois onglets, dans l'ordre Fil, Conversations, Réglages",
+                 fil.get("onglets") == ["fil", "conversations", "reglages"], str(fil.get("onglets")))
+        verifier("chaque onglet porte son mot", fil.get("libelles") == ["Fil", "Conversations", "Réglages"], str(fil.get("libelles")))
         verifier("chaque onglet est une cible d'au moins 44 × 44 px",
                  bool(fil.get("cibles")) and all(w >= 44 and h >= 44 for w, h in fil["cibles"]), str(fil.get("cibles")))
         verifier("la barre est collée au bas de l'écran", fil.get("enBas") == 0, str(fil.get("enBas")))
         verifier("sur le fil, l'onglet Fil est actif", fil.get("actif") == ["fil"], str(fil.get("actif")))
-        c, ch, rg, mo, rt, sa = (m.get(k, {}) for k in ("conversations", "chantiers", "reglages", "module", "retour", "saisie"))
+        c, ch, rg, mo, rt, sa, ti = (m.get(k, {}) for k in ("conversations", "chantiers", "reglages", "module", "retour", "saisie", "titre"))
+        verifier("le titre de la barre du haut ouvre la liste des conversations",
+                 ti.get("conversationsPlein") is True and ti.get("actif") == ["conversations"], str(ti))
         verifier("Conversations ouvre le panneau en plein écran et devient actif",
                  c.get("conversationsPlein") is True and c.get("actif") == ["conversations"], str(c))
-        verifier("Chantiers ouvre le tiroir et devient actif", ch.get("tiroirPlein") is True and ch.get("actif") == ["chantiers"]
-                 and ch.get("conversationsPlein") is False, str(ch))
+        verifier("le module Chantiers ouvert, c'est l'onglet Conversations qui est actif",
+                 ch.get("tiroirPlein") is True and ch.get("actif") == ["conversations"], str(ch))
         verifier("Réglages ouvre la liste en plein écran et devient actif",
                  rg.get("reglagesPlein") is True and rg.get("actif") == ["reglages"] and rg.get("tiroirPlein") is False, str(rg))
         verifier("un module ouvert depuis Réglages garde l'onglet Réglages actif",

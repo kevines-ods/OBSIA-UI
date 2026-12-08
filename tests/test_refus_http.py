@@ -86,6 +86,10 @@ GESTES_ATTENDUS = [
     # Phase 21 : cocher les MCP d'une version, choisir la version par défaut.
     "agents:change",
     "agents:click",
+    # DESIGN §1 bis (2026-12-08) : la barre d'onglets du téléphone — des gestes
+    # **locaux** (ouvrir un écran plein, revenir au fil), mesurés dans Chromium
+    # par `tests/test_barre_onglets.py`.
+    "barre-onglets:click",
     # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
     "bilan-ecrire:click",
     "bilan-refuser:click",
@@ -252,6 +256,10 @@ GESTES_ATTENDUS = [
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",
     "panneau-gauche:click",
+    # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
+    # ouvre la liste d'un toucher — un geste **local**.
+    "projet-courant:click",
+    "projet-courant:keydown",
     "reprise-annuler:click",
     "reprise-continuer:click",
     "reprise-version:keydown",
@@ -263,6 +271,8 @@ GESTES_ATTENDUS = [
     "tache:click",
     "terminal-fermer:click",
     "terminal-saisie:keydown",
+    "titre-app:click",
+    "titre-app:keydown",
     # Retour du 2026-11-14 : changer d'agent recharge les MCP proposés.
     "version-agent:change",
     # 2026-11-14 : les libellés du niveau suivent le catalogue (sous-agent)

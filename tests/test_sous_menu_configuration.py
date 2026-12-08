@@ -74,6 +74,8 @@ def main():
                      not any(e in o.get("directs", []) for e in entrees) and not o.get("entrees"), str(o))
             verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
                      "zone-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
+            if app == "telephone":
+                verifier(f"{app} : l'onglet Réglages est dans la barre d'onglets", o.get("ongletReglages") is True, str(o))
             verifier(f"{app} : les autres commandes restent en direct",
                      # Chantiers et « + session » vivent désormais dans le panneau des
                      # conversations, au bureau comme au téléphone (tranche F).
@@ -90,11 +92,20 @@ def main():
             mc = g("mcp-choisi")
             verifier(f"{app} : MCP ouvre le même panneau qu'avant, et ferme le menu",
                      mc.get("panneaux") == ["mcp"] and not mc.get("menuOuvert"), str(mc))
-            verifier(f"{app} : rouvert, le menu coche l'entrée dont le panneau est ouvert",
-                     g("menu-rouvert").get("coche") == ["bouton-mcp"], str(g("menu-rouvert")))
+            # DESIGN §1 bis (2026-12-08) : au téléphone, toucher l'onglet Réglages
+            # ramène à la liste, comme l'onglet courant de toute application —
+            # le module se range ; au bureau, il reste ouvert et coché.
+            if app == "telephone":
+                verifier(f"{app} : rouvert par l'onglet, la liste revient et le module se range",
+                         g("menu-rouvert").get("menuOuvert") and g("menu-rouvert").get("coche") == [] and g("menu-rouvert").get("panneaux") == [],
+                         str(g("menu-rouvert")))
+            else:
+                verifier(f"{app} : rouvert, le menu coche l'entrée dont le panneau est ouvert",
+                         g("menu-rouvert").get("coche") == ["bouton-mcp"], str(g("menu-rouvert")))
             e = g("echap")
-            verifier(f"{app} : Échap ferme le menu et rend le focus au bouton",
-                     not e.get("menuOuvert") and e.get("focus") == "bouton-configuration" and e.get("expanded") == "false", str(e))
+            ouvreur = "onglet-reglages" if app == "telephone" else "bouton-configuration"
+            verifier(f"{app} : Échap ferme le menu et rend le focus au bouton qui l'a ouvert ({ouvreur})",
+                     not e.get("menuOuvert") and e.get("focus") == ouvreur and e.get("expanded") == "false", str(e))
             verifier(f"{app} : un clic ailleurs ferme le menu", not g("clic-ailleurs").get("menuOuvert"), str(g("clic-ailleurs")))
             k = g("clavier-ouvert")
             verifier(f"{app} : au clavier, Entrée ouvre le menu sur sa première entrée",
@@ -112,8 +123,13 @@ def main():
             fc = g("fichiers-choisi")
             verifier(f"{app} : Fichiers, choisi dans la liste, ouvre son panneau et ferme le menu (US-79)",
                      "fichiers" in fc.get("panneaux", []) and not fc.get("menuOuvert"), str(fc))
-            verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
-                     str(g("fichiers-coche")))
+            if app == "telephone":
+                verifier(f"{app} : rouvert par l'onglet, la liste revient et Fichiers se range",
+                         g("fichiers-coche").get("menuOuvert") and "fichiers" not in g("fichiers-coche").get("panneaux", []),
+                         str(g("fichiers-coche")))
+            else:
+                verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
+                         str(g("fichiers-coche")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

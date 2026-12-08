@@ -1643,6 +1643,19 @@ const GESTES = [
   // elles nomment leur route comme les autres.
   { geste: "bouton-enregistrer-voix:click", cible: "POST /voix/reglages", declencher: (p) => p.cliquer("bouton-enregistrer-voix") },
   { geste: "bouton-tester-voix:click", cible: "POST /voix/test", declencher: (p) => p.cliquer("bouton-tester-voix") },
+  // DESIGN §1 bis : la barre d'onglets du téléphone — un geste **local**,
+  // mesuré dans Chromium par `tests/test_barre_onglets.py`.
+  {
+    geste: "barre-onglets:click",
+    cible: null,
+    declencher: (p) =>
+      p.evenement("barre-onglets", "click", { target: { closest: (q) => (q === "button[data-onglet]" ? { dataset: { onglet: "fil" } } : null) }, stopPropagation() {} }),
+  },
+  // DESIGN §1 bis : le titre ouvre la liste des conversations (local).
+  { geste: "titre-app:click", cible: null, declencher: (p) => p.cliquer("titre-app") },
+  { geste: "titre-app:keydown", cible: null, declencher: (p) => p.evenement("titre-app", "keydown", { key: "Enter", preventDefault() {}, stopPropagation() {} }) },
+  { geste: "projet-courant:click", cible: null, declencher: (p) => p.cliquer("projet-courant") },
+  { geste: "projet-courant:keydown", cible: null, declencher: (p) => p.evenement("projet-courant", "keydown", { key: "Enter", preventDefault() {}, stopPropagation() {} }) },
   // Le menu « + » de la barre : des gestes **locaux** (ouvrir, Échap, flèches),
   // mesurés dans Chromium par `tests/test_fil_mobile_page.py`.
   { geste: "bouton-options:click", cible: null, declencher: (p) => p.cliquer("bouton-options") },

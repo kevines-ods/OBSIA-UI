@@ -1,5 +1,5 @@
 // La barre d'onglets du téléphone (DESIGN §1 bis, 2026-12-08) : sous 900 px,
-// quatre onglets en bas, chacun ouvre son écran plein, l'onglet actif suit
+// trois onglets en bas, chacun ouvre son écran plein, l'onglet actif suit
 // l'écran ouvert, et le geste « retour » rend le fil. Au bureau, pas de barre.
 // Usage : node tests/barre_onglets.mjs <url>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
@@ -40,7 +40,20 @@ try {
   await n.evaluer(geste("fil"));
   await attendre(300);
   emettre({ scenario: "fil", ...(await n.evaluer(MESURE)) });
-  for (const o of ["conversations", "chantiers", "reglages"]) {
+  // Le titre de la barre du haut ouvre la liste des conversations.
+  await n.evaluer(`document.getElementById("titre-app").click()`);
+  await attendre(500);
+  emettre({ scenario: "titre", ...(await n.evaluer(MESURE)) });
+  // Le module Chantiers (page d'arrivée, liste complète) se range sous
+  // Conversations : c'est cet onglet qui s'allume.
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  await n.evaluer(`basculerModule("chantiers")`);
+  await attendre(500);
+  emettre({ scenario: "chantiers", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  for (const o of ["conversations", "reglages"]) {
     await n.evaluer(geste(o));
     await attendre(500);
     emettre({ scenario: o, ...(await n.evaluer(MESURE)) });

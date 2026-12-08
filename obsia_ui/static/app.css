@@ -697,7 +697,7 @@
       padding-bottom: 0;
     }
     .barre-onglets {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       margin-inline: calc(-1 * max(var(--space-3), env(safe-area-inset-left, 0px)));
       padding-bottom: env(safe-area-inset-bottom, 0px);
       border-top: 1px solid var(--border); background: var(--surface);
@@ -716,6 +716,8 @@
     /* La barre remplace ☰ et l'engrenage : ils restent dans la page (leurs
        gestes servent), mais ne se montrent plus en haut. */
     #bouton-conversations, #bouton-configuration { display: none !important; }
+    /* Le titre de la conversation ouvre la liste d'un toucher. */
+    .topbar h1, #projet-courant { cursor: pointer; }
     /* Les écrans pleins s'arrêtent au-dessus de la barre d'onglets. */
     #panneau-gauche.ouvert-mobile { bottom: var(--bas-ecran); box-shadow: none; padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
     #tiroirs.ouvert { bottom: var(--bas-ecran); padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
@@ -737,4 +739,21 @@
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv { min-height: 44px; }
+  }
+
+/* Le signal « travail en cours » (DESIGN §5, 2026-12-08) : trois points qui
+   ondulent sur 1,4 s — ils respirent, ils ne sautent pas. Seul mouvement du
+   fil : il dit qu'un tour est en route, et le « … » le dit aussi en texte. */
+  .points-travail { display: inline-flex; align-items: center; gap: 4px; height: 1em; vertical-align: middle; margin-left: 2px; }
+  .points-travail .points-texte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .points-travail i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: points-onde 1.4s ease-in-out infinite; }
+  .points-travail i:nth-child(3) { animation-delay: .2s; }
+  .points-travail i:nth-child(4) { animation-delay: .4s; }
+  @keyframes points-onde {
+    0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+  /* Moins de mouvement demandé : les points s'arrêtent et restent allumés. */
+  @media (prefers-reduced-motion: reduce) {
+    .points-travail i { animation: none; opacity: .7; }
   }
