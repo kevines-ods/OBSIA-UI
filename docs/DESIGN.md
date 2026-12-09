@@ -194,7 +194,8 @@ demande.
   à la volée depuis le « + », contexte réinjecté ? Une version porte aujourd'hui plus
   que le modèle (fournisseur ou outil, niveau d'autorisation, MCP cochés, outils
   exécutés par l'interface, accès distant). Ces réglages iraient à l'agent ou à des
-  préréglages facultatifs. C'est un chantier à cadrer avant de coder.
+  préréglages facultatifs. Cadré le 2026-12-09 dans `docs/CADRAGE-versions-d-agent.md`
+  (quatre questions à trancher avant toute tranche) ; l'icône par agent n'en dépend plus.
 
 ### Comment on le vérifie
 
