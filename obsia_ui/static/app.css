@@ -488,6 +488,13 @@
      plaçait le sous-menu à côté du bouton). */
   .menu-options-liste #menu-versions-session .serveurs-mcp { max-height: 40vh; overflow: auto; }
   .menu-options-liste #menu-versions-session .serveurs-mcp li { display: block; }
+  /* La ligne « Modèle » (cadrage des versions d'agent, 2026-12-09) : même
+     liste que les versions, les favoris en retrait sous leur titre. */
+  .menu-options-liste #menu-modeles-session > .serveurs-mcp { max-height: 40vh; overflow: auto; }
+  .menu-options-liste #menu-modeles-session .serveurs-mcp li { display: block; }
+  .menu-options-liste #menu-modeles-session [data-choisir-modele] { display: block; width: 100%; }
+  .menu-options-liste [aria-disabled="true"].nom-version { color: var(--text-muted); cursor: not-allowed; }
+  .menu-options-liste .outil-du-modele { color: var(--text-muted); font-weight: 400; }
   .menu-options-liste .sous-menu-agent { list-style: none; margin: 0 0 0 var(--space-3); padding: 0; }
   .menu-options-liste .sous-menu-agent .nom-version { display: block; width: 100%; }
   .menu-options-liste .nom-version { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 500; color: var(--text); }

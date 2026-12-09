@@ -263,6 +263,9 @@ function nomDeFavori(f) {
 
 async function chargerFavoris() {
   const { favoris, outils } = await appel("GET", "/favoris");
+  // Le « + » d'une conversation suit la liste.
+  favorisConnus = favoris;
+  afficherChoixModeleCourant();
   document.getElementById("liste-favoris").innerHTML = favoris.length
     ? favoris.map((f) => `
         <li>

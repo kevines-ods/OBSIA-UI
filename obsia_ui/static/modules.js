@@ -15,6 +15,11 @@ let versionsConnues = null;
 // conversation qu'elle vise.
 let versionDemandee = null;
 let sessionDemandee = null;
+// Cadrage des versions d'agent (2026-12-09) : le modèle choisi dans le « + »
+// en attente de la même question (`{outil, modele}`), et les modèles favoris
+// connus de la page (null : à relire).
+let modeleDemande = null;
+let favorisConnus = null;
 // Les cinq dispositions toutes faites (tranche C2, US-52) : preset → largeurs
 // des colonnes en CSS grid. Pas de proportion sur mesure — les largeurs viennent
 // des dispositions toutes faites, choisies d'avance.

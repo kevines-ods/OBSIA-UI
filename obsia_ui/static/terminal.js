@@ -325,7 +325,7 @@ document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 function choisirSession(id) {
   // US-83 : une question de reprise posée pour une autre conversation se ferme
   // (relecture PR #101, FAIBLE 3).
-  if (versionDemandee) fermerReprise(false);
+  if (versionDemandee || modeleDemande) fermerReprise(false);
   idSessionCourante = id;
   // Vider l'état de la conversation précédente : tant que `GET /sessions/<id>`
   // n'est pas revenu, `cibleCourante()` ne doit pas rendre le chantier de

@@ -248,6 +248,8 @@ GESTES_ATTENDUS = [
     "menu-apparence:keydown",
     "menu-configuration:click",
     "menu-configuration:keydown",
+    # Cadrage des versions d'agent (2026-12-09) : la ligne « Modèle » du « + ».
+    "menu-modeles-session:click",
     # 2026-11-16 : le menu « + » de la barre (version et niveau), local.
     "menu-options:keydown",
     # Phase 24, tranche E2 (US-67) : choisir dans le sous-menu « Version par

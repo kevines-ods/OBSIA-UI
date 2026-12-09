@@ -1054,6 +1054,13 @@ nommant.
   le ferme pas. Il liste **toutes les versions
   de l'agent de la conversation, tous outils confondus** ; il est **caché** quand il n'y a
   rien à choisir (une seule version, déjà la version courante) et sur une équipe rappelée.
+- **Sous les versions, une ligne « Modèle : … ▾ »** (cadrage des versions d'agent,
+  2026-12-09) : dépliée, les modèles favoris choisis au panneau Fournisseurs. Choisir
+  change le seul modèle — la version garde MCP, effort, terminal et niveau — avec la
+  même question de reprise ; le titre dit alors que la version garde ses réglages. Un
+  favori qui ouvrirait un terminal à un MCP réservé sans shell est grisé
+  (`aria-disabled`), sa raison dessous. Sans favori, un lien ouvre Fournisseurs.
+  Cachée pour une équipe rappelée.
 - **Le micro est toujours visible**, entre Envoyer et Arrêter : grisé (`aria-disabled`,
   pas `disabled`, pour que survol et toucher l'expliquent) quand aucun service de
   reconnaissance vocale n'est configuré — avec le lien « Régler la voix » — ou hors

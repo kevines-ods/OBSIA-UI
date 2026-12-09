@@ -19,7 +19,10 @@ function afficherChoixVersionCourante() {
   const s = (dernierEtat && dernierEtat.id === idSessionCourante)
     ? dernierEtat
     : derniereListeSessions.find((x) => x.id === idSessionCourante);
-  afficherChoixVersion(s);
+  // La ligne « Modèle » suit le même état (cadrage des versions d'agent), après
+  // les versions : elle lit la version courante pour griser ce qui ouvrirait
+  // un terminal à un MCP réservé.
+  return Promise.resolve(afficherChoixVersion(s)).finally(() => afficherChoixModele(s));
 }
 
 // La liste des agents du coffre, pour grouper le sous-menu (lue une fois, comme
@@ -115,18 +118,22 @@ document.getElementById("menu-versions-session").addEventListener("click", (e) =
 // conversation pendant la question ne la déplace pas (relecture PR #101).
 function fermerReprise(rendreFocus) {
   document.getElementById("reprise-version").hidden = true;
+  const depuisModele = modeleDemande !== null;
   versionDemandee = null;
+  modeleDemande = null;
   sessionDemandee = null;
-  if (rendreFocus) document.getElementById("menu-versions-session").focus();
+  if (rendreFocus) document.getElementById(depuisModele ? "menu-modeles-session" : "menu-versions-session").focus();
 }
 function changerVersion(reprise) {
   const id = sessionDemandee || idSessionCourante;
   const version = versionDemandee;
+  const modele = modeleDemande;
   fermerReprise(true);
   return tenter(async () => {
-    if (!id || !version) return;
+    if (!id || (!version && !modele)) return;
     try {
-      await appel("POST", `/sessions/${id}/version`, { version, reprise });
+      if (modele) await appel("POST", `/sessions/${id}/modele`, { ...modele, reprise });
+      else await appel("POST", `/sessions/${id}/version`, { version, reprise });
     } finally {
       // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
       versionsConnues = null;
@@ -155,6 +162,138 @@ async function demanderChangementVersion(version, nom) {
   document.getElementById("reprise-version").hidden = false;
   document.getElementById("reprise-continuer").focus();
 }
+// --- Le modèle de la conversation (cadrage des versions d'agent, 2026-12-09) --
+// Une ligne « Modèle : … » dans le « + », dépliable : les favoris choisis au
+// panneau Fournisseurs. Choisir change le seul moteur — la version et sa
+// configuration (MCP, effort, terminal, niveau) restent —, avec la même
+// question de reprise qu'une version.
+
+// Le moteur d'une session, dit comme un favori : `{outil, modele}`. Pour un
+// pont, `modele` porte l'agent lancé et `modele_outil` le modèle.
+function moteurDeSession(s) {
+  return s.fournisseur === "acp"
+    ? { outil: `acp:${s.modele}`, modele: s.modele_outil || "" }
+    : { outil: s.fournisseur, modele: s.modele || "" };
+}
+
+function nomDuMoteur(s) {
+  const m = moteurDeSession(s);
+  return m.modele || (s.fournisseur === "acp" ? `défaut de ${s.modele}` : "défaut de l'outil");
+}
+
+// Pourquoi un favori ne se choisit pas, ou rien. Les MCP réservés sans shell
+// viennent du serveur (`mcp_proposes`), jamais d'une liste écrite ici.
+function raisonModeleIndisponible(f, version) {
+  if (!f.disponible) return "outil absent de cette machine";
+  if (!version) return "";
+  const reserves = (version.mcp_proposes || []).filter((m) => m.reserve_sans_shell).map((m) => m.nom);
+  const coches = (version.mcp || []).filter((m) => reserves.includes(m));
+  const shell = f.outil.startsWith("acp:") || version.outils_harnais === true;
+  return coches.length && shell
+    ? `${coches.join(", ")} est réservé à une session sans terminal, et ce modèle en ouvrirait un`
+    : "";
+}
+
+function afficherChoixModeleCourant() {
+  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
+    ? dernierEtat
+    : derniereListeSessions.find((x) => x.id === idSessionCourante);
+  return afficherChoixModele(s);
+}
+
+async function afficherChoixModele(s) {
+  const menu = document.getElementById("menu-modeles-session");
+  if (!menu) return;
+  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  if (favorisConnus === null) {
+    try { const r = await appel("GET", "/favoris"); favorisConnus = Array.isArray(r && r.favoris) ? r.favoris : []; }
+    catch (e) { menu.hidden = true; return; }
+    if (s.id !== idSessionCourante) return;
+  }
+  const version = (versionsConnues || []).find((v) => v.id === s.version_id) || null;
+  const courant = moteurDeSession(s);
+  // Relecture de M1 (n° 6) : le menu se redessine quand le moteur change.
+  const signature = JSON.stringify([s.id, s.version_id, s.fournisseur, s.modele, s.modele_outil,
+    s.moteur_libre, favorisConnus, version && [version.mcp, version.outils_harnais]]);
+  if (!menu.hidden && menu.dataset.signature === signature) return;
+  // `querySelectorAll` : le harnais de page n'a pas `querySelector` sur un élément.
+  const titreAvant = menu.querySelectorAll("[data-deplier-modeles]")[0];
+  const deplie = !!titreAvant && titreAvant.getAttribute("aria-expanded") === "true";
+  const dedans = typeof menu.contains === "function" && menu.contains(document.activeElement);
+  const focus = dedans && document.activeElement.dataset
+    ? (document.activeElement.dataset.cleModele || (document.activeElement.dataset.deplierModeles !== undefined ? "titre" : "")) : "";
+  menu.dataset.signature = signature;
+  const libre = s.moteur_libre ? ` <span class="aide">(changé, la version garde ses réglages)</span>` : "";
+  const items = favorisConnus.length ? favorisConnus.map((f, i) => {
+    const raison = raisonModeleIndisponible(f, version);
+    const choisi = f.outil === courant.outil && f.modele === courant.modele;
+    const cle = `${f.outil}\u0000${f.modele}`;
+    return `<li>
+          <button type="button" class="nom-version" data-choisir-modele data-outil="${attribut(f.outil)}" data-modele="${attribut(f.modele)}" data-cle-modele="${attribut(cle)}" aria-pressed="${choisi}"${raison ? ` aria-disabled="true" aria-describedby="raison-modele-${i}"` : ""}>${echapper(f.modele || "défaut de l'outil")} <span class="outil-du-modele">· ${echapper(f.nom_outil)}</span></button>
+          ${raison ? `<div class="aide" id="raison-modele-${i}">${echapper(raison)}</div>` : ""}
+        </li>`;
+  }).join("") : `<li><div class="ou">Aucun favori.</div> <button type="button" class="nom-version" data-ouvrir-favoris>Choisir des favoris (Fournisseurs)</button></li>`;
+  // Même charpente que le sous-menu des versions juste au-dessus : le titre
+  // s'aligne sur « agent ▾ », les favoris en retrait dessous.
+  menu.innerHTML = `<ul class="serveurs-mcp"><li>
+      <button type="button" class="nom-version" id="titre-modeles-session" data-deplier-modeles aria-expanded="${deplie}" aria-controls="liste-modeles-session">Modèle : ${echapper(nomDuMoteur(s))} ▾</button>${libre}
+      <ul class="sous-menu-agent" id="liste-modeles-session"${deplie ? "" : " hidden"}>${items}</ul>
+    </li></ul>`;
+  if (focus) {
+    const b = focus === "titre" ? menu.querySelectorAll("[data-deplier-modeles]")[0]
+      : [...menu.querySelectorAll("[data-cle-modele]")].find((x) => x.dataset.cleModele === focus);
+    if (b) b.focus();
+  }
+  menu.hidden = false;
+}
+
+document.getElementById("menu-modeles-session").addEventListener("click", (e) => {
+  const titre = e.target.closest ? e.target.closest("[data-deplier-modeles]") : null;
+  if (titre) {
+    const liste = document.getElementById("liste-modeles-session");
+    liste.hidden = !liste.hidden;
+    titre.setAttribute("aria-expanded", String(!liste.hidden));
+    return undefined;
+  }
+  if (e.target.closest && e.target.closest("[data-ouvrir-favoris]")) {
+    document.getElementById("bouton-options").click();
+    return basculerModule("fournisseurs");
+  }
+  const bouton = e.target.closest ? e.target.closest("[data-choisir-modele]") : null;
+  if (!bouton || bouton.getAttribute("aria-disabled") === "true" || bouton.getAttribute("aria-pressed") === "true") return undefined;
+  const nom = bouton.dataset.modele || "défaut de l'outil";
+  return tenter(async () => {
+    try { await demanderChangementModele({ outil: bouton.dataset.outil, modele: bouton.dataset.modele }, nom); }
+    catch (err) { modeleDemande = null; sessionDemandee = null; throw err; }
+  });
+});
+
+// Même parcours qu'une version : sur un fil vide, tout de suite ; sinon la
+// question de reprise, qui dit ce que la version garde.
+async function demanderChangementModele(moteur, nom) {
+  if (!idSessionCourante) return;
+  modeleDemande = moteur;
+  versionDemandee = null;
+  sessionDemandee = idSessionCourante;
+  let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
+  if (!Array.isArray(fil)) {
+    const vise = sessionDemandee;
+    fil = (await appel("GET", `/sessions/${vise}`)).tours || [];
+    if (vise !== idSessionCourante || sessionDemandee !== vise) return;
+  }
+  if (!fil.length) { await changerVersion("vierge"); return; }
+  const s = (dernierEtat && dernierEtat.id === sessionDemandee) ? dernierEtat : null;
+  const version = s && (versionsConnues || []).find((v) => v.id === s.version_id);
+  // Relecture de M1 (n° 10) : la configuration reste, outils compris.
+  const outils = version && (version.outils_harnais || version.acces_distant)
+    ? ` La version garde ${[version.outils_harnais && "son terminal", version.acces_distant && "son accès distant"].filter(Boolean).join(" et ")} : le nouveau modèle les recevra.`
+    : "";
+  document.getElementById("reprise-version-question").textContent =
+    `Passer au modèle « ${nom} » : reprend-il la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).${outils}`;
+  document.getElementById("reprise-version").hidden = false;
+  document.getElementById("reprise-continuer").focus();
+}
+
 document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
 document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
 function annulerReprise() {
