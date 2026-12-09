@@ -175,7 +175,7 @@ retirer une assertion sans la remplacer.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc).
 3. Le tri des réglages et la nouvelle session en deux temps.
 4. Le manifeste.
-5. Le sens du fil au téléphone, puis les points ouverts, une fois tranchés.
+5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
 
 Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.
 

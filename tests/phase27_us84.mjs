@@ -30,6 +30,16 @@ try {
         return { vous: !!d.querySelector(".bulle-vous"), demande: (d.querySelector(".demande-deleguee .qui") || {}).textContent || "",
                  texte: (d.querySelector(".demande-deleguee .bulle-texte") || {}).textContent || "" }; })(),
       groupes: [...document.querySelectorAll('#tache [role="group"]')].map((e) => e.getAttribute("aria-label")),
+      // DESIGN §1 bis (2026-12-08) : où tombe, dans le fil réel, ce qui n'est
+      // pas votre parole — la consigne d'un tour délégué, un compte rendu.
+      horsVous: (() => { const zone = document.getElementById("tache");
+        const d = document.createElement("div"); d.style.display = "contents";
+        d.innerHTML = rendreTour({ instruction: "compte les fichiers", agent: "aide", reponse: "3", termine: true, horodatage: 0 }, 0, "assistant")
+          + rendreTour({ instruction: "compte rendu", reveil: { tache: "lire" }, reponse: "ok", termine: true, horodatage: 0 }, 1, "assistant");
+        zone.appendChild(d);
+        const mesure = (sel) => { const e = d.querySelector(sel); return e ? r(e) : null; };
+        const out = { delegue: mesure(".demande-deleguee"), reveil: mesure(".bulle-reveil") };
+        d.remove(); return out; })(),
     };
   })()`)) });
 } finally {

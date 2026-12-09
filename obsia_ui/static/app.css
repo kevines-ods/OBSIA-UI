@@ -757,3 +757,22 @@
   @media (prefers-reduced-motion: reduce) {
     .points-travail i { animation: none; opacity: .7; }
   }
+
+/* Le sens du fil au téléphone (DESIGN §1 bis, tranché le 2026-12-08) : sous
+   900 px, vos messages passent à droite ; la réponse de l'agent, et tout ce
+   qui n'est pas votre parole (tour délégué, compte rendu d'un sous-agent,
+   cartes d'action, erreurs, plis), prend toute la largeur du fil, calé à
+   gauche. Les avis de l'interface restent centrés. Au bureau, le §16.1 tient. */
+  @media (max-width: 899px) {
+    .bulle-vous {
+      align-self: flex-end; max-width: 85%;
+      border-bottom-left-radius: 14px; border-bottom-right-radius: 4px;
+    }
+    .panel.bulle-agent, .demande-deleguee, .bulle-reveil, #tache > .pli-info,
+    #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone,
+    #tache > .delegation-info, #tache > .delegation-refusee {
+      align-self: stretch; margin-right: 0; max-width: none;
+    }
+    .panel.bulle-agent { border-bottom-right-radius: 14px; border-bottom-left-radius: 4px; }
+    .bulle-agent > .panel-head { text-align: left; }
+  }

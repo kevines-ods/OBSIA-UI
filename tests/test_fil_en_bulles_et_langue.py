@@ -1,6 +1,7 @@
 """Phase 27, US-84 : le fil est un dialogue en bulles — le message envoyé
 s'affiche à gauche, au bord du fil, et la réponse de l'agent à droite,
-décalée ; et la consigne de langue du raisonnement part aux modèles (dans le
+décalée — au bureau ; au téléphone (moins de 900 px, DESIGN §1 bis), le fil
+s'inverse : vos messages à droite, l'agent en pleine largeur ; et la consigne de langue du raisonnement part aux modèles (dans le
 message système d'un fournisseur direct, en tête du premier message d'une
 session de pont ACP, une seule fois)."""
 import contextlib
@@ -129,11 +130,23 @@ try:
         verifier(f"{largeur} : chaque message envoyé a sa bulle, avec son texte et « Vous · heure »",
                  [b["texte"] for b in vous] == ["Bonjour, où en est le relais ?", "Et le journal ?"]
                  and all(b["qui"].startswith("Vous · ") for b in vous), str(vous)[:300])
-        verifier(f"{largeur} : vos bulles sont au bord gauche du fil",
-                 vous and all(abs(b["g"] - fil.get("g", -99)) <= 2 for b in vous), f"{fil} {vous[:1]}")
-        verifier(f"{largeur} : les bulles de l'agent sont à droite, décalées du bord, et nommées",
-                 agent and all(b["d"] < fil.get("d", 0) - 4 and b["g"] > fil.get("g", 0) + 20 for b in agent)
-                 and all("assistant" in b["qui"].lower() for b in agent), f"{fil} {agent[:1]}")
+        if largeur >= 900:
+            verifier(f"{largeur} : vos bulles sont au bord gauche du fil",
+                     vous and all(abs(b["g"] - fil.get("g", -99)) <= 2 for b in vous), f"{fil} {vous[:1]}")
+            verifier(f"{largeur} : les bulles de l'agent sont à droite, décalées du bord, et nommées",
+                     agent and all(b["d"] < fil.get("d", 0) - 4 and b["g"] > fil.get("g", 0) + 20 for b in agent)
+                     and all("assistant" in b["qui"].lower() for b in agent), f"{fil} {agent[:1]}")
+        else:
+            # DESIGN §1 bis (tranché le 2026-12-08) : au téléphone, le fil
+            # s'inverse — vos bulles au bord droit, l'agent en pleine largeur.
+            verifier(f"{largeur} : vos bulles sont au bord droit du fil, décalées du bord gauche",
+                     vous and all(abs(b["d"] - fil.get("d", -99)) <= 2 and b["g"] > fil.get("g", 0) + 20 for b in vous), f"{fil} {vous[:1]}")
+            verifier(f"{largeur} : les bulles de l'agent prennent toute la largeur du fil, et sont nommées",
+                     agent and all(abs(b["g"] - fil.get("g", -99)) <= 2 and abs(b["d"] - fil.get("d", -99)) <= 2 for b in agent)
+                     and all("assistant" in b["qui"].lower() for b in agent), f"{fil} {agent[:1]}")
+            hv = o.get("horsVous") or {}
+            verifier(f"{largeur} : la consigne d'un tour délégué et un compte rendu suivent l'agent, pas vous (calés à gauche)",
+                     all(hv.get(k) and abs(hv[k]["g"] - fil.get("g", -99)) <= 2 for k in ("delegue", "reveil")), f"{fil} {hv}")
         verifier(f"{largeur} : la bulle de l'agent suit votre message",
                  len(agent) == 2 and agent[0]["h"] > vous[0]["h"] and vous[1]["h"] > agent[0]["h"], "")
         verifier(f"{largeur} : aucun défilement horizontal", o.get("largeurPage", 9999) <= largeur, str(o.get("largeurPage")))
