@@ -39,6 +39,10 @@ class CorpsInvalide(Exception):
     sinon il répondrait « erreur interne » à ce que le demandeur a mal envoyé.
     """
 
+# Les icônes de l'application installée : publiques et fixes, mais servies avec
+# les mêmes protections que le style et les scripts (relecture 2026-12-09).
+ENTETES_ICONES = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
+
 FICHIERS_SANS_JETON = {
     # La page elle-même : une coquille. L'exiger cassait chaque
     # rafraîchissement — la page retire le jeton de l'adresse (US-47) et le
@@ -70,11 +74,11 @@ FICHIERS_SANS_JETON = {
     # et la page relit le sien dans le stockage, ou demande l'appairage.
     "/manifeste.webmanifest": ("manifeste.webmanifest", "application/manifest+json", {
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}),
-    "/icone-192.png": ("icone-192.png", "image/png", {}),
-    "/icone-512.png": ("icone-512.png", "image/png", {}),
-    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", {}),
+    "/icone-192.png": ("icone-192.png", "image/png", dict(ENTETES_ICONES)),
+    "/icone-512.png": ("icone-512.png", "image/png", dict(ENTETES_ICONES)),
+    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", dict(ENTETES_ICONES)),
     # iOS la demande à la racine, même sans `<link rel="apple-touch-icon">`.
-    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", {}),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", dict(ENTETES_ICONES)),
 }
 
 # Les autres scripts de la page (découpage de `app.js`, tranche T0) : la page en

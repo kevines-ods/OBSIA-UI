@@ -13,8 +13,36 @@ function chargerAppairage() {
   const bloc = document.getElementById("appairage");
   return tenter(async () => {
     const { url, qr_data_uri } = await appel("GET", "/appairage");
-    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
+    // « Copier le lien » (relecture 2026-12-09) : l'application installée sur
+    // iPhone ne s'appaire qu'en collant ce lien ; le sélectionner au doigt en
+    // tronquait souvent le jeton.
+    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code id="lien-a-copier">${echapper(url)}</code>`
+      + `<button type="button" id="bouton-copier-lien">Copier le lien</button><span id="lien-copie" role="status"></span>`;
+    document.getElementById("bouton-copier-lien").onclick = () => copierLienDAppairage(url);
   });
+}
+
+// Le presse-papiers moderne n'existe qu'en contexte sûr (HTTPS, localhost) ;
+// sur une adresse http du réseau privé, on se replie sur la sélection et
+// `execCommand("copy")`, encore permis au geste.
+async function copierLienDAppairage(url) {
+  const dit = document.getElementById("lien-copie");
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); ok = true; }
+  } catch { ok = false; }
+  if (!ok) {
+    const zone = document.createElement("textarea");
+    zone.value = url;
+    zone.setAttribute("readonly", "");
+    zone.style.position = "fixed";
+    zone.style.opacity = "0";
+    document.body.appendChild(zone);
+    zone.select();
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    zone.remove();
+  }
+  dit.textContent = ok ? "Lien copié." : "Copie impossible ici : sélectionnez le lien à la main, en entier.";
 }
 
 // Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas

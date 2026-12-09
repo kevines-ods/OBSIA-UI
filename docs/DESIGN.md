@@ -152,10 +152,18 @@ Trois limites, à résoudre **avant** l'étape 4 et non découvertes après :
 - Le manifeste ne porte jamais le jeton, et le test le vérifie.
 - Sans jeton, le panneau « Cet appareil n'est pas appairé » le dit et renvoie à
   Réglages → Appairer. On y colle le lien d'appairage ou le jeton seul. La page n'en
-  garde **que le jeton** : elle ne suit jamais l'adresse collée et recharge sa propre
-  racine.
-- Point ouvert : un jeton rangé mais **invalide** (jeton changé sur le serveur) montre
-  encore le seul refus « jeton manquant ou invalide », sans le panneau.
+  garde **que le jeton**, et **seulement une fois que le serveur l'a accepté**. Elle ne
+  suit jamais l'adresse collée et recharge sa propre racine.
+- Relecture du 2026-12-09 :
+  - Un collage faux ou tronqué, rangé tel quel, cachait le panneau et enfermait
+    l'application installée. Le jeton est donc désormais éprouvé avant d'être rangé.
+  - Un jeton rangé que le serveur refuse (après `nouveau-jeton`) est oublié, et le
+    panneau revient en disant pourquoi.
+  - Sur iPhone, il ne faut pas scanner le QR : il ouvre Safari. Réglages → Appairer
+    offre « Copier le lien », avec un repli par sélection hors contexte sûr.
+  - Tant que le panneau est affiché, le refus « jeton manquant ou invalide » se tait.
+- Les icônes se régénèrent avec `node outils/generer-icones.mjs` quand `icone.svg`
+  change.
 - Épreuves : `tests/test_installation.py` et `tests/test_fichiers_sans_jeton.py`.
 
 ### Le sens du fil, au téléphone — tranché le 2026-12-08

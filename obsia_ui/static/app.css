@@ -253,7 +253,13 @@
   .sans-jeton .panel-body p { margin: 0 0 var(--space-2); }
   .form-appairage { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .form-appairage input { flex: 1 1 14rem; min-width: 0; }
-  .aide-appairage { color: var(--error); }
+  /* Vide, l'aide reste dans l'arbre (région d'alerte) sans prendre de place. */
+  .aide-appairage { color: var(--error); margin: 0; }
+  .aide-appairage:not(:empty) { margin-top: var(--space-2); }
+  .raison-appairage { color: var(--warn); }
+  /* Tant que le panneau d'appairage est affiché, le refus « jeton manquant ou
+     invalide » se tait : le panneau dit la même chose, en clair. */
+  body:has(#sans-jeton:not([hidden])) #refus { display: none !important; }
   /* Nouvelle session en deux temps (DESIGN §1 bis, étape 3) : l'agent et
      Créer sur une ligne, les options repliées dessous, leur choix lisible. */
   #nouvelle-session .nouvelle-agent { align-self: center; font-size: .8rem; color: var(--text-muted); }
@@ -696,7 +702,7 @@
   #panneau-gauche { overflow-x: hidden; }
 
 /* 2026-11-19 : le bandeau « nouvelle version », en haut, au-dessus de tout. */
-#bandeau-version { position: fixed; top: var(--space-2); left: 50%; transform: translateX(-50%); z-index: 60;
+#bandeau-version { position: fixed; top: max(var(--space-2), env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 60;
   display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
   background: var(--surface); border: 1px solid var(--accent, var(--border)); border-radius: var(--radius);
   box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: .85rem; max-width: calc(100vw - 2 * var(--space-3)); }

@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0B0E14">
 <!-- L'application s'installe (DESIGN §1 bis, étape 4) : manifeste et icônes,
      servis sans jeton ; le manifeste n'en porte jamais. -->
-<link rel="manifest" href="/manifeste.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="./manifeste.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OBSIA">
@@ -98,14 +98,15 @@
   <section id="sans-jeton" class="panel sans-jeton" hidden aria-labelledby="sans-jeton-titre">
     <div class="panel-head" id="sans-jeton-titre">Cet appareil n'est pas appairé</div>
     <div class="panel-body">
-      <p>Sur un appareil déjà appairé, ouvrez <strong>Réglages → Appairer</strong>, puis scannez le QR code ou copiez le lien.</p>
-      <p>Application installée sur iPhone : elle ne partage pas la mémoire de Safari. Collez ici le lien d'appairage, ou le jeton seul.</p>
+      <p class="raison-appairage" id="raison-appairage" hidden></p>
+      <p>Sur un appareil déjà appairé, ouvrez <strong>Réglages → Appairer</strong>.</p>
+      <p><strong>Application installée sur iPhone</strong> : ne scannez pas le QR code, il ouvrirait Safari, qui ne partage pas sa mémoire avec l'application. Touchez « Copier le lien », puis collez-le ici.</p>
       <form id="form-appairage" class="form-appairage">
         <input id="lien-appairage" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-               aria-label="Lien d'appairage ou jeton" placeholder="http://…/?token=… ou le jeton">
+               aria-label="Lien d'appairage ou jeton" aria-describedby="aide-appairage" placeholder="http://…/?token=… ou le jeton">
         <button type="submit" class="accent" id="bouton-appairer-ici">Appairer</button>
       </form>
-      <p class="aide-appairage" id="aide-appairage" role="alert" hidden></p>
+      <p class="aide-appairage" id="aide-appairage" role="alert"></p>
     </div>
   </section>
 

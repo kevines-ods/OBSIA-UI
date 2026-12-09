@@ -36,8 +36,11 @@ os.makedirs(os.path.join(coffre, os.path.dirname(carnet)))
 with open(os.path.join(coffre, carnet), "w", encoding="utf-8") as f:
     f.write("---\nprojet: Alpha\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")
 
+# Un jeton au format réel (token_urlsafe(32), 43 caractères) : le chemin du
+# jeton brut et le jeton tronqué s'éprouvent pour de vrai.
+JETON = "Zk3vQ9-pL_7wXyT2aBcD4eFgH5iJ6kLmN8oPqRsTuVw"
 avant = dict(os.environ)
-os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+os.environ.update({"OBSIA_UI_TOKEN": JETON, "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
                    "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
 from obsia_ui import config, server  # noqa: E402
@@ -65,26 +68,47 @@ try:
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "installation.mjs"), base, "j"],
+        sortie = subprocess.run([node, os.path.join(ICI, "installation.mjs"), base, JETON],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
-        ne, ts, lc = (m.get(k, {}) for k in ("neuf", "texte-sans-jeton", "lien-colle"))
+        g = lambda k: m.get(k, {})
+        ne, lc = g("neuf"), g("lien-colle")
         verifier("la page déclare son manifeste et l'icône d'iOS",
-                 ne.get("manifeste") == "/manifeste.webmanifest" and ne.get("pomme") == "/apple-touch-icon.png", str(ne))
+                 ne.get("manifeste") == "./manifeste.webmanifest" and ne.get("pomme") == "./apple-touch-icon.png", str(ne))
         verifier("le navigateur lit le manifeste sans erreur",
                  ne.get("erreursManifeste") == [] and str(ne.get("urlManifeste", "")).endswith("/manifeste.webmanifest"), str(ne))
         # Sur 127.0.0.1, contexte sûr : Chromium dit si l'application s'installe
         # (manifeste, icônes 192 et 512, start_url). Sur une adresse http du
         # réseau privé, Android n'en fera qu'un raccourci (DESIGN §1 bis).
         verifier("Chromium juge l'application installable", ne.get("installable") == [], str(ne.get("installable")))
-        verifier("sans jeton, la page propose d'appairer l'appareil", ne.get("panneau") is True and not ne.get("stocke"), str(ne))
-        verifier("un texte sans jeton est refusé, avec la raison, sans rien ranger",
-                 ts.get("panneau") is True and bool(ts.get("aide")) and not ts.get("stocke"), str(ts))
+        verifier("sans jeton, la page propose d'appairer l'appareil, sans refus en jargon au-dessus",
+                 ne.get("panneau") is True and not ne.get("stocke") and ne.get("refus") is None, str(ne))
+        verifier("au doigt, le champ fait 44 px et 16 px de texte, le bouton 44 px",
+                 ne.get("doigt", {}).get("champ", [0, 0])[0] >= 44 and ne.get("doigt", {}).get("champ", [0, 0])[1] >= 16
+                 and ne.get("doigt", {}).get("bouton", 0) >= 44, str(ne.get("doigt")))
+        for nom, libelle in (("mot", "un mot de huit lettres"), ("tronque", "un jeton tronqué")):
+            x = g(nom)
+            verifier(f"{libelle} : refusé par le serveur, rien n'est rangé, la raison est dite",
+                     x.get("panneau") is True and not x.get("stocke") and "refusé" in (x.get("aide") or "")
+                     and x.get("invalide") == "true" and x.get("focus") == "lien-appairage", str(x))
+        sj = g("sans-jeton")
+        verifier("une phrase sans jeton est refusée sans appel au serveur, avec la raison",
+                 not sj.get("stocke") and "ne porte pas de jeton" in (sj.get("aide") or ""), str(sj))
         verifier("d'un lien collé, seul le jeton est gardé ; la page recharge sa racine",
-                 lc.get("stocke") == "j" and lc.get("adresse") == "/", str(lc))
+                 lc.get("stocke") == JETON and lc.get("adresse") == "/", str(lc))
         verifier("appairée, la page cache le panneau et ne montre plus de refus",
                  lc.get("panneau") is False and lc.get("refus") is None, str(lc))
+        cp = g("copier")
+        verifier("Réglages → Appairer copie le lien en entier, d'un toucher de 44 px",
+                 cp.get("dit") == "Lien copié." and cp.get("copie", "").endswith("?token=" + JETON)
+                 and cp.get("hauteur", 0) >= 44, str(cp))
+        jp = g("jeton-perime")
+        verifier("un jeton rangé que le serveur refuse est oublié, et l'appairage redemandé avec la raison",
+                 jp.get("panneau") is True and not jp.get("stocke") and "plus accepté" in (jp.get("raison") or ""), str(jp))
+        verifier("« token=… » collé seul est accepté", g("token-egal").get("stocke") == JETON, str(g("token-egal")))
+        verifier("le jeton brut collé est accepté", g("jeton-brut").get("stocke") == JETON
+                 and g("jeton-brut").get("panneau") is False, str(g("jeton-brut")))
 finally:
     srv.shutdown()
     srv.server_close()

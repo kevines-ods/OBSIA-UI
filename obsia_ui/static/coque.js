@@ -624,29 +624,63 @@ chargerSessions();
 })();
 
 // Sans jeton (DESIGN §1 bis, étape 4, 2026-12-09) : la page le dit et propose
-// d'appairer cet appareil. On ne garde du texte collé **que le jeton** : la page
-// ne suit jamais l'adresse collée, elle recharge sa propre racine.
+// d'appairer cet appareil. On ne garde du texte collé **que le jeton**, et
+// seulement une fois que **le serveur l'a accepté** : un collage faux ou
+// tronqué rangé tel quel cachait le panneau et enfermait l'application
+// installée (relecture 2026-12-09). La page ne suit jamais l'adresse collée :
+// elle recharge sa propre racine.
 (() => {
   const bloc = document.getElementById("sans-jeton");
   if (!bloc) return;
-  if (!jeton) bloc.hidden = false;
-  const form = document.getElementById("form-appairage");
+  const champ = document.getElementById("lien-appairage");
   const aide = document.getElementById("aide-appairage");
-  form.addEventListener("submit", (e) => {
+  const raison = document.getElementById("raison-appairage");
+  const montrer = (texte) => {
+    bloc.hidden = false;
+    if (texte) { raison.textContent = texte; raison.hidden = false; }
+  };
+  // Le serveur accepte-t-il ce jeton ? Une lecture légère qui l'exige.
+  const accepte = async (candidat) => {
+    const rep = await fetch("/sessions", { headers: { "Authorization": "Bearer " + candidat } });
+    if (rep.status === 401) return false;
+    if (!rep.ok) throw new Error(`le serveur a répondu ${rep.status}`);
+    return true;
+  };
+  if (!jeton) montrer("");
+  else {
+    // Un jeton rangé que le serveur refuse (jeton changé, collage d'avant) :
+    // on l'oublie et on redemande l'appairage, sans quoi l'application
+    // installée n'aurait plus aucune issue.
+    accepte(jeton).then((ok) => {
+      if (ok) return;
+      localStorage.removeItem("obsia_ui_token");
+      montrer("Le jeton gardé sur cet appareil n'est plus accepté par ce serveur : il a peut-être changé.");
+    }).catch(() => {});
+  }
+  const dire = (texte) => {
+    // Vider puis réécrire : un même message redit après un second échec est
+    // annoncé de nouveau par le lecteur d'écran.
+    aide.textContent = "";
+    champ.setAttribute("aria-invalid", texte ? "true" : "false");
+    setTimeout(() => { aide.textContent = texte; }, 30);
+    if (texte && typeof champ.focus === "function") champ.focus();
+  };
+  document.getElementById("form-appairage").addEventListener("submit", async (e) => {
     if (e.preventDefault) e.preventDefault();
-    const colle = document.getElementById("lien-appairage").value.trim();
-    let trouve = "";
-    if (colle.includes("token=")) {
-      try { trouve = new URL(colle, location.origin).searchParams.get("token") || ""; } catch { trouve = ""; }
-    } else if (/^[A-Za-z0-9_\-.~]{8,}$/.test(colle)) {
-      trouve = colle;
-    }
-    if (!trouve) {
-      aide.textContent = "Ce texte ne porte pas de jeton : collez le lien affiché par Réglages → Appairer.";
-      aide.hidden = false;
-      return;
-    }
-    localStorage.setItem("obsia_ui_token", trouve);
-    location.replace(location.pathname);
+    const colle = champ.value.trim();
+    // Le jeton d'un lien (ou de « token=… » seul), sinon le texte entier, s'il
+    // n'a ni espace ni adresse.
+    const dansLien = /(?:^|[?&#\s])token=([^&#\s]+)/.exec(colle);
+    let candidat = "";
+    try { candidat = dansLien ? decodeURIComponent(dansLien[1]) : (/^\S+$/.test(colle) && !colle.includes("://") ? colle : ""); }
+    catch { candidat = ""; }
+    if (!candidat) { dire("Ce texte ne porte pas de jeton : collez le lien affiché par Réglages → Appairer."); return; }
+    let ok;
+    try { ok = await accepte(candidat); }
+    catch (err) { dire(`Impossible de vérifier ce jeton (${err.message}) : réessayez.`); return; }
+    if (!ok) { dire("Ce jeton est refusé par ce serveur : il est peut-être incomplet. Recopiez le lien en entier."); return; }
+    dire("");
+    localStorage.setItem("obsia_ui_token", candidat);
+    location.replace("/");
   });
 })();

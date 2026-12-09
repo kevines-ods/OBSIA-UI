@@ -57,6 +57,9 @@ PROTEGES = ("X-Frame-Options", "Content-Security-Policy", "X-Content-Type-Option
             "Cross-Origin-Resource-Policy", "Cache-Control")
 ENTETES_SCRIPT = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
                   "Cache-Control": "no-cache"}
+# Les icônes : nosniff et même origine, comme le style et les scripts
+# (relecture 2026-12-09).
+ENTETES_ICONES = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
 ATTENDU = {
     "/": ("app.html", "text/html; charset=utf-8",
           {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'",
@@ -70,10 +73,10 @@ ATTENDU = {
     # manifeste et ses icônes, lus par le navigateur sans jeton possible.
     "/manifeste.webmanifest": ("manifeste.webmanifest", "application/manifest+json",
                                {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}),
-    "/icone-192.png": ("icone-192.png", "image/png", {}),
-    "/icone-512.png": ("icone-512.png", "image/png", {}),
-    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", {}),
-    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", {}),
+    "/icone-192.png": ("icone-192.png", "image/png", ENTETES_ICONES),
+    "/icone-512.png": ("icone-512.png", "image/png", ENTETES_ICONES),
+    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", ENTETES_ICONES),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", ENTETES_ICONES),
 }
 # Les treize scripts de la page (découpage de app.js, T0 ; carte du courrier,
 # T2) : `app.js` en tête, puis les douze autres, même type et mêmes en-têtes,
