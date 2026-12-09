@@ -29,6 +29,10 @@ try {
   for (const [nom, doigt] of [["doigt", true], ["souris", false]]) {
     await n.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await n.s("Emulation.setTouchEmulationEnabled", { enabled: doigt, ...(doigt ? { maxTouchPoints: 5 } : {}) });
+    // Le trait mesuré est celui du thème sombre : depuis le thème clair
+    // (2026-12-09), la page suit l'appareil, et un Chromium sans écran ne dit
+    // pas toujours la même préférence. On la fixe.
+    await n.s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await n.s("Page.navigate", { url });
     await attendre(1800);
     await n.evaluer(`fermerTiroir()`);
