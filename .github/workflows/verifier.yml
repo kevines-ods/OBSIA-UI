@@ -248,6 +248,7 @@ jobs:
           # même agent, même outil ; le fil reste ; refus dits ; page (Chromium).
           lancer python3 tests/test_changer_de_version.py
           lancer python3 tests/test_changer_de_modele.py
+          lancer python3 tests/test_favoris.py
           # Phase 27, US-81 à 83 : version de départ d'une conversation de
           # chantier, changement de version tous outils, reprise vierge ou
           # transcription (faux service OpenAI et faux pont ACP).

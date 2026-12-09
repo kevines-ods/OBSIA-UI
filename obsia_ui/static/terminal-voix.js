@@ -255,8 +255,69 @@ function decrireCle(cle) {
   return "aucune clé";
 }
 
+// Les modèles favoris (cadrage des versions d'agent, 2026-12-09) : listés en
+// tête du panneau Fournisseurs, retirés d'un bouton, ajoutés par outil et nom.
+function nomDeFavori(f) {
+  return `${f.modele || "défaut de l'outil"} · ${f.nom_outil}`;
+}
+
+async function chargerFavoris() {
+  const { favoris, outils } = await appel("GET", "/favoris");
+  document.getElementById("liste-favoris").innerHTML = favoris.length
+    ? favoris.map((f) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(f.modele || "défaut de l'outil")}</div>
+            <div class="ou">${echapper(f.nom_outil)}${f.disponible ? "" : " — outil absent de cette machine"}</div>
+          </div>
+          <button type="button" data-favori-outil="${attribut(f.outil)}" data-favori-modele="${attribut(f.modele)}" aria-label="Retirer ${attribut(nomDeFavori(f))} des favoris">Retirer</button>
+        </li>`).join("")
+    : `<li><div class="ou">Aucun favori : le « + » ne proposera pas de changer de modèle.</div></li>`;
+  const choix = document.getElementById("favori-outil");
+  const garde = choix.value;
+  choix.innerHTML = outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}</option>`).join("");
+  if (outils.some((o) => o.id === garde)) choix.value = garde;
+  return proposerModelesFavori();
+}
+
+// La liste de l'outil choisi, en suggestions : la saisie reste libre.
+async function proposerModelesFavori() {
+  const outil = document.getElementById("favori-outil").value;
+  const liste = document.getElementById("favori-modeles");
+  const etat = document.getElementById("favori-etat");
+  liste.innerHTML = "";
+  if (!outil) return;
+  if (!modelesParOutil.has(outil)) {
+    modelesParOutil.set(outil, appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`)
+      .catch((err) => { modelesParOutil.delete(outil); throw err; }));
+  }
+  let rep;
+  try { rep = await modelesParOutil.get(outil); } catch (err) { etat.textContent = err.message; return; }
+  if (document.getElementById("favori-outil").value !== outil) return;
+  liste.innerHTML = (rep.modeles || []).map((m) => `<option value="${attribut(m)}"></option>`).join("");
+  etat.textContent = rep.expose ? `${rep.modeles.length} modèle(s) proposé(s) par l'outil.`
+    : (rep.repond === false ? rep.erreur : rep.message) || "";
+}
+
+document.getElementById("favori-outil").addEventListener("change", () => tenter(proposerModelesFavori));
+document.getElementById("bouton-ajouter-favori").onclick = () => tenter(async () => {
+  const champ = document.getElementById("favori-modele");
+  await appel("POST", "/favoris", { outil: document.getElementById("favori-outil").value, modele: champ.value });
+  champ.value = "";
+  await chargerFavoris();
+});
+document.getElementById("liste-favoris").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-favori-outil]");
+  if (!bouton) return undefined;
+  return tenter(async () => {
+    await appel("POST", "/favoris/retrait", { outil: bouton.dataset.favoriOutil, modele: bouton.dataset.favoriModele });
+    await chargerFavoris();
+  });
+});
+
 function chargerFournisseurs() {
   return tenter(async () => {
+    await chargerFavoris();
     const { fournisseurs, avertissement } = await appel("GET", "/fournisseurs");
     const alerte = document.getElementById("fournisseurs-avertissement");
     alerte.hidden = !avertissement;

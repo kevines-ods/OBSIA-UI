@@ -104,6 +104,8 @@ GESTES_ATTENDUS = [
     "boucle-reprendre:click",
     "boucle-reviser:click",
     "bouton-agents:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "bouton-ajouter-favori:click",
     # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de
     # création/édition — un geste **local**, éprouvé dans Chromium par
     # `tests/test_panneau_agents_page.py`.
@@ -219,6 +221,8 @@ GESTES_ATTENDUS = [
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).
     "choix-niveau:change",
     "equipes:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "favori-outil:change",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
     # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par
     # `tests/test_modules_et_disposition.py`.
@@ -234,6 +238,8 @@ GESTES_ATTENDUS = [
     # collant le lien — un geste **local** (ranger le jeton, recharger).
     "form-appairage:submit",
     "fournisseurs:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "liste-favoris:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
     # sous-agent — un geste local, sauf la lecture des modèles de l'outil.

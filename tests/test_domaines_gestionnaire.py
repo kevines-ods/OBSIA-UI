@@ -84,6 +84,8 @@ DOMAINES = {
         "_get_agents", "_get_agents_cli", "_get_appairage", "_get_fournisseurs",
         "_post_fournisseurs", "_fournisseurs", "_fournisseurs_geste", "_regler_effort",
         "_post_niveau", "_regler_niveau", "_appel_sous_agent", "_post_sous_agent",
+        # Les modèles favoris, au panneau Fournisseurs (2026-12-09).
+        "_get_favoris", "_post_favoris",
     },
     "mcp": {
         "_get_mcp", "_post_activation_mcp", "_mcp_interface", "_post_mcp_interface",
@@ -181,8 +183,9 @@ try:
     tout = [n for portees in vus.values() for n in portees]
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
-    # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09).
-    verifier("les 148 méthodes du gestionnaire sont toutes réparties", len(tout) == 148, len(tout))
+    # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
+    # → 150 : les deux des modèles favoris.
+    verifier("les 150 méthodes du gestionnaire sont toutes réparties", len(tout) == 150, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

@@ -147,6 +147,9 @@ FRAGMENTS = {
 #: orthographiée (`_post_niveau_`) ne lèverait qu'à l'appel, donc en production,
 #: en 500 « panne imprévue ».
 METHODES_POST = {
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    ("favoris",): "_post_favoris",
+    ("favoris", "retrait"): "_post_favoris",
     ("bornes",): "_post_bornes",
     ("terminal",): "_post_terminal",
     ("terminal", "frappe"): "_post_pilotage_terminal",

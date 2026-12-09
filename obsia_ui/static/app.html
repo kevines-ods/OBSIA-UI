@@ -175,6 +175,22 @@
   <div id="fournisseurs" class="panel" style="display:none;">
     <div class="panel-head">Fournisseurs — une clé enregistrée une fois</div>
     <div class="panel-body">
+      <!-- Les modèles favoris (cadrage des versions d'agent, 2026-12-09) : la
+           liste courte que le « + » propose pour changer de modèle en cours de
+           conversation. En tête : on y revient plus souvent qu'aux clés. -->
+      <section id="favoris" aria-labelledby="titre-favoris">
+        <h3 class="sous-titre-mise-a-jour" id="titre-favoris">Modèles favoris</h3>
+        <p class="aide">Le « + » d'une conversation propose ces modèles pour en changer sans quitter la version.</p>
+        <ul class="serveurs-mcp" id="liste-favoris"></ul>
+        <div class="lancer-bloc">
+          <label class="ou">outil <select id="favori-outil"></select></label>
+          <label class="ou">modèle <input id="favori-modele" list="favori-modeles" autocomplete="off" placeholder="vide : le défaut de l'outil"></label>
+          <datalist id="favori-modeles"></datalist>
+          <p class="aide" id="favori-etat" aria-live="polite"></p>
+          <button class="accent" id="bouton-ajouter-favori" type="button">Ajouter aux favoris</button>
+        </div>
+      </section>
+      <h3 class="sous-titre-mise-a-jour">Fournisseurs enregistrés</h3>
       <p class="aide" id="fournisseurs-avertissement" hidden></p>
       <ul class="serveurs-mcp" id="liste-fournisseurs"></ul>
       <div class="lancer-bloc" style="margin-top: var(--space-3);">

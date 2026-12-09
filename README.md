@@ -395,6 +395,7 @@ python3 tests/test_reveil_sous_agent.py           # le compte rendu d'un sous-ag
 python3 tests/test_sortie_des_suites.py           # aucune suite ne peut afficher [ÉCHEC] et sortir en 0 : la forme du bloc principal refuse un `return` tôt, et une suite de page sans navigateur sort non nulle pour de vrai
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
 python3 tests/test_changer_de_modele.py     # changer le seul modèle d'une conversation, la version reste
+python3 tests/test_favoris.py               # les modèles favoris, au panneau Fournisseurs
 python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par cette liste
 python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives
 python3 tests/test_conversation_de_chantier.py    # une conversation ouverte depuis un chantier porte son projet (US-77)
