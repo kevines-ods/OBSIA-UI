@@ -130,6 +130,26 @@ function construireMenuApparence() {
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-labelledby", "bouton-apparence");
   menu.hidden = true;
+  // Le thème (DESIGN §3, 2026-12-09) : Auto, Sombre, Clair, en tête du menu.
+  const themes = document.createElement("div");
+  themes.id = "choix-theme";
+  themes.className = "choix-theme";
+  themes.setAttribute("role", "group");
+  themes.setAttribute("aria-label", "Thème");
+  const titreTheme = document.createElement("span");
+  titreTheme.className = "titre-colonne";
+  titreTheme.textContent = "Thème";
+  themes.appendChild(titreTheme);
+  for (const [valeur, libelle] of [["auto", "Auto"], ["sombre", "Sombre"], ["clair", "Clair"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.theme = valeur;
+    b.textContent = libelle;
+    if (valeur === "auto") b.title = "Suit le réglage clair ou sombre de l'appareil";
+    b.onclick = () => { appliquerTheme(valeur); rafraichirMenuApparence(); };
+    themes.appendChild(b);
+  }
+  menu.appendChild(themes);
   // Les cinq dispositions, dans l'ordre.
   for (const preset of Object.keys(DISPOSITIONS_TOUTES_FAITES)) {
     const b = document.createElement("button");
@@ -210,6 +230,10 @@ function construireMenuApparence() {
 function rafraichirMenuApparence() {
   const menu = document.getElementById("menu-apparence");
   if (!menu) return;
+  // Coche le thème choisi.
+  for (const b of menu.querySelectorAll("[data-theme]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.theme === themeChoisi()));
+  }
   // Coche le preset courant.
   for (const b of menu.querySelectorAll("[data-preset]")) {
     b.setAttribute("aria-pressed", String(b.dataset.preset === dispositionCourante.preset));

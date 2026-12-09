@@ -13,11 +13,34 @@
     --reasoning: #C4B5FD;
     /* US-84 (phase 27) : la bulle de vos messages. */
     --bulle-vous: #22305A; --bulle-vous-bord: #2F4380;
+    --line-strong: #5E6A8F; /* 3,62:1 sur --bg, 3,09:1 sur --surface-2 (§3) */
     --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
   }
   /* Les barres de défilement et les contrôles natifs suivent le thème sombre :
      sans lui, le fil qui défile seul (phase 18) montrait une piste blanche. */
   :root { color-scheme: dark; }
+  /* Le thème clair (DESIGN §3, 2026-12-09) : pour le plein jour. Il suit le
+     réglage de l'appareil, sauf choix contraire dans Apparence (attribut
+     `data-theme` sur la racine). Mêmes seuils que le sombre : texte ≥ 4,5:1
+     sur les trois fonds, trait franc ≥ 3:1. Le bloc est écrit deux fois — une
+     requête média ne se combine pas avec un attribut — et le test vérifie que
+     les deux copies sont identiques. */
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="sombre"]) {
+      --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #ECEEF3; --border: #C9CFDB;
+      --text: #151922; --text-muted: #525A6E; --accent: #2F54D0; --accent-text-on: #FFFFFF;
+      --ok: #0B7A52; --warn: #8A5800; --error: #C2261F; --reasoning: #5A3EB5;
+      --bulle-vous: #DDE6FF; --bulle-vous-bord: #9DB3F2; --line-strong: #7B8398;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="clair"] {
+      --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #ECEEF3; --border: #C9CFDB;
+      --text: #151922; --text-muted: #525A6E; --accent: #2F54D0; --accent-text-on: #FFFFFF;
+      --ok: #0B7A52; --warn: #8A5800; --error: #C2261F; --reasoning: #5A3EB5;
+      --bulle-vous: #DDE6FF; --bulle-vous-bord: #9DB3F2; --line-strong: #7B8398;
+      color-scheme: light;
+  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; }
   h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
@@ -269,6 +292,11 @@
   .nouvelle-options .resume-options { color: var(--text); }
   .nouvelle-options-champs { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
   .nouvelle-options-champs > * { flex: 1 1 12rem; min-width: 0; }
+  /* Le choix du thème, en tête du menu Apparence : trois boutons sur une ligne. */
+  .choix-theme { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: var(--space-2); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+  .choix-theme .titre-colonne { flex-basis: 100%; }
+  .choix-theme button { flex: 1 1 0; }
+  .choix-theme button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   /* Deux groupes (DESIGN §1 bis, étape 3) : un intertitre discret, qui se lit
      sans se toucher — ce n'est pas un bouton. */
   .intertitre-menu {
@@ -817,7 +845,7 @@
    pointeur grossier — téléphone, tablette, PC tactile, quelle que soit la
    largeur —, pas de survol pour révéler un contrôle, et pas de cible qu'on
    rate du doigt. */
-  :root { --line-strong: #5E6A8F; } /* 3,62:1 sur --bg, 3,09:1 sur --surface-2 (§3) */
+
   @media (pointer: coarse) {
     /* 16 px dans tout champ : en dessous, iOS zoome la page au toucher. */
     input, select, textarea, .reglages-contexte .bornes select, .reglages-contexte .bornes input { font-size: 16px; }

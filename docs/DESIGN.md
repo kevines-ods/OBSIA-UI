@@ -185,8 +185,16 @@ demande.
 
 - **Un repère par agent qui ne soit pas une couleur** (initiale ou icône monochrome), pour
   reconnaître un agent d'un coup d'œil sans enfreindre le §16.2.
-- **Un thème clair**, pour le plein jour (la limite du §3 n'est toujours pas mesurée
-  dehors).
+- ~~Un thème clair~~ : tranché le 2026-12-09 (il suit l'appareil, avec un choix manuel
+  dans Apparence) et livré le même jour, voir §3 « Le thème clair ».
+- **Le repère par agent** : l'utilisateur penche pour une **icône monochrome par
+  agent**, qui suit l'agent et non le modèle (assistant Opus et assistant Mistral ont
+  la même icône, et le modèle reste écrit). En suspens, avec une question plus large
+  ouverte le 2026-12-09 : faut-il garder les **versions d'agent**, ou changer de modèle
+  à la volée depuis le « + », contexte réinjecté ? Une version porte aujourd'hui plus
+  que le modèle (fournisseur ou outil, niveau d'autorisation, MCP cochés, outils
+  exécutés par l'interface, accès distant). Ces réglages iraient à l'agent ou à des
+  préréglages facultatifs. C'est un chantier à cadrer avant de coder.
 
 ### Comment on le vérifie
 
@@ -309,6 +317,37 @@ Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne
 
 ---
 
+
+### Le thème clair (tranché et livré le 2026-12-09)
+
+Pour le plein jour, puisque la limite du filet n'a jamais été mesurée dehors. Il **suit le
+réglage de l'appareil** (`prefers-color-scheme`) et le suit en direct ; Apparence propose
+**Auto, Sombre, Clair**, un choix gardé sur l'appareil (`localStorage`, clé
+`obsia.theme`, attribut `data-theme` sur la racine). La barre système (`theme-color`)
+suit le thème affiché. Le terminal reste sombre : c'est un écran de terminal.
+
+| Rôle | Jeton | Clair | Pire rapport sur les trois fonds |
+| --- | --- | --- | --- |
+| Fond | `--bg` | `#F6F7F9` | — |
+| Surface | `--surface` | `#FFFFFF` | — |
+| Surface haute | `--surface-2` | `#ECEEF3` | — |
+| Filet | `--border` | `#C9CFDB` | sous le seuil, assumé comme en sombre |
+| Trait franc | `--line-strong` | `#7B8398` | 3,26:1 |
+| Texte | `--text` | `#151922` | 15,15:1 |
+| Texte atténué | `--text-muted` | `#525A6E` | 5,94:1 |
+| Accent | `--accent` | `#2F54D0` | 5,48:1 (texte blanc dessus : 6,36:1) |
+| Succès | `--ok` | `#0B7A52` | 4,62:1 |
+| Attente | `--warn` | `#8A5800` | 5,20:1 |
+| Erreur | `--error` | `#C2261F` | 5,04:1 |
+| Raisonnement | `--reasoning` | `#5A3EB5` | 6,48:1 |
+| Votre bulle | `--bulle-vous` | `#DDE6FF` | texte dessus 14,1:1 |
+
+Le bloc clair est écrit deux fois dans la feuille (requête média et choix manuel, qui ne
+se combinent pas en CSS), et `tests/test_theme_clair.py` vérifie que les deux copies sont
+identiques. Il recalcule aussi les rapports dans le navigateur, pour les deux thèmes.
+
+- **Limite** : l'écran de démarrage de l'application installée reste sombre
+  (`background_color` du manifeste, une seule valeur).
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien
