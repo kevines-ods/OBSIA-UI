@@ -776,3 +776,24 @@
     .panel.bulle-agent { border-bottom-right-radius: 14px; border-bottom-left-radius: 4px; }
     .bulle-agent > .panel-head { text-align: left; }
   }
+
+/* Les mesures au doigt (DESIGN §1 bis, étape 2, 2026-12-09) : sous un
+   pointeur grossier — téléphone, tablette, PC tactile, quelle que soit la
+   largeur —, pas de survol pour révéler un contrôle, et pas de cible qu'on
+   rate du doigt. */
+  :root { --line-strong: #5E6A8F; } /* 3,62:1 sur --bg, 3,09:1 sur --surface-2 (§3) */
+  @media (pointer: coarse) {
+    /* 16 px dans tout champ : en dessous, iOS zoome la page au toucher. */
+    input, select, textarea, .reglages-contexte .bornes select, .reglages-contexte .bornes input { font-size: 16px; }
+    /* 44 px au moins pour tout ce qui se touche. */
+    button, summary, select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+    button { min-width: 44px; }
+    summary { display: flex; align-items: center; }
+    input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+    /* Un contrôle libellé montre son cadre dès le repos (§16.5, rouvert) :
+       au doigt, le survol qui le révélait n'existe pas. */
+    button:not(.accent):not(:disabled), select { border-color: var(--line-strong); }
+    /* Sauf ce qui se lit comme une liste ou une barre, où le cadre serait
+       du bruit : les onglets, les entrées des menus, les gestes d'une ligne. */
+    .barre-onglets button[data-onglet] { border: 0; }
+  }

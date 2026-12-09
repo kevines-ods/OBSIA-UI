@@ -475,6 +475,7 @@ python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
 python3 tests/test_barre_onglets.py  # au téléphone : barre d'onglets Fil, Conversations, Réglages ; écrans pleins ; « retour » rend le fil (DESIGN §1 bis)
+python3 tests/test_mesures_doigt.py  # au doigt : aucune cible sous 44 px, aucun champ sous 16 px, cadre visible au repos (DESIGN §1 bis)
 python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un tour en cours ; immobiles si moins de mouvement (DESIGN §5)
 python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent », commande d'une autorisation automatique) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd

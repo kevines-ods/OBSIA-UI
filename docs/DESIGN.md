@@ -113,9 +113,13 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
 Ces mesures valent pour **tout pointeur grossier** (`pointer: coarse`), y compris une
 tablette ou un PC tactile, même au-dessus de 900 px. Au doigt, **il n'y a pas de survol** :
 les contrôles libellés y portent le **trait franc** (3,62:1) dès le repos, et non au
-survol seulement (§16.5, rouvert). *Écart connu* : le code ne porte aujourd'hui ni
-`--line-strong` ni `--rule` (sa bordure est `--border: #232838`) ; l'étape 2 ajoute le jeton
-et remesure les contrastes du §3 sur les vraies surfaces.
+survol seulement (§16.5, rouvert). *Livré le 2026-12-09* : le code porte maintenant
+`--line-strong: #5E6A8F` — **3,62:1** sur `--bg`, **3,36:1** sur `--surface`, **3,09:1** sur
+`--surface-2`, le fond des boutons : au-dessus du seuil de 3:1 partout (mesuré). La bordure
+de repos du code reste `--border: #232838` (1,32:1), sous le `--rule` du §3 : un écart
+connu, sans effet au doigt, à traiter avec le §3 lui-même. Les cases à cocher passent à
+22 px ; le libellé qui les porte reste touchable, mais aucune épreuve ne mesure encore sa
+taille. Cibles et champs : `tests/test_mesures_doigt.py`.
 
 ### L'application s'installe
 
@@ -172,7 +176,7 @@ retirer une assertion sans la remplacer.
 ### L'ordre de livraison
 
 1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
-2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc).
+2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
 3. Le tri des réglages et la nouvelle session en deux temps.
 4. Le manifeste.
 5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
