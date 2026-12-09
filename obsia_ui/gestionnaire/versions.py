@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from .. import boucle as module_boucle, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
 
@@ -378,11 +378,11 @@ class VersionsMixin:
         if not outil:
             self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
             return
-        modele = corps.get("modele", "")
-        if not isinstance(modele, str) or len(modele) > 200 or any(c in modele for c in "\r\n"):
-            self._json(400, {"erreur": "« modele » est un nom de modèle (texte d'une ligne)."})
+        try:
+            modele = module_favoris.valider_modele(corps.get("modele", ""))
+        except module_favoris.FavoriInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
             return
-        modele = modele.strip()
         reprise = corps.get("reprise", "vierge")
         if reprise not in ("vierge", "continuer"):
             self._json(400, {"erreur": "« reprise » vaut « vierge » ou « continuer »."})
@@ -401,11 +401,8 @@ class VersionsMixin:
                     "Choisissez un modèle sans terminal, ou une autre version.")})
                 return
         fournisseur, modele_session, modele_outil = module_versions.vers_session({"outil": outil, "modele": modele})
-        # Revenir au moteur de la version, c'est ne plus être « libre ».
-        libre = version is not None and (outil, modele) != (version["outil"], version.get("modele", ""))
         try:
-            self.deps.magasin.changer_modele(session, fournisseur, modele_session, modele_outil,
-                                             moteur_libre=libre, reprise=reprise)
+            self.deps.magasin.changer_modele(session, fournisseur, modele_session, modele_outil, reprise=reprise)
         except FilOccupe as exc:
             self._json(409, {"erreur": str(exc)})
             return
@@ -422,6 +419,10 @@ class VersionsMixin:
             # encore vivant n'aurait pas vu les tours d'une autre version
             # (relecture PR #101, FAIBLE 1). L'avis de reprise tient lieu
             # d'avis de session neuve.
+            self.deps.reserve.oublier(id_session)
+        elif fournisseur != "acp":
+            # Vers un moteur direct, l'ancien pont ne servira plus : il ne
+            # reste pas en réserve jusqu'à son expiration (relecture M1, n° 7).
             self.deps.reserve.oublier(id_session)
         self._json(200, self._session_json(session))
 

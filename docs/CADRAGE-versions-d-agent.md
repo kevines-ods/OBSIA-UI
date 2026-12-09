@@ -1,7 +1,7 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
-Statut : décidé (2026-12-09), option C. M1 livrée ; relecture par le
-`contradicteur` avant M2.
+Statut : décidé (2026-12-09), option C. M1 livrée et relue, M2a (favoris)
+livrée ; M2b ensuite.
 
 ## Problème
 
@@ -121,10 +121,24 @@ facultatifs.** (recommandé)
   porte un MCP réservé sans shell, refus avec la raison
   (`raison_reserve_sans_shell`). Le modèle est grisé dans la liste, avec son
   explication au survol et au toucher.
-- Au tour, en plus : si le moteur est libre et passe par un pont ACP, un MCP
-  réservé sans shell coché **après** le changement ne part pas. Le tour le dit,
-  et la coche de la version reste. NON VÉRIFIÉ par un test : il faudrait un
-  vrai pont ACP.
+- Au tour, en plus : un tour qui passe par un pont ACP n'envoie **jamais** un
+  MCP réservé sans shell, quelle que soit la version chargée (moteur changé à
+  la volée, version éditée après l'ouverture, version devinée d'un tour
+  délégué). Le tour le dit, et la coche de la version reste. Éprouvé avec le
+  faux pont `tests/fake_agent_acp.py` (relecture M1, n° 1 et 2).
+- `moteur_libre` n'est pas rangé dans la session : il se calcule à la lecture,
+  contre la version telle qu'elle est, et ne sert qu'à l'affichage
+  (relecture M1, n° 3).
+
+**Pour M2, relevé par la relecture de M1 :**
+- l'événement `modele_change` porte `fournisseur`, `modele` et
+  `modele_outil` ; la signature du menu « + » (`coque.js`) doit y ajouter
+  `fournisseur`, `modele`, `modele_outil` et `moteur_libre`, sinon il ne se
+  redessine pas ;
+- la configuration « reste » : une version directe locale avec terminal et
+  accès distant, passée sur un modèle distant, donne ces outils au modèle
+  distant (le niveau reste jugé sur le modèle du tour). La question de reprise
+  le dit quand c'est le cas.
 
 **V2 — Les versions restent des versions.** Le mot ne change pas (décision
 2026-12-09). Le « + » montre la ligne « Version » seulement si l'agent en a
@@ -167,9 +181,10 @@ indépendante).
 
 | Tranche | Contenu | Livre |
 | --- | --- | --- |
-| M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre`, événement `modele_change` ; `tests/test_changer_de_modele.py` | livrée (2026-12-09) |
-| M2 | Ligne « Modèle » dans le « + », liste groupée, reprise, garde shell grisée ; suite de page téléphone et bureau | à faire |
-| M3 | Favoris au panneau Fournisseurs ; modèle par défaut au résumé de « Nouvelle conversation » | à faire |
+| M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre` calculé, événement `modele_change` ; `tests/test_changer_de_modele.py` | livrée et relue (2026-12-09) |
+| M2a | Favoris au panneau Fournisseurs (`favoris.json`, `/favoris`) ; `tests/test_favoris.py` | livrée (2026-12-09) |
+| M2b | Ligne « Modèle » dans le « + », liste des favoris, reprise, garde shell grisée ; suite de page téléphone et bureau | à faire |
+| M3 | Modèle par défaut au résumé de « Nouvelle conversation » | à faire |
 | M4 | Icône par agent | à faire |
 
 ## Décisions de l'utilisateur (2026-12-09)

@@ -10,7 +10,9 @@ modèle d'une conversation ouverte, en gardant sa version et sa configuration.
      conversation inconnue (404), équipe rappelée, tour en vol (409) ;
   5. une version qui coche un MCP réservé sans shell (gmail) refuse un moteur
      qui donnerait un terminal (pont ACP), et accepte un moteur direct ;
-  6. `moteur_libre` se relit du disque.
+  6. au tour, rien de réservé sans shell ne part vers un pont : moteur changé
+     à la volée (A) ou version éditée après l'ouverture (B) ; `moteur_libre`
+     se calcule contre la version telle qu'elle est.
 
 Usage : python3 tests/test_changer_de_modele.py
 """
@@ -92,12 +94,14 @@ with open(os.path.join(fiches, "gmail.md"), "w", encoding="utf-8") as f:
     f.write("---\nkind: mcp\nname: gmail\ndescription: gmail.\ntransport: stdio\npermission: elevated\n---\n\n# gmail\n")
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
     json.dump({"mcpServers": {"gmail": {"type": "stdio", "command": "python3", "args": ["-m", "gmail"]}}}, f)
-# Un faux opencode sur le PATH : « acp:opencode » devient un outil connu, sans
-# jamais être lancé (aucun tour ne part sur lui ici).
+# Un faux pont « opencode » sur le PATH (tests/fake_agent_acp.py) : il consigne
+# ce qu'il reçoit, dont les serveurs MCP de `session/new` (relecture M1, n° 2).
 binaires = os.path.join(racine, "bin")
 os.makedirs(binaires)
+JOURNAL_PONT = os.path.join(racine, "journal-pont")
 with open(os.path.join(binaires, "opencode"), "w") as f:
-    f.write("#!/bin/sh\n")
+    f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_JOURNAL'] = {JOURNAL_PONT!r}\n"
+            f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
 os.chmod(os.path.join(binaires, "opencode"), 0o755)
 
 capteur = ThreadingHTTPServer(("127.0.0.1", 0), Capteur)
@@ -109,7 +113,6 @@ os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_
                    "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{capteur.server_address[1]}",
                    "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
 from obsia_ui import config, server  # noqa: E402
-from obsia_ui.session import Session  # noqa: E402
 
 try:
     with contextlib.redirect_stderr(io.StringIO()):
@@ -132,6 +135,22 @@ def appel(methode, chemin, corps=None):
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         return e.code, json.load(e)
+
+
+def tour_au_pont(id_session):
+    """Un tour sur le faux pont : les MCP qu'il a reçus, et les avis du tour."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(JOURNAL_PONT)
+    etat = tour(id_session, "salut")
+    recus = set()
+    with contextlib.suppress(FileNotFoundError), open(JOURNAL_PONT, encoding="utf-8") as f:
+        for ligne in f:
+            if ligne.strip():
+                message = json.loads(ligne)
+                for serveur in message.get("mcpServers") or (message.get("params") or {}).get("mcpServers") or []:
+                    recus.add(serveur.get("name"))
+    dernier = (etat.get("tours") or [{}])[-1]
+    return sorted(recus), dernier.get("avis") or [], dernier.get("erreur")
 
 
 def tour(id_session, texte):
@@ -204,8 +223,13 @@ try:
     verifier("une équipe rappelée refuse le changement de modèle",
              code == 400 and "équipe" in r.get("erreur", "").lower(), f"{code} {r}")
     PORTE.clear()
+    deja = len(RECUS)
     appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "lent"})
-    time.sleep(0.3)
+    # Le tour est en vol dès que le faux service a reçu sa requête (relecture M1, n° 9).
+    for _ in range(200):
+        if len(RECUS) > deja:
+            break
+        time.sleep(0.05)
     code, r = appel("POST", f"/sessions/{s['id']}/modele", {"outil": "openai_compat", "modele": "modele-b"})
     PORTE.set()
     verifier("pendant un tour, le changement est refusé (409), avec son propre message",
@@ -239,11 +263,39 @@ try:
     verifier("une conversation sans version change de modèle, sans se dire libre",
              code == 200 and r.get("modele") == "modele-b" and r.get("moteur_libre") is False, f"{code} {r}")
 
-    # -- 6. relu du disque ----------------------------------------------------------
-    verifier("moteur_libre se relit du disque",
-             Session.depuis_dict({"id": "x", "agent": "a", "fournisseur": "f", "modele": "m", "moteur_libre": True}).moteur_libre is True
-             and Session.depuis_dict({"id": "x", "agent": "a", "fournisseur": "f", "modele": "m"}).moteur_libre is False
-             and Session.depuis_dict({"id": "x", "agent": "a", "fournisseur": "f", "modele": "m", "moteur_libre": "oui"}).moteur_libre is False)
+    # -- 6. au tour, vers un pont : jamais gmail (relecture M1, n° 1 et 2) -----------
+    # A : moteur passé sur le pont, gmail coché sur la version après coup.
+    _, vd = appel("POST", "/versions", {"nom": "assistant (directe)", "agent": "assistant", "outil": "openai_compat",
+                                        "modele": "modele-a", "niveau": "prudent", "catalogue": "agent"})
+    _, sa = appel("POST", "/sessions", {"version": vd["id"]})
+    code, _ = appel("POST", f"/sessions/{sa['id']}/modele", {"outil": "acp:opencode", "modele": ""})
+    code_coche, _ = appel("POST", f"/versions/{vd['id']}/mcp", {"mcp": ["gmail"]})
+    recus, avis, erreur = tour_au_pont(sa["id"])
+    verifier("A : moteur sur le pont puis gmail coché — gmail ne part pas, et le tour le dit",
+             code == 200 and code_coche == 200 and erreur is None and "gmail" not in recus
+             and any("gmail" in a and "pont ACP" in a for a in avis), f"{code} {code_coche} {recus} {avis} {erreur}")
+    _, vrelue = appel("GET", "/versions")
+    verifier("A : la coche de la version reste",
+             next(v for v in vrelue["versions"] if v["id"] == vd["id"]).get("mcp") == ["gmail"], str(vrelue)[:200])
+    # B : session ouverte sur une version de pont, version éditée en directe,
+    # puis gmail coché — la session, elle, est restée sur le pont.
+    _, vp = appel("POST", "/versions", {"nom": "assistant (pont)", "agent": "assistant", "outil": "acp:opencode",
+                                        "modele": "", "niveau": "prudent", "catalogue": "agent"})
+    _, sb = appel("POST", "/sessions", {"version": vp["id"]})
+    tour_au_pont(sb["id"])
+    code_ed, r_ed = appel("POST", f"/versions/{vp['id']}/edition", {"nom": "assistant (pont)", "agent": "assistant",
+                                                                    "outil": "openai_compat", "modele": "modele-a"})
+    code_coche, _ = appel("POST", f"/versions/{vp['id']}/mcp", {"mcp": ["gmail"]})
+    _, etat_b = appel("GET", f"/sessions/{sb['id']}")
+    verifier("B : la version éditée, la session se dit sur un autre moteur que sa version (calculé, pas rangé)",
+             code_ed == 200 and etat_b.get("fournisseur") == "acp" and etat_b.get("moteur_libre") is True,
+             f"{code_ed} {r_ed if code_ed != 200 else ''} {etat_b.get('fournisseur')} {etat_b.get('moteur_libre')}")
+    recus, avis, erreur = tour_au_pont(sb["id"])
+    verifier("B : version éditée en directe puis gmail coché — gmail ne part toujours pas au pont",
+             code_coche == 200 and erreur is None and "gmail" not in recus and any("gmail" in a for a in avis),
+             f"{code_coche} {recus} {avis} {erreur}")
+    code, r = appel("POST", f"/sessions/{s['id']}/modele", {"outil": "openai_compat", "modele": "a\tb"})
+    verifier("un nom de modèle avec un caractère de contrôle est refusé (relecture M1, n° 8)", code == 400, f"{code} {r}")
 finally:
     srv.shutdown()
     srv.server_close()

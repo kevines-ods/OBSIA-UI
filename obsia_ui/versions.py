@@ -140,6 +140,24 @@ def vers_session(version: dict) -> tuple[str, str, str]:
     return outil, version.get("modele", ""), ""
 
 
+def moteur_libre(fournisseur: str, modele: str, modele_outil: str, version: dict | None) -> bool:
+    """Vrai si le moteur d'une session diffère de celui de sa version, telle
+    qu'elle est **maintenant** (cadrage des versions d'agent, 2026-12-09) :
+    calculé à la lecture, jamais rangé — une version éditée après coup ne
+    laisse pas un drapeau périmé (relecture M1, n° 3). Pour l'écran seulement :
+    aucune garde n'en dépend. Un modèle vide sur la version veut dire « le
+    défaut de l'outil » : celui que la session a retenu au premier tour ne
+    compte pas comme un changement."""
+    if version is None:
+        return False
+    v_fournisseur, v_modele, v_modele_outil = vers_session(version)
+    if fournisseur != v_fournisseur:
+        return True
+    if fournisseur == "acp":
+        return modele != v_modele or (bool(v_modele_outil) and modele_outil != v_modele_outil)
+    return bool(v_modele) and modele != v_modele
+
+
 class Registre:
     def __init__(self, dossier_donnees: str):
         self.chemin = os.path.join(dossier_donnees, FICHIER)

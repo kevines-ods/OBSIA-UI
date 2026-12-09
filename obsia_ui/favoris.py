@@ -35,7 +35,8 @@ class FavoriInvalide(ValueError):
 def valider_modele(modele: object) -> str:
     """Le nom d'un modèle : du texte d'une ligne, borné. Partagé avec la route
     qui change le modèle d'une conversation."""
-    if not isinstance(modele, str) or len(modele) > MODELE_MAX or any(c in modele for c in "\r\n\0"):
+    # Imprimable seulement : ni saut de ligne, ni NUL, ni tabulation (relecture M1, n° 8).
+    if not isinstance(modele, str) or len(modele) > MODELE_MAX or not modele.isprintable():
         raise FavoriInvalide("« modele » est un nom de modèle (texte d'une ligne).")
     return modele.strip()
 

@@ -147,6 +147,13 @@ class SessionsMixin:
         etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        # Calculé contre la version telle qu'elle est maintenant (relecture M1, n° 3).
+        try:
+            version = self.deps.registre_versions.obtenir(session.version_id) if session.version_id else None
+        except module_versions.VersionsIllisibles:
+            version = None
+        etat["moteur_libre"] = module_versions.moteur_libre(
+            session.fournisseur, session.modele, session.modele_outil, version)
         # Lecture pure : une boucle relue au carnet se montre, sans être installée.
         boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session, installer=False)
         etat["boucle"] = boucle.vue() if boucle else None
@@ -1326,15 +1333,16 @@ class SessionsMixin:
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
                     valides = _borner_mcp(valides, mcp_demandes)
-                    if session.moteur_libre and tour.agent in ("", session.agent):
-                        # Moteur choisi à la volée (2026-12-09) : un pont ACP a un
-                        # terminal. Un MCP réservé sans shell, coché sur la version
-                        # après le changement, ne part pas — sans effacer sa coche,
-                        # que la version garde pour son propre moteur.
-                        for serveur in [v for v in valides if v.nom in module_versions.RESERVES_SANS_SHELL]:
-                            valides.remove(serveur)
-                            a_regler[serveur.nom] = ("réservé à une session sans shell, et le modèle "
-                                                    "choisi pour cette conversation passe par un pont ACP")
+                    # Un pont ACP a toujours un terminal : un MCP réservé sans
+                    # shell ne part jamais vers lui, quelle que soit la version
+                    # chargée — moteur changé à la volée, version éditée après
+                    # l'ouverture, version devinée d'un tour délégué (relecture
+                    # M1, n° 1). Sa coche reste : la version la garde pour son
+                    # propre moteur ; le tour le dit.
+                    for serveur in [v for v in valides if v.nom in module_versions.RESERVES_SANS_SHELL]:
+                        valides.remove(serveur)
+                        a_regler[serveur.nom] = ("réservé à une session sans shell, et ce tour passe "
+                                                "par un pont ACP, qui a un terminal")
                     self.deps.registre_versions.noter_disparus(version["id"], disparus)
                     # Dit une fois, pas à chaque message : seulement si le tour
                     # précédent ne le disait pas déjà (PR #107, n° 7).

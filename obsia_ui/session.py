@@ -188,11 +188,6 @@ class Session:
     #: tour — décocher agit au tour suivant. Vide : aucune version, aucun MCP.
     version_id: str = ""
     modele_outil: str = ""
-    #: Le moteur (outil et modèle) a été changé à la volée depuis le « + »
-    #: (cadrage des versions d'agent, 2026-12-09) : la version reste, avec ses
-    #: MCP, son effort et son terminal ; seul le moteur diffère du sien.
-    #: Choisir une version le remet à False.
-    moteur_libre: bool = False
     #: Le niveau d'autorisation de la session (`niveaux.NIVEAUX`) : ce qui
     #: s'accorde d'office, se demande ou se refuse. Prudent par défaut, et pour
     #: une session d'avant les niveaux.
@@ -254,7 +249,6 @@ class Session:
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
-            moteur_libre=d.get("moteur_libre") is True,
             # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
             # relisent ; Dangereux attend sa confirmation (tranche D).
             niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
@@ -675,20 +669,22 @@ class MagasinDeSessions:
         version : un modèle choisi à la volée est abandonné."""
         def poser():
             session.version, session.version_id = version["nom"], version["id"]
-            session.moteur_libre = False
         self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de version", poser)
         self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def changer_modele(self, session: Session, fournisseur: str, modele: str,
-                       modele_outil: str, moteur_libre: bool, reprise: str = "vierge") -> None:
+                       modele_outil: str, reprise: str = "vierge") -> None:
         """Change le seul moteur de la conversation (cadrage des versions
         d'agent, 2026-12-09) : la version reste, avec sa configuration. Même
         reprise et même refus qu'un changement de version. Les gardes (équipe,
-        outil disponible, MCP réservé sans shell) sont à l'appelant."""
-        def poser():
-            session.moteur_libre = moteur_libre
-        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de modèle", poser)
-        self._publier(session.id, {"type": "modele_change", "modele": modele_outil or modele})
+        outil disponible, MCP réservé sans shell) sont à l'appelant. Qu'il
+        diffère de celui de la version ne se range pas : il se calcule à la
+        lecture (`versions.moteur_libre`), contre la version telle qu'elle est."""
+        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de modèle", lambda: None)
+        # Les trois champs, nommés : pour un pont, `modele` est l'agent lancé
+        # et `modele_outil` le modèle (relecture M1, n° 5).
+        self._publier(session.id, {"type": "modele_change", "fournisseur": fournisseur,
+                                   "modele": modele, "modele_outil": modele_outil})
 
     def _changer_moteur(self, session: Session, fournisseur: str, modele: str, modele_outil: str,
                         reprise: str, geste: str, poser) -> None:
