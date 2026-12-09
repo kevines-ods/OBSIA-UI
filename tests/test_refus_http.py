@@ -259,6 +259,8 @@ GESTES_ATTENDUS = [
     # 2026-11-17 : une version choisie masque les champs fournisseur et
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",
+    # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
+    "nouvelle-options:toggle",
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
     # ouvre la liste d'un toucher — un geste **local**.

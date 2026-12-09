@@ -89,10 +89,13 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    d'état reste. Le signal est le **focus du champ de saisie** (`:focus`), et non une
    détection du clavier : une page web ne sait pas de façon fiable qu'il est ouvert (sur
    iOS, la fenêtre ne rétrécit pas).
-4. **Les réglages sont triés par usage**, et non dans l'ordre du registre : en haut, ce
-   qui sert pendant le travail (contexte, agents, équipes, sous-agents, voix, fichiers,
-   terminal) ; ensuite, sous un intertitre, ce qu'on règle une fois (fournisseurs, MCP,
-   appairage, mise à jour, tests, apparence). Tout module qui a une entrée dans
+4. **Les réglages sont triés par usage**, en deux groupes, chacun sous son intertitre :
+   « Pendant le travail » (contexte, agents, équipes, sous-agents, voix, fichiers,
+   terminal), puis « Réglés une fois » (fournisseurs, MCP, appairage, mise à jour, tests,
+   apparence). Deux sources font l'ordre (amendé le 2026-12-09) : le champ `groupe` du
+   registre décide du groupe — sans lui, « Réglés une fois » ; une valeur inconnue est
+   refusée —, et l'ordre de déclaration décide de la place dans le groupe. Chaque groupe
+   est un `role="group"` nommé par son intertitre, que le lecteur d'écran annonce. Tout module qui a une entrée dans
    Configuration (`modules.js`) figure dans l'une des deux listes : aucun ne perd son
    chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau. Le
    même ordre vaut pour le menu Configuration du bureau.
@@ -177,7 +180,7 @@ retirer une assertion sans la remplacer.
 
 1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
-3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie.
+3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie au bureau, pas au téléphone (relecture du 2026-12-09 : un focus donné après le réseau n'ouvre pas toujours le clavier d'iOS, mais cachait la barre d'onglets).
 4. Le manifeste.
 5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
 

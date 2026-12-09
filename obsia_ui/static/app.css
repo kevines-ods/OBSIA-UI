@@ -264,7 +264,8 @@
     font-family: "JetBrains Mono", monospace; font-size: .68rem; color: var(--text-muted);
     text-transform: uppercase; letter-spacing: .06em;
   }
-  .intertitre-menu:first-child { margin-top: 2px; }
+  .groupe-menu { display: grid; }
+  .groupe-menu:first-child .intertitre-menu { margin-top: 2px; }
   /* Le sous-menu Apparence (tranche C2) : même apparence que le menu
   Configuration — par-dessus la page, pas en flux (relecture #84, M1). */
   #menu-apparence {
@@ -753,9 +754,9 @@
       font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted);
       text-transform: uppercase; letter-spacing: .06em;
     }
-    #menu-configuration > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+    #menu-configuration .groupe-menu > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
     #menu-configuration .intertitre-menu { margin-top: var(--space-4); padding: 0; }
-    #menu-configuration .intertitre-menu:first-of-type { margin-top: 0; }
+    #menu-configuration .groupe-menu:first-child .intertitre-menu { margin-top: 0; }
     #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; }
     /* Le retour d'un écran plein se tient à gauche, comme partout au téléphone. */
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }

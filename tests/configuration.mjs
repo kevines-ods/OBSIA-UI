@@ -38,11 +38,19 @@ const ETAT = `(() => {
     focus: document.activeElement ? document.activeElement.id : "",
     panneaux: ["mcp", "equipes", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
-    roles: [...document.querySelectorAll("#menu-configuration [role]")].map((e) => e.getAttribute("role")),
+    // Les rôles de menu (menu, menuitem…) sont exclus ; les « group » des deux
+    // sections (2026-12-09) ne changent pas le motif disclosure.
+    roles: [...document.querySelectorAll("#menu-configuration [role]")].map((e) => e.getAttribute("role")).filter((r) => r !== "group"),
     // L'ordre du menu (DESIGN §1 bis, étape 3) : boutons par identifiant,
     // intertitres par leur texte précédé de « § ».
-    ordre: [...document.getElementById("menu-configuration").children]
+    ordre: [...document.getElementById("menu-configuration").querySelectorAll("button, .intertitre-menu")]
       .map((e) => e.tagName === "BUTTON" ? e.id : "§" + e.textContent.trim()),
+    // Chaque groupe est un « group » nommé par son intertitre (relecture
+    // 2026-12-09) : le lecteur d'écran annonce le groupe en y entrant.
+    groupes: [...document.querySelectorAll("#menu-configuration .groupe-menu")].map((g) => ({
+      role: g.getAttribute("role"),
+      nom: (document.getElementById(g.getAttribute("aria-labelledby")) || {}).textContent,
+      entrees: g.querySelectorAll("button").length })),
     intertitresBoutons: [...document.querySelectorAll("#menu-configuration .intertitre-menu")].filter((e) => e.matches("button, [tabindex]")).length,
   };
 })()`;
@@ -106,6 +114,15 @@ async function main() {
     await releve("clavier-ouvert");
     await touche("ArrowDown", "ArrowDown", 40);
     await releve("clavier-descend");
+    // Franchir l'intertitre : ↑ depuis Fournisseurs, première entrée de
+    // « Réglés une fois », mène à la dernière de « Pendant le travail » ; ↓ y revient.
+    await evaluer(`document.getElementById("bouton-fournisseurs").focus()`);
+    await touche("ArrowUp", "ArrowUp", 38);
+    await releve("clavier-franchit-haut");
+    await touche("ArrowDown", "ArrowDown", 40);
+    await releve("clavier-franchit-bas");
+    await evaluer(`document.getElementById("bouton-contexte").focus()`);
+    await touche("ArrowDown", "ArrowDown", 40);
     // Contexte est en tête depuis la phase 19 : un ↓ de plus mène à Équipes,
     // l'entrée que ce scénario choisit depuis toujours.
     await touche("ArrowDown", "ArrowDown", 40);

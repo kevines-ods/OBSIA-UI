@@ -80,8 +80,22 @@ try:
                      op.get("optionsOuvertes") is True and len(op.get("champsVus", [])) == 3, str(op))
             verifier(f"{nom} : la ligne Options suit le modèle tapé", op.get("resume", "").endswith("· m1"), str(op.get("resume")))
             verifier(f"{nom} : la page ne défile pas en largeur", o.get("largeurPage", 9999) <= (390 if nom == "telephone" else 1280), str(o))
-            verifier(f"{nom} : Créer ouvre la session et donne le focus à la saisie",
-                     c.get("formulaire") is False and c.get("focus") == "instruction", str(c))
+            if nom == "bureau":
+                verifier(f"{nom} : Créer ouvre la session et donne le focus à la saisie",
+                         c.get("formulaire") is False and c.get("focus") == "instruction", str(c))
+            else:
+                # Remplace « focus à la saisie » au téléphone (relecture 2026-12-09) :
+                # un focus hors geste cachait la barre d'onglets sans ouvrir le
+                # clavier d'iOS. La session s'ouvre, la barre reste.
+                verifier(f"{nom} : Créer ouvre la session sans voler le focus ; la barre d'onglets reste",
+                         c.get("formulaire") is False and c.get("focus") != "instruction" and c.get("barreVue") is True, str(c))
+            se, ve = m.get(f"{nom}:sans-evenement", {}), m.get(f"{nom}:version", {})
+            verifier(f"{nom} : une valeur posée sans événement se lit à l'ouverture du volet",
+                     "Agent en ligne de commande (ACP)" in se.get("resume", ""), str(se.get("resume")))
+            verifier(f"{nom} : une version choisie, la ligne la nomme seule", ve.get("resume") == "· Version essai", str(ve.get("resume")))
+        gi = m.get("groupe-inconnu", {})
+        verifier("un groupe inconnu est refusé, le module n'est pas enregistré",
+                 "groupe" in gi.get("refus", "") and gi.get("enregistre") is False, str(gi))
 finally:
     srv.shutdown()
     srv.server_close()

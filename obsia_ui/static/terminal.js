@@ -663,31 +663,35 @@ document.getElementById("bouton-nouvelle").onclick = () => {
   bloc.style.display = bloc.style.display === "none" ? "block" : "none";
   if (bloc.style.display !== "block") return;
   return tenter(async () => {
-    const { agents } = await appel("GET", "/agents");
-    document.getElementById("nouveau-agent").innerHTML =
-      agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
-    await chargerAgentsCli();
-    // Les fournisseurs enregistrés s'ajoutent aux trois d'origine (tranche D).
-    const { fournisseurs } = await appel("GET", "/fournisseurs");
-    const choix = document.getElementById("nouveau-fournisseur");
-    [...choix.querySelectorAll("option[data-enregistre]")].forEach((o) => o.remove());
-    for (const f of fournisseurs) {
-      const option = document.createElement("option");
-      option.value = `enregistre:${f.id}`;
-      option.dataset.enregistre = "1";
-      option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
-      choix.appendChild(option);
+    try {
+      const { agents } = await appel("GET", "/agents");
+      document.getElementById("nouveau-agent").innerHTML =
+        agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
+      await chargerAgentsCli();
+      // Les fournisseurs enregistrés s'ajoutent aux trois d'origine (tranche D).
+      const { fournisseurs } = await appel("GET", "/fournisseurs");
+      const choix = document.getElementById("nouveau-fournisseur");
+      [...choix.querySelectorAll("option[data-enregistre]")].forEach((o) => o.remove());
+      for (const f of fournisseurs) {
+        const option = document.createElement("option");
+        option.value = `enregistre:${f.id}`;
+        option.dataset.enregistre = "1";
+        option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
+        choix.appendChild(option);
+      }
+      // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
+      // se choisit pas : son agent a quitté le coffre. Les versions du catalogue
+      // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
+      // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
+      // que `coque.js` pour le choix de version d'une conversation ouverte.
+      const { versions, defaut } = await appel("GET", "/versions");
+      versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
+      versionDefautNouvelleSession = defaut || "";
+      remplirVersionsNouvelleSession();
+    } finally {
+      // Même si une lecture échoue en route, la ligne dit ce qui est choisi.
+      resumerOptionsDeSession();
     }
-    // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
-    // se choisit pas : son agent a quitté le coffre. Les versions du catalogue
-    // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
-    // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
-    // que `coque.js` pour le choix de version d'une conversation ouverte.
-    const { versions, defaut } = await appel("GET", "/versions");
-    versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
-    versionDefautNouvelleSession = defaut || "";
-    remplirVersionsNouvelleSession();
-    resumerOptionsDeSession();
   });
 };
 
@@ -723,6 +727,8 @@ for (const id of ["nouveau-agent", "nouveau-version", "nouveau-fournisseur"]) {
   document.getElementById(id).addEventListener("change", resumerOptionsDeSession);
 }
 document.getElementById("nouveau-modele").addEventListener("input", resumerOptionsDeSession);
+// Ouvrir le volet relit le choix : une valeur posée sans événement s'y voit aussi.
+document.getElementById("nouvelle-options").addEventListener("toggle", resumerOptionsDeSession);
 
 // Créer une session en désignant l'agent : le panneau ne se ferme qu'une fois la
 // session réellement ouverte. Un agent refusé (inconnu du coffre, hors de la zone
@@ -742,9 +748,13 @@ document.getElementById("bouton-creer").onclick = () => {
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
     await choisirSession(session.id);
-    // La session ouverte, on écrit : le focus va à la saisie.
+    // La session ouverte, on écrit : le focus va à la saisie — au bureau
+    // seulement. Au téléphone, un focus donné après le réseau n'ouvre pas
+    // toujours le clavier (iOS) mais cache la barre d'onglets (relecture
+    // 2026-12-09) : on laisse le doigt toucher le champ.
     const saisie = document.getElementById("instruction");
-    if (saisie && !saisie.disabled && typeof saisie.focus === "function") saisie.focus();
+    const telephone = typeof matchMedia === "function" && matchMedia("(max-width: 899px)").matches;
+    if (!telephone && saisie && !saisie.disabled && typeof saisie.focus === "function") saisie.focus();
   });
 };
 

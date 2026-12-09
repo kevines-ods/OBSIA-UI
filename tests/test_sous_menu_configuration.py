@@ -123,6 +123,17 @@ def main():
                      k.get("ordre") == [e for e in ORDRE_MENU if e != "bouton-terminal" or e in (k.get("ordre") or [])],
                      str(k.get("ordre")))
             verifier(f"{app} : les intertitres se lisent sans se toucher", k.get("intertitresBoutons") == 0, str(k))
+            verifier(f"{app} : chaque groupe est un « group » nommé par son intertitre",
+                     [(x.get("role"), x.get("nom")) for x in k.get("groupes", [])]
+                     == [("group", "Pendant le travail"), ("group", "Réglés une fois")]
+                     and all(x.get("entrees", 0) > 0 for x in k.get("groupes", [])), str(k.get("groupes")))
+            dernier = [e for e in k.get("ordre") or [] if e.startswith("bouton-")]
+            dernier_travail = dernier[dernier.index("bouton-fournisseurs") - 1] if "bouton-fournisseurs" in dernier else None
+            verifier(f"{app} : ↑ franchit l'intertitre jusqu'à la dernière entrée du travail",
+                     dernier_travail in ("bouton-terminal", "bouton-fichiers")
+                     and g("clavier-franchit-haut").get("focus") == dernier_travail, str(g("clavier-franchit-haut")))
+            verifier(f"{app} : ↓ franchit l'intertitre dans l'autre sens",
+                     g("clavier-franchit-bas").get("focus") == "bouton-fournisseurs", str(g("clavier-franchit-bas")))
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))

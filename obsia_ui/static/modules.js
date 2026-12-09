@@ -70,6 +70,9 @@ function declarerModule(module) {
   if (typeof module.charger !== "function") {
     throw new Error(`module « ${module.id} » déclaré sans chargeur : le registre le refuse`);
   }
+  if (module.entree && !GROUPES_DU_MENU[module.groupe || "reglage"]) {
+    throw new Error(`module « ${module.id} » : groupe « ${module.groupe} » inconnu (travail ou reglage)`);
+  }
   if (moduleDe(module.id)) return;
   MODULES.push(module);
   if (!module.entree) return;
@@ -82,14 +85,14 @@ function declarerModule(module) {
   bouton.textContent = module.titre;
   bouton.dataset.titre = module.titre;
   bouton.onclick = () => basculerModule(module.id);
-  // Deux groupes (DESIGN §1 bis, étape 3) : ce qu'on touche pendant le travail
-  // passe avant l'intertitre « Réglés une fois » ; le reste se range après.
-  const menu = document.getElementById("menu-configuration");
-  const repere = document.getElementById("intertitre-reglages");
-  if (module.groupe === "travail" && repere && repere.parentNode === menu && typeof menu.insertBefore === "function") {
-    menu.insertBefore(bouton, repere);
-  } else menu.appendChild(bouton);
+  // Deux groupes (DESIGN §1 bis, étape 3) : « Pendant le travail » ou
+  // « Réglés une fois ». Sans `groupe`, une entrée va sous « Réglés une fois » ;
+  // une valeur inconnue est refusée plutôt que rangée au hasard. Dans un
+  // groupe, l'ordre est celui de la déclaration.
+  const conteneur = document.getElementById(GROUPES_DU_MENU[module.groupe || "reglage"]) || document.getElementById("menu-configuration");
+  conteneur.appendChild(bouton);
 }
+const GROUPES_DU_MENU = { travail: "groupe-travail", reglage: "groupe-reglages" };
 
 // Placé : enfant direct d'une colonne. Le tiroir vit lui-même dans la colonne
 // du fil — y être ne fait pas un module placé.

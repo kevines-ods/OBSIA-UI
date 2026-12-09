@@ -20,6 +20,7 @@ const MESURE = `(() => {
     champsVus: ["nouveau-version", "nouveau-fournisseur", "nouveau-modele"].filter(vu),
     resume: document.getElementById("resume-options").textContent.trim(),
     focus: document.activeElement ? document.activeElement.id : null,
+    barreVue: getComputedStyle(document.getElementById("barre-onglets")).display !== "none",
     largeurPage: document.documentElement.scrollWidth,
   };
 })()`;
@@ -41,10 +42,31 @@ try {
     await n.evaluer(`(() => { const m = document.getElementById("nouveau-modele"); m.value = "m1"; m.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await attendre(200);
     emettre({ scenario: `${nom}:options`, ...(await n.evaluer(MESURE)) });
+    // Une valeur posée sans événement : rouvrir le volet la fait lire.
+    await n.evaluer(`(() => { document.getElementById("nouveau-fournisseur").value = "acp";
+      const d = document.getElementById("nouvelle-options"); d.open = false; d.open = true; })()`);
+    await attendre(200);
+    emettre({ scenario: `${nom}:sans-evenement`, ...(await n.evaluer(MESURE)) });
+    // Une version choisie : la ligne la nomme, seule.
+    await n.evaluer(`(() => { const v = document.getElementById("nouveau-version");
+      v.insertAdjacentHTML("beforeend", '<option value="essai-v">Version essai</option>');
+      v.value = "essai-v"; v.dispatchEvent(new Event("change")); })()`);
+    await attendre(200);
+    emettre({ scenario: `${nom}:version`, ...(await n.evaluer(MESURE)) });
+    await n.evaluer(`(() => { const v = document.getElementById("nouveau-version"); v.value = "";
+      v.querySelector("[value='essai-v']").remove(); v.dispatchEvent(new Event("change"));
+      const f = document.getElementById("nouveau-fournisseur"); f.value = "openai_compat"; f.dispatchEvent(new Event("change")); })()`);
+    await attendre(200);
     await n.evaluer(`document.getElementById("bouton-creer").click()`);
     await attendre(1500);
     emettre({ scenario: `${nom}:cree`, ...(await n.evaluer(MESURE)) });
   }
+  // Un groupe inconnu est refusé, et le module n'est pas enregistré.
+  const refus = await n.evaluer(`(() => { try { obsiaModules.declarer({ id: "mal-range", titre: "Mal rangé",
+      element: "nulle-part", entree: true, groupe: "Travail", charger: () => undefined }); return "accepté"; }
+    catch (e) { return e.message; } })()`);
+  const enregistre = await n.evaluer(`obsiaModules.liste().some((m) => m.id === "mal-range")`);
+  emettre({ scenario: "groupe-inconnu", refus, enregistre });
 } finally {
   n.fermer();
 }

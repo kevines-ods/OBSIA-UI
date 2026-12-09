@@ -196,7 +196,8 @@ function construireMenuApparence() {
   });
   entree.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); fermer(true); } });
   document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest("#menu-apparence") && !e.target.closest("#bouton-apparence")) fermer(false); });
-  document.getElementById("menu-configuration").appendChild(entree);
+  // Apparence se règle une fois : sous « Réglés une fois » (DESIGN §1 bis, étape 3).
+  (document.getElementById("groupe-reglages") || document.getElementById("menu-configuration")).appendChild(entree);
   document.getElementById("zone-configuration").appendChild(menu);
 }
 
