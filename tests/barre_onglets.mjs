@@ -24,6 +24,13 @@ const MESURE = `(() => {
     // L'écran plein s'arrête au-dessus de la barre : elle reste touchable.
     barreTouchable: (() => { const b = r(barre); const e = document.elementFromPoint(b.left + 10, b.top + 10); return !!(e && barre.contains(e)); })(),
     largeurPage: document.documentElement.scrollWidth,
+    focus: document.activeElement ? document.activeElement.id : null,
+    deplie: Object.fromEntries(boutons.filter((b) => b.hasAttribute("aria-controls"))
+      .map((b) => [b.dataset.onglet, b.getAttribute("aria-expanded")])),
+    titre: { role: document.getElementById("titre-app").getAttribute("role"),
+      tabindex: document.getElementById("titre-app").getAttribute("tabindex") },
+    options: !document.getElementById("menu-options").hidden,
+    restee: window.__restee === 1,
   };
 })()`;
 const geste = (o) => `document.getElementById("onglet-${o}").click()`;
@@ -66,6 +73,35 @@ try {
   await n.evaluer(`history.back()`);
   await attendre(600);
   emettre({ scenario: "retour", ...(await n.evaluer(MESURE)) });
+  // « Avancer » rejoue l'entrée de l'écran refermé ; « retour » ensuite ne doit
+  // pas rebondir dessus en boucle et faire quitter la page (relecture 2026-12-09).
+  await n.evaluer(`window.__restee = 1; history.forward()`);
+  await attendre(600);
+  await n.evaluer(`history.back()`);
+  await attendre(900);
+  emettre({ scenario: "avancer-retour", ...(await n.evaluer(MESURE)) });
+  // Chantiers, ouvert sans geste puis refermé par ‹ : le focus revient à
+  // l'onglet Conversations, d'où l'on atteint Chantiers, et non à Réglages.
+  await n.evaluer(`document.activeElement.blur(); basculerModule("chantiers")`);
+  await attendre(500);
+  await n.evaluer(`document.getElementById("fermer-tiroir").click()`);
+  await attendre(500);
+  emettre({ scenario: "chantiers-ferme", ...(await n.evaluer(MESURE)) });
+  // Chantiers puis l'onglet Fil : le focus est sur l'onglet Fil.
+  await n.evaluer(`document.getElementById("onglet-conversations").focus(); basculerModule("chantiers")`);
+  await attendre(500);
+  await n.evaluer(geste("fil"));
+  await attendre(400);
+  emettre({ scenario: "chantiers-fil", ...(await n.evaluer(MESURE)) });
+  // Le menu ⋯ de la saisie ouvert, un onglet le referme.
+  await n.evaluer(`document.getElementById("bouton-options").click()`);
+  await attendre(300);
+  const ouvert = await n.evaluer(`!document.getElementById("menu-options").hidden`);
+  await n.evaluer(geste("reglages"));
+  await attendre(400);
+  emettre({ scenario: "options", avant: ouvert, ...(await n.evaluer(MESURE)) });
+  await n.evaluer(geste("fil"));
+  await attendre(300);
   // Pendant la saisie, la barre s'efface.
   await n.evaluer(`const t = document.getElementById("instruction"); t.disabled = false; t.focus()`);
   await attendre(200);

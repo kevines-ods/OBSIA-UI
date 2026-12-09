@@ -69,6 +69,9 @@ try:
         d, s = m.get("doigt:fil", {}), m.get("souris:fil", {})
         verifier("au doigt, un contrôle libellé porte le trait franc dès le repos (#5E6A8F)",
                  d.get("cadreEnvoyerPlus") == "rgb(94, 106, 143)", str(d.get("cadreEnvoyerPlus")))
+        verifier("au doigt, un volet garde son marqueur ▶ et ses 44 px (relecture 2026-12-09)",
+                 d.get("marqueur", {}).get("affichage") == "list-item" and d.get("marqueur", {}).get("hauteur", 0) >= 44,
+                 str(d.get("marqueur")))
         verifier("à la souris, il garde le filet au repos", s.get("grossier") is False and s.get("cadreEnvoyerPlus") not in (None, "rgb(94, 106, 143)"),
                  str(s))
 finally:

@@ -86,6 +86,23 @@ try:
         verifier("le geste « retour » referme l'écran et rend le fil",
                  rt.get("tiroirPlein") is False and rt.get("reglagesPlein") is False and rt.get("actif") == ["fil"], str(rt))
         verifier("pendant la saisie, la barre s'efface", sa.get("affichee") is False, str(sa))
+        # Relecture du 2026-12-09.
+        verifier("après le retour, le focus est sur l'onglet Fil", rt.get("focus") == "onglet-fil", str(rt.get("focus")))
+        ar = m.get("avancer-retour", {})
+        verifier("avancer puis reculer ne fait pas quitter la page", ar.get("restee") is True and ar.get("actif") == ["fil"], str(ar))
+        cf, cl, op = (m.get(k, {}) for k in ("chantiers-ferme", "chantiers-fil", "options"))
+        verifier("Chantiers refermé par ‹ : le focus revient à l'onglet Conversations",
+                 cf.get("focus") == "onglet-conversations", str(cf.get("focus")))
+        verifier("Chantiers puis l'onglet Fil : le focus est sur l'onglet Fil",
+                 cl.get("focus") == "onglet-fil" and cl.get("actif") == ["fil"], str(cl))
+        verifier("un onglet referme le menu ⋯ de la saisie", op.get("avant") is True and op.get("options") is False, str(op))
+        verifier("les onglets disent l'écran qu'ils déplient",
+                 c.get("deplie") == {"conversations": "true", "reglages": "false"}
+                 and rg.get("deplie") == {"conversations": "false", "reglages": "true"}
+                 and fil.get("deplie") == {"conversations": "false", "reglages": "false"}, str([c.get("deplie"), rg.get("deplie")]))
+        verifier("au téléphone, le titre est un bouton atteignable au clavier",
+                 fil.get("titre") == {"role": "button", "tabindex": "0"}, str(fil.get("titre")))
+        verifier("au bureau, le titre reste un titre", b.get("titre") == {"role": None, "tabindex": None}, str(b.get("titre")))
 finally:
     srv.shutdown()
     srv.server_close()

@@ -19,7 +19,8 @@ const MESURE = `(() => {
   return {
     parBulle: bulles.map((b) => {
       const p = b.querySelector(".points-travail");
-      return p ? { dit: p.getAttribute("aria-label"), role: p.getAttribute("role"), texte: p.textContent.trim(),
+      return p ? { dit: p.dataset.dit, role: p.getAttribute("role"), texte: p.textContent.trim(),
+        cache: [...p.querySelectorAll("i")].every((i) => i.getAttribute("aria-hidden") === "true"),
         anime: getComputedStyle(p.querySelector("i")).animationName,
         duree: getComputedStyle(p.querySelector("i")).animationDuration } : null;
     }),
@@ -35,6 +36,21 @@ try {
     await n.evaluer(`dernierEtat = ${etat}; rendreTache(dernierEtat)`);
     await attendre(200);
     emettre({ scenario: reduit ? "reduit" : "normal", ...(await n.evaluer(MESURE)) });
+    if (reduit) continue;
+    // Le flux redessine la bulle à chaque morceau (toutes les 80 ms ici) :
+    // les points doivent continuer d'onduler, pas repartir de zéro et
+    // sembler figés. On relève l'opacité du premier point entre deux dessins.
+    const opacites = await n.evaluer(`new Promise((fin) => {
+      const releves = [];
+      const minuteur = setInterval(() => {
+        rendreTache(dernierEtat);
+        const i = document.querySelector("#tache .bulle-agent:last-of-type .points-travail i")
+          || [...document.querySelectorAll("#tache .points-travail i")].pop();
+        requestAnimationFrame(() => releves.push(Number(getComputedStyle(i).opacity)));
+      }, 80);
+      setTimeout(() => { clearInterval(minuteur); fin(releves); }, 2000);
+    })`);
+    emettre({ scenario: "redessin", opacites });
   }
 } finally {
   n.fermer();

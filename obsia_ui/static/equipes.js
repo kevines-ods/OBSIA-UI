@@ -469,7 +469,11 @@ function rendreTour(tour, index, agentSession) {
   // (l'agent réfléchit), puis à sa suite (il écrit). Le « … » reste dans le
   // texte, lu par un lecteur d'écran et par qui ne voit pas l'animation.
   const enCours = !tour.termine && !tour.arrete && !tour.erreur;
-  const points = (dit) => `<span class="points-travail" role="status" aria-label="${dit}"><span class="points-texte">…</span><i></i><i></i><i></i></span>`;
+  // Chaque morceau reçu redessine la bulle : la phase de l'onde se cale sur
+  // l'horloge (délai négatif) pour que les points ne repartent pas de zéro à
+  // chaque fois et semblent figés. Pas de région vivante : recréée à chaque
+  // morceau, elle ferait répéter l'annonce au lecteur d'écran.
+  const points = (dit) => `<span class="points-travail" data-dit="${dit}" style="--phase:-${Date.now() % 1400}ms"><span class="points-texte">${dit}…</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></span>`;
   const reponse = reponseEnHtml(tour.reponse);
   html += `<div class="panel-body">${reponse
     ? reponse + (enCours ? points("L'agent écrit") : "")

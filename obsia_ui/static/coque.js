@@ -478,6 +478,15 @@ chargerSessions();
   const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 899px)").matches;
 
+  // Le menu ⋯ de la saisie se ferme d'un clic à côté ; le clic d'un onglet
+  // ne descend pas jusqu'au document, il faut donc le fermer ici.
+  const fermerOptions = () => {
+    const options = document.getElementById("menu-options");
+    if (options && !options.hidden) {
+      options.hidden = true;
+      document.getElementById("bouton-options")?.setAttribute("aria-expanded", "false");
+    }
+  };
   const fermerMenus = () => {
     if (!menu.hidden) {
       menu.hidden = true;
@@ -488,6 +497,17 @@ chargerSessions();
       apparence.hidden = true;
       document.getElementById("bouton-apparence")?.setAttribute("aria-expanded", "false");
     }
+    fermerOptions();
+  };
+  // Le focus revient à l'onglet Fil après coup : le tiroir qui se referme le
+  // rend d'abord à l'onglet qui l'avait ouvert.
+  // Au téléphone seulement : au bureau, l'onglet n'est pas affiché.
+  const focusAuFil = () => {
+    if (!enTelephone()) return;
+    setTimeout(() => {
+      const onglet = document.getElementById("onglet-fil");
+      if (onglet && typeof onglet.focus === "function") onglet.focus();
+    }, 0);
   };
   // Revenir au fil : tout écran plein se referme.
   const allerAuFil = () => {
@@ -496,9 +516,10 @@ chargerSessions();
     fermerTiroir();
   };
   const gestes = {
-    fil: allerAuFil,
+    fil: () => { allerAuFil(); focusAuFil(); },
     conversations: () => { fermerMenus(); tiroirConversations(true); },
     reglages: () => {
+      fermerOptions();
       if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
       fermerTiroir();
       if (menu.hidden) document.getElementById("bouton-configuration").click();
@@ -530,6 +551,7 @@ chargerSessions();
     for (const b of barre.querySelectorAll("button[data-onglet]")) {
       if (b.dataset.onglet === actif) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
+      if (b.getAttribute("aria-controls") !== null) b.setAttribute("aria-expanded", String(b.dataset.onglet === actif));
     }
     // Un écran plein ouvert au téléphone pose une entrée d'historique, une
     // seule : le geste « retour » la consomme et rend le fil.
@@ -539,9 +561,20 @@ chargerSessions();
     }
   };
   if (typeof window !== "undefined" && window.addEventListener) {
-    window.addEventListener("popstate", () => {
+    window.addEventListener("popstate", (e) => {
+      // On revient *sur* notre entrée (geste « avancer ») : on ne rouvre rien.
+      // Si rien n'est ouvert, l'entrée est neutralisée, sans quoi le retour
+      // suivant ne ferait que rebondir dessus.
+      if (e.state && e.state.obsiaEcran) {
+        if (ecranOuvert() === "fil") { history.replaceState(null, ""); dansHistorique = false; }
+        else dansHistorique = true;
+        return;
+      }
+      // On quitte une entrée qui n'est pas la nôtre (ancre, bureau) : rien à faire.
+      if (!dansHistorique) return;
       dansHistorique = false;
-      if (ecranOuvert() !== "fil") allerAuFil();
+      if (!enTelephone()) return;
+      if (ecranOuvert() !== "fil") { allerAuFil(); focusAuFil(); }
       // Rien d'ouvert : l'entrée restait d'un écran refermé autrement (✕,
       // onglet Fil) ; le retour continue alors son chemin hors de la page.
       else history.back();
@@ -556,10 +589,32 @@ chargerSessions();
     if (e.stopPropagation) e.stopPropagation();
     gestes.conversations();
   };
-  for (const el of [document.getElementById("titre-app"), document.getElementById("projet-courant")]) {
-    if (!el) continue;
+  const titres = [document.getElementById("titre-app"), document.getElementById("projet-courant")].filter(Boolean);
+  for (const el of titres) {
     el.addEventListener("click", parTitre);
     el.addEventListener("keydown", parTitre);
+  }
+  // Au téléphone, le titre est un bouton : on l'atteint au clavier et un
+  // lecteur d'écran le dit. Au bureau, il redevient un simple titre.
+  const roleDesTitres = () => {
+    for (const el of titres) {
+      if (enTelephone()) {
+        el.setAttribute("role", "button");
+        el.setAttribute("tabindex", "0");
+        // L'étiquette reste celle de la page (« Projet : … ») : on dit le
+        // geste à côté, sans la remplacer.
+        el.setAttribute("aria-description", "Ouvre les conversations");
+      } else {
+        el.removeAttribute("role");
+        el.removeAttribute("tabindex");
+        el.removeAttribute("aria-description");
+      }
+    }
+  };
+  roleDesTitres();
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const telephone = window.matchMedia("(max-width: 899px)");
+    if (telephone.addEventListener) telephone.addEventListener("change", roleDesTitres);
   }
   const observateur = new MutationObserver(accorder);
   observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });

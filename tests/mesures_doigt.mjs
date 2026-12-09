@@ -18,6 +18,10 @@ const MESURE = `(() => {
       .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map(nom),
     cadreEnvoyerPlus: getComputedStyle(document.getElementById("bouton-options")).borderTopColor,
     largeurPage: document.documentElement.scrollWidth,
+    // Un volet garde son marqueur ▶ : un « summary » qui passe en flex le perd.
+    marqueur: (() => { const d = document.createElement("details"); d.innerHTML = "<summary>volet</summary>";
+      document.body.append(d); const sm = d.firstChild; const r = { affichage: getComputedStyle(sm).display,
+      hauteur: Math.round(sm.getBoundingClientRect().height) }; d.remove(); return r; })(),
   };
 })()`;
 const n = await ouvrirNavigateur();

@@ -76,11 +76,19 @@ try:
             verifier("un tour fini ne porte pas de points", fini is None, str(fini))
             verifier("un tour arrêté ne porte pas de points", arrete is None, str(arrete))
             verifier("pendant l'écriture, les points suivent la réponse et le disent",
-                     bool(ecrit) and ecrit["dit"] == "L'agent écrit" and ecrit["role"] == "status", str(ecrit))
+                     bool(ecrit) and ecrit["dit"] == "L'agent écrit" and ecrit["texte"] == "L'agent écrit…", str(ecrit))
+            # Remplace « role=status » (relecture 2026-12-09) : recréée à chaque
+            # morceau du flux, la région vivante répétait l'annonce. Les points
+            # se taisent, le texte caché dit l'état.
+            verifier("ni région vivante ni point lu par le lecteur d'écran",
+                     bool(ecrit) and ecrit["role"] is None and ecrit["cache"], str(ecrit))
             verifier("avant la réponse, les points disent que l'agent réfléchit",
                      bool(reflechit) and reflechit["dit"] == "L'agent réfléchit", str(reflechit))
-            verifier("le « … » reste dans le texte", bool(reflechit) and reflechit["texte"] == "…", str(reflechit))
+            verifier("le « … » reste dans le texte", bool(reflechit) and reflechit["texte"] == "L'agent réfléchit…", str(reflechit))
             verifier("les points ondulent, sur 1,4 s", bool(reflechit) and reflechit["anime"] == "points-onde" and reflechit["duree"] == "1.4s", str(reflechit))
+        o = m.get("redessin", {}).get("opacites", [])
+        verifier("redessinés toutes les 80 ms, les points ondulent encore",
+                 len(o) >= 10 and max(o) > 0.8 and min(o) < 0.6, str(o))
         r = m.get("reduit", {}).get("parBulle", [])
         verifier("moins de mouvement demandé : les points restent, immobiles",
                  len(r) == 4 and bool(r[3]) and r[3]["anime"] == "none", str(r))

@@ -100,6 +100,7 @@ function chargerAppairage() {
     const actif = ouvert && ouvert !== ouvertAvant ? document.activeElement : null;
     accorderLeClavier(ouvert);
     const module = choisi ? MODULES.find((m) => m.element === choisi.id) : null;
+    if (module) accorder.dernier = module.element;
     // N'écrire que si le titre change : l'observateur regarde aussi le contenu
     // du tiroir, et réécrire à l'identique en boucle figerait la page.
     const voulu = module ? module.titre : "";
@@ -123,7 +124,11 @@ function chargerAppairage() {
     // « Configuration », par lequel on rouvre.
     const revenir = origine && origine.isConnected && origine.offsetParent !== null
       ? origine
-      : boutonVisible("bouton-configuration", "onglet-reglages");
+      : ["chantiers", "carnet"].includes(accorder.dernier) && typeof window.matchMedia === "function"
+          && window.matchMedia("(max-width: 899px)").matches
+        // Au téléphone, Chantiers et Carnet s'ouvrent de l'onglet Conversations.
+        ? boutonVisible("bouton-conversations", "onglet-conversations")
+        : boutonVisible("bouton-configuration", "onglet-reglages");
     if (revenir) revenir.focus();
     origine = null;
   };

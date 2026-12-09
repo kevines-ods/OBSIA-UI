@@ -35,6 +35,10 @@
      d'adresse qui se replie ne doit pas pousser la saisie hors de l'écran. */
   main {
     height: 100vh; height: 100dvh; padding: var(--space-2) var(--space-3);
+    /* Les encoches et la barre de gestes, à toute largeur : un iPhone couché
+       dépasse 900 px. Sans encoche, `env()` vaut 0 et rien ne bouge. */
+    padding: max(var(--space-2), env(safe-area-inset-top, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px))
+      max(var(--space-2), env(safe-area-inset-bottom, 0px)) max(var(--space-3), env(safe-area-inset-left, 0px));
     gap: var(--space-2); grid-template-rows: auto minmax(0, 1fr);
   }
   /* La disposition (phase 20, US-52) : sous la barre, une grille de colonnes
@@ -746,9 +750,9 @@
    fil : il dit qu'un tour est en route, et le « … » le dit aussi en texte. */
   .points-travail { display: inline-flex; align-items: center; gap: 4px; height: 1em; vertical-align: middle; margin-left: 2px; }
   .points-travail .points-texte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .points-travail i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: points-onde 1.4s ease-in-out infinite; }
-  .points-travail i:nth-child(3) { animation-delay: .2s; }
-  .points-travail i:nth-child(4) { animation-delay: .4s; }
+  .points-travail i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); animation: points-onde 1.4s ease-in-out infinite; animation-delay: var(--phase, 0s); }
+  .points-travail i:nth-child(3) { animation-delay: calc(var(--phase, 0s) + .2s); }
+  .points-travail i:nth-child(4) { animation-delay: calc(var(--phase, 0s) + .4s); }
   @keyframes points-onde {
     0%, 60%, 100% { transform: translateY(0); opacity: .45; }
     30% { transform: translateY(-4px); opacity: 1; }
@@ -788,12 +792,16 @@
     /* 44 px au moins pour tout ce qui se touche. */
     button, summary, select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
     button { min-width: 44px; }
-    summary { display: flex; align-items: center; }
+    /* Le texte au milieu des 44 px, sans passer en flex : un `summary` flex
+       perd son marqueur ▶. */
+    summary { align-content: center; }
     input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
     /* Un contrôle libellé montre son cadre dès le repos (§16.5, rouvert) :
        au doigt, le survol qui le révélait n'existe pas. */
     button:not(.accent):not(:disabled), select { border-color: var(--line-strong); }
     /* Sauf ce qui se lit comme une liste ou une barre, où le cadre serait
-       du bruit : les onglets, les entrées des menus, les gestes d'une ligne. */
+       du bruit : les onglets ici ; les entrées de l'écran Réglages gardent
+       leur filet discret par leur propre règle (sélecteur d'identifiant,
+       plus fort que celui-ci). */
     .barre-onglets button[data-onglet] { border: 0; }
   }
