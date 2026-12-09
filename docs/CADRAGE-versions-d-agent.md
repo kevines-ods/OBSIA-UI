@@ -1,8 +1,8 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
-Statut : proposé (2026-12-09). Avant toute tranche : décision de l'utilisateur
-sur les questions de la fin, puis relecture par le `visionnaire` (cap) et le
-`contradicteur` (relecture adverse).
+Statut : proposé (2026-12-09). Trois questions tranchées le jour même (voir la
+fin) ; l'option C attend la confirmation de l'utilisateur. Puis relecture par
+le `visionnaire` (cap) et le `contradicteur` (relecture adverse).
 
 ## Problème
 
@@ -123,13 +123,19 @@ facultatifs.** (recommandé)
   (`raison_reserve_sans_shell`). Le modèle est grisé dans la liste, avec son
   explication au survol et au toucher.
 
-**V2 — Les préréglages.** Il s'agit des versions renommées dans l'interface
-seulement. Le mot « version » reste dans le code et dans `versions.json`. Le
-« + » ne montre la ligne « Préréglage » que si l'agent en a plus d'un.
+**V2 — Les versions restent des versions.** Le mot ne change pas (décision
+2026-12-09). Le « + » montre la ligne « Version » seulement si l'agent en a
+plus d'une. Choisir une version applique **toute** sa configuration, modèle
+compris : un modèle changé à la volée est alors abandonné.
 
-**V3 — Plus besoin de version pour ouvrir.** Le formulaire « Nouvelle
-conversation » (étape 3 de DESIGN §1 bis) propose agent puis modèle. Le
-préréglage passe dans les options repliées.
+**V2 bis — Les favoris.** Le panneau Fournisseurs gagne une case « favori »
+par modèle. Le « + » ne liste que les favoris (plus le modèle en cours s'il
+n'en est pas). Aucun favori : le « + » le dit et renvoie au panneau.
+
+**V3 — Le modèle par défaut est fixé par agent** (décision 2026-12-09) :
+c'est celui de la version par défaut de l'agent. Le formulaire « Nouvelle
+conversation » (étape 3 de DESIGN §1 bis) le montre dans son résumé ; le
+changer se fait dans les options repliées ou ensuite dans le « + ».
 
 **V4 — Le repère d'agent.** L'icône suit l'agent (tranche séparée,
 indépendante).
@@ -160,15 +166,15 @@ indépendante).
 | --- | --- | --- |
 | M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre`, avis dans le fil ; tests serveur | à faire |
 | M2 | Ligne « Modèle » dans le « + », liste groupée, reprise, garde shell grisée ; suite de page téléphone et bureau | à faire |
-| M3 | Versions affichées « Préréglages » ; formulaire « Nouvelle conversation » agent puis modèle | à faire |
+| M3 | Favoris au panneau Fournisseurs ; modèle par défaut au résumé de « Nouvelle conversation » | à faire |
 | M4 | Icône par agent | à faire |
 
-## Questions à trancher par l'utilisateur
+## Décisions de l'utilisateur (2026-12-09)
 
-1. **Option** : A (modèle en plus des versions), B (plus de versions) ou
-   C (modèle au « + », versions en préréglages facultatifs) ?
-2. **Liste des modèles** : tous ceux des fournisseurs configurés, ou une
-   liste courte de favoris que l'on choisit au panneau Fournisseurs ?
-3. **Modèle par défaut** d'une nouvelle conversation : celui de la dernière
-   conversation avec cet agent, ou un modèle fixé par agent ?
-4. **Le mot** : « Préréglage », « Profil », ou garder « Version » ?
+1. **Option** : C pressentie, à confirmer. Le parcours visé : ouvrir avec une
+   version, changer de modèle en gardant sa configuration (MCP, effort,
+   terminal, niveau), puis revenir à une autre version si on veut, qui
+   apporte toute la sienne.
+2. **Liste des modèles** : des favoris, choisis au panneau Fournisseurs.
+3. **Modèle par défaut** : fixé par agent (celui de sa version par défaut).
+4. **Le mot** : on garde « Version ».
