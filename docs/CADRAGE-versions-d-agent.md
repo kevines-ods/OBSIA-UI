@@ -1,0 +1,174 @@
+# Cadrage — les versions d'agent et le choix du modèle
+
+Statut : proposé (2026-12-09). Avant toute tranche : décision de l'utilisateur
+sur les questions de la fin, puis relecture par le `visionnaire` (cap) et le
+`contradicteur` (relecture adverse).
+
+## Problème
+
+Aujourd'hui, pour parler à `assistant` avec un autre modèle, il faut une
+**version** : une fiche nommée (« assistant opus », « assistant mistral »…) que
+l'on crée au panneau Agents, puis que l'on choisit dans le « + ». Chaque modèle
+essayé ajoute une version. La liste grossit. Ce que la personne veut le plus
+souvent, c'est **changer de modèle** en gardant la conversation, comme le fait
+déjà la reprise (« Continuer la conversation »).
+
+La question de l'utilisateur (2026-12-09) : faut-il garder les versions, ou
+mettre un simple **sélecteur de modèle dans le « + »**, qui change de modèle
+et réinjecte le contexte ?
+
+Le repère visuel des agents n'attend plus ce cadrage. L'icône suit l'agent,
+quel que soit le modèle : « assistant » a la même icône sous opus, mistral ou
+deepseek.
+
+## Ce qu'une version porte aujourd'hui
+
+Les champs viennent de `obsia_ui/versions.py`. Le registre est
+`versions.json`, dans le dossier de données.
+
+| Champ | Rôle | Changeable en cours de conversation ? |
+| --- | --- | --- |
+| `agent` | l'agent OBSIA (sa fiche, son prompt) | non : nouvelle conversation |
+| `outil` | `acp:<harnais>`, `openai_compat` ou `enregistre:<fournisseur>` | oui, par changement de version |
+| `modele` | le modèle | oui, par changement de version |
+| `niveau` | autorisation par défaut (prudent → dangereux) | **déjà** réglable dans le « + » |
+| `mcp` | les MCP branchés | non |
+| `effort` | aucun / faible / normal / élevé | non |
+| `outils_harnais`, `acces_distant` | terminal et réseau pour les outils non ACP | non |
+| `catalogue` | `agent` ou `sous-agent` | — |
+| `defaut` | la version proposée à l'ouverture | — |
+
+## Ce qui dépend des versions
+
+- **La conversation.** `session.version` / `version_id`. Le changement passe
+  par `_changer_version` (`gestionnaire/versions.py`). Il exige le même
+  agent ; il refuse une équipe rappelée et une version de sous-agent. Il
+  applique la reprise « continuer » ou « vierge » (`session.changer_version`).
+- **Le « + »** liste les versions de l'agent, tous outils confondus
+  (DESIGN §14 bis). Une question de reprise s'ouvre si le fil n'est pas vide.
+- **Les équipes.** Une ligne de membre s'écrit `version:<nom> | rôle` ou
+  `agent | outil | modele | rôle` (`equipes.py`).
+- **Les sous-agents** ne voient que les versions du catalogue `sous-agent`
+  (`gestionnaire/agents.py`, `gestionnaire/mcp.py`).
+- **Les MCP et l'effort** se lisent sur la version au lancement d'un tour
+  (`gestionnaire/sessions.py`).
+- **La garde des MCP réservés sans shell** (`gmail`) dépend de l'outil. Une
+  version ACP, ou une avec `outils_harnais`, a un terminal : `gmail` y est
+  refusé (`a_un_shell`). **Changer d'outil peut donc rendre un MCP interdit.**
+
+## Le constat
+
+Une version mélange deux choses :
+
+1. **Le moteur** : outil + modèle. On veut le changer souvent, en pleine
+   conversation.
+2. **Le poste de travail** : MCP, effort, terminal, réseau, niveau par
+   défaut. On le règle rarement, et il dépend surtout de l'agent.
+
+La reprise existe déjà et marche : le « sélecteur de modèle » proposé par
+l'utilisateur, c'est `changer_version` sans avoir à créer de fiche.
+
+## Options
+
+**A — Sélecteur de modèle dans le « + », les versions restent.**
+Le « + » gagne une ligne « Modèle : … ». Elle liste les modèles des
+fournisseurs configurés et des ponts ACP. Choisir un modèle change l'outil et
+le modèle de la conversation seulement, avec la même question de reprise. MCP,
+effort et terminal restent ceux de la version d'origine. Pas de migration ;
+équipes et sous-agents inchangés. Inconvénient : deux notions côte à côte
+(version et modèle), et la garde `gmail` doit refuser un modèle qui ouvrirait
+un shell.
+
+**B — Les versions disparaissent.**
+Le poste de travail (MCP, effort, terminal, réseau, niveau par défaut) passe
+**sur l'agent** : un réglage par agent au panneau Agents. Le moteur se choisit
+à l'ouverture et dans le « + ». Il faut migrer `versions.json` vers un réglage
+par agent, plus un modèle par défaut. Il faut aussi réécrire les équipes
+`version:<nom>` en `agent | outil | modele` et refaire le catalogue des
+sous-agents. Le modèle est le plus simple à l'usage, mais le chantier est
+lourd. Les versions qui différaient par leurs MCP pour un même agent seraient
+perdues.
+
+**C — Hybride : le modèle au « + », les versions deviennent des préréglages
+facultatifs.** (recommandé)
+- Chaque agent a **un** poste de travail par défaut : la version `defaut`
+  actuelle, ou la première de l'agent.
+- Le « + » propose **le modèle** (comme en A) et, plus discrètement,
+  **« Préréglages »** : les versions existantes, renommées, pour ceux qui
+  veulent un poste différent (par exemple « assistant sans shell, avec
+  gmail »).
+- Créer une version n'est plus nécessaire pour essayer un modèle. Les
+  versions existantes restent valides, sans migration forcée.
+- Équipes et sous-agents gardent `version:<nom>`. La forme
+  `agent | outil | modele` existe déjà pour qui veut s'en passer.
+
+## Décisions techniques proposées (option C)
+
+**V1 — Le modèle dans le « + ».**
+- Une ligne « Modèle : <nom> ▾ » dans le menu « + », au-dessus du niveau.
+- Liste : les modèles des fournisseurs configurés (`GET /outils/modeles`,
+  déjà là), groupés par fournisseur, puis les ponts ACP. Le modèle en cours
+  est coché.
+- Choisir : même question de reprise que pour une version (Continuer /
+  contexte vierge / Annuler), même avis dans le fil (« Modèle : mistral-large
+  — reprise de n échanges »).
+- Serveur : une route `POST /sessions/<id>/modele` `{outil, modele, reprise}`.
+  Elle reprend les gardes de `_changer_version` : équipe rappelée, outil
+  disponible, fil occupé (409). Elle change `fournisseur` / `modele` /
+  `modele_outil` sans toucher `version_id`.
+- La session retient qu'elle a un moteur **surchargé** (`moteur_libre: true`),
+  pour que le panneau et la reprise disent « version X, modèle Y ».
+- **Garde shell** : si le nouvel outil donne un terminal et que la version
+  porte un MCP réservé sans shell, refus avec la raison
+  (`raison_reserve_sans_shell`). Le modèle est grisé dans la liste, avec son
+  explication au survol et au toucher.
+
+**V2 — Les préréglages.** Il s'agit des versions renommées dans l'interface
+seulement. Le mot « version » reste dans le code et dans `versions.json`. Le
+« + » ne montre la ligne « Préréglage » que si l'agent en a plus d'un.
+
+**V3 — Plus besoin de version pour ouvrir.** Le formulaire « Nouvelle
+conversation » (étape 3 de DESIGN §1 bis) propose agent puis modèle. Le
+préréglage passe dans les options repliées.
+
+**V4 — Le repère d'agent.** L'icône suit l'agent (tranche séparée,
+indépendante).
+
+## Hors périmètre
+
+- Changer d'**agent** en cours de conversation : c'est toujours une nouvelle
+  conversation.
+- Changer le moteur d'un membre d'équipe rappelée.
+- Supprimer `versions.json` ou réécrire les équipes existantes.
+- Choisir MCP ou effort conversation par conversation (ils restent sur le
+  préréglage).
+
+## Risques
+
+- **Reprise entre outils.** Passer d'un pont ACP à `openai_compat` transmet
+  la transcription, sans le raisonnement ni l'état du harnais. C'est déjà le
+  cas avec les versions ; à redire dans la question.
+- **Coût.** Un gros fil réinjecté dans un modèle payant coûte cher. La
+  question de reprise donne déjà le nombre d'échanges transmis.
+- **Effort.** Un effort réglé pour un modèle peut ne pas exister sur l'autre.
+  Les efforts exposés se retiennent par (agent, modèle) : on retombe à
+  « normal » si la valeur n'existe pas, et l'avis le dit.
+
+## Tranches
+
+| Tranche | Contenu | Livre |
+| --- | --- | --- |
+| M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre`, avis dans le fil ; tests serveur | à faire |
+| M2 | Ligne « Modèle » dans le « + », liste groupée, reprise, garde shell grisée ; suite de page téléphone et bureau | à faire |
+| M3 | Versions affichées « Préréglages » ; formulaire « Nouvelle conversation » agent puis modèle | à faire |
+| M4 | Icône par agent | à faire |
+
+## Questions à trancher par l'utilisateur
+
+1. **Option** : A (modèle en plus des versions), B (plus de versions) ou
+   C (modèle au « + », versions en préréglages facultatifs) ?
+2. **Liste des modèles** : tous ceux des fournisseurs configurés, ou une
+   liste courte de favoris que l'on choisit au panneau Fournisseurs ?
+3. **Modèle par défaut** d'une nouvelle conversation : celui de la dernière
+   conversation avec cet agent, ou un modèle fixé par agent ?
+4. **Le mot** : « Préréglage », « Profil », ou garder « Version » ?
