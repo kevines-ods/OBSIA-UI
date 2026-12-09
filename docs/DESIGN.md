@@ -142,6 +142,22 @@ Trois limites, à résoudre **avant** l'étape 4 et non découvertes après :
   démarre **sans jeton** et demande un nouvel appairage. La page sans jeton doit alors le
   dire, et non rester muette.
 
+**Livré le 2026-12-09 (étape 4)** :
+
+- `manifeste.webmanifest` (`start_url` et `scope` à `/`, `standalone`, fond et barre
+  `#0B0E14`), servi sans jeton. Ses icônes sont tirées de `icone.svg` : 192 et 512 px,
+  une masquable de 512 px (logo à 80 % sur fond plein) et `apple-touch-icon.png` en
+  180 px, qu'iOS demande à la racine. Sur `127.0.0.1`, Chromium juge l'application
+  installable.
+- Le manifeste ne porte jamais le jeton, et le test le vérifie.
+- Sans jeton, le panneau « Cet appareil n'est pas appairé » le dit et renvoie à
+  Réglages → Appairer. On y colle le lien d'appairage ou le jeton seul. La page n'en
+  garde **que le jeton** : elle ne suit jamais l'adresse collée et recharge sa propre
+  racine.
+- Point ouvert : un jeton rangé mais **invalide** (jeton changé sur le serveur) montre
+  encore le seul refus « jeton manquant ou invalide », sans le panneau.
+- Épreuves : `tests/test_installation.py` et `tests/test_fichiers_sans_jeton.py`.
+
 ### Le sens du fil, au téléphone — tranché le 2026-12-08
 
 Sous 900 px — de 0 à 899 px, sans palier à 600 px —, le fil **s'inverse** : vos messages
@@ -181,7 +197,7 @@ retirer une assertion sans la remplacer.
 1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
 3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie au bureau, pas au téléphone (relecture du 2026-12-09 : un focus donné après le réseau n'ouvre pas toujours le clavier d'iOS, mais cachait la barre d'onglets).
-4. Le manifeste.
+4. Le manifeste — livré le 2026-12-09 (voir « L'application s'installe »).
 5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
 
 Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.

@@ -230,6 +230,9 @@ GESTES_ATTENDUS = [
     # parente du panneau, pas par une poignée propre. Son chemin attendu est
     # éprouvé dans le harnais (relecture de la PR #43, point (c)).
     "fichiers:click",
+    # DESIGN §1 bis, étape 4 (2026-12-09) : sans jeton, appairer l'appareil en
+    # collant le lien — un geste **local** (ranger le jeton, recharger).
+    "form-appairage:submit",
     "fournisseurs:click",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un

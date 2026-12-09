@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0E14">
+<!-- L'application s'installe (DESIGN §1 bis, étape 4) : manifeste et icônes,
+     servis sans jeton ; le manifeste n'en porte jamais. -->
+<link rel="manifest" href="/manifeste.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OBSIA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>OBSIA</title>
 <link rel="icon" type="image/svg+xml" href="./icone.svg">
 <link rel="stylesheet" href="./app.css">
@@ -84,6 +92,22 @@
        panneau entièrement, et un refus écrit dedans disparaîtrait au premier
        rendu — c'est-à-dire avant d'avoir été lu. -->
   <div class="erreur" id="refus" style="display:none;"></div>
+  <!-- Sans jeton (DESIGN §1 bis, étape 4) : l'application installée sur iPhone
+       ne partage pas la mémoire de Safari et démarre sans jeton. La page le
+       dit et propose d'appairer cet appareil ici, au lieu de rester muette. -->
+  <section id="sans-jeton" class="panel sans-jeton" hidden aria-labelledby="sans-jeton-titre">
+    <div class="panel-head" id="sans-jeton-titre">Cet appareil n'est pas appairé</div>
+    <div class="panel-body">
+      <p>Sur un appareil déjà appairé, ouvrez <strong>Réglages → Appairer</strong>, puis scannez le QR code ou copiez le lien.</p>
+      <p>Application installée sur iPhone : elle ne partage pas la mémoire de Safari. Collez ici le lien d'appairage, ou le jeton seul.</p>
+      <form id="form-appairage" class="form-appairage">
+        <input id="lien-appairage" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               aria-label="Lien d'appairage ou jeton" placeholder="http://…/?token=… ou le jeton">
+        <button type="submit" class="accent" id="bouton-appairer-ici">Appairer</button>
+      </form>
+      <p class="aide-appairage" id="aide-appairage" role="alert" hidden></p>
+    </div>
+  </section>
 
   <div id="tache"></div>
   </div>

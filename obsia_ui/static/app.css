@@ -248,6 +248,12 @@
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
   #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
+  /* Sans jeton (DESIGN §1 bis, étape 4) : le panneau d'appairage. */
+  .sans-jeton[hidden] { display: none; }
+  .sans-jeton .panel-body p { margin: 0 0 var(--space-2); }
+  .form-appairage { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .form-appairage input { flex: 1 1 14rem; min-width: 0; }
+  .aide-appairage { color: var(--error); }
   /* Nouvelle session en deux temps (DESIGN §1 bis, étape 3) : l'agent et
      Créer sur une ligne, les options repliées dessous, leur choix lisible. */
   #nouvelle-session .nouvelle-agent { align-self: center; font-size: .8rem; color: var(--text-muted); }

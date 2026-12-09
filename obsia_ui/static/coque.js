@@ -622,3 +622,31 @@ chargerSessions();
   observateur.observe(tiroirs, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
   accorder();
 })();
+
+// Sans jeton (DESIGN §1 bis, étape 4, 2026-12-09) : la page le dit et propose
+// d'appairer cet appareil. On ne garde du texte collé **que le jeton** : la page
+// ne suit jamais l'adresse collée, elle recharge sa propre racine.
+(() => {
+  const bloc = document.getElementById("sans-jeton");
+  if (!bloc) return;
+  if (!jeton) bloc.hidden = false;
+  const form = document.getElementById("form-appairage");
+  const aide = document.getElementById("aide-appairage");
+  form.addEventListener("submit", (e) => {
+    if (e.preventDefault) e.preventDefault();
+    const colle = document.getElementById("lien-appairage").value.trim();
+    let trouve = "";
+    if (colle.includes("token=")) {
+      try { trouve = new URL(colle, location.origin).searchParams.get("token") || ""; } catch { trouve = ""; }
+    } else if (/^[A-Za-z0-9_\-.~]{8,}$/.test(colle)) {
+      trouve = colle;
+    }
+    if (!trouve) {
+      aide.textContent = "Ce texte ne porte pas de jeton : collez le lien affiché par Réglages → Appairer.";
+      aide.hidden = false;
+      return;
+    }
+    localStorage.setItem("obsia_ui_token", trouve);
+    location.replace(location.pathname);
+  });
+})();

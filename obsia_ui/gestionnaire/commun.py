@@ -64,6 +64,17 @@ FICHIERS_SANS_JETON = {
                  "Cache-Control": "no-cache"}),
     # L'icône de l'onglet, chargée par `<link rel="icon">` sans jeton possible.
     "/icone.svg": ("icone.svg", "image/svg+xml", {}),
+    # L'application s'installe (DESIGN §1 bis, étape 4, 2026-12-09) : le
+    # navigateur lit le manifeste et ses icônes sans en-tête ni adresse qui
+    # porterait le jeton. Le manifeste n'en porte jamais : `start_url` est « / »,
+    # et la page relit le sien dans le stockage, ou demande l'appairage.
+    "/manifeste.webmanifest": ("manifeste.webmanifest", "application/manifest+json", {
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}),
+    "/icone-192.png": ("icone-192.png", "image/png", {}),
+    "/icone-512.png": ("icone-512.png", "image/png", {}),
+    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", {}),
+    # iOS la demande à la racine, même sans `<link rel="apple-touch-icon">`.
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", {}),
 }
 
 # Les autres scripts de la page (découpage de `app.js`, tranche T0) : la page en
