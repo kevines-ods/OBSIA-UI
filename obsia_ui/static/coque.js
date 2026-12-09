@@ -22,7 +22,7 @@ function afficherChoixVersionCourante() {
   // La ligne « Modèle » suit le même état (cadrage des versions d'agent), après
   // les versions : elle lit la version courante pour griser ce qui ouvrirait
   // un terminal à un MCP réservé.
-  return Promise.resolve(afficherChoixVersion(s)).finally(() => afficherChoixModele(s));
+  return Promise.resolve(afficherChoixVersion(s)).finally(() => afficherChoixModele());
 }
 
 // La liste des agents du coffre, pour grouper le sous-menu (lue une fois, comme
@@ -122,7 +122,10 @@ function fermerReprise(rendreFocus) {
   versionDemandee = null;
   modeleDemande = null;
   sessionDemandee = null;
-  if (rendreFocus) document.getElementById(depuisModele ? "menu-modeles-session" : "menu-versions-session").focus();
+  // Depuis un modèle, le focus revient au titre « Modèle » : les flèches
+  // repartent de là (relecture M2, n° 8).
+  if (rendreFocus) (document.getElementById(depuisModele ? "titre-modeles-session" : "menu-versions-session")
+    || document.getElementById("menu-modeles-session")).focus();
 }
 function changerVersion(reprise) {
   const id = sessionDemandee || idSessionCourante;
@@ -146,6 +149,9 @@ function changerVersion(reprise) {
 async function demanderChangementVersion(version, nom) {
   if (!idSessionCourante || !version) return;
   versionDemandee = version;
+  // Un modèle choisi avant, resté en attente, ne part pas à la place de la
+  // version annoncée (relecture M2, n° 1).
+  modeleDemande = null;
   sessionDemandee = idSessionCourante;
   // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
   // rien demander (relecture PR #101, FAIBLE 3).
@@ -182,12 +188,16 @@ function nomDuMoteur(s) {
 }
 
 // Pourquoi un favori ne se choisit pas, ou rien. Les MCP réservés sans shell
-// viennent du serveur (`mcp_proposes`), jamais d'une liste écrite ici.
+// viennent du serveur, jamais d'une liste écrite ici.
+// La liste des MCP réservés sans shell, telle que le serveur la tient
+// (`GET /favoris`) : la même que `reserves_coches`, y compris pour une
+// version orpheline (relecture M2, n° 6).
+let reservesSansShell = [];
+
 function raisonModeleIndisponible(f, version) {
   if (!f.disponible) return "outil absent de cette machine";
   if (!version) return "";
-  const reserves = (version.mcp_proposes || []).filter((m) => m.reserve_sans_shell).map((m) => m.nom);
-  const coches = (version.mcp || []).filter((m) => reserves.includes(m));
+  const coches = (version.mcp || []).filter((m) => reservesSansShell.includes(m));
   const shell = f.outil.startsWith("acp:") || version.outils_harnais === true;
   return coches.length && shell
     ? `${coches.join(", ")} est réservé à une session sans terminal, et ce modèle en ouvrirait un`
@@ -195,21 +205,32 @@ function raisonModeleIndisponible(f, version) {
 }
 
 function afficherChoixModeleCourant() {
-  const s = (dernierEtat && dernierEtat.id === idSessionCourante)
-    ? dernierEtat
-    : derniereListeSessions.find((x) => x.id === idSessionCourante);
-  return afficherChoixModele(s);
+  return afficherChoixModele();
 }
 
-async function afficherChoixModele(s) {
+// L'état complet de la conversation courante (`GET /sessions/<id>`), ou rien :
+// l'entrée de la liste des conversations ne porte ni la version, ni le modèle
+// d'un pont, ni l'équipe (relecture M2, n° 2).
+function etatCompletCourant() {
+  return dernierEtat && dernierEtat.id === idSessionCourante ? dernierEtat : null;
+}
+
+async function afficherChoixModele() {
   const menu = document.getElementById("menu-modeles-session");
   if (!menu) return;
-  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  const cacher = () => { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; };
+  if (!etatCompletCourant()) { cacher(); return; }
   if (favorisConnus === null) {
-    try { const r = await appel("GET", "/favoris"); favorisConnus = Array.isArray(r && r.favoris) ? r.favoris : []; }
-    catch (e) { menu.hidden = true; return; }
-    if (s.id !== idSessionCourante) return;
+    try {
+      const r = await appel("GET", "/favoris");
+      favorisConnus = Array.isArray(r && r.favoris) ? r.favoris : [];
+      reservesSansShell = Array.isArray(r && r.reserves_sans_shell) ? r.reserves_sans_shell : [];
+    } catch (e) { cacher(); return; }
   }
+  // Relu après l'attente : une réponse arrivée tard dessine l'état d'alors,
+  // jamais celui capturé à l'appel.
+  const s = etatCompletCourant();
+  if (!s || s.equipe) { cacher(); return; }
   const version = (versionsConnues || []).find((v) => v.id === s.version_id) || null;
   const courant = moteurDeSession(s);
   // Relecture de M1 (n° 6) : le menu se redessine quand le moteur change.
@@ -224,9 +245,15 @@ async function afficherChoixModele(s) {
     ? (document.activeElement.dataset.cleModele || (document.activeElement.dataset.deplierModeles !== undefined ? "titre" : "")) : "";
   menu.dataset.signature = signature;
   const libre = s.moteur_libre ? ` <span class="aide">(changé, la version garde ses réglages)</span>` : "";
+  // Une version au modèle vide tourne sur « le défaut de l'outil », même si la
+  // session a retenu au premier tour le nom de ce défaut : le favori « défaut »
+  // est alors le courant, quand aucun favori ne nomme ce modèle (relecture M2, n° 7).
+  const exact = favorisConnus.some((f) => f.outil === courant.outil && f.modele === courant.modele);
+  const modeleDeVersion = version ? version.modele || "" : null;
+  const defautCourant = !exact && version && version.outil === courant.outil && modeleDeVersion === "" && !s.moteur_libre;
   const items = favorisConnus.length ? favorisConnus.map((f, i) => {
     const raison = raisonModeleIndisponible(f, version);
-    const choisi = f.outil === courant.outil && f.modele === courant.modele;
+    const choisi = f.outil === courant.outil && (f.modele === courant.modele || (defautCourant && f.modele === ""));
     const cle = `${f.outil}\u0000${f.modele}`;
     return `<li>
           <button type="button" class="nom-version" data-choisir-modele data-outil="${attribut(f.outil)}" data-modele="${attribut(f.modele)}" data-cle-modele="${attribut(cle)}" aria-pressed="${choisi}"${raison ? ` aria-disabled="true" aria-describedby="raison-modele-${i}"` : ""}>${echapper(f.modele || "défaut de l'outil")} <span class="outil-du-modele">· ${echapper(f.nom_outil)}</span></button>

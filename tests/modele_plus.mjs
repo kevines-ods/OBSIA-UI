@@ -3,10 +3,10 @@
 // sur un fil non vide) ; ce qui ouvrirait un terminal à un MCP réservé est
 // grisé, avec sa raison ; sans favori, un lien vers Fournisseurs ; caché pour
 // une équipe. Téléphone, 390 px.
-// Usage : node tests/modele_plus.mjs <url> <session> <session-gmail> <session-equipe> <session-vide>
+// Usage : node tests/modele_plus.mjs <url> <session> <session-gmail> <session-equipe> <session-vide> <session-mêlée> <id-version-gmail>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, sid, sidGmail, sidEquipe, sidVide] = process.argv.slice(2);
+const [url, sid, sidGmail, sidEquipe, sidVide, sidMelee, idVersionGmail] = process.argv.slice(2);
 const MESURE = `(() => {
   const menu = document.getElementById("menu-modeles-session");
   const titre = document.getElementById("titre-modeles-session");
@@ -24,6 +24,8 @@ const MESURE = `(() => {
       raison: b.getAttribute("aria-describedby") ? (document.getElementById(b.getAttribute("aria-describedby")) || {}).textContent : "",
       haut: Math.round(b.getBoundingClientRect().height) })),
     sansFavori: !!menu.querySelector("[data-ouvrir-favoris]"),
+    hautTitre: titre ? Math.round(titre.getBoundingClientRect().height) : 0,
+    hautLien: menu.querySelector("[data-ouvrir-favoris]") ? Math.round(menu.querySelector("[data-ouvrir-favoris]").getBoundingClientRect().height) : 0,
     question: reprise.hidden ? null : document.getElementById("reprise-version-question").textContent,
     focus: document.activeElement ? document.activeElement.id : "",
     fournisseursVu: document.getElementById("fournisseurs").style.display === "block",
@@ -57,6 +59,20 @@ try {
   await n.evaluer(`document.getElementById("reprise-continuer").click()`);
   await attendre(1200);
   emettre({ scenario: "continue", ...(await n.evaluer(MESURE)) });
+  // Relecture M2, n° 1 : un modèle choisi, puis une version, puis Continuer —
+  // c'est la version annoncée qui part, pas le modèle resté en attente.
+  await aller(sidMelee);
+  await ouvrirMenu(); await attendre(300); await deplier(); await attendre(200);
+  await n.evaluer(`document.querySelector('[data-choisir-modele][data-modele="modele-b"]').click()`);
+  await attendre(600);
+  await n.evaluer(`(() => { const g = [...document.querySelectorAll("#menu-versions-session [data-groupe-agent]")].find((b) => b.dataset.groupeAgent === "assistant");
+    if (g && g.getAttribute("aria-expanded") !== "true") g.click();
+    document.querySelector('[data-choisir-version="${idVersionGmail}"]').click(); })()`);
+  await attendre(800);
+  emettre({ scenario: "melee-question", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(`document.getElementById("reprise-continuer").click()`);
+  await attendre(1200);
+  emettre({ scenario: "melee", ...(await n.evaluer(MESURE)) });
   // Le MCP réservé : le pont est grisé, et le toucher ne fait rien.
   await aller(sidGmail);
   await ouvrirMenu(); await attendre(300); await deplier(); await attendre(200);

@@ -224,6 +224,9 @@ class AgentsMixin:
             "favoris": [{**f, "nom_outil": noms.get(f["outil"], f["outil"]), "disponible": f["outil"] in noms}
                         for f in favoris],
             "outils": outils,
+            # La même liste que `reserves_coches` : la page grise ce que le
+            # serveur refuserait, version orpheline comprise (relecture M2, n° 6).
+            "reserves_sans_shell": list(module_versions.RESERVES_SANS_SHELL),
         })
 
     def _post_favoris(self, chemin: str, morceaux: list[str], corps: dict) -> None:

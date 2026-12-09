@@ -97,6 +97,8 @@ try:
     code, r = appel("GET", "/favoris")
     verifier("sans fichier, aucun favori, et les outils de la machine sont dits",
              code == 200 and r.get("favoris") == [] and any(o["id"] == "openai_compat" for o in r.get("outils", [])), f"{code} {r}")
+    verifier("la liste des MCP réservés sans shell est donnée à la page (relecture M2, n° 6)",
+             r.get("reserves_sans_shell") == ["gmail"], str(r.get("reserves_sans_shell")))
     code, r = appel("POST", "/favoris", {"outil": "openai_compat", "modele": " modele-a "})
     verifier("ajouter un favori le rend, nom nettoyé, outil nommé, disponible",
              code == 200 and r.get("favoris") == [{"outil": "openai_compat", "modele": "modele-a",

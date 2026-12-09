@@ -1057,7 +1057,9 @@ nommant.
 - **Sous les versions, une ligne « Modèle : … ▾ »** (cadrage des versions d'agent,
   2026-12-09) : dépliée, les modèles favoris choisis au panneau Fournisseurs. Choisir
   change le seul modèle — la version garde MCP, effort, terminal et niveau — avec la
-  même question de reprise ; le titre dit alors que la version garde ses réglages. Un
+  même question de reprise ; le titre dit alors que la version garde ses réglages
+  — sauf sur une version au modèle vide (« défaut de l'outil »), où un modèle choisi
+  ne se distingue pas du défaut retenu au premier tour : écart accepté. Un
   favori qui ouvrirait un terminal à un MCP réservé sans shell est grisé
   (`aria-disabled`), sa raison dessous. Sans favori, un lien ouvre Fournisseurs.
   Cachée pour une équipe rappelée.

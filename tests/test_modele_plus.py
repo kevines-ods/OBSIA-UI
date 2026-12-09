@@ -6,7 +6,8 @@
   2. sur un fil vide, choisir change le modèle tout de suite ; le titre suit,
      et dit que la version garde ses réglages ;
   3. sur un fil non vide, la question de reprise nomme le modèle ; Continuer
-     change, le focus revient à la ligne « Modèle » ;
+     change, le focus revient au titre « Modèle » ; un modèle choisi puis une
+     version : c'est la version annoncée qui part ;
   4. une version qui coche gmail grise le pont (raison dite), et le toucher
      ne change rien ;
   5. cachée pour une équipe ; sans favori, un lien ouvre Fournisseurs.
@@ -92,14 +93,12 @@ with open(os.path.join(fiches, "gmail.md"), "w", encoding="utf-8") as f:
     f.write("---\nkind: mcp\nname: gmail\ndescription: gmail.\ntransport: stdio\npermission: elevated\n---\n\n# gmail\n")
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
     json.dump({"mcpServers": {"gmail": {"type": "stdio", "command": "python3", "args": ["-m", "gmail"]}}}, f)
-# Un faux pont « opencode » sur le PATH (tests/fake_agent_acp.py) : il consigne
-# ce qu'il reçoit, dont les serveurs MCP de `session/new` (relecture M1, n° 2).
+# Un faux « opencode » sur le PATH : « acp:opencode » devient un outil connu,
+# jamais lancé ici (aucun tour ne part vers lui).
 binaires = os.path.join(racine, "bin")
 os.makedirs(binaires)
-JOURNAL_PONT = os.path.join(racine, "journal-pont")
 with open(os.path.join(binaires, "opencode"), "w") as f:
-    f.write(f"#!{sys.executable}\nimport os, sys\nos.environ['FAKE_ACP_JOURNAL'] = {JOURNAL_PONT!r}\n"
-            f"sys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
+    f.write("#!/bin/sh\n")
 os.chmod(os.path.join(binaires, "opencode"), 0o755)
 
 capteur = ThreadingHTTPServer(("127.0.0.1", 0), Capteur)
@@ -135,22 +134,6 @@ def appel(methode, chemin, corps=None):
         return e.code, json.load(e)
 
 
-def tour_au_pont(id_session):
-    """Un tour sur le faux pont : les MCP qu'il a reçus, et les avis du tour."""
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(JOURNAL_PONT)
-    etat = tour(id_session, "salut")
-    recus = set()
-    with contextlib.suppress(FileNotFoundError), open(JOURNAL_PONT, encoding="utf-8") as f:
-        for ligne in f:
-            if ligne.strip():
-                message = json.loads(ligne)
-                for serveur in message.get("mcpServers") or (message.get("params") or {}).get("mcpServers") or []:
-                    recus.add(serveur.get("name"))
-    dernier = (etat.get("tours") or [{}])[-1]
-    return sorted(recus), dernier.get("avis") or [], dernier.get("erreur")
-
-
 def tour(id_session, texte):
     appel("POST", f"/sessions/{id_session}/tours", {"instruction": texte})
     for _ in range(200):
@@ -175,11 +158,13 @@ try:
     _, sv = appel("POST", "/sessions", {"version": va["id"]})
     _, sg = appel("POST", "/sessions", {"version": vg["id"]})
     _, se = appel("POST", "/sessions", {"equipe": "Équipe essai"})
+    _, sm = appel("POST", "/sessions", {"version": va["id"]})
+    tour(sm["id"], "premier")
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
         sortie = subprocess.run([node, os.path.join(ICI, "modele_plus.mjs"), f"{base}/?token=j",
-                                 s["id"], sg["id"], se["id"], sv["id"]],
+                                 s["id"], sg["id"], se["id"], sv["id"], sm["id"], vg["id"]],
                                 capture_output=True, text=True, timeout=300)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
@@ -191,8 +176,9 @@ try:
         verifier("1. dépliée : les trois favoris, le courant coché",
                  [(i["modele"], i["choisi"]) for i in d.get("items", [])] == [("modele-a", "true"), ("modele-b", "false"), ("", "false")],
                  str(d.get("items")))
-        verifier("1. au doigt, chaque favori fait au moins 44 px de haut",
-                 bool(d.get("items")) and all(i["haut"] >= 44 for i in d["items"]), str([i["haut"] for i in d.get("items", [])]))
+        verifier("1. au doigt, chaque favori et le titre font au moins 44 px de haut (relecture M2, n° 9)",
+                 bool(d.get("items")) and all(i["haut"] >= 44 for i in d["items"]) and d.get("hautTitre", 0) >= 44,
+                 str(([i["haut"] for i in d.get("items", [])], d.get("hautTitre"))))
         vc = g("vide-change")
         _, etat_v = appel("GET", f"/sessions/{sv['id']}")
         verifier("2. fil vide : pas de question, le modèle change tout de suite",
@@ -204,18 +190,31 @@ try:
         verifier("3. fil non vide : la question nomme le modèle, focus sur Continuer",
                  "« modele-b »" in (q.get("question") or "") and q.get("focus") == "reprise-continuer", str(q))
         _, etat_s = appel("GET", f"/sessions/{s['id']}")
-        verifier("3. Continuer change le modèle, la version reste, le focus revient à la ligne",
+        # Relecture M2, n° 8 : le focus revient au titre « Modèle » (et non plus
+        # au conteneur), d'où les flèches repartent.
+        verifier("3. Continuer change le modèle, la version reste, le focus revient au titre « Modèle »",
                  etat_s.get("modele") == "modele-b" and etat_s.get("version_id") == va["id"]
-                 and c.get("question") is None and c.get("focus") == "menu-modeles-session", str((etat_s.get("modele"), c)))
+                 and c.get("question") is None and c.get("focus") == "titre-modeles-session", str((etat_s.get("modele"), c)))
+        mq, ml = g("melee-question"), g("melee")
+        _, etat_m = appel("GET", f"/sessions/{sm['id']}")
+        verifier("3 bis. modèle choisi puis version : la question annonce la version (relecture M2, n° 1)",
+                 "« assistant (gmail) »" in (mq.get("question") or ""), str(mq.get("question")))
+        verifier("3 bis. Continuer change la version annoncée, pas le modèle resté en attente",
+                 etat_m.get("version_id") == vg["id"] and etat_m.get("modele") == "modele-a",
+                 str((etat_m.get("version_id"), etat_m.get("modele"), ml.get("refus"))))
         gm = g("gmail")
         pont = next((i for i in gm.get("items", []) if i["outil"] == "acp:opencode"), {})
         _, etat_g = appel("GET", f"/sessions/{sg['id']}")
         verifier("4. gmail coché : le pont est grisé, avec la raison",
                  pont.get("grise") is True and "gmail" in (pont.get("raison") or ""), str(pont))
+        direct = next((i for i in gm.get("items", []) if i["modele"] == "modele-b"), {})
+        verifier("4. un modèle direct, lui, reste choisissable (relecture M2, n° 4)",
+                 bool(direct) and direct.get("grise") is False, str(direct))
         verifier("4. le toucher sur le pont grisé ne change rien",
                  etat_g.get("fournisseur") == "openai_compat" and gm.get("question") is None, str((etat_g.get("fournisseur"), gm.get("question"))))
         verifier("5. une équipe n'a pas de ligne « Modèle »", g("equipe").get("cache") is True, str(g("equipe")))
-        verifier("5. sans favori, la ligne le dit et propose d'en choisir", g("sans-favori").get("sansFavori") is True, str(g("sans-favori")))
+        verifier("5. sans favori, la ligne le dit et propose d'en choisir, lien de 44 px au moins",
+                 g("sans-favori").get("sansFavori") is True and g("sans-favori").get("hautLien", 0) >= 44, str(g("sans-favori")))
         verifier("5. le lien ouvre le panneau Fournisseurs", g("vers-fournisseurs").get("fournisseursVu") is True, str(g("vers-fournisseurs")))
 finally:
     srv.shutdown()

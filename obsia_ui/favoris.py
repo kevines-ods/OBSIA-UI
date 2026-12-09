@@ -66,7 +66,21 @@ class Registre:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"favoris": favoris}, f, ensure_ascii=False, indent=2)
+                # Sur le disque avant le remplacement : une coupure ne laisse
+                # pas un fichier vide (relecture M2, n° 10).
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(temporaire, self.chemin)
+            try:
+                fd_dossier = os.open(dossier, os.O_RDONLY)
+            except OSError:
+                return
+            try:
+                os.fsync(fd_dossier)
+            except OSError:
+                pass
+            finally:
+                os.close(fd_dossier)
         except BaseException:
             if os.path.exists(temporaire):
                 os.unlink(temporaire)

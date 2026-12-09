@@ -280,7 +280,8 @@ async function chargerFavoris() {
   const garde = choix.value;
   choix.innerHTML = outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}</option>`).join("");
   if (outils.some((o) => o.id === garde)) choix.value = garde;
-  return proposerModelesFavori();
+  // Les suggestions arrivent quand l'outil répond ; la liste n'attend pas.
+  tenter(proposerModelesFavori);
 }
 
 // La liste de l'outil choisi, en suggestions : la saisie reste libre.
@@ -319,8 +320,10 @@ document.getElementById("liste-favoris").addEventListener("click", (e) => {
 });
 
 function chargerFournisseurs() {
+  // Les favoris à part : un favoris.json illisible, ou un pont qui tarde à
+  // annoncer ses modèles, ne cache pas les clés (relecture M2, n° 3).
+  tenter(chargerFavoris);
   return tenter(async () => {
-    await chargerFavoris();
     const { fournisseurs, avertissement } = await appel("GET", "/fournisseurs");
     const alerte = document.getElementById("fournisseurs-avertissement");
     alerte.hidden = !avertissement;
@@ -1130,7 +1133,13 @@ document.getElementById("sous-agents").addEventListener("click", (e) => {
   bouton.onclick = (e) => {
     // Le harnais exerce ce geste avec un événement sans `stopPropagation`.
     if (e && e.stopPropagation) e.stopPropagation();
-    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    if (menu.hidden) {
+      menu.hidden = false; bouton.setAttribute("aria-expanded", "true");
+      // Les favoris sont relus à chaque ouverture : un outil désinstallé depuis
+      // ne reste pas proposé (relecture M2, n° 12).
+      favorisConnus = null;
+      afficherChoixModeleCourant();
+    }
     else fermer(true);
   };
   menu.addEventListener("click", (e) => {

@@ -1,7 +1,7 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
-Statut : décidé (2026-12-09), option C. M1 livrée et relue ; M2a (favoris)
-et M2b (ligne « Modèle » du « + ») livrées, à relire.
+Statut : décidé (2026-12-09), option C. M1, M2a (favoris) et M2b (ligne
+« Modèle » du « + ») livrées et relues ; M3 et M4 restent.
 
 ## Problème
 
