@@ -179,6 +179,7 @@ SESSIONS_POST = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",
     "reinitialisation": "_post_reinitialisation",

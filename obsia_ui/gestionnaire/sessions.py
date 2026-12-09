@@ -1326,6 +1326,15 @@ class SessionsMixin:
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
                     valides = _borner_mcp(valides, mcp_demandes)
+                    if session.moteur_libre and tour.agent in ("", session.agent):
+                        # Moteur choisi à la volée (2026-12-09) : un pont ACP a un
+                        # terminal. Un MCP réservé sans shell, coché sur la version
+                        # après le changement, ne part pas — sans effacer sa coche,
+                        # que la version garde pour son propre moteur.
+                        for serveur in [v for v in valides if v.nom in module_versions.RESERVES_SANS_SHELL]:
+                            valides.remove(serveur)
+                            a_regler[serveur.nom] = ("réservé à une session sans shell, et le modèle "
+                                                    "choisi pour cette conversation passe par un pont ACP")
                     self.deps.registre_versions.noter_disparus(version["id"], disparus)
                     # Dit une fois, pas à chaque message : seulement si le tour
                     # précédent ne le disait pas déjà (PR #107, n° 7).

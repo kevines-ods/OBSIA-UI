@@ -1,8 +1,7 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
-Statut : proposé (2026-12-09). Trois questions tranchées le jour même (voir la
-fin) ; l'option C attend la confirmation de l'utilisateur. Puis relecture par
-le `visionnaire` (cap) et le `contradicteur` (relecture adverse).
+Statut : décidé (2026-12-09), option C. M1 livrée ; relecture par le
+`contradicteur` avant M2.
 
 ## Problème
 
@@ -122,6 +121,10 @@ facultatifs.** (recommandé)
   porte un MCP réservé sans shell, refus avec la raison
   (`raison_reserve_sans_shell`). Le modèle est grisé dans la liste, avec son
   explication au survol et au toucher.
+- Au tour, en plus : si le moteur est libre et passe par un pont ACP, un MCP
+  réservé sans shell coché **après** le changement ne part pas. Le tour le dit,
+  et la coche de la version reste. NON VÉRIFIÉ par un test : il faudrait un
+  vrai pont ACP.
 
 **V2 — Les versions restent des versions.** Le mot ne change pas (décision
 2026-12-09). Le « + » montre la ligne « Version » seulement si l'agent en a
@@ -164,14 +167,14 @@ indépendante).
 
 | Tranche | Contenu | Livre |
 | --- | --- | --- |
-| M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre`, avis dans le fil ; tests serveur | à faire |
+| M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre`, événement `modele_change` ; `tests/test_changer_de_modele.py` | livrée (2026-12-09) |
 | M2 | Ligne « Modèle » dans le « + », liste groupée, reprise, garde shell grisée ; suite de page téléphone et bureau | à faire |
 | M3 | Favoris au panneau Fournisseurs ; modèle par défaut au résumé de « Nouvelle conversation » | à faire |
 | M4 | Icône par agent | à faire |
 
 ## Décisions de l'utilisateur (2026-12-09)
 
-1. **Option** : C pressentie, à confirmer. Le parcours visé : ouvrir avec une
+1. **Option** : C, confirmée. Le parcours visé : ouvrir avec une
    version, changer de modèle en gardant sa configuration (MCP, effort,
    terminal, niveau), puis revenir à une autre version si on veut, qui
    apporte toute la sienne.

@@ -355,10 +355,68 @@ class VersionsMixin:
         except FilOccupe as exc:
             self._json(409, {"erreur": str(exc)})
             return
+        self._apres_changement_de_moteur(id_session, session, fournisseur, reprise, "changement de version")
+
+    def _post_modele(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._changer_modele(morceaux[1], corps)
+
+    def _changer_modele(self, id_session: str, corps: dict) -> None:
+        """Change le seul moteur d'une conversation — outil et modèle — en
+        gardant sa version et sa configuration (cadrage des versions d'agent,
+        2026-12-09). Mêmes refus et même reprise qu'un changement de version ;
+        en plus, un MCP réservé sans shell coché sur la version refuse un
+        moteur qui donnerait un terminal."""
+        corps = corps or {}
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        if session.equipe:
+            self._json(400, {"erreur": "Une équipe rappelée garde sa composition : son modèle ne se change pas ici."})
+            return
+        outil = self._outil_valide(corps.get("outil"))
+        if not outil:
+            self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+            return
+        modele = corps.get("modele", "")
+        if not isinstance(modele, str) or len(modele) > 200 or any(c in modele for c in "\r\n"):
+            self._json(400, {"erreur": "« modele » est un nom de modèle (texte d'une ligne)."})
+            return
+        modele = modele.strip()
+        reprise = corps.get("reprise", "vierge")
+        if reprise not in ("vierge", "continuer"):
+            self._json(400, {"erreur": "« reprise » vaut « vierge » ou « continuer »."})
+            return
+        version = (self.deps.registre_versions.obtenir(session.version_id)
+                   if session.version_id else None)
+        if version is not None:
+            reserves = module_versions.reserves_coches(dict(version, outil=outil))
+            if reserves:
+                pourquoi = ("un pont ACP porte le terminal de son harnais"
+                            if outil.startswith(module_versions.PREFIXE_ACP)
+                            else "« outils du harnais » donne un terminal")
+                self._json(400, {"erreur": (
+                    f"« {reserves[0]} » est réservé à une session sans shell, et la version "
+                    f"« {version['nom']} » le coche ; ce modèle en ouvrirait un ({pourquoi}). "
+                    "Choisissez un modèle sans terminal, ou une autre version.")})
+                return
+        fournisseur, modele_session, modele_outil = module_versions.vers_session({"outil": outil, "modele": modele})
+        # Revenir au moteur de la version, c'est ne plus être « libre ».
+        libre = version is not None and (outil, modele) != (version["outil"], version.get("modele", ""))
+        try:
+            self.deps.magasin.changer_modele(session, fournisseur, modele_session, modele_outil,
+                                             moteur_libre=libre, reprise=reprise)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        self._apres_changement_de_moteur(id_session, session, fournisseur, reprise, "changement de modèle")
+
+    def _apres_changement_de_moteur(self, id_session: str, session, fournisseur: str,
+                                    reprise: str, geste: str) -> None:
         if reprise == "vierge" and session.tours:
             # Même un pont dont le réglage ne change pas repart à neuf. Sans
             # fil, rien n'a existé : pas d'avis « session neuve » (FAIBLE 6).
-            self.deps.reserve.oublier(id_session, raison="un contexte vierge a été demandé au changement de version")
+            self.deps.reserve.oublier(id_session, raison=f"un contexte vierge a été demandé au {geste}")
         elif reprise == "continuer" and fournisseur == "acp":
             # Le pont repart toujours, pour recevoir la transcription : un pont
             # encore vivant n'aurait pas vu les tours d'une autre version

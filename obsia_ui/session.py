@@ -188,6 +188,11 @@ class Session:
     #: tour — décocher agit au tour suivant. Vide : aucune version, aucun MCP.
     version_id: str = ""
     modele_outil: str = ""
+    #: Le moteur (outil et modèle) a été changé à la volée depuis le « + »
+    #: (cadrage des versions d'agent, 2026-12-09) : la version reste, avec ses
+    #: MCP, son effort et son terminal ; seul le moteur diffère du sien.
+    #: Choisir une version le remet à False.
+    moteur_libre: bool = False
     #: Le niveau d'autorisation de la session (`niveaux.NIVEAUX`) : ce qui
     #: s'accorde d'office, se demande ou se refuse. Prudent par défaut, et pour
     #: une session d'avant les niveaux.
@@ -249,6 +254,7 @@ class Session:
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
+            moteur_libre=d.get("moteur_libre") is True,
             # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
             # relisent ; Dangereux attend sa confirmation (tranche D).
             niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
@@ -328,6 +334,10 @@ class FilOccupe(Exception):
             # mêlerait deux modèles dans un même tour.
             message = (f"{tours} : la version ne change pas pendant qu'un agent écrit sa réponse. "
                        "Attendez qu'il ait terminé, puis changez-la.")
+        elif geste == "changer de modèle":
+            # Cadrage des versions d'agent (2026-12-09) : même raison.
+            message = (f"{tours} : le modèle ne change pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis changez-le.")
         else:
             message = (f"{tours} : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
                        "Attendez qu'il ait terminé, puis repartez à zéro.")
@@ -661,20 +671,39 @@ class MagasinDeSessions:
         """Passe la conversation sur une autre version (US-78) pour les tours
         suivants ; le fil reste. Refuse tant qu'un tour tourne (`FilOccupe`).
         Que la version soit du même agent et du même outil, c'est à
-        l'appelant de l'avoir vérifié."""
+        l'appelant de l'avoir vérifié. Le moteur redevient celui de la
+        version : un modèle choisi à la volée est abandonné."""
+        def poser():
+            session.version, session.version_id = version["nom"], version["id"]
+            session.moteur_libre = False
+        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de version", poser)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
+
+    def changer_modele(self, session: Session, fournisseur: str, modele: str,
+                       modele_outil: str, moteur_libre: bool, reprise: str = "vierge") -> None:
+        """Change le seul moteur de la conversation (cadrage des versions
+        d'agent, 2026-12-09) : la version reste, avec sa configuration. Même
+        reprise et même refus qu'un changement de version. Les gardes (équipe,
+        outil disponible, MCP réservé sans shell) sont à l'appelant."""
+        def poser():
+            session.moteur_libre = moteur_libre
+        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de modèle", poser)
+        self._publier(session.id, {"type": "modele_change", "modele": modele_outil or modele})
+
+    def _changer_moteur(self, session: Session, fournisseur: str, modele: str, modele_outil: str,
+                        reprise: str, geste: str, poser) -> None:
         with self._verrou:
             en_vol = len(self._tours_en_vol.get(session.id, ()))
             if en_vol:
-                raise FilOccupe(en_vol, geste="changer de version")
+                raise FilOccupe(en_vol, geste=geste)
             session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
-            session.version, session.version_id = version["nom"], version["id"]
+            poser()
             if reprise == "continuer":
                 session.reprise_en_attente = fournisseur == "acp"
             else:
                 session.debut_contexte = len(session.tours)
                 session.reprise_en_attente = False
         self._sauvegarder(session)
-        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
