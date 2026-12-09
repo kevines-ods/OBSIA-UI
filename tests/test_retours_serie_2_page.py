@@ -114,8 +114,9 @@ def main():
             verifier(f"{cle} : n°9, le tiroir défile quand le panneau MCP dépasse l'écran",
                      ((vu.get(f"{cle}:panneau:mcp") or {}).get("mesure") or {}).get("tiroirsDefile") is True)
             entrees = vu.get(f"{cle}:menu", {}).get("entrees")
+            # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
             verifier(f"{cle} : n°11, Configuration porte une section « Contexte »",
-                     entrees == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Mise à jour", "Tests", "Fournisseurs", "Fichiers", "Apparence ▾"], str(entrees))
+                     entrees == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"], str(entrees))
             verifier(f"{cle} : n°11, le seuil vit dans la section Contexte (la bascule est partie en phase 20)",
                      vu.get(f"{cle}:contexte", {}).get("ouvert") is True
                      and vu.get(f"{cle}:contexte", {}).get("dedans") == ["seuil", "bouton-seuil"],

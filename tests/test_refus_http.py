@@ -252,6 +252,10 @@ GESTES_ATTENDUS = [
     # 2026-12-06 : changer d'agent recharge la liste de ses versions dans le
     # formulaire « Nouvelle session » — un geste local.
     "nouveau-agent:change",
+    # DESIGN §1 bis, étape 3 (2026-12-09) : la ligne « Options » de la
+    # nouvelle session suit le fournisseur et le modèle — un geste local.
+    "nouveau-fournisseur:change",
+    "nouveau-modele:input",
     # 2026-11-17 : une version choisie masque les champs fournisseur et
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",

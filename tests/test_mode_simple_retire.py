@@ -139,8 +139,9 @@ def main():
                  c.get("ouvert") is True and c.get("seuil") is True and c.get("boutons") == ["bouton-seuil", "bouton-bornes"], str(c))
         # 2026-11-16 : « Voix » (réglages STT/TTS du fil) s'ajoute entre
         # « Appairer » et « Fournisseurs ».
+        # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         verifier("4. le menu Configuration montre ses entrées (douze : Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304)",
-                 vu.get("menu", {}).get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Mise à jour", "Tests", "Fournisseurs", "Fichiers", "Apparence ▾"],
+                 vu.get("menu", {}).get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"],
                  str(vu.get("menu")))
     finally:
         srv.shutdown()

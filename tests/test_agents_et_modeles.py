@@ -363,8 +363,9 @@ def main():
         verifier("la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "avis" in vu,
                  sortie.stderr[-500:])
         menu = vu.get("menu", {})
+        # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         verifier("le sous-menu Configuration réunit ses entrées (US-45, Voix depuis le 2026-11-16)",
-                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Mise à jour", "Tests", "Fournisseurs", "Fichiers", "Apparence ▾"], str(menu.get("entrees")))
+                 menu.get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))
