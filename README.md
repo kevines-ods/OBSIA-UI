@@ -477,6 +477,7 @@ python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent f
 python3 tests/test_barre_onglets.py  # au téléphone : barre d'onglets Fil, Conversations, Réglages ; écrans pleins ; « retour » rend le fil (DESIGN §1 bis)
 python3 tests/test_mesures_doigt.py  # au doigt : aucune cible sous 44 px, aucun champ sous 16 px, cadre visible au repos (DESIGN §1 bis)
 python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un tour en cours ; immobiles si moins de mouvement (DESIGN §5)
+python3 tests/test_nouvelle_session.py  # nouvelle session en deux temps : l'agent et Créer, les options repliées qui disent le choix (DESIGN §1 bis)
 python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent », commande d'une autorisation automatique) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main, dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau

@@ -39,6 +39,11 @@ const ETAT = `(() => {
     panneaux: ["mcp", "equipes", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
     roles: [...document.querySelectorAll("#menu-configuration [role]")].map((e) => e.getAttribute("role")),
+    // L'ordre du menu (DESIGN §1 bis, étape 3) : boutons par identifiant,
+    // intertitres par leur texte précédé de « § ».
+    ordre: [...document.getElementById("menu-configuration").children]
+      .map((e) => e.tagName === "BUTTON" ? e.id : "§" + e.textContent.trim()),
+    intertitresBoutons: [...document.querySelectorAll("#menu-configuration .intertitre-menu")].filter((e) => e.matches("button, [tabindex]")).length,
   };
 })()`;
 

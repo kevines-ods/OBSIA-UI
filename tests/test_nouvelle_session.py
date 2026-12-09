@@ -1,0 +1,91 @@
+"""DESIGN §1 bis, étape 3 (2026-12-09) : la nouvelle session en deux temps —
+l'agent et Créer d'abord, sur une ligne ; version, fournisseur et modèle repliés
+sous « Options », dont la ligne dit le choix en cours ; la session créée donne
+le focus à la saisie. Au bureau comme au téléphone (Chromium)."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+sys.path.insert(0, ICI)
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+coffre = tempfile.mkdtemp(prefix="obsia-nouvelle-coffre-")
+donnees = tempfile.mkdtemp(prefix="obsia-nouvelle-donnees-")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
+    f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+carnet = "PROJETS/alpha/carnets/2026-12-08-alpha.md"
+os.makedirs(os.path.join(coffre, os.path.dirname(carnet)))
+with open(os.path.join(coffre, carnet), "w", encoding="utf-8") as f:
+    f.write("---\nprojet: Alpha\nagent: assistant\nstatut: en cours\n---\n\n# Carnet\n")
+
+avant = dict(os.environ)
+os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                   "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
+from obsia_ui import config, server  # noqa: E402
+
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        srv = server.construire_serveur(config.charger())
+finally:
+    os.environ.clear()
+    os.environ.update(avant)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def appel(methode, chemin, corps=None):
+    import urllib.request
+    requete = urllib.request.Request(f"{base}{chemin}?token=j", method=methode,
+                                     data=json.dumps(corps).encode() if corps is not None else None,
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(requete) as r:
+        return json.load(r)
+
+
+try:
+    node = shutil.which("node")
+    verifier("node est là (requis pour l'épreuve de page)", bool(node))
+    if node:
+        sortie = subprocess.run([node, os.path.join(ICI, "nouvelle_session.mjs"), f"{base}/?token=j"],
+                                capture_output=True, text=True, timeout=240)
+        m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
+        for nom in ("bureau", "telephone"):
+            o, op, c = (m.get(f"{nom}:{k}", {}) for k in ("ouvert", "options", "cree"))
+            verifier(f"{nom} : le formulaire montre l'agent et Créer, sur une ligne",
+                     o.get("formulaire") and o.get("agentVu") and o.get("creerVu") and o.get("memeLigne"), str(o))
+            verifier(f"{nom} : version, fournisseur et modèle sont repliés sous Options",
+                     o.get("optionsOuvertes") is False and o.get("champsVus") == [], str(o))
+            verifier(f"{nom} : la ligne Options dit le choix en cours",
+                     o.get("resume", "").startswith("· sans version · API compatible OpenAI · premier modèle"), str(o.get("resume")))
+            verifier(f"{nom} : Options ouvert, les champs se montrent",
+                     op.get("optionsOuvertes") is True and len(op.get("champsVus", [])) == 3, str(op))
+            verifier(f"{nom} : la ligne Options suit le modèle tapé", op.get("resume", "").endswith("· m1"), str(op.get("resume")))
+            verifier(f"{nom} : la page ne défile pas en largeur", o.get("largeurPage", 9999) <= (390 if nom == "telephone" else 1280), str(o))
+            verifier(f"{nom} : Créer ouvre la session et donne le focus à la saisie",
+                     c.get("formulaire") is False and c.get("focus") == "instruction", str(c))
+finally:
+    srv.shutdown()
+    srv.server_close()
+    shutil.rmtree(coffre, ignore_errors=True)
+    shutil.rmtree(donnees, ignore_errors=True)
+
+sys.exit(1 if echecs else 0)

@@ -177,7 +177,7 @@ retirer une assertion sans la remplacer.
 
 1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
-3. Le tri des réglages et la nouvelle session en deux temps.
+3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie.
 4. Le manifeste.
 5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
 

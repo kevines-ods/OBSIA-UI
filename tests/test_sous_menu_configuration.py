@@ -66,6 +66,10 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
+        ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-equipes", "bouton-sous-agents",
+                      "bouton-voix", "bouton-fichiers", "bouton-terminal",
+                      "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-mise-a-jour",
+                      "bouton-tests", "bouton-apparence"]
         entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
@@ -110,7 +114,15 @@ def main():
             k = g("clavier-ouvert")
             verifier(f"{app} : au clavier, Entrée ouvre le menu sur sa première entrée",
                      k.get("menuOuvert") and k.get("focus") == "bouton-contexte", str(k))
-            verifier(f"{app} : ↓ passe à l'entrée suivante", g("clavier-descend").get("focus") == "bouton-mcp", str(g("clavier-descend")))
+            # Remplace « ↓ mène à MCP » (étape 3, 2026-12-09) : MCP passe dans
+            # « Réglés une fois » ; sous Contexte vient Agents.
+            verifier(f"{app} : ↓ passe à l'entrée suivante, par-dessus l'intertitre",
+                     g("clavier-descend").get("focus") == "bouton-agents", str(g("clavier-descend")))
+            verifier(f"{app} : deux groupes, dans l'ordre du DESIGN (§1 bis, étape 3)",
+                     # Sans terminal servi, son entrée est retirée de la page.
+                     k.get("ordre") == [e for e in ORDRE_MENU if e != "bouton-terminal" or e in (k.get("ordre") or [])],
+                     str(k.get("ordre")))
+            verifier(f"{app} : les intertitres se lisent sans se toucher", k.get("intertitresBoutons") == 0, str(k))
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))

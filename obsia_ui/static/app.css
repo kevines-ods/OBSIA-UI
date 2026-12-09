@@ -248,6 +248,23 @@
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
   #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
+  /* Nouvelle session en deux temps (DESIGN §1 bis, étape 3) : l'agent et
+     Créer sur une ligne, les options repliées dessous, leur choix lisible. */
+  #nouvelle-session .nouvelle-agent { align-self: center; font-size: .8rem; color: var(--text-muted); }
+  #nouvelle-session #nouveau-agent { flex: 1 1 10rem; min-width: 0; }
+  .nouvelle-options { flex: 1 1 100%; }
+  .nouvelle-options summary { cursor: pointer; font-size: .8rem; color: var(--text-muted); padding: 4px 0; }
+  .nouvelle-options .resume-options { color: var(--text); }
+  .nouvelle-options-champs { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
+  .nouvelle-options-champs > * { flex: 1 1 12rem; min-width: 0; }
+  /* Deux groupes (DESIGN §1 bis, étape 3) : un intertitre discret, qui se lit
+     sans se toucher — ce n'est pas un bouton. */
+  .intertitre-menu {
+    margin: var(--space-2) 0 2px; padding: 0 8px;
+    font-family: "JetBrains Mono", monospace; font-size: .68rem; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: .06em;
+  }
+  .intertitre-menu:first-child { margin-top: 2px; }
   /* Le sous-menu Apparence (tranche C2) : même apparence que le menu
   Configuration — par-dessus la page, pas en flux (relecture #84, M1). */
   #menu-apparence {
@@ -737,6 +754,8 @@
       text-transform: uppercase; letter-spacing: .06em;
     }
     #menu-configuration > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+    #menu-configuration .intertitre-menu { margin-top: var(--space-4); padding: 0; }
+    #menu-configuration .intertitre-menu:first-of-type { margin-top: 0; }
     #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; }
     /* Le retour d'un écran plein se tient à gauche, comme partout au téléphone. */
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }

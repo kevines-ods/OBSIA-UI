@@ -687,6 +687,7 @@ document.getElementById("bouton-nouvelle").onclick = () => {
     versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
     versionDefautNouvelleSession = defaut || "";
     remplirVersionsNouvelleSession();
+    resumerOptionsDeSession();
   });
 };
 
@@ -701,6 +702,27 @@ function alignerChampsDeSession() {
 }
 
 document.getElementById("nouveau-version").addEventListener("change", alignerChampsDeSession);
+
+// La ligne « Options » dit le choix en cours sans qu'on ait à l'ouvrir
+// (DESIGN §1 bis, étape 3) : la version, sinon le fournisseur et le modèle.
+function resumerOptionsDeSession() {
+  const resume = document.getElementById("resume-options");
+  if (!resume) return;
+  const texteChoisi = (id) => {
+    const champ = document.getElementById(id);
+    const option = champ && champ.options ? champ.options[champ.selectedIndex] : null;
+    return option ? option.textContent.trim() : "";
+  };
+  const version = document.getElementById("nouveau-version").value;
+  const modele = document.getElementById("nouveau-modele").value.trim();
+  resume.textContent = version
+    ? `· ${texteChoisi("nouveau-version")}`
+    : `· sans version · ${texteChoisi("nouveau-fournisseur")} · ${modele || "premier modèle"}`;
+}
+for (const id of ["nouveau-agent", "nouveau-version", "nouveau-fournisseur"]) {
+  document.getElementById(id).addEventListener("change", resumerOptionsDeSession);
+}
+document.getElementById("nouveau-modele").addEventListener("input", resumerOptionsDeSession);
 
 // Créer une session en désignant l'agent : le panneau ne se ferme qu'une fois la
 // session réellement ouverte. Un agent refusé (inconnu du coffre, hors de la zone
@@ -719,7 +741,10 @@ document.getElementById("bouton-creer").onclick = () => {
       : { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
-    choisirSession(session.id);
+    await choisirSession(session.id);
+    // La session ouverte, on écrit : le focus va à la saisie.
+    const saisie = document.getElementById("instruction");
+    if (saisie && !saisie.disabled && typeof saisie.focus === "function") saisie.focus();
   });
 };
 
