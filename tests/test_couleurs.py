@@ -121,6 +121,9 @@ try:
             verifier(f"{sc} : couleur posée, accent {accent}, fond {fond}, cochée et gardée",
                      x.get("couleur") == c and x.get("accent") == accent and x.get("fond") == fond
                      and x.get("presse") == [c] and x.get("garde") == c, str(x))
+        for sc in ("depart", "obsia-sombre", "violet-sombre", "violet-clair", "obsia-clair", "bleu"):
+            x = m.get(sc, {})
+            verifier(f"{sc} : le nom OBSIA prend la couleur choisie", x.get("titre") == x.get("accent"), str([x.get("titre"), x.get("accent")]))
         for sc in ("obsia-sombre", "violet-clair", "obsia-auto-clair"):
             x = m.get(sc, {})
             verifier(f"{sc} : la barre système prend le fond affiché", x.get("meta") == x.get("fond"), str(x))

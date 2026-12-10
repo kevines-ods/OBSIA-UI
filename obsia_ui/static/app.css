@@ -84,7 +84,9 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; }
   h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
-  #titre-app { display: inline-flex; align-items: center; gap: var(--space-2); }
+  /* Le nom prend la couleur choisie dans Apparence, comme l'icône porte la
+     sienne (2026-12-10) ; l'accent se lit sur le fond dans toutes les palettes. */
+  #titre-app { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--accent); }
   .logo-app { width: 24px; height: 24px; flex: none; border-radius: 6px; }
   /* La colonne unique de `main` prenait le `min-content` de son contenu : la
      rangée de boutons de la barre supérieure élargissait donc toute la page

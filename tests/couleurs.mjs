@@ -10,6 +10,9 @@ const MESURE = `(() => {
   return {
     couleur: document.documentElement.getAttribute("data-couleur"),
     accent: s.getPropertyValue("--accent").trim().toUpperCase(),
+    // Le nom OBSIA prend la couleur (2026-12-10) : sa teinte calculée, en #RRGGBB.
+    titre: (() => { const m = getComputedStyle(document.getElementById("titre-app")).color.match(/\\d+/g).slice(0, 3);
+      return "#" + m.map((x) => Number(x).toString(16).padStart(2, "0")).join("").toUpperCase(); })(),
     fond: s.getPropertyValue("--bg").trim().toUpperCase(),
     meta: (document.querySelector('meta[name="theme-color"]').getAttribute("content") || "").toUpperCase(),
     garde: localStorage.getItem("obsia.couleur"),

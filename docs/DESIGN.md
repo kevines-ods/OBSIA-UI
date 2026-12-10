@@ -415,7 +415,8 @@ d'origine, par défaut), **OBSIA** (le vert du logo, `#52B788` en sombre) et
 thème (texte ≥ 4,5:1 sur les trois fonds, trait franc ≥ 3:1) ; elle teinte
 fonds, accent et bulle, et laisse les couleurs d'état (ok, avertissement,
 erreur) à celles du thème. Le choix se garde sur l'appareil (`obsia.couleur`),
-la barre système prend le fond affiché. `test_couleurs` vérifie les contrastes
+la barre système prend le fond affiché, et le nom « OBSIA » de la barre du haut
+prend l'accent de la couleur. `test_couleurs` vérifie les contrastes
 depuis le CSS et le choix dans la page.
 
 ## 4. Densité
