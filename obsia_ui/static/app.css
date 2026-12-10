@@ -289,6 +289,10 @@
   /* Tant que le panneau d'appairage est affiché, le refus « jeton manquant ou
      invalide » se tait : le panneau dit la même chose, en clair. */
   body:has(#sans-jeton:not([hidden])) #refus { display: none !important; }
+  /* Sans appairage, la saisie et la barre d'état ne servent à rien : elles
+     se cachent (2026-12-10). */
+  body:has(#sans-jeton:not([hidden])) #zone-saisie,
+  body:has(#sans-jeton:not([hidden])) #barre-etat { display: none !important; }
   /* Nouvelle session en deux temps (DESIGN §1 bis, étape 3) : l'agent et
      Créer sur une ligne, les options repliées dessous, leur choix lisible. */
   #nouvelle-session .nouvelle-agent { align-self: center; font-size: .8rem; color: var(--text-muted); }
