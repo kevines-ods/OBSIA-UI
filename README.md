@@ -484,6 +484,7 @@ python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un
 python3 tests/test_nouvelle_session.py  # nouvelle session en deux temps : l'agent et Créer, les options repliées qui disent le choix (DESIGN §1 bis)
 python3 tests/test_installation.py  # l'application s'installe : manifeste sans erreur ni jeton ; sans jeton, la page propose d'appairer (DESIGN §1 bis)
 python3 tests/test_theme_clair.py  # thème clair : suit l'appareil sauf choix dans Apparence, contrastes ≥ 4,5:1 dans les deux thèmes (DESIGN §3)
+python3 tests/test_apparence_lisible.py  # menu Apparence : trois parties titrées avec aide, schémas des colonnes, ligne du téléphone, portée écrite
 python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent », commande d'une autorisation automatique) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main, dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau

@@ -130,16 +130,35 @@ function construireMenuApparence() {
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-labelledby", "bouton-apparence");
   menu.hidden = true;
+  // Trois parties titrées, chacune avec sa phrase d'aide (2026-12-10) : un
+  // utilisateur qui découvre l'interface lit ce que chaque partie règle.
+  const partie = (id, titre, aide, classe) => {
+    const bloc = document.createElement("div");
+    bloc.id = id;
+    bloc.className = "partie-apparence" + (classe ? " " + classe : "");
+    bloc.setAttribute("role", "group");
+    const t = document.createElement("p");
+    t.className = "titre-partie";
+    t.id = id + "-titre";
+    t.textContent = titre;
+    bloc.setAttribute("aria-labelledby", t.id);
+    bloc.appendChild(t);
+    if (aide) {
+      const a = document.createElement("p");
+      a.className = "aide-partie";
+      a.id = id + "-aide";
+      a.textContent = aide;
+      bloc.setAttribute("aria-describedby", a.id);
+      bloc.appendChild(a);
+    }
+    menu.appendChild(bloc);
+    return bloc;
+  };
   // Le thème (DESIGN §3, 2026-12-09) : Auto, Sombre, Clair, en tête du menu.
-  const themes = document.createElement("div");
-  themes.id = "choix-theme";
-  themes.className = "choix-theme";
-  themes.setAttribute("role", "group");
-  themes.setAttribute("aria-label", "Thème");
-  const titreTheme = document.createElement("span");
-  titreTheme.className = "titre-colonne";
-  titreTheme.textContent = "Thème";
-  themes.appendChild(titreTheme);
+  const themes = partie("choix-theme", "Thème", "Auto suit le réglage clair ou sombre de l'appareil.", "choix-theme");
+  const rangee = document.createElement("div");
+  rangee.className = "rangee-theme";
+  themes.appendChild(rangee);
   for (const [valeur, libelle] of [["auto", "Auto"], ["sombre", "Sombre"], ["clair", "Clair"]]) {
     const b = document.createElement("button");
     b.type = "button";
@@ -147,15 +166,36 @@ function construireMenuApparence() {
     b.textContent = libelle;
     if (valeur === "auto") b.title = "Suit le réglage clair ou sombre de l'appareil";
     b.onclick = () => { appliquerTheme(valeur); rafraichirMenuApparence(); };
-    themes.appendChild(b);
+    rangee.appendChild(b);
   }
-  menu.appendChild(themes);
-  // Les cinq dispositions, dans l'ordre.
+  // Au téléphone, l'écran s'organise en onglets : colonnes et panneaux ne s'y
+  // appliquent pas (DESIGN §1 bis). La page le dit au lieu de les montrer.
+  const telephone = document.createElement("p");
+  telephone.id = "apparence-telephone";
+  telephone.className = "aide-partie apparence-telephone";
+  telephone.textContent = "Au téléphone, l'écran s'organise en onglets. Les colonnes et les panneaux se règlent depuis un ordinateur.";
+  menu.appendChild(telephone);
+  // Les cinq dispositions, dans l'ordre, chacune avec un schéma de ses colonnes.
+  const colonnesEcran = partie("choix-colonnes", "Colonnes de l'écran",
+    "Comment l'écran de l'ordinateur se partage.", "apparence-bureau");
   for (const preset of Object.keys(DISPOSITIONS_TOUTES_FAITES)) {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.preset = preset;
-    b.textContent = TITRES_PRESETS[preset] || preset;
+    const schema = document.createElement("span");
+    schema.className = "schema-colonnes";
+    schema.setAttribute("aria-hidden", "true");
+    // La largeur relative de chaque colonne se lit dans « minmax(0, Nfr) ».
+    for (const largeur of DISPOSITIONS_TOUTES_FAITES[preset]) {
+      const c = document.createElement("span");
+      const m = /(\d+(?:\.\d+)?)fr/.exec(largeur);
+      c.style.flexGrow = m ? m[1] : "1";
+      schema.appendChild(c);
+    }
+    b.appendChild(schema);
+    const nom = document.createElement("span");
+    nom.textContent = TITRES_PRESETS[preset] || preset;
+    b.appendChild(nom);
     // L'annonce du tiroir part après l'enregistrement : dans le corps de
     // l'action, « tenter » la lèverait à l'aboutissement du POST, avant qu'on
     // ait pu la lire (relecture #84, 2e passe, M4-bis). Et seulement si le POST
@@ -169,14 +209,23 @@ function construireMenuApparence() {
         rafraichirMenuApparence();
       });
     };
-    menu.appendChild(b);
+    colonnesEcran.appendChild(b);
   }
   // La liste des modules placés, par colonne, et ceux au tiroir.
+  const panneaux = partie("choix-panneaux", "Panneaux affichés",
+    "Où chaque panneau s'affiche. « Au tiroir » : masqué de l'écran, il s'ouvre depuis Configuration.",
+    "apparence-bureau");
   const liste = document.createElement("div");
   liste.id = "liste-placement";
   liste.setAttribute("role", "group");
   liste.setAttribute("aria-label", "Placement des modules");
-  menu.appendChild(liste);
+  panneaux.appendChild(liste);
+  // La portée, écrite (2026-12-10) : ce que touche un changement ici — le
+  // réglage par défaut, ou cette seule conversation (tranche D, US-53).
+  const portee = document.createElement("p");
+  portee.id = "portee-disposition";
+  portee.className = "aide-partie";
+  panneaux.appendChild(portee);
   // « Revenir à la disposition par défaut » (tranche D, US-53) : efface la
   // copie propre de la conversation courante. Visible seulement quand une
   // copie propre existe — sans copie, il n'y a rien à effacer.
@@ -185,7 +234,7 @@ function construireMenuApparence() {
   defaut.type = "button";
   defaut.textContent = "Revenir à la disposition par défaut";
   defaut.onclick = () => { tenter(() => revenirAuDefaut()).then(rafraichirMenuApparence); };
-  menu.appendChild(defaut);
+  panneaux.appendChild(defaut);
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     entree.setAttribute("aria-expanded", "false");
@@ -207,7 +256,9 @@ function construireMenuApparence() {
   };
   menu.addEventListener("click", (e) => { if (e.target.closest("button")) e.stopPropagation(); });
   menu.addEventListener("keydown", (e) => {
-    const listeBoutons = [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    // Seuls les boutons rendus : au téléphone, les parties du bureau sont
+    // cachées par leur conteneur, pas par le bouton lui-même.
+    const listeBoutons = [...menu.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0);
     const i = listeBoutons.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
     else if (!listeBoutons.length) return;
@@ -241,6 +292,15 @@ function rafraichirMenuApparence() {
   // « Revenir au défaut » n'a de sens qu'avec une copie propre (tranche D).
   const defaut = document.getElementById("bouton-defaut-disposition");
   if (defaut) defaut.style.display = dispositionPropre ? "" : "none";
+  const portee = document.getElementById("portee-disposition");
+  if (portee) {
+    const cible = cibleCourante();
+    portee.textContent = !cible
+      ? "Ces réglages valent par défaut, pour les conversations qui n'ont pas leur propre disposition."
+      : dispositionPropre
+        ? (cible.startsWith("chantier:") ? "Ce chantier a sa propre disposition." : "Cette conversation a sa propre disposition.")
+        : (cible.startsWith("chantier:") ? "Un changement ici ne vaudra que pour ce chantier." : "Un changement ici ne vaudra que pour cette conversation.");
+  }
   // Reconstruit la liste des modules placés, par colonne.
   const liste = document.getElementById("liste-placement");
   if (!liste) return;

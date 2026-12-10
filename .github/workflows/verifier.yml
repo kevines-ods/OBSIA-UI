@@ -334,6 +334,7 @@ jobs:
           lancer python3 tests/test_installation.py
           # Le thème clair (DESIGN §3).
           lancer python3 tests/test_theme_clair.py
+          lancer python3 tests/test_apparence_lisible.py
           # 2026-11-17 : les blocs d'information du fil — commande du harnais,
           # outils appelés, avis et erreurs longs, aperçu d'une demande ou
           # d'un message, suivi d'un sous-agent, « où vit ce sous-agent » — se

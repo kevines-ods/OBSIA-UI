@@ -340,6 +340,23 @@ identiques. Il recalcule aussi les rapports dans le navigateur, pour les deux th
 
 - **Limite** : l'écran de démarrage de l'application installée reste sombre
   (`background_color` du manifeste, une seule valeur).
+### Le menu Apparence lisible (2026-12-10)
+
+Retour de l'utilisateur : le menu n'était ni ergonomique ni compréhensible pour qui
+découvre l'interface. Deux tranches.
+
+1. **Livrée le 2026-12-10.** Trois parties titrées, chacune avec une phrase d'aide :
+   **Thème** (Auto suit l'appareil), **Colonnes de l'écran** (un petit schéma des
+   colonnes devant chaque disposition, caché aux lecteurs d'écran) et **Panneaux
+   affichés**. Au téléphone, où l'écran s'organise en onglets, les deux dernières ne
+   se montrent pas : une ligne dit pourquoi. La **portée** d'un changement est
+   écrite : le réglage par défaut sans conversation choisie, sinon « ne vaudra que
+   pour cette conversation » (ou ce chantier), puis « a sa propre disposition »
+   avec le bouton de retour, qui apparaît désormais dès le premier changement.
+   `tests/test_apparence_lisible.py`.
+2. **À faire.** Une liste « Où l'afficher : Masqué / À gauche / Au centre / À
+   droite » par panneau remplace « Colonne 1 », « → 1 », « ◀ ▶ ✕ » et « Au tiroir ».
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien

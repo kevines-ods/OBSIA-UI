@@ -140,7 +140,11 @@ async function enregistrerDisposition(disposition) {
   const cible = cibleCourante();
   const corps = cible ? { ...disposition, cible } : disposition;
   try {
-    return await appel("POST", "/disposition", corps);
+    const rep = await appel("POST", "/disposition", corps);
+    // Enregistrée pour une conversation, la disposition en est désormais la
+    // copie propre : le menu le dit, et propose d'y renoncer (2026-12-10).
+    if (cible) dispositionPropre = true;
+    return rep;
   } catch (e) {
     if (e instanceof Refus) {
       throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + masquerChemin(e.raison)
