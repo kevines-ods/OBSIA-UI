@@ -326,6 +326,7 @@ jobs:
           lancer python3 tests/test_barre_onglets.py
           lancer python3 tests/test_panneaux_sans_blancs.py
           lancer python3 tests/test_saisie_compacte.py
+          lancer python3 tests/test_couleurs.py
           # DESIGN §1 bis, étape 2 : les mesures au doigt (Chromium).
           lancer python3 tests/test_mesures_doigt.py
           # DESIGN §5 : le signal « travail en cours » du fil (Chromium).

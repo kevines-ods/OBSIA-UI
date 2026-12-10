@@ -41,6 +41,46 @@
       --bulle-vous: #DDE6FF; --bulle-vous-bord: #9DB3F2; --line-strong: #7B8398;
       color-scheme: light;
   }
+  /* Les couleurs (2026-12-10) : « OBSIA », le vert du logo, et « Violet »,
+     à côté du bleu d'origine. Chacune a son sombre et son clair, aux mêmes
+     seuils (texte ≥ 4,5:1 sur les trois fonds, trait franc ≥ 3:1). Comme pour
+     le thème clair, le bloc clair est écrit deux fois (requête média et choix
+     explicite) ; test_couleurs vérifie les copies et les contrastes. Les
+     couleurs d'état (ok, avertissement, erreur) restent celles du thème. */
+  :root[data-couleur="obsia"] {
+      --bg: #0A110F; --surface: #111A17; --surface-2: #17231F; --border: #213029;
+      --text: #E4ECE8; --text-muted: #8A9E95; --accent: #52B788; --accent-text-on: #0A110F;
+      --bulle-vous: #173A2C; --bulle-vous-bord: #24573F; --line-strong: #5A7A6C;
+  }
+  @media (prefers-color-scheme: light) {
+    :root[data-couleur="obsia"]:not([data-theme="sombre"]) {
+      --bg: #F4F8F6; --surface: #FFFFFF; --surface-2: #E8F0EC; --border: #C5D6CD;
+      --text: #13201B; --text-muted: #4E6259; --accent: #1E7A50; --accent-text-on: #FFFFFF;
+      --bulle-vous: #D8EFE3; --bulle-vous-bord: #8CC7A8; --line-strong: #74897F;
+    }
+  }
+  :root[data-couleur="obsia"][data-theme="clair"] {
+      --bg: #F4F8F6; --surface: #FFFFFF; --surface-2: #E8F0EC; --border: #C5D6CD;
+      --text: #13201B; --text-muted: #4E6259; --accent: #1E7A50; --accent-text-on: #FFFFFF;
+      --bulle-vous: #D8EFE3; --bulle-vous-bord: #8CC7A8; --line-strong: #74897F;
+  }
+  :root[data-couleur="violet"] {
+      --bg: #0E0B14; --surface: #16121F; --surface-2: #1E1929; --border: #2A2338;
+      --text: #E9E6EF; --text-muted: #9890AB; --accent: #A78BFA; --accent-text-on: #0E0B14;
+      --bulle-vous: #2E2350; --bulle-vous-bord: #44357A; --line-strong: #73679A;
+  }
+  @media (prefers-color-scheme: light) {
+    :root[data-couleur="violet"]:not([data-theme="sombre"]) {
+      --bg: #F7F6FA; --surface: #FFFFFF; --surface-2: #EEEBF4; --border: #D0C9DD;
+      --text: #1A1622; --text-muted: #5A536B; --accent: #6D3FD1; --accent-text-on: #FFFFFF;
+      --bulle-vous: #E7DFFB; --bulle-vous-bord: #B7A3F0; --line-strong: #807896;
+    }
+  }
+  :root[data-couleur="violet"][data-theme="clair"] {
+      --bg: #F7F6FA; --surface: #FFFFFF; --surface-2: #EEEBF4; --border: #D0C9DD;
+      --text: #1A1622; --text-muted: #5A536B; --accent: #6D3FD1; --accent-text-on: #FFFFFF;
+      --bulle-vous: #E7DFFB; --bulle-vous-bord: #B7A3F0; --line-strong: #807896;
+  }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", sans-serif; }
   h1 { font-family: "Space Grotesk"; font-size: 1.1rem; margin: 0; }
@@ -321,6 +361,11 @@
   .schema-colonnes > span { flex-basis: 0; border: 1px solid var(--text-muted); border-radius: 2px; }
   #choix-colonnes button[aria-pressed="true"] .schema-colonnes > span { border-color: var(--accent); }
   .choix-theme button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  /* La pastille de chaque couleur, peinte de sa propre teinte (2026-12-10). */
+  .pastille-couleur { display: inline-block; width: .8em; height: .8em; margin-right: .4em; border-radius: 50%; vertical-align: -.05em; }
+  .pastille-couleur[data-pastille="bleu"] { background: #6C8EFF; }
+  .pastille-couleur[data-pastille="obsia"] { background: #52B788; }
+  .pastille-couleur[data-pastille="violet"] { background: #A78BFA; }
   /* Deux groupes (DESIGN §1 bis, étape 3) : un intertitre discret, qui se lit
      sans se toucher — ce n'est pas un bouton. */
   .intertitre-menu {

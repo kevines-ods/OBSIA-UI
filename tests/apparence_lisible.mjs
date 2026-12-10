@@ -121,9 +121,10 @@ try {
   const cycle = await n.evaluer(`(() => { const auto = document.querySelector('#menu-apparence [data-theme="auto"]'); auto.focus();
     const suite = [];
     // Quatre pas depuis 2026-12-10 : le ‹ de l'écran plein compte parmi les boutons visibles.
-    for (let i = 0; i < 4; i++) {
+    // Sept depuis la partie « Couleur » (même jour) : ses trois boutons s'y ajoutent.
+    for (let i = 0; i < 7; i++) {
       document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-      suite.push(document.activeElement.dataset.theme || document.activeElement.id || document.activeElement.textContent);
+      suite.push(document.activeElement.dataset.theme || document.activeElement.dataset.couleur || document.activeElement.id || document.activeElement.textContent);
     }
     return suite; })()`);
   emettre({ scenario: "telephone", ...mesure, cycle });

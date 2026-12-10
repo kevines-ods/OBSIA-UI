@@ -25,6 +25,26 @@ function themeAffiche() {
   if (t !== "auto") return t;
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches ? "clair" : "sombre";
 }
+// La couleur (2026-12-10) : la teinte de l'interface, indépendante du clair ou
+// du sombre — « bleu » (celle d'origine), « obsia » (le vert du logo),
+// « violet ». Gardée sur cet appareil (`obsia.couleur`), posée en
+// `data-couleur` sur la racine ; « bleu » n'en pose pas.
+const COULEURS = ["bleu", "obsia", "violet"];
+function couleurChoisie() {
+  const c = localStorage.getItem("obsia.couleur");
+  return COULEURS.includes(c) ? c : "bleu";
+}
+function appliquerCouleur(choix) {
+  if (choix !== undefined) {
+    if (choix === "bleu") localStorage.removeItem("obsia.couleur");
+    else localStorage.setItem("obsia.couleur", choix);
+  }
+  const racine = document.documentElement;
+  const c = couleurChoisie();
+  if (racine && c === "bleu") racine.removeAttribute("data-couleur");
+  else if (racine) racine.setAttribute("data-couleur", c);
+  appliquerTheme();
+}
 function appliquerTheme(choix) {
   if (choix !== undefined) {
     if (choix === "auto") localStorage.removeItem("obsia.theme");
@@ -35,9 +55,11 @@ function appliquerTheme(choix) {
   if (racine && t === "auto") racine.removeAttribute("data-theme");
   else if (racine) racine.setAttribute("data-theme", t);
   const meta = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
-  if (meta) meta.setAttribute("content", themeAffiche() === "clair" ? "#F6F7F9" : "#0B0E14");
+  // La barre système prend le fond réellement affiché, couleur comprise.
+  const fond = typeof getComputedStyle === "function" && racine ? getComputedStyle(racine).getPropertyValue("--bg").trim() : "";
+  if (meta) meta.setAttribute("content", fond || (themeAffiche() === "clair" ? "#F6F7F9" : "#0B0E14"));
 }
-appliquerTheme();
+appliquerCouleur();
 if (typeof matchMedia === "function") {
   const systeme = matchMedia("(prefers-color-scheme: light)");
   if (systeme.addEventListener) systeme.addEventListener("change", () => appliquerTheme());

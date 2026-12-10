@@ -64,10 +64,12 @@ try:
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
         b, t = m.get("bureau", {}), m.get("telephone", {})
-        verifier("bureau : trois parties titrées, dans l'ordre",
-                 b.get("titres") == ["Thème", "Colonnes de l'écran", "Panneaux affichés"], str(b.get("titres")))
+        # Remplace « trois parties » : la partie « Couleur » (2026-12-10) suit le
+        # thème ; elle a, elle aussi, sa phrase d'aide.
+        verifier("bureau : quatre parties titrées, dans l'ordre",
+                 b.get("titres") == ["Thème", "Couleur", "Colonnes de l'écran", "Panneaux affichés"], str(b.get("titres")))
         verifier("bureau : chaque partie porte sa phrase d'aide, reliée par aria-describedby",
-                 b.get("aides") == 3, str(b.get("aides")))
+                 b.get("aides") == 4, str(b.get("aides")))
         verifier("bureau : la ligne du téléphone ne se montre pas", b.get("ligneTelephone") is False, str(b))
         verifier("bureau : chaque disposition montre un schéma d'autant de colonnes qu'elle en a",
                  b.get("schemas") == {"deux-fil-large": 2, "trois-fil-centre": 3, "trois-egales": 3,
@@ -109,13 +111,16 @@ try:
         verifier("téléphone : le menu prend toute la largeur", t.get("menuLargeur") == t.get("largeurFenetre"), str(t))
         verifier("téléphone : la ligne dit pourquoi colonnes et panneaux n'y sont pas",
                  t.get("ligneTelephone") is True and "onglets" in t.get("texteTelephone", ""), str(t))
-        verifier("téléphone : seul le thème se montre", t.get("titres") == ["Thème"], str(t.get("titres")))
+        # Remplace « seul le thème se montre » : la couleur vaut aussi au téléphone
+        # (2026-12-10) ; colonnes et panneaux restent cachés.
+        verifier("téléphone : seuls le thème et la couleur se montrent", t.get("titres") == ["Thème", "Couleur"], str(t.get("titres")))
         # Remplace « entre les trois boutons visibles » (sombre, clair, auto) :
         # depuis 2026-12-10, Apparence est un écran plein au téléphone, et son ‹
         # de retour est un quatrième bouton visible ; les parties cachées du
         # bureau restent hors du cycle.
-        verifier("téléphone : les flèches ne circulent qu'entre les quatre boutons visibles (‹ et les trois thèmes)",
-                 t.get("cycle") == ["sombre", "clair", "retour-apparence", "auto"], str(t.get("cycle")))
+        # Puis, la partie « Couleur » ajoutée le même jour : sept boutons visibles.
+        verifier("téléphone : les flèches ne circulent qu'entre les sept boutons visibles (‹, trois thèmes, trois couleurs)",
+                 t.get("cycle") == ["sombre", "clair", "bleu", "obsia", "violet", "retour-apparence", "auto"], str(t.get("cycle")))
 finally:
     srv.shutdown()
     srv.server_close()

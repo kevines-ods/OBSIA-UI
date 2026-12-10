@@ -185,6 +185,27 @@ function construireMenuApparence() {
     b.onclick = () => { appliquerTheme(valeur); rafraichirMenuApparence(); };
     rangee.appendChild(b);
   }
+  // La couleur (2026-12-10) : la teinte, à côté du clair ou du sombre.
+  const couleurs = partie("choix-couleur", "Couleur", "La teinte des boutons et des liens, en clair comme en sombre.", "choix-theme");
+  const rangeeCouleur = document.createElement("div");
+  rangeeCouleur.className = "rangee-theme";
+  couleurs.appendChild(rangeeCouleur);
+  for (const [valeur, libelle] of [["bleu", "Bleu"], ["obsia", "OBSIA"], ["violet", "Violet"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.couleur = valeur;
+    const pastille = document.createElement("span");
+    pastille.className = "pastille-couleur";
+    pastille.dataset.pastille = valeur;
+    pastille.setAttribute("aria-hidden", "true");
+    b.appendChild(pastille);
+    const mot = document.createElement("span");
+    mot.textContent = libelle;
+    b.appendChild(mot);
+    if (valeur === "obsia") b.title = "Le vert du logo d'OBSIA";
+    b.onclick = () => { appliquerCouleur(valeur); rafraichirMenuApparence(); };
+    rangeeCouleur.appendChild(b);
+  }
   // Au téléphone, l'écran s'organise en onglets : colonnes et panneaux ne s'y
   // appliquent pas (DESIGN §1 bis). La page le dit au lieu de les montrer.
   const telephone = document.createElement("p");
@@ -331,6 +352,9 @@ function rafraichirMenuApparence() {
   const menu = document.getElementById("menu-apparence");
   if (!menu) return;
   // Coche le thème choisi.
+  for (const b of menu.querySelectorAll("[data-couleur]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.couleur === couleurChoisie()));
+  }
   for (const b of menu.querySelectorAll("[data-theme]")) {
     b.setAttribute("aria-pressed", String(b.dataset.theme === themeChoisi()));
   }

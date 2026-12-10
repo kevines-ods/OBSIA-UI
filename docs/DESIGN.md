@@ -406,6 +406,18 @@ de l'écran (233 px sur 844, mesuré). Le bouton ↻, à 44 px pour le doigt, im
 Au repos, la saisie passe de 233 à environ 128 px. Au bureau, rien ne change.
 `test_saisie_compacte` l'éprouve.
 
+### Les couleurs : OBSIA et Violet (2026-12-10)
+
+Le logo d'OBSIA est vert, l'interface était bleue. Apparence gagne une partie
+**« Couleur »**, à côté de « Thème » et indépendante de lui : **Bleu** (celle
+d'origine, par défaut), **OBSIA** (le vert du logo, `#52B788` en sombre) et
+**Violet**. Chaque couleur a son sombre et son clair, aux mêmes seuils que le
+thème (texte ≥ 4,5:1 sur les trois fonds, trait franc ≥ 3:1) ; elle teinte
+fonds, accent et bulle, et laisse les couleurs d'état (ok, avertissement,
+erreur) à celles du thème. Le choix se garde sur l'appareil (`obsia.couleur`),
+la barre système prend le fond affiché. `test_couleurs` vérifie les contrastes
+depuis le CSS et le choix dans la page.
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien
