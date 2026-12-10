@@ -395,6 +395,11 @@
   /* Sous-menus par agent (cadrage 2026-11-06) : la liste des versions d'un
      agent se déplie sous son nom, en retrait. */
   #liste-versions .sous-menu-agent { list-style: none; margin: 0 0 0 var(--space-3); padding: 0; }
+  /* Défaut par agent (2026-12-10) : l'étoile devant le nom, cible de 44 px. */
+  #liste-versions .sous-menu-agent > li { display: flex; align-items: center; gap: var(--space-2); }
+  #liste-versions .depart-agent { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--text-muted); font-size: 1.2em; padding: 0; }
+  #liste-versions .depart-agent[aria-pressed="true"] { color: var(--accent); }
+  #liste-versions .depart-agent:hover, #liste-versions .depart-agent:focus-visible { color: var(--accent); }
   #liste-sous-agents .nom-version { border: 0; background: transparent; padding: 0; font-weight: 500; color: var(--text); }
   /* Dans le flux, pas flottant (retour du 2026-11-14) : le panneau Agents vit
      dans un tiroir à `overflow: hidden`, qui rognait le menu flottant —

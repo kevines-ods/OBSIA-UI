@@ -646,11 +646,14 @@ function deplierGroupeAgent(groupe) {
 // recharge quand on change d'agent.
 // Cadrage des versions d'agent, M3 (2026-12-10) : le modèle par défaut est fixé
 // par agent — celui de sa version de départ, choisie comme le serveur la choisit
-// pour une conversation de chantier (`_version_pour_agent`) : la version par
-// défaut si elle est de cet agent, sinon sa première utilisable. « Sans
+// pour une conversation de chantier (`_version_pour_agent`) : sa version de
+// départ propre (étoile du panneau Agents), sinon la version par défaut si elle
+// est de cet agent, sinon sa première utilisable. « Sans
 // version » ne reste présélectionné que pour un agent qui n'en a aucune.
 let versionsNouvelleSession = [];
 let versionDefautNouvelleSession = "";
+// Défaut par agent (2026-12-10) : il passe devant la version par défaut commune.
+let defautsAgentsNouvelleSession = {};
 function remplirVersionsNouvelleSession() {
   const agent = document.getElementById("nouveau-agent").value;
   const liste = document.getElementById("nouveau-version");
@@ -658,7 +661,8 @@ function remplirVersionsNouvelleSession() {
   liste.innerHTML = `<option value="">— sans version —</option>`
     + siennes.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
   const utilisables = siennes.filter((v) => !v.orpheline && !v.outil_disparu);
-  const depart = utilisables.find((v) => v.id === versionDefautNouvelleSession) || utilisables[0];
+  const depart = utilisables.find((v) => v.id === defautsAgentsNouvelleSession[agent])
+    || utilisables.find((v) => v.id === versionDefautNouvelleSession) || utilisables[0];
   liste.value = depart ? depart.id : "";
   liste.dispatchEvent(new Event("change"));
 }
@@ -690,7 +694,8 @@ document.getElementById("bouton-nouvelle").onclick = () => {
       // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
       // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
       // que `coque.js` pour le choix de version d'une conversation ouverte.
-      const { versions, defaut } = await appel("GET", "/versions");
+      const { versions, defaut, defauts_agents } = await appel("GET", "/versions");
+      defautsAgentsNouvelleSession = defauts_agents && typeof defauts_agents === "object" ? defauts_agents : {};
       versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
       versionDefautNouvelleSession = defaut || "";
       remplirVersionsNouvelleSession();

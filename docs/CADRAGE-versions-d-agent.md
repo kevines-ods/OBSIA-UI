@@ -1,7 +1,8 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
 Statut : décidé (2026-12-09), option C. M1, M2a (favoris) et M2b (ligne
-« Modèle » du « + ») livrées et relues ; M3 livrée ; M4 reste.
+« Modèle » du « + ») livrées et relues ; M3 et M3 bis (défaut par agent)
+livrées ; M4 reste.
 
 ## Problème
 
@@ -185,6 +186,7 @@ indépendante).
 | M2a | Favoris au panneau Fournisseurs (`favoris.json`, `/favoris`) ; `tests/test_favoris.py` | livrée (2026-12-09) |
 | M2b | Ligne « Modèle » dans le « + », liste des favoris, reprise, garde shell grisée ; `tests/test_modele_plus.py` (téléphone) | livrée (2026-12-09) |
 | M3 | Version de départ présélectionnée par agent, son modèle au résumé de « Nouvelle conversation » ; `tests/test_nouvelle_session.py` | livrée (2026-12-10) |
+| M3 bis | Défaut par agent : l'étoile ☆ du panneau Agents fixe la version de départ d'un agent (`POST /versions/defaut-agent`, `defauts_agents` dans `versions.json`), devant la version par défaut commune, pour « Nouvelle session » et les conversations de chantier ; `tests/test_defaut_par_agent.py` | livrée (2026-12-10) |
 | M4 | Icône par agent | à faire |
 
 ## Décisions de l'utilisateur (2026-12-09)

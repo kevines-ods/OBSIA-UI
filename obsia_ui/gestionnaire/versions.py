@@ -32,6 +32,7 @@ class VersionsMixin:
                 "agents": declares,
                 "outils": _outils_connus(self.deps),
                 "defaut": self.deps.registre_versions.defaut(),
+                "defauts_agents": self.deps.registre_versions.defauts_agents(),
             })
         except mcp.McpIllisible as exc:
             self._json(500, {"erreur": str(exc)})
@@ -103,6 +104,20 @@ class VersionsMixin:
                 self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
                 return
             self._json(200, {"defaut": self.deps.registre_versions.defaut()})
+            return
+        if suite == ["defaut-agent"]:
+            # Le défaut propre à un agent (2026-12-10) : sa version de départ,
+            # devant la version par défaut commune.
+            agent, choisie = corps.get("agent"), corps.get("version")
+            if not isinstance(agent, str) or not agent or not isinstance(choisie, str):
+                self._json(400, {"erreur": "Attendu : un agent et une version (vide pour retirer)."})
+                return
+            try:
+                defauts = self.deps.registre_versions.fixer_defaut_agent(agent, choisie)
+            except module_versions.VersionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(200, {"defauts_agents": defauts})
             return
         if len(suite) != 2:
             self._json(404, {"erreur": "route inconnue"})
@@ -293,15 +308,19 @@ class VersionsMixin:
 
     def _version_pour_agent(self, agent: str) -> dict | None:
         """La version de départ d'une conversation de l'agent `agent`
-        (US-81) : la version par défaut si elle est de cet agent, sinon la
+        (US-81) : la version de départ propre à cet agent (2026-12-10), sinon
+        la version par défaut si elle est de cet agent, sinon la
         première de cet agent **dans l'ordre de création** (celui du
         registre) ; seules comptent celles dont l'outil est disponible sur
         cette machine."""
         candidates = [v for v in self.deps.registre_versions.lister()
                       if v["agent"] == agent and self._outil_valide(v["outil"])
                       and v.get("catalogue") != "sous-agent"]
+        propre = self.deps.registre_versions.defauts_agents().get(agent)
         defaut = self.deps.registre_versions.defaut()
-        return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
+        return (next((v for v in candidates if v["id"] == propre), None)
+                or next((v for v in candidates if v["id"] == defaut), None)
+                or (candidates[0] if candidates else None))
 
     def _version_du_membre(self, session, agent: str) -> dict | None:
         """La version que la ligne d'équipe `version:<nom>` de `agent` nomme,

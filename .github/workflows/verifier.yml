@@ -249,6 +249,7 @@ jobs:
           lancer python3 tests/test_changer_de_version.py
           lancer python3 tests/test_changer_de_modele.py
           lancer python3 tests/test_favoris.py
+          lancer python3 tests/test_defaut_par_agent.py
           lancer python3 tests/test_modele_plus.py
           # Phase 27, US-81 à 83 : version de départ d'une conversation de
           # chantier, changement de version tous outils, reprise vierge ou

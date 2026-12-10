@@ -396,6 +396,7 @@ python3 tests/test_sortie_des_suites.py           # aucune suite ne peut affiche
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
 python3 tests/test_changer_de_modele.py     # changer le seul modèle d'une conversation, la version reste
 python3 tests/test_favoris.py               # les modèles favoris, au panneau Fournisseurs
+python3 tests/test_defaut_par_agent.py       # la version de départ propre à chaque agent (étoile du panneau Agents)
 python3 tests/test_modele_plus.py           # la ligne « Modèle » du « + », dans Chromium au téléphone
 python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par cette liste
 python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives

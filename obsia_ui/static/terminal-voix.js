@@ -440,9 +440,24 @@ let dernieresVersions = [];
 let versionEnEdition = null;
 const modelesParOutil = new Map();
 
+// Défaut par agent (2026-12-10) : l'étoile devant chaque version la fixe comme
+// version de départ de son agent — celle qu'ouvrent « Nouvelle session » et une
+// conversation de chantier — devant la version par défaut commune. Un second
+// appui la retire. Une version orpheline ou sans outil n'en a pas : elle
+// n'ouvrirait rien.
+function boutonDepartAgent(v, defautsAgents) {
+  const actif = defautsAgents[v.agent] === v.id;
+  if ((v.orpheline || v.outil_disparu) && !actif) return "";
+  const titre = actif
+    ? `Version de départ de ${v.agent} — appuyer pour la retirer`
+    : `Faire de ${v.nom} la version de départ de ${v.agent}`;
+  return `<button type="button" class="depart-agent" data-depart-agent="${attribut(v.agent)}" data-depart-version="${attribut(actif ? "" : v.id)}" aria-pressed="${actif}" aria-label="${attribut(titre)}" title="${attribut(titre)}">${actif ? "★" : "☆"}</button>`;
+}
+
 function chargerVersions() {
   return tenter(async () => {
-    const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    const { versions, agents, outils, defaut, defauts_agents } = await appel("GET", "/versions");
+    const defautsAgents = defauts_agents && typeof defauts_agents === "object" ? defauts_agents : {};
     // Cadrage 2026-11-06 : deux catalogues. Seules les versions « agent » ouvrent
     // une conversation (choix de la conversation, version par défaut, liste du
     // panneau Agents) ; les « sous-agent » vivent dans leur propre page.
@@ -467,7 +482,7 @@ function chargerVersions() {
     // groupées sous leur agent, dépliable au clic (même motif que les menus).
     const groupes = groupesParAgent(versionsAgent);
     document.getElementById("liste-versions").innerHTML = versionsAgent.length
-      ? menuAgentsVersions(groupes, (v) => `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>`)
+      ? menuAgentsVersions(groupes, (v) => boutonDepartAgent(v, defautsAgents) + `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>`)
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
       // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
@@ -1028,6 +1043,22 @@ document.getElementById("agents").addEventListener("click", (e) => {
   if (groupe) {
     deplierGroupeAgent(groupe);
     return undefined;
+  }
+  const depart = e.target.closest ? e.target.closest("[data-depart-agent]") : null;
+  if (depart) {
+    const { departAgent: agent, departVersion: version } = depart.dataset;
+    return tenter(async () => {
+      await appel("POST", "/versions/defaut-agent", { agent, version });
+      await chargerVersions();
+      // Le focus reste sur l'étoile redessinée, dépliée sous son agent.
+      const groupe = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")]
+        .find((g) => g.dataset.groupeAgent === agent);
+      if (groupe && groupe.getAttribute("aria-expanded") !== "true") deplierGroupeAgent(groupe);
+      const etoile = [...document.querySelectorAll("#liste-versions [data-depart-agent]")]
+        .find((b) => b.dataset.departAgent === agent && b.getAttribute("aria-pressed") === "true")
+        || [...document.querySelectorAll("#liste-versions [data-depart-agent]")].find((b) => b.dataset.departVersion === version);
+      if (etoile && typeof etoile.focus === "function") etoile.focus();
+    });
   }
   const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
   if (!ouvrir) return undefined;
