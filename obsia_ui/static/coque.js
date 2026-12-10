@@ -639,8 +639,9 @@ chargerSessions();
   const gauche = document.getElementById("panneau-gauche");
   const tiroirs = document.getElementById("tiroirs");
   const menu = document.getElementById("menu-configuration");
-  // Les modules qu'on atteint depuis Conversations, et non depuis Réglages.
-  const depuisConversations = ["chantiers", "carnet"];
+  // Les écrans qu'on atteint depuis Conversations, et non depuis Réglages :
+  // « Nouvelle session » s'ouvre du « + » de la liste (vu le 2026-12-10).
+  const depuisConversations = ["chantiers", "carnet", "nouvelle-session"];
   const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 899px)").matches;
 

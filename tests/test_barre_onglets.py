@@ -95,6 +95,11 @@ try:
                  cf.get("focus") == "onglet-conversations", str(cf.get("focus")))
         verifier("Chantiers puis l'onglet Fil : le focus est sur l'onglet Fil",
                  cl.get("focus") == "onglet-fil" and cl.get("actif") == ["fil"], str(cl))
+        nv, nf = m.get("nouvelle", {}), m.get("nouvelle-fermee", {})
+        verifier("« + » des conversations : Nouvelle session ouverte, l'onglet Conversations est actif",
+                 nv.get("tiroirPlein") is True and nv.get("actif") == ["conversations"], str(nv))
+        verifier("Nouvelle session refermée par ‹ : le focus revient à l'onglet Conversations",
+                 nf.get("focus") == "onglet-conversations" and nf.get("actif") == ["fil"], str(nf))
         verifier("un onglet referme le menu ⋯ de la saisie", op.get("avant") is True and op.get("options") is False, str(op))
         verifier("les onglets disent l'écran qu'ils déplient",
                  c.get("deplie") == {"conversations": "true", "reglages": "false"}

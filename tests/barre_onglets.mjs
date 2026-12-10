@@ -93,6 +93,24 @@ try {
   await n.evaluer(geste("fil"));
   await attendre(400);
   emettre({ scenario: "chantiers-fil", ...(await n.evaluer(MESURE)) });
+  // « + » de la liste des conversations : Nouvelle session s'ouvre, l'onglet
+  // Conversations reste allumé (et non Réglages, vu le 2026-12-10) ; refermée
+  // par ‹, le focus revient à l'onglet Conversations. Un module des réglages
+  // ouvert juste avant : le retour du focus ne doit pas en dépendre.
+  await n.evaluer(`document.getElementById("bouton-agents").click()`);
+  await attendre(500);
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  await n.evaluer(geste("conversations"));
+  await attendre(400);
+  await n.evaluer(`(() => { const b = document.getElementById("bouton-plus-session"); b.focus(); b.click(); })()`);
+  await attendre(900);
+  emettre({ scenario: "nouvelle", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(`document.getElementById("fermer-tiroir").click()`);
+  await attendre(500);
+  emettre({ scenario: "nouvelle-fermee", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(geste("fil"));
+  await attendre(300);
   // Le menu ⋯ de la saisie ouvert, un onglet le referme.
   await n.evaluer(`document.getElementById("bouton-options").click()`);
   await attendre(300);
