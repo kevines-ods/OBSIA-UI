@@ -12,6 +12,9 @@ const MESURE = `(() => {
   const r = (id) => document.getElementById(id).getBoundingClientRect();
   return {
     panneau: !document.getElementById("sans-jeton").hidden,
+    // L'icône d'OBSIA en tête de la page d'appairage (2026-12-10), chargée sans jeton.
+    logo: (() => { const i = document.querySelector("#sans-jeton .logo-accueil"); if (!i) return null;
+      const b = i.getBoundingClientRect(); return { charge: i.complete && i.naturalWidth > 0, taille: [Math.round(b.width), Math.round(b.height)] }; })(),
     raison: document.getElementById("raison-appairage").hidden ? null : document.getElementById("raison-appairage").textContent.trim(),
     aide: document.getElementById("aide-appairage").textContent.trim() || null,
     invalide: champ.getAttribute("aria-invalid"),

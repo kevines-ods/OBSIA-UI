@@ -84,6 +84,8 @@ try:
         verifier("Chromium juge l'application installable", ne.get("installable") == [], str(ne.get("installable")))
         verifier("sans jeton, la page propose d'appairer l'appareil, sans refus en jargon au-dessus",
                  ne.get("panneau") is True and not ne.get("stocke") and ne.get("refus") is None, str(ne))
+        verifier("la page d'appairage montre l'icône d'OBSIA, chargée sans jeton",
+                 ne.get("logo") == {"charge": True, "taille": [64, 64]}, str(ne.get("logo")))
         verifier("au doigt, le champ fait 44 px et 16 px de texte, le bouton 44 px",
                  ne.get("doigt", {}).get("champ", [0, 0])[0] >= 44 and ne.get("doigt", {}).get("champ", [0, 0])[1] >= 16
                  and ne.get("doigt", {}).get("bouton", 0) >= 44, str(ne.get("doigt")))

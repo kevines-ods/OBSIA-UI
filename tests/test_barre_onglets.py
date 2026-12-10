@@ -132,6 +132,9 @@ try:
         for nom, x in (("au bureau", b), ("au téléphone", fil)):
             verifier(f"{nom}, l'icône d'OBSIA se voit à côté du titre, qui garde son nom",
                      x.get("logo") == {"charge": True, "taille": [24, 24], "nom": "OBSIA"}, str(x.get("logo")))
+        for nom, x in (("au bureau", b), ("au téléphone", fil)):
+            verifier(f"{nom}, le fil vide montre l'icône d'OBSIA en grand",
+                     x.get("logoFil") == {"charge": True, "taille": [64, 64]}, str(x.get("logoFil")))
         verifier("au bureau, le titre reste un titre", b.get("titre") == {"role": None, "tabindex": None}, str(b.get("titre")))
 finally:
     srv.shutdown()

@@ -299,7 +299,8 @@ function rendreTache(etat, aucuneSession = false) {
         + (!etat.version_id && !etat.equipe
           ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (${typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches ? "onglet Réglages" : "menu Configuration"}) pour choisir son outil et son modèle.`
           : "");
-    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
+    // L'icône d'OBSIA accueille le fil vide (2026-12-10).
+    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour

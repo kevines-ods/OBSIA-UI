@@ -36,6 +36,9 @@ const MESURE = `(() => {
     logo: (() => { const i = document.querySelector("#titre-app .logo-app"); if (!i) return null;
       return { charge: i.complete && i.naturalWidth > 0, taille: [Math.round(r(i).width), Math.round(r(i).height)],
         nom: document.getElementById("titre-app").textContent.trim() }; })(),
+    // Et en grand dans le fil vide (2026-12-10).
+    logoFil: (() => { const i = document.querySelector("#module-fil .etat-vide .logo-accueil"); if (!i) return null;
+      return { charge: i.complete && i.naturalWidth > 0, taille: [Math.round(r(i).width), Math.round(r(i).height)] }; })(),
     apparencePlein: plein("menu-apparence"),
     retourApparence: (() => { const b = document.getElementById("retour-apparence"); if (!b || !b.getClientRects().length) return null;
       return [Math.round(r(b).width), Math.round(r(b).height)]; })(),

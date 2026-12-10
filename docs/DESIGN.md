@@ -383,7 +383,8 @@ Chaque écran a été ouvert et regardé au téléphone. Ce qui en est sorti :
 - **Mise à jour** dit « Chargement de l'état du clone… » pendant la lecture de
   Git (quelques secondes, auparavant un panneau vide), et « non lu » si elle échoue.
 - **L'icône d'OBSIA** se voit à côté du titre de la barre du haut (24 px), la
-  même que l'onglet du navigateur et l'application installée.
+  même que l'onglet du navigateur et l'application installée ; en grand (64 px) en
+  tête de la page d'appairage et dans le fil vide.
 - **Le mot de l'écran** : le fil vide renvoie à l'« onglet Réglages » au
   téléphone, au « menu Configuration » au bureau.
 
