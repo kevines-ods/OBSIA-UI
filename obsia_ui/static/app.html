@@ -431,6 +431,11 @@
       <button id="bilan-refuser" type="button" hidden>Ne pas l'écrire</button>
     </div>
     <div class="lancer-row">
+      <!-- Au téléphone (2026-12-10) : la rangée « contexte » sous la saisie
+           laisse place à cette fine jauge colorée, au-dessus du champ ; le
+           compte et « Réinitialiser » passent dans le menu « + ». Elle ne
+           s'affiche que si une limite est connue (fenêtre ou seuil). -->
+      <div id="jauge-fine" class="jauge-fine" aria-hidden="true" hidden><span class="jauge-fine-remplie"></span></div>
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
       <!-- Phase 29 (US-86) : « Arrêter », un carré à côté d'« Envoyer » ;
            actif seulement pendant qu'un tour tourne. -->
@@ -463,6 +468,12 @@
               <option value="dangereux">⚠ Dangereux</option>
             </select>
             <span id="sorties-assumees" class="aide" aria-live="polite" hidden></span>
+            <!-- Au téléphone (2026-12-10) : le contexte se lit et se
+                 réinitialise ici, au lieu d'une rangée sous la saisie. -->
+            <div id="contexte-menu" class="contexte-menu">
+              <span id="jauge-menu" class="jauge-menu"></span>
+              <button type="button" id="bouton-reinitialiser-menu">↻ Réinitialiser le contexte</button>
+            </div>
           </div>
         </div>
         <button class="accent" id="bouton-lancer" disabled>Envoyer</button>

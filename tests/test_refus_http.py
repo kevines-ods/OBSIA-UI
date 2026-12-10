@@ -179,6 +179,8 @@ GESTES_ATTENDUS = [
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
+    # 2026-12-10 : le même geste depuis le menu « + » du téléphone.
+    "bouton-reinitialiser-menu:click",
     "bouton-reinitialiser:click",
     # Phase 18 : renommer la conversation ouverte. Le crayon de la barre est
     # parti le 2026-11-05 (il doublait celui de chaque ligne du panneau) : le

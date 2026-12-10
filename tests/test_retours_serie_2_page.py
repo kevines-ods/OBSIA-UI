@@ -102,8 +102,16 @@ def main():
             verifier(f"{cle} : n°13, la corbeille du haut a disparu, et le crayon aussi (tranche UX 2026-11-05)",
                      page.get("corbeilleHaut") is False and page.get("crayonHaut") is False, str(page))
             verifier(f"{cle} : n°10, plus de phrase sous « Envoyer »", page.get("phraseEnvoi") is False)
-            verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻ (les bornes sont au menu Contexte)",
-                     page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))
+            # Au téléphone, remplacé le 2026-12-10 (saisie compacte) : la rangée
+            # sous le fil disparaît, sa jauge devient une fine jauge au-dessus de
+            # la saisie et son ↻ passe au menu « + » — éprouvé par
+            # test_saisie_compacte. Au bureau, la règle n°11 reste entière.
+            if cle == "telephone":
+                verifier(f"{cle} : n°11, plus de rangée sous le fil (jauge et ↻ au menu « + », test_saisie_compacte)",
+                         page.get("barre") == [], str(page.get("barre")))
+            else:
+                verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻ (les bornes sont au menu Contexte)",
+                         page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))
             raz = page.get("boutonRaz") or {}
             verifier(f"{cle} : n°11, le bouton est une icône qui se nomme pour un lecteur d'écran",
                      raz.get("texte") == "↻" and "contexte" in raz.get("etiquette", ""), str(raz))

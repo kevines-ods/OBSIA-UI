@@ -1500,6 +1500,12 @@ const GESTES = [
     cible: "POST /sessions/s1/reinitialisation",
     declencher: (p) => p.cliquer("bouton-reinitialiser"),
   },
+  // 2026-12-10 : le même geste depuis le menu « + » du téléphone, même route.
+  {
+    geste: "bouton-reinitialiser-menu:click",
+    cible: "POST /sessions/s1/reinitialisation",
+    declencher: (p) => p.cliquer("bouton-reinitialiser-menu"),
+  },
   // Phase 13 : les serveurs MCP — ouvrir la liste, une lecture. Depuis la
   // phase 21, on n'embarque plus un outil ici, mais sur une version.
   { geste: "bouton-mcp:click", cible: "GET /mcp", declencher: (p) => p.cliquer("bouton-mcp") },

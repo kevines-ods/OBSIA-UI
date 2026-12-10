@@ -85,8 +85,11 @@ try:
         verifier("sans jeton, la page propose d'appairer l'appareil, sans refus en jargon au-dessus",
                  ne.get("panneau") is True and not ne.get("stocke") and ne.get("refus") is None, str(ne))
         verifier("la page d'appairage cache la saisie et la barre d'état", ne.get("saisieVue") == [], str(ne.get("saisieVue")))
-        verifier("appairé par le lien collé, la saisie et la barre d'état reviennent",
-                 lc.get("panneau") is False and lc.get("saisieVue") == ["zone-saisie", "barre-etat"], str(lc.get("saisieVue")))
+        # Remplace « la saisie et la barre d'état reviennent » : depuis la saisie
+        # compacte (2026-12-10), la barre d'état n'existe plus au téléphone — son
+        # contenu est dans le menu « + » (test_saisie_compacte).
+        verifier("appairé par le lien collé, la saisie revient",
+                 lc.get("panneau") is False and lc.get("saisieVue") == ["zone-saisie"], str(lc.get("saisieVue")))
         verifier("la page d'appairage montre l'icône d'OBSIA, chargée sans jeton",
                  ne.get("logo") == {"charge": True, "taille": [64, 64]}, str(ne.get("logo")))
         verifier("au doigt, le champ fait 44 px et 16 px de texte, le bouton 44 px",

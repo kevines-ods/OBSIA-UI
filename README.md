@@ -480,6 +480,7 @@ python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par dom
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
 python3 tests/test_barre_onglets.py  # au téléphone : barre d'onglets Fil, Conversations, Réglages ; écrans pleins ; « retour » rend le fil (DESIGN §1 bis)
 python3 tests/test_panneaux_sans_blancs.py  # au téléphone : aucun panneau n'affiche l'indentation du gabarit comme des lignes vides
+python3 tests/test_saisie_compacte.py  # au téléphone : fine jauge au-dessus du champ, contexte dans le menu « + », champ qui grandit
 python3 tests/test_mesures_doigt.py  # au doigt : aucune cible sous 44 px, aucun champ sous 16 px, cadre visible au repos (DESIGN §1 bis)
 python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un tour en cours ; immobiles si moins de mouvement (DESIGN §5)
 python3 tests/test_nouvelle_session.py  # nouvelle session en deux temps : l'agent et Créer, les options repliées qui disent le choix (DESIGN §1 bis)

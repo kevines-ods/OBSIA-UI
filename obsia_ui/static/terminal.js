@@ -885,6 +885,7 @@ document.getElementById("boucle-ouvrir").onclick = () => {
     const saisie = document.getElementById("instruction");
     await appel("POST", `/sessions/${idSessionCourante}/boucle`, { demande: saisie.value });
     saisie.value = "";
+    if (typeof Event === "function") saisie.dispatchEvent(new Event("input"));
     await rafraichir();
   });
 };
@@ -909,6 +910,7 @@ document.getElementById("bouton-lancer").onclick = () => {
     if (!champ.value.trim()) return;
     await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
     champ.value = "";
+    if (typeof Event === "function") champ.dispatchEvent(new Event("input"));  // la saisie reprend sa hauteur
     // 2026-11-18 (retour de Kev) : le message n'apparaissait qu'au retour dans
     // la conversation quand le flux était muet. On relit tout de suite : le
     // message s'affiche, et le tour en cours arme le filet de 15 s.

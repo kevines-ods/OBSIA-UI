@@ -525,6 +525,25 @@
   .menu-options { position: relative; flex: 0 0 auto; }
   .menu-options-liste { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: grid; gap: var(--space-2); min-width: 14rem; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
   .menu-options-liste[hidden] { display: none; }
+  /* Le contexte dans le menu « + » et la fine jauge : au téléphone seulement
+     (2026-12-10) ; au bureau, la barre d'état sous la saisie reste. */
+  .contexte-menu { display: none; }
+  .jauge-fine { display: none; }
+  @media (max-width: 899px) {
+    #barre-etat { display: none; }
+    .contexte-menu { display: grid; gap: var(--space-1, 4px); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+    .jauge-menu { font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); }
+    .jauge-menu .part { color: var(--text); }
+    #bouton-reinitialiser-menu { min-height: 44px; text-align: left; }
+    .jauge-fine:not([hidden]) { display: block; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden;
+      margin-bottom: calc(2px - var(--space-2)); }
+    .jauge-fine-remplie { display: block; height: 100%; width: 0; background: var(--accent); }
+    .jauge-fine[data-niveau="alerte"] .jauge-fine-remplie { background: var(--warn); }
+    .jauge-fine[data-niveau="atteint"] .jauge-fine-remplie { background: var(--error); }
+    /* La saisie part sur une ligne et grandit en écrivant (coque.js). */
+    #instruction { min-height: 44px; }
+    #instruction::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
   /* 2026-12-06 : le sous-menu agents → versions dans le « + » d'Envoyer.
      PR #323 : un agent déplié montre ses versions EN DESSOUS du titre, en
      retrait, sur toute la largeur du menu — pas à droite (le li en flex

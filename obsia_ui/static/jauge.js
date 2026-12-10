@@ -97,6 +97,30 @@ function mesureDuContexte(usage) {
 function afficherJauge(usage) {
   const jauge = document.getElementById("jauge");
   if (!jauge) return;
+  afficherJaugeTexte(jauge, usage);
+  // Le menu « + » du téléphone reprend le même texte (2026-12-10).
+  const menu = document.getElementById("jauge-menu");
+  if (menu) menu.innerHTML = jauge.innerHTML;
+  afficherJaugeFine(mesureDuContexte(usage));
+}
+
+// La fine jauge colorée au-dessus de la saisie, au téléphone (2026-12-10) :
+// la part de la limite, en couleur — accent, puis avertissement dès
+// l'alerte, puis erreur une fois la limite atteinte. Sans limite connue,
+// elle se cache : un trait vide se lirait « contexte vide ».
+function afficherJaugeFine(mesure) {
+  const fine = document.getElementById("jauge-fine");
+  if (!fine) return;
+  if (!mesure || mesure.limite === null) { fine.hidden = true; return; }
+  const part = mesure.valeur / mesure.limite;
+  fine.hidden = false;
+  if (fine.dataset) fine.dataset.niveau = part >= 1 ? "atteint" : part >= PART_DE_L_ALERTE ? "alerte" : "normal";
+  const remplie = typeof fine.querySelector === "function" ? fine.querySelector(".jauge-fine-remplie") : null;
+  if (remplie && remplie.style) remplie.style.width = `${Math.min(100, Math.max(0, Math.round(part * 100)))}%`;
+  fine.title = `Contexte : ${mesure.estime ? "≈ " : ""}${Math.round(part * 100)} % de ${mesure.nomLimite}`;
+}
+
+function afficherJaugeTexte(jauge, usage) {
   const mesure = mesureDuContexte(usage);
   if (!mesure) {
     jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
@@ -185,6 +209,17 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
       annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
     }
   });
+};
+
+// Le même geste depuis le menu « + » du téléphone (2026-12-10) : même
+// question avant d'agir, même route.
+document.getElementById("bouton-reinitialiser-menu").onclick = () => {
+  const menu = document.getElementById("menu-options");
+  if (menu && !menu.hidden) {
+    menu.hidden = true;
+    document.getElementById("bouton-options")?.setAttribute("aria-expanded", "false");
+  }
+  return document.getElementById("bouton-reinitialiser").onclick();
 };
 
 // Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.

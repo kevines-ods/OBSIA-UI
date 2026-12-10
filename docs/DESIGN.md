@@ -388,6 +388,24 @@ Chaque écran a été ouvert et regardé au téléphone. Ce qui en est sorti :
 - **Le mot de l'écran** : le fil vide renvoie à l'« onglet Réglages » au
   téléphone, au « menu Configuration » au bureau.
 
+### La saisie compacte au téléphone (2026-12-10)
+
+Retour de l'utilisateur : la zone de saisie et ses boutons prenaient près de 30 %
+de l'écran (233 px sur 844, mesuré). Le bouton ↻, à 44 px pour le doigt, imposait
+61 px à une rangée dont le texte n'en demandait que 16. Au téléphone seulement :
+
+- la rangée « contexte » sous la saisie disparaît ; une **fine jauge colorée**
+  (3 px) se pose au-dessus du champ — accent, puis avertissement dès l'alerte
+  (80 %), puis erreur à la limite. Sans limite connue (ni fenêtre ni seuil), elle
+  se cache : un trait vide se lirait « contexte vide » ;
+- le compte du contexte et **« ↻ Réinitialiser le contexte »** passent dans le
+  menu « + », avec la même question avant d'agir ;
+- le **champ part sur une ligne** (44 px) et grandit en écrivant jusqu'à 30 % de
+  l'écran, puis défile ; vidé après l'envoi, il revient à une ligne.
+
+Au repos, la saisie passe de 233 à environ 128 px. Au bureau, rien ne change.
+`test_saisie_compacte` l'éprouve.
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien

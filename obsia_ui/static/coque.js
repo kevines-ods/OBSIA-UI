@@ -795,6 +795,26 @@ chargerSessions();
   accorder();
 })();
 
+// Au téléphone, la saisie part sur une ligne et grandit en écrivant, jusqu'à
+// son plafond (30 % de l'écran), puis défile (2026-12-10). Au bureau, elle
+// garde ses trois lignes.
+(() => {
+  const champ = document.getElementById("instruction");
+  if (!champ || typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const telephone = window.matchMedia("(max-width: 899px)");
+  const ajuster = () => {
+    if (!telephone.matches) { champ.style.height = ""; return; }
+    // À zéro d'abord : `min-height` le retient à une ligne, et `scrollHeight`
+    // dit alors la hauteur du texte seul, pas celle des trois lignes de `rows`.
+    champ.style.height = "0px";
+    const bord = champ.offsetHeight - champ.clientHeight;
+    champ.style.height = `${champ.scrollHeight + bord}px`;
+  };
+  champ.addEventListener("input", ajuster);
+  if (telephone.addEventListener) telephone.addEventListener("change", ajuster);
+  ajuster();
+})();
+
 // Sans jeton (DESIGN §1 bis, étape 4, 2026-12-09) : la page le dit et propose
 // d'appairer cet appareil. On ne garde du texte collé **que le jeton**, et
 // seulement une fois que **le serveur l'a accepté** : un collage faux ou
