@@ -31,6 +31,9 @@ const MESURE = `(() => {
       tabindex: document.getElementById("titre-app").getAttribute("tabindex") },
     options: !document.getElementById("menu-options").hidden,
     restee: window.__restee === 1,
+    apparencePlein: plein("menu-apparence"),
+    retourApparence: (() => { const b = document.getElementById("retour-apparence"); if (!b || !b.getClientRects().length) return null;
+      return [Math.round(r(b).width), Math.round(r(b).height)]; })(),
     // Le fil vide dit où créer une version : le mot de l'écran (2026-12-10).
     vide: (document.querySelector("#module-fil .etat-vide") || {}).textContent || "",
   };
@@ -111,6 +114,58 @@ try {
   await n.evaluer(`document.getElementById("fermer-tiroir").click()`);
   await attendre(500);
   emettre({ scenario: "nouvelle-fermee", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  // Apparence (2026-12-10) : un écran plein des Réglages, onglet Réglages
+  // allumé, ‹ en tête ; ‹ et Échap rendent la liste, focus sur « Apparence » ;
+  // l'onglet Réglages, depuis Apparence, rend la liste aussi.
+  const ouvrirApparence = async () => {
+    await n.evaluer(geste("fil"));
+    await attendre(300);
+    await n.evaluer(geste("reglages"));
+    await attendre(400);
+    await n.evaluer(`document.getElementById("bouton-apparence").click()`);
+    await attendre(400);
+  };
+  await ouvrirApparence();
+  emettre({ scenario: "apparence", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(`document.getElementById("retour-apparence").click()`);
+  await attendre(400);
+  emettre({ scenario: "apparence-retour", ...(await n.evaluer(MESURE)) });
+  await ouvrirApparence();
+  await n.evaluer(`document.getElementById("retour-apparence").focus()`);
+  await n.s("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await n.s("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await attendre(400);
+  emettre({ scenario: "apparence-echap", ...(await n.evaluer(MESURE)) });
+  await ouvrirApparence();
+  await n.evaluer(geste("reglages"));
+  await attendre(400);
+  emettre({ scenario: "apparence-onglet", ...(await n.evaluer(MESURE)) });
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  // Mise à jour lit Git en quelques secondes : le panneau dit qu'il charge,
+  // puis, si la lecture échoue, que l'état n'est pas lu (2026-12-10).
+  await n.evaluer(`(() => { window.__appel = appel; appel = (m, c, ...x) => c.startsWith("/mise-a-jour")
+    ? new Promise((ok, ko) => setTimeout(() => (window.__echecMaj ? ko(new Refus("lecture refusée")) : ok(window.__appel(m, c, ...x))), 1500))
+    : window.__appel(m, c, ...x); })()`);
+  await n.evaluer(geste("reglages"));
+  await attendre(300);
+  await n.evaluer(`document.getElementById("bouton-mise-a-jour").click()`);
+  await attendre(300);
+  const attente = await n.evaluer(`document.getElementById("mise-a-jour").textContent`);
+  await attendre(2500);
+  const lu = await n.evaluer(`document.getElementById("mise-a-jour").textContent`);
+  await n.evaluer(`document.getElementById("mise-a-jour").innerHTML = ""; window.__echecMaj = true`);
+  await n.evaluer(geste("fil"));
+  await attendre(300);
+  await n.evaluer(geste("reglages"));
+  await attendre(300);
+  await n.evaluer(`document.getElementById("bouton-mise-a-jour").click()`);
+  await attendre(2500);
+  const echec = await n.evaluer(`document.getElementById("mise-a-jour").textContent`);
+  await n.evaluer(`appel = window.__appel`);
+  emettre({ scenario: "mise-a-jour", attente, lu, echec });
   await n.evaluer(geste("fil"));
   await attendre(300);
   // Le menu ⋯ de la saisie ouvert, un onglet le referme.

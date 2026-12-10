@@ -120,7 +120,8 @@ try {
   const mesure = await n.evaluer(MESURE);
   const cycle = await n.evaluer(`(() => { const auto = document.querySelector('#menu-apparence [data-theme="auto"]'); auto.focus();
     const suite = [];
-    for (let i = 0; i < 3; i++) {
+    // Quatre pas depuis 2026-12-10 : le ‹ de l'écran plein compte parmi les boutons visibles.
+    for (let i = 0; i < 4; i++) {
       document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
       suite.push(document.activeElement.dataset.theme || document.activeElement.id || document.activeElement.textContent);
     }

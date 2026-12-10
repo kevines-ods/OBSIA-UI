@@ -105,6 +105,21 @@ try:
                  nv.get("tiroirPlein") is True and nv.get("actif") == ["conversations"], str(nv))
         verifier("Nouvelle session refermée par ‹ : le focus revient à l'onglet Conversations",
                  nf.get("focus") == "onglet-conversations" and nf.get("actif") == ["fil"], str(nf))
+        ap, ar2, ae, ao, mj = (m.get(k, {}) for k in ("apparence", "apparence-retour", "apparence-echap", "apparence-onglet", "mise-a-jour"))
+        verifier("Apparence s'ouvre en écran plein, l'onglet Réglages allumé",
+                 ap.get("apparencePlein") is True and ap.get("actif") == ["reglages"] and ap.get("barreTouchable") is True, str(ap))
+        verifier("Apparence porte en tête un ‹ d'au moins 44 × 44 px",
+                 bool(ap.get("retourApparence")) and min(ap["retourApparence"]) >= 44, str(ap.get("retourApparence")))
+        for nom, x in (("‹", ar2), ("Échap", ae)):
+            verifier(f"Apparence refermée par {nom} : la liste des Réglages revient, focus sur « Apparence »",
+                     x.get("apparencePlein") is False and x.get("reglagesPlein") is True and x.get("focus") == "bouton-apparence"
+                     and x.get("actif") == ["reglages"], str(x))
+        verifier("l'onglet Réglages, depuis Apparence, rend la liste",
+                 ao.get("apparencePlein") is False and ao.get("reglagesPlein") is True and ao.get("actif") == ["reglages"], str(ao))
+        verifier("Mise à jour dit qu'il charge pendant la lecture de Git", "Chargement" in mj.get("attente", ""), str(mj.get("attente")))
+        verifier("puis l'attente laisse place à l'état lu", "Chargement" not in mj.get("lu", "x") and "Commit en service" in mj.get("lu", ""), str(mj.get("lu"))[:200])
+        verifier("une lecture refusée ne laisse pas « Chargement… » affiché",
+                 "Chargement" not in mj.get("echec", "Chargement") and "non lu" in mj.get("echec", ""), str(mj.get("echec")))
         verifier("un onglet referme le menu ⋯ de la saisie", op.get("avant") is True and op.get("options") is False, str(op))
         verifier("les onglets disent l'écran qu'ils déplient",
                  c.get("deplie") == {"conversations": "true", "reglages": "false"}

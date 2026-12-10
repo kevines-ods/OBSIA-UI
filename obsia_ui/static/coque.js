@@ -686,7 +686,8 @@ chargerSessions();
     fil: () => { allerAuFil(); focusAuFil(); },
     conversations: () => { fermerMenus(); tiroirConversations(true); },
     reglages: () => {
-      fermerOptions();
+      // Depuis Apparence, l'onglet Réglages rend la liste.
+      fermerMenus();
       if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
       fermerTiroir();
       if (menu.hidden) document.getElementById("bouton-configuration").click();
@@ -706,6 +707,9 @@ chargerSessions();
   const ecranOuvert = () => {
     if (gauche.classList.contains("ouvert-mobile")) return "conversations";
     if (!menu.hidden) return "reglages";
+    // Apparence est un écran des Réglages (2026-12-10).
+    const apparence = document.getElementById("menu-apparence");
+    if (apparence && !apparence.hidden) return "reglages";
     if (tiroirs.classList.contains("ouvert")) {
       const vu = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== "none"; };
       return depuisConversations.some(vu) ? "conversations" : "reglages";
@@ -785,7 +789,8 @@ chargerSessions();
   }
   const observateur = new MutationObserver(accorder);
   observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });
-  observateur.observe(menu, { attributes: true, attributeFilter: ["hidden"] });
+  // La liste des Réglages et Apparence vivent toutes deux dans cette zone.
+  observateur.observe(document.getElementById("zone-configuration") || menu, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
   observateur.observe(tiroirs, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
   accorder();
 })();

@@ -129,6 +129,24 @@ function construireMenuApparence() {
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-labelledby", "bouton-apparence");
   menu.hidden = true;
+  // Au téléphone, Apparence est un écran plein des Réglages (2026-12-10) :
+  // comme les autres, il porte en tête ‹ (retour à la liste) et son nom.
+  // Avant, il s'ouvrait en bas, par-dessus le fil, et l'onglet Fil s'allumait.
+  const tete = document.createElement("div");
+  tete.className = "tete-apparence";
+  const retour = document.createElement("button");
+  retour.type = "button";
+  retour.id = "retour-apparence";
+  retour.className = "poignee geste";
+  retour.setAttribute("aria-label", "Retour aux réglages");
+  retour.title = "Retour aux réglages";
+  retour.textContent = "‹";
+  const nom = document.createElement("p");
+  nom.className = "titre-apparence";
+  nom.textContent = "Apparence";
+  tete.appendChild(retour);
+  tete.appendChild(nom);
+  menu.appendChild(tete);
   // Trois parties titrées, chacune avec sa phrase d'aide (2026-12-10) : un
   // utilisateur qui découvre l'interface lit ce que chaque partie règle.
   const partie = (id, titre, aide, classe) => {
@@ -251,11 +269,22 @@ function construireMenuApparence() {
       .then(rafraichirMenuApparence);
   });
 
+  const enTelephone = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches;
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     entree.setAttribute("aria-expanded", "false");
+    // Au téléphone, l'entrée vit dans la liste des Réglages, refermée à
+    // l'ouverture : on y revient avant de lui rendre le focus.
+    if (rendreFocus && enTelephone()) {
+      const menuConfig = document.getElementById("menu-configuration");
+      if (menuConfig && menuConfig.hidden) {
+        menuConfig.hidden = false;
+        document.getElementById("bouton-configuration").setAttribute("aria-expanded", "true");
+      }
+    }
     if (rendreFocus) entree.focus();
   };
+  retour.onclick = () => fermer(true);
   entree.onclick = (e) => {
     e.stopPropagation();
     if (menu.hidden) {

@@ -284,6 +284,9 @@ GESTES_ATTENDUS = [
     "reprise-continuer:click",
     "reprise-version:keydown",
     "reprise-vierge:click",
+    # 2026-12-10 : le ‹ d'Apparence au téléphone rend la liste des Réglages,
+    # un geste **local**.
+    "retour-apparence:click",
     "sous-agents:change",
     "sous-agents:click",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.

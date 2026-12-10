@@ -110,8 +110,12 @@ try:
         verifier("téléphone : la ligne dit pourquoi colonnes et panneaux n'y sont pas",
                  t.get("ligneTelephone") is True and "onglets" in t.get("texteTelephone", ""), str(t))
         verifier("téléphone : seul le thème se montre", t.get("titres") == ["Thème"], str(t.get("titres")))
-        verifier("téléphone : les flèches ne circulent qu'entre les trois boutons visibles",
-                 t.get("cycle") == ["sombre", "clair", "auto"], str(t.get("cycle")))
+        # Remplace « entre les trois boutons visibles » (sombre, clair, auto) :
+        # depuis 2026-12-10, Apparence est un écran plein au téléphone, et son ‹
+        # de retour est un quatrième bouton visible ; les parties cachées du
+        # bureau restent hors du cycle.
+        verifier("téléphone : les flèches ne circulent qu'entre les quatre boutons visibles (‹ et les trois thèmes)",
+                 t.get("cycle") == ["sombre", "clair", "retour-apparence", "auto"], str(t.get("cycle")))
 finally:
     srv.shutdown()
     srv.server_close()

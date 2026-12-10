@@ -1197,6 +1197,12 @@ async function redemarrerInterface() {
 }
 
 function chargerMiseAJour() {
+  // Lire l'état Git prend quelques secondes : un panneau vide le laissait
+  // croire cassé (tour des écrans, 2026-12-10). Le premier rendu le remplace.
+  const enAttente = document.getElementById("mise-a-jour");
+  if (enAttente && !enAttente.innerHTML.trim()) {
+    enAttente.innerHTML = `<div class="panel-head">Mise à jour</div><div class="etat-vide" id="mise-a-jour-chargement" aria-live="polite">Chargement de l'état du clone…</div>`;
+  }
   return tenter(async () => {
     const e = await appel("GET", demandeSuivie ? `/mise-a-jour?demande=${encodeURIComponent(demandeSuivie)}` : "/mise-a-jour");
     demarreAConnu = e.demarre_a;
@@ -1239,6 +1245,10 @@ function chargerMiseAJour() {
       + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
       + `<h3 class="sous-titre-mise-a-jour">${e.fusions === null ? "Les dernières fusions" : `Les ${e.fusions.length} dernières fusions`}</h3>`
       + fusions + blocDeploiement(e.deploiement) + blocRedemarrage(e.redemarrage) + `</div>`;
+  }).finally(() => {
+    // Lecture refusée : l'attente ne doit pas rester affichée, le refus est dit.
+    const reste = document.getElementById("mise-a-jour-chargement");
+    if (reste) reste.textContent = "État du clone non lu : voir le message affiché.";
   });
 }
 

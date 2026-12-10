@@ -332,6 +332,8 @@
     background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.4);
   }
   #menu-apparence[hidden] { display: none; }
+  /* La tête d'écran plein d'Apparence ne sert qu'au téléphone. */
+  .tete-apparence { display: none; }
   #menu-apparence button { border: 0; background: transparent; text-align: left; font-weight: 500; }
   #menu-apparence button:hover, #menu-apparence button:focus-visible { background: var(--surface-2); }
   /* Le preset courant se lit : coche et `aria-pressed`. */
@@ -835,7 +837,15 @@
     #menu-configuration .groupe-menu > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
     #menu-configuration .intertitre-menu { margin-top: var(--space-4); padding: 0; }
     #menu-configuration .groupe-menu:first-child .intertitre-menu { margin-top: 0; }
-    #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; width: auto; }
+    /* Apparence, écran plein des Réglages comme les autres (2026-12-10). */
+    #menu-apparence {
+      position: fixed; inset: 0 0 var(--bas-ecran) 0; z-index: 47; width: auto; max-height: none;
+      align-content: start; padding: max(var(--space-3), env(safe-area-inset-top, 0px)) var(--space-3) var(--space-3);
+      border: 0; border-radius: 0; box-shadow: none; background: var(--bg); overflow-y: auto;
+    }
+    #menu-apparence .tete-apparence { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+    #menu-apparence #retour-apparence { min-width: 44px; min-height: 44px; font-size: 1.6rem; line-height: 1; text-align: center; border: 1px solid var(--border); }
+    .titre-apparence { margin: 0; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
     /* Le retour d'un écran plein se tient à gauche, comme partout au téléphone. */
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }

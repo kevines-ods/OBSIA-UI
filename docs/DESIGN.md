@@ -367,6 +367,24 @@ découvre l'interface. Deux tranches.
    dépasse la hauteur de l'écran ; il reprend toute la largeur au téléphone ; un
    enregistrement lent ne marque plus la conversation ouverte entre-temps.
 
+### Le tour des écrans au téléphone (2026-12-10)
+
+Chaque écran a été ouvert et regardé au téléphone. Ce qui en est sorti :
+
+- **Lignes vides** : `.panel-body` garde les retours à la ligne ; l'indentation
+  du gabarit HTML y devenait des lignes vides (sous « Options » de Nouvelle
+  session, dans Fournisseurs, dans Voix). Ces panneaux repassent en blancs
+  ordinaires ; `test_panneaux_sans_blancs` ouvre chaque panneau et le vérifie.
+- **Onglet allumé** : Nouvelle session, ouverte du « + » des conversations,
+  allumait Réglages ; elle compte désormais parmi les écrans de Conversations.
+- **Apparence** devient un écran plein des Réglages, comme les autres : ‹ en
+  tête, onglet Réglages allumé ; ‹, Échap ou l'onglet Réglages rendent la liste.
+  Avant, il s'ouvrait en bas, par-dessus le fil, et l'onglet Fil s'allumait.
+- **Mise à jour** dit « Chargement de l'état du clone… » pendant la lecture de
+  Git (quelques secondes, auparavant un panneau vide), et « non lu » si elle échoue.
+- **Le mot de l'écran** : le fil vide renvoie à l'« onglet Réglages » au
+  téléphone, au « menu Configuration » au bureau.
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien
