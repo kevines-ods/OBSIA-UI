@@ -67,6 +67,8 @@ CONNUES = {
     # La section Tests (#304) : l'état des suites, et la relance — un geste, jamais en GET.
     ("tests",),
     ("tests", "passer"),
+    # Les modèles favoris (versions d'agent M2a, 2026-12-09) : la liste courte du « + ».
+    ("favoris",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui

@@ -464,9 +464,12 @@ def main() -> int:
     from page_source import lire_page
     page = lire_page()
     verifier(
-        "aucun formulaire dans la page : une équipe ne se crée pas depuis l'interface",
-        "<form" not in page.lower(),
-        "aucun élément <form> dans obsia_ui/static/app.html",
+        # Remplace « aucun <form> » : la page d'appairage (DESIGN §1 bis, étape 4,
+        # 2026-12-09) porte le seul formulaire, celui où l'on colle un lien
+        # d'appairage ; aucun autre, et rien pour créer une équipe.
+        "aucun formulaire de création dans la page : le seul est celui de l'appairage",
+        page.lower().count("<form") == 1 and '<form id="form-appairage"' in page,
+        "un seul <form>, form-appairage, dans obsia_ui/static/app.html",
     )
     verifier(
         "la page rappelle les équipes du coffre (GET /equipes)",
