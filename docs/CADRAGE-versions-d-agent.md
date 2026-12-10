@@ -2,7 +2,7 @@
 
 Statut : décidé (2026-12-09), option C. M1, M2a (favoris) et M2b (ligne
 « Modèle » du « + ») livrées et relues ; M3 et M3 bis (défaut par agent)
-livrées ; M4 reste.
+livrées ; M4 (icône par agent) abandonnée le 2026-12-10.
 
 ## Problème
 
@@ -17,9 +17,8 @@ La question de l'utilisateur (2026-12-09) : faut-il garder les versions, ou
 mettre un simple **sélecteur de modèle dans le « + »**, qui change de modèle
 et réinjecte le contexte ?
 
-Le repère visuel des agents n'attend plus ce cadrage. L'icône suit l'agent,
-quel que soit le modèle : « assistant » a la même icône sous opus, mistral ou
-deepseek.
+Le repère visuel des agents (une icône par agent) a été abandonné le
+2026-12-10 : le nom de l'agent, déjà écrit, suffit.
 
 ## Ce qu'une version porte aujourd'hui
 
@@ -155,8 +154,8 @@ c'est celui de la version par défaut de l'agent. Le formulaire « Nouvelle
 conversation » (étape 3 de DESIGN §1 bis) le montre dans son résumé ; le
 changer se fait dans les options repliées ou ensuite dans le « + ».
 
-**V4 — Le repère d'agent.** L'icône suit l'agent (tranche séparée,
-indépendante).
+**V4 — Le repère d'agent.** Abandonné le 2026-12-10 : le nom de l'agent,
+déjà écrit, suffit ; une icône n'ajouterait ni clarté ni compréhension.
 
 ## Hors périmètre
 
@@ -187,7 +186,7 @@ indépendante).
 | M2b | Ligne « Modèle » dans le « + », liste des favoris, reprise, garde shell grisée ; `tests/test_modele_plus.py` (téléphone) | livrée (2026-12-09) |
 | M3 | Version de départ présélectionnée par agent, son modèle au résumé de « Nouvelle conversation » ; `tests/test_nouvelle_session.py` | livrée (2026-12-10) |
 | M3 bis | Défaut par agent : l'étoile ☆ du panneau Agents fixe la version de départ d'un agent (`POST /versions/defaut-agent`, `defauts_agents` dans `versions.json`), devant la version par défaut commune, pour « Nouvelle session », les conversations de chantier et les tours délégués à cet agent sans version nommée (comportement choisi, relecture du 2026-12-10) ; relu, constats corrigés ; `tests/test_defaut_par_agent.py` | livrée (2026-12-10) |
-| M4 | Icône par agent | à faire |
+| M4 | Icône par agent | abandonnée (2026-12-10) : l'utilisateur n'en a pas besoin, elle n'ajouterait ni clarté ni compréhension |
 
 ## Décisions de l'utilisateur (2026-12-09)
 

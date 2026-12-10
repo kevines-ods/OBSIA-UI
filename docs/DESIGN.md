@@ -183,19 +183,10 @@ demande.
 
 ### Ce qui reste ouvert, à trancher par l'utilisateur
 
-- **Un repère par agent qui ne soit pas une couleur** (initiale ou icône monochrome), pour
-  reconnaître un agent d'un coup d'œil sans enfreindre le §16.2.
+- ~~Un repère par agent qui ne soit pas une couleur~~ : abandonné le 2026-12-10, voir plus bas.
 - ~~Un thème clair~~ : tranché le 2026-12-09 (il suit l'appareil, avec un choix manuel
   dans Apparence) et livré le même jour, voir §3 « Le thème clair ».
-- **Le repère par agent** : l'utilisateur penche pour une **icône monochrome par
-  agent**, qui suit l'agent et non le modèle (assistant Opus et assistant Mistral ont
-  la même icône, et le modèle reste écrit). En suspens, avec une question plus large
-  ouverte le 2026-12-09 : faut-il garder les **versions d'agent**, ou changer de modèle
-  à la volée depuis le « + », contexte réinjecté ? Une version porte aujourd'hui plus
-  que le modèle (fournisseur ou outil, niveau d'autorisation, MCP cochés, outils
-  exécutés par l'interface, accès distant). Ces réglages iraient à l'agent ou à des
-  préréglages facultatifs. Cadré le 2026-12-09 dans `docs/CADRAGE-versions-d-agent.md`
-  (quatre questions à trancher avant toute tranche) ; l'icône par agent n'en dépend plus.
+- ~~Le repère par agent~~ : abandonné le 2026-12-10. L'utilisateur n'en a pas besoin : le nom de l'agent est déjà écrit, et une icône n'ajouterait ni clarté ni compréhension (§1, principe 3). Les versions d'agent, elles, sont cadrées et livrées dans `docs/CADRAGE-versions-d-agent.md`.
 
 ### Comment on le vérifie
 
