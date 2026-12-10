@@ -31,6 +31,11 @@ const MESURE = `(() => {
       tabindex: document.getElementById("titre-app").getAttribute("tabindex") },
     options: !document.getElementById("menu-options").hidden,
     restee: window.__restee === 1,
+    // L'icône d'OBSIA à côté du titre (2026-12-10) : chargée, à sa taille, sans
+    // changer le nom du titre.
+    logo: (() => { const i = document.querySelector("#titre-app .logo-app"); if (!i) return null;
+      return { charge: i.complete && i.naturalWidth > 0, taille: [Math.round(r(i).width), Math.round(r(i).height)],
+        nom: document.getElementById("titre-app").textContent.trim() }; })(),
     apparencePlein: plein("menu-apparence"),
     retourApparence: (() => { const b = document.getElementById("retour-apparence"); if (!b || !b.getClientRects().length) return null;
       return [Math.round(r(b).width), Math.round(r(b).height)]; })(),

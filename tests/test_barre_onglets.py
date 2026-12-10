@@ -129,6 +129,9 @@ try:
                  fil.get("titre") == {"role": "button", "tabindex": "0"}, str(fil.get("titre")))
         verifier("au téléphone, le fil vide renvoie à l'onglet Réglages", "onglet Réglages" in fil.get("vide", ""), str(fil.get("vide")))
         verifier("au bureau, le fil vide renvoie au menu Configuration", "menu Configuration" in b.get("vide", ""), str(b.get("vide")))
+        for nom, x in (("au bureau", b), ("au téléphone", fil)):
+            verifier(f"{nom}, l'icône d'OBSIA se voit à côté du titre, qui garde son nom",
+                     x.get("logo") == {"charge": True, "taille": [24, 24], "nom": "OBSIA"}, str(x.get("logo")))
         verifier("au bureau, le titre reste un titre", b.get("titre") == {"role": None, "tabindex": None}, str(b.get("titre")))
 finally:
     srv.shutdown()
