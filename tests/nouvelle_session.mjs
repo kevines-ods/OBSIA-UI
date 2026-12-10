@@ -22,6 +22,11 @@ const MESURE = `(() => {
     focus: document.activeElement ? document.activeElement.id : null,
     barreVue: getComputedStyle(document.getElementById("barre-onglets")).display !== "none",
     largeurPage: document.documentElement.scrollWidth,
+    // Sous « Options » ouvert, les champs suivent la ligne sans vide (2026-12-10 :
+    // l'indentation du HTML, gardée par pre-wrap, faisait ~54 px de lignes vides).
+    ecartOptions: document.getElementById("nouvelle-options").open
+      ? Math.round(document.querySelector(".nouvelle-options-champs").getBoundingClientRect().top
+        - document.querySelector("#nouvelle-options summary").getBoundingClientRect().bottom) : null,
   };
 })()`;
 const n = await ouvrirNavigateur();

@@ -105,6 +105,8 @@ try:
                      o.get("resume", "").startswith("· sans version · API compatible OpenAI · premier modèle"), str(o.get("resume")))
             verifier(f"{nom} : Options ouvert, les champs se montrent",
                      op.get("optionsOuvertes") is True and len(op.get("champsVus", [])) == 3, str(op))
+            verifier(f"{nom} : sous Options ouvert, les champs suivent sans vide",
+                     op.get("ecartOptions") is not None and op.get("ecartOptions") < 12, str(op.get("ecartOptions")))
             verifier(f"{nom} : la ligne Options suit le modèle tapé", op.get("resume", "").endswith("· m1"), str(op.get("resume")))
             verifier(f"{nom} : la page ne défile pas en largeur", o.get("largeurPage", 9999) <= (390 if nom == "telephone" else 1280), str(o))
             if nom == "bureau":
