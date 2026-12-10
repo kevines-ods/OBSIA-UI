@@ -111,10 +111,9 @@ async function revenirAuDefaut() {
   await chargerDispositionPourSession();
 }
 
-// Le menu Apparence dans Configuration : les cinq dispositions, et sous chacune
-// la liste des modules placés par colonne — déplaçables d'une colonne à l'autre
-// (◀ ▶) et retirables (✕) — plus les modules au tiroir, plaçables dans la
-// colonne de son choix. ↑ ↓ circulent, Échap ferme (relecture #84, M2 : avant,
+// Le menu Apparence dans Configuration : le thème, les cinq dispositions, et
+// pour chaque panneau « Où l'afficher » — Masqué ou une colonne nommée par sa
+// place (2026-12-10). ↑ ↓ circulent, Échap ferme (relecture #84, M2 : avant,
 // placer/déplacer/retirer n'existait que dans la console ; F10 : Échap ne fermait
 // pas le panneau).
 function construireMenuApparence() {
@@ -175,6 +174,27 @@ function construireMenuApparence() {
   telephone.className = "aide-partie apparence-telephone";
   telephone.textContent = "Au téléphone, l'écran s'organise en onglets. Les colonnes et les panneaux se règlent depuis un ordinateur.";
   menu.appendChild(telephone);
+  // La portée vaut pour les colonnes comme pour les panneaux : elle se lit
+  // avant les deux, sans défiler (relecture 2026-12-10).
+  const zonePortee = document.createElement("div");
+  zonePortee.id = "zone-portee";
+  zonePortee.className = "partie-apparence apparence-bureau";
+  menu.appendChild(zonePortee);
+  // La portée, écrite (2026-12-10) : ce que touche un changement ici — le
+  // réglage par défaut, ou cette seule conversation (tranche D, US-53).
+  const portee = document.createElement("p");
+  portee.id = "portee-disposition";
+  portee.className = "aide-partie";
+  zonePortee.appendChild(portee);
+  // « Revenir à la disposition par défaut » (tranche D, US-53) : efface la
+  // copie propre de la conversation courante. Visible seulement quand une
+  // copie propre existe — sans copie, il n'y a rien à effacer.
+  const defaut = document.createElement("button");
+  defaut.id = "bouton-defaut-disposition";
+  defaut.type = "button";
+  defaut.textContent = "Revenir à la disposition par défaut";
+  defaut.onclick = () => { tenter(() => revenirAuDefaut()).then(rafraichirMenuApparence); };
+  zonePortee.appendChild(defaut);
   // Les cinq dispositions, dans l'ordre, chacune avec un schéma de ses colonnes.
   const colonnesEcran = partie("choix-colonnes", "Colonnes de l'écran",
     "Comment l'écran de l'ordinateur se partage.", "apparence-bureau");
@@ -211,7 +231,7 @@ function construireMenuApparence() {
     };
     colonnesEcran.appendChild(b);
   }
-  // La liste des modules placés, par colonne, et ceux au tiroir.
+  // Chaque panneau et où il s'affiche (tranche 2).
   const panneaux = partie("choix-panneaux", "Panneaux affichés",
     "Où chaque panneau s'affiche. Masqué, il reste ouvrable depuis Configuration.",
     "apparence-bureau");
@@ -230,21 +250,7 @@ function construireMenuApparence() {
     tenter(() => valeur === "masque" ? retirerModule(id) : placerModule(id, Number(valeur)))
       .then(rafraichirMenuApparence);
   });
-  // La portée, écrite (2026-12-10) : ce que touche un changement ici — le
-  // réglage par défaut, ou cette seule conversation (tranche D, US-53).
-  const portee = document.createElement("p");
-  portee.id = "portee-disposition";
-  portee.className = "aide-partie";
-  panneaux.appendChild(portee);
-  // « Revenir à la disposition par défaut » (tranche D, US-53) : efface la
-  // copie propre de la conversation courante. Visible seulement quand une
-  // copie propre existe — sans copie, il n'y a rien à effacer.
-  const defaut = document.createElement("button");
-  defaut.id = "bouton-defaut-disposition";
-  defaut.type = "button";
-  defaut.textContent = "Revenir à la disposition par défaut";
-  defaut.onclick = () => { tenter(() => revenirAuDefaut()).then(rafraichirMenuApparence); };
-  panneaux.appendChild(defaut);
+
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     entree.setAttribute("aria-expanded", "false");
@@ -273,6 +279,8 @@ function construireMenuApparence() {
     const listeBoutons = [...menu.querySelectorAll("button, select")].filter((b) => b.getClientRects().length > 0);
     const i = listeBoutons.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+    // Alt+↓ ouvre une liste native : le menu ne le prend pas (relecture 2026-12-10).
+    else if (e.altKey || e.metaKey) return;
     else if (!listeBoutons.length) return;
     else if (e.key === "ArrowDown") { e.preventDefault(); listeBoutons[(i + 1) % listeBoutons.length].focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); listeBoutons[(i - 1 + listeBoutons.length) % listeBoutons.length].focus(); }
@@ -284,10 +292,10 @@ function construireMenuApparence() {
   document.getElementById("zone-configuration").appendChild(menu);
 }
 
-// Rafraîchit l'état du menu Apparence : coche le preset courant, liste les
-// modules placés par colonne avec leurs gestes (◀ ▶ ✕), et ceux au tiroir
-// avec un bouton « Placer » par colonne. La liste est reconstruite à chaque
-// geste : le focus est mémorisé avant (module + geste) et reposé après, pour
+// Rafraîchit l'état du menu Apparence : coche le thème et le preset courants,
+// écrit la portée, et reconstruit la liste « Où l'afficher ». La liste est
+// reconstruite à chaque geste : le focus est mémorisé avant (le panneau) et
+// reposé après, pour
 // que le clavier ne perde pas sa place (relecture #84, 2e passe, N1-bis :
 // avant, chaque geste jetait le focus hors du panneau, et les flèches mouraient).
 function rafraichirMenuApparence() {
@@ -329,11 +337,10 @@ function rafraichirMenuApparence() {
   const colonnes = dispositionCourante.colonnes || [];
   const noms = nomsDesColonnes(colonnes.length);
   const ou = (id) => colonnes.findIndex((c) => c.includes(id));
-  // Les panneaux affichés d'abord, de gauche à droite ; les masqués ensuite.
-  const tries = [...MODULES].sort((x, y) => {
-    const cx = ou(x.id), cy = ou(y.id);
-    return (cx < 0 ? 99 : cx) - (cy < 0 ? 99 : cy);
-  });
+  // Les panneaux affichés d'abord, dans l'ordre de l'écran (colonne, puis
+  // place dans la colonne) ; les masqués ensuite (relecture 2026-12-10).
+  const rang = (id) => { const c = ou(id); return c < 0 ? 1e6 : c * 1000 + colonnes[c].indexOf(id); };
+  const tries = [...MODULES].sort((x, y) => rang(x.id) - rang(y.id));
   for (const m of tries) {
     const ligne = document.createElement("div");
     ligne.className = "ligne-placement";
@@ -360,7 +367,18 @@ function rafraichirMenuApparence() {
       choix.appendChild(o);
     });
     const colonne = ou(m.id);
-    choix.value = colonne < 0 ? "masque" : String(colonne);
+    if (colonne < 0 && obligatoire) {
+      // Un panneau obligatoire hors de l'écran (copie abîmée) : la liste le
+      // dit au lieu de rester vide (relecture 2026-12-10).
+      const hors = document.createElement("option");
+      hors.value = "";
+      hors.textContent = "Hors de l'écran";
+      hors.disabled = true;
+      choix.insertBefore(hors, choix.firstChild);
+      choix.value = "";
+    } else {
+      choix.value = colonne < 0 ? "masque" : String(colonne);
+    }
     ligne.appendChild(etiquette);
     ligne.appendChild(choix);
     liste.appendChild(ligne);

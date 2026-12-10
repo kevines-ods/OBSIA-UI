@@ -53,10 +53,13 @@ try:
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(requete) as r:
         sid = json.load(r)["id"]
+    with urllib.request.urlopen(urllib.request.Request(f"{base}/sessions?token=j", method="POST", data=b"{}",
+                                                       headers={"Content-Type": "application/json"})) as r:
+        sid2 = json.load(r)["id"]
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "apparence_lisible.mjs"), f"{base}/?token=j", sid],
+        sortie = subprocess.run([node, os.path.join(ICI, "apparence_lisible.mjs"), f"{base}/?token=j", sid, sid2],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
@@ -89,6 +92,21 @@ try:
                  oa.get("etiquette") == "Conversations", str(oa))
         verifier("« Où l'afficher » : une flèche passe au panneau suivant sans changer la valeur",
                  oa.get("valeurInchangee") is True and oa.get("suivant") == "fil", str(oa))
+        verifier("la portée se lit avant les colonnes et les panneaux, sans défiler",
+                 b.get("porteeAvantColonnes") is True, str(b))
+        co = m.get("course", {})
+        verifier("course : un enregistrement lent pour une conversation ne marque pas celle ouverte entre-temps",
+                 co.get("portee") == "Un changement ici ne vaudra que pour cette conversation." and co.get("boutonDefaut") is False, str(co))
+        verifier("« Où l'afficher » : Alt+↓ reste à la liste native, le focus ne bouge pas",
+                 oa.get("altFocus") == "placement-mcp", str(oa))
+        verifier("« Où l'afficher » : l'ordre de la liste suit l'écran (un panneau placé en tête vient d'abord)",
+                 bool(oa.get("ecran")) and oa.get("ordre", [])[:2] == oa.get("ecran", [])[:2] and oa.get("ordre", [None])[0] == "mcp",
+                 f"{oa.get('ordre')} écran={oa.get('ecran')}")
+        po = m.get("portable", {})
+        verifier("portable 1280×720 : le menu tient dans la fenêtre, et défile",
+                 0 < po.get("menuBas", 0) <= po.get("hauteurFenetre", 0) and po.get("defile") is True
+                 and "Panneaux affichés" in po.get("titres", []), str(po))
+        verifier("téléphone : le menu prend toute la largeur", t.get("menuLargeur") == t.get("largeurFenetre"), str(t))
         verifier("téléphone : la ligne dit pourquoi colonnes et panneaux n'y sont pas",
                  t.get("ligneTelephone") is True and "onglets" in t.get("texteTelephone", ""), str(t))
         verifier("téléphone : seul le thème se montre", t.get("titres") == ["Thème"], str(t.get("titres")))

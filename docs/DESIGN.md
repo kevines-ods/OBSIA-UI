@@ -360,8 +360,12 @@ découvre l'interface. Deux tranches.
    gauche, Au centre à gauche, Au centre à droite, Tout à droite). Le fil et
    Conversations n'offrent pas « Masqué ». Elle remplace « Colonne N », « → N »,
    « ◀ ▶ ✕ » et « Au tiroir ». Les panneaux affichés viennent d'abord, de gauche à
-   droite. Au clavier, les flèches passent d'un contrôle au suivant ; Espace ou
-   Entrée ouvre une liste. Les annonces disent « masqué » au lieu de « au tiroir ».
+   droite, dans l'ordre de l'écran. Au clavier, les flèches passent d'un contrôle au
+   suivant ; Alt+↓ (ou Espace, selon le navigateur) ouvre une liste. Les annonces
+   disent « masqué » au lieu de « au tiroir ». Relue le 2026-12-10, constats corrigés :
+   la portée se lit en tête, avant les colonnes et les panneaux ; le menu défile s'il
+   dépasse la hauteur de l'écran ; il reprend toute la largeur au téléphone ; un
+   enregistrement lent ne marque plus la conversation ouverte entre-temps.
 
 ## 4. Densité
 

@@ -274,6 +274,8 @@ def main():
     # plus « tiroir » : même annonce, avec le mot de l'utilisateur.
     verifier("13. réduire les colonnes annonce les modules masqués",
              mt.get("annonce") is True and "masqué" in (mt.get("message") or "").lower(), str(mt))
+    verifier("13. … au singulier pour un seul panneau (« Réaffichez-le », relecture 2026-12-10)",
+             "réaffichez-le " in (mt.get("message") or "").lower(), str(mt))
     verifier("13. … et le module est bien au tiroir",
              mt.get("equipesAuTiroir") is True, str(mt))
     # Le message tient après le POST (relecture #84, 2e passe, M4-bis : avant,

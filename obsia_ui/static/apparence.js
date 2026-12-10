@@ -71,7 +71,7 @@ function annoncerTiroir(preset, auTiroir) {
   } else {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
       + " » n'a pas assez de colonnes : " + titres + " " + etre + "."
-      + " Réaffichez-les depuis Apparence, « Panneaux affichés ».");
+      + (auTiroir.length > 1 ? " Réaffichez-les" : " Réaffichez-le") + " depuis Apparence, « Panneaux affichés ».");
   }
 }
 
@@ -146,7 +146,9 @@ async function enregistrerDisposition(disposition) {
     const rep = await appel("POST", "/disposition", corps);
     // Enregistrée pour une conversation, la disposition en est désormais la
     // copie propre : le menu le dit, et propose d'y renoncer (2026-12-10).
-    if (cible) dispositionPropre = true;
+    // Seulement si la conversation n'a pas changé pendant l'envoi (relecture
+    // 2026-12-10) : sinon on marquerait celle qu'on vient d'ouvrir.
+    if (cible && cible === cibleCourante()) dispositionPropre = true;
     return rep;
   } catch (e) {
     if (e instanceof Refus) {

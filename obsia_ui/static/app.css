@@ -324,6 +324,8 @@
     position: absolute; right: 0; top: calc(100% + 4px); z-index: 21; min-width: 14rem;
     /* Assez large pour qu'un nom de disposition tienne sur une ligne (2026-12-10). */
     width: min(21rem, calc(100vw - 2rem));
+    /* Plus haut qu'un écran de portable, il défile (relecture 2026-12-10). */
+    max-height: calc(100vh - 5rem); overflow-y: auto;
     display: grid; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.4);
   }
@@ -332,14 +334,11 @@
   #menu-apparence button:hover, #menu-apparence button:focus-visible { background: var(--surface-2); }
   /* Le preset courant se lit : coche et `aria-pressed`. */
   #menu-apparence button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
-  /* La liste des modules placés, par colonne (relecture #84, M2). */
+  /* « Où l'afficher », une ligne par panneau (relecture #84, M2 ; 2026-12-10). */
   #liste-placement { display: grid; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
   .ligne-placement { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 2px 4px; }
   .ligne-placement .nom-panneau { font-size: .85rem; }
   .ligne-placement select { flex: 0 0 11rem; font-size: .85rem; padding: 2px 4px; }
-  .titre-colonne { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; min-width: 5.5rem; }
-  .jeton-module { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; font-size: .8rem; }
-  .jeton-module button { padding: 0 4px; font-size: .75rem; line-height: 1.4; }
   button.icone { padding: 8px 10px; line-height: 1; }
   /* Icônes dessinées, pas des émojis : elles s'affichent sans police d'émojis. */
   .icone-svg { display: block; }
@@ -825,7 +824,7 @@
     #menu-configuration .groupe-menu > button { min-height: 48px; text-align: left; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
     #menu-configuration .intertitre-menu { margin-top: var(--space-4); padding: 0; }
     #menu-configuration .groupe-menu:first-child .intertitre-menu { margin-top: 0; }
-    #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; }
+    #menu-apparence { position: fixed; inset: auto 0 var(--bas-ecran) 0; z-index: 47; width: auto; }
     /* Le retour d'un écran plein se tient à gauche, comme partout au téléphone. */
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
