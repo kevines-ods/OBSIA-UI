@@ -448,10 +448,9 @@ const modelesParOutil = new Map();
 function boutonDepartAgent(v, defautsAgents) {
   const actif = defautsAgents[v.agent] === v.id;
   if ((v.orpheline || v.outil_disparu) && !actif) return "";
-  const titre = actif
-    ? `Version de départ de ${v.agent} — appuyer pour la retirer`
-    : `Faire de ${v.nom} la version de départ de ${v.agent}`;
-  return `<button type="button" class="depart-agent" data-depart-agent="${attribut(v.agent)}" data-depart-version="${attribut(actif ? "" : v.id)}" aria-pressed="${actif}" aria-label="${attribut(titre)}" title="${attribut(titre)}">${actif ? "★" : "☆"}</button>`;
+  // Un libellé stable (relecture 2026-12-10) : `aria-pressed` porte seul l'état.
+  const titre = `Version de départ de ${v.agent} : ${v.nom}`;
+  return `<button type="button" class="depart-agent" data-depart-agent="${attribut(v.agent)}" data-depart-ligne="${attribut(v.id)}" data-depart-version="${attribut(actif ? "" : v.id)}" aria-pressed="${actif}" aria-label="${attribut(titre)}" title="${attribut(titre)}">${actif ? "★" : "☆"}</button>`;
 }
 
 function chargerVersions() {
@@ -1046,17 +1045,20 @@ document.getElementById("agents").addEventListener("click", (e) => {
   }
   const depart = e.target.closest ? e.target.closest("[data-depart-agent]") : null;
   if (depart) {
-    const { departAgent: agent, departVersion: version } = depart.dataset;
+    const { departAgent: agent, departVersion: version, departLigne: ligne } = depart.dataset;
+    // Les groupes dépliés le restent après le redessin (relecture 2026-12-10).
+    const deplies = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")]
+      .filter((g) => g.getAttribute("aria-expanded") === "true").map((g) => g.dataset.groupeAgent);
     return tenter(async () => {
       await appel("POST", "/versions/defaut-agent", { agent, version });
       await chargerVersions();
-      // Le focus reste sur l'étoile redessinée, dépliée sous son agent.
-      const groupe = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")]
-        .find((g) => g.dataset.groupeAgent === agent);
-      if (groupe && groupe.getAttribute("aria-expanded") !== "true") deplierGroupeAgent(groupe);
-      const etoile = [...document.querySelectorAll("#liste-versions [data-depart-agent]")]
-        .find((b) => b.dataset.departAgent === agent && b.getAttribute("aria-pressed") === "true")
-        || [...document.querySelectorAll("#liste-versions [data-depart-agent]")].find((b) => b.dataset.departVersion === version);
+      for (const g of document.querySelectorAll("#liste-versions [data-groupe-agent]")) {
+        if ((deplies.includes(g.dataset.groupeAgent) || g.dataset.groupeAgent === agent)
+            && g.getAttribute("aria-expanded") !== "true") deplierGroupeAgent(g);
+      }
+      // Le focus reste sur l'étoile de la même ligne, fixée ou retirée.
+      const etoile = [...document.querySelectorAll("#liste-versions [data-depart-ligne]")]
+        .find((b) => b.dataset.departLigne === ligne);
       if (etoile && typeof etoile.focus === "function") etoile.focus();
     });
   }

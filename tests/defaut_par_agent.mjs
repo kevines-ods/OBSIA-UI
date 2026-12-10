@@ -7,12 +7,20 @@ const [url, idB] = process.argv.slice(2);
 const MESURE = `(async () => {
   const etoiles = [...document.querySelectorAll("#liste-versions [data-depart-agent]")];
   const pressee = etoiles.find((b) => b.getAttribute("aria-pressed") === "true");
-  const b = etoiles[0] ? etoiles[0].getBoundingClientRect() : { width: 0, height: 0 };
+  const boites = etoiles.map((e) => e.getBoundingClientRect());
+  const ligneB = etoiles.find((e) => e.dataset.departLigne === ${JSON.stringify(idB)});
+  const panneau = document.getElementById("agents");
   const r = await appel("GET", "/versions");
   return { etoiles: etoiles.length,
-    pressees: etoiles.filter((e) => e.getAttribute("aria-pressed") === "true").map((e) => e.dataset.departVersion || ${JSON.stringify(idB)}),
-    texte: pressee ? pressee.textContent : null, taille: [b.width, b.height],
-    focusEtoile: !!(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.departAgent),
+    // L'id de la ligne, pas celui que l'appui enverrait (relecture 2026-12-10).
+    pressees: etoiles.filter((e) => e.getAttribute("aria-pressed") === "true").map((e) => e.dataset.departLigne),
+    texte: pressee ? pressee.textContent : null,
+    taillesMin: boites.length ? [Math.min(...boites.map((b) => b.width)), Math.min(...boites.map((b) => b.height))] : [0, 0],
+    libelle: ligneB ? ligneB.getAttribute("aria-label") : null,
+    focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.departLigne || null : null,
+    deplies: [...document.querySelectorAll("#liste-versions [data-groupe-agent]")]
+      .filter((g) => g.getAttribute("aria-expanded") === "true").map((g) => g.dataset.groupeAgent).sort(),
+    deborde: panneau ? panneau.scrollWidth > panneau.clientWidth + 1 : null,
     serveur: r.defauts_agents };
 })()`;
 const FORMULAIRE = `(async () => {
@@ -24,9 +32,11 @@ const FORMULAIRE = `(async () => {
   return { version: document.getElementById("nouveau-version").value,
     resume: document.getElementById("resume-options").textContent.trim() };
 })()`;
-const APPUYER = `(() => { const e = [...document.querySelectorAll("#liste-versions [data-depart-agent]")]
-  .find((b) => b.getAttribute("aria-pressed") === "true" || b.dataset.departVersion === ${JSON.stringify(idB)});
-  e.click(); })()`;
+const APPUYER = `(() => { [...document.querySelectorAll("#liste-versions [data-depart-ligne]")]
+  .find((b) => b.dataset.departLigne === ${JSON.stringify(idB)}).click(); })()`;
+const DEPLIER = `(() => { for (const nom of ["batisseur", "visionnaire"]) {
+  const g = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")].find((x) => x.dataset.groupeAgent === nom);
+  if (g && g.getAttribute("aria-expanded") !== "true") g.click(); } })()`;
 const n = await ouvrirNavigateur();
 try {
   await n.s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -35,8 +45,7 @@ try {
   await n.evaluer(`window.__rejets = []; window.addEventListener("unhandledrejection", (e) => window.__rejets.push(String(e.reason)))`);
   await n.evaluer(`document.getElementById("bouton-agents").click()`);
   await attendre(800);
-  await n.evaluer(`(() => { const g = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")].find((x) => x.dataset.groupeAgent === "batisseur");
-    if (g) g.click(); })()`);
+  await n.evaluer(DEPLIER);
   await attendre(400);
   emettre({ scenario: "avant", ...(await n.evaluer(MESURE)) });
   await n.evaluer(APPUYER);
@@ -48,6 +57,15 @@ try {
   emettre({ scenario: "retrait", ...(await n.evaluer(MESURE)) });
   emettre({ scenario: "formulaire-retrait", ...(await n.evaluer(FORMULAIRE)) });
   emettre({ scenario: "erreurs", liste: await n.evaluer(`window.__rejets`) });
+  // Au téléphone : le panneau Agents dans son tiroir.
+  await n.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await n.s("Page.navigate", { url });
+  await attendre(1800);
+  await n.evaluer(`document.getElementById("bouton-agents").click()`);
+  await attendre(800);
+  await n.evaluer(DEPLIER);
+  await attendre(400);
+  emettre({ scenario: "telephone", ...(await n.evaluer(MESURE)) });
 } finally {
   n.fermer();
 }

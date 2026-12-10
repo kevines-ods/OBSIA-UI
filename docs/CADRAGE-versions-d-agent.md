@@ -186,7 +186,7 @@ indépendante).
 | M2a | Favoris au panneau Fournisseurs (`favoris.json`, `/favoris`) ; `tests/test_favoris.py` | livrée (2026-12-09) |
 | M2b | Ligne « Modèle » dans le « + », liste des favoris, reprise, garde shell grisée ; `tests/test_modele_plus.py` (téléphone) | livrée (2026-12-09) |
 | M3 | Version de départ présélectionnée par agent, son modèle au résumé de « Nouvelle conversation » ; `tests/test_nouvelle_session.py` | livrée (2026-12-10) |
-| M3 bis | Défaut par agent : l'étoile ☆ du panneau Agents fixe la version de départ d'un agent (`POST /versions/defaut-agent`, `defauts_agents` dans `versions.json`), devant la version par défaut commune, pour « Nouvelle session » et les conversations de chantier ; `tests/test_defaut_par_agent.py` | livrée (2026-12-10) |
+| M3 bis | Défaut par agent : l'étoile ☆ du panneau Agents fixe la version de départ d'un agent (`POST /versions/defaut-agent`, `defauts_agents` dans `versions.json`), devant la version par défaut commune, pour « Nouvelle session », les conversations de chantier et les tours délégués à cet agent sans version nommée (comportement choisi, relecture du 2026-12-10) ; relu, constats corrigés ; `tests/test_defaut_par_agent.py` | livrée (2026-12-10) |
 | M4 | Icône par agent | à faire |
 
 ## Décisions de l'utilisateur (2026-12-09)

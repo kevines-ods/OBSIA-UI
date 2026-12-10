@@ -112,6 +112,22 @@ class VersionsMixin:
             if not isinstance(agent, str) or not agent or not isinstance(choisie, str):
                 self._json(400, {"erreur": "Attendu : un agent et une version (vide pour retirer)."})
                 return
+            # Ce que la page ne propose pas, le serveur le refuse aussi
+            # (relecture 2026-12-10) : une version sans outil sur cette
+            # machine, ou dont l'agent a quitté le coffre.
+            v = self.deps.registre_versions.obtenir(choisie) if choisie else None
+            if v is not None and not self._outil_valide(v["outil"]):
+                self._json(400, {"erreur": f"L'outil de « {v['nom']} » n'est plus disponible : elle ne peut pas être une version de départ."})
+                return
+            if v is not None:
+                try:
+                    declares = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                if v["agent"] not in declares:
+                    self._json(400, {"erreur": f"L'agent « {v['agent']} » n'est plus déclaré par le coffre : « {v['nom']} » ne peut pas être sa version de départ."})
+                    return
             try:
                 defauts = self.deps.registre_versions.fixer_defaut_agent(agent, choisie)
             except module_versions.VersionInvalide as exc:

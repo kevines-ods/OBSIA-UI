@@ -128,8 +128,35 @@ try:
     code, _ = appel("POST", f"/versions/{vv['id']}/suppression", {})
     verifier("une version supprimée quitte le défaut de son agent",
              code == 200 and appel("GET", "/versions")[1]["defauts_agents"] == {}, f"{code} {appel('GET', '/versions')[1]['defauts_agents']}")
-    # Un fichier écrit à la main : une paire incohérente est ignorée à la lecture.
+    # Une version passée à un autre agent quitte le défaut de l'ancien.
+    vw = version("visionnaire (w)", "visionnaire", "modele-w")
+    appel("POST", "/versions/defaut-agent", {"agent": "visionnaire", "version": vw["id"]})
+    code, r = appel("POST", f"/versions/{vw['id']}/edition", {"nom": "visionnaire (w)", "agent": "batisseur",
+                                                               "outil": "openai_compat", "modele": "modele-w",
+                                                               "niveau": "prudent", "catalogue": "agent"})
+    verifier("une version passée à un autre agent quitte le défaut de l'ancien",
+             code == 200 and appel("GET", "/versions")[1]["defauts_agents"] == {}, f"{code} {r}")
+    appel("POST", f"/versions/{vw['id']}/suppression", {})
+    # Ce que la page ne propose pas, le serveur le refuse : sans outil, orpheline.
+    vx = version("visionnaire (sans outil)", "visionnaire", "modele-x")
+    vo = version("visionnaire (orpheline)", "visionnaire", "modele-o")
     chemin = os.path.join(donnees, "versions.json")
+    with open(chemin, encoding="utf-8") as f:
+        registre = json.load(f)
+    for v in registre["versions"]:
+        if v["id"] == vx["id"]:
+            v["outil"] = "acp:absent"
+        if v["id"] == vo["id"]:
+            v["agent"] = "parti"
+    with open(chemin, "w", encoding="utf-8") as f:
+        json.dump(registre, f)
+    code, r = appel("POST", "/versions/defaut-agent", {"agent": "visionnaire", "version": vx["id"]})
+    verifier("refus : une version dont l'outil a quitté la machine", code == 400 and "outil" in r.get("erreur", ""), f"{code} {r}")
+    code, r = appel("POST", "/versions/defaut-agent", {"agent": "parti", "version": vo["id"]})
+    verifier("refus : une version orpheline (agent hors du coffre)", code == 400 and "déclaré" in r.get("erreur", ""), f"{code} {r}")
+    appel("POST", f"/versions/{vx['id']}/suppression", {})
+    appel("POST", f"/versions/{vo['id']}/suppression", {})
+    # Un fichier écrit à la main : une paire incohérente est ignorée à la lecture.
     with open(chemin, encoding="utf-8") as f:
         registre = json.load(f)
     registre["defauts_agents"] = {"visionnaire": vb["id"], "batisseur": vs["id"], "assistant": 3}
@@ -145,6 +172,8 @@ try:
     with open(chemin, "w", encoding="utf-8") as f:
         json.dump(registre, f)
 
+    # Une version de visionnaire, pour un second groupe déplié dans la page.
+    version("visionnaire (z)", "visionnaire", "modele-z")
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
@@ -153,15 +182,23 @@ try:
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
         av, ap, fo, re_, fr = (m.get(k, {}) for k in ("avant", "apres", "formulaire", "retrait", "formulaire-retrait"))
+        tel = m.get("telephone", {})
         verifier("page : une étoile par version d'agent, aucune pour la version de sous-agent, aucune pressée",
-                 av.get("etoiles") == 2 and av.get("pressees") == [], str(av))
-        verifier("page : l'étoile mesure au moins 44 px", av.get("taille", [0, 0])[0] >= 44 and av.get("taille", [0, 0])[1] >= 44, str(av.get("taille")))
-        verifier("page : un appui la fixe — pressée, ★, et le serveur l'a",
+                 av.get("etoiles") == 3 and av.get("pressees") == [], str(av))
+        verifier("page : chaque étoile mesure au moins 44 px au bureau", av.get("taillesMin", [0, 0])[0] >= 44 and av.get("taillesMin", [0, 0])[1] >= 44, str(av.get("taillesMin")))
+        verifier("page : et au téléphone, sans faire déborder le panneau",
+                 tel.get("etoiles") == 3 and tel.get("taillesMin", [0, 0])[0] >= 44 and tel.get("taillesMin", [0, 0])[1] >= 44
+                 and tel.get("deborde") is False, str(tel))
+        verifier("page : le libellé nomme l'agent et la version", av.get("libelle") == "Version de départ de batisseur : batisseur (b)", str(av.get("libelle")))
+        verifier("page : un appui la fixe — la ligne de (b) pressée, ★, et le serveur l'a",
                  ap.get("pressees") == [vb["id"]] and ap.get("texte") == "★" and ap.get("serveur") == {"batisseur": vb["id"]}, str(ap))
-        verifier("page : le focus reste sur l'étoile", ap.get("focusEtoile") is True, str(ap))
+        verifier("page : le libellé ne change pas avec l'état", ap.get("libelle") == av.get("libelle"), str(ap.get("libelle")))
+        verifier("page : le focus reste sur l'étoile de (b)", ap.get("focus") == vb["id"], str(ap))
+        verifier("page : un groupe déplié le reste après l'appui", ap.get("deplies") == ["batisseur", "visionnaire"], f"{ap.get('deplies')} avant={av.get('deplies')}")
         verifier("page : « Nouvelle session » part sur la version de départ de l'agent, pas sur le défaut commun",
                  fo.get("version") == vb["id"] and fo.get("resume") == "· batisseur (b) · modele-b", str(fo))
         verifier("page : un second appui la retire", re_.get("pressees") == [] and re_.get("serveur") == {}, str(re_))
+        verifier("page : au retrait, le focus reste sur l'étoile de (b)", re_.get("focus") == vb["id"], str(re_))
         verifier("page : sans elle, « Nouvelle session » retombe sur le défaut commun",
                  fr.get("version") == vc["id"], str(fr))
         verifier("page : aucune promesse rejetée sans être traitée", not m.get("erreurs", {}).get("liste"), str(m.get("erreurs")))

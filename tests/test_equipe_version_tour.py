@@ -14,6 +14,8 @@ avant, il avait `version = None` → `serveurs_mcp = []`, effort « normal ».
      un tour délégué ne délègue pas.
   4. Même en déléguant à l'agent de la session lui-même (inclusion nommée),
      le tour délégué ne reçoit pas l'outil de délégation.
+  5. Défaut par agent (2026-12-10) : la version étoilée d'un agent passe
+     devant sa première version pour un tour délégué.
 
 « version » est une propriété du TOUR (résolue dynamiquement), jamais une
 clé du bloc ```delegation``` — le bloc n'est pas touché ici.
@@ -282,6 +284,24 @@ def main():
                      "proposer-un-sous-agent" in json.dumps(e, ensure_ascii=False)
                      for e in (captures[n_avant]["serveurs_mcp"] or [])),
                  f"captures={len(captures)} attendu={n_avant + 1}")
+
+        # 5. Défaut par agent (2026-12-10) : l'étoile du panneau Agents est la
+        #    version de SON agent quand rien d'autre ne la nomme — un tour
+        #    délégué hors équipe part donc sur elle (comportement choisi).
+        v_etr2 = registre.creer("v-etranger-sobre", "etranger", "acp:opencode", "test-model")
+        registre.regler_effort(v_etr2["id"], "faible")
+        registre.fixer_defaut_agent("etranger", v_etr2["id"])
+        t4 = magasin.demarrer_tour(session, "délègue hors équipe, étoile posée", agent="assistant")
+        n_avant = len(captures)
+        g._traiter_delegation(session, t4, {
+            "agent": "etranger", "fournisseur": "acp", "modele": "opencode",
+            "instruction": "hors équipe, version étoilée"})
+        attendre_tours(magasin, s["id"], 8)
+        cap = captures[n_avant] if len(captures) > n_avant else None
+        verifier("un tour délégué part sur la version étoilée de son agent (effort, pas de MCP)",
+                 cap is not None and cap["effort"] == "faible" and not any(
+                     "alpha" in json.dumps(e, ensure_ascii=False) for e in (cap["serveurs_mcp"] or [])),
+                 f"capture={cap}")
     finally:
         commun._construire_fournisseur = origine
         srv.shutdown()

@@ -445,7 +445,8 @@ class SessionsMixin:
         except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
             raise RefusHttp(500, {"erreur": str(exc)})
         # US-81 (phase 27) : une conversation de chantier, sans rien de
-        # désigné, part sur une version de l'agent du carnet — la version
+        # désigné, part sur une version de l'agent du carnet — sa version
+        # étoilée (défaut par agent, 2026-12-10), sinon la version
         # par défaut si elle est de cet agent, sinon la première de cet
         # agent dont l'outil est disponible. Sans version, elle part comme
         # avant, et la page le dit.
@@ -1327,7 +1328,8 @@ class SessionsMixin:
                     # équipe — comportement choisi) charge la version de SON
                     # agent, pas None : ses MCP et son effort s'appliquent.
                     # Un membre dont la ligne nomme sa version prend celle-là
-                    # (tranche 3) ; sinon, elle est devinée.
+                    # (tranche 3) ; sinon, elle est devinée — la version
+                    # étoilée de l'agent d'abord (2026-12-10).
                     version = (self._version_du_membre(session, tour.agent)
                                or self._version_pour_agent(tour.agent))
                 if version is not None and fournisseur == "acp":

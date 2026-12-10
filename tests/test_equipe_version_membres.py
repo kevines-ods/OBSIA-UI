@@ -2,8 +2,8 @@
 
 Une ligne `version:<nom> | rôle` donne au membre son agent, son outil et son
 modèle (tranche 1). Jusqu'ici, son tour chargeait pourtant une version
-**devinée** (`_version_pour_agent` : la version par défaut, ou la première de
-l'agent) — MCP, effort et harnais d'une autre version que la sienne — et un
+**devinée** (`_version_pour_agent` : la version étoilée de l'agent, la version
+par défaut, ou la première de l'agent) — MCP, effort et harnais d'une autre version que la sienne — et un
 membre sur pont tournait sur le modèle par défaut du pont, faute de
 `modele_outil`. Règle de Kev (Q1, 2026-11-22) : la ligne l'emporte.
 
