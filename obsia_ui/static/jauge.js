@@ -297,7 +297,7 @@ function rendreTache(etat, aucuneSession = false) {
         // US-81 : sans version, la conversation part sur le modèle annoncé par
         // le serveur — on dit comment en choisir un.
         + (!etat.version_id && !etat.equipe
-          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (Configuration) pour choisir son outil et son modèle.`
+          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (${typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches ? "onglet Réglages" : "menu Configuration"}) pour choisir son outil et son modèle.`
           : "");
     zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
     return;

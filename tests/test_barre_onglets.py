@@ -50,6 +50,11 @@ finally:
     os.environ.update(avant)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
+# Une session ouverte, sans version : le fil vide dit où en créer une.
+import urllib.request  # noqa: E402
+with urllib.request.urlopen(urllib.request.Request(f"{base}/sessions?token=j", method="POST", data=b"{}",
+                                                   headers={"Content-Type": "application/json"})) as _r:
+    _r.read()
 
 try:
     node = shutil.which("node")
@@ -107,6 +112,8 @@ try:
                  and fil.get("deplie") == {"conversations": "false", "reglages": "false"}, str([c.get("deplie"), rg.get("deplie")]))
         verifier("au téléphone, le titre est un bouton atteignable au clavier",
                  fil.get("titre") == {"role": "button", "tabindex": "0"}, str(fil.get("titre")))
+        verifier("au téléphone, le fil vide renvoie à l'onglet Réglages", "onglet Réglages" in fil.get("vide", ""), str(fil.get("vide")))
+        verifier("au bureau, le fil vide renvoie au menu Configuration", "menu Configuration" in b.get("vide", ""), str(b.get("vide")))
         verifier("au bureau, le titre reste un titre", b.get("titre") == {"role": None, "tabindex": None}, str(b.get("titre")))
 finally:
     srv.shutdown()

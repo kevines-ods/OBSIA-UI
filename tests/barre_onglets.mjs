@@ -31,6 +31,8 @@ const MESURE = `(() => {
       tabindex: document.getElementById("titre-app").getAttribute("tabindex") },
     options: !document.getElementById("menu-options").hidden,
     restee: window.__restee === 1,
+    // Le fil vide dit où créer une version : le mot de l'écran (2026-12-10).
+    vide: (document.querySelector("#module-fil .etat-vide") || {}).textContent || "",
   };
 })()`;
 const geste = (o) => `document.getElementById("onglet-${o}").click()`;

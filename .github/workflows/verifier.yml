@@ -324,6 +324,7 @@ jobs:
           lancer python3 tests/test_replis_mobile.py
           # DESIGN §1 bis : la barre d'onglets du téléphone (Chromium).
           lancer python3 tests/test_barre_onglets.py
+          lancer python3 tests/test_panneaux_sans_blancs.py
           # DESIGN §1 bis, étape 2 : les mesures au doigt (Chromium).
           lancer python3 tests/test_mesures_doigt.py
           # DESIGN §5 : le signal « travail en cours » du fil (Chromium).
