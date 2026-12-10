@@ -411,7 +411,11 @@
      agent se déplie sous son nom, en retrait. */
   #liste-versions .sous-menu-agent { list-style: none; margin: 0 0 0 var(--space-3); padding: 0; }
   /* Défaut par agent (2026-12-10) : l'étoile devant le nom, cible de 44 px. */
-  #liste-versions .sous-menu-agent > li { display: flex; align-items: center; gap: var(--space-2); }
+  /* L'agent au-dessus de ses versions, pas à côté (2026-12-10) : la règle
+     commune des listes (`.serveurs-mcp li`, en ligne) les mettait côte à côte. */
+  #liste-versions > li { display: block; }
+  #liste-versions .sous-menu-agent > li { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); padding: 0; }
+  #liste-versions .nom-version { text-align: left; }
   #liste-versions .depart-agent { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--text-muted); font-size: 1.2em; padding: 0; }
   #liste-versions .depart-agent[aria-pressed="true"] { color: var(--accent); }
   #liste-versions .depart-agent:hover, #liste-versions .depart-agent:focus-visible { color: var(--accent); }
