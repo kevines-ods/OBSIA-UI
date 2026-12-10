@@ -62,6 +62,8 @@ try:
         # mesure, à zéro, ne prouverait rien.
         for nom in ("nouvelle-session", "fournisseurs", "voix-reglages"):
             verifier(f"{nom} : le panneau s'est ouvert pour la mesure", m.get(nom, {}).get("ouvert") is True, str(m.get(nom)))
+        e = m.get("fournisseurs", {}).get("ecart")
+        verifier("Fournisseurs : les favoris et les fournisseurs enregistrés restent séparés", e is not None and 12 <= e <= 48, str(e))
         for nom, x in sorted(m.items()):
             if x.get("ouvert"):
                 verifier(f"{nom} : aucune ligne vide venue du gabarit", x.get("blanc", 999) < 4, str(x))

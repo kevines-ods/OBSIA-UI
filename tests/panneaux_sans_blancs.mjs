@@ -42,10 +42,17 @@ try {
           if (h > 0) { blanc += h; ou.push(t.parentElement.tagName + "#" + t.parentElement.id + "." + String(t.parentElement.className).split(" ")[0]); }
         }
       }
+      // Fournisseurs : l'écart entre les favoris et la partie suivante venait
+      // de ces lignes vides ; il doit rester, en marge.
+      let ecart = null;
+      if (ouvert && id === "fournisseurs") {
+        const f = document.getElementById("favoris");
+        ecart = Math.round(f.nextElementSibling.getBoundingClientRect().top - document.getElementById("bouton-ajouter-favori").getBoundingClientRect().bottom);
+      }
       if (id === "nouvelle-session") document.getElementById("bouton-nouvelle").click();
       else if (ouvert && m && m.entree) document.getElementById("fermer-tiroir")?.click();
       await new Promise((r) => setTimeout(r, 300));
-      return { panneau: id, ouvert, blanc: Math.round(blanc), ou: [...new Set(ou)].slice(0, 5) };
+      return { panneau: id, ouvert, blanc: Math.round(blanc), ou: [...new Set(ou)].slice(0, 5), ecart };
     })()`));
   }
 } finally {

@@ -400,6 +400,8 @@
   /* Même cause, vue le 2026-12-10 au tour des écrans : ~430 px de lignes vides
      dans Fournisseurs, ~70 px dans Voix. */
   #fournisseurs .panel-body, #voix-reglages .panel-body { white-space: normal; }
+  /* L'écart entre les deux parties venait de ces lignes vides : il revient en marge. */
+  #fournisseurs #favoris { margin-bottom: var(--space-4); }
   #agents .lancer-bloc { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   /* US-66/67 (phase 24, tranche E2) : le panneau Agents restructuré — le
      formulaire se déplie (`.lancer-bloc` est en `display: flex`, l'attribut
