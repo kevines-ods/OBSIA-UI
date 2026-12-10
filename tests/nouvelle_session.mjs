@@ -61,6 +61,18 @@ try {
     await attendre(1500);
     emettre({ scenario: `${nom}:cree`, ...(await n.evaluer(MESURE)) });
   }
+  // M3 : la version de départ de chaque agent, et le modèle dans la ligne.
+  await n.s("Page.navigate", { url });
+  await attendre(1800);
+  await n.evaluer(`document.getElementById("bouton-nouvelle").click()`);
+  await attendre(1200);
+  for (const agent of ["batisseur", "visionnaire"]) {
+    const r = await n.evaluer(`(() => { const a = document.getElementById("nouveau-agent"); a.value = ${JSON.stringify(agent)};
+      a.dispatchEvent(new Event("change"));
+      return { version: document.getElementById("nouveau-version").value,
+        resume: document.getElementById("resume-options").textContent.trim() }; })()`);
+    emettre({ scenario: `depart-${agent}`, ...r });
+  }
   // Un groupe inconnu est refusé, et le module n'est pas enregistré.
   const refus = await n.evaluer(`(() => { try { obsiaModules.declarer({ id: "mal-range", titre: "Mal rangé",
       element: "nulle-part", entree: true, groupe: "Travail", charger: () => undefined }); return "accepté"; }

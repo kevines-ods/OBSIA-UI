@@ -1,7 +1,7 @@
 # Cadrage — les versions d'agent et le choix du modèle
 
 Statut : décidé (2026-12-09), option C. M1, M2a (favoris) et M2b (ligne
-« Modèle » du « + ») livrées et relues ; M3 et M4 restent.
+« Modèle » du « + ») livrées et relues ; M3 livrée ; M4 reste.
 
 ## Problème
 
@@ -184,7 +184,7 @@ indépendante).
 | M1 | Route `POST /sessions/<id>/modele`, gardes, `moteur_libre` calculé, événement `modele_change` ; `tests/test_changer_de_modele.py` | livrée et relue (2026-12-09) |
 | M2a | Favoris au panneau Fournisseurs (`favoris.json`, `/favoris`) ; `tests/test_favoris.py` | livrée (2026-12-09) |
 | M2b | Ligne « Modèle » dans le « + », liste des favoris, reprise, garde shell grisée ; `tests/test_modele_plus.py` (téléphone) | livrée (2026-12-09) |
-| M3 | Modèle par défaut au résumé de « Nouvelle conversation » | à faire |
+| M3 | Version de départ présélectionnée par agent, son modèle au résumé de « Nouvelle conversation » ; `tests/test_nouvelle_session.py` | livrée (2026-12-10) |
 | M4 | Icône par agent | à faire |
 
 ## Décisions de l'utilisateur (2026-12-09)

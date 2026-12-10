@@ -411,10 +411,13 @@ def main():
         verifier("la liste liste les versions de l'agent choisi (assistant), pas celles d'un autre agent",
                  any(o[1] == "assistant (écran)" for o in form.get("optionsInit", []))
                  and all("batisseur" not in o[1] for o in form.get("optionsInit", [])), str(form.get("optionsInit")))
-        verifier("changer d'agent recharge la liste avec ses versions, « sans version » par défaut",
+        # Remplace « sans version par défaut » (cadrage des versions d'agent, M3,
+        # 2026-12-10) : l'agent part sur sa version de départ — la seule de
+        # batisseur ici —, comme le serveur la choisit (`_version_pour_agent`).
+        verifier("changer d'agent recharge la liste avec ses versions, et présélectionne sa version de départ",
                  any(o[1] == "batisseur (vibe)" for o in form.get("optionsBatisseur", []))
                  and all("assistant" not in o[1] for o in form.get("optionsBatisseur", []))
-                 and form.get("apresChange") == "", str(form.get("optionsBatisseur")))
+                 and form.get("apresChange") == v_bat["id"], str((form.get("optionsBatisseur"), form.get("apresChange"))))
         verifier("une version choisie fait foi : fournisseur et modèle masqués, l'agent reste (il pilote la liste)",
                  form.get("masques") == [False, True, True] and form.get("sousAgent") is False, str(form.get("masques")))
         verifier("PR #323 : aucun champ du formulaire « Nouvelle session » ne dépasse du panneau",

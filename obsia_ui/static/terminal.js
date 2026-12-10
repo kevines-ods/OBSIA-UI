@@ -643,8 +643,12 @@ function deplierGroupeAgent(groupe) {
 
 // 2026-12-06 : « Nouvelle session » allégé — la liste #nouveau-version, visible,
 // liste les versions de l'agent choisi, « sans version » en premier ; elle se
-// recharge quand on change d'agent. La version par défaut (US-59) n'est
-// présélectionnée que si elle appartient à l'agent choisi.
+// recharge quand on change d'agent.
+// Cadrage des versions d'agent, M3 (2026-12-10) : le modèle par défaut est fixé
+// par agent — celui de sa version de départ, choisie comme le serveur la choisit
+// pour une conversation de chantier (`_version_pour_agent`) : la version par
+// défaut si elle est de cet agent, sinon sa première utilisable. « Sans
+// version » ne reste présélectionné que pour un agent qui n'en a aucune.
 let versionsNouvelleSession = [];
 let versionDefautNouvelleSession = "";
 function remplirVersionsNouvelleSession() {
@@ -653,7 +657,9 @@ function remplirVersionsNouvelleSession() {
   const siennes = versionsNouvelleSession.filter((v) => v.agent === agent);
   liste.innerHTML = `<option value="">— sans version —</option>`
     + siennes.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
-  liste.value = siennes.some((v) => v.id === versionDefautNouvelleSession) ? versionDefautNouvelleSession : "";
+  const utilisables = siennes.filter((v) => !v.orpheline && !v.outil_disparu);
+  const depart = utilisables.find((v) => v.id === versionDefautNouvelleSession) || utilisables[0];
+  liste.value = depart ? depart.id : "";
   liste.dispatchEvent(new Event("change"));
 }
 document.getElementById("nouveau-agent").addEventListener("change", remplirVersionsNouvelleSession);
@@ -719,8 +725,11 @@ function resumerOptionsDeSession() {
   };
   const version = document.getElementById("nouveau-version").value;
   const modele = document.getElementById("nouveau-modele").value.trim();
+  // M3 : une version choisie dit aussi son modèle — le modèle de départ de la
+  // conversation, qu'on change ensuite dans le « + ».
+  const v = versionsNouvelleSession.find((x) => x.id === version);
   resume.textContent = version
-    ? `· ${texteChoisi("nouveau-version")}`
+    ? `· ${texteChoisi("nouveau-version")} · ${(v && v.modele) || "défaut de l'outil"}`
     : `· sans version · ${texteChoisi("nouveau-fournisseur")} · ${modele || "premier modèle"}`;
 }
 for (const id of ["nouveau-agent", "nouveau-version", "nouveau-fournisseur"]) {
