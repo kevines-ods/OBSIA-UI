@@ -144,12 +144,13 @@ async function main() {
   const menuApparence = await evaluer(`(() => {
     const menu = document.getElementById("menu-apparence");
     if (!menu) return { ouvert: false };
-    // Cherche les jetons du module "conversations" dans la liste de placement.
-    const jetons = [...menu.querySelectorAll(".jeton-module")].filter((j) => j.dataset.module === "conversations");
-    const avecRetirer = jetons.filter((j) => j.querySelector('button[data-geste="retirer"]')).length;
-    // Le module est-il listé dans « Au tiroir » ?
-    const auTiroir = [...menu.querySelectorAll('.ligne-placement[data-colonne="tiroir"] .jeton-module')]
-      .filter((j) => j.dataset.module === "conversations").length;
+    // Menu Apparence lisible, tranche 2 (2026-12-10) : le jeton est devenu un
+    // choix « Où l'afficher ». Mêmes mesures : le choix existe, il n'offre pas
+    // « Masqué » (l'ancien ✕), et Conversations n'est pas masqué (l'ancien tiroir).
+    const choix = document.getElementById("placement-conversations");
+    const jetons = choix ? [choix] : [];
+    const avecRetirer = choix && [...choix.options].some((o) => o.value === "masque") ? 1 : 0;
+    const auTiroir = choix && choix.value === "masque" ? 1 : 0;
     return {
       ouvert: !menu.hidden,
       jetonsPlaces: jetons.length,

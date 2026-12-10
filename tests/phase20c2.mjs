@@ -212,26 +212,31 @@ async function main() {
   await ouvrirMenu();
   await evaluer(`document.getElementById("bouton-apparence").click()`);
   await attendre(300);
+  // Menu Apparence lisible, tranche 2 (2026-12-10) : les jetons « Colonne N »,
+  // ◀ ▶ ✕ et « → N » du tiroir sont remplacés par un choix « Où l'afficher »
+  // par panneau. Ce scénario mesure la même chose sur la nouvelle forme : la
+  // liste, le fil non masquable, un panneau placé déplaçable, un panneau
+  // masqué plaçable dans chaque colonne.
   emettre({ scenario: "controles-placement", ...(await evaluer(`(() => {
     const menu = document.getElementById("menu-apparence");
     const liste = document.getElementById("liste-placement");
     const lignes = liste ? [...liste.querySelectorAll(".ligne-placement")] : [];
-    const jetons = liste ? [...liste.querySelectorAll(".jeton-module")] : [];
-    const auTiroir = lignes.find((l) => l.querySelector(".titre-colonne") && l.querySelector(".titre-colonne").textContent === "Au tiroir");
-    const mcpAuTiroir = auTiroir ? [...auTiroir.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp") : null;
+    const choix = (id) => document.getElementById("placement-" + id);
+    const valeurs = (id) => choix(id) ? [...choix(id).options].map((o) => o.value) : [];
     return {
       menuOuvert: !menu.hidden,
       listePresente: !!liste,
       nbLignes: lignes.length,
-      nbJetons: jetons.length,
-      // Le fil a un jeton, sans bouton ✕ (il ne se retire jamais).
-      jetonFil: !!jetons.find((j) => j.dataset.module === "fil"),
-      filSansRetrait: !!jetons.find((j) => j.dataset.module === "fil") && ![...jetons.find((j) => j.dataset.module === "fil").querySelectorAll("button")].some((b) => b.textContent === "✕"),
-      // Un module placé a au moins un bouton de déplacement (◀ ou ▶).
-      jetonAvecDeplacement: jetons.some((j) => [...j.querySelectorAll("button")].some((b) => b.textContent === "◀" || b.textContent === "▶")),
-      // MCP, retiré, est au tiroir avec un bouton « Placer » par colonne (3 colonnes).
-      mcpAuTiroir: !!mcpAuTiroir,
-      boutonsPlacerMcp: mcpAuTiroir ? [...mcpAuTiroir.querySelectorAll("button")].filter((b) => b.textContent.startsWith("→")).length : 0,
+      // Le fil a son choix, sans « Masqué » (il ne se retire jamais).
+      choixFil: !!choix("fil"),
+      filSansMasque: !!choix("fil") && !valeurs("fil").includes("masque"),
+      // Un panneau placé se déplace : son choix offre les autres colonnes.
+      placeDeplacable: valeurs("conversations").filter((v) => v !== "masque").length === 3,
+      // MCP, retiré, est « Masqué », et plaçable dans chacune des 3 colonnes.
+      mcpMasque: !!choix("mcp") && choix("mcp").value === "masque",
+      colonnesPourMcp: valeurs("mcp").filter((v) => v !== "masque").length,
+      // Les colonnes se nomment par leur place, pas par un numéro.
+      nomsColonnes: choix("mcp") ? [...choix("mcp").options].map((o) => o.textContent) : [],
     };
   })()`)) });
 
@@ -436,7 +441,9 @@ async function main() {
     // --- Navigation au clavier : ArrowDown/ArrowUp déplacent le focus, avec
     // comparaison d'indices (relecture #84, 4e passe : « différent » ne prouvait
     // rien — un gestionnaire inversé passait, et ArrowUp ne pouvait pas échouer).
-    const boutonsVisibles = () => [...menu.querySelectorAll("button")].filter((b) => getComputedStyle(b).display !== "none");
+    // Les choix « Où l'afficher » font partie du parcours (tranche 2,
+    // 2026-12-10) ; seuls comptent les contrôles rendus.
+    const boutonsVisibles = () => [...menu.querySelectorAll("button, select")].filter((b) => b.getClientRects().length > 0);
     const indiceFocus = () => boutonsVisibles().indexOf(document.activeElement);
     // On part du 2e bouton : ArrowDown doit donner le 3e, ArrowUp revenir au 2e.
     const boutons = boutonsVisibles();
@@ -450,23 +457,22 @@ async function main() {
     boutons[boutons.length - 1].focus();
     menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     const boucle = indiceFocus() === 0;
-    // --- Clic réel sur ▶.
-    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
-    if (!jeton) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
-    const droite = [...jeton.querySelectorAll("button")].find((b) => b.dataset.geste === "droite");
-    if (!droite) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
-    const colonneAvant = droite.closest(".ligne-placement").dataset.colonne;
-    droite.focus();
-    droite.click();
+    // --- Choix réel « une colonne à droite » (tranche 2, 2026-12-10 : le
+    // choix « Où l'afficher » remplace le bouton ▶ ; même mesure).
+    const choixMcp = document.getElementById("placement-mcp");
+    if (!choixMcp) return { menuConfigFerme, flecheBas, flecheHaut, boucle, clicDroite: false };
+    const colonneAvant = choixMcp.value;
+    choixMcp.focus();
+    choixMcp.value = String(Number(colonneAvant) + 1);
+    choixMcp.dispatchEvent(new Event("change", { bubbles: true }));
     await new Promise((res) => setTimeout(res, 500));
     // Le module a changé de colonne. On cherche dans #disposition : le menu
-    // Apparence porte aussi des data-module (les jetons), il ne faut pas les
+    // Apparence porte aussi des data-module (les lignes), il ne faut pas les
     // confondre avec les panneaux placés.
     const el = document.querySelector('#disposition [data-module="mcp"]');
     const colonneApres = el && el.closest(".colonne") ? el.closest(".colonne").dataset.colonne : null;
-    // Le focus est resté dans le panneau, sur un bouton du même module.
-    const focusModule = document.activeElement && document.activeElement.closest(".jeton-module");
-    const focusTenu = !!focusModule && focusModule.dataset.module === "mcp";
+    // Le focus est resté dans le panneau, sur le choix du même module.
+    const focusTenu = !!document.activeElement && document.activeElement.dataset.placement === "mcp";
     // Le déplacement est enregistré : GET /disposition le confirme. On passe
     // par « appel » (qui porte le jeton), pas par un fetch brut (401 sans).
     const rep = await appel("GET", "/disposition");
@@ -475,12 +481,13 @@ async function main() {
     // Le déplacement est d'exactement une colonne (relecture #84, 3e passe :
     // un ▶ câblé sur i+2 passait toutes les assertions).
     const uneColonne = colonneApres !== null && Number(colonneApres) === Number(colonneAvant) + 1;
-    // --- Clic réel sur ✕ : retirer le module, vérifier le tiroir ET la persistance.
-    const jetonApres = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === "mcp");
-    const retirer = jetonApres ? [...jetonApres.querySelectorAll("button")].find((b) => b.dataset.geste === "retirer") : null;
+    // --- Choix réel « Masqué » : retirer le module, vérifier le tiroir ET la
+    // persistance (remplace le clic sur ✕).
+    const choixApres = document.getElementById("placement-mcp");
     let clicRetirer = false, auTiroir = false, persisteRetrait = false;
-    if (retirer) {
-      retirer.click();
+    if (choixApres) {
+      choixApres.value = "masque";
+      choixApres.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((res) => setTimeout(res, 500));
       // Le module retiré est au tiroir : hors de #disposition, dans #tiroirs.
       const el2 = document.querySelector('#tiroirs [data-module="mcp"]');
@@ -548,7 +555,8 @@ async function main() {
       // Le message de persistance (M3) doit être là, pas écrasé par le tiroir.
       persistanceDite: message.includes("pas été enregistrée"),
       // Le message du tiroir ne doit PAS apparaître (la garde du .then l'empêche).
-      tiroirAbsent: !message.includes("tiroir"),
+      // Il dit « masqué » depuis le 2026-12-10 (menu Apparence lisible).
+      tiroirAbsent: !message.includes("masqué"),
       messageTient: message.length > 0 && zone.style.display === "block",
     };
   })()`)) });

@@ -2,7 +2,8 @@
 avec leur phrase d'aide (Thème, Colonnes de l'écran, Panneaux affichés), un
 schéma des colonnes devant chaque disposition, une ligne qui dit au téléphone
 pourquoi colonnes et panneaux n'y figurent pas, et la portée d'un changement
-écrite en clair (le défaut, ou cette seule conversation). Chromium."""
+écrite en clair (le défaut, ou cette seule conversation). Tranche 2 : un
+choix « Où l'afficher » par panneau, colonnes nommées par leur place. Chromium."""
 import contextlib
 import io
 import json
@@ -79,6 +80,15 @@ try:
                  s_.get("portee") == "Un changement ici ne vaudra que pour cette conversation." and s_.get("boutonDefaut") is False, str(s_))
         verifier("après un changement : « Cette conversation a sa propre disposition » et le bouton de retour",
                  p_.get("portee") == "Cette conversation a sa propre disposition." and p_.get("boutonDefaut") is True, str(p_))
+        oa = m.get("ou-afficher", {})
+        verifier("« Où l'afficher » : les colonnes se nomment par leur place, pour chaque disposition",
+                 oa.get("noms") == {"une-colonne-fil-seul": ["À l'écran"],
+                                    "quatre-egales": ["Tout à gauche", "Au centre, à gauche", "Au centre, à droite", "Tout à droite"],
+                                    "trois-fil-centre": ["À gauche", "Au centre", "À droite"]}, str(oa.get("noms")))
+        verifier("« Où l'afficher » : chaque liste porte le nom du panneau en étiquette",
+                 oa.get("etiquette") == "Conversations", str(oa))
+        verifier("« Où l'afficher » : une flèche passe au panneau suivant sans changer la valeur",
+                 oa.get("valeurInchangee") is True and oa.get("suivant") == "fil", str(oa))
         verifier("téléphone : la ligne dit pourquoi colonnes et panneaux n'y sont pas",
                  t.get("ligneTelephone") is True and "onglets" in t.get("texteTelephone", ""), str(t))
         verifier("téléphone : seul le thème se montre", t.get("titres") == ["Thème"], str(t.get("titres")))

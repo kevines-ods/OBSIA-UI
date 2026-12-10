@@ -334,7 +334,9 @@
   #menu-apparence button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   /* La liste des modules placés, par colonne (relecture #84, M2). */
   #liste-placement { display: grid; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
-  .ligne-placement { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 4px; }
+  .ligne-placement { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 2px 4px; }
+  .ligne-placement .nom-panneau { font-size: .85rem; }
+  .ligne-placement select { flex: 0 0 11rem; font-size: .85rem; padding: 2px 4px; }
   .titre-colonne { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; min-width: 5.5rem; }
   .jeton-module { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; font-size: .8rem; }
   .jeton-module button { padding: 0 4px; font-size: .75rem; line-height: 1.4; }

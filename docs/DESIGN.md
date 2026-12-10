@@ -354,8 +354,14 @@ découvre l'interface. Deux tranches.
    pour cette conversation » (ou ce chantier), puis « a sa propre disposition »
    avec le bouton de retour, qui apparaît désormais dès le premier changement.
    `tests/test_apparence_lisible.py`.
-2. **À faire.** Une liste « Où l'afficher : Masqué / À gauche / Au centre / À
-   droite » par panneau remplace « Colonne 1 », « → 1 », « ◀ ▶ ✕ » et « Au tiroir ».
+2. **Livrée le 2026-12-10.** Une ligne par panneau, son nom et une liste « Où
+   l'afficher » : **Masqué** (il reste ouvrable depuis Configuration), ou une colonne
+   nommée par sa place — À gauche, Au centre, À droite (à quatre colonnes : Tout à
+   gauche, Au centre à gauche, Au centre à droite, Tout à droite). Le fil et
+   Conversations n'offrent pas « Masqué ». Elle remplace « Colonne N », « → N »,
+   « ◀ ▶ ✕ » et « Au tiroir ». Les panneaux affichés viennent d'abord, de gauche à
+   droite. Au clavier, les flèches passent d'un contrôle au suivant ; Espace ou
+   Entrée ouvre une liste. Les annonces disent « masqué » au lieu de « au tiroir ».
 
 ## 4. Densité
 

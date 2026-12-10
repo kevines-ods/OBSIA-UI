@@ -12,7 +12,8 @@
   7. L'entrée Apparence est focusable au clavier, le panneau fermé par défaut — observé.
      Les flèches ↑ ↓ déplacent le focus dans le panneau, éprouvé au point 14 (3e passe).
   8. Un module inconnu est refusé par la page — vérifié.
-  9. Le panneau porte les contrôles de placement : ◀ ▶ ✕, et « Placer » au tiroir (M2).
+  9. Le panneau porte les contrôles de placement : un choix « Où l'afficher »
+     par panneau (M2 ; ◀ ▶ ✕ et « Placer » jusqu'au 2026-12-10).
  10. Échap ferme le panneau Apparence (F10).
  11. Le preset courant est coché au chargement, sans clic (F9).
  12. Un échec de persistance (POST 500) est annoncé dans la zone de refus (M3).
@@ -225,15 +226,20 @@ def main():
 
     # 9. Le panneau Apparence porte les contrôles de placement (relecture #84, M2).
     cp = vu.get("controles-placement", {})
-    verifier("9. le panneau Apparence liste les modules placés par colonne",
+    verifier("9. le panneau Apparence liste les panneaux et où ils s'affichent",
              cp.get("menuOuvert") is True and cp.get("listePresente") is True and (cp.get("nbLignes") or 0) >= 3,
              str(cp))
-    verifier("9. … le fil a un jeton, sans bouton de retrait (il ne se retire jamais)",
-             cp.get("jetonFil") is True and cp.get("filSansRetrait") is True, str(cp))
-    verifier("9. … un module placé a un bouton de déplacement (◀ ou ▶)",
-             cp.get("jetonAvecDeplacement") is True, str(cp))
-    verifier("9. … un module au tiroir a un bouton « Placer » par colonne",
-             cp.get("mcpAuTiroir") is True and cp.get("boutonsPlacerMcp") == 3, str(cp))
+    # Remplacées (menu Apparence lisible, tranche 2, 2026-12-10) : les jetons
+    # ◀ ▶ ✕ et « → N » laissent la place à un choix « Où l'afficher » par
+    # panneau ; chaque assertion garde son sens sur la nouvelle forme.
+    verifier("9. … le fil a son choix, sans « Masqué » (il ne se retire jamais)",
+             cp.get("choixFil") is True and cp.get("filSansMasque") is True, str(cp))
+    verifier("9. … un panneau placé se déplace vers chaque colonne",
+             cp.get("placeDeplacable") is True, str(cp))
+    verifier("9. … un panneau masqué se place dans chacune des colonnes",
+             cp.get("mcpMasque") is True and cp.get("colonnesPourMcp") == 3, str(cp))
+    verifier("9. … les colonnes se nomment par leur place, pas par un numéro",
+             cp.get("nomsColonnes") == ["Masqué", "À gauche", "Au centre", "À droite"], str(cp.get("nomsColonnes")))
 
     # 10. Échap ferme le panneau Apparence (relecture #84, F10).
     ef = vu.get("echap-ferme", {})
@@ -264,8 +270,10 @@ def main():
 
     # 13. Réduire le nombre de colonnes dit quels modules partent au tiroir (relecture #84, M4).
     mt = vu.get("modules-au-tiroir", {})
-    verifier("13. réduire les colonnes annonce les modules partis au tiroir",
-             mt.get("annonce") is True and "tiroir" in (mt.get("message") or "").lower(), str(mt))
+    # Le message dit « masqué » depuis le 2026-12-10 (menu Apparence lisible),
+    # plus « tiroir » : même annonce, avec le mot de l'utilisateur.
+    verifier("13. réduire les colonnes annonce les modules masqués",
+             mt.get("annonce") is True and "masqué" in (mt.get("message") or "").lower(), str(mt))
     verifier("13. … et le module est bien au tiroir",
              mt.get("equipesAuTiroir") is True, str(mt))
     # Le message tient après le POST (relecture #84, 2e passe, M4-bis : avant,
@@ -284,14 +292,16 @@ def main():
              cp2.get("flecheHaut") is True, str(cp2))
     verifier("14. ArrowDown boucle du dernier bouton au premier (4e passe)",
              cp2.get("boucle") is True, str(cp2))
-    verifier("14. un clic réel sur ▶ déplace le module d'exactement une colonne",
+    # 14 : « ▶ » et « ✕ » sont devenus le choix « Où l'afficher » (tranche 2,
+    # 2026-12-10) ; mêmes mesures sur un vrai changement du choix.
+    verifier("14. choisir la colonne suivante déplace le module d'exactement une colonne",
              cp2.get("clicDroite") is True and cp2.get("uneColonne") is True,
              f"avant={cp2.get('colonneAvant')} après={cp2.get('colonneApres')}")
-    verifier("14. … le focus reste sur le bouton du même module (N1-bis)",
+    verifier("14. … le focus reste sur le choix du même module (N1-bis)",
              cp2.get("focusTenu") is True, str(cp2))
     verifier("14. … et le déplacement est enregistré au serveur",
              cp2.get("persiste") is True, str(cp2))
-    verifier("14. un clic réel sur ✕ retire le module (au tiroir)",
+    verifier("14. choisir « Masqué » retire le module (au tiroir)",
              cp2.get("clicRetirer") is True and cp2.get("auTiroir") is True, str(cp2))
     verifier("14. … et le retrait est enregistré au serveur (3e passe)",
              cp2.get("persisteRetrait") is True, str(cp2))
@@ -300,14 +310,16 @@ def main():
     # (relecture #84, 2e passe, N2-bis).
     fsa = vu.get("fil-seul-annonce", {})
     msg = (fsa.get("message") or "").lower()
-    verifier("15. « une colonne, le fil seul » annonce les modules au tiroir",
-             fsa.get("annonce") is True and "tiroir" in msg, str(fsa))
+    # « masqué » remplace « tiroir » dans le message (2026-12-10).
+    verifier("15. « une colonne, le fil seul » annonce les modules masqués",
+             fsa.get("annonce") is True and "masqué" in msg, str(fsa))
     verifier("15. … en disant « ne garde que le fil », pas « pas assez de colonnes »",
              "ne garde que le fil" in msg and "pas assez de colonnes" not in msg, str(fsa))
     # US-70 (phase 24, tranche E4) : le message dit aussi « et les conversations »,
     # puisque le module Conversations est obligatoire et reste dans le preset.
+    # L'invitation dit « Réaffichez » depuis le 2026-12-10 : elle est cherchée aussi.
     verifier("15. … sans inviter à replacer (preset épuré, 3e passe)",
-             "replacez" not in msg, str(fsa))
+             "replacez" not in msg and "réaffichez" not in msg, str(fsa))
     verifier("15. … et le message tient après le POST (3e passe)",
              fsa.get("messageTient") is True, str(fsa))
 

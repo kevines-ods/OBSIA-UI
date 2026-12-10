@@ -213,13 +213,23 @@ function construireMenuApparence() {
   }
   // La liste des modules placés, par colonne, et ceux au tiroir.
   const panneaux = partie("choix-panneaux", "Panneaux affichés",
-    "Où chaque panneau s'affiche. « Au tiroir » : masqué de l'écran, il s'ouvre depuis Configuration.",
+    "Où chaque panneau s'affiche. Masqué, il reste ouvrable depuis Configuration.",
     "apparence-bureau");
   const liste = document.createElement("div");
   liste.id = "liste-placement";
   liste.setAttribute("role", "group");
-  liste.setAttribute("aria-label", "Placement des modules");
+  liste.setAttribute("aria-label", "Où afficher chaque panneau");
   panneaux.appendChild(liste);
+  // Un seul écouteur pour tous les choix « Où l'afficher » (tranche 2) : la
+  // liste se reconstruit à chaque geste, l'écouteur reste.
+  liste.addEventListener("change", (e) => {
+    const choix = e.target;
+    const id = choix && choix.dataset ? choix.dataset.placement : null;
+    if (!id) return;
+    const valeur = choix.value;
+    tenter(() => valeur === "masque" ? retirerModule(id) : placerModule(id, Number(valeur)))
+      .then(rafraichirMenuApparence);
+  });
   // La portée, écrite (2026-12-10) : ce que touche un changement ici — le
   // réglage par défaut, ou cette seule conversation (tranche D, US-53).
   const portee = document.createElement("p");
@@ -258,7 +268,9 @@ function construireMenuApparence() {
   menu.addEventListener("keydown", (e) => {
     // Seuls les boutons rendus : au téléphone, les parties du bureau sont
     // cachées par leur conteneur, pas par le bouton lui-même.
-    const listeBoutons = [...menu.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0);
+    // Les choix « Où l'afficher » en font partie : sur l'un d'eux, les flèches
+    // passent au suivant, Espace ou Entrée ouvre la liste (tranche 2).
+    const listeBoutons = [...menu.querySelectorAll("button, select")].filter((b) => b.getClientRects().length > 0);
     const i = listeBoutons.indexOf(document.activeElement);
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
     else if (!listeBoutons.length) return;
@@ -304,110 +316,70 @@ function rafraichirMenuApparence() {
   // Reconstruit la liste des modules placés, par colonne.
   const liste = document.getElementById("liste-placement");
   if (!liste) return;
-  // Mémorise le focus : le bouton actif, identifié par son module et son geste.
+  // Mémorise le focus : le choix du panneau actif, identifié par son module.
   const actif = document.activeElement;
-  const jetonActif = actif && actif.closest ? actif.closest(".jeton-module") : null;
-  const focusAReposer = actif && jetonActif && liste.contains(actif)
-    ? { module: jetonActif.dataset.module, geste: actif.dataset.geste || null }
-    : null;
+  const focusAReposer = actif && actif.dataset && actif.dataset.placement && liste.contains(actif)
+    ? actif.dataset.placement : null;
   liste.textContent = "";
-  const nbColonnes = (dispositionCourante.colonnes || []).length;
-  const places = new Set((dispositionCourante.colonnes || []).flat());
-  for (const [i, colonne] of (dispositionCourante.colonnes || []).entries()) {
+  // Menu Apparence lisible, tranche 2 (2026-12-10) : une ligne par panneau,
+  // son nom et « Où l'afficher » — Masqué, ou une colonne nommée par sa place
+  // (À gauche, Au centre, À droite) plutôt que par un numéro. Remplace les
+  // jetons « Colonne N », « → N », « ◀ ▶ ✕ » et « Au tiroir », qu'il fallait
+  // décoder. Le fil et Conversations ne se masquent pas (US-70).
+  const colonnes = dispositionCourante.colonnes || [];
+  const noms = nomsDesColonnes(colonnes.length);
+  const ou = (id) => colonnes.findIndex((c) => c.includes(id));
+  // Les panneaux affichés d'abord, de gauche à droite ; les masqués ensuite.
+  const tries = [...MODULES].sort((x, y) => {
+    const cx = ou(x.id), cy = ou(y.id);
+    return (cx < 0 ? 99 : cx) - (cy < 0 ? 99 : cy);
+  });
+  for (const m of tries) {
     const ligne = document.createElement("div");
     ligne.className = "ligne-placement";
-    ligne.dataset.colonne = String(i);
-    const titre = document.createElement("span");
-    titre.className = "titre-colonne";
-    titre.textContent = `Colonne ${i + 1}`;
-    ligne.appendChild(titre);
-    for (const id of colonne) {
-      const jeton = document.createElement("span");
-      jeton.className = "jeton-module";
-      jeton.dataset.module = id;
-      jeton.textContent = titreModule(id);
-      // ◀ déplace d'une colonne vers la gauche, ▶ vers la droite, ✕ retire.
-      if (i > 0) {
-        const gauche = document.createElement("button");
-        gauche.type = "button";
-        gauche.textContent = "◀";
-        gauche.dataset.geste = "gauche";
-        gauche.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i}`;
-        gauche.setAttribute("aria-label", gauche.title);
-        gauche.onclick = () => { tenter(() => placerModule(id, i - 1)).then(rafraichirMenuApparence); };
-        jeton.appendChild(gauche);
-      }
-      if (i < nbColonnes - 1) {
-        const droite = document.createElement("button");
-        droite.type = "button";
-        droite.textContent = "▶";
-        droite.dataset.geste = "droite";
-        droite.title = `Déplacer « ${titreModule(id)} » dans la colonne ${i + 2}`;
-        droite.setAttribute("aria-label", droite.title);
-        droite.onclick = () => { tenter(() => placerModule(id, i + 1)).then(rafraichirMenuApparence); };
-        jeton.appendChild(droite);
-      }
-      // US-70 (phase 24, tranche E4) : le fil et Conversations sont
-      // obligatoires — pas de ✕ pour les retirer.
-      if (id !== "fil" && id !== "conversations") {
-        const retirer = document.createElement("button");
-        retirer.type = "button";
-        retirer.textContent = "✕";
-        retirer.dataset.geste = "retirer";
-        retirer.title = `Retirer « ${titreModule(id)} » (au tiroir)`;
-        retirer.setAttribute("aria-label", retirer.title);
-        retirer.onclick = () => { tenter(() => retirerModule(id)).then(rafraichirMenuApparence); };
-        jeton.appendChild(retirer);
-      }
-      ligne.appendChild(jeton);
+    ligne.dataset.module = m.id;
+    const etiquette = document.createElement("label");
+    etiquette.className = "nom-panneau";
+    etiquette.textContent = m.titre;
+    const choix = document.createElement("select");
+    choix.id = "placement-" + m.id;
+    choix.dataset.placement = m.id;
+    etiquette.htmlFor = choix.id;
+    choix.title = `Où afficher « ${m.titre} »`;
+    const obligatoire = m.id === "fil" || m.id === "conversations";
+    if (!obligatoire) {
+      const masque = document.createElement("option");
+      masque.value = "masque";
+      masque.textContent = "Masqué";
+      choix.appendChild(masque);
     }
+    noms.forEach((nom, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = nom;
+      choix.appendChild(o);
+    });
+    const colonne = ou(m.id);
+    choix.value = colonne < 0 ? "masque" : String(colonne);
+    ligne.appendChild(etiquette);
+    ligne.appendChild(choix);
     liste.appendChild(ligne);
   }
-  // Les modules au tiroir, avec un bouton « Placer » par colonne.
-  // US-70 (phase 24, tranche E4) : Conversations est obligatoire — il n'est
-  // jamais au tiroir (ni retirable, ni plaçable).
-  const auTiroir = MODULES.filter((m) => !places.has(m.id) && m.id !== "conversations");
-  if (auTiroir.length > 0) {
-    const ligne = document.createElement("div");
-    ligne.className = "ligne-placement";
-    ligne.dataset.colonne = "tiroir";
-    const titre = document.createElement("span");
-    titre.className = "titre-colonne";
-    titre.textContent = "Au tiroir";
-    ligne.appendChild(titre);
-    for (const m of auTiroir) {
-      const jeton = document.createElement("span");
-      jeton.className = "jeton-module";
-      jeton.dataset.module = m.id;
-      jeton.textContent = m.titre;
-      for (let i = 0; i < nbColonnes; i++) {
-        const placer = document.createElement("button");
-        placer.type = "button";
-        placer.textContent = `→ ${i + 1}`;
-        placer.dataset.geste = `placer-${i}`;
-        placer.title = `Placer « ${m.titre} » dans la colonne ${i + 1}`;
-        placer.setAttribute("aria-label", placer.title);
-        placer.onclick = () => { tenter(() => placerModule(m.id, i)).then(rafraichirMenuApparence); };
-        jeton.appendChild(placer);
-      }
-      ligne.appendChild(jeton);
-    }
-    liste.appendChild(ligne);
-  }
-  // Repose le focus sur le bouton du même module et du même geste, s'il existe
-  // encore. Après un déplacement, le geste « droite » du module existe dans sa
-  // nouvelle colonne (s'il n'est pas en dernière position) ; après un retrait,
-  // le module est au tiroir — on retombe sur son premier bouton « Placer ».
+  // Repose le focus sur le choix du même panneau : la liste se reconstruit à
+  // chaque geste, le clavier ne doit pas perdre sa place (relecture #84, N1-bis).
   if (focusAReposer) {
-    const jeton = [...liste.querySelectorAll(".jeton-module")].find((j) => j.dataset.module === focusAReposer.module);
-    if (jeton) {
-      const boutons = [...jeton.querySelectorAll("button")];
-      const cible = focusAReposer.geste
-        ? (boutons.find((b) => b.dataset.geste === focusAReposer.geste) || boutons[0])
-        : boutons[0];
-      if (cible) cible.focus();
-    }
+    const choix = document.getElementById("placement-" + focusAReposer);
+    if (choix) choix.focus();
   }
+}
+
+// Le nom d'une colonne par sa place, pour une disposition de `n` colonnes.
+function nomsDesColonnes(n) {
+  if (n === 1) return ["À l'écran"];
+  if (n === 2) return ["À gauche", "À droite"];
+  if (n === 3) return ["À gauche", "Au centre", "À droite"];
+  if (n === 4) return ["Tout à gauche", "Au centre, à gauche", "Au centre, à droite", "Tout à droite"];
+  return Array.from({ length: n }, (_, i) => `Colonne ${i + 1}`);
 }
 
 // Pour l'épreuve et pour les modules à venir : déclarer et appliquer, rien d'autre.

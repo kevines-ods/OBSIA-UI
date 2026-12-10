@@ -45,6 +45,22 @@ try {
   await n.evaluer(`document.querySelector('[data-preset="trois-egales"]').click()`);
   await attendre(800);
   emettre({ scenario: "propre", ...(await n.evaluer(MESURE)) });
+  // Tranche 2 : « Où l'afficher ». Les colonnes nommées par leur place, pour
+  // chaque disposition ; une flèche sur une liste passe au contrôle suivant
+  // sans changer la valeur.
+  const noms = {};
+  for (const preset of ["une-colonne-fil-seul", "quatre-egales", "trois-fil-centre"]) {
+    await n.evaluer(`document.querySelector('[data-preset="${preset}"]').click()`);
+    await attendre(500);
+    noms[preset] = await n.evaluer(`[...document.getElementById("placement-fil").options].map((o) => o.textContent)`);
+  }
+  const fleche = await n.evaluer(`(() => { const c = document.getElementById("placement-conversations"); c.focus();
+    const avant = c.value;
+    c.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    const a = document.activeElement;
+    return { valeurInchangee: c.value === avant, suivant: a && a.dataset ? a.dataset.placement || null : null,
+      etiquette: document.querySelector('label[for="placement-conversations"]').textContent }; })()`);
+  emettre({ scenario: "ou-afficher", noms, ...fleche });
   // Au téléphone.
   await n.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await n.s("Page.navigate", { url });

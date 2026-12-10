@@ -61,14 +61,17 @@ function appliquerPreset(preset) {
 function annoncerTiroir(preset, auTiroir) {
   if (!auTiroir.length) return;
   const titres = auTiroir.map(titreModule).join(", ");
-  const verbe = auTiroir.length > 1 ? "partent" : "part";
+  // Le mot de l'utilisateur, plus « tiroir » (menu Apparence lisible,
+  // 2026-12-10) : un panneau sorti de l'écran est « masqué ».
+  const etre = auTiroir.length > 1 ? "sont masqués" : "est masqué";
   if (preset === "une-colonne-fil-seul") {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » ne garde que le fil et les conversations : " + titres + " " + verbe + " au tiroir.");
+      + " » ne garde que le fil et les conversations : " + titres + " " + etre
+      + (auTiroir.length > 1 ? " (ouvrables" : " (ouvrable") + " depuis Configuration).");
   } else {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » n'a pas assez de colonnes : " + titres + " " + verbe + " au tiroir."
-      + " Replacez-les depuis le menu Apparence.");
+      + " » n'a pas assez de colonnes : " + titres + " " + etre + "."
+      + " Réaffichez-les depuis Apparence, « Panneaux affichés ».");
   }
 }
 

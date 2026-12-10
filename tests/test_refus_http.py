@@ -240,6 +240,9 @@ GESTES_ATTENDUS = [
     "fournisseurs:click",
     # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
     "liste-favoris:click",
+    # Menu Apparence lisible, tranche 2 (2026-12-10) : « Où l'afficher » par
+    # panneau — un geste local, sauf l'écriture de la disposition.
+    "liste-placement:change",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
     # sous-agent — un geste local, sauf la lecture des modèles de l'outil.
