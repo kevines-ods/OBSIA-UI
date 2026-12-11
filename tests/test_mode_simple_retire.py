@@ -140,8 +140,8 @@ def main():
         # 2026-11-16 : « Voix » (réglages STT/TTS du fil) s'ajoute entre
         # « Appairer » et « Fournisseurs ».
         # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
-        verifier("4. le menu Configuration montre ses entrées (douze : Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304)",
-                 vu.get("menu", {}).get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"],
+        verifier("4. le menu Configuration montre ses entrées (treize : Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304, Installer l'application depuis le 2026-12-11)",
+                 vu.get("menu", {}).get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾"],
                  str(vu.get("menu")))
     finally:
         srv.shutdown()

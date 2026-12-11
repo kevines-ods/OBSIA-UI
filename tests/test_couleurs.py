@@ -51,7 +51,7 @@ def variables(bloc):
 
 
 css = open(os.path.join(RACINE, "obsia_ui", "static", "app.css"), encoding="utf-8").read()
-for nom in ("obsia", "violet"):
+for nom in ("obsia", "violet", "noir", "orange", "rouge"):
     sombre = re.search(r':root\[data-couleur="%s"\] \{([^}]*)\}' % nom, css)
     media = re.search(r':root\[data-couleur="%s"\]:not\(\[data-theme="sombre"\]\) \{([^}]*)\}' % nom, css)
     clair = re.search(r':root\[data-couleur="%s"\]\[data-theme="clair"\] \{([^}]*)\}' % nom, css)
@@ -78,6 +78,22 @@ for nom in ("obsia", "violet"):
                  contraste(v["text"], v["bulle-vous"]) >= 4.5, f"{contraste(v['text'], v['bulle-vous']):.2f}")
         pire = min(contraste(v["line-strong"], f) for f in (v["bg"], v["surface-2"]))
         verifier(f"{nom} {teinte} : le trait franc ≥ 3:1", pire >= 3, f"{pire:.2f}")
+# Noir (2026-12-11) : un fond noir pur, qui éteint les pixels d'un écran OLED.
+verifier("Noir sombre a un fond noir pur (#000000)",
+         "--bg: #000000" in (re.search(r':root\[data-couleur="noir"\] \{([^}]*)\}', css) or [""])[0])
+# Rouge (2026-12-11) : l'accent ne se confond pas avec le rouge d'erreur, qui
+# reste celui du thème — sinon un bouton ressemblerait à une alerte.
+ERREURS = {"sombre": "#F87171", "clair": "#C2261F"}
+erreur_sombre = re.search(r"--error:\s*(#[0-9A-Fa-f]{6})", css)
+if erreur_sombre:
+    ERREURS["sombre"] = erreur_sombre.group(1)
+for teinte, motif in (("sombre", r':root\[data-couleur="rouge"\] \{([^}]*)\}'),
+                      ("clair", r':root\[data-couleur="rouge"\]\[data-theme="clair"\] \{([^}]*)\}')):
+    bloc = re.search(motif, css)
+    accent = variables(bloc.group(1)).get("accent") if bloc else None
+    verifier(f"rouge {teinte} : l'accent se distingue du rouge d'erreur", bool(accent) and accent.upper() != ERREURS[teinte].upper()
+             and abs(luminance(accent) - luminance(ERREURS[teinte])) + sum(abs(int(accent[i:i+2], 16) - int(ERREURS[teinte][i:i+2], 16)) for i in (1, 3, 5)) / 255 > 0.25,
+             f"{accent} contre {ERREURS[teinte]}")
 verifier("OBSIA sombre prend le vert du logo (#52B788)",
          "#52B788" in (re.search(r':root\[data-couleur="obsia"\] \{([^}]*)\}', css) or [""])[0])
 
@@ -110,7 +126,8 @@ try:
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
         d = m.get("depart", {})
-        verifier("Apparence propose Bleu, OBSIA, Violet", d.get("boutons") == ["Bleu", "OBSIA", "Violet"], str(d.get("boutons")))
+        verifier("Apparence propose Bleu, OBSIA, Violet, Noir, Orange, Rouge",
+                 d.get("boutons") == ["Bleu", "OBSIA", "Violet", "Noir", "Orange", "Rouge"], str(d.get("boutons")))
         verifier("au départ, le bleu d'origine, coché, sans rien de gardé",
                  d.get("couleur") is None and d.get("accent") == "#6C8EFF" and d.get("presse") == ["bleu"] and d.get("garde") is None, str(d))
         attendu = {"obsia-sombre": ("obsia", "#52B788", "#0A110F"), "violet-sombre": ("violet", "#A78BFA", "#0E0B14"),
@@ -121,6 +138,11 @@ try:
             verifier(f"{sc} : couleur posée, accent {accent}, fond {fond}, cochée et gardée",
                      x.get("couleur") == c and x.get("accent") == accent and x.get("fond") == fond
                      and x.get("presse") == [c] and x.get("garde") == c, str(x))
+        for c in ("noir", "orange", "rouge"):
+            x = m.get(f"{c}-sombre", {})
+            verifier(f"{c} : posée, cochée et gardée", x.get("couleur") == c and x.get("presse") == [c] and x.get("garde") == c, str(x))
+            verifier(f"{c} : la barre système prend le fond affiché", bool(x.get("fond")) and x.get("meta") == x.get("fond"), str(x))
+        verifier("noir : le fond affiché est noir pur", m.get("noir-sombre", {}).get("fond") == "#000000", str(m.get("noir-sombre")))
         for sc in ("depart", "obsia-sombre", "violet-sombre", "violet-clair", "obsia-clair", "bleu"):
             x = m.get(sc, {})
             verifier(f"{sc} : le nom OBSIA prend la couleur choisie", x.get("titre") == x.get("accent"), str([x.get("titre"), x.get("accent")]))

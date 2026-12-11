@@ -166,6 +166,14 @@ Trois limites, à résoudre **avant** l'étape 4 et non découvertes après :
   change.
 - Épreuves : `tests/test_installation.py` et `tests/test_fichiers_sans_jeton.py`.
 
+**Réglages → Installer l'application (2026-12-11, retour de test)** : au téléphone,
+rien ne disait où installer. Quand Chrome propose l'installation
+(`beforeinstallprompt`), un bouton « Installer » l'ouvre ; sinon, le panneau dit le
+geste (Android : menu ⋮ → « Installer l'application » ; iPhone : Partager → « Sur
+l'écran d'accueil ») et, hors https, que le navigateur ne la proposera pas. Une fois
+installée, il le dit. L'icône de l'onglet Réglages devient une roue dentée (elle se
+lisait comme un soleil). Épreuve : `tests/test_installer_app.py`.
+
 ### Le sens du fil, au téléphone — tranché le 2026-12-08
 
 Sous 900 px — de 0 à 899 px, sans palier à 600 px —, le fil **s'inverse** : vos messages
@@ -418,6 +426,15 @@ erreur) à celles du thème. Le choix se garde sur l'appareil (`obsia.couleur`),
 la barre système prend le fond affiché, et le nom « OBSIA » de la barre du haut
 prend l'accent de la couleur. `test_couleurs` vérifie les contrastes
 depuis le CSS et le choix dans la page.
+
+**Noir, Orange et Rouge (2026-12-11, retour de test)** s'ajoutent, aux mêmes
+règles. **Noir** a un fond noir pur (`#000000`, pixels éteints sur un écran OLED)
+et un accent gris clair ; en clair, il est blanc et noir. **Rouge** prend un rouge
+framboise (`#F43F5E` en sombre), et `test_couleurs` vérifie qu'il ne se confond pas
+avec le rouge d'erreur. Écart assumé, à la demande : la règle « aucun vert, orange
+ou rouge pour décorer » (§3) cède, comme pour OBSIA, à une couleur que l'utilisateur
+**choisit** ; les couleurs d'état restent celles du thème. Une réserve : l'accent
+Orange reste proche de l'ambre d'avertissement.
 
 ### Les réponses en Markdown (2026-12-11)
 

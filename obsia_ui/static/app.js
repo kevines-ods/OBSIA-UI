@@ -27,9 +27,9 @@ function themeAffiche() {
 }
 // La couleur (2026-12-10) : la teinte de l'interface, indépendante du clair ou
 // du sombre — « bleu » (celle d'origine), « obsia » (le vert du logo),
-// « violet ». Gardée sur cet appareil (`obsia.couleur`), posée en
+// « violet », « noir » (fond noir pur), « orange », « rouge ». Gardée sur cet appareil (`obsia.couleur`), posée en
 // `data-couleur` sur la racine ; « bleu » n'en pose pas.
-const COULEURS = ["bleu", "obsia", "violet"];
+const COULEURS = ["bleu", "obsia", "violet", "noir", "orange", "rouge"];
 function couleurChoisie() {
   const c = localStorage.getItem("obsia.couleur");
   return COULEURS.includes(c) ? c : "bleu";

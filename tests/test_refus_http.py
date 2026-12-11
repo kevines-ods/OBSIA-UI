@@ -164,6 +164,8 @@ GESTES_ATTENDUS = [
     # Phase 18, tranche D : le panneau Fournisseurs — l'ouvrir (une lecture) et
     # ses gestes d'écriture (enregistrer, éprouver, effacer la clé, supprimer).
     "bouton-fournisseurs:click",
+    # 2026-12-11 : Réglages → Installer l'application. Geste local, aucune route.
+    "bouton-installer:click",
     "bouton-lancer:click",
     # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le

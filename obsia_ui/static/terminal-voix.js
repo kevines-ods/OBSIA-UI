@@ -22,6 +22,58 @@ function chargerAppairage() {
   });
 }
 
+// Installer l'application (retour de test du 2026-12-11). Chrome annonce qu'il
+// peut l'installer par `beforeinstallprompt` : l'événement est gardé pour que
+// le bouton l'ouvre au geste. Sans lui (iPhone, autre navigateur, ou Chrome qui
+// ne la propose pas), la page dit le geste à faire depuis le menu du navigateur.
+let propositionInstallation = null;
+let applicationInstallee = false;
+// Même garde que le retour arrière de la coque : le DOM simulé des tests n'a
+// pas d'abonnement sur la fenêtre.
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    propositionInstallation = e;
+    rafraichirInstallation();
+  });
+  window.addEventListener("appinstalled", () => {
+    applicationInstallee = true;
+    propositionInstallation = null;
+    rafraichirInstallation();
+  });
+}
+function chargerInstallation() { rafraichirInstallation(); }
+function rafraichirInstallation() {
+  const bloc = document.getElementById("installation");
+  if (!bloc) return;
+  const autonome = typeof matchMedia === "function" && matchMedia("(display-mode: standalone)").matches;
+  if (applicationInstallee || autonome) {
+    bloc.innerHTML = `<p>L'application est installée : ouvrez-la depuis l'écran d'accueil.</p>`;
+    return;
+  }
+  const geste = `<p><strong>Android</strong> : menu ⋮ du navigateur, puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</p>`
+    + `<p><strong>iPhone</strong> : bouton Partager de Safari, puis « Sur l'écran d'accueil ».</p>`;
+  const sur = window.isSecureContext === false
+    ? `<p class="aide-partie">L'installation demande une adresse en https : sur cette adresse, le navigateur ne la proposera pas.</p>` : "";
+  if (propositionInstallation) {
+    bloc.innerHTML = `<p>Ce navigateur peut installer OBSIA comme une application.</p>`
+      + `<button type="button" class="accent" id="bouton-installer-app">Installer</button>`;
+    document.getElementById("bouton-installer-app").onclick = async (e) => {
+      // Un double toucher ne rouvre pas la fenêtre : l'événement ne sert qu'une fois.
+      const proposition = propositionInstallation;
+      if (!proposition) return;
+      propositionInstallation = null;
+      e.currentTarget.disabled = true;
+      await proposition.prompt();
+      const { outcome } = await proposition.userChoice;
+      if (outcome === "accepted") applicationInstallee = true;
+      rafraichirInstallation();
+    };
+    return;
+  }
+  bloc.innerHTML = `<p>Pour l'installer sur l'écran d'accueil :</p>` + geste + sur;
+}
+
 // Le presse-papiers moderne n'existe qu'en contexte sûr (HTTPS, localhost) ;
 // sur une adresse http du réseau privé, on se replie sur la sélection et
 // `execCommand("copy")`, encore permis au geste.
