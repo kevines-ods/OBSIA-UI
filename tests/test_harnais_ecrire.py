@@ -132,6 +132,39 @@ verifier("commit refusé : l'écriture reste, et le modèle lit « non commité 
          open(os.path.join(demo, "refus-commit.md")).read() == "x\n" and "non commité" in r, r)
 verifier("… et rien ne reste indexé derrière lui", git("diff", "--cached", "--name-only").strip() == "", git("diff", "--cached", "--name-only"))
 os.unlink(crochet)
+# Relecture #326, n° 1 : le fichier change entre le contrôle et le commit. Le
+# contrôle est trompé (il relit le contenu accordé), le disque porte autre
+# chose : le commit qui embarque ce contenu est défait par git revert.
+from obsia_ui import ecritures as module_ecritures, ligne_de_tour as module_ligne  # noqa: E402
+vrai_lire = module_ecritures.lire
+module_ecritures.lire = lambda chemin: ("y\n" if chemin.endswith("change.md") else vrai_lire(chemin))
+vrai_git = module_ligne._git
+
+
+def git_qui_change(coffre_, *args):
+    if args[:1] == ("commit",):
+        open(os.path.join(demo, "change.md"), "w").write("changé par un autre\n")
+    return vrai_git(coffre_, *args)
+
+
+module_ligne._git = git_qui_change
+r = ecrire("PROJETS/demo/change.md", "y\n")
+module_ligne._git, module_ecritures.lire = vrai_git, vrai_lire
+verifier("relecture #326 : un contenu changé avant le commit n'y reste pas — défait par revert, dit « non commité »",
+         "non commité" in r and git("show", "HEAD:PROJETS/demo/change.md") == "" and dernier_commit()[0].startswith("Revert"),
+         (r, dernier_commit()))
+verifier("… et le revert ne touche pas au disque : la version de l'autre écrivain et les traces restent",
+         open(os.path.join(demo, "change.md")).read() == "changé par un autre\n"
+         and any("change" in f for f in fichiers("previews")), fichiers("previews"))
+# Relecture #326, n° 2 : un chemin déjà indexé par quelqu'un d'autre n'est ni
+# emporté ni désindexé : pas de commit, et son index reste.
+open(autre, "w").write("indexée par l'humain\n")
+git("add", "--", "PROJETS/demo/autre.md")
+r = ecrire("PROJETS/demo/autre.md", "écrasée par l'agent\n")
+verifier("relecture #326 : un chemin déjà indexé — non commité, et l'index de l'autre reste",
+         "non commité" in r and "PROJETS/demo/autre.md" in git("diff", "--cached", "--name-only")
+         and git("show", ":PROJETS/demo/autre.md") == "indexée par l'humain\n", (r, git("diff", "--cached", "--name-only")))
+git("reset", "-q", "--", "PROJETS/demo/autre.md")
 
 # 3. dans code/ : sans copie
 avant = (fichiers("copies"), fichiers("previews"))

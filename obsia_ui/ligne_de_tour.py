@@ -256,13 +256,40 @@ def commiter_ecriture(coffre: str, chemins: list[str], message: str,
             # depuis l'écriture, rien n'est commité.
             if cible and attendu is not None and ecritures.lire(cible) != attendu:
                 raise LigneRefusee("le fichier a changé depuis l'écriture")
+            # Un de ces chemins déjà indexé par quelqu'un d'autre : ni l'emporter,
+            # ni le désindexer en cas d'échec (relecture #326, n° 2).
+            if _git(racine, "diff", "--cached", "--quiet", "--", *relatifs).returncode != 0:
+                raise LigneRefusee("un de ces fichiers est déjà indexé par un autre écrivain")
             ajout = _git(racine, "add", "--", *relatifs)
             # `commit -- <chemins>` ne prend que ces chemins, quoi que l'index porte d'autre.
             fait = _git(racine, "commit", "-q", "-m", message, "--", *relatifs) if ajout.returncode == 0 else ajout
             if fait.returncode != 0:
                 _git(racine, "reset", "-q", "--", *relatifs)
                 raise LigneRefusee(fait.stderr.strip() or fait.stdout.strip() or "le dépôt de données a refusé le commit")
-            return _git(racine, "rev-parse", "HEAD").stdout.strip()
+            sha = _git(racine, "rev-parse", "HEAD").stdout.strip()
+            # Le commit prend le disque au moment du commit, pas celui du
+            # contrôle : s'il porte autre chose que le contenu accordé, il est
+            # défait par `git revert` — jamais reset (relecture #326, n° 1).
+            if cible and attendu is not None:
+                commite = _git(racine, "show", f"{sha}:{os.path.relpath(os.path.realpath(cible), racine)}").stdout
+                if commite != attendu:
+                    # `revert` remet aussi le disque en l'état d'avant : la
+                    # version de l'autre écrivain et les témoins disparaîtraient.
+                    # Le disque est gardé, puis rendu : seul l'historique est défait.
+                    disque = {}
+                    for relatif in relatifs:
+                        with open(os.path.join(racine, relatif), "rb") as f:
+                            disque[relatif] = f.read()
+                    defait = _git(racine, "revert", "--no-edit", sha).returncode == 0
+                    if not defait:
+                        _git(racine, "revert", "--abort")
+                    for relatif, octets in disque.items():
+                        with open(os.path.join(racine, relatif), "wb") as f:
+                            f.write(octets)
+                    if not defait:
+                        raise LigneRefusee(f"commit {sha[:12]} différent du contenu accordé, revert impossible")
+                    raise LigneRefusee(f"le fichier a changé pendant le commit : {sha[:12]} défait par git revert")
+            return sha
         finally:
             fcntl.flock(verrou, fcntl.LOCK_UN)
 
