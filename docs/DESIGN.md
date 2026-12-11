@@ -181,7 +181,7 @@ filet à gauche, qui les distingue de la réponse. Les avis de l'interface reste
 Au bureau, le §16.1 tient tel quel : décision de l'utilisateur, qui ne change qu'à sa
 demande.
 
-### Ce qui reste ouvert, à trancher par l'utilisateur
+### Ce qui restait ouvert — tout tranché le 2026-12-10
 
 - ~~Un repère par agent qui ne soit pas une couleur~~ : abandonné le 2026-12-10, voir plus bas.
 - ~~Un thème clair~~ : tranché le 2026-12-09 (il suit l'appareil, avec un choix manuel
@@ -206,7 +206,7 @@ retirer une assertion sans la remplacer.
 2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
 3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie au bureau, pas au téléphone (relecture du 2026-12-09 : un focus donné après le réseau n'ouvre pas toujours le clavier d'iOS, mais cachait la barre d'onglets). Depuis le 2026-12-10 (cadrage des versions d'agent, M3), l'agent choisi part sur sa version de départ — celle que son étoile ☆ du panneau Agents désigne (elle vaut aussi pour un tour délégué à cet agent sans version nommée), sinon la version par défaut si elle est sienne, sinon sa première utilisable, comme le serveur pour un chantier — et la ligne « Options » dit aussi son modèle ; « sans version » ne reste choisi que pour un agent qui n'en a aucune.
 4. Le manifeste — livré le 2026-12-09 (voir « L'application s'installe »).
-5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts, une fois tranchés.
+5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts : tous tranchés le 2026-12-10 (thème clair livré, repère par agent abandonné).
 
 Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.
 
