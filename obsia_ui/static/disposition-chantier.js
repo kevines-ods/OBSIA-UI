@@ -190,7 +190,7 @@ function construireMenuApparence() {
   const rangeeCouleur = document.createElement("div");
   rangeeCouleur.className = "rangee-theme";
   couleurs.appendChild(rangeeCouleur);
-  for (const [valeur, libelle] of [["bleu", "Bleu"], ["obsia", "OBSIA"], ["violet", "Violet"]]) {
+  for (const [valeur, libelle] of [["bleu", "Bleu"], ["obsia", "OBSIA"], ["violet", "Violet"], ["noir", "Noir"], ["orange", "Orange"], ["rouge", "Rouge"]]) {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.couleur = valeur;
@@ -203,6 +203,7 @@ function construireMenuApparence() {
     mot.textContent = libelle;
     b.appendChild(mot);
     if (valeur === "obsia") b.title = "Le vert du logo d'OBSIA";
+    if (valeur === "noir") b.title = "Un fond noir pur, qui économise la batterie d'un écran OLED";
     b.onclick = () => { appliquerCouleur(valeur); rafraichirMenuApparence(); };
     rangeeCouleur.appendChild(b);
   }

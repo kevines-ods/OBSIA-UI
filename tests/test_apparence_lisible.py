@@ -118,9 +118,10 @@ try:
         # depuis 2026-12-10, Apparence est un écran plein au téléphone, et son ‹
         # de retour est un quatrième bouton visible ; les parties cachées du
         # bureau restent hors du cycle.
-        # Puis, la partie « Couleur » ajoutée le même jour : sept boutons visibles.
-        verifier("téléphone : les flèches ne circulent qu'entre les sept boutons visibles (‹, trois thèmes, trois couleurs)",
-                 t.get("cycle") == ["sombre", "clair", "bleu", "obsia", "violet", "retour-apparence", "auto"], str(t.get("cycle")))
+        # Puis, la partie « Couleur » ajoutée le même jour, et ses trois
+        # couleurs de plus du 2026-12-11 (Noir, Orange, Rouge) : dix boutons visibles.
+        verifier("téléphone : les flèches ne circulent qu'entre les dix boutons visibles (‹, trois thèmes, six couleurs)",
+                 t.get("cycle") == ["sombre", "clair", "bleu", "obsia", "violet", "noir", "orange", "rouge", "retour-apparence", "auto"], str(t.get("cycle")))
 finally:
     srv.shutdown()
     srv.server_close()

@@ -34,7 +34,7 @@ try {
   await n.evaluer(ouvrir);
   await attendre(300);
   emettre({ scenario: "depart", ...(await n.evaluer(MESURE)) });
-  for (const c of ["obsia", "violet"]) {
+  for (const c of ["noir", "orange", "rouge", "obsia", "violet"]) {
     await n.evaluer(choisir(c));
     await attendre(200);
     emettre({ scenario: `${c}-sombre`, ...(await n.evaluer(MESURE)) });

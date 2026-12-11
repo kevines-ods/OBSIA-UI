@@ -175,6 +175,8 @@ for (const m of [
   { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, groupe: "reglage", charger: () => chargerFournisseurs() },
   { id: "mcp", titre: "MCP", element: "mcp", entree: true, groupe: "reglage", charger: () => chargerMcp() },
   { id: "appairage", titre: "Appairer", element: "appairage", entree: true, groupe: "reglage", bouton: "bouton-appairer", charger: () => chargerAppairage() },
+  // Retour de test du 2026-12-11 : au téléphone, rien ne disait où installer l'application.
+  { id: "installation", titre: "Installer l'application", element: "installation", entree: true, groupe: "reglage", bouton: "bouton-installer", charger: () => chargerInstallation() },
   // Cadrage du menu « Mise à jour », U1 : la version en service, en lecture seule.
   { id: "mise-a-jour", titre: "Mise à jour", element: "mise-a-jour", entree: true, groupe: "reglage", charger: () => chargerMiseAJour() },
   // Cadrage du menu « Tests » : l'unité des suites, lue depuis l'écran (état, demande).

@@ -122,7 +122,8 @@ try {
     const suite = [];
     // Quatre pas depuis 2026-12-10 : le ‹ de l'écran plein compte parmi les boutons visibles.
     // Sept depuis la partie « Couleur » (même jour) : ses trois boutons s'y ajoutent.
-    for (let i = 0; i < 7; i++) {
+    // Dix depuis Noir, Orange et Rouge (2026-12-11).
+    for (let i = 0; i < 10; i++) {
       document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
       suite.push(document.activeElement.dataset.theme || document.activeElement.dataset.couleur || document.activeElement.id || document.activeElement.textContent);
     }

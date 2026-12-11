@@ -68,7 +68,7 @@ def main():
             return
         ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-equipes", "bouton-sous-agents",
                       "bouton-voix", "bouton-fichiers", "bouton-terminal",
-                      "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-mise-a-jour",
+                      "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-installer", "bouton-mise-a-jour",
                       "bouton-tests", "bouton-apparence"]
         entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):

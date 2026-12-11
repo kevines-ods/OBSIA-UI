@@ -336,6 +336,7 @@ jobs:
           lancer python3 tests/test_nouvelle_session.py
           # L'application s'installe (DESIGN §1 bis, étape 4).
           lancer python3 tests/test_installation.py
+          lancer python3 tests/test_installer_app.py
           # Le thème clair (DESIGN §3).
           lancer python3 tests/test_theme_clair.py
           lancer python3 tests/test_apparence_lisible.py
