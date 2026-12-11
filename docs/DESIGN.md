@@ -419,6 +419,27 @@ la barre système prend le fond affiché, et le nom « OBSIA » de la barre du h
 prend l'accent de la couleur. `test_couleurs` vérifie les contrastes
 depuis le CSS et le choix dans la page.
 
+### Les réponses en Markdown (2026-12-11)
+
+Le fil montrait les signes de mise en page des agents tels quels (`**`, `#`, « ``` »).
+La réponse d'un agent est désormais **lue comme du Markdown**, sans dépendance et sans
+jamais faire du HTML du texte reçu (tout passe par l'échappement) :
+
+- titres, gras, italique, barré, code en ligne, listes (imbriquées, numérotées, cases à
+  cocher), citations, filets, liens `http(s)` ouverts à part (`noopener noreferrer`) et
+  tableaux ; un lien `javascript:` reste du texte ;
+- un **bloc de code** porte sa langue et un bouton **Copier**, qui copie la commande sans
+  l'invite `$ ` et dit « Copié ✓ » ; une ligne longue défile dans son cadre. Pendant le
+  streaming, un bloc pas encore fermé se montre déjà en bloc ;
+- **les choix** : quand un agent finit sur une question et une courte liste d'options
+  (2 à 6, chacune courte), chaque option devient un bouton sous la bulle, au dernier tour
+  fini seulement. Un toucher met l'option dans la zone de saisie **sans l'envoyer** : on
+  relit, on complète au besoin, on envoie ;
+- **Écouter** lit le texte, pas les signes, et annonce un bloc de code sans l'épeler.
+
+Vos propres messages restent du texte brut : c'est votre parole, telle que tapée.
+Épreuve : `tests/test_reponse_markdown.py`.
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien

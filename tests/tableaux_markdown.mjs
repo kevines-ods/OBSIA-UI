@@ -43,8 +43,11 @@ Après.`)});
     return {
       tablePresente: !!table,
       entetes: ths.map((t) => t.textContent),
-      caseAvant: (zone.firstChild.textContent || "").trim(),
-      caseApres: (zone.lastChild.textContent || "").trim(),
+      // 2026-12-11 : la réponse est rendue dans un conteneur .reponse-md (le
+      // Markdown complet) ; le texte d'avant et d'après se lit à l'intérieur,
+      // en premier et dernier enfant, comme il se lisait dans la zone.
+      caseAvant: ((zone.querySelector(".reponse-md") || zone).firstChild.textContent || "").trim(),
+      caseApres: ((zone.querySelector(".reponse-md") || zone).lastChild.textContent || "").trim(),
       alinEments: ths.concat(tds).map((c) => c.style.textAlign),
       lignesCorps: table ? table.querySelectorAll("tbody tr").length : 0,
       boulon: tds.filter((t) => t.textContent === "boulon").length,

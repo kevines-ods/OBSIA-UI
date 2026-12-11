@@ -358,12 +358,60 @@ document.getElementById("tache").addEventListener("change", (e) => {
   if (dernierEtat) rendreTache(dernierEtat);
 });
 
+// Le presse-papiers moderne d'abord ; sur une adresse http du réseau privé, où
+// il n'existe pas, la sélection d'un champ caché et l'ordre de copie.
+function copierCode(texte) {
+  return copieParApi(texte).then((ok) => {
+    if (ok) return true;
+    if (typeof document.execCommand !== "function" || typeof document.createElement !== "function") return false;
+    try {
+      const zone = document.createElement("textarea");
+      zone.value = texte;
+      zone.setAttribute("readonly", "");
+      zone.style.position = "fixed";
+      zone.style.opacity = "0";
+      document.body.appendChild(zone);
+      zone.select();
+      const fait = document.execCommand("copy") === true;
+      zone.remove();
+      return fait;
+    } catch (erreur) {
+      return false;
+    }
+  });
+}
+
 document.getElementById("tache").addEventListener("click", (e) => {
   // Le résumé d'un pli, et seulement le sien : un clic dans le corps ne
   // bascule rien.
   const pli = e.target.closest("details[data-pli]");
   const resume = e.target.closest("summary");
   if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
+  // 2026-12-11 : « Copier » d'un bloc de code — la commande telle quelle, sans
+  // l'invite `$ ` qu'un agent met parfois devant chaque ligne.
+  const copier = e.target.closest("[data-copier-code]");
+  if (copier && copier.dataset && copier.dataset.copierCode) {
+    const bloc = copier.closest(".bloc-code");
+    const code = bloc && bloc.querySelector("code");
+    let texte = code ? code.textContent : "";
+    const lignes = texte.split("\n");
+    if (lignes.every((l) => !l.trim() || /^\$ /.test(l))) texte = lignes.map((l) => l.replace(/^\$ /, "")).join("\n");
+    copierCode(texte).then((ok) => {
+      copier.textContent = ok ? "Copié ✓" : "Copie impossible";
+      setTimeout(() => { copier.textContent = "Copier"; }, 1800);
+    });
+    return;
+  }
+  // 2026-12-11 : un choix proposé par l'agent va dans la zone de saisie, sans
+  // partir : la personne relit, complète au besoin, et envoie.
+  const choix = e.target.closest("[data-choix]");
+  if (choix && choix.dataset && choix.dataset.choix !== undefined) {
+    const champ = document.getElementById("instruction");
+    champ.value = choix.dataset.choix;
+    if (typeof Event === "function") champ.dispatchEvent(new Event("input"));
+    if (typeof champ.focus === "function") champ.focus();
+    return;
+  }
   // T3b : la personne tranche une écriture proposée. Ce bouton-là ne porte pas
   // `data-sous-agent` : il ne décide pas de la délégation, il répond à une
   // question du sous-agent — deux gestes, deux routes.
