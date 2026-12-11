@@ -82,6 +82,7 @@ STATUTS = {
     "/voix/test": 200,
     "/sessions/inconnue/permission": 404,
     "/sessions/inconnue/version": 404,
+    "/sessions/inconnue/modele": 404,
     "/sessions/inconnue/arret": 404,
     "/sessions/inconnue/reinitialisation": 404,
     "/versions": 400,
@@ -109,6 +110,7 @@ STATUTS = {
 CORPS = {
     "/sessions/inconnue/tours": {"instruction": "x"},
     "/sessions/inconnue/version": {"version": "x"},
+    "/sessions/inconnue/modele": {"outil": "openai_compat", "modele": "x"},
     "/sessions/inconnue/nom": {"nom": "x"},
     "/disposition/defaut": {"cible": "session:inconnue"},
     "/sessions/inconnue/courrier": {"tour": "x", "decision": "envoyer"},
@@ -128,6 +130,7 @@ FRAGMENTS = {
     "/sessions/inconnue/tours": b"session introuvable",
     "/sessions/inconnue/permission": b"session introuvable",
     "/sessions/inconnue/version": b"session introuvable",
+    "/sessions/inconnue/modele": b"session introuvable",
     "/sessions/inconnue/arret": b"conversation inconnue",  # `_post_arret` le dit ainsi, pas « session introuvable »
     "/sessions/inconnue/reinitialisation": b"session introuvable",
     "/sessions/inconnue/niveau": b"session introuvable",
@@ -144,6 +147,9 @@ FRAGMENTS = {
 #: orthographiée (`_post_niveau_`) ne lèverait qu'à l'appel, donc en production,
 #: en 500 « panne imprévue ».
 METHODES_POST = {
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    ("favoris",): "_post_favoris",
+    ("favoris", "retrait"): "_post_favoris",
     ("bornes",): "_post_bornes",
     ("terminal",): "_post_terminal",
     ("terminal", "frappe"): "_post_pilotage_terminal",
@@ -165,6 +171,7 @@ METHODES_SESSIONS = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",
     "reinitialisation": "_post_reinitialisation",

@@ -86,6 +86,10 @@ GESTES_ATTENDUS = [
     # Phase 21 : cocher les MCP d'une version, choisir la version par défaut.
     "agents:change",
     "agents:click",
+    # DESIGN §1 bis (2026-12-08) : la barre d'onglets du téléphone — des gestes
+    # **locaux** (ouvrir un écran plein, revenir au fil), mesurés dans Chromium
+    # par `tests/test_barre_onglets.py`.
+    "barre-onglets:click",
     # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
     "bilan-ecrire:click",
     "bilan-refuser:click",
@@ -100,6 +104,8 @@ GESTES_ATTENDUS = [
     "boucle-reprendre:click",
     "boucle-reviser:click",
     "bouton-agents:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "bouton-ajouter-favori:click",
     # Phase 24, tranche E2 (US-66) : « Annuler » referme le formulaire de
     # création/édition — un geste **local**, éprouvé dans Chromium par
     # `tests/test_panneau_agents_page.py`.
@@ -173,6 +179,8 @@ GESTES_ATTENDUS = [
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
+    # 2026-12-10 : le même geste depuis le menu « + » du téléphone.
+    "bouton-reinitialiser-menu:click",
     "bouton-reinitialiser:click",
     # Phase 18 : renommer la conversation ouverte. Le crayon de la barre est
     # parti le 2026-11-05 (il doublait celui de chaque ligne du panneau) : le
@@ -215,6 +223,8 @@ GESTES_ATTENDUS = [
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).
     "choix-niveau:change",
     "equipes:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "favori-outil:change",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
     # demande rien au serveur ; ce qu'il fait est mesuré dans Chromium par
     # `tests/test_modules_et_disposition.py`.
@@ -226,7 +236,15 @@ GESTES_ATTENDUS = [
     # parente du panneau, pas par une poignée propre. Son chemin attendu est
     # éprouvé dans le harnais (relecture de la PR #43, point (c)).
     "fichiers:click",
+    # DESIGN §1 bis, étape 4 (2026-12-09) : sans jeton, appairer l'appareil en
+    # collant le lien — un geste **local** (ranger le jeton, recharger).
+    "form-appairage:submit",
     "fournisseurs:click",
+    # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
+    "liste-favoris:click",
+    # Menu Apparence lisible, tranche 2 (2026-12-10) : « Où l'afficher » par
+    # panneau — un geste local, sauf l'écriture de la disposition.
+    "liste-placement:change",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
     # sous-agent — un geste local, sauf la lecture des modèles de l'outil.
@@ -235,6 +253,8 @@ GESTES_ATTENDUS = [
     "menu-apparence:keydown",
     "menu-configuration:click",
     "menu-configuration:keydown",
+    # Cadrage des versions d'agent (2026-12-09) : la ligne « Modèle » du « + ».
+    "menu-modeles-session:click",
     # 2026-11-16 : le menu « + » de la barre (version et niveau), local.
     "menu-options:keydown",
     # Phase 24, tranche E2 (US-67) : choisir dans le sous-menu « Version par
@@ -248,14 +268,27 @@ GESTES_ATTENDUS = [
     # 2026-12-06 : changer d'agent recharge la liste de ses versions dans le
     # formulaire « Nouvelle session » — un geste local.
     "nouveau-agent:change",
+    # DESIGN §1 bis, étape 3 (2026-12-09) : la ligne « Options » de la
+    # nouvelle session suit le fournisseur et le modèle — un geste local.
+    "nouveau-fournisseur:change",
+    "nouveau-modele:input",
     # 2026-11-17 : une version choisie masque les champs fournisseur et
     # modèle du panneau « Nouvelle session » — un geste local.
     "nouveau-version:change",
+    # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
+    "nouvelle-options:toggle",
     "panneau-gauche:click",
+    # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
+    # ouvre la liste d'un toucher — un geste **local**.
+    "projet-courant:click",
+    "projet-courant:keydown",
     "reprise-annuler:click",
     "reprise-continuer:click",
     "reprise-version:keydown",
     "reprise-vierge:click",
+    # 2026-12-10 : le ‹ d'Apparence au téléphone rend la liste des Réglages,
+    # un geste **local**.
+    "retour-apparence:click",
     "sous-agents:change",
     "sous-agents:click",
     # Phase 22, B1 : choisir la version d'un sous-agent sur sa carte.
@@ -263,6 +296,8 @@ GESTES_ATTENDUS = [
     "tache:click",
     "terminal-fermer:click",
     "terminal-saisie:keydown",
+    "titre-app:click",
+    "titre-app:keydown",
     # Retour du 2026-11-14 : changer d'agent recharge les MCP proposés.
     "version-agent:change",
     # 2026-11-14 : les libellés du niveau suivent le catalogue (sous-agent)

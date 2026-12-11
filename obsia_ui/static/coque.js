@@ -19,7 +19,10 @@ function afficherChoixVersionCourante() {
   const s = (dernierEtat && dernierEtat.id === idSessionCourante)
     ? dernierEtat
     : derniereListeSessions.find((x) => x.id === idSessionCourante);
-  afficherChoixVersion(s);
+  // La ligne « Modèle » suit le même état (cadrage des versions d'agent), après
+  // les versions : elle lit la version courante pour griser ce qui ouvrirait
+  // un terminal à un MCP réservé.
+  return Promise.resolve(afficherChoixVersion(s)).finally(() => afficherChoixModele());
 }
 
 // La liste des agents du coffre, pour grouper le sous-menu (lue une fois, comme
@@ -115,18 +118,25 @@ document.getElementById("menu-versions-session").addEventListener("click", (e) =
 // conversation pendant la question ne la déplace pas (relecture PR #101).
 function fermerReprise(rendreFocus) {
   document.getElementById("reprise-version").hidden = true;
+  const depuisModele = modeleDemande !== null;
   versionDemandee = null;
+  modeleDemande = null;
   sessionDemandee = null;
-  if (rendreFocus) document.getElementById("menu-versions-session").focus();
+  // Depuis un modèle, le focus revient au titre « Modèle » : les flèches
+  // repartent de là (relecture M2, n° 8).
+  if (rendreFocus) (document.getElementById(depuisModele ? "titre-modeles-session" : "menu-versions-session")
+    || document.getElementById("menu-modeles-session")).focus();
 }
 function changerVersion(reprise) {
   const id = sessionDemandee || idSessionCourante;
   const version = versionDemandee;
+  const modele = modeleDemande;
   fermerReprise(true);
   return tenter(async () => {
-    if (!id || !version) return;
+    if (!id || (!version && !modele)) return;
     try {
-      await appel("POST", `/sessions/${id}/version`, { version, reprise });
+      if (modele) await appel("POST", `/sessions/${id}/modele`, { ...modele, reprise });
+      else await appel("POST", `/sessions/${id}/version`, { version, reprise });
     } finally {
       // Les versions ont pu changer au panneau Agents : relues au prochain rendu.
       versionsConnues = null;
@@ -139,6 +149,9 @@ function changerVersion(reprise) {
 async function demanderChangementVersion(version, nom) {
   if (!idSessionCourante || !version) return;
   versionDemandee = version;
+  // Un modèle choisi avant, resté en attente, ne part pas à la place de la
+  // version annoncée (relecture M2, n° 1).
+  modeleDemande = null;
   sessionDemandee = idSessionCourante;
   // Un fil inconnu n'est pas un fil vide : on le relit avant de décider de ne
   // rien demander (relecture PR #101, FAIBLE 3).
@@ -155,6 +168,159 @@ async function demanderChangementVersion(version, nom) {
   document.getElementById("reprise-version").hidden = false;
   document.getElementById("reprise-continuer").focus();
 }
+// --- Le modèle de la conversation (cadrage des versions d'agent, 2026-12-09) --
+// Une ligne « Modèle : … » dans le « + », dépliable : les favoris choisis au
+// panneau Fournisseurs. Choisir change le seul moteur — la version et sa
+// configuration (MCP, effort, terminal, niveau) restent —, avec la même
+// question de reprise qu'une version.
+
+// Le moteur d'une session, dit comme un favori : `{outil, modele}`. Pour un
+// pont, `modele` porte l'agent lancé et `modele_outil` le modèle.
+function moteurDeSession(s) {
+  return s.fournisseur === "acp"
+    ? { outil: `acp:${s.modele}`, modele: s.modele_outil || "" }
+    : { outil: s.fournisseur, modele: s.modele || "" };
+}
+
+function nomDuMoteur(s) {
+  const m = moteurDeSession(s);
+  return m.modele || (s.fournisseur === "acp" ? `défaut de ${s.modele}` : "défaut de l'outil");
+}
+
+// Pourquoi un favori ne se choisit pas, ou rien. Les MCP réservés sans shell
+// viennent du serveur, jamais d'une liste écrite ici.
+// La liste des MCP réservés sans shell, telle que le serveur la tient
+// (`GET /favoris`) : la même que `reserves_coches`, y compris pour une
+// version orpheline (relecture M2, n° 6).
+let reservesSansShell = [];
+
+function raisonModeleIndisponible(f, version) {
+  if (!f.disponible) return "outil absent de cette machine";
+  if (!version) return "";
+  const coches = (version.mcp || []).filter((m) => reservesSansShell.includes(m));
+  const shell = f.outil.startsWith("acp:") || version.outils_harnais === true;
+  return coches.length && shell
+    ? `${coches.join(", ")} est réservé à une session sans terminal, et ce modèle en ouvrirait un`
+    : "";
+}
+
+function afficherChoixModeleCourant() {
+  return afficherChoixModele();
+}
+
+// L'état complet de la conversation courante (`GET /sessions/<id>`), ou rien :
+// l'entrée de la liste des conversations ne porte ni la version, ni le modèle
+// d'un pont, ni l'équipe (relecture M2, n° 2).
+function etatCompletCourant() {
+  return dernierEtat && dernierEtat.id === idSessionCourante ? dernierEtat : null;
+}
+
+async function afficherChoixModele() {
+  const menu = document.getElementById("menu-modeles-session");
+  if (!menu) return;
+  const cacher = () => { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; };
+  if (!etatCompletCourant()) { cacher(); return; }
+  if (favorisConnus === null) {
+    try {
+      const r = await appel("GET", "/favoris");
+      favorisConnus = Array.isArray(r && r.favoris) ? r.favoris : [];
+      reservesSansShell = Array.isArray(r && r.reserves_sans_shell) ? r.reserves_sans_shell : [];
+    } catch (e) { cacher(); return; }
+  }
+  // Relu après l'attente : une réponse arrivée tard dessine l'état d'alors,
+  // jamais celui capturé à l'appel.
+  const s = etatCompletCourant();
+  if (!s || s.equipe) { cacher(); return; }
+  const version = (versionsConnues || []).find((v) => v.id === s.version_id) || null;
+  const courant = moteurDeSession(s);
+  // Relecture de M1 (n° 6) : le menu se redessine quand le moteur change.
+  const signature = JSON.stringify([s.id, s.version_id, s.fournisseur, s.modele, s.modele_outil,
+    s.moteur_libre, favorisConnus, version && [version.mcp, version.outils_harnais]]);
+  if (!menu.hidden && menu.dataset.signature === signature) return;
+  // `querySelectorAll` : le harnais de page n'a pas `querySelector` sur un élément.
+  const titreAvant = menu.querySelectorAll("[data-deplier-modeles]")[0];
+  const deplie = !!titreAvant && titreAvant.getAttribute("aria-expanded") === "true";
+  const dedans = typeof menu.contains === "function" && menu.contains(document.activeElement);
+  const focus = dedans && document.activeElement.dataset
+    ? (document.activeElement.dataset.cleModele || (document.activeElement.dataset.deplierModeles !== undefined ? "titre" : "")) : "";
+  menu.dataset.signature = signature;
+  const libre = s.moteur_libre ? ` <span class="aide">(changé, la version garde ses réglages)</span>` : "";
+  // Une version au modèle vide tourne sur « le défaut de l'outil », même si la
+  // session a retenu au premier tour le nom de ce défaut : le favori « défaut »
+  // est alors le courant, quand aucun favori ne nomme ce modèle (relecture M2, n° 7).
+  const exact = favorisConnus.some((f) => f.outil === courant.outil && f.modele === courant.modele);
+  const modeleDeVersion = version ? version.modele || "" : null;
+  const defautCourant = !exact && version && version.outil === courant.outil && modeleDeVersion === "" && !s.moteur_libre;
+  const items = favorisConnus.length ? favorisConnus.map((f, i) => {
+    const raison = raisonModeleIndisponible(f, version);
+    const choisi = f.outil === courant.outil && (f.modele === courant.modele || (defautCourant && f.modele === ""));
+    const cle = `${f.outil}\u0000${f.modele}`;
+    return `<li>
+          <button type="button" class="nom-version" data-choisir-modele data-outil="${attribut(f.outil)}" data-modele="${attribut(f.modele)}" data-cle-modele="${attribut(cle)}" aria-pressed="${choisi}"${raison ? ` aria-disabled="true" aria-describedby="raison-modele-${i}"` : ""}>${echapper(f.modele || "défaut de l'outil")} <span class="outil-du-modele">· ${echapper(f.nom_outil)}</span></button>
+          ${raison ? `<div class="aide" id="raison-modele-${i}">${echapper(raison)}</div>` : ""}
+        </li>`;
+  }).join("") : `<li><div class="ou">Aucun favori.</div> <button type="button" class="nom-version" data-ouvrir-favoris>Choisir des favoris (Fournisseurs)</button></li>`;
+  // Même charpente que le sous-menu des versions juste au-dessus : le titre
+  // s'aligne sur « agent ▾ », les favoris en retrait dessous.
+  menu.innerHTML = `<ul class="serveurs-mcp"><li>
+      <button type="button" class="nom-version" id="titre-modeles-session" data-deplier-modeles aria-expanded="${deplie}" aria-controls="liste-modeles-session">Modèle : ${echapper(nomDuMoteur(s))} ▾</button>${libre}
+      <ul class="sous-menu-agent" id="liste-modeles-session"${deplie ? "" : " hidden"}>${items}</ul>
+    </li></ul>`;
+  if (focus) {
+    const b = focus === "titre" ? menu.querySelectorAll("[data-deplier-modeles]")[0]
+      : [...menu.querySelectorAll("[data-cle-modele]")].find((x) => x.dataset.cleModele === focus);
+    if (b) b.focus();
+  }
+  menu.hidden = false;
+}
+
+document.getElementById("menu-modeles-session").addEventListener("click", (e) => {
+  const titre = e.target.closest ? e.target.closest("[data-deplier-modeles]") : null;
+  if (titre) {
+    const liste = document.getElementById("liste-modeles-session");
+    liste.hidden = !liste.hidden;
+    titre.setAttribute("aria-expanded", String(!liste.hidden));
+    return undefined;
+  }
+  if (e.target.closest && e.target.closest("[data-ouvrir-favoris]")) {
+    document.getElementById("bouton-options").click();
+    return basculerModule("fournisseurs");
+  }
+  const bouton = e.target.closest ? e.target.closest("[data-choisir-modele]") : null;
+  if (!bouton || bouton.getAttribute("aria-disabled") === "true" || bouton.getAttribute("aria-pressed") === "true") return undefined;
+  const nom = bouton.dataset.modele || "défaut de l'outil";
+  return tenter(async () => {
+    try { await demanderChangementModele({ outil: bouton.dataset.outil, modele: bouton.dataset.modele }, nom); }
+    catch (err) { modeleDemande = null; sessionDemandee = null; throw err; }
+  });
+});
+
+// Même parcours qu'une version : sur un fil vide, tout de suite ; sinon la
+// question de reprise, qui dit ce que la version garde.
+async function demanderChangementModele(moteur, nom) {
+  if (!idSessionCourante) return;
+  modeleDemande = moteur;
+  versionDemandee = null;
+  sessionDemandee = idSessionCourante;
+  let fil = dernierFil && dernierFil.id === sessionDemandee ? dernierFil.tours : null;
+  if (!Array.isArray(fil)) {
+    const vise = sessionDemandee;
+    fil = (await appel("GET", `/sessions/${vise}`)).tours || [];
+    if (vise !== idSessionCourante || sessionDemandee !== vise) return;
+  }
+  if (!fil.length) { await changerVersion("vierge"); return; }
+  const s = (dernierEtat && dernierEtat.id === sessionDemandee) ? dernierEtat : null;
+  const version = s && (versionsConnues || []).find((v) => v.id === s.version_id);
+  // Relecture de M1 (n° 10) : la configuration reste, outils compris.
+  const outils = version && (version.outils_harnais || version.acces_distant)
+    ? ` La version garde ${[version.outils_harnais && "son terminal", version.acces_distant && "son accès distant"].filter(Boolean).join(" et ")} : le nouveau modèle les recevra.`
+    : "";
+  document.getElementById("reprise-version-question").textContent =
+    `Passer au modèle « ${nom} » : reprend-il la conversation ? Continuer lui transmet la transcription des derniers échanges (sans le raisonnement).${outils}`;
+  document.getElementById("reprise-version").hidden = false;
+  document.getElementById("reprise-continuer").focus();
+}
+
 document.getElementById("reprise-continuer").onclick = () => changerVersion("continuer");
 document.getElementById("reprise-vierge").onclick = () => changerVersion("vierge");
 function annulerReprise() {
@@ -382,8 +548,9 @@ document.getElementById("bouton-conversations").onclick = (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")) {
     tiroirConversations(false);
-    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert.
-    document.getElementById("bouton-conversations").focus();
+    // Fermé au clavier, le focus revient au bouton qui l'avait ouvert : ☰,
+    // ou l'onglet Conversations au téléphone (DESIGN §1 bis).
+    boutonVisible("bouton-conversations", "onglet-conversations").focus();
   }
 });
 document.addEventListener("click", (e) => {
@@ -457,3 +624,255 @@ if (dispositionCourante === DISPOSITION_PAR_DEFAUT) appliquerDisposition(DISPOSI
 chargerChantiersGauche();
 
 chargerSessions();
+
+// --- La barre d'onglets du téléphone (DESIGN §1 bis, 2026-12-08) -----------
+// Trois gestes, à portée du pouce : Fil, Conversations, Réglages. Les chantiers
+// vivent dans Conversations (sessions et chantiers en cours, une seule liste —
+// décision du 2026-12-08, qui garde celle du 2026-10-20 : pas de doublon).
+// Elle ne crée aucun écran : elle ouvre ceux qui existent déjà (le panneau des
+// conversations, la liste de Configuration), que le CSS du téléphone pose en
+// plein écran. Le geste « retour » du téléphone referme l'écran ouvert et rend
+// le fil ; le titre de la barre du haut ouvre la liste d'un toucher.
+(() => {
+  const barre = document.getElementById("barre-onglets");
+  if (!barre) return;
+  const gauche = document.getElementById("panneau-gauche");
+  const tiroirs = document.getElementById("tiroirs");
+  const menu = document.getElementById("menu-configuration");
+  // Les écrans qu'on atteint depuis Conversations, et non depuis Réglages :
+  // « Nouvelle session » s'ouvre du « + » de la liste (vu le 2026-12-10).
+  const depuisConversations = ["chantiers", "carnet", "nouvelle-session"];
+  const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 899px)").matches;
+
+  // Le menu ⋯ de la saisie se ferme d'un clic à côté ; le clic d'un onglet
+  // ne descend pas jusqu'au document, il faut donc le fermer ici.
+  const fermerOptions = () => {
+    const options = document.getElementById("menu-options");
+    if (options && !options.hidden) {
+      options.hidden = true;
+      document.getElementById("bouton-options")?.setAttribute("aria-expanded", "false");
+    }
+  };
+  const fermerMenus = () => {
+    if (!menu.hidden) {
+      menu.hidden = true;
+      document.getElementById("bouton-configuration").setAttribute("aria-expanded", "false");
+    }
+    const apparence = document.getElementById("menu-apparence");
+    if (apparence && !apparence.hidden) {
+      apparence.hidden = true;
+      document.getElementById("bouton-apparence")?.setAttribute("aria-expanded", "false");
+    }
+    fermerOptions();
+  };
+  // Le focus revient à l'onglet Fil après coup : le tiroir qui se referme le
+  // rend d'abord à l'onglet qui l'avait ouvert.
+  // Au téléphone seulement : au bureau, l'onglet n'est pas affiché.
+  const focusAuFil = () => {
+    if (!enTelephone()) return;
+    setTimeout(() => {
+      const onglet = document.getElementById("onglet-fil");
+      if (onglet && typeof onglet.focus === "function") onglet.focus();
+    }, 0);
+  };
+  // Revenir au fil : tout écran plein se referme.
+  const allerAuFil = () => {
+    fermerMenus();
+    if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
+    fermerTiroir();
+  };
+  const gestes = {
+    fil: () => { allerAuFil(); focusAuFil(); },
+    conversations: () => { fermerMenus(); tiroirConversations(true); },
+    reglages: () => {
+      // Depuis Apparence, l'onglet Réglages rend la liste.
+      fermerMenus();
+      if (gauche.classList.contains("ouvert-mobile")) tiroirConversations(false);
+      fermerTiroir();
+      if (menu.hidden) document.getElementById("bouton-configuration").click();
+    },
+  };
+  barre.addEventListener("click", (e) => {
+    const onglet = e.target.closest ? e.target.closest("button[data-onglet]") : null;
+    if (!onglet) return;
+    // Le clic ne descend pas jusqu'au document : il y fermerait aussitôt
+    // l'écran qu'il vient d'ouvrir (« clic à côté »).
+    e.stopPropagation();
+    gestes[onglet.dataset.onglet]();
+  });
+
+  // L'onglet actif suit l'écran réellement ouvert, quel que soit le chemin
+  // qui l'a ouvert (onglet, lien d'un chantier, Échap…).
+  const ecranOuvert = () => {
+    if (gauche.classList.contains("ouvert-mobile")) return "conversations";
+    if (!menu.hidden) return "reglages";
+    // Apparence est un écran des Réglages (2026-12-10).
+    const apparence = document.getElementById("menu-apparence");
+    if (apparence && !apparence.hidden) return "reglages";
+    if (tiroirs.classList.contains("ouvert")) {
+      const vu = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== "none"; };
+      return depuisConversations.some(vu) ? "conversations" : "reglages";
+    }
+    return "fil";
+  };
+  let dansHistorique = false;
+  const accorder = () => {
+    const actif = ecranOuvert();
+    for (const b of barre.querySelectorAll("button[data-onglet]")) {
+      if (b.dataset.onglet === actif) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+      if (b.getAttribute("aria-controls") !== null) b.setAttribute("aria-expanded", String(b.dataset.onglet === actif));
+    }
+    // Un écran plein ouvert au téléphone pose une entrée d'historique, une
+    // seule : le geste « retour » la consomme et rend le fil.
+    if (actif !== "fil" && enTelephone() && !dansHistorique && typeof history !== "undefined" && history.pushState) {
+      history.pushState({ obsiaEcran: true }, "");
+      dansHistorique = true;
+    }
+  };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("popstate", (e) => {
+      // On revient *sur* notre entrée (geste « avancer ») : on ne rouvre rien.
+      // Si rien n'est ouvert, l'entrée est neutralisée, sans quoi le retour
+      // suivant ne ferait que rebondir dessus.
+      if (e.state && e.state.obsiaEcran) {
+        if (ecranOuvert() === "fil") { history.replaceState(null, ""); dansHistorique = false; }
+        else dansHistorique = true;
+        return;
+      }
+      // On quitte une entrée qui n'est pas la nôtre (ancre, bureau) : rien à faire.
+      if (!dansHistorique) return;
+      dansHistorique = false;
+      if (!enTelephone()) return;
+      if (ecranOuvert() !== "fil") { allerAuFil(); focusAuFil(); }
+      // Rien d'ouvert : l'entrée restait d'un écran refermé autrement (✕,
+      // onglet Fil) ; le retour continue alors son chemin hors de la page.
+      else history.back();
+    });
+  }
+  // Le titre de la conversation (et « OBSIA » quand il n'y en a pas) ouvre la
+  // liste d'un toucher, au téléphone seulement : au bureau, la liste est déjà là.
+  const parTitre = (e) => {
+    if (!enTelephone()) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+    gestes.conversations();
+  };
+  const titres = [document.getElementById("titre-app"), document.getElementById("projet-courant")].filter(Boolean);
+  for (const el of titres) {
+    el.addEventListener("click", parTitre);
+    el.addEventListener("keydown", parTitre);
+  }
+  // Au téléphone, le titre est un bouton : on l'atteint au clavier et un
+  // lecteur d'écran le dit. Au bureau, il redevient un simple titre.
+  const roleDesTitres = () => {
+    for (const el of titres) {
+      if (enTelephone()) {
+        el.setAttribute("role", "button");
+        el.setAttribute("tabindex", "0");
+        // L'étiquette reste celle de la page (« Projet : … ») : on dit le
+        // geste à côté, sans la remplacer.
+        el.setAttribute("aria-description", "Ouvre les conversations");
+      } else {
+        el.removeAttribute("role");
+        el.removeAttribute("tabindex");
+        el.removeAttribute("aria-description");
+      }
+    }
+  };
+  roleDesTitres();
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const telephone = window.matchMedia("(max-width: 899px)");
+    if (telephone.addEventListener) telephone.addEventListener("change", roleDesTitres);
+  }
+  const observateur = new MutationObserver(accorder);
+  observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });
+  // La liste des Réglages et Apparence vivent toutes deux dans cette zone.
+  observateur.observe(document.getElementById("zone-configuration") || menu, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
+  observateur.observe(tiroirs, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+  accorder();
+})();
+
+// Au téléphone, la saisie part sur une ligne et grandit en écrivant, jusqu'à
+// son plafond (30 % de l'écran), puis défile (2026-12-10). Au bureau, elle
+// garde ses trois lignes.
+(() => {
+  const champ = document.getElementById("instruction");
+  if (!champ || typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const telephone = window.matchMedia("(max-width: 899px)");
+  const ajuster = () => {
+    if (!telephone.matches) { champ.style.height = ""; return; }
+    // À zéro d'abord : `min-height` le retient à une ligne, et `scrollHeight`
+    // dit alors la hauteur du texte seul, pas celle des trois lignes de `rows`.
+    champ.style.height = "0px";
+    const bord = champ.offsetHeight - champ.clientHeight;
+    champ.style.height = `${champ.scrollHeight + bord}px`;
+  };
+  champ.addEventListener("input", ajuster);
+  if (telephone.addEventListener) telephone.addEventListener("change", ajuster);
+  ajuster();
+})();
+
+// Sans jeton (DESIGN §1 bis, étape 4, 2026-12-09) : la page le dit et propose
+// d'appairer cet appareil. On ne garde du texte collé **que le jeton**, et
+// seulement une fois que **le serveur l'a accepté** : un collage faux ou
+// tronqué rangé tel quel cachait le panneau et enfermait l'application
+// installée (relecture 2026-12-09). La page ne suit jamais l'adresse collée :
+// elle recharge sa propre racine.
+(() => {
+  const bloc = document.getElementById("sans-jeton");
+  if (!bloc) return;
+  const champ = document.getElementById("lien-appairage");
+  const aide = document.getElementById("aide-appairage");
+  const raison = document.getElementById("raison-appairage");
+  const montrer = (texte) => {
+    bloc.hidden = false;
+    if (texte) { raison.textContent = texte; raison.hidden = false; }
+  };
+  // Le serveur accepte-t-il ce jeton ? Une lecture légère qui l'exige.
+  const accepte = async (candidat) => {
+    const rep = await fetch("/sessions", { headers: { "Authorization": "Bearer " + candidat } });
+    if (rep.status === 401) return false;
+    if (!rep.ok) throw new Error(`le serveur a répondu ${rep.status}`);
+    return true;
+  };
+  if (!jeton) montrer("");
+  else {
+    // Un jeton rangé que le serveur refuse (jeton changé, collage d'avant) :
+    // on l'oublie et on redemande l'appairage, sans quoi l'application
+    // installée n'aurait plus aucune issue.
+    accepte(jeton).then((ok) => {
+      if (ok) return;
+      localStorage.removeItem("obsia_ui_token");
+      montrer("Le jeton gardé sur cet appareil n'est plus accepté par ce serveur : il a peut-être changé.");
+    }).catch(() => {});
+  }
+  const dire = (texte) => {
+    // Vider puis réécrire : un même message redit après un second échec est
+    // annoncé de nouveau par le lecteur d'écran.
+    aide.textContent = "";
+    champ.setAttribute("aria-invalid", texte ? "true" : "false");
+    setTimeout(() => { aide.textContent = texte; }, 30);
+    if (texte && typeof champ.focus === "function") champ.focus();
+  };
+  document.getElementById("form-appairage").addEventListener("submit", async (e) => {
+    if (e.preventDefault) e.preventDefault();
+    const colle = champ.value.trim();
+    // Le jeton d'un lien (ou de « token=… » seul), sinon le texte entier, s'il
+    // n'a ni espace ni adresse.
+    const dansLien = /(?:^|[?&#\s])token=([^&#\s]+)/.exec(colle);
+    let candidat = "";
+    try { candidat = dansLien ? decodeURIComponent(dansLien[1]) : (/^\S+$/.test(colle) && !colle.includes("://") ? colle : ""); }
+    catch { candidat = ""; }
+    if (!candidat) { dire("Ce texte ne porte pas de jeton : collez le lien affiché par Réglages → Appairer."); return; }
+    let ok;
+    try { ok = await accepte(candidat); }
+    catch (err) { dire(`Impossible de vérifier ce jeton (${err.message}) : réessayez.`); return; }
+    if (!ok) { dire("Ce jeton est refusé par ce serveur : il est peut-être incomplet. Recopiez le lien en entier."); return; }
+    dire("");
+    localStorage.setItem("obsia_ui_token", candidat);
+    location.replace("/");
+  });
+})();

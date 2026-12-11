@@ -66,6 +66,10 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
+        ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-equipes", "bouton-sous-agents",
+                      "bouton-voix", "bouton-fichiers", "bouton-terminal",
+                      "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-mise-a-jour",
+                      "bouton-tests", "bouton-apparence"]
         entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
@@ -74,6 +78,8 @@ def main():
                      not any(e in o.get("directs", []) for e in entrees) and not o.get("entrees"), str(o))
             verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
                      "zone-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
+            if app == "telephone":
+                verifier(f"{app} : l'onglet Réglages est dans la barre d'onglets", o.get("ongletReglages") is True, str(o))
             verifier(f"{app} : les autres commandes restent en direct",
                      # Chantiers et « + session » vivent désormais dans le panneau des
                      # conversations, au bureau comme au téléphone (tranche F).
@@ -90,16 +96,44 @@ def main():
             mc = g("mcp-choisi")
             verifier(f"{app} : MCP ouvre le même panneau qu'avant, et ferme le menu",
                      mc.get("panneaux") == ["mcp"] and not mc.get("menuOuvert"), str(mc))
-            verifier(f"{app} : rouvert, le menu coche l'entrée dont le panneau est ouvert",
-                     g("menu-rouvert").get("coche") == ["bouton-mcp"], str(g("menu-rouvert")))
+            # DESIGN §1 bis (2026-12-08) : au téléphone, toucher l'onglet Réglages
+            # ramène à la liste, comme l'onglet courant de toute application —
+            # le module se range ; au bureau, il reste ouvert et coché.
+            if app == "telephone":
+                verifier(f"{app} : rouvert par l'onglet, la liste revient et le module se range",
+                         g("menu-rouvert").get("menuOuvert") and g("menu-rouvert").get("coche") == [] and g("menu-rouvert").get("panneaux") == [],
+                         str(g("menu-rouvert")))
+            else:
+                verifier(f"{app} : rouvert, le menu coche l'entrée dont le panneau est ouvert",
+                         g("menu-rouvert").get("coche") == ["bouton-mcp"], str(g("menu-rouvert")))
             e = g("echap")
-            verifier(f"{app} : Échap ferme le menu et rend le focus au bouton",
-                     not e.get("menuOuvert") and e.get("focus") == "bouton-configuration" and e.get("expanded") == "false", str(e))
+            ouvreur = "onglet-reglages" if app == "telephone" else "bouton-configuration"
+            verifier(f"{app} : Échap ferme le menu et rend le focus au bouton qui l'a ouvert ({ouvreur})",
+                     not e.get("menuOuvert") and e.get("focus") == ouvreur and e.get("expanded") == "false", str(e))
             verifier(f"{app} : un clic ailleurs ferme le menu", not g("clic-ailleurs").get("menuOuvert"), str(g("clic-ailleurs")))
             k = g("clavier-ouvert")
             verifier(f"{app} : au clavier, Entrée ouvre le menu sur sa première entrée",
                      k.get("menuOuvert") and k.get("focus") == "bouton-contexte", str(k))
-            verifier(f"{app} : ↓ passe à l'entrée suivante", g("clavier-descend").get("focus") == "bouton-mcp", str(g("clavier-descend")))
+            # Remplace « ↓ mène à MCP » (étape 3, 2026-12-09) : MCP passe dans
+            # « Réglés une fois » ; sous Contexte vient Agents.
+            verifier(f"{app} : ↓ passe à l'entrée suivante, par-dessus l'intertitre",
+                     g("clavier-descend").get("focus") == "bouton-agents", str(g("clavier-descend")))
+            verifier(f"{app} : deux groupes, dans l'ordre du DESIGN (§1 bis, étape 3)",
+                     # Sans terminal servi, son entrée est retirée de la page.
+                     k.get("ordre") == [e for e in ORDRE_MENU if e != "bouton-terminal" or e in (k.get("ordre") or [])],
+                     str(k.get("ordre")))
+            verifier(f"{app} : les intertitres se lisent sans se toucher", k.get("intertitresBoutons") == 0, str(k))
+            verifier(f"{app} : chaque groupe est un « group » nommé par son intertitre",
+                     [(x.get("role"), x.get("nom")) for x in k.get("groupes", [])]
+                     == [("group", "Pendant le travail"), ("group", "Réglés une fois")]
+                     and all(x.get("entrees", 0) > 0 for x in k.get("groupes", [])), str(k.get("groupes")))
+            dernier = [e for e in k.get("ordre") or [] if e.startswith("bouton-")]
+            dernier_travail = dernier[dernier.index("bouton-fournisseurs") - 1] if "bouton-fournisseurs" in dernier else None
+            verifier(f"{app} : ↑ franchit l'intertitre jusqu'à la dernière entrée du travail",
+                     dernier_travail in ("bouton-terminal", "bouton-fichiers")
+                     and g("clavier-franchit-haut").get("focus") == dernier_travail, str(g("clavier-franchit-haut")))
+            verifier(f"{app} : ↓ franchit l'intertitre dans l'autre sens",
+                     g("clavier-franchit-bas").get("focus") == "bouton-fournisseurs", str(g("clavier-franchit-bas")))
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
@@ -112,8 +146,13 @@ def main():
             fc = g("fichiers-choisi")
             verifier(f"{app} : Fichiers, choisi dans la liste, ouvre son panneau et ferme le menu (US-79)",
                      "fichiers" in fc.get("panneaux", []) and not fc.get("menuOuvert"), str(fc))
-            verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
-                     str(g("fichiers-coche")))
+            if app == "telephone":
+                verifier(f"{app} : rouvert par l'onglet, la liste revient et Fichiers se range",
+                         g("fichiers-coche").get("menuOuvert") and "fichiers" not in g("fichiers-coche").get("panneaux", []),
+                         str(g("fichiers-coche")))
+            else:
+                verifier(f"{app} : rouvert, le menu coche Fichiers", g("fichiers-coche").get("menuOuvert") and "bouton-fichiers" in g("fichiers-coche").get("coche", []),
+                         str(g("fichiers-coche")))
             print(f"    (mesure) {app} : la barre d'actions tient sur {o.get('lignes')} ligne(s)")
     finally:
         srv.shutdown()

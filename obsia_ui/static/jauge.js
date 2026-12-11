@@ -97,6 +97,30 @@ function mesureDuContexte(usage) {
 function afficherJauge(usage) {
   const jauge = document.getElementById("jauge");
   if (!jauge) return;
+  afficherJaugeTexte(jauge, usage);
+  // Le menu « + » du téléphone reprend le même texte (2026-12-10).
+  const menu = document.getElementById("jauge-menu");
+  if (menu) menu.innerHTML = jauge.innerHTML;
+  afficherJaugeFine(mesureDuContexte(usage));
+}
+
+// La fine jauge colorée au-dessus de la saisie, au téléphone (2026-12-10) :
+// la part de la limite, en couleur — accent, puis avertissement dès
+// l'alerte, puis erreur une fois la limite atteinte. Sans limite connue,
+// elle se cache : un trait vide se lirait « contexte vide ».
+function afficherJaugeFine(mesure) {
+  const fine = document.getElementById("jauge-fine");
+  if (!fine) return;
+  if (!mesure || mesure.limite === null) { fine.hidden = true; return; }
+  const part = mesure.valeur / mesure.limite;
+  fine.hidden = false;
+  if (fine.dataset) fine.dataset.niveau = part >= 1 ? "atteint" : part >= PART_DE_L_ALERTE ? "alerte" : "normal";
+  const remplie = typeof fine.querySelector === "function" ? fine.querySelector(".jauge-fine-remplie") : null;
+  if (remplie && remplie.style) remplie.style.width = `${Math.min(100, Math.max(0, Math.round(part * 100)))}%`;
+  fine.title = `Contexte : ${mesure.estime ? "≈ " : ""}${Math.round(part * 100)} % de ${mesure.nomLimite}`;
+}
+
+function afficherJaugeTexte(jauge, usage) {
   const mesure = mesureDuContexte(usage);
   if (!mesure) {
     jauge.innerHTML = `<span class="aide">contexte</span> <span class="part">—</span>`;
@@ -185,6 +209,17 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
       annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
     }
   });
+};
+
+// Le même geste depuis le menu « + » du téléphone (2026-12-10) : même
+// question avant d'agir, même route.
+document.getElementById("bouton-reinitialiser-menu").onclick = () => {
+  const menu = document.getElementById("menu-options");
+  if (menu && !menu.hidden) {
+    menu.hidden = true;
+    document.getElementById("bouton-options")?.setAttribute("aria-expanded", "false");
+  }
+  return document.getElementById("bouton-reinitialiser").onclick();
 };
 
 // Le seuil rangé se relit dans le champ : ce qui est affiché est ce qui s'applique.
@@ -297,9 +332,10 @@ function rendreTache(etat, aucuneSession = false) {
         // US-81 : sans version, la conversation part sur le modèle annoncé par
         // le serveur — on dit comment en choisir un.
         + (!etat.version_id && !etat.equipe
-          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (Configuration) pour choisir son outil et son modèle.`
+          ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (${typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches ? "onglet Réglages" : "menu Configuration"}) pour choisir son outil et son modèle.`
           : "");
-    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide">${vide}</div></div>`;
+    // L'icône d'OBSIA accueille le fil vide (2026-12-10).
+    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
@@ -322,12 +358,60 @@ document.getElementById("tache").addEventListener("change", (e) => {
   if (dernierEtat) rendreTache(dernierEtat);
 });
 
+// Le presse-papiers moderne d'abord ; sur une adresse http du réseau privé, où
+// il n'existe pas, la sélection d'un champ caché et l'ordre de copie.
+function copierCode(texte) {
+  return copieParApi(texte).then((ok) => {
+    if (ok) return true;
+    if (typeof document.execCommand !== "function" || typeof document.createElement !== "function") return false;
+    try {
+      const zone = document.createElement("textarea");
+      zone.value = texte;
+      zone.setAttribute("readonly", "");
+      zone.style.position = "fixed";
+      zone.style.opacity = "0";
+      document.body.appendChild(zone);
+      zone.select();
+      const fait = document.execCommand("copy") === true;
+      zone.remove();
+      return fait;
+    } catch (erreur) {
+      return false;
+    }
+  });
+}
+
 document.getElementById("tache").addEventListener("click", (e) => {
   // Le résumé d'un pli, et seulement le sien : un clic dans le corps ne
   // bascule rien.
   const pli = e.target.closest("details[data-pli]");
   const resume = e.target.closest("summary");
   if (pli && resume && resume.parentElement === pli) return basculerPli(pli);
+  // 2026-12-11 : « Copier » d'un bloc de code — la commande telle quelle, sans
+  // l'invite `$ ` qu'un agent met parfois devant chaque ligne.
+  const copier = e.target.closest("[data-copier-code]");
+  if (copier && copier.dataset && copier.dataset.copierCode) {
+    const bloc = copier.closest(".bloc-code");
+    const code = bloc && bloc.querySelector("code");
+    let texte = code ? code.textContent : "";
+    const lignes = texte.split("\n");
+    if (lignes.every((l) => !l.trim() || /^\$ /.test(l))) texte = lignes.map((l) => l.replace(/^\$ /, "")).join("\n");
+    copierCode(texte).then((ok) => {
+      copier.textContent = ok ? "Copié ✓" : "Copie impossible";
+      setTimeout(() => { copier.textContent = "Copier"; }, 1800);
+    });
+    return;
+  }
+  // 2026-12-11 : un choix proposé par l'agent va dans la zone de saisie, sans
+  // partir : la personne relit, complète au besoin, et envoie.
+  const choix = e.target.closest("[data-choix]");
+  if (choix && choix.dataset && choix.dataset.choix !== undefined) {
+    const champ = document.getElementById("instruction");
+    champ.value = choix.dataset.choix;
+    if (typeof Event === "function") champ.dispatchEvent(new Event("input"));
+    if (typeof champ.focus === "function") champ.focus();
+    return;
+  }
   // T3b : la personne tranche une écriture proposée. Ce bouton-là ne porte pas
   // `data-sous-agent` : il ne décide pas de la délégation, il répond à une
   // question du sous-agent — deux gestes, deux routes.

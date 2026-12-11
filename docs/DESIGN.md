@@ -14,6 +14,8 @@ Aperçu vivant : `docs/design-preview.html` (et ses captures dans `docs/design/`
 
 > **Note du 2026-10-21 (phase 20, tranche B)** — la coque **fixe** décrite en §4 (largeurs 196/216 px) et §6 (trois zones) est **remplacée** par la disposition modulaire : des colonnes de largeurs toutes faites portent des **modules** (défaut : les conversations à gauche, le fil sur le reste) ; un module non placé s'ouvre en **tiroir temporaire** depuis Configuration. Voir les avertissements en tête des §4, §6 et §7.
 
+> **Note du 2026-12-08** — l'interface est **pensée d'abord pour le téléphone** : une seule application, un seul code, **deux mises en page** selon la largeur (§1 bis). La disposition modulaire du bureau (§4, §6) reste celle de 900 px et plus. Le pari du §16.5 (le cadre au survol) est **rouvert** pour le doigt.
+
 ## 1. Direction
 
 > Sobre et dense, sans spectacle : l'interface montre l'état du travail, elle ne se
@@ -31,8 +33,182 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    (recharger, phase 14), ✎ (renommer, phase 18) et l'engrenage de Configuration
    (US-79, phase 27, demandé par l'utilisateur). Chacune porte un nom accessible
    et une infobulle ; toute nouvelle icône seule s'ajoute ici, avec sa raison.
+   *Ajout du 2026-12-08 (§1 bis)* : les icônes de la **barre d'onglets du
+   téléphone**. Elles ne sont jamais seules : chacune est **suivie de son mot**,
+   parce qu'au pouce, sur trois cibles, la forme se repère avant la lecture.
 4. **Rien ne bouge pour le plaisir** — un mouvement dit qu'il s'est passé quelque
    chose, ou il n'existe pas.
+
+---
+
+## 1 bis. Le téléphone d'abord — une application, deux mises en page
+
+> **Décidé le 2026-12-08.** L'utilisateur travaille avec OBSIA-UI **surtout depuis son
+> téléphone**. Jusqu'ici, le téléphone recevait la mise en page du bureau, rétrécie :
+> des colonnes qui disparaissent, des boutons qui se cachent, un menu de réglages
+> resserré. Désormais, le téléphone est **le cas de départ**, et le bureau un cas élargi.
+
+### Ce qui est décidé
+
+- **Une seule application, un seul code.** Le serveur, la lecture du coffre, les
+  agents, les sessions et les permissions sont les mêmes partout. Seule la
+  **présentation** change, selon la largeur de la fenêtre. Il n'y a **pas** d'application
+  mobile séparée, ni native ni web : elle doublerait chaque fonction, et l'une des deux
+  prendrait du retard.
+- **Deux mises en page, un seuil : 900 px** (celui que le §6 emploie déjà).
+  - **900 px et plus** : la disposition modulaire du §4 et du §6, **inchangée** — colonnes,
+    modules, tiroir en troisième colonne. Seul l'**ordre des entrées** de Configuration
+    suit le tri du point 4 ci-dessous.
+  - **Moins de 900 px** : la **coque du téléphone**, décrite ci-dessous. Ce n'est pas la
+    coque du bureau à laquelle on aurait retiré des morceaux : c'est une coque à part, qui
+    affiche **les mêmes modules**.
+- **Rien n'est réservé à une seule taille.** Tout ce que le bureau permet, le téléphone
+  le permet aussi, au plus à un écran de distance. Aucun bouton ne disparaît sans qu'un
+  autre chemin, visible, le remplace.
+
+### La coque du téléphone (< 900 px)
+
+1. **Une barre d'onglets en bas**, toujours visible hors saisie, avec **trois entrées** :
+   **Fil** (la conversation ouverte), **Conversations** (les sessions **et** les chantiers
+   en cours, une seule liste), **Réglages**. Chaque entrée est une icône suivie de son mot
+   (§1, point 3). L'onglet actif porte l'accent, et suit l'écran réellement ouvert : un
+   chantier ou un carnet ouverts depuis la liste allument Conversations. Le bas de l'écran
+   est la zone du pouce : c'est là que vont les gestes de tous les jours, et non dans les
+   coins du haut. Elle **remplace** ☰ et l'engrenage de la barre du haut, et le **titre**
+   de la barre du haut ouvre la liste des conversations d'un toucher. *Tranché le
+   2026-12-08 : pas d'onglet Chantiers — il doublait la liste des conversations, ce que la
+   décision du 2026-10-20 avait déjà retiré de la barre du haut.* Toucher **Réglages**
+   alors qu'un réglage est ouvert ramène à la liste, comme l'onglet courant de toute
+   application.
+2. **Un écran à la fois, plein format.** Conversations, Chantiers et chaque réglage
+   ouvrent un **écran entier**, avec un en-tête qui le nomme et un retour **à gauche**.
+   Le geste « retour » du téléphone y ramène aussi. Le fil reste là où on l'a laissé.
+3. **Le fil occupe toute la largeur.** De haut en bas : le fil, la saisie, la **barre
+   d'état** (jauge, ↻ — elle ne disparaît jamais, §6), puis la barre d'onglets. Pendant la
+   saisie, **la barre d'onglets seule** s'efface pour laisser la place au clavier ; la barre
+   d'état reste. Le signal est le **focus du champ de saisie** (`:focus`), et non une
+   détection du clavier : une page web ne sait pas de façon fiable qu'il est ouvert (sur
+   iOS, la fenêtre ne rétrécit pas).
+4. **Les réglages sont triés par usage**, en deux groupes, chacun sous son intertitre :
+   « Pendant le travail » (contexte, agents, équipes, sous-agents, voix, fichiers,
+   terminal), puis « Réglés une fois » (fournisseurs, MCP, appairage, mise à jour, tests,
+   apparence). Deux sources font l'ordre (amendé le 2026-12-09) : le champ `groupe` du
+   registre décide du groupe — sans lui, « Réglés une fois » ; une valeur inconnue est
+   refusée —, et l'ordre de déclaration décide de la place dans le groupe. Chaque groupe
+   est un `role="group"` nommé par son intertitre, que le lecteur d'écran annonce. Tout module qui a une entrée dans
+   Configuration (`modules.js`) figure dans l'une des deux listes : aucun ne perd son
+   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau. Le
+   même ordre vaut pour le menu Configuration du bureau.
+5. **La nouvelle session part d'un choix d'agent**, puis on écrit. Version, fournisseur et
+   modèle ont une valeur par défaut, et se dévoilent sur demande, au lieu de quatre menus
+   déroulants alignés.
+
+### Les mesures, au doigt
+
+| Mesure | Valeur | Pourquoi |
+| --- | --- | --- |
+| Cible tactile | **44 × 44 px** au moins, zone touchable comprise | en dessous, on touche le voisin |
+| Écart entre deux cibles | 8 px (`--space-2`) au moins | même raison |
+| Texte de **tout** champ (`input`, `select`, `textarea`) | **16 px** au moins | en dessous, iOS zoome la page au toucher du champ — la saisie du fil comme les formulaires des réglages |
+| Texte qu'on lit | pas plus petit qu'aujourd'hui (le fil est à .86rem, choix du 2026-11-16) ; les étiquettes en monospace gardent leurs 11 px (§2) | aucune réduction de plus au nom de la densité |
+| Bords de l'écran | `viewport-fit=cover` et `env(safe-area-inset-*)` | l'encoche et la barre de gestes ne mangent ni la saisie ni la barre d'onglets |
+
+Ces mesures valent pour **tout pointeur grossier** (`pointer: coarse`), y compris une
+tablette ou un PC tactile, même au-dessus de 900 px. Au doigt, **il n'y a pas de survol** :
+les contrôles libellés y portent le **trait franc** (3,62:1) dès le repos, et non au
+survol seulement (§16.5, rouvert). *Livré le 2026-12-09* : le code porte maintenant
+`--line-strong: #5E6A8F` — **3,62:1** sur `--bg`, **3,36:1** sur `--surface`, **3,09:1** sur
+`--surface-2`, le fond des boutons : au-dessus du seuil de 3:1 partout (mesuré). La bordure
+de repos du code reste `--border: #232838` (1,32:1), sous le `--rule` du §3 : un écart
+connu, sans effet au doigt, à traiter avec le §3 lui-même. Les cases à cocher passent à
+22 px ; le libellé qui les porte reste touchable, mais aucune épreuve ne mesure encore sa
+taille. Cibles et champs : `tests/test_mesures_doigt.py`.
+
+### L'application s'installe
+
+Elle porte un **manifeste** (nom, icône, couleur de fond `#0B0E14`, `display: standalone`)
+et une **couleur de barre système** (`theme-color`), pour s'ouvrir depuis l'écran d'accueil
+comme une application, **sans store** et sans service en ligne. Elle ne garde **aucune
+donnée hors ligne** : sans réseau privé, elle le dit, comme aujourd'hui (§14).
+
+Trois limites, à résoudre **avant** l'étape 4 et non découvertes après :
+
+- **Le serveur change** : le manifeste et son icône s'ajoutent à la liste fermée des
+  fichiers servis sans jeton (`tests/test_fichiers_sans_jeton.py`). C'est l'exception à
+  « seule la présentation change », et le manifeste ne porte jamais le jeton.
+- **Android (Chrome)** n'installe une vraie application qu'en **HTTPS** ; sur une adresse
+  `http://` du réseau privé, on obtient un simple raccourci.
+- **iOS** : l'application installée ne partage pas le `localStorage` de Safari ; elle
+  démarre **sans jeton** et demande un nouvel appairage. La page sans jeton doit alors le
+  dire, et non rester muette.
+
+**Livré le 2026-12-09 (étape 4)** :
+
+- `manifeste.webmanifest` (`start_url` et `scope` à `/`, `standalone`, fond et barre
+  `#0B0E14`), servi sans jeton. Ses icônes sont tirées de `icone.svg` : 192 et 512 px,
+  une masquable de 512 px (logo à 80 % sur fond plein) et `apple-touch-icon.png` en
+  180 px, qu'iOS demande à la racine. Sur `127.0.0.1`, Chromium juge l'application
+  installable.
+- Le manifeste ne porte jamais le jeton, et le test le vérifie.
+- Sans jeton, le panneau « Cet appareil n'est pas appairé » le dit et renvoie à
+  Réglages → Appairer. On y colle le lien d'appairage ou le jeton seul. La page n'en
+  garde **que le jeton**, et **seulement une fois que le serveur l'a accepté**. Elle ne
+  suit jamais l'adresse collée et recharge sa propre racine.
+- Relecture du 2026-12-09 :
+  - Un collage faux ou tronqué, rangé tel quel, cachait le panneau et enfermait
+    l'application installée. Le jeton est donc désormais éprouvé avant d'être rangé.
+  - Un jeton rangé que le serveur refuse (après `nouveau-jeton`) est oublié, et le
+    panneau revient en disant pourquoi.
+  - Sur iPhone, il ne faut pas scanner le QR : il ouvre Safari. Réglages → Appairer
+    offre « Copier le lien », avec un repli par sélection hors contexte sûr.
+  - Tant que le panneau est affiché, le refus « jeton manquant ou invalide » se tait.
+- Les icônes se régénèrent avec `node outils/generer-icones.mjs` quand `icone.svg`
+  change.
+- Épreuves : `tests/test_installation.py` et `tests/test_fichiers_sans_jeton.py`.
+
+### Le sens du fil, au téléphone — tranché le 2026-12-08
+
+Sous 900 px — de 0 à 899 px, sans palier à 600 px —, le fil **s'inverse** : vos messages
+passent **à droite**, dans leur bulle bleutée (85 % de la largeur au plus) ; la réponse de
+l'agent prend **toute la largeur** du fil, sans bulle décalée. C'est le sens de toutes les
+messageries, et c'est ce qui rend la place aux réponses longues, au code et aux tableaux.
+
+Tout ce qui **n'est pas votre parole** suit l'agent, en pleine largeur et calé à gauche : la
+consigne d'un tour délégué (elle vient de l'agent délégant, relecture de la PR #102), le
+compte rendu d'un sous-agent, les cartes d'action, les erreurs du fil. Ils gardent leur
+filet à gauche, qui les distingue de la réponse. Les avis de l'interface restent centrés.
+
+Au bureau, le §16.1 tient tel quel : décision de l'utilisateur, qui ne change qu'à sa
+demande.
+
+### Ce qui restait ouvert — tout tranché le 2026-12-10
+
+- ~~Un repère par agent qui ne soit pas une couleur~~ : abandonné le 2026-12-10, voir plus bas.
+- ~~Un thème clair~~ : tranché le 2026-12-09 (il suit l'appareil, avec un choix manuel
+  dans Apparence) et livré le même jour, voir §3 « Le thème clair ».
+- ~~Le repère par agent~~ : abandonné le 2026-12-10. L'utilisateur n'en a pas besoin : le nom de l'agent est déjà écrit, et une icône n'ajouterait ni clarté ni compréhension (§1, principe 3). Les versions d'agent, elles, sont cadrées et livrées dans `docs/CADRAGE-versions-d-agent.md`.
+
+### Comment on le vérifie
+
+Chaque tranche qui touche la coque du téléphone produit ses **captures à 390 × 844** et
+ses **mesures dans le navigateur** : aucune cible sous 44 px, aucun champ sous 16 px,
+pas de défilement en largeur. Ce sont les épreuves de page existantes (`tests/*.mjs`) qui
+les portent, et non un contrôle à l'œil.
+
+**Le sens du fil a déjà ses assertions** : `tests/test_fil_en_bulles_et_langue.py` affirme
+à 390 px « vos bulles au bord gauche, l'agent à droite ». La tranche qui inverse le fil les
+**remplace par l'assertion inverse**, dans le même changement — `CONSTRAINTS.md` interdit de
+retirer une assertion sans la remplacer.
+
+### L'ordre de livraison
+
+1. La barre d'onglets et les écrans pleins (Conversations, Réglages) — livré le 2026-12-08, avec le signal « travail en cours » du §5.
+2. Les mesures au doigt (cibles, champ de saisie, bords de l'écran, trait franc) — livré le 2026-12-09.
+3. Le tri des réglages et la nouvelle session en deux temps — livré le 2026-12-09 : deux intertitres (« Pendant le travail », « Réglés une fois ») qui se lisent sans se toucher, le même ordre au bureau ; l'agent et Créer sur une ligne, version, fournisseur et modèle sous « Options », dont la ligne dit le choix en cours ; la session créée donne le focus à la saisie au bureau, pas au téléphone (relecture du 2026-12-09 : un focus donné après le réseau n'ouvre pas toujours le clavier d'iOS, mais cachait la barre d'onglets). Depuis le 2026-12-10 (cadrage des versions d'agent, M3), l'agent choisi part sur sa version de départ — celle que son étoile ☆ du panneau Agents désigne (elle vaut aussi pour un tour délégué à cet agent sans version nommée), sinon la version par défaut si elle est sienne, sinon sa première utilisable, comme le serveur pour un chantier — et la ligne « Options » dit aussi son modèle ; « sans version » ne reste choisi que pour un agent qui n'en a aucune.
+4. Le manifeste — livré le 2026-12-09 (voir « L'application s'installe »).
+5. Le sens du fil au téléphone — livré le 2026-12-09 —, puis les points ouverts : tous tranchés le 2026-12-10 (thème clair livré, repère par agent abandonné).
+
+Les tranches s'écrivent dans `docs/PLAN.md` au moment de les ouvrir.
 
 ---
 
@@ -133,6 +309,137 @@ Aucun vert, orange ou rouge n'est utilisé pour décorer : ces trois couleurs ne
 
 ---
 
+
+### Le thème clair (tranché et livré le 2026-12-09)
+
+Pour le plein jour, puisque la limite du filet n'a jamais été mesurée dehors. Il **suit le
+réglage de l'appareil** (`prefers-color-scheme`) et le suit en direct ; Apparence propose
+**Auto, Sombre, Clair**, un choix gardé sur l'appareil (`localStorage`, clé
+`obsia.theme`, attribut `data-theme` sur la racine). La barre système (`theme-color`)
+suit le thème affiché. Le terminal reste sombre : c'est un écran de terminal.
+
+| Rôle | Jeton | Clair | Pire rapport sur les trois fonds |
+| --- | --- | --- | --- |
+| Fond | `--bg` | `#F6F7F9` | — |
+| Surface | `--surface` | `#FFFFFF` | — |
+| Surface haute | `--surface-2` | `#ECEEF3` | — |
+| Filet | `--border` | `#C9CFDB` | sous le seuil, assumé comme en sombre |
+| Trait franc | `--line-strong` | `#7B8398` | 3,26:1 |
+| Texte | `--text` | `#151922` | 15,15:1 |
+| Texte atténué | `--text-muted` | `#525A6E` | 5,94:1 |
+| Accent | `--accent` | `#2F54D0` | 5,48:1 (texte blanc dessus : 6,36:1) |
+| Succès | `--ok` | `#0B7A52` | 4,62:1 |
+| Attente | `--warn` | `#8A5800` | 5,20:1 |
+| Erreur | `--error` | `#C2261F` | 5,04:1 |
+| Raisonnement | `--reasoning` | `#5A3EB5` | 6,48:1 |
+| Votre bulle | `--bulle-vous` | `#DDE6FF` | texte dessus 14,1:1 |
+
+Le bloc clair est écrit deux fois dans la feuille (requête média et choix manuel, qui ne
+se combinent pas en CSS), et `tests/test_theme_clair.py` vérifie que les deux copies sont
+identiques. Il recalcule aussi les rapports dans le navigateur, pour les deux thèmes.
+
+- **Limite** : l'écran de démarrage de l'application installée reste sombre
+  (`background_color` du manifeste, une seule valeur).
+### Le menu Apparence lisible (2026-12-10)
+
+Retour de l'utilisateur : le menu n'était ni ergonomique ni compréhensible pour qui
+découvre l'interface. Deux tranches.
+
+1. **Livrée le 2026-12-10.** Trois parties titrées, chacune avec une phrase d'aide :
+   **Thème** (Auto suit l'appareil), **Colonnes de l'écran** (un petit schéma des
+   colonnes devant chaque disposition, caché aux lecteurs d'écran) et **Panneaux
+   affichés**. Au téléphone, où l'écran s'organise en onglets, les deux dernières ne
+   se montrent pas : une ligne dit pourquoi. La **portée** d'un changement est
+   écrite : le réglage par défaut sans conversation choisie, sinon « ne vaudra que
+   pour cette conversation » (ou ce chantier), puis « a sa propre disposition »
+   avec le bouton de retour, qui apparaît désormais dès le premier changement.
+   `tests/test_apparence_lisible.py`.
+2. **Livrée le 2026-12-10.** Une ligne par panneau, son nom et une liste « Où
+   l'afficher » : **Masqué** (il reste ouvrable depuis Configuration), ou une colonne
+   nommée par sa place — À gauche, Au centre, À droite (à quatre colonnes : Tout à
+   gauche, Au centre à gauche, Au centre à droite, Tout à droite). Le fil et
+   Conversations n'offrent pas « Masqué ». Elle remplace « Colonne N », « → N »,
+   « ◀ ▶ ✕ » et « Au tiroir ». Les panneaux affichés viennent d'abord, de gauche à
+   droite, dans l'ordre de l'écran. Au clavier, les flèches passent d'un contrôle au
+   suivant ; Alt+↓ (ou Espace, selon le navigateur) ouvre une liste. Les annonces
+   disent « masqué » au lieu de « au tiroir ». Relue le 2026-12-10, constats corrigés :
+   la portée se lit en tête, avant les colonnes et les panneaux ; le menu défile s'il
+   dépasse la hauteur de l'écran ; il reprend toute la largeur au téléphone ; un
+   enregistrement lent ne marque plus la conversation ouverte entre-temps.
+
+### Le tour des écrans au téléphone (2026-12-10)
+
+Chaque écran a été ouvert et regardé au téléphone. Ce qui en est sorti :
+
+- **Lignes vides** : `.panel-body` garde les retours à la ligne ; l'indentation
+  du gabarit HTML y devenait des lignes vides (sous « Options » de Nouvelle
+  session, dans Fournisseurs, dans Voix). Ces panneaux repassent en blancs
+  ordinaires ; `test_panneaux_sans_blancs` ouvre chaque panneau et le vérifie.
+- **Onglet allumé** : Nouvelle session, ouverte du « + » des conversations,
+  allumait Réglages ; elle compte désormais parmi les écrans de Conversations.
+- **Apparence** devient un écran plein des Réglages, comme les autres : ‹ en
+  tête, onglet Réglages allumé ; ‹, Échap ou l'onglet Réglages rendent la liste.
+  Avant, il s'ouvrait en bas, par-dessus le fil, et l'onglet Fil s'allumait.
+- **Mise à jour** dit « Chargement de l'état du clone… » pendant la lecture de
+  Git (quelques secondes, auparavant un panneau vide), et « non lu » si elle échoue.
+- **L'icône d'OBSIA** se voit à côté du titre de la barre du haut (24 px), la
+  même que l'onglet du navigateur et l'application installée ; en grand (64 px) en
+  tête de la page d'appairage et dans le fil vide.
+- **Le mot de l'écran** : le fil vide renvoie à l'« onglet Réglages » au
+  téléphone, au « menu Configuration » au bureau.
+
+### La saisie compacte au téléphone (2026-12-10)
+
+Retour de l'utilisateur : la zone de saisie et ses boutons prenaient près de 30 %
+de l'écran (233 px sur 844, mesuré). Le bouton ↻, à 44 px pour le doigt, imposait
+61 px à une rangée dont le texte n'en demandait que 16. Au téléphone seulement :
+
+- la rangée « contexte » sous la saisie disparaît ; une **fine jauge colorée**
+  (3 px) se pose au-dessus du champ — accent, puis avertissement dès l'alerte
+  (80 %), puis erreur à la limite. Sans limite connue (ni fenêtre ni seuil), elle
+  se cache : un trait vide se lirait « contexte vide » ;
+- le compte du contexte et **« ↻ Réinitialiser le contexte »** passent dans le
+  menu « + », avec la même question avant d'agir ;
+- le **champ part sur une ligne** (44 px) et grandit en écrivant jusqu'à 30 % de
+  l'écran, puis défile ; vidé après l'envoi, il revient à une ligne.
+
+Au repos, la saisie passe de 233 à environ 128 px. Au bureau, rien ne change.
+`test_saisie_compacte` l'éprouve.
+
+### Les couleurs : OBSIA et Violet (2026-12-10)
+
+Le logo d'OBSIA est vert, l'interface était bleue. Apparence gagne une partie
+**« Couleur »**, à côté de « Thème » et indépendante de lui : **Bleu** (celle
+d'origine, par défaut), **OBSIA** (le vert du logo, `#52B788` en sombre) et
+**Violet**. Chaque couleur a son sombre et son clair, aux mêmes seuils que le
+thème (texte ≥ 4,5:1 sur les trois fonds, trait franc ≥ 3:1) ; elle teinte
+fonds, accent et bulle, et laisse les couleurs d'état (ok, avertissement,
+erreur) à celles du thème. Le choix se garde sur l'appareil (`obsia.couleur`),
+la barre système prend le fond affiché, et le nom « OBSIA » de la barre du haut
+prend l'accent de la couleur. `test_couleurs` vérifie les contrastes
+depuis le CSS et le choix dans la page.
+
+### Les réponses en Markdown (2026-12-11)
+
+Le fil montrait les signes de mise en page des agents tels quels (`**`, `#`, « ``` »).
+La réponse d'un agent est désormais **lue comme du Markdown**, sans dépendance et sans
+jamais faire du HTML du texte reçu (tout passe par l'échappement) :
+
+- titres, gras, italique, barré, code en ligne, listes (imbriquées, numérotées, cases à
+  cocher), citations, filets, liens `http(s)` ouverts à part (`noopener noreferrer`) et
+  tableaux ; un lien `javascript:` reste du texte ;
+- un **bloc de code** porte sa langue et un bouton **Copier**, qui copie la commande sans
+  l'invite `$ ` et dit « Copié ✓ » ; une ligne longue défile dans son cadre. Pendant le
+  streaming, un bloc pas encore fermé se montre déjà en bloc ;
+- **les choix** : quand un agent finit sur une question et une courte liste d'options
+  (2 à 6, chacune courte), chaque option devient un bouton sous la bulle, au dernier tour
+  fini seulement. Un toucher met l'option dans la zone de saisie **sans l'envoyer** : on
+  relit, on complète au besoin, on envoie ;
+- **Écouter** lit le texte, pas les signes, et annonce un bloc de code sans l'épeler.
+
+Vos propres messages restent du texte brut : c'est votre parole, telle que tapée.
+Épreuve : `tests/test_reponse_markdown.py`.
+
 ## 4. Densité
 
 Une unité de 8 px, quatre pas. Tout l'écran est fait de multiples de ces pas, et rien
@@ -184,6 +491,15 @@ qu'on ne se perd pas en basculant : on retrouve son fil au même endroit, à la 
 Si l'appareil demande moins de mouvement (`prefers-reduced-motion`), le signal de travail
 s'arrête et reste visible, doucement allumé. Rien d'autre ne dépend du mouvement pour être
 compris : **aucune information ne se lit uniquement dans une animation**.
+
+> **Construit le 2026-12-08** (demande de l'utilisateur : le fil était monotone, rien n'y
+> disait qu'un tour était en route). Le signal est **trois points** qui ondulent, l'un après
+> l'autre, sur 1,4 s, dans la bulle de l'agent tant que le tour n'est pas fini : **à la
+> place** de la réponse tant qu'il n'y en a pas (« L'agent réfléchit »), **à sa suite**
+> pendant qu'elle s'écrit (« L'agent écrit »). Ils disparaissent quand le tour se termine,
+> s'arrête ou échoue. Le « … » reste dans le texte, pour un lecteur d'écran et pour qui
+> demande moins de mouvement — les points restent alors immobiles, à demi allumés. C'est le
+> **seul** mouvement du fil (`tests/test_points_travail.py`).
 
 ---
 
@@ -829,6 +1145,15 @@ nommant.
   le ferme pas. Il liste **toutes les versions
   de l'agent de la conversation, tous outils confondus** ; il est **caché** quand il n'y a
   rien à choisir (une seule version, déjà la version courante) et sur une équipe rappelée.
+- **Sous les versions, une ligne « Modèle : … ▾ »** (cadrage des versions d'agent,
+  2026-12-09) : dépliée, les modèles favoris choisis au panneau Fournisseurs. Choisir
+  change le seul modèle — la version garde MCP, effort, terminal et niveau — avec la
+  même question de reprise ; le titre dit alors que la version garde ses réglages
+  — sauf sur une version au modèle vide (« défaut de l'outil »), où un modèle choisi
+  ne se distingue pas du défaut retenu au premier tour : écart accepté. Un
+  favori qui ouvrirait un terminal à un MCP réservé sans shell est grisé
+  (`aria-disabled`), sa raison dessous. Sans favori, un lien ouvre Fournisseurs.
+  Cachée pour une équipe rappelée.
 - **Le micro est toujours visible**, entre Envoyer et Arrêter : grisé (`aria-disabled`,
   pas `disabled`, pour que survol et toucher l'expliquent) quand aucun service de
   reconnaissance vocale n'est configuré — avec le lien « Régler la voix » — ou hors
@@ -856,8 +1181,12 @@ nommant.
 - Le **monospace** pour les chemins, les modèles, les heures, les identifiants — comme dans
   un éditeur de code.
 - Barre latérale repliable sous 900 px, masquée sous 700 px ; la barre d'état ne disparaît
-  jamais.
+  jamais. *(Depuis le 2026-12-08, cette ligne et celle des trois zones ne valent plus qu'au
+  bureau : sous 900 px, c'est la coque du téléphone du §1 bis.)*
 - L'**anneau de focus** visible partout.
+- Au téléphone (§1 bis), une **barre d'onglets en bas**, des écrans pleins avec un retour à
+  gauche et des cibles de 44 px : c'est ce que fait toute application de téléphone, on ne
+  l'apprend pas non plus.
 
 ---
 
@@ -881,6 +1210,10 @@ bornée par les bulles (560 et 680 px).
 - **Payé** : sur très grand écran, l'espace entre vos bulles et celles de l'agent est
   large ; plusieurs agents dans un fil se distinguent par leur en-tête, pas par la couleur
   (le §2 tient toujours).
+
+> **Amendé le 2026-12-08 (§1 bis).** Au téléphone (moins de 900 px), le sens s'inverse :
+> vos messages à droite, l'agent en pleine largeur — décision de l'utilisateur. Ce qui
+> précède vaut pour le bureau.
 
 ### 2. Un seul accent, et jamais pour identifier un agent
 
@@ -920,6 +1253,10 @@ repos, ces boutons se lisent comme du texte ; et **au doigt il n'y a pas de surv
 pari ne tient pas du tout. Assumé pour un outil de bureau piloté au clavier ; **à rouvrir
 avant toute utilisation tactile**, et c'est le premier point à revoir si Kev ouvre
 l'interface sur une tablette.
+
+> **Rouvert le 2026-12-08 (§1 bis).** L'interface sert surtout au téléphone : sous un
+> pointeur grossier, les contrôles libellés portent le trait franc **dès le repos**. Le
+> pari tient toujours à la souris.
 
 ---
 

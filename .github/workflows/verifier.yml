@@ -247,6 +247,10 @@ jobs:
           # Phase 27, US-78 : changer la version d'une conversation ouverte —
           # même agent, même outil ; le fil reste ; refus dits ; page (Chromium).
           lancer python3 tests/test_changer_de_version.py
+          lancer python3 tests/test_changer_de_modele.py
+          lancer python3 tests/test_favoris.py
+          lancer python3 tests/test_defaut_par_agent.py
+          lancer python3 tests/test_modele_plus.py
           # Phase 27, US-81 à 83 : version de départ d'une conversation de
           # chantier, changement de version tous outils, reprise vierge ou
           # transcription (faux service OpenAI et faux pont ACP).
@@ -318,6 +322,23 @@ jobs:
           # Phase 28 : un pli ouvert le reste quand le fil se redessine ; la
           # carte d'un sous-agent tient dans un écran de 390 px (Chromium).
           lancer python3 tests/test_replis_mobile.py
+          # DESIGN §1 bis : la barre d'onglets du téléphone (Chromium).
+          lancer python3 tests/test_barre_onglets.py
+          lancer python3 tests/test_panneaux_sans_blancs.py
+          lancer python3 tests/test_saisie_compacte.py
+          lancer python3 tests/test_couleurs.py
+          lancer python3 tests/test_reponse_markdown.py
+          # DESIGN §1 bis, étape 2 : les mesures au doigt (Chromium).
+          lancer python3 tests/test_mesures_doigt.py
+          # DESIGN §5 : le signal « travail en cours » du fil (Chromium).
+          lancer python3 tests/test_points_travail.py
+          # La nouvelle session en deux temps (DESIGN §1 bis, étape 3).
+          lancer python3 tests/test_nouvelle_session.py
+          # L'application s'installe (DESIGN §1 bis, étape 4).
+          lancer python3 tests/test_installation.py
+          # Le thème clair (DESIGN §3).
+          lancer python3 tests/test_theme_clair.py
+          lancer python3 tests/test_apparence_lisible.py
           # 2026-11-17 : les blocs d'information du fil — commande du harnais,
           # outils appelés, avis et erreurs longs, aperçu d'une demande ou
           # d'un message, suivi d'un sous-agent, « où vit ce sous-agent » — se

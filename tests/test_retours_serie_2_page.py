@@ -102,8 +102,16 @@ def main():
             verifier(f"{cle} : n°13, la corbeille du haut a disparu, et le crayon aussi (tranche UX 2026-11-05)",
                      page.get("corbeilleHaut") is False and page.get("crayonHaut") is False, str(page))
             verifier(f"{cle} : n°10, plus de phrase sous « Envoyer »", page.get("phraseEnvoi") is False)
-            verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻ (les bornes sont au menu Contexte)",
-                     page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))
+            # Au téléphone, remplacé le 2026-12-10 (saisie compacte) : la rangée
+            # sous le fil disparaît, sa jauge devient une fine jauge au-dessus de
+            # la saisie et son ↻ passe au menu « + » — éprouvé par
+            # test_saisie_compacte. Au bureau, la règle n°11 reste entière.
+            if cle == "telephone":
+                verifier(f"{cle} : n°11, plus de rangée sous le fil (jauge et ↻ au menu « + », test_saisie_compacte)",
+                         page.get("barre") == [], str(page.get("barre")))
+            else:
+                verifier(f"{cle} : n°11, sous le fil ne restent que la jauge et le bouton ↻ (les bornes sont au menu Contexte)",
+                         page.get("barre") == ["jauge", "bouton-reinitialiser"], str(page.get("barre")))
             raz = page.get("boutonRaz") or {}
             verifier(f"{cle} : n°11, le bouton est une icône qui se nomme pour un lecteur d'écran",
                      raz.get("texte") == "↻" and "contexte" in raz.get("etiquette", ""), str(raz))
@@ -114,8 +122,9 @@ def main():
             verifier(f"{cle} : n°9, le tiroir défile quand le panneau MCP dépasse l'écran",
                      ((vu.get(f"{cle}:panneau:mcp") or {}).get("mesure") or {}).get("tiroirsDefile") is True)
             entrees = vu.get(f"{cle}:menu", {}).get("entrees")
+            # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
             verifier(f"{cle} : n°11, Configuration porte une section « Contexte »",
-                     entrees == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Mise à jour", "Tests", "Fournisseurs", "Fichiers", "Apparence ▾"], str(entrees))
+                     entrees == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"], str(entrees))
             verifier(f"{cle} : n°11, le seuil vit dans la section Contexte (la bascule est partie en phase 20)",
                      vu.get(f"{cle}:contexte", {}).get("ouvert") is True
                      and vu.get(f"{cle}:contexte", {}).get("dedans") == ["seuil", "bouton-seuil"],

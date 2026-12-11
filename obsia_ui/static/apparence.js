@@ -61,14 +61,17 @@ function appliquerPreset(preset) {
 function annoncerTiroir(preset, auTiroir) {
   if (!auTiroir.length) return;
   const titres = auTiroir.map(titreModule).join(", ");
-  const verbe = auTiroir.length > 1 ? "partent" : "part";
+  // Le mot de l'utilisateur, plus « tiroir » (menu Apparence lisible,
+  // 2026-12-10) : un panneau sorti de l'écran est « masqué ».
+  const etre = auTiroir.length > 1 ? "sont masqués" : "est masqué";
   if (preset === "une-colonne-fil-seul") {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » ne garde que le fil et les conversations : " + titres + " " + verbe + " au tiroir.");
+      + " » ne garde que le fil et les conversations : " + titres + " " + etre
+      + (auTiroir.length > 1 ? " (ouvrables" : " (ouvrable") + " depuis Configuration).");
   } else {
     annoncerRefus("La disposition « " + (TITRES_PRESETS[preset] || preset)
-      + " » n'a pas assez de colonnes : " + titres + " " + verbe + " au tiroir."
-      + " Replacez-les depuis le menu Apparence.");
+      + " » n'a pas assez de colonnes : " + titres + " " + etre + "."
+      + (auTiroir.length > 1 ? " Réaffichez-les" : " Réaffichez-le") + " depuis Apparence, « Panneaux affichés ».");
   }
 }
 
@@ -140,7 +143,13 @@ async function enregistrerDisposition(disposition) {
   const cible = cibleCourante();
   const corps = cible ? { ...disposition, cible } : disposition;
   try {
-    return await appel("POST", "/disposition", corps);
+    const rep = await appel("POST", "/disposition", corps);
+    // Enregistrée pour une conversation, la disposition en est désormais la
+    // copie propre : le menu le dit, et propose d'y renoncer (2026-12-10).
+    // Seulement si la conversation n'a pas changé pendant l'envoi (relecture
+    // 2026-12-10) : sinon on marquerait celle qu'on vient d'ouvrir.
+    if (cible && cible === cibleCourante()) dispositionPropre = true;
+    return rep;
   } catch (e) {
     if (e instanceof Refus) {
       throw new Refus(e.statut, "La disposition n'a pas été enregistrée : " + masquerChemin(e.raison)

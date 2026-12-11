@@ -394,6 +394,10 @@ python3 tests/test_sous_agent_zones.py            # les écritures d'un sous-age
 python3 tests/test_reveil_sous_agent.py           # le compte rendu d'un sous-agent revient à l'agent par un tour suivant : origine dite, pas d'interruption, arrêt, plafond de réveils (T2b)
 python3 tests/test_sortie_des_suites.py           # aucune suite ne peut afficher [ÉCHEC] et sortir en 0 : la forme du bloc principal refuse un `return` tôt, et une suite de page sans navigateur sort non nulle pour de vrai
 python3 tests/test_changer_de_version.py    # changer la version d'une conversation ouverte (US-78)
+python3 tests/test_changer_de_modele.py     # changer le seul modèle d'une conversation, la version reste
+python3 tests/test_favoris.py               # les modèles favoris, au panneau Fournisseurs
+python3 tests/test_defaut_par_agent.py       # la version de départ propre à chaque agent (étoile du panneau Agents)
+python3 tests/test_modele_plus.py           # la ligne « Modèle » du « + », dans Chromium au téléphone
 python3 tests/test_ci_complete.py    # aucune suite oubliée par la CI ni par cette liste
 python3 tests/test_ci_accumule_les_echecs.py    # la CI lance toutes les suites : les échecs s'accumulent et le bilan nomme les fautives
 python3 tests/test_conversation_de_chantier.py    # une conversation ouverte depuis un chantier porte son projet (US-77)
@@ -474,6 +478,17 @@ python3 tests/test_mettre_a_jour_page.py  # menu « Mise à jour », U3 : le mod
 python3 tests/test_gestionnaire_module.py  # le gestionnaire hors de construire_serveur : dépendances nommées, plus de fermeture, méthodes figées
 python3 tests/test_domaines_gestionnaire.py  # le gestionnaire découpé par domaine : une classe par module, chaque méthode à sa place, une seule classe utilisable
 python3 tests/test_replis_mobile.py  # un pli ouvert (raisonnement, sous-agent fini) le reste au rendu suivant ; la carte d'un sous-agent tient dans 390 px
+python3 tests/test_barre_onglets.py  # au téléphone : barre d'onglets Fil, Conversations, Réglages ; écrans pleins ; « retour » rend le fil (DESIGN §1 bis)
+python3 tests/test_panneaux_sans_blancs.py  # au téléphone : aucun panneau n'affiche l'indentation du gabarit comme des lignes vides
+python3 tests/test_saisie_compacte.py  # au téléphone : fine jauge au-dessus du champ, contexte dans le menu « + », champ qui grandit
+python3 tests/test_couleurs.py  # couleurs Bleu, OBSIA (vert du logo), Violet : contrastes du CSS, choix dans Apparence
+python3 tests/test_reponse_markdown.py  # réponses en Markdown : titres, gras, listes, code avec Copier, choix cliquables, sans injection
+python3 tests/test_mesures_doigt.py  # au doigt : aucune cible sous 44 px, aucun champ sous 16 px, cadre visible au repos (DESIGN §1 bis)
+python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un tour en cours ; immobiles si moins de mouvement (DESIGN §5)
+python3 tests/test_nouvelle_session.py  # nouvelle session en deux temps : l'agent et Créer, les options repliées qui disent le choix (DESIGN §1 bis)
+python3 tests/test_installation.py  # l'application s'installe : manifeste sans erreur ni jeton ; sans jeton, la page propose d'appairer (DESIGN §1 bis)
+python3 tests/test_theme_clair.py  # thème clair : suit l'appareil sauf choix dans Apparence, contrastes ≥ 4,5:1 dans les deux thèmes (DESIGN §3)
+python3 tests/test_apparence_lisible.py  # menu Apparence : trois parties titrées avec aide, schémas des colonnes, ligne du téléphone, portée écrite
 python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent », commande d'une autorisation automatique) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
 python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main, dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau

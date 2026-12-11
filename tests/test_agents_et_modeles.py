@@ -363,8 +363,9 @@ def main():
         verifier("la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "avis" in vu,
                  sortie.stderr[-500:])
         menu = vu.get("menu", {})
+        # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         verifier("le sous-menu Configuration réunit ses entrées (US-45, Voix depuis le 2026-11-16)",
-                 menu.get("entrees") == ["Contexte", "MCP", "Équipes", "Agents", "Sous-agents", "Appairer", "Voix", "Mise à jour", "Tests", "Fournisseurs", "Fichiers", "Apparence ▾"], str(menu.get("entrees")))
+                 menu.get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Mise à jour", "Tests", "Apparence ▾"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))
@@ -410,10 +411,13 @@ def main():
         verifier("la liste liste les versions de l'agent choisi (assistant), pas celles d'un autre agent",
                  any(o[1] == "assistant (écran)" for o in form.get("optionsInit", []))
                  and all("batisseur" not in o[1] for o in form.get("optionsInit", [])), str(form.get("optionsInit")))
-        verifier("changer d'agent recharge la liste avec ses versions, « sans version » par défaut",
+        # Remplace « sans version par défaut » (cadrage des versions d'agent, M3,
+        # 2026-12-10) : l'agent part sur sa version de départ — la seule de
+        # batisseur ici —, comme le serveur la choisit (`_version_pour_agent`).
+        verifier("changer d'agent recharge la liste avec ses versions, et présélectionne sa version de départ",
                  any(o[1] == "batisseur (vibe)" for o in form.get("optionsBatisseur", []))
                  and all("assistant" not in o[1] for o in form.get("optionsBatisseur", []))
-                 and form.get("apresChange") == "", str(form.get("optionsBatisseur")))
+                 and form.get("apresChange") == v_bat["id"], str((form.get("optionsBatisseur"), form.get("apresChange"))))
         verifier("une version choisie fait foi : fournisseur et modèle masqués, l'agent reste (il pilote la liste)",
                  form.get("masques") == [False, True, True] and form.get("sousAgent") is False, str(form.get("masques")))
         verifier("PR #323 : aucun champ du formulaire « Nouvelle session » ne dépasse du panneau",

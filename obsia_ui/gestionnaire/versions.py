@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from .. import boucle as module_boucle, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
+from .. import boucle as module_boucle, favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
 
@@ -32,6 +32,7 @@ class VersionsMixin:
                 "agents": declares,
                 "outils": _outils_connus(self.deps),
                 "defaut": self.deps.registre_versions.defaut(),
+                "defauts_agents": self.deps.registre_versions.defauts_agents(),
             })
         except mcp.McpIllisible as exc:
             self._json(500, {"erreur": str(exc)})
@@ -103,6 +104,36 @@ class VersionsMixin:
                 self._json(400, {"erreur": "Version inconnue : choisissez-en une de la liste, ou aucune."})
                 return
             self._json(200, {"defaut": self.deps.registre_versions.defaut()})
+            return
+        if suite == ["defaut-agent"]:
+            # Le défaut propre à un agent (2026-12-10) : sa version de départ,
+            # devant la version par défaut commune.
+            agent, choisie = corps.get("agent"), corps.get("version")
+            if not isinstance(agent, str) or not agent or not isinstance(choisie, str):
+                self._json(400, {"erreur": "Attendu : un agent et une version (vide pour retirer)."})
+                return
+            # Ce que la page ne propose pas, le serveur le refuse aussi
+            # (relecture 2026-12-10) : une version sans outil sur cette
+            # machine, ou dont l'agent a quitté le coffre.
+            v = self.deps.registre_versions.obtenir(choisie) if choisie else None
+            if v is not None and not self._outil_valide(v["outil"]):
+                self._json(400, {"erreur": f"L'outil de « {v['nom']} » n'est plus disponible : elle ne peut pas être une version de départ."})
+                return
+            if v is not None:
+                try:
+                    declares = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
+                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+                    self._json(500, {"erreur": str(exc)})
+                    return
+                if v["agent"] not in declares:
+                    self._json(400, {"erreur": f"L'agent « {v['agent']} » n'est plus déclaré par le coffre : « {v['nom']} » ne peut pas être sa version de départ."})
+                    return
+            try:
+                defauts = self.deps.registre_versions.fixer_defaut_agent(agent, choisie)
+            except module_versions.VersionInvalide as exc:
+                self._json(400, {"erreur": str(exc)})
+                return
+            self._json(200, {"defauts_agents": defauts})
             return
         if len(suite) != 2:
             self._json(404, {"erreur": "route inconnue"})
@@ -293,15 +324,19 @@ class VersionsMixin:
 
     def _version_pour_agent(self, agent: str) -> dict | None:
         """La version de départ d'une conversation de l'agent `agent`
-        (US-81) : la version par défaut si elle est de cet agent, sinon la
+        (US-81) : la version de départ propre à cet agent (2026-12-10), sinon
+        la version par défaut si elle est de cet agent, sinon la
         première de cet agent **dans l'ordre de création** (celui du
         registre) ; seules comptent celles dont l'outil est disponible sur
         cette machine."""
         candidates = [v for v in self.deps.registre_versions.lister()
                       if v["agent"] == agent and self._outil_valide(v["outil"])
                       and v.get("catalogue") != "sous-agent"]
+        propre = self.deps.registre_versions.defauts_agents().get(agent)
         defaut = self.deps.registre_versions.defaut()
-        return next((v for v in candidates if v["id"] == defaut), None) or (candidates[0] if candidates else None)
+        return (next((v for v in candidates if v["id"] == propre), None)
+                or next((v for v in candidates if v["id"] == defaut), None)
+                or (candidates[0] if candidates else None))
 
     def _version_du_membre(self, session, agent: str) -> dict | None:
         """La version que la ligne d'équipe `version:<nom>` de `agent` nomme,
@@ -355,15 +390,74 @@ class VersionsMixin:
         except FilOccupe as exc:
             self._json(409, {"erreur": str(exc)})
             return
+        self._apres_changement_de_moteur(id_session, session, fournisseur, reprise, "changement de version")
+
+    def _post_modele(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._changer_modele(morceaux[1], corps)
+
+    def _changer_modele(self, id_session: str, corps: dict) -> None:
+        """Change le seul moteur d'une conversation — outil et modèle — en
+        gardant sa version et sa configuration (cadrage des versions d'agent,
+        2026-12-09). Mêmes refus et même reprise qu'un changement de version ;
+        en plus, un MCP réservé sans shell coché sur la version refuse un
+        moteur qui donnerait un terminal."""
+        corps = corps or {}
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        if session.equipe:
+            self._json(400, {"erreur": "Une équipe rappelée garde sa composition : son modèle ne se change pas ici."})
+            return
+        outil = self._outil_valide(corps.get("outil"))
+        if not outil:
+            self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+            return
+        try:
+            modele = module_favoris.valider_modele(corps.get("modele", ""))
+        except module_favoris.FavoriInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        reprise = corps.get("reprise", "vierge")
+        if reprise not in ("vierge", "continuer"):
+            self._json(400, {"erreur": "« reprise » vaut « vierge » ou « continuer »."})
+            return
+        version = (self.deps.registre_versions.obtenir(session.version_id)
+                   if session.version_id else None)
+        if version is not None:
+            reserves = module_versions.reserves_coches(dict(version, outil=outil))
+            if reserves:
+                pourquoi = ("un pont ACP porte le terminal de son harnais"
+                            if outil.startswith(module_versions.PREFIXE_ACP)
+                            else "« outils du harnais » donne un terminal")
+                self._json(400, {"erreur": (
+                    f"« {reserves[0]} » est réservé à une session sans shell, et la version "
+                    f"« {version['nom']} » le coche ; ce modèle en ouvrirait un ({pourquoi}). "
+                    "Choisissez un modèle sans terminal, ou une autre version.")})
+                return
+        fournisseur, modele_session, modele_outil = module_versions.vers_session({"outil": outil, "modele": modele})
+        try:
+            self.deps.magasin.changer_modele(session, fournisseur, modele_session, modele_outil, reprise=reprise)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        self._apres_changement_de_moteur(id_session, session, fournisseur, reprise, "changement de modèle")
+
+    def _apres_changement_de_moteur(self, id_session: str, session, fournisseur: str,
+                                    reprise: str, geste: str) -> None:
         if reprise == "vierge" and session.tours:
             # Même un pont dont le réglage ne change pas repart à neuf. Sans
             # fil, rien n'a existé : pas d'avis « session neuve » (FAIBLE 6).
-            self.deps.reserve.oublier(id_session, raison="un contexte vierge a été demandé au changement de version")
+            self.deps.reserve.oublier(id_session, raison=f"un contexte vierge a été demandé au {geste}")
         elif reprise == "continuer" and fournisseur == "acp":
             # Le pont repart toujours, pour recevoir la transcription : un pont
             # encore vivant n'aurait pas vu les tours d'une autre version
             # (relecture PR #101, FAIBLE 1). L'avis de reprise tient lieu
             # d'avis de session neuve.
+            self.deps.reserve.oublier(id_session)
+        elif fournisseur != "acp":
+            # Vers un moteur direct, l'ancien pont ne servira plus : il ne
+            # reste pas en réserve jusqu'à son expiration (relecture M1, n° 7).
             self.deps.reserve.oublier(id_session)
         self._json(200, self._session_json(session))
 

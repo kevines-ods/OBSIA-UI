@@ -10,12 +10,13 @@ from __future__ import annotations
 import os
 import secrets
 
-from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import ElevationRefusee
 from . import commun
+from .commun import _outils_connus
 
 
 def est_dans_le_bac(chemins, bac: str) -> bool:
@@ -206,6 +207,49 @@ class AgentsMixin:
             return
         self._json(200, {"fournisseurs": liste, "avertissement": self.deps.registre_fournisseurs.avertissement_droits()})
         return
+
+    def _get_favoris(self, chemin: str, morceaux: list[str]) -> None:
+        """Les modèles favoris (cadrage des versions d'agent, 2026-12-09) :
+        chacun dit le nom de son outil et s'il est encore disponible sur cette
+        machine — un favori dont l'outil a disparu reste, grisé, sans un mot
+        perdu."""
+        try:
+            favoris = module_favoris.Registre(self.deps.config.dossier_donnees).lister()
+        except module_favoris.FavorisIllisibles as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        outils = _outils_connus(self.deps)
+        noms = {o["id"]: o["nom"] for o in outils}
+        self._json(200, {
+            "favoris": [{**f, "nom_outil": noms.get(f["outil"], f["outil"]), "disponible": f["outil"] in noms}
+                        for f in favoris],
+            "outils": outils,
+            # La même liste que `reserves_coches` : la page grise ce que le
+            # serveur refuserait, version orpheline comprise (relecture M2, n° 6).
+            "reserves_sans_shell": list(module_versions.RESERVES_SANS_SHELL),
+        })
+
+    def _post_favoris(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Ajouter (`/favoris`) ou retirer (`/favoris/retrait`) un favori."""
+        corps = corps or {}
+        registre = module_favoris.Registre(self.deps.config.dossier_donnees)
+        try:
+            if morceaux[1:] == ["retrait"]:
+                registre.retirer(corps.get("outil"), corps.get("modele", ""))
+                self._get_favoris(chemin, morceaux)
+                return
+            outil = self._outil_valide(corps.get("outil"))
+            if not outil:
+                self._json(400, {"erreur": f"Outil inconnu sur cette machine : « {corps.get('outil')} »."})
+                return
+            registre.ajouter(outil, corps.get("modele", ""))
+        except module_favoris.FavoriInvalide as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except module_favoris.FavorisIllisibles as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        self._get_favoris(chemin, morceaux)
 
     def _post_fournisseurs(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._fournisseurs(morceaux[1:], corps)

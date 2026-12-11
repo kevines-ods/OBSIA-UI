@@ -338,44 +338,270 @@ function separateurDeLigne(ligne) {
 function tableauEnHtml(entete, alignements, lignes) {
   const rangee = (cellules, balise) => cellules.map((c, i) => {
     const align = (alignements[i] === "center" || alignements[i] === "right") ? alignements[i] : "left";
-    return `<${balise} style="text-align: ${align}">${echapper(c)}</${balise}>`;
+    return `<${balise} style="text-align: ${align}">${enLigneMd(c)}</${balise}>`;
   }).join("");
   return `<div class="tableau-md"><table><thead><tr>${rangee(entete, "th")}</tr></thead>`
     + `<tbody>${lignes.map((l) => `<tr>${rangee(l, "td")}</tr>`).join("")}</tbody></table></div>`;
 }
+// La réponse d'un agent, lue comme du Markdown (2026-12-11) : le fil montrait
+// les `**`, les `#` et les « ``` » tels quels. Sans dépendance, et sans jamais
+// faire du HTML du texte reçu : tout passe par `echapper`, seules les balises
+// écrites ici entrent dans la page. Ce qui est reconnu : titres, gras,
+// italique, barré, code en ligne, blocs de code (avec « Copier »), listes
+// (imbriquées, numérotées, cases à cocher), citations, filets, liens http(s)
+// et tableaux. Pendant le streaming, un bloc de code pas encore fermé se
+// montre déjà en bloc : l'écran ne bascule pas quand la clôture arrive.
+const MD_FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
+const MD_TITRE = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+const MD_FILET = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+const MD_CITATION = /^ {0,3}>\s?(.*)$/;
+const MD_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 
-function reponseEnHtml(texte) {
-  const brut = String(texte || "");
-  if (!brut.includes("|")) return echapper(brut);
-  const lignes = brut.split("\n");
+// Le texte d'une ligne : code, liens et caractères échappés mis de côté
+// d'abord (rien n'y est interprété), puis le reste échappé, puis l'emphase
+// posée sur le texte échappé — qui ne contient plus aucun `<` d'origine.
+function enLigneMd(texte) {
+  const reserve = [];
+  const garder = (html) => `\u0000${reserve.push(html) - 1}\u0000`;
+  let t = String(texte || "").replace(/\u0000/g, "");
+  t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`));
+  t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c)));
+  const lien = (url, libelle) => garder(`<a href="${attribut(url)}" target="_blank" rel="noopener noreferrer">${libelle}</a>`);
+  t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (_, l, url) => lien(url, emphaseMd(echapper(l))));
+  t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (_, url) => lien(url, echapper(url)));
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url)));
+  t = emphaseMd(echapper(t));
+  return t.replace(/\u0000(\d+)\u0000/g, (_, n) => reserve[Number(n)]);
+}
+
+function emphaseMd(t) {
+  return t
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^\w])__(?=\S)([\s\S]*?\S)__(?!\w)/g, "$1<strong>$2</strong>")
+    .replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
+}
+
+// Le texte nu d'une ligne Markdown — pour un choix, une lecture à voix haute.
+function texteNuMd(texte) {
+  return String(texte || "")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|~~/g, "")
+    .replace(/(^|[^\w])[*_](?=\S)([^*_]*?\S)[*_](?!\w)/g, "$1$2")
+    .replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, "$1")
+    .trim();
+}
+
+function blocCodeMd(langue, lignes) {
+  const code = lignes.join("\n");
+  return `<div class="bloc-code"><div class="bloc-code-tete"><span class="bloc-code-langue">${echapper(langue || "")}</span>`
+    + `<button type="button" class="copier-code" data-copier-code="1" aria-label="Copier ${langue ? `le code ${attribut(langue)}` : "ce bloc"}">Copier</button></div>`
+    + `<pre><code>${echapper(code)}</code></pre></div>`;
+}
+
+// Les items consécutifs d'une liste, imbriqués selon leur retrait. Un item
+// garde ses lignes de suite (plus retirées que sa puce) ; une ligne vide n'y
+// met fin que si ce qui suit n'est ni un item ni une suite retirée.
+function listeMd(lignes, i) {
+  const items = [];
+  while (i < lignes.length) {
+    const m = MD_ITEM.exec(lignes[i]);
+    if (m) {
+      // Une puce d'une autre sorte (numérotée après des tirets, ou l'inverse)
+      // au niveau de la première ouvre une nouvelle liste.
+      const retrait = m[1].replace(/\t/g, "    ").length;
+      if (items.length && retrait <= items[0].retrait
+        && /^\d/.test(m[2]) !== /^\d/.test(items[0].puce)) break;
+      items.push({ retrait: m[1].replace(/\t/g, "    ").length, puce: m[2], texte: [m[3]] });
+      i += 1;
+      continue;
+    }
+    if (!items.length) break;
+    const ligne = lignes[i];
+    if (!ligne.trim()) {
+      let j = i + 1;
+      while (j < lignes.length && !lignes[j].trim()) j += 1;
+      if (j < lignes.length && (MD_ITEM.test(lignes[j]) || /^\s{2,}\S/.test(lignes[j]))) { i = j; continue; }
+      break;
+    }
+    if (/^\s{2,}\S/.test(ligne) || !(MD_TITRE.test(ligne) || MD_FENCE.test(ligne) || MD_CITATION.test(ligne) || MD_FILET.test(ligne))) {
+      items[items.length - 1].texte.push(ligne.trim());
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  return { items, fin: i };
+}
+
+function itemsEnHtml(items) {
   let html = "";
-  let tamponTexte = [];
+  const pile = [];
+  const ouvrir = (it) => {
+    const numero = /^\d/.test(it.puce) ? parseInt(it.puce, 10) : null;
+    const balise = numero === null ? "ul" : "ol";
+    pile.push({ retrait: it.retrait, balise });
+    html += numero === null ? "<ul>" : `<ol${numero !== 1 ? ` start="${numero}"` : ""}>`;
+  };
+  items.forEach((it, k) => {
+    if (!pile.length) ouvrir(it);
+    else if (it.retrait > pile[pile.length - 1].retrait + 1) { ouvrir(it); }
+    else {
+      html += "</li>";
+      while (pile.length > 1 && it.retrait < pile[pile.length - 1].retrait) {
+        html += `</${pile.pop().balise}></li>`;
+      }
+    }
+    let texte = it.texte.map(enLigneMd).join("<br>");
+    const caseACocher = /^\[([ xX])\]\s+/.exec(it.texte[0]);
+    if (caseACocher) {
+      texte = `<span class="case-md" aria-hidden="true">${caseACocher[1] === " " ? "☐" : "☑"}</span> ` + enLigneMd(it.texte[0].slice(caseACocher[0].length))
+        + it.texte.slice(1).map((l) => `<br>${enLigneMd(l)}`).join("");
+    }
+    html += `<li>${texte}`;
+    if (k === items.length - 1) {
+      html += "</li>";
+      while (pile.length) { html += `</${pile.pop().balise}>`; if (pile.length) html += "</li>"; }
+    }
+  });
+  return html;
+}
+
+function blocsMd(lignes) {
+  let html = "";
+  let paragraphe = [];
   const vider = () => {
-    if (tamponTexte.length) { html += echapper(tamponTexte.join("\n")); tamponTexte = []; }
+    if (paragraphe.length) { html += `<p>${paragraphe.map(enLigneMd).join("<br>")}</p>`; paragraphe = []; }
   };
   let i = 0;
   while (i < lignes.length) {
-    const courante = lignes[i];
-    const sep = (courante.includes("|") && i + 1 < lignes.length)
-      ? separateurDeLigne(lignes[i + 1]) : null;
+    const ligne = lignes[i];
+    const fence = MD_FENCE.exec(ligne);
+    if (fence) {
+      vider();
+      const marque = fence[1];
+      const corps = [];
+      i += 1;
+      while (i < lignes.length && !(new RegExp(`^ {0,3}${marque[0] === "`" ? "`" : "~"}{${marque.length},}\\s*$`).test(lignes[i]))) {
+        corps.push(lignes[i]);
+        i += 1;
+      }
+      i += 1;
+      html += blocCodeMd(fence[2], corps);
+      continue;
+    }
+    const sep = (ligne.includes("|") && i + 1 < lignes.length) ? separateurDeLigne(lignes[i + 1]) : null;
     if (sep) {
-      const entete = cellulesDeLigne(courante);
+      vider();
+      const entete = cellulesDeLigne(ligne);
       const corps = [];
       i += 2;
       while (i < lignes.length && lignes[i].includes("|") && lignes[i].trim()) {
         corps.push(cellulesDeLigne(lignes[i]));
         i += 1;
       }
-      vider();
       html += tableauEnHtml(entete, sep, corps);
-    } else {
-      tamponTexte.push(courante);
-      i += 1;
+      continue;
     }
+    if (!ligne.trim()) { vider(); i += 1; continue; }
+    const titre = MD_TITRE.exec(ligne);
+    if (titre) {
+      vider();
+      const niveau = Math.min(titre[1].length + 2, 6);
+      html += `<h${niveau} class="titre-md">${enLigneMd(titre[2])}</h${niveau}>`;
+      i += 1;
+      continue;
+    }
+    if (MD_FILET.test(ligne)) { vider(); html += "<hr>"; i += 1; continue; }
+    if (MD_CITATION.test(ligne)) {
+      vider();
+      const dedans = [];
+      while (i < lignes.length && MD_CITATION.test(lignes[i])) { dedans.push(MD_CITATION.exec(lignes[i])[1]); i += 1; }
+      html += `<blockquote>${blocsMd(dedans)}</blockquote>`;
+      continue;
+    }
+    if (MD_ITEM.test(ligne)) {
+      vider();
+      const { items, fin } = listeMd(lignes, i);
+      html += itemsEnHtml(items);
+      i = fin;
+      continue;
+    }
+    paragraphe.push(ligne);
+    i += 1;
   }
   vider();
   return html;
 }
+
+function reponseEnHtml(texte) {
+  const brut = String(texte || "");
+  if (!brut.trim()) return "";
+  return `<div class="reponse-md">${blocsMd(brut.replace(/\r\n?/g, "\n").split("\n"))}</div>`;
+}
+
+// Les choix d'une réponse (2026-12-11) : quand un agent finit sur une
+// question et une courte liste d'options, chaque option devient un bouton.
+// Un toucher met l'option dans la zone de saisie, sans l'envoyer : on relit,
+// on complète au besoin, on envoie. Rien n'est deviné au-delà : il faut une
+// liste finale de 2 à 6 options courtes, et un « ? » juste avant ou juste
+// après elle.
+function choixDeReponse(texte) {
+  const lignes = String(texte || "").replace(/\r\n?/g, "\n").split("\n");
+  let fin = lignes.length;
+  while (fin > 0 && !lignes[fin - 1].trim()) fin -= 1;
+  // Une phrase de clôture, courte, peut suivre la liste.
+  let apres = "";
+  let k = fin;
+  while (k > 0 && lignes[k - 1].trim() && !MD_ITEM.test(lignes[k - 1])) k -= 1;
+  if (k < fin && k > 0) {
+    apres = lignes.slice(k, fin).join(" ");
+    if (apres.length > 200) return null;
+    fin = k;
+    while (fin > 0 && !lignes[fin - 1].trim()) fin -= 1;
+  }
+  let debut = fin;
+  while (debut > 0 && lignes[debut - 1].trim() && MD_ITEM.test(lignes[debut - 1])) debut -= 1;
+  const items = lignes.slice(debut, fin).map((l) => MD_ITEM.exec(l)).filter((m) => m && !m[1].length);
+  if (items.length !== fin - debut || items.length < 2 || items.length > 6) return null;
+  let avant = debut;
+  while (avant > 0 && !lignes[avant - 1].trim()) avant -= 1;
+  const question = (avant > 0 ? lignes[avant - 1] : "") + " " + apres;
+  if (!question.includes("?")) return null;
+  const choix = items.map((m) => {
+    const nu = texteNuMd(m[3]);
+    return { libelle: nu, valeur: /^\d/.test(m[2]) ? `${parseInt(m[2], 10)}. ${nu}` : nu };
+  });
+  if (choix.some((c) => !c.libelle || c.libelle.length > 160)) return null;
+  return choix;
+}
+
+function choixEnHtml(choix) {
+  return `<div class="choix-reponse" role="group" aria-label="Répondre par un choix">`
+    + choix.map((c) => `<button type="button" class="choix" data-choix="${attribut(c.valeur)}" title="${attribut(c.valeur)}">${echapper(c.valeur)}</button>`).join("")
+    + `</div>`;
+}
+
+// Ce que la synthèse vocale lit : le texte, pas ses signes de mise en page.
+function texteAEcouter(texte) {
+  const lignes = String(texte || "").split("\n");
+  const dit = [];
+  let dansCode = false;
+  for (const ligne of lignes) {
+    // Un bloc de code ne se lit pas signe à signe : il s'annonce.
+    if (MD_FENCE.test(ligne)) { if (!dansCode) dit.push("Bloc de code."); dansCode = !dansCode; continue; }
+    if (dansCode) continue;
+    if (separateurDeLigne(ligne)) continue;
+    let l = ligne.replace(MD_TITRE, "$2").replace(/^\s*>\s?/, "").replace(/^(\s*)[-*+]\s+(\[[ xX]\]\s+)?/, "$1");
+    if (MD_FILET.test(l)) continue;
+    if (l.includes("|")) l = cellulesDeLigne(l).join(", ");
+    dit.push(texteNuMd(l));
+  }
+  return dit.join("\n");
+}
+
 
 function rendreTour(tour, index, agentSession) {
   // US-84 (phase 27) : le fil est un dialogue — le message envoyé s'affiche
@@ -464,7 +690,26 @@ function rendreTour(tour, index, agentSession) {
     html += `<div class="reasoning-absente">Ce modèle ne fournit pas de raisonnement.</div>`;
   }
 
-  html += `<div class="panel-body">${reponseEnHtml(tour.reponse) || (tour.arrete ? "" : "…")}</div></div>`;
+  // DESIGN §5 (signal « travail en cours », 2026-12-08) : tant que le tour
+  // n'est pas fini, trois points ondulent dans la bulle — avant la réponse
+  // (l'agent réfléchit), puis à sa suite (il écrit). Le « … » reste dans le
+  // texte, lu par un lecteur d'écran et par qui ne voit pas l'animation.
+  const enCours = !tour.termine && !tour.arrete && !tour.erreur;
+  // Chaque morceau reçu redessine la bulle : la phase de l'onde se cale sur
+  // l'horloge (délai négatif) pour que les points ne repartent pas de zéro à
+  // chaque fois et semblent figés. Pas de région vivante : recréée à chaque
+  // morceau, elle ferait répéter l'annonce au lecteur d'écran.
+  const points = (dit) => `<span class="points-travail" data-dit="${dit}" style="--phase:-${Date.now() % 1400}ms"><span class="points-texte">${dit}…</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></span>`;
+  const reponse = reponseEnHtml(tour.reponse);
+  html += `<div class="panel-body">${reponse
+    ? reponse + (enCours ? points("L'agent écrit") : "")
+    : (tour.arrete ? "" : (enCours ? points("L'agent réfléchit") : "…"))}</div></div>`;
+  // Les choix ne se proposent qu'au dernier tour fini : une fois répondu, ils
+  // disparaissent avec le tour suivant.
+  const choix = tour.termine && !tour.erreur && !tour.arrete
+    && (!dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1)
+    ? choixDeReponse(tour.reponse) : null;
+  if (choix) html += choixEnHtml(choix);
   // Phase 29 (US-86) : un tour arrêté n'est pas une erreur — ce qu'il a
   // produit reste au-dessus, et le fil dit pourquoi il s'est arrêté là.
   if (tour.arrete) {
@@ -1184,6 +1429,12 @@ async function redemarrerInterface() {
 }
 
 function chargerMiseAJour() {
+  // Lire l'état Git prend quelques secondes : un panneau vide le laissait
+  // croire cassé (tour des écrans, 2026-12-10). Le premier rendu le remplace.
+  const enAttente = document.getElementById("mise-a-jour");
+  if (enAttente && !enAttente.innerHTML.trim()) {
+    enAttente.innerHTML = `<div class="panel-head">Mise à jour</div><div class="etat-vide" id="mise-a-jour-chargement" aria-live="polite">Chargement de l'état du clone…</div>`;
+  }
   return tenter(async () => {
     const e = await appel("GET", demandeSuivie ? `/mise-a-jour?demande=${encodeURIComponent(demandeSuivie)}` : "/mise-a-jour");
     demarreAConnu = e.demarre_a;
@@ -1226,6 +1477,10 @@ function chargerMiseAJour() {
       + `<p id="mise-a-jour-disponibilite">${echapper(disponibiliteMiseAJour(e.disponibilite))}</p>`
       + `<h3 class="sous-titre-mise-a-jour">${e.fusions === null ? "Les dernières fusions" : `Les ${e.fusions.length} dernières fusions`}</h3>`
       + fusions + blocDeploiement(e.deploiement) + blocRedemarrage(e.redemarrage) + `</div>`;
+  }).finally(() => {
+    // Lecture refusée : l'attente ne doit pas rester affichée, le refus est dit.
+    const reste = document.getElementById("mise-a-jour-chargement");
+    if (reste) reste.textContent = "État du clone non lu : voir le message affiché.";
   });
 }
 

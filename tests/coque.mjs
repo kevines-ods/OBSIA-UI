@@ -33,6 +33,8 @@ const ETAT = `(() => {
     main: { g: Math.round(main.left), d: Math.round(main.right) },
     gauche: r("panneau-gauche"), droite: r("tiroirs"), fil: r("tache"), saisie: r("instruction"),
     mcp: r("mcp"), fichiers: r("fichiers"), menu: r("bouton-conversations"),
+    // DESIGN §1 bis (2026-12-08) : au téléphone, la barre d'onglets remplace ☰.
+    onglet: r("onglet-conversations"),
     sessions: [...document.querySelectorAll("#liste-sessions [data-ouvrir-session]")].map((b) => b.dataset.ouvrirSession),
     // US-73 (phase 25, tranche F1, amende US-68) : « Chantiers en cours »
     // liste les chantiers du coffre. On compte les boutons data-chantier (pas
@@ -102,12 +104,12 @@ async function main() {
   // Téléphone.
   await ouvrir(390, 844, true);
   emettre({ scenario: "390:ouverture", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("bouton-conversations").click()`);
+  await evaluer(`document.getElementById("onglet-conversations").click()`);
   await attendre(400);
   emettre({ scenario: "390:tiroir-ouvert", ...(await evaluer(ETAT)) });
   await touche("Escape", "Escape", 27);
   emettre({ scenario: "390:tiroir-echap", ...(await evaluer(ETAT)) });
-  await evaluer(`document.getElementById("bouton-conversations").click()`);
+  await evaluer(`document.getElementById("onglet-conversations").click()`);
   await attendre(400);
   await evaluer(`document.getElementById("zone-fil").dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
   await attendre(300);

@@ -2,7 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0E14">
+<!-- L'application s'installe (DESIGN §1 bis, étape 4) : manifeste et icônes,
+     servis sans jeton ; le manifeste n'en porte jamais. -->
+<link rel="manifest" href="./manifeste.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OBSIA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>OBSIA</title>
 <link rel="icon" type="image/svg+xml" href="./icone.svg">
 <link rel="stylesheet" href="./app.css">
@@ -10,7 +19,9 @@
 <body>
 <main>
   <div class="topbar" id="barre-haut">
-    <h1>OBSIA</h1>
+    <!-- L'icône de l'application (2026-12-10) : la même que l'onglet et l'appli
+         installée, servie sans jeton. Décorative : le titre reste « OBSIA ». -->
+    <h1 id="titre-app"><img class="logo-app" src="./icone.svg" alt="" width="24" height="24" aria-hidden="true">OBSIA</h1>
     <div class="topbar-actions">
       <button id="bouton-conversations" type="button" aria-controls="panneau-gauche" aria-expanded="false" aria-label="Conversations en cours" title="Conversations en cours">☰</button>
       <!-- US-77 (phase 27) : le projet de la conversation reste en vue, quel que
@@ -34,7 +45,14 @@
         <button id="bouton-configuration" type="button" aria-expanded="false" aria-controls="menu-configuration" class="icone" aria-label="Configuration" title="Configuration"><svg class="icone-svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div id="menu-configuration" role="group" aria-labelledby="bouton-configuration" hidden>
           <!-- Les entrées naissent du registre des modules (phase 20) : un
-               module se déclare une fois, et son entrée apparaît ici. -->
+               module se déclare une fois, et son entrée apparaît ici, sous
+               l'intertitre de son groupe (DESIGN §1 bis, étape 3). -->
+          <div class="groupe-menu" id="groupe-travail" role="group" aria-labelledby="intertitre-travail">
+            <p class="intertitre-menu" id="intertitre-travail">Pendant le travail</p>
+          </div>
+          <div class="groupe-menu" id="groupe-reglages" role="group" aria-labelledby="intertitre-reglages">
+            <p class="intertitre-menu" id="intertitre-reglages">Réglés une fois</p>
+          </div>
         </div>
       </div>
     </div>
@@ -76,6 +94,25 @@
        panneau entièrement, et un refus écrit dedans disparaîtrait au premier
        rendu — c'est-à-dire avant d'avoir été lu. -->
   <div class="erreur" id="refus" style="display:none;"></div>
+  <!-- Sans jeton (DESIGN §1 bis, étape 4) : l'application installée sur iPhone
+       ne partage pas la mémoire de Safari et démarre sans jeton. La page le
+       dit et propose d'appairer cet appareil ici, au lieu de rester muette. -->
+  <section id="sans-jeton" class="panel sans-jeton" hidden aria-labelledby="sans-jeton-titre">
+    <div class="panel-head" id="sans-jeton-titre">Cet appareil n'est pas appairé</div>
+    <div class="panel-body">
+      <!-- L'icône d'OBSIA (2026-12-10) : on reconnaît l'application avant de l'appairer. -->
+      <img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">
+      <p class="raison-appairage" id="raison-appairage" hidden></p>
+      <p>Sur un appareil déjà appairé, ouvrez <strong>Réglages → Appairer</strong>.</p>
+      <p><strong>Application installée sur iPhone</strong> : ne scannez pas le QR code, il ouvrirait Safari, qui ne partage pas sa mémoire avec l'application. Touchez « Copier le lien », puis collez-le ici.</p>
+      <form id="form-appairage" class="form-appairage">
+        <input id="lien-appairage" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               aria-label="Lien d'appairage ou jeton" aria-describedby="aide-appairage" placeholder="http://…/?token=… ou le jeton">
+        <button type="submit" class="accent" id="bouton-appairer-ici">Appairer</button>
+      </form>
+      <p class="aide-appairage" id="aide-appairage" role="alert"></p>
+    </div>
+  </section>
 
   <div id="tache"></div>
   </div>
@@ -142,6 +179,22 @@
   <div id="fournisseurs" class="panel" style="display:none;">
     <div class="panel-head">Fournisseurs — une clé enregistrée une fois</div>
     <div class="panel-body">
+      <!-- Les modèles favoris (cadrage des versions d'agent, 2026-12-09) : la
+           liste courte que le « + » propose pour changer de modèle en cours de
+           conversation. En tête : on y revient plus souvent qu'aux clés. -->
+      <section id="favoris" aria-labelledby="titre-favoris">
+        <h3 class="sous-titre-mise-a-jour" id="titre-favoris">Modèles favoris</h3>
+        <p class="aide">Le « + » d'une conversation propose ces modèles pour en changer sans quitter la version.</p>
+        <ul class="serveurs-mcp" id="liste-favoris"></ul>
+        <div class="lancer-bloc">
+          <label class="ou">outil <select id="favori-outil"></select></label>
+          <label class="ou">modèle <input id="favori-modele" list="favori-modeles" autocomplete="off" placeholder="vide : le défaut de l'outil"></label>
+          <datalist id="favori-modeles"></datalist>
+          <p class="aide" id="favori-etat" aria-live="polite"></p>
+          <button class="accent" id="bouton-ajouter-favori" type="button">Ajouter aux favoris</button>
+        </div>
+      </section>
+      <h3 class="sous-titre-mise-a-jour">Fournisseurs enregistrés</h3>
       <p class="aide" id="fournisseurs-avertissement" hidden></p>
       <ul class="serveurs-mcp" id="liste-fournisseurs"></ul>
       <div class="lancer-bloc" style="margin-top: var(--space-3);">
@@ -178,6 +231,7 @@
         <button id="bouton-version-defaut" type="button" aria-expanded="false" aria-controls="menu-version-defaut">Version par défaut ▾</button>
         <div id="menu-version-defaut" role="group" aria-labelledby="bouton-version-defaut" hidden></div>
         <p class="aide">Sans version par défaut, un fil neuf part sur <span class="path">assistant</span>, sans aucun MCP.</p>
+        <p class="aide">L'étoile ☆ devant une version en fait la version de départ de son agent : « Nouvelle session », les conversations de chantier de cet agent et les tours qu'on lui délègue partent sur elle, avant la version par défaut.</p>
       </div>
       <!-- Le formulaire, partagé entre création et édition, replié par
            défaut. En édition, il est pré-rempli et porte les réglages
@@ -331,15 +385,24 @@
            choisi, « sans version » en premier ; plus de sous-menu. Règle :
            une session créée ici ne porte JAMAIS de chantier, même quand un
            chantier est ouvert — c'est une session simple et vierge. -->
+      <!-- 2026-12-09 (DESIGN §1 bis, étape 3) : deux temps. D'abord l'agent,
+           puis Créer ; version, fournisseur et modèle se replient sous
+           « Options », dont la ligne dit le choix en cours. -->
+      <label class="nouvelle-agent" for="nouveau-agent">Agent</label>
       <select id="nouveau-agent"></select>
-      <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
-      <select id="nouveau-fournisseur">
-        <option value="openai_compat" selected>API compatible OpenAI</option>
-        <option value="acp">Agent en ligne de commande (ACP)</option>
-      </select>
-      <input id="nouveau-modele" list="agents-cli-liste" placeholder="modèle (vide : le premier disponible)" value="">
-      <datalist id="agents-cli-liste"></datalist>
       <button class="accent" id="bouton-creer">Créer</button>
+      <details id="nouvelle-options" class="nouvelle-options">
+        <summary>Options <span id="resume-options" class="resume-options"></span></summary>
+        <div class="nouvelle-options-champs">
+          <select id="nouveau-version" aria-label="Version d'agent"><option value="">— sans version —</option></select>
+          <select id="nouveau-fournisseur" aria-label="Fournisseur">
+            <option value="openai_compat" selected>API compatible OpenAI</option>
+            <option value="acp">Agent en ligne de commande (ACP)</option>
+          </select>
+          <input id="nouveau-modele" list="agents-cli-liste" aria-label="Modèle" placeholder="modèle (vide : le premier disponible)" value="">
+          <datalist id="agents-cli-liste"></datalist>
+        </div>
+      </details>
     </div>
     <div id="agents-cli" class="agents-cli"></div>
   </div>
@@ -368,6 +431,11 @@
       <button id="bilan-refuser" type="button" hidden>Ne pas l'écrire</button>
     </div>
     <div class="lancer-row">
+      <!-- Au téléphone (2026-12-10) : la rangée « contexte » sous la saisie
+           laisse place à cette fine jauge colorée, au-dessus du champ ; le
+           compte et « Réinitialiser » passent dans le menu « + ». Elle ne
+           s'affiche que si une limite est connue (fenêtre ou seuil). -->
+      <div id="jauge-fine" class="jauge-fine" aria-hidden="true" hidden><span class="jauge-fine-remplie"></span></div>
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
       <!-- Phase 29 (US-86) : « Arrêter », un carré à côté d'« Envoyer » ;
            actif seulement pendant qu'un tour tourne. -->
@@ -376,7 +444,7 @@
            la hauteur de l'ancienne rangée des choix. -->
       <div class="lancer-boutons">
         <div class="menu-options">
-          <button type="button" id="bouton-options" class="bouton-icone" aria-expanded="false" aria-controls="menu-options" aria-label="Version et niveau d'autorisation" title="Version et niveau d'autorisation"><svg class="icone-svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <button type="button" id="bouton-options" class="bouton-icone" aria-expanded="false" aria-controls="menu-options" aria-label="Version, modèle et niveau d'autorisation" title="Version, modèle et niveau d'autorisation"><svg class="icone-svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           <!-- Le motif « disclosure » des autres menus : Échap, clic dehors,
                flèches pour passer d'un choix à l'autre. -->
           <div id="menu-options" class="menu-options-liste" role="group" aria-labelledby="bouton-options" hidden>
@@ -386,6 +454,10 @@
                  2026-11-04) ; une version d'un autre agent ouvre une session
                  neuve. Caché sans session ou pour une équipe. -->
             <div id="menu-versions-session" role="group" aria-label="Version de l'agent" tabindex="-1"></div>
+            <!-- Cadrage des versions d'agent (2026-12-09) : changer le seul
+                 modèle, parmi les favoris ; la version et sa configuration
+                 restent. Caché sans session ou pour une équipe. -->
+            <div id="menu-modeles-session" role="group" aria-labelledby="titre-modeles-session" tabindex="-1" hidden></div>
             <!-- Le niveau ne vaut que pour la session ouverte (niveaux,
                  tranche B) ; le défaut de la version se règle dans Agents. -->
             <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
@@ -396,6 +468,12 @@
               <option value="dangereux">⚠ Dangereux</option>
             </select>
             <span id="sorties-assumees" class="aide" aria-live="polite" hidden></span>
+            <!-- Au téléphone (2026-12-10) : le contexte se lit et se
+                 réinitialise ici, au lieu d'une rangée sous la saisie. -->
+            <div id="contexte-menu" class="contexte-menu">
+              <span id="jauge-menu" class="jauge-menu"></span>
+              <button type="button" id="bouton-reinitialiser-menu">↻ Réinitialiser le contexte</button>
+            </div>
           </div>
         </div>
         <button class="accent" id="bouton-lancer" disabled>Envoyer</button>
@@ -446,6 +524,15 @@
   </section>
 
   </div>
+  <!-- La barre d'onglets du téléphone (DESIGN §1 bis, 2026-12-08) : sous 900 px,
+       les trois gestes de tous les jours, en bas, à portée du pouce. Chaque
+       icône est suivie de son mot (§1, point 3). Au bureau, elle n'existe pas :
+       la disposition modulaire porte les mêmes chemins. -->
+  <nav id="barre-onglets" class="barre-onglets" aria-label="Navigation principale">
+    <button type="button" id="onglet-fil" data-onglet="fil"><svg class="icone-svg" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3.5 4.5h13v8h-7l-4 3v-3h-2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>Fil</span></button>
+    <button type="button" id="onglet-conversations" data-onglet="conversations" aria-controls="panneau-gauche" aria-expanded="false"><svg class="icone-svg" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 5.5h12M4 10h12M4 14.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Conversations</span></button>
+    <button type="button" id="onglet-reglages" data-onglet="reglages" aria-controls="menu-configuration" aria-expanded="false"><svg class="icone-svg" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Réglages</span></button>
+  </nav>
 </main>
 
 <!-- Les treize scripts, dans l'ordre : scripts classiques, sans module et sans build.

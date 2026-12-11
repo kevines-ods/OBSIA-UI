@@ -143,6 +143,7 @@ ROUTES_GET = {
     tuple(["chantiers", "carnet"]): "_get_carnet",
     tuple(["equipes"]): "_get_equipes",
     tuple(["fournisseurs"]): "_get_fournisseurs",
+    tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
     tuple(["voix"]): "_get_voix",
     tuple(["voix", "reglages"]): "_get_reglages_voix",
@@ -157,6 +158,8 @@ ROUTES_GET = {
 }
 
 ROUTES_POST = {
+    tuple(["favoris"]): "_post_favoris",
+    tuple(["favoris", "retrait"]): "_post_favoris",
     tuple(["bornes"]): "_post_bornes",
     tuple(["terminal"]): "_post_terminal",
     tuple(["terminal", "frappe"]): "_post_pilotage_terminal",
@@ -179,6 +182,7 @@ SESSIONS_POST = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",
     "reinitialisation": "_post_reinitialisation",

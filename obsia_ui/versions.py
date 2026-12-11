@@ -23,6 +23,11 @@ cochée, vide au départ, et `mcp_disparus`, ce qui en est tombé et pourquoi �
 le fichier retient la **version par défaut** d'un fil neuf (`defaut`). Que ces
 MCP soient déclarés par l'agent et configurés, c'est encore le serveur qui le
 vérifie : ce module range, il ne juge pas.
+
+2026-12-10 : il retient aussi la **version de départ propre à chaque agent**
+(`defauts_agents`, agent → version), qui passe devant la version par défaut
+commune ; une paire dont la version a disparu, changé d'agent ou passé
+sous-agent s'efface d'elle-même.
 """
 
 from __future__ import annotations
@@ -140,6 +145,35 @@ def vers_session(version: dict) -> tuple[str, str, str]:
     return outil, version.get("modele", ""), ""
 
 
+def moteur_libre(fournisseur: str, modele: str, modele_outil: str, version: dict | None) -> bool:
+    """Vrai si le moteur d'une session diffère de celui de sa version, telle
+    qu'elle est **maintenant** (cadrage des versions d'agent, 2026-12-09) :
+    calculé à la lecture, jamais rangé — une version éditée après coup ne
+    laisse pas un drapeau périmé (relecture M1, n° 3). Pour l'écran seulement :
+    aucune garde n'en dépend. Un modèle vide sur la version veut dire « le
+    défaut de l'outil » : celui que la session a retenu au premier tour ne
+    compte pas comme un changement."""
+    if version is None:
+        return False
+    v_fournisseur, v_modele, v_modele_outil = vers_session(version)
+    if fournisseur != v_fournisseur:
+        return True
+    if fournisseur == "acp":
+        return modele != v_modele or (bool(v_modele_outil) and modele_outil != v_modele_outil)
+    return bool(v_modele) and modele != v_modele
+
+
+def _defauts_valides(defauts: dict, versions: list[dict]) -> dict:
+    """Le défaut de chaque agent (2026-12-10) : ne garde que les paires dont
+    la version existe, est de cet agent et ouvre des conversations."""
+    par_id = {v["id"]: v for v in versions}
+    return {
+        agent: ident for agent, ident in sorted(defauts.items())
+        if isinstance(agent, str) and isinstance(ident, str) and ident in par_id
+        and par_id[ident]["agent"] == agent and par_id[ident].get("catalogue") != "sous-agent"
+    }
+
+
 class Registre:
     def __init__(self, dossier_donnees: str):
         self.chemin = os.path.join(dossier_donnees, FICHIER)
@@ -153,7 +187,7 @@ class Registre:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
         except FileNotFoundError:
-            return {"versions": [], "defaut": ""}
+            return {"versions": [], "defaut": "", "defauts_agents": {}}
         except (OSError, ValueError) as exc:
             raise VersionsIllisibles(
                 f"Le fichier des versions d'agents {self.chemin} ne se lit pas ({type(exc).__name__}). "
@@ -208,13 +242,21 @@ class Registre:
         defaut = donnees.get("defaut") if isinstance(donnees.get("defaut"), str) else ""
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
-        return {"versions": versions, "defaut": defaut}
+        brut = donnees.get("defauts_agents")
+        return {"versions": versions, "defaut": defaut,
+                "defauts_agents": _defauts_valides(brut if isinstance(brut, dict) else {}, versions)}
 
-    def _ecrire(self, versions: list[dict], defaut: str | None = None) -> None:
-        if defaut is None:
-            defaut = self._lire_tout()["defaut"]
+    def _ecrire(self, versions: list[dict], defaut: str | None = None,
+                defauts_agents: dict | None = None) -> None:
+        if defaut is None or defauts_agents is None:
+            actuel = self._lire_tout()
+            defaut = actuel["defaut"] if defaut is None else defaut
+            defauts_agents = actuel["defauts_agents"] if defauts_agents is None else defauts_agents
         if not any(v["id"] == defaut for v in versions):
             defaut = ""
+        # Une version supprimée, passée sous-agent ou changée d'agent quitte le
+        # défaut de son agent : l'agent repart sur la règle commune.
+        defauts_agents = _defauts_valides(defauts_agents, versions)
         dossier = os.path.dirname(self.chemin)
         os.makedirs(dossier, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".versions.", suffix=".tmp")
@@ -231,7 +273,8 @@ class Registre:
                 for v in versions
             ]
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"versions": versions_ecrites, "defaut": defaut}, f, ensure_ascii=False, indent=2)
+                json.dump({"versions": versions_ecrites, "defaut": defaut,
+                           "defauts_agents": defauts_agents}, f, ensure_ascii=False, indent=2)
             os.replace(temporaire, self.chemin)
         except BaseException:
             try:
@@ -429,3 +472,29 @@ class Registre:
                 return False
             self._ecrire(versions, defaut=identifiant)
         return True
+
+    def defauts_agents(self) -> dict:
+        with self._verrou:
+            return self._lire_tout()["defauts_agents"]
+
+    def fixer_defaut_agent(self, agent: str, identifiant: str) -> dict:
+        """La version de départ propre à `agent` ; `""` la retire (l'agent
+        repart sur la règle commune). Refuse une version inconnue, d'un autre
+        agent ou de sous-agent (`VersionInvalide`)."""
+        with self._verrou:
+            tout = self._lire_tout()
+            defauts = dict(tout["defauts_agents"])
+            if identifiant:
+                v = next((v for v in tout["versions"] if v["id"] == identifiant), None)
+                if v is None:
+                    raise VersionInvalide("Version inconnue : elle a peut-être été supprimée.")
+                if v["agent"] != agent:
+                    raise VersionInvalide(f"« {v['nom']} » n'est pas une version de l'agent « {agent} ».")
+                if v.get("catalogue") == "sous-agent":
+                    raise VersionInvalide(
+                        f"« {v['nom']} » est une version de sous-agent : elle n'ouvre pas de conversation.")
+                defauts[agent] = identifiant
+            else:
+                defauts.pop(agent, None)
+            self._ecrire(tout["versions"], defaut=tout["defaut"], defauts_agents=defauts)
+            return self._lire_tout()["defauts_agents"]

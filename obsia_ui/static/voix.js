@@ -176,7 +176,7 @@ function ecouter(index) {
     direVoix("Préparation de la lecture…");
     const rep = await appelAudio(
       "/voix/ecoute",
-      JSON.stringify({ texte: tour.reponse }),
+      JSON.stringify({ texte: typeof texteAEcouter === "function" ? texteAEcouter(tour.reponse) : tour.reponse }),
       { "Content-Type": "application/json" },
     );
     const son = await rep.blob();

@@ -57,6 +57,9 @@ PROTEGES = ("X-Frame-Options", "Content-Security-Policy", "X-Content-Type-Option
             "Cross-Origin-Resource-Policy", "Cache-Control")
 ENTETES_SCRIPT = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
                   "Cache-Control": "no-cache"}
+# Les icônes : nosniff et même origine, comme le style et les scripts
+# (relecture 2026-12-09).
+ENTETES_ICONES = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
 ATTENDU = {
     "/": ("app.html", "text/html; charset=utf-8",
           {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'",
@@ -66,6 +69,14 @@ ATTENDU = {
                   "Cache-Control": "no-cache"}),
     "/app.js": ("app.js", "text/javascript; charset=utf-8", ENTETES_SCRIPT),
     "/icone.svg": ("icone.svg", "image/svg+xml", {}),
+    # L'application s'installe (DESIGN §1 bis, étape 4, 2026-12-09) : le
+    # manifeste et ses icônes, lus par le navigateur sans jeton possible.
+    "/manifeste.webmanifest": ("manifeste.webmanifest", "application/manifest+json",
+                               {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}),
+    "/icone-192.png": ("icone-192.png", "image/png", ENTETES_ICONES),
+    "/icone-512.png": ("icone-512.png", "image/png", ENTETES_ICONES),
+    "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", ENTETES_ICONES),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", ENTETES_ICONES),
 }
 # Les treize scripts de la page (découpage de app.js, T0 ; carte du courrier,
 # T2) : `app.js` en tête, puis les douze autres, même type et mêmes en-têtes,
@@ -126,6 +137,18 @@ try:
     verifier("une police inconnue n'est pas servie sans jeton", lire("/fonts/inconnue.woff2")[0] == 401)
     verifier("un autre fichier du dossier statique n'est pas servi sans jeton", lire("/app.html")[0] == 401)
     verifier("une route de données reste fermée sans jeton", lire("/sessions")[0] == 401)
+    # Le manifeste ne porte jamais le jeton (DESIGN §1 bis, étape 4), ni en
+    # clair ni dans une adresse ; il démarre à la racine, sans paramètre.
+    st, h, corps = lire("/manifeste.webmanifest")
+    import json as _json
+    manifeste = _json.loads(corps)
+    verifier("le manifeste ne porte pas le jeton", b"le-vrai-jeton" not in corps and b"token" not in corps)
+    verifier("le manifeste démarre à la racine, en application autonome",
+             manifeste.get("start_url") == "/" and manifeste.get("scope") == "/" and manifeste.get("display") == "standalone",
+             str({k: manifeste.get(k) for k in ("start_url", "scope", "display")}))
+    verifier("toute icône du manifeste est servie sans jeton, en 200",
+             all(lire(i["src"])[0] == 200 for i in manifeste.get("icons", [])) and len(manifeste.get("icons", [])) >= 3,
+             str([i["src"] for i in manifeste.get("icons", [])]))
 finally:
     srv.shutdown()
     srv.server_close()

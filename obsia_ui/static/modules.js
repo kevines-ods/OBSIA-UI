@@ -15,6 +15,11 @@ let versionsConnues = null;
 // conversation qu'elle vise.
 let versionDemandee = null;
 let sessionDemandee = null;
+// Cadrage des versions d'agent (2026-12-09) : le modèle choisi dans le « + »
+// en attente de la même question (`{outil, modele}`), et les modèles favoris
+// connus de la page (null : à relire).
+let modeleDemande = null;
+let favorisConnus = null;
 // Les cinq dispositions toutes faites (tranche C2, US-52) : preset → largeurs
 // des colonnes en CSS grid. Pas de proportion sur mesure — les largeurs viennent
 // des dispositions toutes faites, choisies d'avance.
@@ -70,6 +75,9 @@ function declarerModule(module) {
   if (typeof module.charger !== "function") {
     throw new Error(`module « ${module.id} » déclaré sans chargeur : le registre le refuse`);
   }
+  if (module.entree && !GROUPES_DU_MENU[module.groupe || "reglage"]) {
+    throw new Error(`module « ${module.id} » : groupe « ${module.groupe} » inconnu (travail ou reglage)`);
+  }
   if (moduleDe(module.id)) return;
   MODULES.push(module);
   if (!module.entree) return;
@@ -82,8 +90,14 @@ function declarerModule(module) {
   bouton.textContent = module.titre;
   bouton.dataset.titre = module.titre;
   bouton.onclick = () => basculerModule(module.id);
-  document.getElementById("menu-configuration").appendChild(bouton);
+  // Deux groupes (DESIGN §1 bis, étape 3) : « Pendant le travail » ou
+  // « Réglés une fois ». Sans `groupe`, une entrée va sous « Réglés une fois » ;
+  // une valeur inconnue est refusée plutôt que rangée au hasard. Dans un
+  // groupe, l'ordre est celui de la déclaration.
+  const conteneur = document.getElementById(GROUPES_DU_MENU[module.groupe || "reglage"]) || document.getElementById("menu-configuration");
+  conteneur.appendChild(bouton);
 }
+const GROUPES_DU_MENU = { travail: "groupe-travail", reglage: "groupe-reglages" };
 
 // Placé : enfant direct d'une colonne. Le tiroir vit lui-même dans la colonne
 // du fil — y être ne fait pas un module placé.
@@ -144,25 +158,27 @@ function basculerModule(id) {
 for (const m of [
   { id: "conversations", titre: "Conversations", element: "panneau-gauche", charger: () => chargerSessions() },
   { id: "fil", titre: "Le fil", element: "module-fil", charger: () => rafraichir() },
+  // L'ordre des entrées (DESIGN §1 bis, étape 3, 2026-12-09) : d'abord ce
+  // qu'on touche pendant le travail, puis ce qu'on règle une fois.
   // Rien à charger : les réglages du contexte gardent leurs propres gestes.
-  { id: "contexte", titre: "Contexte", element: "contexte", entree: true, charger: () => undefined },
-  { id: "mcp", titre: "MCP", element: "mcp", entree: true, charger: () => chargerMcp() },
-  { id: "equipes", titre: "Équipes", element: "equipes", entree: true, charger: () => chargerEquipes() },
-  { id: "agents", titre: "Agents", element: "agents", entree: true, charger: () => chargerVersions() },
+  { id: "contexte", titre: "Contexte", element: "contexte", entree: true, groupe: "travail", charger: () => undefined },
+  { id: "agents", titre: "Agents", element: "agents", entree: true, groupe: "travail", charger: () => chargerVersions() },
+  { id: "equipes", titre: "Équipes", element: "equipes", entree: true, groupe: "travail", charger: () => chargerEquipes() },
   // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
-  { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, charger: () => chargerSousAgents() },
-  { id: "appairage", titre: "Appairer", element: "appairage", entree: true, bouton: "bouton-appairer", charger: () => chargerAppairage() },
+  { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, groupe: "travail", charger: () => chargerSousAgents() },
   // 2026-11-16 : les services de la voix, réglés depuis l'écran.
-  { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
-  // Cadrage du menu « Mise à jour », U1 : la version en service, en lecture seule.
-  { id: "mise-a-jour", titre: "Mise à jour", element: "mise-a-jour", entree: true, charger: () => chargerMiseAJour() },
-  // Cadrage du menu « Tests » : l'unité des suites, lue depuis l'écran (état, demande).
-  { id: "tests", titre: "Tests", element: "tests", entree: true, charger: () => chargerTests() },
-  { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, charger: () => chargerFournisseurs() },
+  { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, groupe: "travail", bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
+  { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, groupe: "travail", charger: () => ouvrirCoffre() },
   // Le terminal est un module (décision du 2026-10-21) : l'ouvrir lance son
   // shell et rejoue l'écran ; se ranger coupe le flux, jamais le shell.
-  { id: "terminal", titre: "Terminal", element: "terminal", entree: true, charger: () => terminalOuvrir(), fermer: () => terminalCouperFlux() },
-  { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, charger: () => ouvrirCoffre() },
+  { id: "terminal", titre: "Terminal", element: "terminal", entree: true, groupe: "travail", charger: () => terminalOuvrir(), fermer: () => terminalCouperFlux() },
+  { id: "fournisseurs", titre: "Fournisseurs", element: "fournisseurs", entree: true, groupe: "reglage", charger: () => chargerFournisseurs() },
+  { id: "mcp", titre: "MCP", element: "mcp", entree: true, groupe: "reglage", charger: () => chargerMcp() },
+  { id: "appairage", titre: "Appairer", element: "appairage", entree: true, groupe: "reglage", bouton: "bouton-appairer", charger: () => chargerAppairage() },
+  // Cadrage du menu « Mise à jour », U1 : la version en service, en lecture seule.
+  { id: "mise-a-jour", titre: "Mise à jour", element: "mise-a-jour", entree: true, groupe: "reglage", charger: () => chargerMiseAJour() },
+  // Cadrage du menu « Tests » : l'unité des suites, lue depuis l'écran (état, demande).
+  { id: "tests", titre: "Tests", element: "tests", entree: true, groupe: "reglage", charger: () => chargerTests() },
   { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
   // US-87 : pas d'entrée de menu — il s'ouvre depuis la liste des carnets d'un chantier.
   { id: "carnet", titre: "Carnet", element: "carnet", charger: () => chargerCarnet() },

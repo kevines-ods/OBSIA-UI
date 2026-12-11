@@ -181,10 +181,13 @@ def main():
             f"noms={ini.get('listeNoms')}",
         )
         verifier(
-            "3b. la liste ne montre aucun détail : pas de « · », pas de select, pas de case, pas de geste (US-66)",
+            # Remplace « pas de geste » : depuis le défaut par agent (2026-12-10),
+            # chaque version porte son étoile ☆ (version de départ de son agent,
+            # test_defaut_par_agent) ; aucun autre geste dans la liste.
+            "3b. la liste ne montre aucun détail : pas de « · », pas de select, pas de case, aucun geste hors l'étoile ☆ (US-66)",
             "·" not in (ini.get("listeTexte") or "")
             and ini.get("listeSelects") == 0 and ini.get("listeCases") == 0
-            and ini.get("listeBoutonsGeste") == [],
+            and all(g in ("☆", "★") for g in (ini.get("listeBoutonsGeste") or [])),
             f"texte={ini.get('listeTexte')!r}, selects={ini.get('listeSelects')}, "
             f"cases={ini.get('listeCases')}, gestes={ini.get('listeBoutonsGeste')}",
         )

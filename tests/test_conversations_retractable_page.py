@@ -181,6 +181,10 @@ def main():
         #    (pas de ✕) et n'est pas dans « Au tiroir ».
         #    FAIBLE 1 (relecture #90) : le jeton doit exister (jetonsPlaces >= 1),
         #    sinon la vérification est verte même si le module a disparu du menu.
+        #    Depuis le 2026-12-10 (menu Apparence lisible) : « jeton » = le choix
+        #    « Où l'afficher » de Conversations, panneau présent à l'écran ;
+        #    « retirer » = l'option « Masqué » ; « tiroir » = un choix qui ne
+        #    désigne aucune colonne. Même sens qu'avant, sur la nouvelle forme.
         ma = vu.get("menu-apparence", {})
         verifier(
             "6. Conversations n'est pas retirable ni plaçable dans le menu Apparence (US-70)",

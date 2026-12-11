@@ -13,7 +13,8 @@ qui porte deux conversations et un chantier en cours :
      par son ✕.)
   6. (Retiré en phase 20 avec le mode simple.)
   7. À 390 px : pas de défilement horizontal, saisie visible, le panneau de
-     gauche est un tiroir ouvert par ☰, fermé par Échap ou un clic à côté.
+     gauche est un écran ouvert par l'onglet Conversations (DESIGN §1 bis,
+     2026-12-08 : il remplace ☰), fermé par Échap ou un clic à côté.
 
 Usage : python3 tests/test_coque_grand_ecran.py
 """
@@ -126,14 +127,17 @@ def main():
         verifier("390 : aucun défilement horizontal", t.get("largeurPage", 999) <= 390, str(t.get("largeurPage")))
         sa = t.get("saisie") or {}
         verifier("390 : la saisie est visible sans remonter", sa.get("vu") and sa.get("b", 9999) <= 844, str(sa))
+        # DESIGN §1 bis (2026-12-08) : ☰ et l'engrenage sont passés dans la barre
+        # d'onglets du bas ; la barre du haut peut ne plus rien porter à droite.
         verifier("390 : la barre du haut tient sur deux lignes au plus (Fichiers est passé dans Configuration, US-79)",
-                 1 <= t.get("lignesBarre", 0) <= 2, str(t.get("lignesBarre")))
-        verifier("390 : le panneau de gauche est caché et ☰ est là", not (t.get("gauche") or {}).get("vu") and (t.get("menu") or {}).get("vu"),
-                 f"{t.get('gauche')} · ☰ {t.get('menu')}")
+                 0 <= t.get("lignesBarre", 9) <= 2, str(t.get("lignesBarre")))
+        verifier("390 : le panneau de gauche est caché, ☰ aussi, et l'onglet Conversations est là",
+                 not (t.get("gauche") or {}).get("vu") and not (t.get("menu") or {}).get("vu") and (t.get("onglet") or {}).get("vu"),
+                 f"{t.get('gauche')} · ☰ {t.get('menu')} · onglet {t.get('onglet')}")
         to = m.get("390:tiroir-ouvert", {})
-        verifier("390 : ☰ ouvre le tiroir des conversations (une seule reste : l autre a été supprimée plus haut)", (to.get("gauche") or {}).get("vu") and len(to.get("sessions", [])) == 1, str(to.get("gauche")))
-        verifier("390 : Échap ferme le tiroir et rend le focus au ☰",
-                 not (m.get("390:tiroir-echap", {}).get("gauche") or {}).get("vu") and m.get("390:tiroir-echap", {}).get("focus") == "bouton-conversations",
+        verifier("390 : l'onglet Conversations ouvre le tiroir des conversations (une seule reste : l autre a été supprimée plus haut)", (to.get("gauche") or {}).get("vu") and len(to.get("sessions", [])) == 1, str(to.get("gauche")))
+        verifier("390 : Échap ferme le tiroir et rend le focus à l'onglet Conversations",
+                 not (m.get("390:tiroir-echap", {}).get("gauche") or {}).get("vu") and m.get("390:tiroir-echap", {}).get("focus") == "onglet-conversations",
                  str(m.get("390:tiroir-echap", {}).get("focus")))
         verifier("390 : un clic à côté ferme le tiroir", not (m.get("390:tiroir-clic-ailleurs", {}).get("gauche") or {}).get("vu"))
     finally:

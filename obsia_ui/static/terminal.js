@@ -325,7 +325,7 @@ document.getElementById("terminal-saisie").onkeydown = terminalTouche;
 function choisirSession(id) {
   // US-83 : une question de reprise posée pour une autre conversation se ferme
   // (relecture PR #101, FAIBLE 3).
-  if (versionDemandee) fermerReprise(false);
+  if (versionDemandee || modeleDemande) fermerReprise(false);
   idSessionCourante = id;
   // Vider l'état de la conversation précédente : tant que `GET /sessions/<id>`
   // n'est pas revenu, `cibleCourante()` ne doit pas rendre le chantier de
@@ -643,17 +643,27 @@ function deplierGroupeAgent(groupe) {
 
 // 2026-12-06 : « Nouvelle session » allégé — la liste #nouveau-version, visible,
 // liste les versions de l'agent choisi, « sans version » en premier ; elle se
-// recharge quand on change d'agent. La version par défaut (US-59) n'est
-// présélectionnée que si elle appartient à l'agent choisi.
+// recharge quand on change d'agent.
+// Cadrage des versions d'agent, M3 (2026-12-10) : le modèle par défaut est fixé
+// par agent — celui de sa version de départ, choisie comme le serveur la choisit
+// pour une conversation de chantier (`_version_pour_agent`) : sa version de
+// départ propre (étoile du panneau Agents), sinon la version par défaut si elle
+// est de cet agent, sinon sa première utilisable. « Sans
+// version » ne reste présélectionné que pour un agent qui n'en a aucune.
 let versionsNouvelleSession = [];
 let versionDefautNouvelleSession = "";
+// Défaut par agent (2026-12-10) : il passe devant la version par défaut commune.
+let defautsAgentsNouvelleSession = {};
 function remplirVersionsNouvelleSession() {
   const agent = document.getElementById("nouveau-agent").value;
   const liste = document.getElementById("nouveau-version");
   const siennes = versionsNouvelleSession.filter((v) => v.agent === agent);
   liste.innerHTML = `<option value="">— sans version —</option>`
     + siennes.map((v) => `<option value="${attribut(v.id)}"${v.orpheline ? " disabled" : ""}>${echapper(v.nom)}${v.orpheline ? " (orpheline)" : ""}</option>`).join("");
-  liste.value = siennes.some((v) => v.id === versionDefautNouvelleSession) ? versionDefautNouvelleSession : "";
+  const utilisables = siennes.filter((v) => !v.orpheline && !v.outil_disparu);
+  const depart = utilisables.find((v) => v.id === defautsAgentsNouvelleSession[agent])
+    || utilisables.find((v) => v.id === versionDefautNouvelleSession) || utilisables[0];
+  liste.value = depart ? depart.id : "";
   liste.dispatchEvent(new Event("change"));
 }
 document.getElementById("nouveau-agent").addEventListener("change", remplirVersionsNouvelleSession);
@@ -663,30 +673,36 @@ document.getElementById("bouton-nouvelle").onclick = () => {
   bloc.style.display = bloc.style.display === "none" ? "block" : "none";
   if (bloc.style.display !== "block") return;
   return tenter(async () => {
-    const { agents } = await appel("GET", "/agents");
-    document.getElementById("nouveau-agent").innerHTML =
-      agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
-    await chargerAgentsCli();
-    // Les fournisseurs enregistrés s'ajoutent aux trois d'origine (tranche D).
-    const { fournisseurs } = await appel("GET", "/fournisseurs");
-    const choix = document.getElementById("nouveau-fournisseur");
-    [...choix.querySelectorAll("option[data-enregistre]")].forEach((o) => o.remove());
-    for (const f of fournisseurs) {
-      const option = document.createElement("option");
-      option.value = `enregistre:${f.id}`;
-      option.dataset.enregistre = "1";
-      option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
-      choix.appendChild(option);
+    try {
+      const { agents } = await appel("GET", "/agents");
+      document.getElementById("nouveau-agent").innerHTML =
+        agents.map(a => `<option value="${a.nom}">${echapper(a.nom)}</option>`).join("");
+      await chargerAgentsCli();
+      // Les fournisseurs enregistrés s'ajoutent aux trois d'origine (tranche D).
+      const { fournisseurs } = await appel("GET", "/fournisseurs");
+      const choix = document.getElementById("nouveau-fournisseur");
+      [...choix.querySelectorAll("option[data-enregistre]")].forEach((o) => o.remove());
+      for (const f of fournisseurs) {
+        const option = document.createElement("option");
+        option.value = `enregistre:${f.id}`;
+        option.dataset.enregistre = "1";
+        option.textContent = `${f.nom}${f.cle.presente ? "" : " (sans clé)"}`;
+        choix.appendChild(option);
+      }
+      // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
+      // se choisit pas : son agent a quitté le coffre. Les versions du catalogue
+      // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
+      // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
+      // que `coque.js` pour le choix de version d'une conversation ouverte.
+      const { versions, defaut, defauts_agents } = await appel("GET", "/versions");
+      defautsAgentsNouvelleSession = defauts_agents && typeof defauts_agents === "object" ? defauts_agents : {};
+      versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
+      versionDefautNouvelleSession = defaut || "";
+      remplirVersionsNouvelleSession();
+    } finally {
+      // Même si une lecture échoue en route, la ligne dit ce qui est choisi.
+      resumerOptionsDeSession();
     }
-    // Les versions d'agents (tranche E). Une orpheline reste visible, mais ne
-    // se choisit pas : son agent a quitté le coffre. Les versions du catalogue
-    // « sous-agent » n'ont rien à faire ici (cadrage 2026-11-06) : elles
-    // n'ouvrent pas de conversation, le serveur les refuserait — la même règle
-    // que `coque.js` pour le choix de version d'une conversation ouverte.
-    const { versions, defaut } = await appel("GET", "/versions");
-    versionsNouvelleSession = versions.filter((v) => (v.catalogue || "agent") !== "sous-agent");
-    versionDefautNouvelleSession = defaut || "";
-    remplirVersionsNouvelleSession();
   });
 };
 
@@ -701,6 +717,32 @@ function alignerChampsDeSession() {
 }
 
 document.getElementById("nouveau-version").addEventListener("change", alignerChampsDeSession);
+
+// La ligne « Options » dit le choix en cours sans qu'on ait à l'ouvrir
+// (DESIGN §1 bis, étape 3) : la version, sinon le fournisseur et le modèle.
+function resumerOptionsDeSession() {
+  const resume = document.getElementById("resume-options");
+  if (!resume) return;
+  const texteChoisi = (id) => {
+    const champ = document.getElementById(id);
+    const option = champ && champ.options ? champ.options[champ.selectedIndex] : null;
+    return option ? option.textContent.trim() : "";
+  };
+  const version = document.getElementById("nouveau-version").value;
+  const modele = document.getElementById("nouveau-modele").value.trim();
+  // M3 : une version choisie dit aussi son modèle — le modèle de départ de la
+  // conversation, qu'on change ensuite dans le « + ».
+  const v = versionsNouvelleSession.find((x) => x.id === version);
+  resume.textContent = version
+    ? `· ${texteChoisi("nouveau-version")} · ${(v && v.modele) || "défaut de l'outil"}`
+    : `· sans version · ${texteChoisi("nouveau-fournisseur")} · ${modele || "premier modèle"}`;
+}
+for (const id of ["nouveau-agent", "nouveau-version", "nouveau-fournisseur"]) {
+  document.getElementById(id).addEventListener("change", resumerOptionsDeSession);
+}
+document.getElementById("nouveau-modele").addEventListener("input", resumerOptionsDeSession);
+// Ouvrir le volet relit le choix : une valeur posée sans événement s'y voit aussi.
+document.getElementById("nouvelle-options").addEventListener("toggle", resumerOptionsDeSession);
 
 // Créer une session en désignant l'agent : le panneau ne se ferme qu'une fois la
 // session réellement ouverte. Un agent refusé (inconnu du coffre, hors de la zone
@@ -719,7 +761,14 @@ document.getElementById("bouton-creer").onclick = () => {
       : { agent, fournisseur, modele });
     document.getElementById("nouvelle-session").style.display = "none";
     await chargerSessions();
-    choisirSession(session.id);
+    await choisirSession(session.id);
+    // La session ouverte, on écrit : le focus va à la saisie — au bureau
+    // seulement. Au téléphone, un focus donné après le réseau n'ouvre pas
+    // toujours le clavier (iOS) mais cache la barre d'onglets (relecture
+    // 2026-12-09) : on laisse le doigt toucher le champ.
+    const saisie = document.getElementById("instruction");
+    const telephone = typeof matchMedia === "function" && matchMedia("(max-width: 899px)").matches;
+    if (!telephone && saisie && !saisie.disabled && typeof saisie.focus === "function") saisie.focus();
   });
 };
 
@@ -836,6 +885,7 @@ document.getElementById("boucle-ouvrir").onclick = () => {
     const saisie = document.getElementById("instruction");
     await appel("POST", `/sessions/${idSessionCourante}/boucle`, { demande: saisie.value });
     saisie.value = "";
+    if (typeof Event === "function") saisie.dispatchEvent(new Event("input"));
     await rafraichir();
   });
 };
@@ -860,6 +910,7 @@ document.getElementById("bouton-lancer").onclick = () => {
     if (!champ.value.trim()) return;
     await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
     champ.value = "";
+    if (typeof Event === "function") champ.dispatchEvent(new Event("input"));  // la saisie reprend sa hauteur
     // 2026-11-18 (retour de Kev) : le message n'apparaissait qu'au retour dans
     // la conversation quand le flux était muet. On relit tout de suite : le
     // message s'affiche, et le tour en cours arme le filet de 15 s.

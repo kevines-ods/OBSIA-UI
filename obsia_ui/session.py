@@ -328,6 +328,10 @@ class FilOccupe(Exception):
             # mêlerait deux modèles dans un même tour.
             message = (f"{tours} : la version ne change pas pendant qu'un agent écrit sa réponse. "
                        "Attendez qu'il ait terminé, puis changez-la.")
+        elif geste == "changer de modèle":
+            # Cadrage des versions d'agent (2026-12-09) : même raison.
+            message = (f"{tours} : le modèle ne change pas pendant qu'un agent écrit sa réponse. "
+                       "Attendez qu'il ait terminé, puis changez-le.")
         else:
             message = (f"{tours} : le fil ne se vide pas pendant qu'un agent écrit sa réponse. "
                        "Attendez qu'il ait terminé, puis repartez à zéro.")
@@ -661,20 +665,41 @@ class MagasinDeSessions:
         """Passe la conversation sur une autre version (US-78) pour les tours
         suivants ; le fil reste. Refuse tant qu'un tour tourne (`FilOccupe`).
         Que la version soit du même agent et du même outil, c'est à
-        l'appelant de l'avoir vérifié."""
+        l'appelant de l'avoir vérifié. Le moteur redevient celui de la
+        version : un modèle choisi à la volée est abandonné."""
+        def poser():
+            session.version, session.version_id = version["nom"], version["id"]
+        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de version", poser)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
+
+    def changer_modele(self, session: Session, fournisseur: str, modele: str,
+                       modele_outil: str, reprise: str = "vierge") -> None:
+        """Change le seul moteur de la conversation (cadrage des versions
+        d'agent, 2026-12-09) : la version reste, avec sa configuration. Même
+        reprise et même refus qu'un changement de version. Les gardes (équipe,
+        outil disponible, MCP réservé sans shell) sont à l'appelant. Qu'il
+        diffère de celui de la version ne se range pas : il se calcule à la
+        lecture (`versions.moteur_libre`), contre la version telle qu'elle est."""
+        self._changer_moteur(session, fournisseur, modele, modele_outil, reprise, "changer de modèle", lambda: None)
+        # Les trois champs, nommés : pour un pont, `modele` est l'agent lancé
+        # et `modele_outil` le modèle (relecture M1, n° 5).
+        self._publier(session.id, {"type": "modele_change", "fournisseur": fournisseur,
+                                   "modele": modele, "modele_outil": modele_outil})
+
+    def _changer_moteur(self, session: Session, fournisseur: str, modele: str, modele_outil: str,
+                        reprise: str, geste: str, poser) -> None:
         with self._verrou:
             en_vol = len(self._tours_en_vol.get(session.id, ()))
             if en_vol:
-                raise FilOccupe(en_vol, geste="changer de version")
+                raise FilOccupe(en_vol, geste=geste)
             session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
-            session.version, session.version_id = version["nom"], version["id"]
+            poser()
             if reprise == "continuer":
                 session.reprise_en_attente = fournisseur == "acp"
             else:
                 session.debut_contexte = len(session.tours)
                 session.reprise_en_attente = False
         self._sauvegarder(session)
-        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)

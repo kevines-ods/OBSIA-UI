@@ -13,8 +13,36 @@ function chargerAppairage() {
   const bloc = document.getElementById("appairage");
   return tenter(async () => {
     const { url, qr_data_uri } = await appel("GET", "/appairage");
-    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code>${echapper(url)}</code>`;
+    // « Copier le lien » (relecture 2026-12-09) : l'application installée sur
+    // iPhone ne s'appaire qu'en collant ce lien ; le sélectionner au doigt en
+    // tronquait souvent le jeton.
+    bloc.innerHTML = `<img src="${qr_data_uri}" alt="QR d'appairage"><code id="lien-a-copier">${echapper(url)}</code>`
+      + `<button type="button" id="bouton-copier-lien">Copier le lien</button><span id="lien-copie" role="status"></span>`;
+    document.getElementById("bouton-copier-lien").onclick = () => copierLienDAppairage(url);
   });
+}
+
+// Le presse-papiers moderne n'existe qu'en contexte sûr (HTTPS, localhost) ;
+// sur une adresse http du réseau privé, on se replie sur la sélection et
+// `execCommand("copy")`, encore permis au geste.
+async function copierLienDAppairage(url) {
+  const dit = document.getElementById("lien-copie");
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); ok = true; }
+  } catch { ok = false; }
+  if (!ok) {
+    const zone = document.createElement("textarea");
+    zone.value = url;
+    zone.setAttribute("readonly", "");
+    zone.style.position = "fixed";
+    zone.style.opacity = "0";
+    document.body.appendChild(zone);
+    zone.select();
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    zone.remove();
+  }
+  dit.textContent = ok ? "Lien copié." : "Copie impossible ici : sélectionnez le lien à la main, en entier.";
 }
 
 // Le fil descend seul au dernier message (US-39) — tant qu'on ne l'a pas
@@ -100,6 +128,9 @@ function chargerAppairage() {
     const actif = ouvert && ouvert !== ouvertAvant ? document.activeElement : null;
     accorderLeClavier(ouvert);
     const module = choisi ? MODULES.find((m) => m.element === choisi.id) : null;
+    // « Nouvelle session » n'est pas un module du registre, mais elle compte
+    // aussi pour savoir où rendre le focus à la fermeture.
+    if (choisi) accorder.dernier = choisi.id;
     // N'écrire que si le titre change : l'observateur regarde aussi le contenu
     // du tiroir, et réécrire à l'identique en boucle figerait la page.
     const voulu = module ? module.titre : "";
@@ -123,7 +154,11 @@ function chargerAppairage() {
     // « Configuration », par lequel on rouvre.
     const revenir = origine && origine.isConnected && origine.offsetParent !== null
       ? origine
-      : document.getElementById("bouton-configuration");
+      : ["chantiers", "carnet", "nouvelle-session"].includes(accorder.dernier) && typeof window.matchMedia === "function"
+          && window.matchMedia("(max-width: 899px)").matches
+        // Au téléphone, Chantiers, Carnet et Nouvelle session s'ouvrent de l'onglet Conversations.
+        ? boutonVisible("bouton-conversations", "onglet-conversations")
+        : boutonVisible("bouton-configuration", "onglet-reglages");
     if (revenir) revenir.focus();
     origine = null;
   };
@@ -165,7 +200,7 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   const fermer = (rendreFocus) => {
     menu.hidden = true;
     bouton.setAttribute("aria-expanded", "false");
-    if (rendreFocus) bouton.focus();
+    if (rendreFocus) boutonVisible("bouton-configuration", "onglet-reglages").focus();
   };
   const ouvrir = () => {
     const panneaux = panneauDe();
@@ -222,7 +257,74 @@ function decrireCle(cle) {
   return "aucune clé";
 }
 
+// Les modèles favoris (cadrage des versions d'agent, 2026-12-09) : listés en
+// tête du panneau Fournisseurs, retirés d'un bouton, ajoutés par outil et nom.
+function nomDeFavori(f) {
+  return `${f.modele || "défaut de l'outil"} · ${f.nom_outil}`;
+}
+
+async function chargerFavoris() {
+  const { favoris, outils } = await appel("GET", "/favoris");
+  // Le « + » d'une conversation suit la liste.
+  favorisConnus = favoris;
+  afficherChoixModeleCourant();
+  document.getElementById("liste-favoris").innerHTML = favoris.length
+    ? favoris.map((f) => `
+        <li>
+          <div>
+            <div class="nom">${echapper(f.modele || "défaut de l'outil")}</div>
+            <div class="ou">${echapper(f.nom_outil)}${f.disponible ? "" : " — outil absent de cette machine"}</div>
+          </div>
+          <button type="button" data-favori-outil="${attribut(f.outil)}" data-favori-modele="${attribut(f.modele)}" aria-label="Retirer ${attribut(nomDeFavori(f))} des favoris">Retirer</button>
+        </li>`).join("")
+    : `<li><div class="ou">Aucun favori : le « + » ne proposera pas de changer de modèle.</div></li>`;
+  const choix = document.getElementById("favori-outil");
+  const garde = choix.value;
+  choix.innerHTML = outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}</option>`).join("");
+  if (outils.some((o) => o.id === garde)) choix.value = garde;
+  // Les suggestions arrivent quand l'outil répond ; la liste n'attend pas.
+  tenter(proposerModelesFavori);
+}
+
+// La liste de l'outil choisi, en suggestions : la saisie reste libre.
+async function proposerModelesFavori() {
+  const outil = document.getElementById("favori-outil").value;
+  const liste = document.getElementById("favori-modeles");
+  const etat = document.getElementById("favori-etat");
+  liste.innerHTML = "";
+  if (!outil) return;
+  if (!modelesParOutil.has(outil)) {
+    modelesParOutil.set(outil, appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`)
+      .catch((err) => { modelesParOutil.delete(outil); throw err; }));
+  }
+  let rep;
+  try { rep = await modelesParOutil.get(outil); } catch (err) { etat.textContent = err.message; return; }
+  if (document.getElementById("favori-outil").value !== outil) return;
+  liste.innerHTML = (rep.modeles || []).map((m) => `<option value="${attribut(m)}"></option>`).join("");
+  etat.textContent = rep.expose ? `${rep.modeles.length} modèle(s) proposé(s) par l'outil.`
+    : (rep.repond === false ? rep.erreur : rep.message) || "";
+}
+
+document.getElementById("favori-outil").addEventListener("change", () => tenter(proposerModelesFavori));
+document.getElementById("bouton-ajouter-favori").onclick = () => tenter(async () => {
+  const champ = document.getElementById("favori-modele");
+  await appel("POST", "/favoris", { outil: document.getElementById("favori-outil").value, modele: champ.value });
+  champ.value = "";
+  await chargerFavoris();
+});
+document.getElementById("liste-favoris").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-favori-outil]");
+  if (!bouton) return undefined;
+  return tenter(async () => {
+    await appel("POST", "/favoris/retrait", { outil: bouton.dataset.favoriOutil, modele: bouton.dataset.favoriModele });
+    await chargerFavoris();
+  });
+});
+
 function chargerFournisseurs() {
+  // Les favoris à part : un favoris.json illisible, ou un pont qui tarde à
+  // annoncer ses modèles, ne cache pas les clés (relecture M2, n° 3).
+  tenter(chargerFavoris);
   return tenter(async () => {
     const { fournisseurs, avertissement } = await appel("GET", "/fournisseurs");
     const alerte = document.getElementById("fournisseurs-avertissement");
@@ -340,9 +442,23 @@ let dernieresVersions = [];
 let versionEnEdition = null;
 const modelesParOutil = new Map();
 
+// Défaut par agent (2026-12-10) : l'étoile devant chaque version la fixe comme
+// version de départ de son agent — celle qu'ouvrent « Nouvelle session » et une
+// conversation de chantier — devant la version par défaut commune. Un second
+// appui la retire. Une version orpheline ou sans outil n'en a pas : elle
+// n'ouvrirait rien.
+function boutonDepartAgent(v, defautsAgents) {
+  const actif = defautsAgents[v.agent] === v.id;
+  if ((v.orpheline || v.outil_disparu) && !actif) return "";
+  // Un libellé stable (relecture 2026-12-10) : `aria-pressed` porte seul l'état.
+  const titre = `Version de départ de ${v.agent} : ${v.nom}`;
+  return `<button type="button" class="depart-agent" data-depart-agent="${attribut(v.agent)}" data-depart-ligne="${attribut(v.id)}" data-depart-version="${attribut(actif ? "" : v.id)}" aria-pressed="${actif}" aria-label="${attribut(titre)}" title="${attribut(titre)}">${actif ? "★" : "☆"}</button>`;
+}
+
 function chargerVersions() {
   return tenter(async () => {
-    const { versions, agents, outils, defaut } = await appel("GET", "/versions");
+    const { versions, agents, outils, defaut, defauts_agents } = await appel("GET", "/versions");
+    const defautsAgents = defauts_agents && typeof defauts_agents === "object" ? defauts_agents : {};
     // Cadrage 2026-11-06 : deux catalogues. Seules les versions « agent » ouvrent
     // une conversation (choix de la conversation, version par défaut, liste du
     // panneau Agents) ; les « sous-agent » vivent dans leur propre page.
@@ -367,7 +483,7 @@ function chargerVersions() {
     // groupées sous leur agent, dépliable au clic (même motif que les menus).
     const groupes = groupesParAgent(versionsAgent);
     document.getElementById("liste-versions").innerHTML = versionsAgent.length
-      ? menuAgentsVersions(groupes, (v) => `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>`)
+      ? menuAgentsVersions(groupes, (v) => boutonDepartAgent(v, defautsAgents) + `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.orpheline ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOrpheline(v))}">orpheline</span>` : ""}${v.outil_disparu ? ` <span class="statut-orpheline" title="${attribut(texteRaisonOutil(v))}">outil disparu</span>` : ""}${v.niveau && v.niveau !== "prudent" ? ` <span class="niveau-version" title="Les conversations ouvertes sur cette version partent à ce niveau d'autorisation">${echapper(v.niveau)}</span>` : ""}${v.outils_harnais ? ` <span class="niveau-version" title="L'interface exécute les outils de ce modèle : les niveaux s'appliquent">outils · niveaux appliqués</span>` : ""}${v.acces_distant ? ` <span class="niveau-version" title="ssh vers les machines de ~/.ssh/config, par le relais">accès distant</span>` : ""}</button>`)
       // Un module dont la fonction manque le dit dans son cadre (critère de la
       // tranche B) : sans agent déclaré par le coffre, aucune version ne peut
       // naître — c'est l'absence d'agents qui se dit, pas un appel à créer.
@@ -929,6 +1045,25 @@ document.getElementById("agents").addEventListener("click", (e) => {
     deplierGroupeAgent(groupe);
     return undefined;
   }
+  const depart = e.target.closest ? e.target.closest("[data-depart-agent]") : null;
+  if (depart) {
+    const { departAgent: agent, departVersion: version, departLigne: ligne } = depart.dataset;
+    // Les groupes dépliés le restent après le redessin (relecture 2026-12-10).
+    const deplies = [...document.querySelectorAll("#liste-versions [data-groupe-agent]")]
+      .filter((g) => g.getAttribute("aria-expanded") === "true").map((g) => g.dataset.groupeAgent);
+    return tenter(async () => {
+      await appel("POST", "/versions/defaut-agent", { agent, version });
+      await chargerVersions();
+      for (const g of document.querySelectorAll("#liste-versions [data-groupe-agent]")) {
+        if ((deplies.includes(g.dataset.groupeAgent) || g.dataset.groupeAgent === agent)
+            && g.getAttribute("aria-expanded") !== "true") deplierGroupeAgent(g);
+      }
+      // Le focus reste sur l'étoile de la même ligne, fixée ou retirée.
+      const etoile = [...document.querySelectorAll("#liste-versions [data-depart-ligne]")]
+        .find((b) => b.dataset.departLigne === ligne);
+      if (etoile && typeof etoile.focus === "function") etoile.focus();
+    });
+  }
   const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
   if (!ouvrir) return undefined;
   return ouvrirEditionVersion(ouvrir.dataset.ouvrirVersion);
@@ -1033,7 +1168,13 @@ document.getElementById("sous-agents").addEventListener("click", (e) => {
   bouton.onclick = (e) => {
     // Le harnais exerce ce geste avec un événement sans `stopPropagation`.
     if (e && e.stopPropagation) e.stopPropagation();
-    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    if (menu.hidden) {
+      menu.hidden = false; bouton.setAttribute("aria-expanded", "true");
+      // Les favoris sont relus à chaque ouverture : un outil désinstallé depuis
+      // ne reste pas proposé (relecture M2, n° 12).
+      favorisConnus = null;
+      afficherChoixModeleCourant();
+    }
     else fermer(true);
   };
   menu.addEventListener("click", (e) => {
