@@ -68,7 +68,8 @@ try:
         verifier("Chrome propose : un bouton « Installer », au doigt (≥ 44 px)",
                  (pr.get("bouton") or {}).get("texte") == "Installer" and (pr.get("bouton") or {}).get("hauteur", 0) >= 44, str(pr.get("bouton")))
         ins = m.get("installee", {})
-        verifier("le bouton ouvre la fenêtre d'installation, une fois", ins.get("proposee") == 1, str(ins.get("proposee")))
+        verifier("un double toucher ouvre la fenêtre d'installation une seule fois, sans erreur",
+                 ins.get("proposee") == 1 and ins.get("rejets") == 0, str([ins.get("proposee"), ins.get("rejets")]))
         verifier("installée : la page le dit, et le bouton s'efface",
                  "installée" in (ins.get("texte") or "") and ins.get("bouton") is None, str(ins))
         ap = m.get("apparence", {})

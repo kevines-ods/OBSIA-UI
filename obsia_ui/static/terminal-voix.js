@@ -54,9 +54,12 @@ function rafraichirInstallation() {
   if (propositionInstallation) {
     bloc.innerHTML = `<p>Ce navigateur peut installer OBSIA comme une application.</p>`
       + `<button type="button" class="accent" id="bouton-installer-app">Installer</button>`;
-    document.getElementById("bouton-installer-app").onclick = async () => {
+    document.getElementById("bouton-installer-app").onclick = async (e) => {
+      // Un double toucher ne rouvre pas la fenêtre : l'événement ne sert qu'une fois.
       const proposition = propositionInstallation;
+      if (!proposition) return;
       propositionInstallation = null;
+      e.currentTarget.disabled = true;
       await proposition.prompt();
       const { outcome } = await proposition.userChoice;
       if (outcome === "accepted") applicationInstallee = true;

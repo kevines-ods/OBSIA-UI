@@ -16,6 +16,7 @@ const MESURE = `(() => {
     texte: p ? p.textContent.replace(/\\s+/g, " ").trim() : null,
     bouton: b ? { texte: b.textContent.trim(), hauteur: Math.round(b.getBoundingClientRect().height) } : null,
     proposee: window.__propose || 0,
+    rejets: window.__rejets || 0,
     // L'icône de l'onglet Réglages : une roue dentée a des dents (un chemin
     // fermé à plus de 8 sommets), pas des rayons séparés autour d'un cercle.
     icone: (() => { const s = document.querySelector("#onglet-reglages svg"); if (!s) return null;
@@ -50,7 +51,9 @@ try {
     window.dispatchEvent(e); })()`);
   await attendre(300);
   emettre({ scenario: "proposee", ...(await n.evaluer(MESURE)) });
-  await n.evaluer(`document.getElementById("bouton-installer-app").click()`);
+  // Un double toucher (relecture #325) : la fenêtre ne s'ouvre qu'une fois, sans erreur.
+  await n.evaluer(`window.__rejets = 0; window.addEventListener("unhandledrejection", () => { window.__rejets++; });
+    const b = document.getElementById("bouton-installer-app"); b.click(); b.click();`);
   await attendre(300);
   await n.evaluer(`window.dispatchEvent(new Event("appinstalled"))`);
   await attendre(300);
