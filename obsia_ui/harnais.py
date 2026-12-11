@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import bornes, client_mcp, ecritures, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -70,7 +70,9 @@ OUTILS.append({
     "function": {
         "name": "ecrire",
         "description": "Écrit un fichier texte en entier (le crée ou le remplace). "
-                       "Chemin absolu, ou relatif à la racine du coffre.",
+                       "Chemin absolu, ou relatif à la racine du coffre. Dans le coffre, "
+                       "l'interface commite elle-même l'écriture : ne lance pas git add "
+                       "ni git commit pour ce fichier.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -365,14 +367,16 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         return f"Refusé : « {cible} » : {raison}."
     temoins = dans_coffre and _depot_de(reel) in ("", racine)
     avant = ecritures.empreinte(reel)
+    traces = []
     try:
         os.makedirs(os.path.dirname(reel), exist_ok=True)
         if temoins:
             if os.path.exists(reel):
-                ecritures.copie_datee(racine, reel)
+                traces.append(os.path.join(racine, "_MAINTENANCE", "copies", ecritures.copie_datee(racine, reel)))
             else:
-                ecritures.note_de_creation(racine, reel)
-            ecritures.ecrire_preview(racine, reel, agent or "modèle direct", diff)
+                traces.append(os.path.join(racine, "_MAINTENANCE", "copies", ecritures.note_de_creation(racine, reel)))
+            traces.append(os.path.join(racine, "_MAINTENANCE", "previews",
+                                       ecritures.ecrire_preview(racine, reel, agent or "modèle direct", diff)))
         temporaire = f"{reel}.harnais-tmp"
         try:
             with open(temporaire, "w", encoding="utf-8") as fichier:
@@ -388,7 +392,20 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit {relatif}")
     if not ecritures.constate(reel, avant, ecritures.empreinte_texte(contenu)):
         return f"Erreur : l'écriture de « {cible} » n'a pas été constatée sur le disque."
-    return f"Écrit : « {cible} » ({len(contenu)} caractères)."
+    ecrit = f"Écrit : « {cible} » ({len(contenu)} caractères)"
+    if not temoins:
+        return ecrit + "."
+    # Le serveur commite ce qu'il a écrit dans le dépôt de données (2026-12-11) :
+    # le bac du terminal n'y a pas accès en écriture. Le journal reste hors du
+    # commit — il porte aussi les lignes des autres écrivains.
+    relatif = os.path.relpath(reel, racine)
+    try:
+        sha = ligne_de_tour.commiter_ecriture(
+            racine, [reel] + [t for t in traces if not t.endswith(os.sep)],
+            f"obsia-ui : ecrire ({agent or 'modèle direct'}) — {relatif}", cible=reel, attendu=contenu)
+    except ligne_de_tour.LigneRefusee as exc:
+        return f"{ecrit}, non commité : {exc}. Dis-le ; ne présente pas l'écriture comme commitée."
+    return f"{ecrit}, commité ({sha[:12]})." if sha else ecrit + "."
 
 
 def _tuer(processus: subprocess.Popen) -> None:

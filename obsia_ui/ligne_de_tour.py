@@ -231,6 +231,42 @@ def commiter_carnet(coffre: str, carnet: str, objet: str, attendu: str | None = 
             fcntl.flock(verrou, fcntl.LOCK_UN)
 
 
+def commiter_ecriture(coffre: str, chemins: list[str], message: str,
+                      cible: str | None = None, attendu: str | None = None) -> str:
+    """Commite une écriture de l'outil `ecrire` dans le dépôt de données — le
+    fichier et ses témoins, eux seuls (2026-12-11) : le bac du terminal ne voit
+    le dépôt du coffre qu'en lecture, l'agent ne peut pas committer lui-même.
+    Sous le verrou du serveur, comme `commiter_carnet`. Coffre hors dépôt Git :
+    rien à faire (""). Lève `LigneRefusee` si le commit échoue ; l'index est
+    alors rendu tel qu'il était pour ces chemins, et l'écriture reste."""
+    racine = os.path.realpath(coffre)
+    sommet = _git(racine, "rev-parse", "--show-toplevel")
+    if sommet.returncode != 0 or os.path.realpath(sommet.stdout.strip()) != racine:
+        return ""
+    relatifs = [os.path.relpath(os.path.realpath(c), racine) for c in chemins if c]
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        raise LigneRefusee("verrou indisponible sous Windows")
+    dossier_git = _git(racine, "rev-parse", "--absolute-git-dir").stdout.strip()
+    with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        try:
+            # On ne commite que le texte accordé : si le fichier a bougé
+            # depuis l'écriture, rien n'est commité.
+            if cible and attendu is not None and ecritures.lire(cible) != attendu:
+                raise LigneRefusee("le fichier a changé depuis l'écriture")
+            ajout = _git(racine, "add", "--", *relatifs)
+            # `commit -- <chemins>` ne prend que ces chemins, quoi que l'index porte d'autre.
+            fait = _git(racine, "commit", "-q", "-m", message, "--", *relatifs) if ajout.returncode == 0 else ajout
+            if fait.returncode != 0:
+                _git(racine, "reset", "-q", "--", *relatifs)
+                raise LigneRefusee(fait.stderr.strip() or fait.stdout.strip() or "le dépôt de données a refusé le commit")
+            return _git(racine, "rev-parse", "HEAD").stdout.strip()
+        finally:
+            fcntl.flock(verrou, fcntl.LOCK_UN)
+
+
 TITRE_REGISTRE = "## Registre de la boucle d'équipe"
 TITRE_BILAN = "## Bilan de la boucle d'équipe"
 

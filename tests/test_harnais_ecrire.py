@@ -10,7 +10,12 @@ Ce que cette suite prouve, pour l'outil « ecrire » :
   3. dans un dépôt de code du coffre (`code/`, son propre git), elle s'écrit
      sans copie ;
   4. une écriture refusée n'écrit rien ; un secret (`.git/`, `.env`) est
-     refusé même accordé ; un appel mal formé ne pose aucune question.
+     refusé même accordé ; un appel mal formé ne pose aucune question ;
+  5. (2026-12-11) dans le dépôt de données, l'écriture accordée est commitée
+     par le serveur — le fichier et ses deux témoins, eux seuls : le bac du
+     terminal ne voit le dépôt du coffre qu'en lecture, l'agent ne peut pas
+     committer lui-même. Le journal et les autres modifications restent hors
+     du commit ; un commit refusé se dit, l'écriture reste.
 """
 import json
 import os
@@ -37,12 +42,30 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 coffre = os.path.realpath(tempfile.mkdtemp(prefix="obsia-ecrire-"))
 subprocess.run(["git", "init", "-q", coffre], check=True)
+for cle, valeur in (("user.name", "essai"), ("user.email", "essai@exemple.invalid")):
+    subprocess.run(["git", "-C", coffre, "config", cle, valeur], check=True)
 demo = os.path.join(coffre, "PROJETS", "demo")
 code = os.path.join(demo, "code")
 os.makedirs(code)
 subprocess.run(["git", "init", "-q", code], check=True)
 carnet = os.path.join(demo, "carnet.md")
 open(carnet, "w", encoding="utf-8").write("ligne 1\n")
+# Une note d'un autre écrivain, modifiée et non commitée : elle ne doit jamais
+# entrer dans le commit d'une écriture.
+autre = os.path.join(demo, "autre.md")
+open(autre, "w", encoding="utf-8").write("avant\n")
+subprocess.run(["git", "-C", coffre, "add", "--", carnet, autre], check=True)
+subprocess.run(["git", "-C", coffre, "commit", "-qm", "départ"], check=True)
+open(autre, "w", encoding="utf-8").write("modifiée par quelqu'un d'autre\n")
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", coffre, "-c", "core.quotePath=false", *args],
+                          capture_output=True, text=True).stdout
+
+
+def dernier_commit():
+    return [l for l in git("show", "--format=%s", "--name-only", "HEAD").strip().splitlines() if l]
 
 demandes = []
 
@@ -84,11 +107,39 @@ r = ecrire("PROJETS/demo/neuve.md", "Une note neuve.\n")
 verifier("un fichier neuf : note de création", any("creation" in f for f in fichiers("copies")) and r.startswith("Écrit"),
          (r, fichiers("copies")))
 
+# 5. le serveur commite l'écriture du coffre, avec ses témoins, eux seuls
+c = dernier_commit()
+verifier("l'écriture du coffre est commitée par le serveur, au nom de l'agent",
+         c and c[0] == "obsia-ui : ecrire (assistant) — PROJETS/demo/neuve.md", c)
+verifier("… le commit porte le fichier, son preview et sa note de création, rien d'autre",
+         sorted(c[1:]) == sorted(["PROJETS/demo/neuve.md"] + [f"_MAINTENANCE/copies/{f}" for f in fichiers("copies") if "neuve" in f]
+                                 + [f"_MAINTENANCE/previews/{f}" for f in fichiers("previews") if "neuve" in f]), c)
+verifier("… ni le journal ni la note modifiée d'un autre écrivain n'y entrent",
+         "_MAINTENANCE/journal.md" not in c and "PROJETS/demo/autre.md" not in c
+         and "autre.md" in git("status", "--short"), (c, git("status", "--short")))
+verifier("… et le modèle sait que c'est commité", "commité" in r and "non commité" not in r, r)
+avant_commits = git("rev-list", "--count", "HEAD")
+r = ecrire("PROJETS/demo/neuve.md", "Une note neuve, reprise.\n")
+verifier("une écriture par-dessus : un commit de plus, avec sa copie datée",
+         int(git("rev-list", "--count", "HEAD")) == int(avant_commits) + 1
+         and any("copie" in n for n in dernier_commit()[1:]) and "PROJETS/demo/neuve.md" in dernier_commit(), dernier_commit())
+# Un commit refusé (crochet qui refuse) : l'écriture reste, et se dit non commitée.
+crochet = os.path.join(coffre, ".git", "hooks", "pre-commit")
+open(crochet, "w").write("#!/bin/sh\nexit 1\n")
+os.chmod(crochet, 0o755)
+r = ecrire("PROJETS/demo/refus-commit.md", "x\n")
+verifier("commit refusé : l'écriture reste, et le modèle lit « non commité » avec la raison",
+         open(os.path.join(demo, "refus-commit.md")).read() == "x\n" and "non commité" in r, r)
+verifier("… et rien ne reste indexé derrière lui", git("diff", "--cached", "--name-only").strip() == "", git("diff", "--cached", "--name-only"))
+os.unlink(crochet)
+
 # 3. dans code/ : sans copie
 avant = (fichiers("copies"), fichiers("previews"))
 r = ecrire("PROJETS/demo/code/app.py", "print('ok')\n")
 verifier("dans code/ : écrit", open(os.path.join(code, "app.py")).read() == "print('ok')\n", r)
 verifier("… sans copie ni preview", (fichiers("copies"), fichiers("previews")) == avant)
+verifier("… et sans commit du serveur dans le dépôt de code", git_code := subprocess.run(
+    ["git", "-C", code, "rev-list", "--all", "--count"], capture_output=True, text=True).stdout.strip() == "0", git_code)
 
 # 4. refus
 r = ecrire("PROJETS/demo/carnet.md", "écrasé\n", refuser)
