@@ -63,8 +63,9 @@ try {
   await n.evaluer(`document.getElementById("bouton-appairer").click()`);
   await attendre(800);
   // Un vrai toucher (geste de l'utilisateur), et le presse-papiers permis :
-  // sans cela, Chromium refuse toute copie.
-  try { await n.s("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: base }); } catch {}
+  // sans cela, Chromium refuse toute copie. Un refus de la permission fait
+  // échouer le test ici, avec sa raison, plutôt que plus loin sans elle.
+  await n.s("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: base });
   const centre = await n.evaluer(`(() => { const b = document.getElementById("bouton-copier-lien"); b.scrollIntoView({ block: "center" });
     const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await n.s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: centre[0], y: centre[1] }] });
