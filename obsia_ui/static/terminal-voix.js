@@ -28,16 +28,20 @@ function chargerAppairage() {
 // ne la propose pas), la page dit le geste à faire depuis le menu du navigateur.
 let propositionInstallation = null;
 let applicationInstallee = false;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  propositionInstallation = e;
-  rafraichirInstallation();
-});
-window.addEventListener("appinstalled", () => {
-  applicationInstallee = true;
-  propositionInstallation = null;
-  rafraichirInstallation();
-});
+// Même garde que le retour arrière de la coque : le DOM simulé des tests n'a
+// pas d'abonnement sur la fenêtre.
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    propositionInstallation = e;
+    rafraichirInstallation();
+  });
+  window.addEventListener("appinstalled", () => {
+    applicationInstallee = true;
+    propositionInstallation = null;
+    rafraichirInstallation();
+  });
+}
 function chargerInstallation() { rafraichirInstallation(); }
 function rafraichirInstallation() {
   const bloc = document.getElementById("installation");
