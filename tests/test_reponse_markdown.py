@@ -168,4 +168,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    issue = main()
+    sys.exit(issue if issue else (1 if ECHECS else 0))
