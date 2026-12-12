@@ -143,6 +143,18 @@ async function main() {
     const m = document.getElementById("menu-versions-session");
     const sessionCourante = () => derniereListeSessions.find((x) => x.id === idSessionCourante);
     ouvrir();
+    // 2026-12-12 : les agents sont rangés sous une seule ligne « Agent ▾ »,
+    // repliée à l'ouverture du « + » ; on la déplie pour les atteindre.
+    const visible = (e) => !!e && e.getClientRects().length > 0;
+    const ligne = document.getElementById("titre-agents-session");
+    const section = {
+      texte: ligne ? ligne.textContent.trim() : null,
+      replie: ligne ? ligne.getAttribute("aria-expanded") : null,
+      agentsVisibles: [...m.querySelectorAll("[data-groupe-agent]")].filter(visible).length,
+    };
+    if (ligne) ligne.click();
+    section.deplie = ligne ? ligne.getAttribute("aria-expanded") : null;
+    section.agentsVisiblesApres = [...m.querySelectorAll("[data-groupe-agent]")].filter(visible).length;
     const groupes = [...m.querySelectorAll("[data-groupe-agent]")].map((b) => b.dataset.groupeAgent);
     // Même agent que la session : « assistant (opencode) ».
     const idAvant = idSessionCourante;
@@ -155,12 +167,17 @@ async function main() {
     await attendreLe(1200);
     const apresMeme = { memeSession: idSessionCourante === idAvant, versionId: dernierEtat && dernierEtat.version_id, cible: cibleMeme.dataset.choisirVersion };
     // Autre agent : « batisseur (vibe) » — une session neuve, l'écran bascule.
+    // La question de reprise laisse le « + » ouvert : on le ferme, puis on le rouvre.
+    if (!document.getElementById("menu-options").hidden) document.getElementById("bouton-options").click();
     ouvrir();
+    const ligneApres = document.getElementById("titre-agents-session");
+    section.repliRouvert = ligneApres ? ligneApres.getAttribute("aria-expanded") : null;
+    if (ligneApres && ligneApres.getAttribute("aria-expanded") !== "true") ligneApres.click();
     [...m.querySelectorAll("[data-groupe-agent]")].find((b) => b.dataset.groupeAgent === "batisseur").click();
     [...m.querySelectorAll("[data-choisir-version]")].find((b) => b.textContent === "batisseur (vibe)").click();
     await attendreLe(1500);
     const s = sessionCourante();
-    return { groupes, question, apresMeme, autre: { bascule: idSessionCourante !== idAvant, agent: s && s.agent, version: s && s.version } };
+    return { section, groupes, question, apresMeme, autre: { bascule: idSessionCourante !== idAvant, agent: s && s.agent, version: s && s.version } };
     // apresMeme.versionId est comparé à apresMeme.cible côté Python.
   })()`);
   emettre({ scenario: "menu-options", menuOptions });

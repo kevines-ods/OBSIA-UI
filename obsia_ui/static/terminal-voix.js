@@ -1265,7 +1265,12 @@ document.getElementById("sous-agents").addEventListener("click", (e) => {
   };
   bouton.onclick = (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    if (menu.hidden) { menu.hidden = false; bouton.setAttribute("aria-expanded", "true"); }
+    if (menu.hidden) {
+      // Le « + » s'ouvre avec la ligne « Agent ▾ » repliée (2026-12-12).
+      const ligne = document.getElementById("titre-agents-session");
+      if (ligne && ligne.getAttribute("aria-expanded") === "true" && typeof deplierAgentsSession === "function") deplierAgentsSession(ligne);
+      menu.hidden = false; bouton.setAttribute("aria-expanded", "true");
+    }
     else fermer(true);
   };
   menu.addEventListener("keydown", (e) => {

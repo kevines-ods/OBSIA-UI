@@ -7,7 +7,10 @@ import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion, idVersionAutre] = process.argv.slice(2);
 // 2026-11-16 : le choix de version vit dans le menu « + » de la barre ; on
 // l'ouvre comme le ferait la personne avant de regarder ou de choisir.
-const OUVRIR = `(() => { const m = document.getElementById("menu-options"); if (m.hidden) document.getElementById("bouton-options").click(); })();`;
+// 2026-12-12 : les agents sont rangés sous la ligne « Agent ▾ » du « + » ; ouvrir
+// le menu la déplie aussi, pour atteindre les agents.
+const OUVRIR = `(() => { const m = document.getElementById("menu-options"); if (m.hidden) document.getElementById("bouton-options").click();
+  const l = document.getElementById("titre-agents-session"); if (l && l.getAttribute("aria-expanded") !== "true") l.click(); })();`;
 const ETAT = `(() => {
   ${OUVRIR}
   const m = document.getElementById("menu-versions-session");
@@ -89,8 +92,7 @@ try {
   await n.evaluer(`choisirSession(${JSON.stringify(idSession)})`);
   await attendre(1000);
   await n.evaluer(`(() => {
-    const m = document.getElementById("menu-options");
-    if (m.hidden) document.getElementById("bouton-options").click();
+    ${OUVRIR}
     const g = document.querySelector("#menu-versions-session [data-groupe-agent='assistant']");
     if (g) g.click();
     const b = document.querySelector("#menu-versions-session [data-choisir-version]");
