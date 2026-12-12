@@ -60,21 +60,36 @@ async function afficherChoixVersion(s) {
   const signature = JSON.stringify([s.id, s.version_id, agentsConnus, utilisables.map((v) => v.id)]);
   if (!menu.hidden && menu.dataset.signature === signature) return;
   const ouverts = new Set([...menu.querySelectorAll("[data-groupe-agent][aria-expanded='true']")].map((b) => b.dataset.groupeAgent));
+  const ligneDepliee = (menu.querySelector("[data-deplier-agents]") || { getAttribute: () => "false" }).getAttribute("aria-expanded") === "true";
   const focus = menu.contains(document.activeElement) && document.activeElement.dataset
-    ? (document.activeElement.dataset.choisirVersion || document.activeElement.dataset.groupeAgent || "") : "";
+    ? (document.activeElement.dataset.choisirVersion || document.activeElement.dataset.groupeAgent
+      || (document.activeElement.id === "titre-agents-session" ? "titre-agents-session" : "")) : "";
   const groupes = groupesParAgent(utilisables, agentsConnus);
   menu.dataset.signature = signature;
-  menu.innerHTML = `<ul class="serveurs-mcp">${menuAgentsVersions(groupes, (v) =>
+  // 2026-12-12 (retour de test) : les agents ne s'étalent plus au premier niveau
+  // du « + » — une seule ligne « Agent : <agent> — <version> ▾ », comme la
+  // ligne « Modèle », déplie la liste agents → versions.
+  const enCours = utilisables.find((v) => v.id === s.version_id);
+  menu.innerHTML = `<button type="button" class="nom-version" id="titre-agents-session" data-deplier-agents aria-expanded="${ligneDepliee}" aria-controls="liste-agents-session">Agent : ${echapper(s.agent || "")} — ${echapper(enCours ? enCours.nom : "sans version")} ▾</button>`
+    + `<ul class="serveurs-mcp" id="liste-agents-session"${ligneDepliee ? "" : " hidden"}>${menuAgentsVersions(groupes, (v) =>
     `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" data-agent-version="${attribut(v.agent)}" aria-pressed="${v.id === s.version_id}">${echapper(v.nom)}</button>`)}</ul>`;
   for (const g of menu.querySelectorAll("[data-groupe-agent]")) {
     if (ouverts.has(g.dataset.groupeAgent)) deplierGroupeAgent(g);
   }
   if (focus) {
-    const b = [...menu.querySelectorAll("[data-choisir-version], [data-groupe-agent]")]
-      .find((x) => (x.dataset.choisirVersion || x.dataset.groupeAgent) === focus);
+    const b = [...menu.querySelectorAll("[data-choisir-version], [data-groupe-agent], [data-deplier-agents]")]
+      .find((x) => (x.dataset.choisirVersion || x.dataset.groupeAgent || x.id) === focus);
     if (b) b.focus();
   }
   menu.hidden = false;
+}
+
+// La ligne « Agent ▾ » du « + » (2026-12-12) : déplie ou replie la liste.
+function deplierAgentsSession(ligne) {
+  const liste = document.getElementById("liste-agents-session");
+  if (!liste) return;
+  liste.hidden = !liste.hidden;
+  ligne.setAttribute("aria-expanded", liste.hidden ? "false" : "true");
 }
 
 // Un clic sur une version : même agent, la conversation change sur place (la
@@ -82,6 +97,8 @@ async function afficherChoixVersion(s) {
 // s'ouvre — avec le chantier de la session ouverte quand il y en a un (mécanisme
 // de #318) — et l'écran bascule dessus.
 document.getElementById("menu-versions-session").addEventListener("click", (e) => {
+  const ligne = e.target.closest ? e.target.closest("[data-deplier-agents]") : null;
+  if (ligne) { deplierAgentsSession(ligne); return; }
   const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
   if (groupe) { deplierGroupeAgent(groupe); return; }
   const bouton = e.target.closest ? e.target.closest("[data-choisir-version]") : null;

@@ -431,6 +431,14 @@ def main():
         verifier("une conversation ouverte à l'écran sur une version tourne sur son modèle",
                  "[modèle v-moyen]" in vu.get("tour", {}).get("fil", ""), vu.get("tour", {}).get("fil", "")[-300:])
         mo = vu.get("menu-options", {}).get("menuOptions", {})
+        sec = mo.get("section", {})
+        verifier("« + » d'Envoyer : une seule ligne « Agent : <agent> — <version> ▾ », repliée, aucun agent visible",
+                 sec.get("texte") == "Agent : assistant — assistant (écran) ▾" and sec.get("replie") == "false"
+                 and sec.get("agentsVisibles") == 0, str(sec))
+        verifier("« + » d'Envoyer : déplier la ligne montre les agents",
+                 sec.get("deplie") == "true" and sec.get("agentsVisiblesApres", 0) >= 2, str(sec))
+        verifier("« + » d'Envoyer : rouvert, le « + » repart avec la ligne Agent repliée",
+                 sec.get("repliRouvert") == "false", str(sec))
         verifier("« + » d'Envoyer : le sous-menu agents → versions groupe par agent",
                  "assistant" in mo.get("groupes", []) and "batisseur" in mo.get("groupes", []), str(mo))
         verifier("« + » d'Envoyer, même agent : la reprise est demandée sur un fil non vide, puis le changement se fait sur place",
