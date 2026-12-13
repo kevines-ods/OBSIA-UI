@@ -166,6 +166,8 @@ GESTES_ATTENDUS = [
     "bouton-fournisseurs:click",
     # 2026-12-11 : Réglages → Installer l'application. Geste local, aucune route.
     "bouton-installer:click",
+    # 2026-12-13 : pièces jointes — gestes locaux ; l'envoi passe par « Envoyer ».
+    "bouton-joindre-fichier:click",
     "bouton-lancer:click",
     # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
@@ -216,6 +218,7 @@ GESTES_ATTENDUS = [
     "bouton-version-defaut:keydown",
     # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).
     "bouton-voix:click",
+    "champ-piece-jointe:change",
     "chantiers:click",
     # Tranche 2b du carnet bornes : choisir un niveau de coupure des sorties
     # d'outils — une écriture au serveur (`POST /bornes`).
@@ -282,6 +285,7 @@ GESTES_ATTENDUS = [
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
     # ouvre la liste d'un toucher — un geste **local**.
+    "piece-jointe-oter:click",
     "projet-courant:click",
     "projet-courant:keydown",
     "reprise-annuler:click",
@@ -301,6 +305,7 @@ GESTES_ATTENDUS = [
     "titre-app:click",
     "titre-app:keydown",
     # Retour du 2026-11-14 : changer d'agent recharge les MCP proposés.
+    "titre-joindre:click",
     "version-agent:change",
     # 2026-11-14 : les libellés du niveau suivent le catalogue (sous-agent)
     "version-catalogue:change",

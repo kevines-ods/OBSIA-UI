@@ -51,7 +51,7 @@ DOMAINES = {
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         # H4 (harnais d'outils) : arrêter la commande en cours, le tour continue
         "_post_arret_commande",
-        "_usage_du_contexte", "_presence_des_agents", "_post_permission",
+        "_usage_du_contexte", "_presence_des_agents", "_post_permission", "_post_piece_jointe",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
         "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
@@ -184,8 +184,8 @@ try:
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
     # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
-    # → 150 : les deux des modèles favoris.
-    verifier("les 150 méthodes du gestionnaire sont toutes réparties", len(tout) == 150, len(tout))
+    # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13).
+    verifier("les 151 méthodes du gestionnaire sont toutes réparties", len(tout) == 151, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

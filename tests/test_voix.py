@@ -34,6 +34,7 @@ Usage : python3 tests/test_voix.py
 import http.client
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -394,15 +395,25 @@ def main():
         preciser(garde_https, "la garde isSecureContext a disparu"),
     )
     condition_ecoute = "tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible" in page
-    # US-4 tient : l'interface n'offre **aucun** sélecteur de fichier, à aucun
-    # moment. La dictée sans micro ne se fera donc pas par un fichier tant que
-    # l'interface n'est pas servie en HTTPS — c'est une limite dite, pas un
-    # oubli (carnet de la phase 16).
-    entree_file = 'type="file"' in page or "type=file" in page
+    # US-4 tient : l'interface n'offre **aucun** sélecteur de dossier, à aucun
+    # moment. Depuis le 2026-12-13 (décision de Kev, pièces jointes), elle
+    # porte **un seul** sélecteur de fichier : celui qui joint un fichier au
+    # message (`#champ-piece-jointe`) — un fichier à transmettre, jamais un
+    # dossier de travail. La dictée sans micro ne passe pas par lui : elle ne
+    # se fera pas par un fichier tant que l'interface n'est pas servie en
+    # HTTPS — c'est une limite dite, pas un oubli (carnet de la phase 16).
+    entrees_file = re.findall(r"<input\b[^>]*\btype=\"?file\"?[^>]*>", page)
+    seule_piece_jointe = len(entrees_file) == 1 and 'id="champ-piece-jointe"' in entrees_file[0]
     verifier(
-        "aucun sélecteur de fichier dans la page (US-4)",
-        not entree_file,
-        preciser(not entree_file, "un <input type=file> est revenu dans app.html"),
+        "un seul sélecteur de fichier dans la page, celui des pièces jointes (US-4, 2026-12-13)",
+        seule_piece_jointe,
+        preciser(seule_piece_jointe, f"sélecteurs de fichier trouvés : {entrees_file}"),
+    )
+    sans_dossier = not re.search(r"webkitdirectory|\bdirectory\b|mozdirectory", page)
+    verifier(
+        "aucun sélecteur de dossier dans la page (US-4)",
+        sans_dossier,
+        preciser(sans_dossier, "un attribut de sélection de dossier est apparu dans app.html"),
     )
     # Le commentaire du bloc voix a déjà décrit une entrée de fichier qui
     # n'existait pas, et disait donc l'inverse du code, du test et de son voisin
