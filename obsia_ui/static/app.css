@@ -661,11 +661,12 @@
   .menu-options-liste[hidden] { display: none; }
   /* Le contexte dans le menu « + » et la fine jauge : au téléphone seulement
      (2026-12-10) ; au bureau, la barre d'état sous la saisie reste. */
-  .contexte-menu { display: none; }
+  /* 2026-12-13 : le contexte est une ligne du « + », au bureau aussi. */
+  .contexte-menu { display: block; }
   .jauge-fine { display: none; }
   @media (max-width: 899px) {
     #barre-etat { display: none; }
-    .contexte-menu { display: grid; gap: var(--space-1, 4px); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+    .contexte-menu { display: block; }
     .jauge-menu { font-family: "JetBrains Mono", monospace; font-size: .74rem; color: var(--text-muted); }
     .jauge-menu .part { color: var(--text); }
     #bouton-reinitialiser-menu { min-height: 44px; text-align: left; }
@@ -1090,3 +1091,36 @@
   .zone-joindre { position: relative; display: block; min-height: 44px; line-height: 44px; overflow: hidden; cursor: pointer; }
   .zone-joindre #champ-piece-jointe { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
   .zone-joindre:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  /* Le « + » en lignes (2026-12-13) : chaque réglage a la même charpente —
+     libellé à gauche, valeur en gris à droite, chevron au bord —, la même
+     hauteur (44 px) et le même bord gauche. */
+  .menu-options-liste { gap: 0; min-width: 18rem; }
+  .menu-options-liste .ligne-plus { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    gap: var(--space-2); width: 100%; min-height: 44px; margin: 0; padding: 0 var(--space-2); box-sizing: border-box;
+    border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text);
+    font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+  .menu-options-liste .ligne-plus:hover, .menu-options-liste .ligne-plus:focus-visible { background: var(--surface-2); }
+  .menu-options-liste .ligne-plus:disabled { color: var(--text-muted); cursor: not-allowed; }
+  .menu-options-liste .ligne-valeur { justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text-muted); font-weight: 400; }
+  .menu-options-liste .ligne-chevron { color: var(--text-muted); transition: transform .12s; }
+  .menu-options-liste .ligne-plus[aria-expanded="true"] .ligne-chevron { transform: rotate(90deg); }
+  .menu-options-liste .sous-liste-plus { list-style: none; margin: 0; padding: 4px 0 4px var(--space-4);
+    border-bottom: 1px solid var(--border); }
+  .menu-options-liste .sous-liste-plus[hidden] { display: none; }
+  .menu-options-liste .sous-liste-plus .nom-version { display: block; width: 100%; min-height: 40px; text-align: left; }
+  .menu-options-liste .sous-liste-plus [aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  .menu-options-liste #ligne-contexte { cursor: default; border-bottom: 0; }
+  .menu-options-liste #ligne-contexte .ligne-valeur { font-family: "JetBrains Mono", monospace; font-size: .8rem; }
+  .menu-options-liste .ligne-geste { min-width: 36px; min-height: 36px; border: 1px solid var(--line-strong); border-radius: 6px;
+    background: transparent; color: var(--text); cursor: pointer; }
+
+  /* Les sous-listes du « + » : même retrait sous chaque ligne, même corps de
+     texte, plus de traits ni de marges propres à chaque liste (2026-12-13). */
+  #menu-options .sous-liste-plus, #menu-options .sous-liste-plus .sous-menu-agent { margin: 0; padding: 4px 0 4px var(--space-4); max-height: 40vh; overflow: auto; }
+  #menu-options .sous-liste-plus .sous-menu-agent { padding-top: 0; padding-bottom: 0; }
+  #menu-options .sous-liste-plus li { display: block; border: 0; margin: 0; padding: 0; }
+  #menu-options .sous-liste-plus .nom-version, #menu-options .sous-liste-plus .ou { display: block; width: 100%; min-height: 44px; line-height: 44px;
+    padding: 0; border: 0; background: transparent; font-size: .95rem; font-weight: 400; text-align: left; }
+  #menu-options .sous-liste-plus .zone-joindre { min-height: 44px; line-height: 44px; }

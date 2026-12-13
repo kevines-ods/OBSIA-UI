@@ -70,8 +70,10 @@ async function afficherChoixVersion(s) {
   // du « + » — une seule ligne « Agent : <agent> — <version> ▾ », comme la
   // ligne « Modèle », déplie la liste agents → versions.
   const enCours = utilisables.find((v) => v.id === s.version_id);
-  menu.innerHTML = `<button type="button" class="nom-version" id="titre-agents-session" data-deplier-agents aria-expanded="${ligneDepliee}" aria-controls="liste-agents-session">Agent : ${echapper(s.agent || "")} — ${echapper(enCours ? enCours.nom : "sans version")} ▾</button>`
-    + `<ul class="serveurs-mcp" id="liste-agents-session"${ligneDepliee ? "" : " hidden"}>${menuAgentsVersions(groupes, (v) =>
+  // 2026-12-13 : la ligne commune du « + » — libellé, valeur, chevron. La
+  // version porte déjà le nom de l'agent : une ligne au lieu de deux.
+  menu.innerHTML = `<button type="button" class="ligne-plus" id="titre-agents-session" data-deplier-agents aria-expanded="${ligneDepliee}" aria-controls="liste-agents-session">${ligneDuPlus("Agent", enCours ? enCours.nom : `${s.agent || ""} — sans version`)}</button>`
+    + `<ul class="serveurs-mcp sous-liste-plus" id="liste-agents-session"${ligneDepliee ? "" : " hidden"}>${menuAgentsVersions(groupes, (v) =>
     `<button type="button" class="nom-version" data-choisir-version="${attribut(v.id)}" data-agent-version="${attribut(v.agent)}" aria-pressed="${v.id === s.version_id}">${echapper(v.nom)}</button>`)}</ul>`;
   for (const g of menu.querySelectorAll("[data-groupe-agent]")) {
     if (ouverts.has(g.dataset.groupeAgent)) deplierGroupeAgent(g);
@@ -82,6 +84,12 @@ async function afficherChoixVersion(s) {
     if (b) b.focus();
   }
   menu.hidden = false;
+}
+
+// La charpente d'une ligne du « + » (2026-12-13) : libellé à gauche, valeur en
+// gris à droite, chevron au bord — la même pour chaque réglage.
+function ligneDuPlus(libelle, valeur) {
+  return `<span class="ligne-libelle">${echapper(libelle)}</span><span class="ligne-valeur">${echapper(valeur || "")}</span><span class="ligne-chevron" aria-hidden="true">▸</span>`;
 }
 
 // La ligne « Agent ▾ » du « + » (2026-12-12) : déplie ou replie la liste.
@@ -279,10 +287,10 @@ async function afficherChoixModele() {
   }).join("") : `<li><div class="ou">Aucun favori.</div> <button type="button" class="nom-version" data-ouvrir-favoris>Choisir des favoris (Fournisseurs)</button></li>`;
   // Même charpente que le sous-menu des versions juste au-dessus : le titre
   // s'aligne sur « agent ▾ », les favoris en retrait dessous.
-  menu.innerHTML = `<ul class="serveurs-mcp"><li>
-      <button type="button" class="nom-version" id="titre-modeles-session" data-deplier-modeles aria-expanded="${deplie}" aria-controls="liste-modeles-session">Modèle : ${echapper(nomDuMoteur(s))} ▾</button>${libre}
-      <ul class="sous-menu-agent" id="liste-modeles-session"${deplie ? "" : " hidden"}>${items}</ul>
-    </li></ul>`;
+  // 2026-12-13 : la ligne commune du « + », sans liste autour (elle décalait
+  // « Modèle » vers la droite).
+  menu.innerHTML = `<button type="button" class="ligne-plus" id="titre-modeles-session" data-deplier-modeles aria-expanded="${deplie}" aria-controls="liste-modeles-session">${ligneDuPlus("Modèle", nomDuMoteur(s))}</button>${libre}
+      <ul class="serveurs-mcp sous-liste-plus" id="liste-modeles-session"${deplie ? "" : " hidden"}>${items}</ul>`;
   if (focus) {
     const b = focus === "titre" ? menu.querySelectorAll("[data-deplier-modeles]")[0]
       : [...menu.querySelectorAll("[data-cle-modele]")].find((x) => x.dataset.cleModele === focus);

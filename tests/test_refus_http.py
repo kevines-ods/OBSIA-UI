@@ -249,6 +249,8 @@ GESTES_ATTENDUS = [
     "liste-favoris:click",
     # Menu Apparence lisible, tranche 2 (2026-12-10) : « Où l'afficher » par
     # panneau — un geste local, sauf l'écriture de la disposition.
+    # 2026-12-13 : le niveau, ligne du « + » — gestes locaux ; le choix passe par #choix-niveau.
+    "liste-niveau:click",
     "liste-placement:change",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
     # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
@@ -306,6 +308,7 @@ GESTES_ATTENDUS = [
     "titre-app:keydown",
     # Retour du 2026-11-14 : changer d'agent recharge les MCP proposés.
     "titre-joindre:click",
+    "titre-niveau:click",
     "version-agent:change",
     # 2026-11-14 : les libellés du niveau suivent le catalogue (sous-agent)
     "version-catalogue:change",

@@ -345,6 +345,7 @@ function choisirSession(id) {
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   document.getElementById("choix-niveau").disabled = false;
+  majLigneNiveau();
   if (source) source.close();
   rangerLeFilet();
   ouvrirFlux(id);
@@ -521,6 +522,38 @@ function renommerSession(id) {
 // doublait ce crayon et est parti le 2026-11-05 (tranche UX).
 // Le niveau ne vaut que pour la session ouverte ; un refus du serveur remet
 // le choix affiché sur le niveau réel, au lieu de laisser croire qu'il a pris.
+// Le niveau, ligne du « + » (2026-12-13) : la liste native reste la source
+// (cachée) ; la ligne dit sa valeur, ses cinq choix la règlent.
+function majLigneNiveau() {
+  const choix = document.getElementById("choix-niveau");
+  const titre = document.getElementById("titre-niveau");
+  if (!choix || !titre) return;
+  // Une table plutôt que `choix.options` : le DOM simulé des tests ne les parcourt pas.
+  const libelles = { prudent: "Prudent", confiance: "Confiance", autonome: "Autonome",
+                     "sorties assumées": "Sorties assumées", dangereux: "Dangereux" };
+  document.getElementById("valeur-niveau").textContent = libelles[choix.value] || "";
+  titre.disabled = choix.disabled;
+  const liste = document.getElementById("liste-niveau");
+  for (const b of (liste && liste.querySelectorAll ? liste.querySelectorAll("[data-niveau]") : [])) {
+    b.setAttribute("aria-pressed", String(b.dataset.niveau === choix.value));
+  }
+}
+document.getElementById("titre-niveau").onclick = () => {
+  const liste = document.getElementById("liste-niveau");
+  liste.hidden = !liste.hidden;
+  document.getElementById("titre-niveau").setAttribute("aria-expanded", liste.hidden ? "false" : "true");
+};
+document.getElementById("liste-niveau").addEventListener("click", (e) => {
+  const b = e.target.closest ? e.target.closest("[data-niveau]") : null;
+  if (!b) return;
+  const choix = document.getElementById("choix-niveau");
+  choix.value = b.dataset.niveau;
+  document.getElementById("liste-niveau").hidden = true;
+  document.getElementById("titre-niveau").setAttribute("aria-expanded", "false");
+  majLigneNiveau();
+  choix.dispatchEvent(new Event("change"));
+});
+
 document.getElementById("choix-niveau").onchange = (e) => {
   const id = idSessionCourante;
   if (!id) return;

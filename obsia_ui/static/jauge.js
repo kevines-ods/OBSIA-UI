@@ -100,7 +100,8 @@ function afficherJauge(usage) {
   afficherJaugeTexte(jauge, usage);
   // Le menu « + » du téléphone reprend le même texte (2026-12-10).
   const menu = document.getElementById("jauge-menu");
-  if (menu) menu.innerHTML = jauge.innerHTML;
+  // 2026-12-13 : la ligne dit déjà « Contexte » ; sa valeur commence à « ≈ ».
+  if (menu) menu.textContent = (jauge.textContent || "").replace(/^\s*contexte\s*/i, "").trim();
   afficherJaugeFine(mesureDuContexte(usage));
 }
 

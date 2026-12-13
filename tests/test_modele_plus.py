@@ -171,7 +171,7 @@ try:
         g = lambda k: m.get(k, {})
         r_, d = g("replie"), g("deplie")
         verifier("1. la ligne est là, repliée, et dit le modèle courant",
-                 r_.get("cache") is False and r_.get("titre") == "Modèle : modele-a ▾" and r_.get("deplie") == "false"
+                 r_.get("cache") is False and r_.get("titre") == "Modèlemodele-a▸" and r_.get("deplie") == "false"
                  and r_.get("listeCachee") is True, str(r_))
         verifier("1. dépliée : les trois favoris, le courant coché",
                  [(i["modele"], i["choisi"]) for i in d.get("items", [])] == [("modele-a", "true"), ("modele-b", "false"), ("", "false")],
@@ -185,7 +185,7 @@ try:
                  vc.get("question") is None and etat_v.get("modele") == "modele-b" and etat_v.get("version_id") == va["id"],
                  str((vc.get("question"), etat_v.get("modele"), vc.get("refus"))))
         verifier("2. le titre suit et dit que la version garde ses réglages",
-                 vc.get("titre") == "Modèle : modele-b ▾" and vc.get("libre") is True, str(vc))
+                 vc.get("titre") == "Modèlemodele-b▸" and vc.get("libre") is True, str(vc))
         q, c = g("question"), g("continue")
         verifier("3. fil non vide : la question nomme le modèle, focus sur Continuer",
                  "« modele-b »" in (q.get("question") or "") and q.get("focus") == "reprise-continuer", str(q))

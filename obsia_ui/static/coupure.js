@@ -120,6 +120,7 @@ function rafraichir() {
     dernierEtat = etat;
     const choixNiveau = document.getElementById("choix-niveau");
     if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
+    if (typeof majLigneNiveau === "function") majLigneNiveau();
     majSortiesAssumees(etat.sorties_assumees || "");
     const bandeau = document.getElementById("bandeau-dangereux");
     bandeau.hidden = etat.niveau !== "dangereux";

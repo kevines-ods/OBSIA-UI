@@ -432,8 +432,8 @@ def main():
                  "[modèle v-moyen]" in vu.get("tour", {}).get("fil", ""), vu.get("tour", {}).get("fil", "")[-300:])
         mo = vu.get("menu-options", {}).get("menuOptions", {})
         sec = mo.get("section", {})
-        verifier("« + » d'Envoyer : une seule ligne « Agent : <agent> — <version> ▾ », repliée, aucun agent visible",
-                 sec.get("texte") == "Agent : assistant — assistant (écran) ▾" and sec.get("replie") == "false"
+        verifier("« + » d'Envoyer : une seule ligne « Agent » (libellé, version, chevron), repliée, aucun agent visible",
+                 sec.get("texte") == "Agentassistant (écran)▸"  # libellé, valeur, chevron (2026-12-13) and sec.get("replie") == "false"
                  and sec.get("agentsVisibles") == 0, str(sec))
         verifier("« + » d'Envoyer : déplier la ligne montre les agents",
                  sec.get("deplie") == "true" and sec.get("agentsVisiblesApres", 0) >= 2, str(sec))
