@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,7 +64,9 @@ try:
         b, t, q4, q40, v, me = (m.get(k, {}) for k in ("bureau", "telephone", "quatre-lignes", "quarante-lignes", "videe", "menu"))
         # Au bureau, rien ne change.
         verifier("au bureau, la barre d'état reste sous la saisie", b.get("barreEtat") is not None, str(b))
-        verifier("au bureau, le menu « + » ne porte pas le contexte", b.get("contexteMenu") is None, str(b.get("contexteMenu")))
+        # 2026-12-13 (le « + » en lignes) : le contexte est une ligne du « + »,
+        # au bureau comme au téléphone.
+        verifier("au bureau aussi, le menu « + » porte la ligne du contexte", b.get("contexteMenu") is not None, str(b.get("contexteMenu")))
         verifier("au bureau, ni fine jauge", b.get("fine") is None, str(b.get("fine")))
         verifier("au bureau, le champ garde ses trois lignes", (b.get("champ") or {}).get("hauteur", 0) >= 70, str(b.get("champ")))
         # Au téléphone.
@@ -80,8 +83,10 @@ try:
         verifier("quarante lignes : le champ s'arrête à son plafond (30 % de l'écran)",
                  abs((q40.get("champ") or {}).get("hauteur", 0) - q40.get("plafond", -99)) <= 2, f"{q40.get('champ')} / {q40.get('plafond')}")
         verifier("vidé, le champ revient à une ligne", (v.get("champ") or {}).get("hauteur") == 44, str(v.get("champ")))
+        # La ligne dit déjà « Contexte » : sa valeur est le compte de la jauge, sans le mot.
         verifier("le menu « + » porte le compte du contexte, le même que la jauge",
-                 me.get("contexteMenu") is not None and me.get("jaugeMenu") == me.get("jauge") and "contexte" in me.get("jaugeMenu", ""),
+                 me.get("contexteMenu") is not None and me.get("jaugeMenu", "").startswith("≈")
+                 and me.get("jaugeMenu") == re.sub(r"^\s*contexte\s*", "", me.get("jauge") or "").strip(),
                  str([me.get("jaugeMenu"), me.get("jauge")]))
         verifier("« Réinitialiser le contexte » du menu pose la même question avant d'agir, et referme le menu",
                  me.get("questions") == ["Êtes-vous sûr de vouloir réinitialiser le contexte ?"] and me.get("menuFerme") is True, str(me))

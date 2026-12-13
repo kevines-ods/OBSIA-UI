@@ -237,7 +237,7 @@ try:
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
         o, d = m.get("ouvert", {}), m.get("deplie", {})
         verifier("page : le « + » porte une ligne « Joindre ▾ », repliée, entrée cachée",
-                 (o.get("ligne") or {}).get("texte") == "Joindre ▾" and (o.get("ligne") or {}).get("deplie") == "false"
+                 (o.get("ligne") or {}).get("texte") == "Joindreun fichier▸" and (o.get("ligne") or {}).get("deplie") == "false"
                  and not (o.get("entree") or {}).get("visible"), str(o))
         e = d.get("entree") or {}
         verifier("page : dépliée, une seule entrée « Joindre un fichier », au doigt (≥ 44 px)",

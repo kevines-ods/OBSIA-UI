@@ -463,24 +463,36 @@
                  modèle, parmi les favoris ; la version et sa configuration
                  restent. Caché sans session ou pour une équipe. -->
             <div id="menu-modeles-session" role="group" aria-labelledby="titre-modeles-session" tabindex="-1" hidden></div>
+            <!-- 2026-12-13 : le niveau est une ligne comme les autres ; la liste
+                 native reste dans la page, cachée, pilotée par la ligne. -->
+            <div id="niveau-session">
+              <button type="button" class="ligne-plus" id="titre-niveau" aria-expanded="false" aria-controls="liste-niveau" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled><span class="ligne-libelle">Niveau</span><span class="ligne-valeur" id="valeur-niveau">Prudent</span><span class="ligne-chevron" aria-hidden="true">▸</span></button>
+              <ul id="liste-niveau" class="sous-liste-plus" hidden>
+                <li><button type="button" class="nom-version" data-niveau="prudent" aria-pressed="false">Prudent</button></li>
+                <li><button type="button" class="nom-version" data-niveau="confiance" aria-pressed="false">Confiance</button></li>
+                <li><button type="button" class="nom-version" data-niveau="autonome" aria-pressed="false">Autonome</button></li>
+                <li><button type="button" class="nom-version" data-niveau="sorties assumées" aria-pressed="false">Sorties assumées (2 h)</button></li>
+                <li><button type="button" class="nom-version" data-niveau="dangereux" aria-pressed="false">⚠ Dangereux</button></li>
+              </ul>
+            </div>
             <!-- Les pièces jointes (2026-12-13) : une photo, une capture ou un
                  fichier, joint au message suivant. La liste fermée et les
                  20 Mo sont revérifiés par le serveur. -->
             <div id="joindre-session" class="joindre-session">
-              <button type="button" class="nom-version" id="titre-joindre" aria-expanded="false" aria-controls="liste-joindre">Joindre ▾</button>
+              <button type="button" class="ligne-plus" id="titre-joindre" aria-expanded="false" aria-controls="liste-joindre"><span class="ligne-libelle">Joindre</span><span class="ligne-valeur">un fichier</span><span class="ligne-chevron" aria-hidden="true">▸</span></button>
               <!-- 2026-12-13, second retour de test Android : une seule entrée.
                    Le champ natif est posé, invisible, par-dessus l'entrée : le
                    doigt le touche directement — ni étiquette, ni champ caché, ni
                    clic relayé. Sans liste imposée, Android ouvre son gestionnaire
                    de fichiers (photos et documents) ; la page puis le serveur
                    vérifient la liste fermée. -->
-              <ul id="liste-joindre" class="serveurs-mcp" hidden>
+              <ul id="liste-joindre" class="sous-liste-plus" hidden>
                 <li><span id="zone-joindre" class="nom-version zone-joindre">Joindre un fichier<input type="file" id="champ-piece-jointe" aria-label="Joindre un fichier"></span></li>
               </ul>
             </div>
             <!-- Le niveau ne vaut que pour la session ouverte (niveaux,
                  tranche B) ; le défaut de la version se règle dans Agents. -->
-            <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
+            <select id="choix-niveau" hidden aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
               <option value="prudent">Prudent</option>
               <option value="confiance">Confiance</option>
               <option value="autonome">Autonome</option>
@@ -491,8 +503,7 @@
             <!-- Au téléphone (2026-12-10) : le contexte se lit et se
                  réinitialise ici, au lieu d'une rangée sous la saisie. -->
             <div id="contexte-menu" class="contexte-menu">
-              <span id="jauge-menu" class="jauge-menu"></span>
-              <button type="button" id="bouton-reinitialiser-menu">↻ Réinitialiser le contexte</button>
+              <div class="ligne-plus" id="ligne-contexte"><span class="ligne-libelle">Contexte</span><span id="jauge-menu" class="ligne-valeur jauge-menu"></span><button type="button" id="bouton-reinitialiser-menu" class="ligne-geste" aria-label="Réinitialiser le contexte" title="Réinitialiser le contexte">↻</button></div>
             </div>
           </div>
         </div>

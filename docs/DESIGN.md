@@ -436,6 +436,28 @@ ou rouge pour décorer » (§3) cède, comme pour OBSIA, à une couleur que l'ut
 **choisit** ; les couleurs d'état restent celles du thème. Une réserve : l'accent
 Orange reste proche de l'ambre d'avertissement.
 
+### Le « + » d'Envoyer en lignes (2026-12-13)
+
+Retour de Kev : le « + » « manquait de cohérence entre chaque réglage ». Les
+alignements différaient (« Modèle » décalé), quatre styles se côtoyaient (lignes
+▾, liste déroulante grise sans libellé, un séparateur isolé, un gros bouton), et
+« Agent : … — … » tenait sur deux lignes.
+
+Chaque réglage est désormais une **ligne de même charpente** : libellé à gauche,
+valeur en gris à droite (coupée par « … » si elle est longue), chevron ▸ au bord,
+qui tourne quand la ligne est dépliée. Toutes ont **44 px** et le même bord
+gauche ; un trait fin les sépare. L'ordre : **Agent** (la version en cours),
+**Modèle**, **Niveau**, **Joindre**, **Contexte**.
+
+- Dépliée, une ligne montre ses choix **en retrait, tous du même**, à 44 px
+  chacun, le choix en cours coché ✓.
+- Le **niveau** devient une ligne comme les autres (décision de Kev) : la liste
+  native reste dans la page, cachée, pilotée par la ligne.
+- Le **contexte** est la dernière ligne (compte « ≈ … tokens » et ↻), au bureau
+  comme au téléphone.
+
+Épreuve : `tests/test_plus_en_lignes.py`.
+
 ### Les pièces jointes (2026-12-13)
 
 Le « + » d'Envoyer porte une ligne **« Joindre ▾ »**, qui déplie une entrée,

@@ -45,7 +45,7 @@ try {
   const ouvert = await evaluer(`(() => { const m = document.getElementById("menu-options"); const r = m.getBoundingClientRect();
     return { visible: !m.hidden && r.width > 0, dansLaVue: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
       expanded: document.getElementById("bouton-options").getAttribute("aria-expanded") }; })()`);
-  await evaluer(`document.getElementById("menu-options").querySelector("select:not([hidden])").focus()`);
+  await evaluer(`document.getElementById("menu-options").querySelector(".ligne-plus").focus()  // 2026-12-13 : le niveau n'est plus une liste visible`);
   await touche("ArrowDown", "ArrowDown");
   ouvert.flecheGardeLeMenu = await evaluer(`!document.getElementById("menu-options").hidden`);
   await touche("Escape", "Escape");
