@@ -114,6 +114,10 @@ def ranger(dossier: str, nom: str, octets: bytes) -> str:
     """Écrit le fichier sous un nom daté, sans jamais en écraser un autre
     (`O_EXCL`). Rend le chemin absolu."""
     os.makedirs(dossier, exist_ok=True)
+    # Le dossier lui-même ne doit pas être un lien (relecture #328) : O_EXCL
+    # protège le nom du fichier, pas le dossier qui le reçoit.
+    if os.path.realpath(dossier) != os.path.normpath(os.path.abspath(dossier)):
+        raise PieceRefusee("Le dossier de rangement est un lien : rien n'est écrit.")
     propre = assainir(nom)
     base, extension = os.path.splitext(propre)
     horodatage = time.strftime("%Y-%m-%d-%H%M")

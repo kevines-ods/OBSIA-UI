@@ -95,6 +95,10 @@ class SessionsMixin:
         octets, 20 Mo), rangée — `documents/` du projet pour un chantier,
         dossier de données sinon —, commitée seule dans le coffre. Rend le
         chemin absolu, que la page ajoute au message."""
+        # La connexion ne survit pas à un envoi (relecture #328) : un corps plus
+        # long que sa longueur annoncée ne devient pas la requête suivante. Le
+        # serveur parle HTTP/1.0 et ferme déjà ; ceci tient si cela change.
+        self.close_connection = True
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
@@ -102,8 +106,11 @@ class SessionsMixin:
         try:
             nom = urllib.parse.unquote(self.headers.get("X-Nom-Fichier", ""))
             octets = self._corps_brut(module_pieces_jointes.TAILLE_MAX)
-        except CorpsInvalide:
-            self._json(413, {"erreur": "Fichier trop gros : 20 Mo au plus."})
+        except CorpsInvalide as exc:
+            if "trop gros" in str(exc):
+                self._json(413, {"erreur": "Fichier trop gros : 20 Mo au plus."})
+            else:
+                self._json(400, {"erreur": f"Envoi illisible : {exc}."})
             return
         try:
             module_pieces_jointes.verifier(nom, octets)
@@ -122,7 +129,7 @@ class SessionsMixin:
             relatif = os.path.relpath(chemin, os.path.realpath(coffre))
             try:
                 reponse["commit"] = ligne_de_tour.commiter_ecriture(
-                    coffre, [chemin], f"obsia-ui : pièce jointe — {relatif}")
+                    coffre, [chemin], f"obsia-ui : pièce jointe — {relatif}", cible=chemin, attendu=octets)
             except ligne_de_tour.LigneRefusee as exc:
                 reponse["avis"] = f"Fichier rangé, non commité : {exc}."
             try:

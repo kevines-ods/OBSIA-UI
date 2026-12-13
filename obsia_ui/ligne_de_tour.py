@@ -231,8 +231,20 @@ def commiter_carnet(coffre: str, carnet: str, objet: str, attendu: str | None = 
             fcntl.flock(verrou, fcntl.LOCK_UN)
 
 
+def _contenu(chemin: str, comme: str | bytes) -> str | bytes | None:
+    """Le contenu d'un fichier, en octets si l'attendu en est (une pièce jointe
+    binaire, 2026-12-13), en texte sinon."""
+    if isinstance(comme, bytes):
+        try:
+            with open(chemin, "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+    return ecritures.lire(chemin)
+
+
 def commiter_ecriture(coffre: str, chemins: list[str], message: str,
-                      cible: str | None = None, attendu: str | None = None) -> str:
+                      cible: str | None = None, attendu: str | bytes | None = None) -> str:
     """Commite une écriture de l'outil `ecrire` dans le dépôt de données — le
     fichier et ses témoins, eux seuls (2026-12-11) : le bac du terminal ne voit
     le dépôt du coffre qu'en lecture, l'agent ne peut pas committer lui-même.
@@ -254,7 +266,7 @@ def commiter_ecriture(coffre: str, chemins: list[str], message: str,
         try:
             # On ne commite que le texte accordé : si le fichier a bougé
             # depuis l'écriture, rien n'est commité.
-            if cible and attendu is not None and ecritures.lire(cible) != attendu:
+            if cible and attendu is not None and _contenu(cible, attendu) != attendu:
                 raise LigneRefusee("le fichier a changé depuis l'écriture")
             # Un de ces chemins déjà indexé par quelqu'un d'autre : ni l'emporter,
             # ni le désindexer en cas d'échec (relecture #326, n° 2).
@@ -271,7 +283,9 @@ def commiter_ecriture(coffre: str, chemins: list[str], message: str,
             # contrôle : s'il porte autre chose que le contenu accordé, il est
             # défait par `git revert` — jamais reset (relecture #326, n° 1).
             if cible and attendu is not None:
-                commite = _git(racine, "show", f"{sha}:{os.path.relpath(os.path.realpath(cible), racine)}").stdout
+                objet = f"{sha}:{os.path.relpath(os.path.realpath(cible), racine)}"
+                commite = (subprocess.run(["git", "-C", racine, "show", objet], capture_output=True, timeout=30).stdout
+                           if isinstance(attendu, bytes) else _git(racine, "show", objet).stdout)
                 if commite != attendu:
                     # `revert` remet aussi le disque en l'état d'avant : la
                     # version de l'autre écrivain et les témoins disparaîtraient.

@@ -176,6 +176,46 @@ try:
     code, r = joindre(idl, "vide.png", b"")
     verifier("un fichier vide est refusé", code == 400, (code, r))
 
+    # Relecture #328 : durcissements.
+    # n° 3 — un dossier de rangement qui est un lien n'est pas suivi.
+    cible_lien = os.path.realpath(tempfile.mkdtemp(prefix="obsia-pj-dehors-"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "beta", "carnets"))
+    carnet_b = "PROJETS/beta/carnets/2026-12-13-beta.md"
+    open(os.path.join(coffre, carnet_b), "w").write("---\nprojet: beta\nagent: assistant\nstatut: en cours\n---\n")
+    os.symlink(cible_lien, os.path.join(coffre, "PROJETS", "beta", "documents"))
+    code, s_b = requete("POST", "/sessions", json.dumps({"chantier": carnet_b}).encode(), {"Content-Type": "application/json"})
+    code, r = joindre(s_b.get("id"), "capture.png", PNG)
+    verifier("relecture #328 : documents/ qui est un lien — refusé, rien écrit hors du coffre",
+             code == 400 and os.listdir(cible_lien) == [], (code, r, os.listdir(cible_lien)))
+    # n° 1 — une longueur illisible est une faute du client (400), et la
+    # connexion ne survit pas à un envoi (un corps plus long que annoncé ne
+    # devient pas la requête suivante).
+    import http.client
+    hote, port = srv.server_address[:2]
+    cx = http.client.HTTPConnection(hote, port, timeout=10)
+    cx.putrequest("POST", f"/sessions/{idl}/pieces-jointes?token=j")
+    cx.putheader("X-Nom-Fichier", "a.png"); cx.putheader("Content-Length", "abc"); cx.endheaders()
+    rep = cx.getresponse(); rep.read()
+    verifier("relecture #328 : Content-Length illisible → 400", rep.status == 400, rep.status)
+    cx = http.client.HTTPConnection(hote, port, timeout=10)
+    cx.request("POST", f"/sessions/{idl}/pieces-jointes?token=j", body=PNG, headers={"X-Nom-Fichier": "a.png"})
+    rep = cx.getresponse(); rep.read()
+    # Le serveur parle HTTP/1.0 et ferme déjà chaque connexion ; le gestionnaire
+    # la ferme aussi explicitement, si le protocole change un jour.
+    verifier("relecture #328 : la connexion se ferme après un envoi", rep.will_close is True, rep.version)
+    # n° 2 — le commit ne prend que le contenu envoyé, binaire compris.
+    from obsia_ui import ligne_de_tour
+    chemin_b = os.path.join(coffre, "PROJETS", "alpha", "documents", "temoin.png")
+    open(chemin_b, "wb").write(b"\x89PNG change par un autre")
+    try:
+        ligne_de_tour.commiter_ecriture(coffre, [chemin_b], "essai", cible=chemin_b, attendu=PNG)
+        refuse = False
+    except ligne_de_tour.LigneRefusee:
+        refuse = True
+    verifier("relecture #328 : un fichier binaire changé depuis l'envoi n'est pas commité",
+             refuse and "temoin.png" not in git("log", "--name-only", "--format="), refuse)
+    os.unlink(chemin_b)
+
     # 5. sans chantier : dossier de données, rien dans le coffre
     code, r = joindre(idl, "photo.png", PNG)
     dossier = os.path.join(donnees, "pieces-jointes", idl)
