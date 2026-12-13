@@ -468,10 +468,17 @@
                  20 Mo sont revérifiés par le serveur. -->
             <div id="joindre-session" class="joindre-session">
               <button type="button" class="nom-version" id="titre-joindre" aria-expanded="false" aria-controls="liste-joindre">Joindre ▾</button>
+              <!-- 2026-12-13 (retour de test Android) : deux entrées. « Photo »
+                   n'accepte que des images (galerie, appareil photo) ; « Fichier »
+                   que des documents (gestionnaire de fichiers). Chacune est une
+                   étiquette liée à son champ : le navigateur l'ouvre comme un vrai
+                   toucher, jamais par un clic de script. -->
               <ul id="liste-joindre" class="serveurs-mcp" hidden>
-                <li><button type="button" class="nom-version" id="bouton-joindre-fichier">Photo ou fichier</button></li>
+                <li><label class="nom-version" for="champ-piece-photo">Photo</label></li>
+                <li><label class="nom-version" for="champ-piece-fichier">Fichier</label></li>
               </ul>
-              <input type="file" id="champ-piece-jointe" hidden accept=".png,.jpg,.jpeg,.webp,.heic,.pdf,.txt,.md,.csv,.docx,.xlsx,image/png,image/jpeg,image/webp,image/heic,application/pdf">
+              <input type="file" id="champ-piece-photo" class="champ-piece" hidden accept="image/*,.png,.jpg,.jpeg,.webp,.heic">
+              <input type="file" id="champ-piece-fichier" class="champ-piece" hidden accept=".pdf,.txt,.md,.csv,.docx,.xlsx,application/pdf,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
             </div>
             <!-- Le niveau ne vaut que pour la session ouverte (niveaux,
                  tranche B) ; le défaut de la version se règle dans Agents. -->
