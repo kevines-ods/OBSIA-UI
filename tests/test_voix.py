@@ -397,18 +397,16 @@ def main():
     condition_ecoute = "tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible" in page
     # US-4 tient : l'interface n'offre **aucun** sélecteur de dossier, à aucun
     # moment. Depuis le 2026-12-13 (décision de Kev, pièces jointes), elle
-    # porte les seuls sélecteurs de fichier des pièces jointes — deux depuis le
-    # retour de test Android (`#champ-piece-photo`, `#champ-piece-fichier`) —,
-    # qui joignent un fichier au message : un fichier à transmettre, jamais un
+    # porte le seul sélecteur de fichier des pièces jointes (`#champ-piece-jointe`,
+    # une entrée depuis le second retour de test Android), qui joint un fichier
+    # au message : un fichier à transmettre, jamais un
     # dossier de travail. La dictée sans micro ne passe pas par lui : elle ne
     # se fera pas par un fichier tant que l'interface n'est pas servie en
     # HTTPS — c'est une limite dite, pas un oubli (carnet de la phase 16).
     entrees_file = re.findall(r"<input\b[^>]*\btype=\"?file\"?[^>]*>", page)
-    ids_attendus = ['id="champ-piece-photo"', 'id="champ-piece-fichier"']
-    seule_piece_jointe = (len(entrees_file) == 2
-                          and all(any(i in e for e in entrees_file) for i in ids_attendus))
+    seule_piece_jointe = len(entrees_file) == 1 and 'id="champ-piece-jointe"' in entrees_file[0]
     verifier(
-        "les seuls sélecteurs de fichier sont ceux des pièces jointes, Photo et Fichier (US-4, 2026-12-13)",
+        "un seul sélecteur de fichier dans la page, celui des pièces jointes (US-4, 2026-12-13)",
         seule_piece_jointe,
         preciser(seule_piece_jointe, f"sélecteurs de fichier trouvés : {entrees_file}"),
     )

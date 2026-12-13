@@ -939,8 +939,8 @@ function choisirPieceJointe(e) {
   afficherPieceJointe();
   });
 }
-// Par leurs identifiants : le DOM simulé des tests n'a pas `querySelectorAll`.
-for (const champ of ["champ-piece-photo", "champ-piece-fichier"].map((id) => document.getElementById(id))) {
+{
+  const champ = document.getElementById("champ-piece-jointe");
   champ.onchange = choisirPieceJointe;
   // Vidé à chaque ouverture : après une annulation, ou pour reprendre le même
   // fichier, le choix suivant déclenche bien `change`.

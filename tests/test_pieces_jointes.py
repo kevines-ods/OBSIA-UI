@@ -236,21 +236,19 @@ try:
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
         o, d = m.get("ouvert", {}), m.get("deplie", {})
-        verifier("page : le « + » porte une ligne « Joindre ▾ », repliée",
+        verifier("page : le « + » porte une ligne « Joindre ▾ », repliée, entrée cachée",
                  (o.get("ligne") or {}).get("texte") == "Joindre ▾" and (o.get("ligne") or {}).get("deplie") == "false"
-                 and o.get("entrees") == [], str(o))
-        verifier("page : dépliée, elle propose « Photo » et « Fichier », chacune liée à son champ",
-                 d.get("entrees") == [{"texte": "Photo", "pour": "champ-piece-photo"},
-                                      {"texte": "Fichier", "pour": "champ-piece-fichier"}], str(d.get("entrees")))
-        ap, af = d.get("acceptPhoto") or "", d.get("acceptFichier") or ""
-        verifier("page : « Photo » n'accepte que des images (galerie, appareil photo)",
-                 "image/*" in ap and ".heic" in ap and not any(x in ap for x in (".pdf", ".docx", ".csv", ".txt")), ap)
-        verifier("page : « Fichier » n'accepte que des documents (gestionnaire de fichiers)",
-                 all(x in af for x in (".pdf", ".docx", ".xlsx", ".csv", ".txt", ".md"))
-                 and "image/" not in af and ".png" not in af and ".exe" not in af, af)
+                 and not (o.get("entree") or {}).get("visible"), str(o))
+        e = d.get("entree") or {}
+        verifier("page : dépliée, une seule entrée « Joindre un fichier », au doigt (≥ 44 px)",
+                 e.get("texte") == "Joindre un fichier" and e.get("visible") is True and e.get("hauteur", 0) >= 44, str(e))
+        verifier("page : le champ natif couvre l'entrée et reçoit le toucher (ni étiquette ni champ caché)",
+                 e.get("couvre") is True and e.get("auDoigt") is True and e.get("cache") is False, str(e))
+        verifier("page : aucune liste imposée au sélecteur — Android ouvre son gestionnaire de fichiers",
+                 e.get("accept") in (None, ""), str(e.get("accept")))
         js = open(os.path.join(os.path.dirname(ICI), "obsia_ui", "static", "terminal.js"), encoding="utf-8").read()
         verifier("page : aucun champ de pièce jointe ouvert par un clic de script",
-                 not re.search(r"champ-piece-(photo|fichier|jointe)\"\)\.click\(", js), "un .click() par script subsiste")
+                 not re.search(r"champ-piece-[a-z]+\"\)\.click\(", js), "un .click() par script subsiste")
         rf = m.get("refuse", {})
         verifier("page : un type refusé le dit tout de suite, et rien ne s'attache",
                  rf.get("etiquette") is None and "outil.exe" in (rf.get("refus") or ""), str(rf))
