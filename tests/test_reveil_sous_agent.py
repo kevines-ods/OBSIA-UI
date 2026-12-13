@@ -309,8 +309,13 @@ def main():
     verifier("et l'échec se dit sur la carte",
              bool(publies11) and "compte rendu non remis" in (publies11[-1].get("reveil") or ""),
              f"{publies11}")
+    # Le fil se retire au tour de boucle qui voit la file vide, **après** le
+    # lancement du compte rendu : on attend ce retrait au lieu de le lire une
+    # fois — lu trop tôt sur un runner lent, il faisait tomber la CI au hasard
+    # (2026-12-11 à 13 ; reproduit en ralentissant le lancement de 0,2 s). Un
+    # fil qui ne se retire jamais fait toujours tomber la vérification.
     verifier("et la conversation n'est pas laissée sans fil",
-             session11.id not in faux11.deps.reveils.actifs, f"{faux11.deps.reveils.actifs}")
+             attendre(lambda: session11.id not in faux11.deps.reveils.actifs), f"{faux11.deps.reveils.actifs}")
     reveiller(faux11, session11.id, carte(tache="onze-troisieme"))
     verifier("le compte rendu suivant est déroulé normalement",
              attendre(lambda: len(faux11.lances) == 2), f"{len(faux11.lances)}")
@@ -406,8 +411,9 @@ def main():
     reveiller(faux16, session16.id, carte(tache="seize-premier"))
     verifier("un compte rendu arrivé pendant le retrait du fil est déroulé",
              attendre(lambda: len(faux16.lances) == 2), f"{len(faux16.lances)}")
+    # Même course qu'au scénario 11 : le retrait suit le dernier lancement.
     verifier("et la conversation n'est pas laissée avec un fil fantôme",
-             session16.id not in reveils16.actifs, f"{reveils16.actifs}")
+             attendre(lambda: session16.id not in reveils16.actifs), f"{reveils16.actifs}")
 
     # -- 17. un compte rendu hostile ne sort pas de son bloc -------------------
     # Re-vérification #131, point B : les bornes étaient fixes, donc recopiables
