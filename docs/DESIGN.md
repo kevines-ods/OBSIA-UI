@@ -436,6 +436,23 @@ ou rouge pour décorer » (§3) cède, comme pour OBSIA, à une couleur que l'ut
 **choisit** ; les couleurs d'état restent celles du thème. Une réserve : l'accent
 Orange reste proche de l'ambre d'avertissement.
 
+### Les pièces jointes (2026-12-13)
+
+Le « + » d'Envoyer porte une ligne **« Joindre ▾ » → « Photo ou fichier »** : le
+sélecteur du système (au téléphone : appareil photo, galerie, fichiers). Le
+fichier choisi s'affiche en **étiquette** au-dessus de la saisie (📎 nom · taille,
+✕ pour l'ôter) et part avec le message suivant, dont il peut être le seul contenu.
+
+- **Liste fermée**, 20 Mo au plus : PNG, JPEG, WebP, HEIC ; PDF, texte, Markdown,
+  CSV, Word, Excel. La page refuse tout de suite (type, taille) ; le serveur
+  revérifie, **contenu compris** (premiers octets).
+- **Rangement** : session de chantier → `documents/` du projet, créé s'il manque,
+  et **commité seul** par l'interface ; sans chantier → dossier de données.
+- **Transmission** : le message porte « Pièce jointe : `<chemin>` » ; l'agent
+  ouvre le fichier avec ses outils. L'image n'est pas envoyée telle quelle au
+  modèle (tranche ultérieure).
+- Un fichier à la fois ; pas d'aperçu dans le fil. Épreuve : `tests/test_pieces_jointes.py`.
+
 ### Les réponses en Markdown (2026-12-11)
 
 Le fil montrait les signes de mise en page des agents tels quels (`**`, `#`, « ``` »).

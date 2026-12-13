@@ -58,6 +58,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-2** — En tant qu'utilisateur, je veux qu'elle me présente mes chantiers en cours quand je veux en changer, afin de choisir sans parcourir le coffre à la main. *Le geste vit en mode complet ; en mode simple, c'est la conversation qui y ramène.*
 - **US-3** — En tant qu'utilisateur, je veux qu'elle reconnaisse d'elle-même le projet et le chantier en cours et charge l'agent qui convient, afin de ne plus le désigner ni réexpliquer le contexte. *En mode simple, elle ne le nomme pas et ne charge aucun agent de chantier d'office : le fil part sur `assistant`, et n'en change que si on le demande (US-35). Le chantier, lui, n'est pas perdu — c'est la session qui le porte (critère 15).*
 - **US-4** — En tant qu'utilisateur, je veux ne jamais avoir à désigner un dossier de travail, afin de ne plus refaire ce geste à chaque session.
+  - *Précision datée du 2026-12-13 (décision de Kev, pièces jointes)* : joindre un **fichier** au message n'est pas désigner un dossier de travail. L'interface porte un seul sélecteur de fichier, celui des pièces jointes du « + » ; aucun sélecteur de dossier.
 
 **Là où tournent OBSIA et le coffre**
 

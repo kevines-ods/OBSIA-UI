@@ -15,8 +15,11 @@ import queue
 import threading
 import time
 import traceback
+import urllib.parse
 from typing import Callable
+from .. import pieces_jointes as module_pieces_jointes
 from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
 from . import commun
@@ -86,6 +89,47 @@ def _fermer_apres(flux, boite):
 
 class SessionsMixin:
     """Les sessions d'agents : création, tours, permissions, délégation, flux"""
+
+    def _post_piece_jointe(self, id_session: str) -> None:
+        """Une pièce jointe (2026-12-13) : vérifiée (liste fermée, premiers
+        octets, 20 Mo), rangée — `documents/` du projet pour un chantier,
+        dossier de données sinon —, commitée seule dans le coffre. Rend le
+        chemin absolu, que la page ajoute au message."""
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        try:
+            nom = urllib.parse.unquote(self.headers.get("X-Nom-Fichier", ""))
+            octets = self._corps_brut(module_pieces_jointes.TAILLE_MAX)
+        except CorpsInvalide:
+            self._json(413, {"erreur": "Fichier trop gros : 20 Mo au plus."})
+            return
+        try:
+            module_pieces_jointes.verifier(nom, octets)
+            coffre = self.deps.config.chemin_coffre
+            dossier, dans_coffre = module_pieces_jointes.dossier_de_rangement(
+                coffre, self.deps.config.dossier_donnees, session)
+            chemin = module_pieces_jointes.ranger(dossier, nom, octets)
+        except module_pieces_jointes.PieceRefusee as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except OSError as exc:
+            self._json(500, {"erreur": f"Le fichier n'a pas pu être rangé : {exc.strerror or exc}."})
+            return
+        reponse = {"chemin": chemin, "commit": ""}
+        if dans_coffre:
+            relatif = os.path.relpath(chemin, os.path.realpath(coffre))
+            try:
+                reponse["commit"] = ligne_de_tour.commiter_ecriture(
+                    coffre, [chemin], f"obsia-ui : pièce jointe — {relatif}")
+            except ligne_de_tour.LigneRefusee as exc:
+                reponse["avis"] = f"Fichier rangé, non commité : {exc}."
+            try:
+                ecritures.journaliser(os.path.realpath(coffre), f"interface : pièce jointe rangée — {relatif}")
+            except OSError:
+                pass
+        self._json(201, reponse)
 
     def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
         self._json(

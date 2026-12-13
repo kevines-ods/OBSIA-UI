@@ -251,6 +251,12 @@ class SocleMixin:
             self._dicter()
             return
 
+        if len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "pieces-jointes":
+            # Pièce jointe (2026-12-13) : le corps est le fichier, pas du JSON —
+            # même raison que la dictée.
+            self._post_piece_jointe(morceaux[1])
+            return
+
         if morceaux and morceaux[0] == "terminal" and not self.deps.config.terminal_actif:
             self._json(404, {"erreur": "le terminal est éteint sur ce serveur (OBSIA_UI_TERMINAL=1 l'allume)"})
             return

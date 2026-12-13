@@ -904,11 +904,58 @@ document.getElementById("bouton-arreter").onclick = () => {
   });
 };
 
+// Les pièces jointes (2026-12-13) : un fichier à la fois, gardé ici jusqu'à
+// l'envoi. La liste fermée et la taille se vérifient tout de suite (le refus
+// se dit sans rien envoyer) ; le serveur revérifie, contenu compris.
+const PIECES_ACCEPTEES = [".png", ".jpg", ".jpeg", ".webp", ".heic", ".pdf", ".txt", ".md", ".csv", ".docx", ".xlsx"];
+const PIECE_TAILLE_MAX = 20 * 1024 * 1024;
+let pieceJointe = null;
+function tailleLisible(o) {
+  return o < 1024 ? `${o} o` : o < 1024 * 1024 ? `${Math.round(o / 1024)} Ko` : `${(o / 1024 / 1024).toFixed(1)} Mo`;
+}
+function afficherPieceJointe() {
+  const bloc = document.getElementById("piece-jointe");
+  if (!bloc) return;
+  bloc.hidden = !pieceJointe;
+  document.getElementById("piece-jointe-nom").textContent = pieceJointe
+    ? `📎 ${pieceJointe.name} · ${tailleLisible(pieceJointe.size)}` : "";
+}
+document.getElementById("titre-joindre").onclick = () => {
+  const liste = document.getElementById("liste-joindre");
+  liste.hidden = !liste.hidden;
+  document.getElementById("titre-joindre").setAttribute("aria-expanded", liste.hidden ? "false" : "true");
+};
+document.getElementById("bouton-joindre-fichier").onclick = () => document.getElementById("champ-piece-jointe").click();
+document.getElementById("champ-piece-jointe").onchange = (e) => tenter(async () => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const extension = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!PIECES_ACCEPTEES.includes(extension)) {
+    throw new Refus(0, `Type de fichier non accepté : « ${f.name} ». Acceptés : images (PNG, JPEG, WebP, HEIC), PDF, texte, Markdown, CSV, Word, Excel.`);
+  }
+  if (f.size > PIECE_TAILLE_MAX) throw new Refus(0, `« ${f.name} » dépasse 20 Mo.`);
+  pieceJointe = f;
+  afficherPieceJointe();
+});
+document.getElementById("piece-jointe-oter").onclick = () => { pieceJointe = null; afficherPieceJointe(); };
+
 document.getElementById("bouton-lancer").onclick = () => {
   return tenter(async () => {
     const champ = document.getElementById("instruction");
-    if (!champ.value.trim()) return;
-    await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction: champ.value });
+    if (!champ.value.trim() && !pieceJointe) return;
+    let instruction = champ.value;
+    if (pieceJointe) {
+      // Le fichier part d'abord : un refus du serveur arrête l'envoi, et le
+      // message comme la pièce restent là pour corriger.
+      const rep = await appelAudio(`/sessions/${idSessionCourante}/pieces-jointes`, pieceJointe, {
+        "X-Nom-Fichier": encodeURIComponent(pieceJointe.name), "Content-Type": "application/octet-stream" });
+      const { chemin } = await rep.json();
+      instruction = `${instruction.trim()}${instruction.trim() ? "\n\n" : ""}Pièce jointe : \`${chemin}\``;
+    }
+    await appel("POST", `/sessions/${idSessionCourante}/tours`, { instruction });
+    pieceJointe = null;
+    afficherPieceJointe();
     champ.value = "";
     if (typeof Event === "function") champ.dispatchEvent(new Event("input"));  // la saisie reprend sa hauteur
     // 2026-11-18 (retour de Kev) : le message n'apparaissait qu'au retour dans

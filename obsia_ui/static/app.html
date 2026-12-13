@@ -440,6 +440,7 @@
            compte et « Réinitialiser » passent dans le menu « + ». Elle ne
            s'affiche que si une limite est connue (fenêtre ou seuil). -->
       <div id="jauge-fine" class="jauge-fine" aria-hidden="true" hidden><span class="jauge-fine-remplie"></span></div>
+      <div id="piece-jointe" class="piece-jointe" hidden><span id="piece-jointe-nom"></span><button type="button" id="piece-jointe-oter" class="geste" aria-label="Ôter la pièce jointe" title="Ôter la pièce jointe">✕</button></div>
       <textarea id="instruction" rows="3" placeholder="Lancer une tâche…" disabled></textarea>
       <!-- Phase 29 (US-86) : « Arrêter », un carré à côté d'« Envoyer » ;
            actif seulement pendant qu'un tour tourne. -->
@@ -462,6 +463,16 @@
                  modèle, parmi les favoris ; la version et sa configuration
                  restent. Caché sans session ou pour une équipe. -->
             <div id="menu-modeles-session" role="group" aria-labelledby="titre-modeles-session" tabindex="-1" hidden></div>
+            <!-- Les pièces jointes (2026-12-13) : une photo, une capture ou un
+                 fichier, joint au message suivant. La liste fermée et les
+                 20 Mo sont revérifiés par le serveur. -->
+            <div id="joindre-session" class="joindre-session">
+              <button type="button" class="nom-version" id="titre-joindre" aria-expanded="false" aria-controls="liste-joindre">Joindre ▾</button>
+              <ul id="liste-joindre" class="serveurs-mcp" hidden>
+                <li><button type="button" class="nom-version" id="bouton-joindre-fichier">Photo ou fichier</button></li>
+              </ul>
+              <input type="file" id="champ-piece-jointe" hidden accept=".png,.jpg,.jpeg,.webp,.heic,.pdf,.txt,.md,.csv,.docx,.xlsx,image/png,image/jpeg,image/webp,image/heic,application/pdf">
+            </div>
             <!-- Le niveau ne vaut que pour la session ouverte (niveaux,
                  tranche B) ; le défaut de la version se règle dans Agents. -->
             <select id="choix-niveau" aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
