@@ -438,10 +438,13 @@ Orange reste proche de l'ambre d'avertissement.
 
 ### Les pièces jointes (2026-12-13)
 
-Le « + » d'Envoyer porte une ligne **« Joindre ▾ »**, qui déplie deux entrées :
-**« Photo »** (images seules : galerie, appareil photo) et **« Fichier »**
-(documents seuls : gestionnaire de fichiers). Chacune est une étiquette liée à son
-champ, jamais un clic de script (retour de test Android du 2026-12-13). Le
+Le « + » d'Envoyer porte une ligne **« Joindre ▾ »**, qui déplie une entrée,
+**« Joindre un fichier »** : sans liste imposée, Android ouvre son gestionnaire de
+fichiers, d'où l'on va aux photos ou aux documents. Le champ natif est posé,
+invisible, par-dessus l'entrée et reçoit le toucher lui-même. Deux essais sur
+Android (2026-12-13) l'ont décidé : un bouton qui relaie le clic par script, puis
+deux étiquettes « Photo » / « Fichier » vers des champs cachés, aiguillaient mal
+le geste. Le
 fichier choisi s'affiche en **étiquette** au-dessus de la saisie (📎 nom · taille,
 ✕ pour l'ôter) et part avec le message suivant, dont il peut être le seul contenu.
 

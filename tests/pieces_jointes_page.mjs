@@ -10,18 +10,20 @@ const ETAT = `(() => {
   const visible = (x) => !!x && x.getClientRects().length > 0;
   return {
     ligne: (() => { const l = document.getElementById("titre-joindre"); return l ? { texte: l.textContent.trim(), deplie: l.getAttribute("aria-expanded"), visible: visible(l) } : null; })(),
-    // 2026-12-13 (retour de test Android) : deux entrées, chacune une étiquette
-    // liée à son propre champ — jamais un clic par script sur un champ caché.
-    entrees: [...document.querySelectorAll("#liste-joindre label")].filter(visible)
-      .map((l) => ({ texte: l.textContent.trim(), pour: l.getAttribute("for") })),
-    acceptPhoto: document.getElementById("champ-piece-photo")?.getAttribute("accept") || null,
-    acceptFichier: document.getElementById("champ-piece-fichier")?.getAttribute("accept") || null,
+    // 2026-12-13, second retour de test Android : une seule entrée, dont le
+    // champ natif est lui-même la zone touchée (posé, invisible, par-dessus).
+    entree: (() => { const z = document.getElementById("zone-joindre"); const c = document.getElementById("champ-piece-jointe");
+      if (!z || !c) return null; const rz = z.getBoundingClientRect(), rc = c.getBoundingClientRect();
+      const centre = document.elementFromPoint(rz.left + rz.width / 2, rz.top + rz.height / 2);
+      return { texte: z.textContent.trim(), visible: visible(z), hauteur: Math.round(rz.height),
+               couvre: rc.width >= rz.width - 1 && rc.height >= rz.height - 1, auDoigt: centre === c,
+               accept: c.getAttribute("accept"), cache: c.hidden }; })(),
     etiquette: visible(e) ? e.textContent.replace(/\\s+/g, " ").trim() : null,
     refus: (() => { const r = document.getElementById("refus"); return r && getComputedStyle(r).display !== "none" ? r.textContent.trim() : null; })(),
     saisie: document.getElementById("instruction").value,
   };
 })()`;
-const choisir = (nom, type, octets, champId = "champ-piece-photo") => `(() => {
+const choisir = (nom, type, octets, champId = "champ-piece-jointe") => `(() => {
   const f = new File([new Uint8Array(${JSON.stringify(octets)})], ${JSON.stringify(nom)}, { type: ${JSON.stringify(type)} });
   const d = new DataTransfer(); d.items.add(f);
   const champ = document.getElementById(${JSON.stringify(champId)});
@@ -42,7 +44,7 @@ try {
   await attendre(200);
   emettre({ scenario: "deplie", ...(await n.evaluer(ETAT)) });
   // Un type refusé : dit tout de suite, rien ne s'attache.
-  await n.evaluer(choisir("outil.exe", "application/octet-stream", [0x4d, 0x5a], "champ-piece-fichier"));
+  await n.evaluer(choisir("outil.exe", "application/octet-stream", [0x4d, 0x5a]));
   await attendre(300);
   emettre({ scenario: "refuse", ...(await n.evaluer(ETAT)) });
   // Une capture : l'étiquette s'affiche ; ✕ l'ôte ; on la remet.

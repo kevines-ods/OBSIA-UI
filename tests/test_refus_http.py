@@ -216,11 +216,9 @@ GESTES_ATTENDUS = [
     "bouton-version-defaut:keydown",
     # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).
     "bouton-voix:click",
-    # 2026-12-13 : pièces jointes — gestes locaux (Photo, Fichier) ; l'envoi passe par « Envoyer ».
-    "champ-piece-fichier:change",
-    "champ-piece-fichier:click",
-    "champ-piece-photo:change",
-    "champ-piece-photo:click",
+    # 2026-12-13 : pièces jointes — gestes locaux ; l'envoi passe par « Envoyer ».
+    "champ-piece-jointe:change",
+    "champ-piece-jointe:click",
     "chantiers:click",
     # Tranche 2b du carnet bornes : choisir un niveau de coupure des sorties
     # d'outils — une écriture au serveur (`POST /bornes`).
