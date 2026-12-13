@@ -166,8 +166,6 @@ GESTES_ATTENDUS = [
     "bouton-fournisseurs:click",
     # 2026-12-11 : Réglages → Installer l'application. Geste local, aucune route.
     "bouton-installer:click",
-    # 2026-12-13 : pièces jointes — gestes locaux ; l'envoi passe par « Envoyer ».
-    "bouton-joindre-fichier:click",
     "bouton-lancer:click",
     # Phase 13 : lire la liste des serveurs MCP (une lecture, aucun refus
     # possible du côté du coffre) puis en embarquer un, qui écrit — dans le
@@ -218,7 +216,11 @@ GESTES_ATTENDUS = [
     "bouton-version-defaut:keydown",
     # 2026-11-16 : l'entrée Configuration → Voix (née du registre des modules).
     "bouton-voix:click",
-    "champ-piece-jointe:change",
+    # 2026-12-13 : pièces jointes — gestes locaux (Photo, Fichier) ; l'envoi passe par « Envoyer ».
+    "champ-piece-fichier:change",
+    "champ-piece-fichier:click",
+    "champ-piece-photo:change",
+    "champ-piece-photo:click",
     "chantiers:click",
     # Tranche 2b du carnet bornes : choisir un niveau de coupure des sorties
     # d'outils — une écriture au serveur (`POST /bornes`).

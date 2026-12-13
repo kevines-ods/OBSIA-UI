@@ -925,8 +925,8 @@ document.getElementById("titre-joindre").onclick = () => {
   liste.hidden = !liste.hidden;
   document.getElementById("titre-joindre").setAttribute("aria-expanded", liste.hidden ? "false" : "true");
 };
-document.getElementById("bouton-joindre-fichier").onclick = () => document.getElementById("champ-piece-jointe").click();
-document.getElementById("champ-piece-jointe").onchange = (e) => tenter(async () => {
+function choisirPieceJointe(e) {
+  return tenter(async () => {
   const f = e.target.files && e.target.files[0];
   e.target.value = "";
   if (!f) return;
@@ -937,7 +937,15 @@ document.getElementById("champ-piece-jointe").onchange = (e) => tenter(async () 
   if (f.size > PIECE_TAILLE_MAX) throw new Refus(0, `« ${f.name} » dépasse 20 Mo.`);
   pieceJointe = f;
   afficherPieceJointe();
-});
+  });
+}
+// Par leurs identifiants : le DOM simulé des tests n'a pas `querySelectorAll`.
+for (const champ of ["champ-piece-photo", "champ-piece-fichier"].map((id) => document.getElementById(id))) {
+  champ.onchange = choisirPieceJointe;
+  // Vidé à chaque ouverture : après une annulation, ou pour reprendre le même
+  // fichier, le choix suivant déclenche bien `change`.
+  champ.onclick = () => { champ.value = ""; };
+}
 document.getElementById("piece-jointe-oter").onclick = () => { pieceJointe = null; afficherPieceJointe(); };
 
 document.getElementById("bouton-lancer").onclick = () => {

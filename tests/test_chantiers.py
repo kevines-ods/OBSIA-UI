@@ -351,10 +351,11 @@ def main() -> int:
     # **aucun** sélecteur de dossier de travail, à aucun moment. » Un navigateur
     # ne désigne un dossier que par un `<input type="file">` qui porte
     # `webkitdirectory` (ou `directory`) : aucun ne doit apparaître. Depuis le
-    # 2026-12-13 (décision de Kev, pièces jointes), la page porte **un seul**
-    # sélecteur de **fichier**, `#champ-piece-jointe`, qui joint un fichier au
-    # message — jamais un dossier ; aucun autre, ni dans la page ni créé par un
-    # script.
+    # 2026-12-13 (décision de Kev, pièces jointes), la page porte les seuls
+    # sélecteurs de **fichier** des pièces jointes — `#champ-piece-photo` et
+    # `#champ-piece-fichier` depuis le retour de test Android —, qui joignent un
+    # fichier au message, jamais un dossier ; aucun autre, ni dans la page ni
+    # créé par un script.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from page_source import lire_page
     import re as re_us4
@@ -366,8 +367,9 @@ def main() -> int:
         "un attribut de sélection de dossier dans obsia_ui/static/",
     )
     verifier(
-        "US-4 : un seul sélecteur de fichier, celui des pièces jointes (2026-12-13)",
-        len(selecteurs) == 1 and re_us4.search(r'<input[^>]*id="champ-piece-jointe"[^>]*type="file"|<input[^>]*type="file"[^>]*id="champ-piece-jointe"', page) is not None,
+        "US-4 : les seuls sélecteurs de fichier sont ceux des pièces jointes, Photo et Fichier (2026-12-13)",
+        len(selecteurs) == 2 and all(
+            re_us4.search(r'<input[^>]*type="file"[^>]*id="%s"' % i, page) for i in ("champ-piece-photo", "champ-piece-fichier")),
         f"sélecteurs de fichier trouvés : {len(selecteurs)}",
     )
 
