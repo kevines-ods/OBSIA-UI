@@ -162,7 +162,10 @@ def main():
         tours = [t for t in appel("GET", f"/sessions/{sid}")[1].get("tours", []) if t.get("sous_agent")]
         return tours[position] if len(tours) >= abs(position) else {}
 
-    def attendre(sid, condition, essais=300):
+    # 2026-12-13 : 1200 × 0,05 s = 60 s au plus. Avec 15 s, un runner chargé
+    # rendait la carte d'avant et le test vérifiait une carte périmée (CI de
+    # #331 ; reproduit en faisant traîner le tour de réveil de 12 s).
+    def attendre(sid, condition, essais=1200):
         for _ in range(essais):
             t = dernier_tour(sid)
             if condition(t):
@@ -175,11 +178,15 @@ def main():
         conversation est encore occupée par ce tour, le serveur répond 409 —
         par choix, pas par panne : on réessaie au lieu de perdre le tour.
         """
-        for _ in range(200):
+        # 60 s au plus (ce que dure, sur un runner chargé, le tour de réveil
+        # qui suit un compte rendu), et une expiration qui se dit : sans quoi le
+        # test continuait sur la carte du tour précédent (2026-12-13).
+        for _ in range(1200):
             st, _ = appel("POST", f"/sessions/{sid}/tours", {"instruction": texte})
             if st != 409:
                 return st
             time.sleep(0.05)
+        verifier(f"le tour « {texte[:40]} » a pu être lancé (la conversation s'est libérée en 60 s)", False, f"toujours 409")
         return st
 
     def carte(t):
