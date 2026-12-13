@@ -348,17 +348,27 @@ def main() -> int:
     )
 
     # La décision produit la plus littérale de la phase : « Elle n'affiche
-    # **aucun** sélecteur de dossier de travail, à aucun moment. » Un sélecteur,
-    # dans une page, c'est un `<input type="file">` — le seul moyen qu'un
-    # navigateur offre de désigner un dossier. Il n'y en a pas, et il ne doit pas
-    # en apparaître un.
+    # **aucun** sélecteur de dossier de travail, à aucun moment. » Un navigateur
+    # ne désigne un dossier que par un `<input type="file">` qui porte
+    # `webkitdirectory` (ou `directory`) : aucun ne doit apparaître. Depuis le
+    # 2026-12-13 (décision de Kev, pièces jointes), la page porte **un seul**
+    # sélecteur de **fichier**, `#champ-piece-jointe`, qui joint un fichier au
+    # message — jamais un dossier ; aucun autre, ni dans la page ni créé par un
+    # script.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from page_source import lire_page
+    import re as re_us4
     page = lire_page()  # un sélecteur créé par le script compte aussi
+    selecteurs = re_us4.findall(r"type=[\"']?file", page)
     verifier(
         "US-4 : l'interface n'offre aucun sélecteur de dossier, à aucun moment",
-        'type="file"' not in page and "webkitdirectory" not in page,
-        "aucun <input type=file> dans obsia_ui/static/app.html",
+        not re_us4.search(r"webkitdirectory|mozdirectory|\bdirectory\b", page),
+        "un attribut de sélection de dossier dans obsia_ui/static/",
+    )
+    verifier(
+        "US-4 : un seul sélecteur de fichier, celui des pièces jointes (2026-12-13)",
+        len(selecteurs) == 1 and re_us4.search(r'<input[^>]*id="champ-piece-jointe"[^>]*type="file"|<input[^>]*type="file"[^>]*id="champ-piece-jointe"', page) is not None,
+        f"sélecteurs de fichier trouvés : {len(selecteurs)}",
     )
 
     code, refus = requete(
