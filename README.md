@@ -482,6 +482,7 @@ python3 tests/test_barre_onglets.py  # au téléphone : barre d'onglets Fil, Con
 python3 tests/test_panneaux_sans_blancs.py  # au téléphone : aucun panneau n'affiche l'indentation du gabarit comme des lignes vides
 python3 tests/test_saisie_compacte.py  # au téléphone : fine jauge au-dessus du champ, contexte dans le menu « + », champ qui grandit
 python3 tests/test_couleurs.py  # couleurs Bleu, OBSIA (vert du logo), Violet : contrastes du CSS, choix dans Apparence
+python3 tests/test_variables_css.py  # toute variable CSS citée sans repli est définie (sinon la déclaration entière tombe en silence)
 python3 tests/test_reponse_markdown.py  # réponses en Markdown : titres, gras, listes, code avec Copier, choix cliquables, sans injection
 python3 tests/test_mesures_doigt.py  # au doigt : aucune cible sous 44 px, aucun champ sous 16 px, cadre visible au repos (DESIGN §1 bis)
 python3 tests/test_points_travail.py  # trois points ondulent dans la bulle d'un tour en cours ; immobiles si moins de mouvement (DESIGN §5)
