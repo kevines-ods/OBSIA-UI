@@ -1661,3 +1661,66 @@ par ligne.
   niveau fait tomber le cran ; l'échéance relue après coupure ne s'élargit
   pas une fois passée ; l'épreuve de page mesure l'option, le mot et le
   temps restant. *Bloquée par* : rien.
+
+## Chantier « l'agent réveillé par la CI » (planifié le 2026-12-14)
+
+Origine : piste du 2026-12-13, vécue le 2026-12-14 — une CI de 52 min attendue
+en silence. Cadrage : US-91 à US-94 et « L'agent réveillé par la CI » dans les
+décisions produit. Porte 3 franchie et découpage validé par Kev le 2026-12-14 ;
+contrôle de cap du `visionnaire` : **rapproche**.
+
+### Décisions structurantes
+
+- **Le canal** : un outil MCP servi par l'interface au pont de l'agent, sur la
+  voie de « proposer un sous-agent ». Il reçoit un dépôt (`propriétaire/nom`),
+  un numéro de PR et un commit ; il rend **tout de suite** un accusé (échéance)
+  ou un refus nommé. Sa fiche entre d'abord dans OBSIA, en
+  `permission: elevated` (il lit un système externe), par une PR relue.
+- **Le verdict** : un par contrôle du commit — nom, état parmi `vert`,
+  `rouge`, `n'a pas tourné`, `annulé`, `expiré` — et le lien de son journal.
+  Le réveil porte aussi le dépôt, la PR et le commit.
+- **Le réveil** : celui des sous-agents — attente d'une conversation libre,
+  compté dans les réveils consécutifs ; un message qui dit qu'il ne vient pas
+  de l'utilisateur.
+- **L'accès à GitHub** : lecture seule, par un jeton injecté dans
+  l'environnement depuis le fichier chiffré ; il ne sort jamais (réponse,
+  journal, fil).
+- **L'état durable** : une surveillance = dépôt, PR, commit, conversation,
+  échéance ; dans le dossier de données de l'interface, jamais dans le coffre.
+
+### Tranches
+
+- C1 — le cycle complet. *Livre* : l'agent demande, la ligne s'affiche au fil,
+  l'interface suit la CI du commit, et la conversation est réveillée avec un
+  verdict par contrôle quand elle finit, verte ou rouge. *Critères* : une CI
+  verte puis une CI rouge (faux GitHub local) réveillent la bonne conversation
+  avec le bon verdict par contrôle et leurs liens ; le réveil compte dans la
+  limite des réveils consécutifs (le quatrième d'affilée ne part pas) ; la
+  ligne du fil dit la PR, le commit, l'échéance ; le jeton n'apparaît ni dans
+  la réponse, ni au journal, ni au fil ; l'agent consigne son appel à son
+  carnet (fiche MCP) ; un cycle réel sur une PR de ce dépôt. *Consomme* : le
+  réveil des sous-agents. *Produit* : la forme de la surveillance et du
+  verdict ci-dessus. *Focus de revue* : PR sans contrôle (vide) ; deux
+  demandes pour le même commit (même geste deux fois) ; la conversation
+  fermée ou occupée au moment du réveil (ordre) ; GitHub qui répond 5xx ou
+  limite le débit en cours de suivi (mauvaise entrée). *Bloquée par* : rien.
+- C2 — les cas tordus. *Livre* : `n'a pas tourné`, `annulé`, l'échéance de
+  3 h et le refus immédiat d'un dépôt, d'une PR ou d'un commit illisible ou
+  étranger à la PR. *Critères* : un refus de lancement (facturation) rend
+  `n'a pas tourné`, jamais `rouge` ; une CI annulée par un nouveau push rend
+  `annulé` ; à 3 h, réveil « pas de verdict » avec l'état de chaque contrôle ;
+  chaque refus immédiat nomme sa raison. *Focus de revue* : contrôle relancé
+  à la main pendant la surveillance ; un contrôle qui n'apparaît qu'après les
+  autres. *Bloquée par* : C1.
+- C3 — survivre au redémarrage. *Livre* : la surveillance enregistrée reprend
+  au démarrage, même échéance ; une CI finie pendant la coupure réveille à la
+  reprise ; une échéance passée pendant la coupure réveille « expiré ».
+  *Critères* : arrêt puis relance du serveur en test, les trois cas ;
+  fichier d'état illisible ou corrompu → la surveillance est dite perdue au
+  fil, le service démarre. *Focus de revue* : deux instances au démarrage
+  (rejeu d'un réveil) ; conversation disparue entre-temps. *Bloquée par* : C1.
+
+### Hors périmètre
+
+- Notification au téléphone, panneau ou menu d'état de la CI, surveillance
+  automatique des PR, extrait de journal dans le verdict.

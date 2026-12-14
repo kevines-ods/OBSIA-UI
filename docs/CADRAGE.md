@@ -202,6 +202,13 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-89** — En tant qu'utilisateur, je veux que le premier tour de cette conversation reçoive **l'en-tête du carnet et son étape en cours**, pas le carnet entier : la ligne « **Étape en cours** » si elle existe, sinon la dernière entrée de « Étapes » ; à défaut, l'en-tête seul, et l'écran dit « étape en cours absente ».
 - **US-90** — En tant qu'utilisateur, je veux que ce que je vois et ce que l'agent reçoit viennent **du même fichier, relu au moment du clic** (Q8), et que le message injecté **cite le chemin du carnet** pour que l'agent le relise lui-même (§6 du contrat) : l'injection sert sa recherche, elle ne la remplace pas.
 
+**L'agent réveillé par la CI (2026-12-14)** — piste du 2026-12-13 : un agent qui attend la CI d'une PR reste muet, et l'utilisateur doit demander si elle a fini.
+
+- **US-91** — En tant qu'utilisateur, je veux que l'agent puisse **demander lui-même** la surveillance de la CI d'**un commit précis** d'une PR, sur tout dépôt GitHub que le compte de la machine peut lire ; un dépôt ou une PR illisible est **refusé tout de suite**, avec sa raison.
+- **US-92** — En tant qu'utilisateur, je veux voir dans le fil, au départ, **une ligne** qui dit la PR, le commit et l'échéance de la surveillance — sans panneau ni menu nouveau.
+- **US-93** — En tant qu'utilisateur, je veux que la conversation soit **réveillée** quand la CI finit, ou au bout de **3 h**, avec un **verdict par contrôle** — vert, rouge, n'a pas tourné, annulé ou expiré — et le lien vers son journal ; le message est visible dans le fil comme un compte rendu de sous-agent, et dit qu'il ne vient pas de moi.
+- **US-94** — En tant qu'utilisateur, je veux qu'une surveillance **survive au redémarrage** de l'interface : elle reprend avec la même échéance, et une CI finie pendant la coupure réveille l'agent à la reprise.
+
 ## Critères de succès
 
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
@@ -410,6 +417,18 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 - **Avant tout code**, une épreuve (tranche B0) prouve les deux renversements : l'interface sert un MCP au pont qu'elle pilote, et un sous-agent ne peut réellement pas écrire.
 
 - **L'unité du chantier descend au carnet** (2026-11-13, US-86 à US-90) : `lister_chantiers()` et `resoudre()` acceptent **tout** carnet en cours, plus seulement le plus récent de son dossier. Le menu garde une ligne par projet ; l'icône de fichier déplie ses carnets. `resoudre()` sert aussi les équipes et les sessions : des tests de caractérisation le fixent avant qu'on y touche.
+
+### L'agent réveillé par la CI (2026-12-14)
+
+Décidé avec l'utilisateur au terme d'une interrogation (US-91 à US-94), contrôle de cap du `visionnaire` : **rapproche**.
+
+- **Seul l'agent est prévenu** : aucune notification au téléphone.
+- **C'est l'agent qui demande**, jamais une surveillance automatique de toute PR : un réveil ne tombe que dans une conversation qui attend.
+- **La surveillance tient au commit demandé**, pas à la tête de la PR : un nouveau push est une nouvelle demande ; une CI annulée par GitHub se dit « annulé ». Le verdict ne porte jamais sur un commit que l'agent n'a pas nommé.
+- **Un refus de lancement n'est pas un échec du code** : « n'a pas tourné » (facturation, permissions, quota) se distingue de « rouge ». Le verdict ne joint aucun extrait de journal, seulement son lien.
+- **Le réveil est celui des sous-agents** : même attente d'une conversation libre, et il **compte** dans la même limite de réveils consécutifs sans message de l'utilisateur — pas de boucle pousser-attendre-corriger sans humain.
+- **Ce qui survit au redémarrage est un état de travail** (dépôt, PR, commit, échéance), dans le dossier de données de l'interface, jamais une mémoire de décision (vision Q2).
+- **GitHub se lit par un jeton en lecture seule**, chiffré par sops et injecté par l'environnement comme celui de ntfy — pas la session `gh` de la machine, dont le jeton est en clair.
 
 ## Notes
 
