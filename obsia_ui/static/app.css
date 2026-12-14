@@ -14,7 +14,7 @@
     /* US-84 (phase 27) : la bulle de vos messages. */
     --bulle-vous: #22305A; --bulle-vous-bord: #2F4380;
     --line-strong: #5E6A8F; /* 3,62:1 sur --bg, 3,09:1 sur --surface-2 (§3) */
-    --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
+    --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --radius: 8px;
   }
   /* Les barres de défilement et les contrôles natifs suivent le thème sombre :
      sans lui, le fil qui défile seul (phase 18) montrait une piste blanche. */
