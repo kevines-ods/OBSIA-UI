@@ -244,6 +244,7 @@ function terminalRecevoir(message) {
 
 // Se ranger coupe le flux de l'écran ; le shell, lui, continue (phase 15).
 function terminalCouperFlux() {
+  demandeDeFluxTerminal += 1;  // un flux qui attendait son cookie ne s'ouvrira pas
   if (sourceTerminal) {
     sourceTerminal.close();
     sourceTerminal = null;
@@ -259,10 +260,39 @@ const VEILLE_TERMINAL_MS = 20000;
 let passagesMuetsTerminal = 0;
 let veilleTerminal = null;
 function nouvelleDuTerminal() { passagesMuetsTerminal = 0; }
+// 2026-12-16 : `EventSource` ne sait pas envoyer d'en-tête, et le jeton passait
+// dans l'URL des flux, que le proxy recopie dans son journal à chaque flux
+// coupé. La page demande d'abord, jeton en en-tête, un cookie qui n'ouvre que
+// les flux ; le serveur refuse désormais le jeton dans leur URL. Un échec
+// laisse le flux s'ouvrir quand même : refusé, la veille le rouvrira, et la
+// demande du cookie avec lui.
+let cookieDeFluxObtenu = false;
+let cookieDeFluxEnCours = null;
+function demanderCookieDeFlux() {
+  if (!cookieDeFluxEnCours) {
+    cookieDeFluxEnCours = fetch("/flux/cookie", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
+      body: "{}",
+    })
+      .then((rep) => { cookieDeFluxObtenu = rep.ok; })
+      .catch(() => {})
+      .finally(() => { cookieDeFluxEnCours = null; });
+  }
+  return cookieDeFluxEnCours;
+}
+
+let demandeDeFluxTerminal = 0;
 function ouvrirFluxTerminal() {
+  const n = ++demandeDeFluxTerminal;
+  if (cookieDeFluxObtenu) { ouvrirFluxTerminalMaintenant(); return; }
+  demanderCookieDeFlux().then(() => { if (n === demandeDeFluxTerminal) ouvrirFluxTerminalMaintenant(); });
+}
+
+function ouvrirFluxTerminalMaintenant() {
   terminalRaz();
   terminalRedessiner();
-  sourceTerminal = new EventSource(`/terminal/sortie?depuis=0&token=${encodeURIComponent(jeton)}`);
+  sourceTerminal = new EventSource("/terminal/sortie?depuis=0");
   sourceTerminal.onmessage = (e) => { nouvelleDuTerminal(); return terminalRecevoir(e); };
   sourceTerminal.addEventListener("ping", nouvelleDuTerminal);
   passagesMuetsTerminal = 0;
@@ -309,6 +339,7 @@ function terminalTouche(evenement) {
 function terminalFermer() {
   return tenter(async () => {
     await appel("POST", "/terminal/fermeture", {});
+    demandeDeFluxTerminal += 1;
     if (sourceTerminal) {
       sourceTerminal.close();
       sourceTerminal = null;
@@ -376,8 +407,17 @@ function veillerLeFlux(id) {
   }, VEILLE_FLUX_MS);
 }
 
+let demandeDeFlux = 0;
 function ouvrirFlux(id) {
-  source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
+  const n = ++demandeDeFlux;
+  if (cookieDeFluxObtenu) { ouvrirFluxMaintenant(id); return; }
+  // Seule la dernière demande ouvre : une conversation quittée pendant
+  // l'attente du cookie n'ouvre pas son flux après coup.
+  demanderCookieDeFlux().then(() => { if (n === demandeDeFlux) ouvrirFluxMaintenant(id); });
+}
+
+function ouvrirFluxMaintenant(id) {
+  source = new EventSource(`/sessions/${id}/events`);
   veillerLeFlux(id);
   source.addEventListener("ping", nouvelleDuFlux);
   source.onmessage = (e) => {
@@ -595,6 +635,7 @@ function supprimerSession(id) {
     await appel("POST", `/sessions/${id}/suppression`, {});
     oublierPlis(id);
     if (id === idSessionCourante) {
+      demandeDeFlux += 1;
       if (source) { source.close(); source = null; }
       // La conversation disparaît : son filet n'a plus rien à relire.
       rangerLeFilet();

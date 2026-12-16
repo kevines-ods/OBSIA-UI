@@ -467,6 +467,7 @@ python3 tests/test_fichiers_sans_jeton.py    # les fichiers servis sans jeton : 
 python3 tests/test_etag_statiques.py   # ETag du contenu et 304 sur If-None-Match : le rechargement n'échange plus le corps (tranche 2)
 python3 tests/test_routes_get.py    # le routage GET : chaque route connue servie sous jeton, la liste figée
 python3 tests/test_routes_post.py   # le routage POST : chaque route connue répond sous jeton, les statuts et les tables figés
+python3 tests/test_flux_sans_jeton_url.py   # les flux s'ouvrent par le cookie de flux, jamais par le jeton dans l'URL
 python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
 python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la clôture des blocs de code, la carte de bout en bout ; T3a : filtre, budget, texte injecté, marque `lu:`
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus

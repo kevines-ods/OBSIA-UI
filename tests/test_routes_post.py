@@ -151,6 +151,8 @@ METHODES_POST = {
     ("favoris",): "_post_favoris",
     ("favoris", "retrait"): "_post_favoris",
     ("bornes",): "_post_bornes",
+    # Le cookie de flux (2026-12-16) : les flux sans jeton dans l'URL.
+    ("flux", "cookie"): "_post_flux_cookie",
     ("terminal",): "_post_terminal",
     ("terminal", "frappe"): "_post_pilotage_terminal",
     ("terminal", "taille"): "_post_pilotage_terminal",

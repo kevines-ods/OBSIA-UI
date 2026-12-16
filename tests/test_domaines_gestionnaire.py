@@ -43,6 +43,8 @@ DOMAINES = {
         "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_octets",
         "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
         "_traiter_get", "_traiter_post", "_servir_sans_jeton",
+        # Le cookie de flux (2026-12-16) : les flux sans jeton dans l'URL.
+        "_route_de_flux", "_valeur_cookie_flux", "_post_flux_cookie",
     },
     "statique": {"_lire", "_get_coffre", "_get_recherche_coffre"},
     "sessions": {
@@ -184,8 +186,9 @@ try:
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
     # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
-    # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13).
-    verifier("les 151 méthodes du gestionnaire sont toutes réparties", len(tout) == 151, len(tout))
+    # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13) ;
+    # → 154 : le cookie de flux (2026-12-16).
+    verifier("les 154 méthodes du gestionnaire sont toutes réparties", len(tout) == 154, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

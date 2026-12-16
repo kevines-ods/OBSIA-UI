@@ -126,7 +126,7 @@ def main() -> int:
     # --- deux appareils regardent la même session en direct -------------
     evenements_appareil_1: list = []
     evenements_appareil_2: list = []
-    url_sse = f"{base}/sessions/{id_session}/events?token={jeton}"
+    url_sse = f"{base}/sessions/{id_session}/events"
     t1 = threading.Thread(target=ecouter_sse, args=(url_sse, jeton, evenements_appareil_1), daemon=True)
     t2 = threading.Thread(target=ecouter_sse, args=(url_sse, jeton, evenements_appareil_2), daemon=True)
     t1.start()
