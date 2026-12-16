@@ -12,6 +12,10 @@ Ce que ce fichier prouve, en rejouant la vraie page dans un DOM simulé
 - **un filet périodique tourne pendant un tour** et **se range dès qu'il finit** :
   sans lui, une connexion qui ne rend plus rien laisserait l'écran figé sans
   qu'aucun `open` ne vienne le réveiller ;
+- **une rafale d'événements ne lance qu'une relecture à la fois** (2026-12-16) :
+  une en vol, une seule qui la suit, et une relecture bloquée au-delà de 30 s
+  n'empêche pas la suivante — 249 relectures de 530 Ko en cinq minutes avaient
+  figé le navigateur du téléphone ;
 - **une relecture plus ancienne n'écrase pas une plus récente** (relecture du
   Contradicteur) : deux relectures de la même conversation se chevauchent, le
   réseau les rend dans le désordre, et la vieille réponse réafficherait « en
@@ -51,6 +55,12 @@ ATTENDUS = {
     # 2026-11-19 : le flux du panneau terminal, même veille.
     "terminal muet": 3,
     "relectures dans le désordre": 5,
+    # 2026-12-16 : une rafale d'événements ne lance qu'une relecture à la fois.
+    "rafale d'événements": 7,
+    # Relecture de la PR #336 : l'attente derrière une relecture bloquée se résout.
+    "suivante d'une relecture bloquée": 4,
+    # CI de la PR #336 : un refus survit à la relecture regroupée qui le suit.
+    "refus d'une relecture regroupée": 1,
 }
 
 ECHECS: list[str] = []
