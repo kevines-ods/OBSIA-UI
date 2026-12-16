@@ -284,6 +284,45 @@ def traduire(lancement: dict, nom: str) -> dict:
     )
 
 
+#: Le préfixe des variables qui portent, hors ligne de commande, les valeurs
+#: `env` et `headers` des MCP transmis au pont claude (2026-12-16).
+PREFIXE_SECRET = "OBSIA_MCP_SECRET_"
+
+
+def masquer_pour_claude(serveurs: list[dict]) -> tuple[list[dict], dict[str, str]]:
+    """Les entrées `mcpServers` (forme ACP) sans valeur `env` ni `headers`.
+
+    Le pont `claude-agent-acp` recopie les `mcpServers` reçus dans
+    `--mcp-config` sur la ligne de commande de claude : jetons et clés y
+    devenaient lisibles par `ps`. Chaque valeur est remplacée par
+    `${OBSIA_MCP_SECRET_<n>}`, que claude développe à la lecture (mesuré le
+    2026-12-16 sur le binaire du pont, la documentation ne le disant que de
+    `.mcp.json`) ; la vraie valeur part dans l'environnement du pont, que
+    `ps` ne montre pas. Une valeur vide, ou qui contient déjà `${`, reste
+    telle quelle : la remplacer la priverait de son propre développement.
+    Rend les entrées masquées et les variables à ajouter à l'environnement ;
+    les entrées reçues ne sont pas modifiées.
+    """
+    secrets: dict[str, str] = {}
+    masques = []
+    for serveur in serveurs:
+        copie = dict(serveur)
+        for champ in ("env", "headers"):
+            if champ not in copie:
+                continue
+            paires = []
+            for paire in copie[champ] or []:
+                valeur = str(paire.get("value", ""))
+                if valeur and "${" not in valeur:
+                    variable = f"{PREFIXE_SECRET}{len(secrets) + 1}"
+                    secrets[variable] = valeur
+                    paire = {**paire, "value": "${" + variable + "}"}
+                paires.append(paire)
+            copie[champ] = paires
+        masques.append(copie)
+    return masques, secrets
+
+
 def configurer(serveurs: list[ServeurMcp]) -> list[dict]:
     """Les entrées `mcpServers` des serveurs actifs et configurables."""
     return [traduire(s.lancement, s.nom) for s in serveurs if s.configurable]

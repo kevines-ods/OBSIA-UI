@@ -248,6 +248,9 @@ def journaliser(params) -> None:
                   "_env": {k: os.environ[k] for k in clefs_reseau if os.environ.get(k)},
                   "_cle_vibe": bool(os.environ.get("MISTRAL_API_KEY")),
                   "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
+                  # Les valeurs MCP passées hors ligne de commande (2026-12-16) :
+                  # les suites n'y mettent que des valeurs factices.
+                  "_env_mcp": {k: v for k, v in os.environ.items() if k.startswith("OBSIA_MCP_SECRET_")},
                   "_contrat": contrat}
     try:
         with open(chemin, "a", encoding="utf-8") as f:

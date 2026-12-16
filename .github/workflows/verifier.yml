@@ -394,6 +394,8 @@ jobs:
           lancer python3 tests/test_routes_post.py
           # Les flux s'ouvrent par un cookie, jamais par le jeton dans l'URL.
           lancer python3 tests/test_flux_sans_jeton_url.py
+          # Les jetons des MCP passent par l'environnement du pont claude, pas par argv.
+          lancer python3 tests/test_jetons_mcp_hors_ligne_de_commande.py
           # Un corps JSON mal formé est la faute du client : 400, plafond
           # refusé avant lecture — jamais le 500 du filet.
           lancer python3 tests/test_corps_json_refuse.py
