@@ -60,7 +60,9 @@ faux = os.path.join(dossier_bin, "faux-pont")
 with open(faux, "w", encoding="utf-8") as f:
     f.write(f"#!{sys.executable}\nimport sys\nsys.path.insert(0, {ICI!r})\nimport fake_agent_acp\nfake_agent_acp.main()\n")
 os.chmod(faux, 0o755)
-for nom_binaire in ("vibe", "vibe-acp"):
+# claude aussi : la CI ne l'a pas, et le fournisseur cherche l'agent sur le PATH
+# avant de lancer `argv_pont`.
+for nom_binaire in ("vibe", "vibe-acp", "claude", "claude-agent-acp"):
     os.symlink(faux, os.path.join(dossier_bin, nom_binaire))
 os.environ["PATH"] = dossier_bin + os.pathsep + os.environ["PATH"]
 os.environ["FAKE_ACP_JOURNAL"] = journal
