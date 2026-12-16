@@ -209,7 +209,7 @@ def ecouter_le_flux(port, sid, duree=4.0):
     def lire():
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=duree)
         try:
-            conn.request("GET", f"/sessions/{sid}/events?token={JETON}")
+            conn.request("GET", f"/sessions/{sid}/events", headers={"Authorization": f"Bearer {JETON}"})
             reponse = conn.getresponse()
             while True:
                 ligne = reponse.readline()

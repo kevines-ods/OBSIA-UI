@@ -50,7 +50,10 @@ Routes :
                                    {"agent", "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
-  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
+  POST /flux/cookie               le cookie de flux (204), jeton en en-tête : il
+                                  n'ouvre que les flux, `EventSource` n'ayant pas d'en-tête
+  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4) ; jeton en
+                                  en-tête ou cookie de flux, jamais dans l'URL
   POST /sessions/<id>/permission   transmet la décision sur une demande
   POST /sessions/<id>/arret-commande  arrête la commande du harnais en cours (H4)
                                     d'agir : {"id", "accepte": bool} (US-14)
@@ -159,6 +162,7 @@ ROUTES_GET = {
 
 ROUTES_POST = {
     tuple(["favoris"]): "_post_favoris",
+    tuple(["flux", "cookie"]): "_post_flux_cookie",
     tuple(["favoris", "retrait"]): "_post_favoris",
     tuple(["bornes"]): "_post_bornes",
     tuple(["terminal"]): "_post_terminal",

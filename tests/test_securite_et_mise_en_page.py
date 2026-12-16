@@ -58,7 +58,9 @@ def demarrer(cfg):
 def statut(port, methode, chemin, jeton):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     corps = b"{}" if methode == "POST" else None
-    conn.request(methode, f"{chemin}?token={jeton}", body=corps, headers={"Content-Type": "application/json"})
+    # Jeton en en-tête : les flux refusent le jeton dans l'URL (2026-12-16).
+    conn.request(methode, chemin, body=corps,
+                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {jeton}"})
     reponse = conn.getresponse()
     reponse.read()
     conn.close()

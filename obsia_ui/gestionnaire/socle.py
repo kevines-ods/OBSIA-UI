@@ -12,9 +12,12 @@ import hmac
 import json
 import os
 import traceback
+from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse
 from .commun import CorpsInvalide, DOSSIER_STATIQUE, FICHIERS_SANS_JETON, POLICES, TAILLE_MAX_JSON, VERSION_SERVIE
 from .routage import ROUTES_GET, ROUTES_POST, SESSIONS_POST
+
+NOM_COOKIE_FLUX = "obsia_flux"
 
 class SocleMixin:
     """La plomberie HTTP : jeton, corps, réponses, JSON, erreurs, et les deux"""
@@ -60,11 +63,42 @@ class SocleMixin:
 
     def _autorise(self) -> bool:
         recu = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        if not recu and self._route_de_flux():
+            # 2026-12-16 : un flux s'ouvre par `EventSource`, qui ne sait pas
+            # envoyer d'en-tête. Le jeton passait donc dans l'URL, que Caddy
+            # recopie dans son journal à chaque flux coupé. Un flux s'ouvre
+            # désormais par le cookie de flux, et jamais par le jeton en URL.
+            recu_cookie = SimpleCookie(self.headers.get("Cookie", "")).get(NOM_COOKIE_FLUX)
+            return recu_cookie is not None and hmac.compare_digest(
+                recu_cookie.value.encode("utf-8"), self._valeur_cookie_flux().encode("utf-8"))
         if not recu:
             recu = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         # En temps constant (US-47) : une comparaison `==` s'arrête au
         # premier caractère faux, et sa durée dit combien étaient justes.
         return hmac.compare_digest(recu.encode("utf-8"), self.deps.config.jeton.encode("utf-8"))
+
+    def _route_de_flux(self) -> bool:
+        morceaux = [p for p in urlparse(self.path).path.split("/") if p]
+        return self.command == "GET" and (
+            morceaux == ["terminal", "sortie"]
+            or (len(morceaux) == 3 and morceaux[0] == "sessions" and morceaux[2] == "events"))
+
+    def _valeur_cookie_flux(self) -> str:
+        # Dérivée du jeton, jamais le jeton lui-même : volé, ce cookie
+        # n'ouvre qu'un flux en lecture, et il tombe quand le jeton change.
+        return hmac.new(self.deps.config.jeton.encode("utf-8"), b"obsia-ui cookie de flux",
+                        hashlib.sha256).hexdigest()
+
+    def _post_flux_cookie(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Le cookie de flux, demandé jeton en en-tête avant d'ouvrir un flux."""
+        attributs = [f"{NOM_COOKIE_FLUX}={self._valeur_cookie_flux()}", "Path=/", "HttpOnly", "SameSite=Strict"]
+        # Secure seulement derrière le proxy https : servie en clair, la page
+        # verrait son cookie refusé par le navigateur, et ses flux fermés.
+        if self.headers.get("X-Forwarded-Proto", "").lower() == "https":
+            attributs.append("Secure")
+        self.send_response(204)
+        self.send_header("Set-Cookie", "; ".join(attributs))
+        self.end_headers()
 
     def _octets(self, code: int, corps: bytes, type_mime: str) -> None:
         # Le son traverse tel quel : on ne le décode pas, on ne le retouche

@@ -42,9 +42,10 @@ base = f"http://127.0.0.1:{srv.server_address[1]}"
 
 
 def lire(chemin, jeton=True):
-    url = f"{base}{chemin}" + ("?token=j" if jeton else "")
+    # Jeton en en-tête : les flux refusent le jeton dans l'URL (2026-12-16).
+    requete = urllib.request.Request(f"{base}{chemin}", headers={"Authorization": "Bearer j"} if jeton else {})
     try:
-        with urllib.request.urlopen(url, timeout=10) as r:
+        with urllib.request.urlopen(requete, timeout=10) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()

@@ -242,6 +242,8 @@ def main():
             verifier("le choix des conversations affiche les noms, pas « agent · modèle »",
                      "Préparer la réunion" in m.get("options", []) and not any(" · m" in o for o in m.get("options", [])),
                      str(m.get("options")))
+            verifier("dans un vrai navigateur, le flux de la conversation s'ouvre sans jeton dans l'URL",
+                     m.get("courante") and m.get("flux") == 1, f"courante={m.get('courante')!r} flux={m.get('flux')}")
             m = mesures.get("renommee", {})
             verifier("renommer depuis la page change le nom affiché", "Nom choisi à l'écran" in m.get("options", []),
                      str(m.get("options")))
