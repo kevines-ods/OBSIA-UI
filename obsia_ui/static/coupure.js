@@ -105,7 +105,43 @@ function majSortiesAssumees(expiration) {
 // afficher un cran échu.
 setInterval(() => { if (dernierEtat) majSortiesAssumees(dernierEtat.sorties_assumees || ""); }, 60000);
 
+// Une relecture à la fois (2026-12-16) : chaque événement du flux qui n'est pas
+// un morceau de texte demande une relecture, et un tour à outils en pousse des
+// dizaines — 249 `GET` de 530 Ko en cinq minutes avaient figé le navigateur du
+// téléphone. Une demande faite pendant qu'une relecture est en vol attend donc
+// son retour, et toutes celles qui arrivent entre-temps n'en font qu'**une**,
+// partie après : elle lit un état au moins aussi récent que chacune d'elles.
+// On n'attend que la relecture de la conversation **ouverte** : celle d'une
+// conversation qu'on vient de quitter ne retarde pas l'ouverture de la suivante.
+// Une relecture qui ne revient pas (connexion morte sans se fermer) ne retient
+// pas la suite au-delà de `RELECTURE_BLOQUEE_MS` : la suivante part quand même,
+// et `rafraichirSeq` fera taire la vieille si elle finit par revenir.
+const RELECTURE_BLOQUEE_MS = 30000;
+let relectureEnVol = null;
+let relectureEnVolPour = null;
+let relectureEnVolDepuis = 0;
+let relectureSuivante = null;
 function rafraichir() {
+  if (!relectureEnVol || relectureEnVolPour !== idSessionCourante
+      || Date.now() - relectureEnVolDepuis > RELECTURE_BLOQUEE_MS) return lancerRelecture();
+  if (!relectureSuivante) {
+    const suivre = () => { relectureSuivante = null; return lancerRelecture(); };
+    relectureSuivante = relectureEnVol.then(suivre, suivre);
+  }
+  return relectureSuivante;
+}
+
+function lancerRelecture() {
+  const relecture = relireConversation().finally(() => {
+    if (relectureEnVol === relecture) relectureEnVol = null;
+  });
+  relectureEnVol = relecture;
+  relectureEnVolPour = idSessionCourante;
+  relectureEnVolDepuis = Date.now();
+  return relecture;
+}
+
+function relireConversation() {
   return tenter(async () => {
     if (!idSessionCourante) return;
     const demandee = idSessionCourante;

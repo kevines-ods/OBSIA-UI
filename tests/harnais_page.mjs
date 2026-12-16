@@ -513,6 +513,12 @@ function ouvrirPage(plan, depart = {}) {
         if (minuterie.actif && minuterie.ms <= ms) minuterie.fn();
       }
     },
+    // L'horloge murale de la page (`Date.now`) avance de `ms` sans que rien ne se
+    // déclenche : c'est l'âge d'une relecture en vol que la page mesure ainsi, pas
+    // une minuterie (2026-12-16, relectures regroupées).
+    avancerHorloge(ms) {
+      vm.runInContext(`{ const avant = Date.now; Date.now = () => avant() + ${Number(ms)}; }`, bac);
+    },
     // Les périodes des minuteries encore armées : de quoi prouver qu'un filet a été
     // rangé, et pas seulement qu'il ne se déclenche plus.
     minuteriesActives() {
@@ -2615,7 +2621,10 @@ async function scenarioRelecturesDansLeDesordre() {
   );
 
   // 2) Le tour finit côté serveur : une relecture plus récente part, revient tout
-  //    de suite et affiche la réponse. Le filet se range.
+  //    de suite et affiche la réponse. Le filet se range. Depuis le 2026-12-16, une
+  //    seule relecture part à la fois : la plus récente ne double la vieille que si
+  //    celle-ci est restée bloquée assez longtemps — l'horloge le simule.
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
   drapeaux.termine = true;
   page.evenementDuFlux({ type: "tour_termine" });
   await laisserFaire();
@@ -2644,6 +2653,118 @@ async function scenarioRelecturesDansLeDesordre() {
       "et elle ne réarme pas le filet",
       !page.minuteriesActives().includes(15000),
       "filets : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+  return resultats;
+}
+
+// --- Une rafale d'événements, une relecture (2026-12-16) ----------------------
+//
+// Constat du 2026-12-16 : 249 `GET /sessions/<id>` en cinq minutes pour une seule
+// conversation (530 Ko chacun), jusqu'à figer le navigateur du téléphone. Chaque
+// événement du flux qui n'est pas un morceau de texte relisait **toute** la
+// conversation, et `rafraichirSeq` n'écartait que la réponse, pas la requête. Ce
+// scénario éprouve le regroupement : une relecture en vol au plus, et une seule
+// qui la suit pour tous les événements arrivés entre-temps ; une relecture bloquée
+// au-delà de `RELECTURE_BLOQUEE_MS` n'empêche pas la suivante de partir.
+const RELECTURE_BLOQUEE_MS = 30000;
+async function scenarioRafaleDEvenements() {
+  const resultats = [];
+  const drapeaux = { termine: false, lectures: 0, lecturesS2: 0 };
+  const tenue = { retenir: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    const reponse = base(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      drapeaux.lectures += 1;
+      if (tenue.retenir) return { ...reponse, differe: true };
+    }
+    if (methode === "GET" && chemin === "/sessions/s2") {
+      drapeaux.lecturesS2 += 1;
+      return { statut: 200, corps: { ...sessionSansFlux(true), id: "s2" } };
+    }
+    return reponse;
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const avant = drapeaux.lectures;
+
+  // 1) Cinquante événements d'outil pendant qu'une relecture est en route.
+  tenue.retenir = true;
+  for (let i = 0; i < 50; i++) page.evenementDuFlux({ type: "outil", numero: i });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "pendant la rafale, une seule relecture part",
+      drapeaux.lectures - avant === 1,
+      `${drapeaux.lectures - avant} relecture(s) parties pour 50 événements`,
+    ),
+  );
+
+  // 2) La relecture en route revient : une seule autre la suit, pour les 49
+  //    événements restés en attente, et c'est elle qui dit l'état d'après.
+  tenue.retenir = false;
+  drapeaux.termine = true;
+  page.libererReponse(0);
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "une seule relecture suit la rafale",
+      drapeaux.lectures - avant === 2,
+      `${drapeaux.lectures - avant} relecture(s) au total`,
+    ),
+  );
+  resultats.push(
+    verif(
+      "la relecture qui suit affiche l'état d'après la rafale",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+  resultats.push(
+    verif(
+      "et le filet du tour est rangé",
+      !page.minuteriesActives().includes(15000),
+      "filets : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+
+  // 3) Une relecture qui ne revient jamais (connexion morte sans se fermer) : passé
+  //    le délai, la suivante part quand même au lieu d'attendre sans fin.
+  tenue.retenir = true;
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  const bloquee = drapeaux.lectures;
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "avant le délai, la relecture bloquée retient la suivante",
+      drapeaux.lectures === bloquee,
+      `${drapeaux.lectures - bloquee} relecture(s) de plus`,
+    ),
+  );
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "passé le délai, une relecture bloquée n'empêche plus la suivante",
+      drapeaux.lectures === bloquee + 1,
+      `${drapeaux.lectures - bloquee} relecture(s) de plus`,
+    ),
+  );
+
+  // 4) On change de conversation pendant que celle qu'on quitte attend encore sa
+  //    relecture : l'ouverture de l'autre n'attend pas.
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  await page.evenement("panneau-gauche", "click", { target: { closest: (q) => (q === "button" ? { dataset: { ouvrirSession: "s2" } } : null) } });
+  for (let i = 0; i < 3; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture de la conversation quittée ne retarde pas celle qu'on ouvre",
+      drapeaux.lecturesS2 >= 1,
+      `${drapeaux.lecturesS2} relecture(s) de s2`,
     ),
   );
   return resultats;
@@ -3360,6 +3481,7 @@ async function main() {
     ["redémarrage", scenarioRedemarrage],
     ["terminal muet", scenarioTerminalMuet],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
+    ["rafale d'événements", scenarioRafaleDEvenements],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["course des deux dispositions", scenarioCourseDesDispositions],
