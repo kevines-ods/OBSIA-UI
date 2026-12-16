@@ -103,7 +103,5 @@ finally:
     srv.server_close()
 
 print()
-if ECHECS:
-    print(f"{len(ECHECS)} échec(s).")
-    sys.exit(1)
-print("Tout est vert.")
+print("Toutes les vérifications passent." if not ECHECS else f"{len(ECHECS)} échec(s).")
+sys.exit(1 if ECHECS else 0)
