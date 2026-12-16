@@ -120,7 +120,7 @@ setInterval(() => { if (dernierEtat) majSortiesAssumees(dernierEtat.sorties_assu
 // sont servies par la **prochaine relecture qui part**, quelle qu'elle soit —
 // celle d'après le retour, celle de secours, celle d'une autre conversation.
 // Accrochées à une relecture bloquée, elles resteraient suspendues avec elle
-// (relecture de la PR #336). `tenter()` ne rejette jamais : `then` suffit.
+// (relecture de la PR #336).
 const RELECTURE_BLOQUEE_MS = 30000;
 let relectureEnVol = null;
 let relectureEnVolPour = null;
@@ -142,13 +142,22 @@ function lancerRelecture() {
   // demandes en attente : c'est elle qui les sert.
   const servies = relectureEnAttente;
   relectureEnAttente = null;
-  const relecture = relireConversation().then(() => {
-    if (servies) servies.servir();
-    // Une relecture abandonnée (bloquée, ou d'une conversation quittée) qui
-    // revient enfin ne relance rien : ses successeurs sont déjà partis.
-    if (relectureEnVol !== relecture) return;
-    relectureEnVol = null;
-    if (relectureEnAttente) lancerRelecture();
+  const relecture = tenter(async () => {
+    try {
+      await relireLEtat();
+    } finally {
+      if (servies) servies.servir();
+      // Une relecture abandonnée (bloquée, ou d'une conversation quittée) qui
+      // revient enfin ne relance rien : ses successeurs sont déjà partis.
+      if (relectureEnVol === relecture) {
+        relectureEnVol = null;
+        // La suivante part **dans** cette action, avant que `tenter` la clôture :
+        // elle est intérieure à l'enchaînement, comme quand deux relectures se
+        // chevauchaient, et ne lève donc pas le refus que celle-ci vient de
+        // rencontrer (CI de la PR #336, `test_disposition_par_chantier_page`, 11).
+        if (relectureEnAttente) lancerRelecture();
+      }
+    }
   });
   relectureEnVol = relecture;
   relectureEnVolPour = idSessionCourante;
@@ -156,42 +165,41 @@ function lancerRelecture() {
   return relecture;
 }
 
-function relireConversation() {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const demandee = idSessionCourante;
-    const seq = ++rafraichirSeq;
-    const etat = await appel("GET", `/sessions/${demandee}`);
-    // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
-    if (demandee !== idSessionCourante) return;
-    // Une relecture plus récente est partie depuis : la sienne est plus juste que
-    // la mienne, quel que soit l'ordre d'arrivée. On se tait — sinon le plus
-    // ancien écrase le plus récent, et le filet se réarme sur un tour fini.
-    if (seq !== rafraichirSeq) return;
-    dernierEtat = etat;
-    const choixNiveau = document.getElementById("choix-niveau");
-    if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
-    if (typeof majLigneNiveau === "function") majLigneNiveau();
-    majSortiesAssumees(etat.sorties_assumees || "");
-    const bandeau = document.getElementById("bandeau-dangereux");
-    bandeau.hidden = etat.niveau !== "dangereux";
-    bandeau.textContent = etat.niveau === "dangereux"
-      ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
-      : "";
-    rendreTache(etat);
-    rendreBoucle(etat);
-    // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
-    afficherChoixVersionCourante();
-    // Tranche D (US-53) : la disposition affichée est celle de la session
-    // courante — sa copie propre si elle existe, le défaut global sinon.
-    // `chargerDispositionPourSession` ne recharge que quand la cible change.
-    await chargerDispositionPourSession();
-    // Une relecture plus récente a pu partir pendant ce chargement : c'est elle
-    // qui armera ou rangera le filet, sur un état plus récent que le nôtre.
-    if (seq !== rafraichirSeq) return;
-    // Le filet suit l'état qu'on vient de lire : armé pendant un tour, rangé après.
-    surveillerLeTour();
-  });
+// Le corps d'une relecture : lire la conversation ouverte et la redessiner.
+async function relireLEtat() {
+  if (!idSessionCourante) return;
+  const demandee = idSessionCourante;
+  const seq = ++rafraichirSeq;
+  const etat = await appel("GET", `/sessions/${demandee}`);
+  // On a changé de conversation pendant l'appel : cet état n'est plus le bon.
+  if (demandee !== idSessionCourante) return;
+  // Une relecture plus récente est partie depuis : la sienne est plus juste que
+  // la mienne, quel que soit l'ordre d'arrivée. On se tait — sinon le plus
+  // ancien écrase le plus récent, et le filet se réarme sur un tour fini.
+  if (seq !== rafraichirSeq) return;
+  dernierEtat = etat;
+  const choixNiveau = document.getElementById("choix-niveau");
+  if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
+  if (typeof majLigneNiveau === "function") majLigneNiveau();
+  majSortiesAssumees(etat.sorties_assumees || "");
+  const bandeau = document.getElementById("bandeau-dangereux");
+  bandeau.hidden = etat.niveau !== "dangereux";
+  bandeau.textContent = etat.niveau === "dangereux"
+    ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
+    : "";
+  rendreTache(etat);
+  rendreBoucle(etat);
+  // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
+  afficherChoixVersionCourante();
+  // Tranche D (US-53) : la disposition affichée est celle de la session
+  // courante — sa copie propre si elle existe, le défaut global sinon.
+  // `chargerDispositionPourSession` ne recharge que quand la cible change.
+  await chargerDispositionPourSession();
+  // Une relecture plus récente a pu partir pendant ce chargement : c'est elle
+  // qui armera ou rangera le filet, sur un état plus récent que le nôtre.
+  if (seq !== rafraichirSeq) return;
+  // Le filet suit l'état qu'on vient de lire : armé pendant un tour, rangé après.
+  surveillerLeTour();
 }
 
 // un seul écouteur pour toute la liste des chantiers, comme pour les décisions

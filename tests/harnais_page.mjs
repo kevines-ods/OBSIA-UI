@@ -2846,6 +2846,40 @@ async function scenarioSuivanteDUneRelectureBloquee() {
   return resultats;
 }
 
+// La CI de la PR #336 (`test_disposition_par_chantier_page.py`, 11) : un refus
+// annoncé par une relecture doit survivre à la relecture regroupée qui la suit.
+// Avant le regroupement, les deux se chevauchaient : la seconde, intérieure à
+// l'enchaînement (`tenter`), ne levait pas le refus. Partie après coup comme une
+// action à part, elle le levait aussitôt — le refus disparaissait sans être lu.
+const REFUS_DE_RELECTURE = "La conversation n'a pas pu être relue.";
+async function scenarioRefusDUneRelectureRegroupee() {
+  const drapeaux = { termine: false };
+  const tenue = { refuser: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1" && tenue.refuser) {
+      tenue.refuser = false;
+      return { statut: 400, corps: { erreur: REFUS_DE_RELECTURE }, differe: true };
+    }
+    return base(methode, chemin);
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  tenue.refuser = true;
+  page.evenementDuFlux({ type: "outil" });  // part, et sera refusée
+  await laisserFaire();
+  page.evenementDuFlux({ type: "outil" });  // attend la première
+  await laisserFaire();
+  page.libererReponse(0);
+  for (let i = 0; i < 6; i++) await laisserFaire();
+  return [
+    verif(
+      "le refus d'une relecture survit à la relecture regroupée qui la suit",
+      page.refusVisible() && page.texteRefus().includes(REFUS_DE_RELECTURE),
+      "refus : " + JSON.stringify(page.texteRefus()),
+    ),
+  ];
+}
+
 // --- Le direct sans relecture (tranche 1 du 2026-11-12) -----------------------
 //
 // Le flux pousse déjà chaque fragment de réponse (`{"type":"reponse","morceau":…}`)
@@ -3559,6 +3593,7 @@ async function main() {
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["rafale d'événements", scenarioRafaleDEvenements],
     ["suivante d'une relecture bloquée", scenarioSuivanteDUneRelectureBloquee],
+    ["refus d'une relecture regroupée", scenarioRefusDUneRelectureRegroupee],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["course des deux dispositions", scenarioCourseDesDispositions],

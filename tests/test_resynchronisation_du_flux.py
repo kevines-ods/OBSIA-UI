@@ -59,6 +59,8 @@ ATTENDUS = {
     "rafale d'événements": 7,
     # Relecture de la PR #336 : l'attente derrière une relecture bloquée se résout.
     "suivante d'une relecture bloquée": 4,
+    # CI de la PR #336 : un refus survit à la relecture regroupée qui le suit.
+    "refus d'une relecture regroupée": 1,
 }
 
 ECHECS: list[str] = []
