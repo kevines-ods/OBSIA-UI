@@ -164,6 +164,12 @@ class Session:
     # C'est ce qui permet, après un redémarrage, de la relire au carnet.
     boucle_origine: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
+    # Quotas et relais, R1 (US-95, US-96) : la reprise d'un relais, écrite au
+    # clic — transcription et carnet relus à ce moment-là — et jointe au tour
+    # suivant ; elle reste tant qu'aucun tour n'a abouti avec elle. L'avis
+    # qu'elle laisse au fil l'accompagne.
+    relais_en_attente: str = ""
+    relais_avis: str = ""
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
     # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
@@ -243,6 +249,8 @@ class Session:
             debut_membres=d.get("debut_membres") or {},
             boucle_origine=d.get("boucle_origine") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
+            relais_en_attente=d.get("relais_en_attente", ""),
+            relais_avis=d.get("relais_avis", ""),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
@@ -303,6 +311,15 @@ class ElevationRefusee(Exception):
     même confirmé. Le refus vit dans le domaine — `regler_niveau` le lève —
     pour que la règle tienne sans passer par la route, qui le traduit en 409.
     """
+
+
+class RelaisEnAttente(Exception):
+    """Un relais attend déjà son tour (R1) : un second clic ne le refait pas —
+    il recalculerait la reprise sur un contexte déjà remis au bout du fil, et
+    la transcription partirait vide."""
+
+    def __init__(self):
+        super().__init__("Un relais attend déjà : il part avec le prochain message.")
 
 
 class FilOccupe(Exception):
@@ -699,7 +716,31 @@ class MagasinDeSessions:
             else:
                 session.debut_contexte = len(session.tours)
                 session.reprise_en_attente = False
+                # Un contexte vierge demandé l'emporte sur un relais en attente.
+                session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
+
+    def relayer(self, session: Session, version: dict, fournisseur: str, modele: str,
+                modele_outil: str, reprise: str, avis: str) -> None:
+        """Relaie la conversation après un tour en erreur (R1, US-95) : vers
+        `version`, la même ou une autre, dans une session d'agent neuve. Le fil
+        reste ; le contexte repart de son bout, et `reprise` — écrite au clic —
+        part avec le tour suivant. Refuse pendant un tour (`FilOccupe`) et
+        quand un relais attend déjà (`RelaisEnAttente`) : un double clic ne
+        relaie pas deux fois."""
+        with self._verrou:
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
+            if en_vol:
+                raise FilOccupe(en_vol, geste="relayer")
+            if session.relais_en_attente:
+                raise RelaisEnAttente()
+            session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
+            session.version, session.version_id = version["nom"], version["id"]
+            session.debut_contexte = len(session.tours)
+            session.reprise_en_attente = False
+            session.relais_en_attente, session.relais_avis = reprise, avis
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
@@ -825,6 +866,7 @@ class MagasinDeSessions:
     def solder_reprise(self, session: Session) -> None:
         with self._verrou:
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
 
     def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
@@ -1031,6 +1073,7 @@ class MagasinDeSessions:
             session.debut_contexte = 0
             session.debut_membres = {}
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.
         self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})

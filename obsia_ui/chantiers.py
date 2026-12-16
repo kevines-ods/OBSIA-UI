@@ -315,6 +315,37 @@ def amorce(carnet: str, texte: str, resume: str = "") -> str:
     return "\n".join(lignes)
 
 
+#: Ce que dit la reprise d'une conversation sans carnet lié (R1, US-96) : elle
+#: n'en devine aucun — l'agent cherche les siens (étape 0 du contrat).
+SANS_CARNET = ("Aucun carnet n'est lié à cette conversation : avant d'agir, cherche tes "
+               "carnets en cours (étape 0 du contrat) et propose de reprendre.")
+
+
+def carnet_de_relais(chemin_coffre: str, carnet: str) -> tuple[str, bool]:
+    """Le bloc « carnet » d'un relais (R1, US-96) et s'il porte un carnet en cours.
+
+    Le carnet est celui que la conversation porte déjà, relu maintenant — au
+    clic : son étape et son chemin, comme `amorce`. Sans carnet lié, la phrase
+    qui le dit. Un carnet lié qui n'est plus en cours (clos, déplacé) est
+    nommé, sans son étape : un état clos n'est plus celui du travail.
+    """
+    if not carnet:
+        return SANS_CARNET, False
+    trouve = resoudre(chemin_coffre, carnet)
+    texte = None
+    if trouve is not None:
+        try:
+            with open(os.path.join(chemin_coffre, trouve.carnet), "r", encoding="utf-8") as f:
+                texte = f.read()
+        except OSError:
+            texte = None
+    if trouve is None or texte is None:
+        return (f"Le carnet lié à cette conversation, `{carnet}`, n'est plus un carnet en cours "
+                "du coffre (clos, déplacé ou supprimé) : relis-le s'il existe, ou cherche tes "
+                "carnets en cours, avant d'agir."), False
+    return amorce(trouve.carnet, texte, resume_du_chantier(chemin_coffre, trouve)), True
+
+
 def chantier_courant(chemin_coffre: str) -> Chantier | None:
     """Le chantier sur lequel l'interface ouvre (US-1), ou None s'il n'y en a aucun."""
     trouves = lister_chantiers(chemin_coffre)

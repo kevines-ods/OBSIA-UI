@@ -57,6 +57,10 @@ Routes :
   POST /sessions/<id>/permission   transmet la décision sur une demande
   POST /sessions/<id>/arret-commande  arrête la commande du harnais en cours (H4)
                                     d'agir : {"id", "accepte": bool} (US-14)
+  POST /sessions/<id>/relais       relaie après un tour en erreur (R1, US-95) :
+                                    {"version"} du même agent, la même comprise ;
+                                    la reprise part au message suivant ; 409 si un
+                                    tour tourne ou qu'un relais attend déjà
   POST /sessions/<id>/reinitialisation
                                     vide le fil sans fermer la session (US-27,
                                     phase 12) — rien à envoyer ; 409 tant qu'un
@@ -186,6 +190,7 @@ SESSIONS_POST = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "relais": "_post_relais",
     "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",

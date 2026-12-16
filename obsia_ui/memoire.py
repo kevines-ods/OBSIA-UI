@@ -457,6 +457,26 @@ def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REP
     return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
 
 
+#: Le motif d'une reprise de relais (R1) : ce que la nouvelle session apprend
+#: de ce qui l'amène.
+MOTIF_RELAIS = "interrompue par une erreur de tour, et relayée par la personne"
+FIN_TRANSCRIPTION = "[Fin de la transcription — nouveau message ci-dessous]\n\n"
+
+
+def reprise_de_relais(tours: Iterable, agent: str, carnet: str) -> tuple[str, int, int]:
+    """La reprise d'un relais (R1, US-96) : la transcription d'US-83, même
+    budget, puis le bloc `carnet` (`chantiers.carnet_de_relais`) avant la fin
+    — l'état durable est au carnet, le fil récent dans la transcription.
+    Écrite au clic ; rend `(texte, échanges transmis, échanges du fil)`."""
+    texte, transmis, total = transcription(tours, None, agent, motif=MOTIF_RELAIS)
+    if texte:
+        corps = texte[:-len(FIN_TRANSCRIPTION)] if texte.endswith(FIN_TRANSCRIPTION) else texte
+    else:
+        corps = (f"[Reprise de conversation] Tu reprends une conversation {MOTIF_RELAIS}. "
+                 "Aucun échange abouti n'est à transmettre.\n\n")
+    return corps + carnet + "\n\n" + FIN_TRANSCRIPTION, transmis, total
+
+
 #: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM
 #: (`<|tool_call_start|>…<|tool_call_end|>`) et balises `<tool_call>…</tool_call>`
 #: (Qwen, Hermes…). Un marqueur ouvert jamais refermé court jusqu'à la fin.
