@@ -116,24 +116,39 @@ setInterval(() => { if (dernierEtat) majSortiesAssumees(dernierEtat.sorties_assu
 // Une relecture qui ne revient pas (connexion morte sans se fermer) ne retient
 // pas la suite au-delà de `RELECTURE_BLOQUEE_MS` : la suivante part quand même,
 // et `rafraichirSeq` fera taire la vieille si elle finit par revenir.
+// Les demandes en attente ne sont pas accrochées à la relecture en vol : elles
+// sont servies par la **prochaine relecture qui part**, quelle qu'elle soit —
+// celle d'après le retour, celle de secours, celle d'une autre conversation.
+// Accrochées à une relecture bloquée, elles resteraient suspendues avec elle
+// (relecture de la PR #336). `tenter()` ne rejette jamais : `then` suffit.
 const RELECTURE_BLOQUEE_MS = 30000;
 let relectureEnVol = null;
 let relectureEnVolPour = null;
 let relectureEnVolDepuis = 0;
-let relectureSuivante = null;
+let relectureEnAttente = null;  // { promesse, servir } : les demandes à servir
 function rafraichir() {
   if (!relectureEnVol || relectureEnVolPour !== idSessionCourante
       || Date.now() - relectureEnVolDepuis > RELECTURE_BLOQUEE_MS) return lancerRelecture();
-  if (!relectureSuivante) {
-    const suivre = () => { relectureSuivante = null; return lancerRelecture(); };
-    relectureSuivante = relectureEnVol.then(suivre, suivre);
+  if (!relectureEnAttente) {
+    let servir;
+    const promesse = new Promise((resoudre) => { servir = resoudre; });
+    relectureEnAttente = { promesse, servir };
   }
-  return relectureSuivante;
+  return relectureEnAttente.promesse;
 }
 
 function lancerRelecture() {
-  const relecture = relireConversation().finally(() => {
-    if (relectureEnVol === relecture) relectureEnVol = null;
+  // Partie maintenant, cette relecture lit un état postérieur à toutes les
+  // demandes en attente : c'est elle qui les sert.
+  const servies = relectureEnAttente;
+  relectureEnAttente = null;
+  const relecture = relireConversation().then(() => {
+    if (servies) servies.servir();
+    // Une relecture abandonnée (bloquée, ou d'une conversation quittée) qui
+    // revient enfin ne relance rien : ses successeurs sont déjà partis.
+    if (relectureEnVol !== relecture) return;
+    relectureEnVol = null;
+    if (relectureEnAttente) lancerRelecture();
   });
   relectureEnVol = relecture;
   relectureEnVolPour = idSessionCourante;

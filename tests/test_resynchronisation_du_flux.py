@@ -57,6 +57,8 @@ ATTENDUS = {
     "relectures dans le désordre": 5,
     # 2026-12-16 : une rafale d'événements ne lance qu'une relecture à la fois.
     "rafale d'événements": 7,
+    # Relecture de la PR #336 : l'attente derrière une relecture bloquée se résout.
+    "suivante d'une relecture bloquée": 4,
 }
 
 ECHECS: list[str] = []

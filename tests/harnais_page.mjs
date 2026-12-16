@@ -519,6 +519,13 @@ function ouvrirPage(plan, depart = {}) {
     avancerHorloge(ms) {
       vm.runInContext(`{ const avant = Date.now; Date.now = () => avant() + ${Number(ms)}; }`, bac);
     },
+    // Un appelant qui attend la relecture (`await rafraichir()`, comme l'envoi
+    // d'un tour ou « repartir à zéro ») : la promesse rendue par la page, pour
+    // prouver qu'elle se résout — compter les GET ne le dit pas (relecture de la
+    // PR #336).
+    rafraichirCommeUnAppelant() {
+      return vm.runInContext("rafraichir()", bac);
+    },
     // Les périodes des minuteries encore armées : de quoi prouver qu'un filet a été
     // rangé, et pas seulement qu'il ne se déclenche plus.
     minuteriesActives() {
@@ -2623,7 +2630,10 @@ async function scenarioRelecturesDansLeDesordre() {
   // 2) Le tour finit côté serveur : une relecture plus récente part, revient tout
   //    de suite et affiche la réponse. Le filet se range. Depuis le 2026-12-16, une
   //    seule relecture part à la fois : la plus récente ne double la vieille que si
-  //    celle-ci est restée bloquée assez longtemps — l'horloge le simule.
+  //    celle-ci est restée bloquée assez longtemps — l'horloge le simule. Ce
+  //    scénario n'éprouve donc plus que cette voie de secours, seul chevauchement
+  //    possible : sur le chemin normal, la relecture suivante part après le retour
+  //    de la précédente, et l'ordre tient par construction.
   page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
   drapeaux.termine = true;
   page.evenementDuFlux({ type: "tour_termine" });
@@ -2765,6 +2775,72 @@ async function scenarioRafaleDEvenements() {
       "la relecture de la conversation quittée ne retarde pas celle qu'on ouvre",
       drapeaux.lecturesS2 >= 1,
       `${drapeaux.lecturesS2} relecture(s) de s2`,
+    ),
+  );
+  return resultats;
+}
+
+// La relecture adverse de la PR #336 : une demande mise en attente derrière une
+// relecture bloquée doit se résoudre par la relecture de secours partie après le
+// délai — sinon l'appelant qui l'attend (envoi d'un tour, remise à zéro) reste
+// suspendu tant que la vieille ne revient pas, et rien n'expire côté `fetch`. Et
+// quand la vieille revient enfin, elle ne relance rien : la demande est servie.
+async function scenarioSuivanteDUneRelectureBloquee() {
+  const resultats = [];
+  const drapeaux = { termine: false, lectures: 0 };
+  const tenue = { retenir: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    const reponse = base(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      drapeaux.lectures += 1;
+      if (tenue.retenir) return { ...reponse, differe: true };
+    }
+    return reponse;
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const resolues = [];
+  tenue.retenir = true;
+  page.rafraichirCommeUnAppelant();  // part, et ne revient pas
+  await laisserFaire();
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("en attente"));
+  await laisserFaire();
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
+  tenue.retenir = false;
+  drapeaux.termine = true;
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("secours"));
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("après"));
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la demande en attente derrière la relecture bloquée se résout",
+      resolues.includes("en attente"),
+      "résolues : " + JSON.stringify(resolues),
+    ),
+  );
+  resultats.push(
+    verif(
+      "une demande faite après la relecture de secours se résout aussi",
+      resolues.includes("après"),
+      "résolues : " + JSON.stringify(resolues),
+    ),
+  );
+  const avantRetour = drapeaux.lectures;
+  page.libererReponse(0);
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture bloquée qui revient enfin ne relance rien",
+      drapeaux.lectures === avantRetour,
+      `${drapeaux.lectures - avantRetour} relecture(s) de plus à son retour`,
+    ),
+  );
+  resultats.push(
+    verif(
+      "et elle n'écrase pas l'état plus récent",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
     ),
   );
   return resultats;
@@ -3482,6 +3558,7 @@ async function main() {
     ["terminal muet", scenarioTerminalMuet],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
     ["rafale d'événements", scenarioRafaleDEvenements],
+    ["suivante d'une relecture bloquée", scenarioSuivanteDUneRelectureBloquee],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["course des deux dispositions", scenarioCourseDesDispositions],
