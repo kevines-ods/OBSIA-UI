@@ -1786,6 +1786,10 @@ découpage validé par Kev le 2026-12-16.
 **Épreuve de clôture** : la prochaine vraie limite, relayée d'un clic ; on lit
 ensemble ce que l'agent a reçu. Le chantier se clôt après elle.
 
+### Journal
+
+- 2026-12-16 · R1 · tests rouges (`test_relais_au_carnet`, `test_relais_page`) puis serveur et écran ; mutations prises, sauf la garde US-87 (équivalente : le relais prime déjà) · revue à venir
+
 ### Hors périmètre
 
 - Lecteurs de limite pour vibe, opencode et les autres fournisseurs, et du
