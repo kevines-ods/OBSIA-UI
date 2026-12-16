@@ -25,6 +25,9 @@ const ETAT = `(() => {
     nombre: derniereListeSessions.length,
     courante: idSessionCourante || "",
     etatVide: !!document.querySelector("#tache .etat-vide"),
+    // L'état du flux de la conversation ouverte : 1 = ouvert (le serveur l'a
+    // accepté), 2 = fermé (refusé). Sans jeton dans l'URL depuis 2026-12-16.
+    flux: typeof source !== "undefined" && source ? source.readyState : -1,
   };
 })()`;
 
