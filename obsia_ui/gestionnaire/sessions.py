@@ -184,6 +184,12 @@ class SessionsMixin:
         montre », et ici : ce qui disparaît du coffre se voit).
         """
         etat = session.vers_dict()
+        # R1 : la reprise d'un relais (jusqu'à 12 000 caractères et le carnet)
+        # reste au serveur ; la page sait seulement qu'un relais attend.
+        etat["relais_attendu"] = bool(etat.pop("relais_en_attente", ""))
+        etat.pop("relais_depuis", None)
+        for t_json in etat.get("tours", []):
+            t_json.pop("reprise", None)
         # Tranche 1 (équipe par tickets) : chaque tour porte le statut de son
         # compte rendu, pour les membres suivants (un tour sans agent est
         # étiqueté avec l'agent de la session, pas perdu). Un tour en vol
@@ -1466,8 +1472,7 @@ class SessionsMixin:
                     fournisseur_obj.noter_effort = noter_effort
                     # Phase 30 (US-87) : une session neuve subie reprend le fil ;
                     # « continuer » d'US-83 garde sa propre transcription.
-                    if (self.deps.reserve.fil_a_reprendre(session.id) and not session.reprise_en_attente
-                            and not relais):
+                    if self.deps.reserve.fil_a_reprendre(session.id) and not session.reprise_en_attente:
                         # Transcription brute, jamais un résumé (garde du
                         # visionnaire : l'interface relaie, elle n'interprète pas).
                         texte, transmis, total = memoire.transcription(
@@ -1511,8 +1516,12 @@ class SessionsMixin:
                             session.tours[max(session.debut_contexte,
                                               session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
                         if session.equipe else
-                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
+                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom,
+                                           avec_reprise=True)
                     )
+                    if relais:
+                        # R1 : la reprise reste dans l'historique des tours suivants.
+                        tour.reprise = relais
                     natifs = bool(version) and version.get("outils_harnais") is True
                     # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
                     # le modèle ne reçoit que les outils MCP.

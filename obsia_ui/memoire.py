@@ -356,7 +356,7 @@ def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
     return messages
 
 
-def historique(tours: Iterable, courant, agent: str) -> list[dict]:
+def historique(tours: Iterable, courant, agent: str, avec_reprise: bool = False) -> list[dict]:
     """Les tours précédents de cet agent, en messages alternés.
 
     Ne repartent que les tours **aboutis** — terminés, sans erreur, avec une
@@ -377,7 +377,10 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
             continue
         if tour.agent and tour.agent != agent:
             continue
-        messages.append({"role": "user", "content": tour.instruction})
+        # R1 : vers un modèle direct, la reprise d'un relais repart avec la
+        # demande qu'elle accompagnait ; jamais dans une transcription.
+        contenu = (getattr(tour, "reprise", "") + tour.instruction) if avec_reprise else tour.instruction
+        messages.append({"role": "user", "content": contenu})
         messages.append({"role": "assistant", "content": tour.reponse})
     return messages
 

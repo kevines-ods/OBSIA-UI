@@ -170,6 +170,11 @@ def main():
     def avis(t):
         return " ".join(t.get("avis") or []).lower()
 
+    def relayer(sid, version, tour_vise=None):
+        """Le geste de la page : la version, et le tour coupé qu'elle a vu."""
+        vise = tour_vise if tour_vise is not None else (tours(sid) or [{}])[-1].get("id")
+        return appel("POST", f"/sessions/{sid}/relais", {"version": version, "tour": vise})
+
     try:
         _, v1 = appel("POST", "/versions", {"nom": "assistant (oc)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
         _, v2 = appel("POST", "/versions", {"nom": "assistant (oc2)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
@@ -182,29 +187,38 @@ def main():
         verifier("le tour coupé est en erreur", bool(t_ko.get("erreur")), str(t_ko))
 
         # -- les refus -----------------------------------------------------------
-        code, r = appel("POST", "/sessions/inconnue/relais", {"version": v2["id"]})
+        code, r = appel("POST", "/sessions/inconnue/relais", {"version": v2["id"], "tour": "x"})
         verifier("relais d'une session inconnue : 404", code == 404 and "session introuvable" in r.get("erreur", ""), f"{code} {r}")
-        code, r = appel("POST", f"/sessions/{sid}/relais", {"version": "inconnue"})
+        code, r = relayer(sid, "inconnue")
         verifier("relais vers une version inconnue : 400", code == 400, f"{code} {r}")
-        code, r = appel("POST", f"/sessions/{sid}/relais", {"version": vb["id"]})
+        code, r = relayer(sid, vb["id"])
         verifier("relais vers la version d'un autre agent : 400", code == 400 and "batisseur" in r.get("erreur", ""), f"{code} {r}")
+        code, r = appel("POST", f"/sessions/{sid}/relais", {"version": v2["id"]})
+        verifier("relais sans le tour coupé : 400", code == 400, f"{code} {r}")
+        premier_id = tours(sid)[0]["id"]
+        code, r = relayer(sid, v2["id"], premier_id)
+        verifier("relais d'un tour qui n'est pas le dernier (vieil écran) : 409, rien ne bouge",
+                 code == 409 and appel("GET", f"/sessions/{sid}")[1].get("version") == "assistant (oc)", f"{code} {r}")
 
         # -- autre version : l'étape relue au moment du clic ----------------------
         ecrire_carnet("ÉTAPE-NOUVELLE")
         nb = len(tours(sid))
         vider()
-        code, r = appel("POST", f"/sessions/{sid}/relais", {"version": v2["id"]})
+        code, r = relayer(sid, v2["id"])
         verifier("relais vers une autre version : 200, la conversation passe sur elle",
                  code == 200 and r.get("version") == "assistant (oc2)", f"{code} {r}")
-        code2, r2 = appel("POST", f"/sessions/{sid}/relais", {"version": v2["id"]})
-        verifier("un second clic ne relaie pas deux fois : 409", code2 == 409, f"{code2} {r2}")
+        verifier("l'état envoyé à la page dit qu'un relais attend, sans en porter le texte",
+                 r.get("relais_attendu") is True and "relais_en_attente" not in r
+                 and "Premier message." not in json.dumps(r.get("relais_avis", "")), str(sorted(r))[:300])
+        code2, r2 = relayer(sid, v2["id"])
+        verifier("un second clic remplace le relais, sans le doubler : 200", code2 == 200, f"{code2} {r2}")
         time.sleep(0.3)
         verifier("le relais seul n'envoie rien : aucun tour, aucun message au pont",
                  len(tours(sid)) == nb and not prompts(), f"{len(tours(sid))}/{nb} {prompts()[:1]}")
         ecrire_carnet("ÉTAPE-APRÈS-LE-CLIC")  # écrite après le clic : elle ne part pas
         t_r = tour(sid, "Message coupé.")
         p = (prompts() or [""])[-1]
-        verifier("le message suivant porte la transcription", "[Reprise de conversation]" in p and "Premier message." in p, p[:300])
+        verifier("le message suivant porte la transcription, une fois", p.count("[Reprise de conversation]") == 1 and "Premier message." in p, p[:300])
         verifier("… le chemin du carnet lié", f"`{CARNET}`" in p, p[:600])
         verifier("… son étape en cours, celle du moment du clic", "ÉTAPE-NOUVELLE" in p and "ÉTAPE-ANCIENNE" not in p and "APRÈS-LE-CLIC" not in p, p[:800])
         verifier("… et la consigne de relire le carnet", "Relis ce carnet" in p, p[-600:])
@@ -218,12 +232,15 @@ def main():
         # -- même version, session neuve -------------------------------------------
         en_erreur(sid, "Deuxième coupure.")
         vider()
-        code, r = appel("POST", f"/sessions/{sid}/relais", {"version": v2["id"]})
+        code, r = relayer(sid, v2["id"])
         verifier("relais sur la même version : 200", code == 200 and r.get("version") == "assistant (oc2)", f"{code} {r}")
         # Le tour relayé échoue à son tour, et son pont meurt ensuite : le relais
         # attend toujours, et la reprise subie (US-87) ne s'y ajoute pas.
         t_re = en_erreur(sid, "Deuxième coupure.")
         verifier("le tour relayé peut échouer", bool(t_re.get("erreur")), str(t_re))
+        code, r = relayer(sid, v1["id"])
+        verifier("le tour relayé a échoué : on relaie encore, vers une autre version (pas d'impasse)",
+                 code == 200 and r.get("version") == "assistant (oc)", f"{code} {r}")
         vider()
         tour(sid, "Deuxième coupure.")
         p = (prompts() or [""])[-1]
@@ -236,7 +253,7 @@ def main():
         en_erreur(sid, "Troisième coupure.")
         ecrire_carnet("ÉTAPE-CLOSE", statut="clos")
         vider()
-        appel("POST", f"/sessions/{sid}/relais", {"version": v1["id"]})
+        relayer(sid, v1["id"])
         tour(sid, "Troisième coupure.")
         p = (prompts() or [""])[-1]
         verifier("carnet clos : la reprise le dit, sans citer son étape",
@@ -248,7 +265,7 @@ def main():
         tour(s2["id"], "Sans chantier.")
         en_erreur(s2["id"], "Coupé sans chantier.")
         vider()
-        appel("POST", f"/sessions/{s2['id']}/relais", {"version": v1["id"]})
+        relayer(s2["id"], v1["id"])
         tour(s2["id"], "Coupé sans chantier.")
         p = (prompts() or [""])[-1]
         verifier("sans chantier : la reprise dit qu'aucun carnet n'est lié, sans en deviner un",
@@ -262,7 +279,7 @@ def main():
         t_d = tour(s3["id"], "Direct, coupé.")
         PANNE_DIRECTE.clear()
         verifier("direct : le tour coupé est en erreur", bool(t_d.get("erreur")), str(t_d))
-        code, r = appel("POST", f"/sessions/{s3['id']}/relais", {"version": vd["id"]})
+        code, r = relayer(s3["id"], vd["id"])
         verifier("direct : relais sur la même version, 200", code == 200, f"{code} {r}")
         PANNE_DIRECTE.set()
         t_d2 = tour(s3["id"], "Direct, coupé.")
@@ -276,6 +293,14 @@ def main():
         verifier("direct : la reprise attend un tour abouti ; l'ancien fil ne repart pas en historique",
                  len(utilisateurs) == 1 and "[Reprise de conversation]" in dernier and "Direct, premier." in dernier
                  and f"`{CARNET}`" in dernier, f"{len(utilisateurs)} {dernier[:300]!r}")
+        RECUS.clear()
+        tour(s3["id"], "Direct, suite.")
+        messages = (RECUS[-1] if RECUS else {}).get("messages", [])
+        utilisateurs = [m.get("content", "") for m in messages if m.get("role") == "user"]
+        verifier("direct : au tour d'après, l'historique garde la reprise (transcription et carnet)",
+                 len(utilisateurs) == 2 and "[Reprise de conversation]" in utilisateurs[0]
+                 and f"`{CARNET}`" in utilisateurs[0] and utilisateurs[1] == "Direct, suite."
+                 and "[Reprise" not in utilisateurs[1], f"{[u[:80] for u in utilisateurs]}")
     finally:
         with contextlib.suppress(Exception):
             srv.shutdown()

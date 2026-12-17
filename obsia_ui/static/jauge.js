@@ -447,7 +447,9 @@ document.getElementById("tache").addEventListener("click", (e) => {
   }
   // R1 (quotas et relais) : relayer le dernier tour en erreur, puis renvoyer
   // sa demande — deux gestes du serveur pour un clic de la personne. Les
-  // boutons se désactivent au premier clic ; un second relais est refusé (409).
+  // boutons se désactivent au premier clic. Le tour vu est envoyé : un écran
+  // en retard sur la conversation est refusé (409) au lieu de rejouer une
+  // demande déjà traitée. Le fil est relu dans tous les cas.
   const relayer = e.target.closest("[data-relayer]");
   if (relayer && relayer.dataset && relayer.dataset.relayer) {
     const tour = dernierEtat && (dernierEtat.tours || [])[Number(relayer.dataset.relayerTour)];
@@ -459,9 +461,12 @@ document.getElementById("tache").addEventListener("click", (e) => {
     for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
     const id = idSessionCourante;
     tenter(async () => {
-      await appel("POST", `/sessions/${id}/relais`, { version });
-      await appel("POST", `/sessions/${id}/tours`, { instruction: String(tour.instruction || "") });
-      await rafraichir();
+      try {
+        await appel("POST", `/sessions/${id}/relais`, { version, tour: tour.id });
+        await appel("POST", `/sessions/${id}/tours`, { instruction: String(tour.instruction || "") });
+      } finally {
+        await rafraichir();
+      }
     });
     return;
   }

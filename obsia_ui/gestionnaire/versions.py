@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import chantiers, memoire
 from .. import boucle as module_boucle, favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
-from ..session import FilOccupe, RelaisEnAttente
+from ..session import FilOccupe, TourNonRelayable
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
 
 class VersionsMixin:
@@ -419,20 +419,27 @@ class VersionsMixin:
         version = self._version_pour(session, corps)
         if version is None:
             return
+        tour_vise = (corps or {}).get("tour")
+        if not isinstance(tour_vise, str) or not tour_vise:
+            self._json(400, {"erreur": "Le tour coupé manque : envoyez {\"version\", \"tour\"}."})
+            return
+        # Un relais en attente (son tour a échoué à son tour) se remplace : la
+        # transcription repart du même point, le carnet est relu maintenant.
+        depuis = session.relais_depuis if session.relais_en_attente else session.debut_contexte
         bloc, avec_carnet = chantiers.carnet_de_relais(self.deps.config.chemin_coffre, session.chantier)
-        texte, transmis, total = memoire.reprise_de_relais(
-            session.tours[session.debut_contexte:], session.agent, bloc)
+        texte, transmis, total = memoire.reprise_de_relais(session.tours[depuis:], session.agent, bloc)
         avis = (f"Relais vers « {version['nom']} » : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
                 "transmis (transcription, sans le raisonnement), "
                 + (f"avec le carnet `{session.chantier}`." if avec_carnet
                    else "sans carnet en cours lié."))
         fournisseur, modele, modele_outil = module_versions.vers_session(version)
         try:
-            self.deps.magasin.relayer(session, version, fournisseur, modele, modele_outil, texte, avis)
+            self.deps.magasin.relayer(session, version, fournisseur, modele, modele_outil,
+                                      tour_vise, depuis, texte, avis)
         except FilOccupe as exc:
             self._json(409, {"erreur": str(exc)})
             return
-        except RelaisEnAttente as exc:
+        except TourNonRelayable as exc:
             self._json(409, {"erreur": str(exc)})
             return
         # Session d'agent neuve, même sur la même version : l'avis du relais
