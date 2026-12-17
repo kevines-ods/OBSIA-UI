@@ -976,6 +976,8 @@ function pliInfos(cle, resume, corpsHtml, texteBrut) {
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
 const choixSousAgent = {};
+// R3 : la version choisie pour relancer une carte à sa limite, gardée de même.
+const choixRelance = {};
 // Depuis la décision du 2026-11-14, le **niveau de la version** est
 // l'unique réglage de permission : plus de choix « peut écrire » sur la carte.
 // `cartesSousAgent` garde la dernière carte rendue pour que le clic sache à
@@ -1003,10 +1005,19 @@ function relanceSousAgent(c) {
   }
   const autres = (c.versions || []).filter((v) => v.lancable && v.id !== c.version_id);
   if (!autres.length) return `<div class="aide">Aucune autre version lançable pour reprendre ce ticket.</div>`;
+  // Relecture de R3 (MOYEN) : le clic valide d'office — il porte donc sur ce
+  // que la carte normale montre avant « Valider » : MCP, droit, bac, web.
+  const v = autres.find((x) => x.id === choixRelance[c.id]) || autres[0];
+  const ouIlVit = [mcpDeVersion(v), droitDEcrire(v), situationDuBac(v), webBloque(v)].filter(Boolean).join("\n");
   return `<div class="avis-tour relayer-tour" role="group" aria-label="Relancer le sous-agent">
-    <select data-relancer-version="${attribut(c.id)}" aria-label="Version qui reprend">${autres.map((v) =>
-      `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("")}</select>
-    <button type="button" data-relancer-sous-agent="${attribut(c.id)}">Relancer avec cette version</button></div>`;
+    <select data-relancer-version="${attribut(c.id)}" aria-label="Version qui reprend">${autres.map((x) =>
+      `<option value="${attribut(x.id)}"${x.id === v.id ? " selected" : ""}>${echapper(x.nom)}</option>`).join("")}</select>
+    <button type="button" data-relancer-sous-agent="${attribut(c.id)}">Relancer avec cette version</button>
+    ${pliInfos(`${c.id}-r`, "Où vit ce sous-agent", `
+    <div>MCP : ${echapper(mcpDeVersion(v))}</div>
+    <div data-relancer-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+    <div class="aide" data-relancer-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>
+    ${webBloque(v) ? `<div class="aide">${echapper(webBloque(v))}</div>` : ""}`, ouIlVit)}</div>`;
 }
 
 function versionChoisie(c) {

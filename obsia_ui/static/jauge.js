@@ -352,6 +352,13 @@ function rendreTache(etat, aucuneSession = false) {
 document.getElementById("tache").addEventListener("change", (e) => {
   // Depuis la décision du 2026-11-14, le niveau de la version est l'unique
   // réglage de permission : plus de radio « lecture seule / écriture validée ».
+  const relance = e.target.closest("[data-relancer-version]");
+  if (relance && relance.dataset.relancerVersion) {
+    // R3 : la carte redit ce que peut la version qui reprendrait le ticket.
+    choixRelance[relance.dataset.relancerVersion] = relance.value;
+    if (dernierEtat) rendreTache(dernierEtat);
+    return;
+  }
   const choix = e.target.closest("[data-sous-agent-version]");
   if (!choix || !choix.dataset.sousAgentVersion) return;
   const id = choix.dataset.sousAgentVersion;
@@ -447,6 +454,7 @@ document.getElementById("tache").addEventListener("click", (e) => {
   }
   // R3 (quotas et relais) : relancer un sous-agent à sa limite sur une autre
   // version. Le bouton se désactive au premier clic ; un second est refusé (409).
+  // Le fil est relu dans tous les cas : un refus qui ne publie rien rend la main.
   const relance = e.target.closest("[data-relancer-sous-agent]");
   if (relance && relance.dataset && relance.dataset.relancerSousAgent) {
     const carte = relance.dataset.relancerSousAgent;
@@ -456,8 +464,11 @@ document.getElementById("tache").addEventListener("click", (e) => {
     for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
     const id = idSessionCourante;
     tenter(async () => {
-      await appel("POST", `/sessions/${id}/sous-agent/${encodeURIComponent(carte)}/relance`, { version });
-      await rafraichir();
+      try {
+        await appel("POST", `/sessions/${id}/sous-agent/${encodeURIComponent(carte)}/relance`, { version });
+      } finally {
+        await rafraichir();
+      }
     });
     return;
   }

@@ -770,16 +770,23 @@ class AgentsMixin:
         if version is None or version.get("catalogue") != "sous-agent" or not sous_agents.lancable(version)[0]:
             self._json(409, {"erreur": "cette version ne peut pas reprendre le ticket en sous-agent"})
             return
+        # Relecture de R3 (F1) : la version se refuse avant la réservation — une
+        # marque publiée puis retirée ferait refuser à tort le clic d'un autre écran.
+        visee = next((t.sous_agent for t in session.tours if isinstance(t.sous_agent, dict)
+                      and t.sous_agent.get("id") == id_carte), None) or {}
+        if version_id == visee.get("version_id"):
+            self._json(409, {"erreur": "cette version est celle qui a atteint sa limite : choisissez-en une autre"})
+            return
         ancien = self.deps.magasin.reserver_relance(session, id_carte)
         if ancien is None:
             self._json(409, {"erreur": "cette carte n'est pas un sous-agent à sa limite, ou elle est déjà relancée"})
             return
         carte = ancien.sous_agent
-        if version_id == carte.get("version_id"):
-            self.deps.magasin.liberer_relance(session, ancien)
-            self._json(409, {"erreur": "cette version est celle qui a atteint sa limite : choisissez-en une autre"})
-            return
-        texte = f"Relancer le sous-agent « {carte.get('tache', '')} » avec {version.get('nom', '')}"
+        # Relecture de R3 (F4) : la ligne au nom de la personne nomme la tâche,
+        # elle ne la recopie pas — la carte neuve la porte entière.
+        tache = sous_agents._une_ligne(carte.get("tache"))
+        court = tache if len(tache) <= 80 else tache[:80] + "…"
+        texte = f"Relancer le sous-agent « {court} » avec {version.get('nom', '')}"
         try:
             tour = self.deps.magasin.demarrer_tour(
                 session, texte, affichage={"qui": "vous", "texte": texte}, seul=True)
