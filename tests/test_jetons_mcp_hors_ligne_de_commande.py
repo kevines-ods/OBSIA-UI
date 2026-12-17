@@ -3,7 +3,9 @@
 Le pont `claude-agent-acp` recopie les `mcpServers` reçus dans `--mcp-config`,
 sur la ligne de commande de claude : `ps` y lisait les jetons des MCP. Pour le
 pont claude, chaque valeur `env` et `headers` devient `${OBSIA_MCP_SECRET_n}`,
-et la vraie valeur part dans l'environnement du pont. Les autres ponts ne
+et la vraie valeur part dans l'environnement du pont. L'URL d'un MCP HTTP aussi
+(2026-12-17) : celle de l'outil de l'interface porte la clé de la conversation
+(`/mcp-interface/<clé>`), et claude développe `${…}` dans `url` (mesuré). Les autres ponts ne
 développent pas forcément `${…}` : ils reçoivent les valeurs telles quelles.
 """
 import json
@@ -24,10 +26,16 @@ def verifier(nom, condition, detail=""):
 
 from obsia_ui import mcp  # noqa: E402
 
+# Lancé depuis une session d'agent, le test hériterait des vraies variables
+# (2026-12-17 : le faux pont les a écrites dans son journal, et l'échec les a
+# affichées) : aucune ne doit lui parvenir.
+for variable in [v for v in os.environ if v.startswith(mcp.PREFIXE_SECRET)]:
+    del os.environ[variable]
+
 STDIO = {"name": "outil-local", "command": "npx", "args": ["-y", "outil"],
          "env": [{"name": "API_KEY", "value": "cle-factice-1"}, {"name": "VIDE", "value": ""},
                  {"name": "DEJA", "value": "${AUTRE}"}]}
-HTTP = {"name": "outil-distant", "type": "http", "url": "https://exemple.invalid/mcp",
+HTTP = {"name": "outil-distant", "type": "http", "url": "https://exemple.invalid/mcp/cle-factice-3",
         "headers": [{"name": "Authorization", "value": "Bearer jeton-factice-2"}]}
 SERVEURS = [STDIO, HTTP]
 AVANT = json.dumps(SERVEURS)
@@ -39,14 +47,20 @@ verifier("les valeurs secrètes ne figurent plus dans les entrées", "factice" n
 verifier("chaque valeur devient une variable à développer",
          masques[0]["env"][0]["value"] == "${OBSIA_MCP_SECRET_1}"
          and masques[1]["headers"][0]["value"] == "${OBSIA_MCP_SECRET_2}", texte)
+verifier("l'URL d'un MCP HTTP devient une variable à développer",
+         masques[1]["url"] == "${OBSIA_MCP_SECRET_3}", texte)
 verifier("les variables portent les vraies valeurs",
-         secrets == {"OBSIA_MCP_SECRET_1": "cle-factice-1", "OBSIA_MCP_SECRET_2": "Bearer jeton-factice-2"}, secrets)
+         secrets == {"OBSIA_MCP_SECRET_1": "cle-factice-1", "OBSIA_MCP_SECRET_2": "Bearer jeton-factice-2",
+                     "OBSIA_MCP_SECRET_3": "https://exemple.invalid/mcp/cle-factice-3"}, secrets)
 verifier("une valeur vide ou déjà à développer reste telle quelle",
          masques[0]["env"][1]["value"] == "" and masques[0]["env"][2]["value"] == "${AUTRE}", masques[0]["env"])
-verifier("noms, commande, arguments et URL ne changent pas",
+verifier("noms, commande, arguments et type ne changent pas",
          [e["name"] for e in masques[0]["env"]] == ["API_KEY", "VIDE", "DEJA"]
          and masques[0]["command"] == "npx" and masques[0]["args"] == ["-y", "outil"]
-         and masques[1]["url"] == HTTP["url"] and masques[1]["type"] == "http", texte)
+         and masques[1]["type"] == "http", texte)
+deja, _ = mcp.masquer_pour_claude([{"name": "d", "type": "http", "url": "${MON_URL}"}, {"name": "v", "type": "http", "url": ""}])
+verifier("une URL vide ou déjà à développer reste telle quelle",
+         deja[0]["url"] == "${MON_URL}" and deja[1]["url"] == "", deja)
 verifier("les entrées reçues ne sont pas modifiées", json.dumps(SERVEURS) == AVANT)
 
 # --- ce que le pont reçoit réellement -----------------------------------------
