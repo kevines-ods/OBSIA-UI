@@ -507,6 +507,8 @@ python3 tests/test_carnets_du_chantier.py  # les carnets en cours d'un chantier 
 python3 tests/test_carnet_lecture.py  # l'étape en cours d'un carnet (ligne, section, dernière entrée, absente) et la route qui la sert, relue à chaque appel (US-89, Q8)
 python3 tests/test_carnet_lecture_page.py  # le carnet lu depuis le menu des chantiers : icône, liste du projet, lecture à côté du fil ou par-dessus sur téléphone — Chromium (US-86, US-87)
 python3 tests/test_relais_page.py  # les boutons de relais du dernier tour en erreur, un seul relais pour deux clics, la demande renvoyée — Chromium (R1, US-95)
+python3 tests/test_heure_de_reprise.py   # la limite de claude lue dans l'erreur du tour : heure du jour ou du lendemain, fuseau nommé s'il diffère ; message inconnu, tronqué ou d'un autre fournisseur → aucune heure (R2, US-97)
+python3 tests/test_heure_de_reprise_page.py  # « Limite atteinte, reprise possible à <heure> » hors du pli de l'erreur, boutons de relais gardés, phrase brute échappée — Chromium (R2, US-97)
 python3 tests/test_carnet_injection_page.py  # « Lancer une discussion » depuis un carnet : nouvelle conversation sur son agent, amorce (en-tête + étape) relue au clic — Chromium (US-88 à US-90, critère 19)
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition

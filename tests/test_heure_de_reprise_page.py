@@ -36,7 +36,7 @@ ECHECS: list[str] = []
 REEL = ("L'agent « claude » n'a pas tenu le tour : Internal error: You've hit your session limit · "
         "resets 10:50pm (Europe/Paris) Ce que son pont a écrit sur sa sortie d'erreur : [authStatus] "
         "session account carries no identity signal")
-PIEGE = "You've hit your session limit · resets <img src=x onerror=alert(1)>"
+PIEGE = "You've hit your session limit · resets <img src=x data-piege>"
 
 
 def verifier(nom: str, condition: bool, detail: str = "") -> None:
