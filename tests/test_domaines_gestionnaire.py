@@ -78,6 +78,9 @@ DOMAINES = {
         "_post_nom", "_post_suppression", "_versions", "_version_json", "_mcp_proposes", "_get_mcp_proposes",
         "_version_pour_agent", "_version_du_membre", "_changer_version", "_renommer", "_supprimer",
         "_reinitialiser",
+        # Quotas et relais, R1 (2026-12-16) : le relais d'un tour en erreur et
+        # la garde de version qu'il partage avec le changement de version.
+        "_post_relais", "_relayer", "_version_pour",
         # Cadrage des versions d'agent (2026-12-09) : le modèle change à la
         # volée, la version reste.
         "_post_modele", "_changer_modele", "_apres_changement_de_moteur",
@@ -187,8 +190,8 @@ try:
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
     # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
     # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13) ;
-    # → 154 : le cookie de flux (2026-12-16).
-    verifier("les 154 méthodes du gestionnaire sont toutes réparties", len(tout) == 154, len(tout))
+    # → 154 : le cookie de flux (2026-12-16) ; → 157 : le relais (R1, 2026-12-16).
+    verifier("les 157 méthodes du gestionnaire sont toutes réparties", len(tout) == 157, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
