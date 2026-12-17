@@ -61,7 +61,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from . import bac, bornes, ecritures as ecritures_temoin, niveaux
+from . import bac, bornes, ecritures as ecritures_temoin, limites, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -135,9 +135,34 @@ ACCUSE = (
 #: T2b — les états d'une carte qui font revenir le compte rendu à l'agent. Tous
 #: les états finaux : l'agent doit savoir que son sous-agent a fini **et** quand
 #: il n'a rien rendu (refusé, arrêté, expiré, en erreur, interrompu).
+#: R3 (quotas et relais, US-98) : `limite`, un sous-agent tombé sur la limite de
+#: son fournisseur — distinct d'`erreur`, il porte l'heure de reprise.
 STATUTS_FINAUX = frozenset(
-    {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "interrompu"}
+    {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "limite", "interrompu"}
 )
+
+
+def limite_de_la_carte(erreur: str, carte: dict) -> dict | None:
+    """R3 : la limite qu'une erreur de sous-agent porte (`limites.lire_limite`),
+    lue chez le fournisseur de la version choisie sur la carte — `None` si ce
+    n'en est pas une. Une lecture qui casse n'est pas une limite."""
+    choisie = next((v for v in carte.get("versions") or []
+                    if v.get("id") == carte.get("version_id")), None) or {}
+    fournisseur, _, modele = str(choisie.get("outil") or "").partition(":")
+    try:
+        return limites.lire_limite(erreur, limites.cle_fournisseur(fournisseur, modele), time.time())
+    except Exception:  # noqa: BLE001 — la limite est un plus, l'erreur reste dite
+        return None
+
+
+def etat_de_reveil(carte: dict) -> str:
+    """R3 (US-99) : l'état que le réveil annonce — « limite, reprise à 22:50 »
+    plutôt que « erreur », pour que l'agent ne conclue pas à une panne."""
+    statut = str(carte.get("statut") or "")
+    if statut != "limite":
+        return statut
+    heure = (carte.get("limite") or {}).get("heure")
+    return f"limite, reprise à {heure}" if heure else "limite, heure de reprise non lue"
 
 
 def statut_affiche(tour, ids_en_vol: set[str]) -> str:
@@ -241,7 +266,7 @@ def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
     la personne — c'est un rapport, pas un ordre.
     """
     tache = _une_ligne(carte.get("tache"), "(tâche non précisée)")
-    statut = _une_ligne(carte.get("statut"))
+    statut = _une_ligne(etat_de_reveil(carte))
     debut, fin = bornes_de_reveil(nonce or uuid.uuid4().hex[:12])
     lignes = [ENTETE_REVEIL, "", f"Sous-agent : {tache}", f"État : {statut}"]
     agent = _une_ligne(carte.get("agent"))
@@ -1415,6 +1440,10 @@ class Pupitre:
                 poser_carte({**carte, "statut": "expiree", "compte_rendu": DEPASSE})
                 return f"{DEPASSE} : le sous-agent n'a rien rendu dans le plafond de fond ({plafond_fond():.0f} s), il a été coupé."
             if resultat["erreur"]:
+                if limite := limite_de_la_carte(resultat["erreur"], carte):
+                    poser_carte({**carte, "statut": "limite", "limite": limite,
+                                 "compte_rendu": resultat["erreur"]})
+                    return f"le sous-agent a atteint sa limite : {resultat['erreur']}"
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
             # Silence visible (2026-11-18) : pas de texte rendu — la carte dit
