@@ -209,6 +209,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-93** — En tant qu'utilisateur, je veux que la conversation soit **réveillée** quand la CI finit, ou au bout de **3 h**, avec un **verdict par contrôle** — vert, rouge, n'a pas tourné, annulé ou expiré — et le lien vers son journal ; le message est visible dans le fil comme un compte rendu de sous-agent, et dit qu'il ne vient pas de moi.
 - **US-94** — En tant qu'utilisateur, je veux qu'une surveillance **survive au redémarrage** de l'interface : elle reprend avec la même échéance, et une CI finie pendant la coupure réveille l'agent à la reprise.
 
+**Quotas et relais (2026-12-16)** — vécu le 2026-12-15 : une limite de session claude tombe en séance, l'heure de reprise se lit sur claude.ai, et la conversation reprise sur une autre version ne reçoit que ses derniers échanges, sans son carnet.
+
+- **US-95** — En tant qu'utilisateur, je veux que **toute erreur de tour**, quel que soit le fournisseur, me propose d'un clic **« Continuer avec une autre version »** ou **« Repartir à neuf, même version »** — jamais un relais sans mon clic.
+- **US-96** — En tant qu'utilisateur, je veux que cette reprise transmette la transcription récente **et** le chemin du carnet en cours avec sa ligne « Étape en cours », et dise à l'agent de **lire ce carnet avant de répondre** ; sans carnet lié, elle **dit** qu'il n'y en a pas, sans en deviner un.
+- **US-97** — En tant qu'utilisateur, je veux voir, quand claude atteint sa limite, **« limite atteinte, reprise possible à <heure> »**, lue dans son message ; un message qu'on ne sait pas lire s'affiche tel quel, sans heure inventée.
+- **US-98** — En tant qu'utilisateur, je veux qu'un **sous-agent** à sa limite le dise sur sa carte, avec l'heure de reprise, et se **relance d'un clic avec une autre version** sur le même ticket.
+- **US-99** — En tant qu'utilisateur, je veux que l'agent qui a lancé ce sous-agent soit réveillé avec **« limite, reprise à <heure> »**, pas avec « erreur », pour me le dire au lieu de conclure à une panne.
+
 ## Critères de succès
 
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
@@ -429,6 +437,17 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-91 à US-94), contr
 - **Le réveil est celui des sous-agents** : même attente d'une conversation libre, et il **compte** dans la même limite de réveils consécutifs sans message de l'utilisateur — pas de boucle pousser-attendre-corriger sans humain.
 - **Ce qui survit au redémarrage est un état de travail** (dépôt, PR, commit, échéance), dans le dossier de données de l'interface, jamais une mémoire de décision (vision Q2).
 - **GitHub se lit par un jeton en lecture seule**, chiffré par sops et injecté par l'environnement comme celui de ntfy — pas la session `gh` de la machine, dont le jeton est en clair.
+
+### Quotas et relais (2026-12-16)
+
+Décidé avec l'utilisateur au terme d'une interrogation (US-95 à US-99) ; contrôle de cap du `visionnaire` du même jour : quotas et relais au carnet **rapprochent**.
+
+- **Un clic, jamais un relais automatique** (décision du 2026-11-27) : changer de fournisseur dépense ailleurs, la personne le voit et le décide.
+- **L'heure de reprise ne se lit que dans un format observé** : celui de claude (« resets <heure> (<fuseau>) »). Vibe, opencode, les autres fournisseurs et le contexte plein des modèles locaux auront leur lecteur après un essai réel qui capture leur message ; d'ici là, leur erreur s'affiche brute, et le bouton de relais est offert quand même.
+- **Le carnet transmis est celui de la conversation, jamais deviné** : une conversation sans chantier le dit, et l'agent applique l'étape 0 du contrat. Transmettre avec assurance l'état d'un autre chantier est pire que de ne rien transmettre.
+- **Le budget de la transcription ne bouge pas** (12 000 caractères) : l'état durable vit au carnet, et une reprise plus lourde ferait déborder un modèle local.
+- **« Repartir à neuf, même version » n'est pas la réinitialisation** (US-27) : le fil reste, la session de l'agent est neuve et reçoit la reprise.
+- **Hors périmètre** : une jauge qui prévient avant la limite d'un fournisseur ; les sous-agents appelés sans carte en Dangereux (chantier suivant).
 
 ## Notes
 

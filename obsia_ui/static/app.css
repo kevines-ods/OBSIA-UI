@@ -259,6 +259,9 @@
      de lignes à l'écran d'un téléphone, toujours lisible. */
   .bulle-agent > .panel-body { padding: 6px 14px 12px; overflow-wrap: anywhere; font-size: .86rem; }
   #tache > .avis-tour { align-self: center; margin: 0; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .75rem; }
+  /* R1 (quotas et relais) : le relais d'un tour en erreur tient sous l'erreur,
+     ses boutons passent à la ligne sans déformer la pastille. */
+  #tache > .avis-tour.relayer-tour { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; }
   @media (max-width: 600px) { .demande-deleguee { margin-right: 4%; max-width: 92%; } }
   #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone, #tache > .delegation-info, #tache > .delegation-refusee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
   @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent, #tache > .pli-info { margin-right: 4%; max-width: 92%; } }

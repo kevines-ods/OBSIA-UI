@@ -445,6 +445,31 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // R1 (quotas et relais) : relayer le dernier tour en erreur, puis renvoyer
+  // sa demande — deux gestes du serveur pour un clic de la personne. Les
+  // boutons se désactivent au premier clic. Le tour vu est envoyé : un écran
+  // en retard sur la conversation est refusé (409) au lieu de rejouer une
+  // demande déjà traitée. Le fil est relu dans tous les cas.
+  const relayer = e.target.closest("[data-relayer]");
+  if (relayer && relayer.dataset && relayer.dataset.relayer) {
+    const tour = dernierEtat && (dernierEtat.tours || [])[Number(relayer.dataset.relayerTour)];
+    const bloc = relayer.closest(".relayer-tour");
+    const version = relayer.dataset.relayer === "meme"
+      ? dernierEtat && dernierEtat.version_id
+      : ((bloc && bloc.querySelector("[data-relayer-version]")) || {}).value;
+    if (!tour || !version || relayer.disabled) return;
+    for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
+    const id = idSessionCourante;
+    tenter(async () => {
+      try {
+        await appel("POST", `/sessions/${id}/relais`, { version, tour: tour.id });
+        await appel("POST", `/sessions/${id}/tours`, { instruction: String(tour.instruction || "") });
+      } finally {
+        await rafraichir();
+      }
+    });
+    return;
+  }
   // 2026-11-19 : « Reprendre » un tour coupé par un redémarrage — un tour
   // neuf, sur la même demande, que la personne a décidé.
   const reprise = e.target.closest("[data-reprendre-tour]");

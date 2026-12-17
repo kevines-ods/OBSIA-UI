@@ -184,6 +184,12 @@ class SessionsMixin:
         montre », et ici : ce qui disparaît du coffre se voit).
         """
         etat = session.vers_dict()
+        # R1 : la reprise d'un relais (jusqu'à 12 000 caractères et le carnet)
+        # reste au serveur ; la page sait seulement qu'un relais attend.
+        etat["relais_attendu"] = bool(etat.pop("relais_en_attente", ""))
+        etat.pop("relais_depuis", None)
+        for t_json in etat.get("tours", []):
+            t_json.pop("reprise", None)
         # Tranche 1 (équipe par tickets) : chaque tour porte le statut de son
         # compte rendu, pour les membres suivants (un tour sans agent est
         # étiqueté avec l'agent de la session, pas perdu). Un tour en vol
@@ -1290,6 +1296,13 @@ class SessionsMixin:
         # rendue à la file (contre-relecture de #283).
         refus_envoyes: list[str] = []
         reprise_neuve = {"avis": ""}
+        # R1 (quotas et relais) : la reprise écrite au clic part avec le premier
+        # tour de l'agent de la conversation ; elle prime sur les deux autres.
+        relais = session.relais_en_attente if tour.agent in ("", session.agent) else ""
+        if relais:
+            # L'avis et le solde attendent que le tour ait abouti, comme US-83 :
+            # un relais dont le tour échoue reste en attente pour le suivant.
+            reprise_neuve["avis"] = session.relais_avis or "Relais : reprise transmise."
         # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
         # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
         arretable = {"arret": threading.Event(), "fournisseur": None, "commande": threading.Event()}
@@ -1469,8 +1482,9 @@ class SessionsMixin:
                             reprise_neuve.update(auto=texte, avis_auto=(
                                 f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
                                 "transmis à la session neuve (transcription, sans le raisonnement)."))
-                    if avis_session and reprise_neuve.get("auto"):
-                        # Le fil part : « sans le contexte » serait faux.
+                    if avis_session and (reprise_neuve.get("auto") or relais):
+                        # Le fil part (reprise subie ou relais) : « sans le
+                        # contexte » serait faux.
                         avis_session = avis_session.replace(reserve_acp.SANS_CONTEXTE, "")
                     if avis_session and not session.reprise_en_attente:
                         self.deps.magasin.ajouter_avis(session, tour, avis_session)
@@ -1502,8 +1516,12 @@ class SessionsMixin:
                             session.tours[max(session.debut_contexte,
                                               session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
                         if session.equipe else
-                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
+                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom,
+                                           avec_reprise=True)
                     )
+                    if relais:
+                        # R1 : la reprise reste dans l'historique des tours suivants.
+                        tour.reprise = relais
                     natifs = bool(version) and version.get("outils_harnais") is True
                     # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
                     # le modèle ne reçoit que les outils MCP.
@@ -1555,7 +1573,7 @@ class SessionsMixin:
                             socket_relais=module_relais.chemin_socket(
                                 self.deps.config.dossier_donnees),
                             acces_distant=acces_admin)
-                        flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
+                        flux = harnais.boucle(fournisseur_obj, prompt_direct, relais + tour.instruction,
                                               historique_direct, demander_harnais,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
@@ -1565,11 +1583,13 @@ class SessionsMixin:
                         if boite_mcp is not None:
                             flux = _fermer_apres(flux, boite_mcp)
                     else:
-                        flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
+                        flux = fournisseur_obj.repondre(prompt_direct, relais + tour.instruction,
                                                         historique=historique_direct)
                 else:
                     instruction = tour.instruction
-                    if (fournisseur == "acp" and session.reprise_en_attente
+                    if relais:
+                        instruction = relais + instruction
+                    elif (fournisseur == "acp" and session.reprise_en_attente
                             and tour.agent in ("", session.agent)):
                         # US-83 : « continuer » vers un pont (qui repart toujours à
                         # neuf, cf. _changer_version) — la transcription du fil part

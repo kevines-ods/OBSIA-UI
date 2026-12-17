@@ -356,7 +356,7 @@ def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
     return messages
 
 
-def historique(tours: Iterable, courant, agent: str) -> list[dict]:
+def historique(tours: Iterable, courant, agent: str, avec_reprise: bool = False) -> list[dict]:
     """Les tours précédents de cet agent, en messages alternés.
 
     Ne repartent que les tours **aboutis** — terminés, sans erreur, avec une
@@ -377,7 +377,10 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
             continue
         if tour.agent and tour.agent != agent:
             continue
-        messages.append({"role": "user", "content": tour.instruction})
+        # R1 : vers un modèle direct, la reprise d'un relais repart avec la
+        # demande qu'elle accompagnait ; jamais dans une transcription.
+        contenu = (getattr(tour, "reprise", "") + tour.instruction) if avec_reprise else tour.instruction
+        messages.append({"role": "user", "content": contenu})
         messages.append({"role": "assistant", "content": tour.reponse})
     return messages
 
@@ -455,6 +458,26 @@ def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REP
               f"Voici la transcription {('partielle de son dernier échange sur ' + str(len(echanges)) if len(retenus) == 1 else 'partielle de ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges))) if coupe else 'de ses échanges'}"
               ", sans le raisonnement. Poursuis à partir de là.")
     return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
+
+
+#: Le motif d'une reprise de relais (R1) : ce que la nouvelle session apprend
+#: de ce qui l'amène.
+MOTIF_RELAIS = "interrompue par une erreur de tour, et relayée par la personne"
+FIN_TRANSCRIPTION = "[Fin de la transcription — nouveau message ci-dessous]\n\n"
+
+
+def reprise_de_relais(tours: Iterable, agent: str, carnet: str) -> tuple[str, int, int]:
+    """La reprise d'un relais (R1, US-96) : la transcription d'US-83, même
+    budget, puis le bloc `carnet` (`chantiers.carnet_de_relais`) avant la fin
+    — l'état durable est au carnet, le fil récent dans la transcription.
+    Écrite au clic ; rend `(texte, échanges transmis, échanges du fil)`."""
+    texte, transmis, total = transcription(tours, None, agent, motif=MOTIF_RELAIS)
+    if texte:
+        corps = texte[:-len(FIN_TRANSCRIPTION)] if texte.endswith(FIN_TRANSCRIPTION) else texte
+    else:
+        corps = (f"[Reprise de conversation] Tu reprends une conversation {MOTIF_RELAIS}. "
+                 "Aucun échange abouti n'est à transmettre.\n\n")
+    return corps + carnet + "\n\n" + FIN_TRANSCRIPTION, transmis, total
 
 
 #: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM

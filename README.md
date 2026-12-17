@@ -500,11 +500,13 @@ python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/ca
 python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main, dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau
 python3 tests/test_arreter_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
 python3 tests/test_reprise_du_fil.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
+python3 tests/test_relais_au_carnet.py   # un tour en erreur se relaie d'un clic, autre version ou même version neuve : transcription, carnet lié et son étape relue au clic ; sans carnet, la reprise le dit (R1, US-95, US-96)
 python3 tests/test_mcp_local.py         # data/mcp.local.json complète le gabarit ; une valeur d'exemple n'est jamais envoyée, elle est dite
 python3 tests/test_chantiers_a_jour.py  # le panneau des chantiers se relit seul : retour sur l'onglet, fin d'un tour, toutes les 60 s
 python3 tests/test_carnets_du_chantier.py  # les carnets en cours d'un chantier : tous listés, tous ouvrables, ceux d'un autre projet exclus (US-86, US-90)
 python3 tests/test_carnet_lecture.py  # l'étape en cours d'un carnet (ligne, section, dernière entrée, absente) et la route qui la sert, relue à chaque appel (US-89, Q8)
 python3 tests/test_carnet_lecture_page.py  # le carnet lu depuis le menu des chantiers : icône, liste du projet, lecture à côté du fil ou par-dessus sur téléphone — Chromium (US-86, US-87)
+python3 tests/test_relais_page.py  # les boutons de relais du dernier tour en erreur, un seul relais pour deux clics, la demande renvoyée — Chromium (R1, US-95)
 python3 tests/test_carnet_injection_page.py  # « Lancer une discussion » depuis un carnet : nouvelle conversation sur son agent, amorce (en-tête + étape) relue au clic — Chromium (US-88 à US-90, critère 19)
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition

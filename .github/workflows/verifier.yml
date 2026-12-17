@@ -364,6 +364,8 @@ jobs:
           # Phase 30, US-87 : une session neuve subie (pont arrêté, inactivité,
           # réglage, redémarrage) reprend le fil ; une remise à zéro, non.
           lancer python3 tests/test_reprise_du_fil.py
+          # Un tour en erreur se relaie d'un clic, avec la transcription et le carnet (R1).
+          lancer python3 tests/test_relais_au_carnet.py
           # Les MCP lancés avec les vraies valeurs de la machine (mcp.local.json),
           # jamais une valeur d'exemple du gabarit envoyée en silence.
           lancer python3 tests/test_mcp_local.py
@@ -376,6 +378,7 @@ jobs:
           lancer python3 tests/test_carnet_lecture_page.py
           # La discussion lancée d'un carnet : amorce relue au clic (critère 19), Chromium.
           lancer python3 tests/test_carnet_injection_page.py
+          lancer python3 tests/test_relais_page.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py

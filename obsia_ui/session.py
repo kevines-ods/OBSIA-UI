@@ -54,6 +54,11 @@ class Tour:
     # chaque version (Kev, 2026-12-06) — un tour d'une autre version ne prête
     # pas ses chiffres.
     version_id: str = ""
+    # R1 (quotas et relais) : la reprise d'un relais partie avec ce tour vers
+    # un modèle direct — l'historique des tours suivants la renvoie avec sa
+    # demande, sans quoi le modèle l'oublierait dès le deuxième message. Jamais
+    # envoyée à la page.
+    reprise: str = ""
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
@@ -164,6 +169,16 @@ class Session:
     # C'est ce qui permet, après un redémarrage, de la relire au carnet.
     boucle_origine: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
+    # Quotas et relais, R1 (US-95, US-96) : la reprise d'un relais, écrite au
+    # clic — transcription et carnet relus à ce moment-là — et jointe au tour
+    # suivant ; elle reste tant qu'aucun tour n'a abouti avec elle. L'avis
+    # qu'elle laisse au fil l'accompagne.
+    relais_en_attente: str = ""
+    relais_avis: str = ""
+    # D'où part la transcription du relais en attente : un second relais (le
+    # tour relayé a échoué à son tour) la reprend du même point, au lieu de
+    # repartir du bout du fil, où il n'y a plus rien d'abouti.
+    relais_depuis: int = 0
     # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
     # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
     # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
@@ -243,6 +258,9 @@ class Session:
             debut_membres=d.get("debut_membres") or {},
             boucle_origine=d.get("boucle_origine") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
+            relais_en_attente=d.get("relais_en_attente", ""),
+            relais_avis=d.get("relais_avis", ""),
+            relais_depuis=d.get("relais_depuis", 0),
             equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
@@ -303,6 +321,16 @@ class ElevationRefusee(Exception):
     même confirmé. Le refus vit dans le domaine — `regler_niveau` le lève —
     pour que la règle tienne sans passer par la route, qui le traduit en 409.
     """
+
+
+class TourNonRelayable(Exception):
+    """Le tour qu'un relais vise n'est plus le dernier tour en erreur (R1) :
+    la conversation a avancé depuis l'écran qui l'a demandé — un vieil écran
+    d'un autre appareil rejouerait une demande déjà traitée."""
+
+    def __init__(self):
+        super().__init__("Ce tour n'est plus le dernier tour en erreur de la conversation : elle a "
+                         "avancé depuis. Rechargez-la avant de relayer.")
 
 
 class FilOccupe(Exception):
@@ -699,7 +727,34 @@ class MagasinDeSessions:
             else:
                 session.debut_contexte = len(session.tours)
                 session.reprise_en_attente = False
+                # Un contexte vierge demandé l'emporte sur un relais en attente.
+                session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
+
+    def relayer(self, session: Session, version: dict, fournisseur: str, modele: str,
+                modele_outil: str, tour_vise: str, depuis: int, reprise: str, avis: str) -> None:
+        """Relaie la conversation après un tour en erreur (R1, US-95) : vers
+        `version`, la même ou une autre, dans une session d'agent neuve. Le fil
+        reste ; le contexte repart de son bout, et `reprise` — écrite au clic,
+        transcription prise depuis `depuis` — part avec le tour suivant. Un
+        relais en attente est remplacé : le tour relayé a pu échouer à son tour.
+        Refuse pendant un tour (`FilOccupe`) et quand `tour_vise` n'est plus le
+        dernier tour, en erreur (`TourNonRelayable`)."""
+        with self._verrou:
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
+            if en_vol:
+                raise FilOccupe(en_vol, geste="relayer")
+            dernier = session.tours[-1] if session.tours else None
+            if dernier is None or dernier.id != tour_vise or not dernier.erreur:
+                raise TourNonRelayable()
+            session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
+            session.version, session.version_id = version["nom"], version["id"]
+            session.debut_contexte = len(session.tours)
+            session.reprise_en_attente = False
+            session.relais_en_attente, session.relais_avis = reprise, avis
+            session.relais_depuis = depuis
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
@@ -825,6 +880,7 @@ class MagasinDeSessions:
     def solder_reprise(self, session: Session) -> None:
         with self._verrou:
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
 
     def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
@@ -1031,6 +1087,7 @@ class MagasinDeSessions:
             session.debut_contexte = 0
             session.debut_membres = {}
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.
         self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})

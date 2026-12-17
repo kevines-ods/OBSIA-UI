@@ -656,7 +656,7 @@ function rendreTour(tour, index, agentSession) {
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
     && !(tour.delegations_non_conduites || []).length) {
-    return vous + erreurEnHtml(tour.erreur, `e${index}`) + boutonReprise(tour, index);
+    return vous + erreurEnHtml(tour.erreur, `e${index}`) + boutonReprise(tour, index) + boutonsRelais(tour, index);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -768,6 +768,7 @@ function rendreTour(tour, index, agentSession) {
   // deux tours (le bouton disparaît dès que le suivant existe).
   const dernierTour = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
   html += boutonReprise(tour, index);
+  html += boutonsRelais(tour, index);
   if ((tour.plafond_harnais || tour.boucle_harnais) && tour.termine && dernierTour) {
     const raison = tour.boucle_harnais ? "Boucle d'outils détectée" : "Plafond d'appels atteint";
     html += `<div class="avis-tour" role="note">${raison}.
@@ -898,6 +899,30 @@ function boutonReprise(tour, index) {
   if (!tour.interrompu || !dernier) return "";
   return `<div class="avis-tour" role="note">Ce tour a été coupé par un redémarrage.
     <button type="button" data-reprendre-tour="${attribut(String(index))}">Reprendre</button></div>`;
+}
+
+// Quotas et relais, R1 (US-95) : le dernier tour en erreur se relaie d'un clic —
+// vers une autre version du même agent, ou vers la même dans une session
+// neuve. Jamais sans ce clic. Le tour d'un autre agent, un réveil, un tour de
+// boucle, une équipe ou un tour coupé par un redémarrage (« Reprendre ») n'en
+// portent pas.
+function boutonsRelais(tour, index) {
+  const s = dernierEtat;
+  if (!s || !tour.erreur || !tour.termine || tour.interrompu || tour.reveil || tour.affichage || s.equipe) return "";
+  if (!s.tours || index !== s.tours.length - 1) return "";
+  if (tour.agent && tour.agent !== s.agent) return "";
+  const autres = (versionsConnues || []).filter((v) => v.agent === s.agent && v.id !== s.version_id
+    && !v.outil_disparu && !v.orpheline);
+  const choix = autres.length
+    ? `<select data-relayer-version aria-label="Version qui reprend">${autres.map((v) => `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("")}</select>
+      <button type="button" data-relayer="autre" data-relayer-tour="${attribut(String(index))}">Continuer avec cette version</button>`
+    : "";
+  const meme = s.version_id
+    ? `<button type="button" data-relayer="meme" data-relayer-tour="${attribut(String(index))}">Repartir à neuf, même version</button>`
+    : "";
+  if (!choix && !meme) return "";
+  return `<div class="avis-tour relayer-tour" role="group" aria-label="Relayer la conversation">Reprendre cette demande ailleurs — la transcription et le carnet suivent :
+    ${choix} ${meme}</div>`;
 }
 
 // Le message d'un tour repris : la demande d'origine, et ce qui l'a coupée —

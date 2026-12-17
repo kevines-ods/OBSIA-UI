@@ -1724,3 +1724,76 @@ contrôle de cap du `visionnaire` : **rapproche**.
 
 - Notification au téléphone, panneau ou menu d'état de la CI, surveillance
   automatique des PR, extrait de journal dans le verdict.
+
+## Chantier « quotas et relais » (planifié le 2026-12-16)
+
+Origine : limite de session claude du 2026-12-15 en séance ; reprise de la
+séance suivante sur 4 échanges de 98, sans le carnet. Cadrage : US-95 à US-99
+et « Quotas et relais » dans les décisions produit. Porte 3 franchie et
+découpage validé par Kev le 2026-12-16.
+
+### Décisions structurantes
+
+- **Le relais** : un geste de la personne sur un tour en erreur, à deux
+  issues — une autre version (le changement de version existant, voie
+  « continuer la conversation ») ou la même version dans une session d'agent
+  neuve. Le fil reste ; rien ne part sans clic.
+- **La reprise** : la transcription existante (même budget), suivie d'un bloc
+  « carnet » — chemin relatif au coffre, ligne « Étape en cours » relue au
+  moment du clic, consigne de lire le carnet avant de répondre — ou de la
+  phrase qui dit qu'aucun carnet n'est lié. Le carnet est celui que la
+  conversation porte déjà ; aucun autre n'est cherché.
+- **La limite** : un objet `{fournisseur, reprise: heure locale avec fuseau |
+  absente, texte brut}` lu dans le message d'erreur du tour ; seul le format
+  claude est reconnu. Une heure absente ne s'invente jamais.
+- **Le statut `limite`** d'un sous-agent : un statut final de plus, distinct
+  d'`erreur`, qui porte la même limite ; le réveil du délégant le reprend.
+
+### Tranches
+
+- R1 — la reprise nourrie au carnet. *Livre* : sur tout tour en erreur, les
+  deux boutons ; le clic relance avec la reprise complète. *Critères* : faux
+  claude en erreur → « autre version » et « même version » transmettent la
+  transcription, le chemin du carnet, son étape en cours (modifiée juste avant
+  le clic : la nouvelle, au mot près) et la consigne ; conversation sans
+  chantier → la phrase « aucun carnet lié », aucun chemin ; le fil n'est pas
+  vidé ; aucun relais sans clic. *Consomme* : la transcription et le
+  changement de version existants, le carnet lié à la session. *Produit* : le
+  geste de relais et la forme de la reprise. *Focus de revue* : carnet lié
+  disparu ou clos entre l'erreur et le clic (mauvaise entrée) ; carnet sans
+  ligne « Étape en cours » (vide) ; double clic sur le bouton (même geste deux
+  fois) ; un message envoyé pendant que le relais part (ordre). *Bloquée par* :
+  rien.
+- R2 — l'heure de reprise. *Livre* : la limite claude lue et affichée sur le
+  tour en erreur, « limite atteinte, reprise possible à <heure> ». *Critères* :
+  les trois messages réels relevés le 2026-12-16 donnent leur heure ; un
+  message inconnu, tronqué ou d'un autre fournisseur → texte brut, aucune
+  heure ; les boutons de R1 restent. *Consomme* : R1. *Produit* : l'objet
+  limite. *Focus de revue* : heure du lendemain (« resets 1am » après minuit)
+  ; fuseau absent ou autre que celui du serveur ; message très long
+  (extrême). *Bloquée par* : R1.
+- R3 — le sous-agent à sa limite. *Livre* : statut `limite` sur la carte, avec
+  l'heure, et relance d'un clic sur une autre version, même ticket ; le
+  délégant réveillé avec « limite, reprise à <heure> ». *Critères* : faux
+  sous-agent qui renvoie le message de limite → carte, relance, texte du
+  réveil ; un sous-agent en erreur ordinaire reste `erreur` ; la relance
+  compte comme un nouveau sous-agent pour les cartes et les réveils.
+  *Consomme* : l'objet limite (R2). *Produit* : le statut `limite`.
+  *Focus de revue* : relance pendant que le délégant est réveillé (ordre) ;
+  deux relances du même ticket (même geste deux fois) ; version de relance
+  indisponible (mauvaise entrée). *Bloquée par* : R2.
+
+**Épreuve de clôture** : la prochaine vraie limite, relayée d'un clic ; on lit
+ensemble ce que l'agent a reçu. Le chantier se clôt après elle.
+
+### Journal
+
+- 2026-12-16 · R1 · tests rouges (`test_relais_au_carnet`, `test_relais_page`) puis serveur et écran ; mutations prises, sauf la garde US-87 (équivalente : le relais prime déjà) · revue demandée
+- 2026-12-17 · R1 · relecture du contradicteur : impasse après un relais qui échoue (un relais se remplace désormais, transcription reprise du même point), tour visé vérifié au serveur (dernier, en erreur), reprise gardée dans l'historique d'un modèle direct, texte du relais hors de l'état envoyé à la page, garde US-87 morte retirée · tests rouges puis verts, 4 mutations prises
+
+### Hors périmètre
+
+- Lecteurs de limite pour vibe, opencode et les autres fournisseurs, et du
+  contexte plein des modèles locaux (après capture réelle) ; jauge préventive
+  des quotas ; sous-agents sans carte en Dangereux (chantier suivant) ;
+  réinitialisation du contexte (US-27), qui ne change pas.
