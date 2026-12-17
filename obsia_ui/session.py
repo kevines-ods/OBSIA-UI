@@ -1205,6 +1205,12 @@ class MagasinDeSessions:
     def poser_sous_agent(self, session: Session, tour: Tour, carte: dict) -> None:
         """Consigne la carte d'un sous-agent et l'annonce aux écrans."""
         with self._verrou:
+            # R3 : le pupitre republie une carte finie (un réveil non remis) sans
+            # savoir qu'elle a été relancée ; la marque reste, et le bouton aussi
+            # reste parti.
+            ancienne = tour.sous_agent if isinstance(tour.sous_agent, dict) else {}
+            if ancienne.get("relancee") and ancienne.get("id") == carte.get("id"):
+                carte = {**carte, "relancee": True}
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
@@ -1379,8 +1385,31 @@ class MagasinDeSessions:
 
     #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
     STATUTS_SOUS_AGENT_TERMINAUX = (
-        "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
+        "refusee", "arrete", "expiree", "termine", "erreur", "limite", "interrompu",
     )
+
+    def reserver_relance(self, session: Session, id_carte: str) -> Tour | None:
+        """R3 : marque relancée la carte `limite` de ce nom — un seul geste sous
+        le verrou, si bien que deux clics n'en relancent qu'un. `None` si la
+        carte n'est pas un sous-agent à sa limite, ou l'est déjà."""
+        with self._verrou:
+            tour = next((t for t in session.tours
+                         if isinstance(t.sous_agent, dict) and t.sous_agent.get("id") == id_carte), None)
+            if tour is None or tour.sous_agent.get("statut") != "limite" or tour.sous_agent.get("relancee"):
+                return None
+            tour.sous_agent = {**tour.sous_agent, "relancee": True}
+            carte = tour.sous_agent
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+        return tour
+
+    def liberer_relance(self, session: Session, tour: Tour) -> None:
+        """R3 : la relance n'a pas pu partir — la carte retrouve son bouton."""
+        with self._verrou:
+            carte = {k: v for k, v in (tour.sous_agent or {}).items() if k != "relancee"}
+            tour.sous_agent = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
 
     def reserver_sous_agent(self, tour: Tour) -> bool:
         """Réserve ce tour pour une proposition de sous-agent — atomiquement

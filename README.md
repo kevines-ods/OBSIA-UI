@@ -509,6 +509,8 @@ python3 tests/test_carnet_lecture_page.py  # le carnet lu depuis le menu des cha
 python3 tests/test_relais_page.py  # les boutons de relais du dernier tour en erreur, un seul relais pour deux clics, la demande renvoyée — Chromium (R1, US-95)
 python3 tests/test_heure_de_reprise.py   # la limite de claude lue dans l'erreur du tour : heure du jour ou du lendemain, fuseau nommé s'il diffère ; message inconnu, tronqué ou d'un autre fournisseur → aucune heure (R2, US-97)
 python3 tests/test_heure_de_reprise_page.py  # « Limite atteinte, reprise possible à <heure> » hors du pli de l'erreur, boutons de relais gardés, phrase brute échappée — Chromium (R2, US-97)
+python3 tests/test_sous_agent_a_sa_limite.py   # sous-agent claude à sa limite : statut « limite » avec l'heure, délégant réveillé « limite, reprise à … », relance d'un clic sur une autre version (tour au nom de la personne, carte neuve validée), refus : double clic, même version, erreur ordinaire, tour en vol (R3, US-98, US-99)
+python3 tests/test_sous_agent_a_sa_limite_page.py  # la carte « limite atteinte, reprise à … », le choix des autres versions lançables hors du pli, une seule relance pour deux clics — Chromium (R3, US-98)
 python3 tests/test_carnet_injection_page.py  # « Lancer une discussion » depuis un carnet : nouvelle conversation sur son agent, amorce (en-tête + étape) relue au clic — Chromium (US-88 à US-90, critère 19)
 python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition

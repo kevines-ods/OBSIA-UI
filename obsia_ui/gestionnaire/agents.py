@@ -14,7 +14,7 @@ from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
-from ..session import ElevationRefusee
+from ..session import ElevationRefusee, FilOccupe
 from . import commun
 from .commun import _outils_connus
 
@@ -387,7 +387,9 @@ class AgentsMixin:
             return
         self._json(200, {"niveau": regle})
 
-    def _appel_sous_agent(self, session, arguments: dict) -> tuple[str, bool]:
+    def _appel_sous_agent(self, session, arguments: dict, tour=None) -> tuple[str, bool]:
+        """`tour` (R3) : le tour qui porte la carte — par défaut le tour en vol
+        de l'agent ; celui d'affichage d'une relance, sinon."""
         tache = arguments.get("tache")
         if not isinstance(tache, str) or not tache.strip():
             return "« tache » est obligatoire : elle doit dire tout ce que le sous-agent doit faire.", True
@@ -395,8 +397,8 @@ class AgentsMixin:
         absolus, faute = sous_agents.chemins_valides(self.deps.config.chemin_coffre, chemins)
         if faute:
             return faute, True
-        tour = next((t for t in reversed(session.tours)
-                     if not t.termine and t.agent in ("", session.agent)), None)
+        tour = tour or next((t for t in reversed(session.tours)
+                             if not t.termine and t.agent in ("", session.agent)), None)
         if tour is None:
             return "aucun tour en cours dans cette conversation.", True
         # Relecture #82, R2 (deuxième passe) : lire `tour.sous_agent` puis
@@ -749,8 +751,65 @@ class AgentsMixin:
             lancer, reveiller=self._reveiller_sur_sous_agent)
         return texte, False
 
+    def _relancer_sous_agent(self, id_session: str, id_carte: str, corps: dict) -> None:
+        """R3 (US-98) : relance d'un clic, sur une autre version, le ticket d'un
+        sous-agent tombé sur sa limite. Le clic est la décision : un tour
+        d'affichage au nom de la personne porte une carte neuve, validée,
+        reconstruite depuis l'ancienne (tâche, chemins) — pas depuis un lanceur
+        gardé en mémoire, si bien qu'elle se relance aussi après un redémarrage.
+        Elle compte comme un nouveau sous-agent : file, carte et réveil."""
+        version_id = corps.get("version")
+        if not isinstance(version_id, str) or not version_id:
+            self._json(400, {"erreur": "« version » attendue : celle qui reprend le ticket"})
+            return
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "conversation introuvable"})
+            return
+        version = self.deps.registre_versions.obtenir(version_id)
+        if version is None or version.get("catalogue") != "sous-agent" or not sous_agents.lancable(version)[0]:
+            self._json(409, {"erreur": "cette version ne peut pas reprendre le ticket en sous-agent"})
+            return
+        ancien = self.deps.magasin.reserver_relance(session, id_carte)
+        if ancien is None:
+            self._json(409, {"erreur": "cette carte n'est pas un sous-agent à sa limite, ou elle est déjà relancée"})
+            return
+        carte = ancien.sous_agent
+        if version_id == carte.get("version_id"):
+            self.deps.magasin.liberer_relance(session, ancien)
+            self._json(409, {"erreur": "cette version est celle qui a atteint sa limite : choisissez-en une autre"})
+            return
+        texte = f"Relancer le sous-agent « {carte.get('tache', '')} » avec {version.get('nom', '')}"
+        try:
+            tour = self.deps.magasin.demarrer_tour(
+                session, texte, affichage={"qui": "vous", "texte": texte}, seul=True)
+        except FilOccupe as exc:
+            self.deps.magasin.liberer_relance(session, ancien)
+            self._json(409, {"erreur": str(exc)})
+            return
+        try:
+            reponse, refus = self._appel_sous_agent(
+                session, {"tache": carte.get("tache", ""), "chemins": carte.get("chemins") or [],
+                          "version": version_id}, tour=tour)
+            nouvelle = tour.sous_agent if isinstance(tour.sous_agent, dict) else {}
+            if refus or not nouvelle.get("id"):
+                raise ValueError(reponse)
+            self.deps.pupitre.decider(session.id, nouvelle["id"], "valider", version_id)
+        except Exception as exc:  # noqa: BLE001 — le tour se clôt, la carte retrouve son bouton
+            self.deps.magasin.terminer_tour(session, tour, erreur=f"relance impossible : {exc}")
+            self.deps.magasin.liberer_relance(session, ancien)
+            self._json(409, {"erreur": f"relance impossible : {exc}"})
+            return
+        self.deps.magasin.terminer_tour(session, tour)
+        self._personne_a_agi(session.id, nouvelle["id"])
+        self._json(200, {"ok": True, "sous_agent": nouvelle["id"]})
+
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         try:
+            if len(morceaux) == 5 and morceaux[4] == "relance":
+                # R3 : la relance répond elle-même — elle a ses propres refus.
+                self._relancer_sous_agent(morceaux[1], morceaux[3], corps)
+                return
             if len(morceaux) == 5 and morceaux[4] == "arret":
                 self.deps.pupitre.arreter(morceaux[1], morceaux[3])
             elif len(morceaux) == 6 and morceaux[4] == "ecritures":

@@ -445,6 +445,22 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // R3 (quotas et relais) : relancer un sous-agent à sa limite sur une autre
+  // version. Le bouton se désactive au premier clic ; un second est refusé (409).
+  const relance = e.target.closest("[data-relancer-sous-agent]");
+  if (relance && relance.dataset && relance.dataset.relancerSousAgent) {
+    const carte = relance.dataset.relancerSousAgent;
+    const bloc = relance.closest(".relayer-tour");
+    const version = ((bloc && bloc.querySelector("[data-relancer-version]")) || {}).value;
+    if (!version || relance.disabled) return;
+    for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
+    const id = idSessionCourante;
+    tenter(async () => {
+      await appel("POST", `/sessions/${id}/sous-agent/${encodeURIComponent(carte)}/relance`, { version });
+      await rafraichir();
+    });
+    return;
+  }
   // R1 (quotas et relais) : relayer le dernier tour en erreur, puis renvoyer
   // sa demande — deux gestes du serveur pour un clic de la personne. Les
   // boutons se désactivent au premier clic. Le tour vu est envoyé : un écran
