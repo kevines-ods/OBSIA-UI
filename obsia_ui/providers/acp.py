@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, bac as module_bac, profil_de_version, sous_agents as module_sous_agents
+from .. import agents_cli, bac as module_bac, mcp as module_mcp, profil_de_version, sous_agents as module_sous_agents
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -484,6 +484,13 @@ class AcpProvider(Fournisseur):
                             == "acp:opencode"
                             and not module_sous_agents.barriere_opencode_presente(env)):
                         raise ValueError(module_sous_agents.REFUS_BARRIERE_OPENCODE)
+                # 2026-12-16 : le pont claude recopie les `mcpServers` sur la
+                # ligne de commande de claude ; leurs jetons passent donc par
+                # l'environnement, que `ps` ne montre pas (`masquer_pour_claude`).
+                serveurs_mcp = self.serveurs_mcp
+                if self.nom == "claude":
+                    serveurs_mcp, secrets_mcp = module_mcp.masquer_pour_claude(self.serveurs_mcp)
+                    env = {**env, **secrets_mcp}
                 processus = subprocess.Popen(
                     corps,
                     stdin=subprocess.PIPE,
@@ -755,7 +762,7 @@ class AcpProvider(Fournisseur):
                             # pour cette interface, déjà traduits depuis les fiches
                             # du coffre. Une liste vide n'est pas un oubli : c'est
                             # « aucun outil activé », l'état par défaut.
-                            "mcpServers": self.serveurs_mcp,
+                            "mcpServers": serveurs_mcp,
                         },
                     }
                 )
