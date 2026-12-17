@@ -35,6 +35,8 @@ from obsia_ui.session import MagasinDeSessions, Reveils  # noqa: E402
 ECHECS = []
 LIMITE = ("L'agent « claude » n'a pas tenu le tour : Internal error: You've hit your session limit · "
           "resets 10:50pm (Europe/Paris) Ce que son pont a écrit sur sa sortie d'erreur : rien")
+#: Relecture de R3 (F4) : une tâche de plusieurs milliers de caractères.
+TACHE_LONGUE = ("relire le plan " + "et vérifier chaque tranche contre le cadrage " * 80).strip()
 
 
 def verifier(nom, condition, detail=""):
@@ -141,7 +143,7 @@ def main():
 
         # S1 — la limite d'un sous-agent claude : statut `limite`, heure lue.
         issues[claude["id"]] = LIMITE
-        t1 = proposer("relire le plan", claude)
+        t1 = proposer(TACHE_LONGUE, claude)
         attendre(finie(t1))
         c1 = t1.sous_agent or {}
         verifier("S1 sous-agent claude à sa limite → statut « limite »", c1.get("statut") == "limite", f"{c1.get('statut')}")
@@ -190,9 +192,12 @@ def main():
                  and "relire le plan" in (nouveau.affichage or {}).get("texte", "")
                  and "contra (opencode)" in (nouveau.affichage or {}).get("texte", ""),
                  f"{nouveau and nouveau.affichage}")
+        texte_relance = (nouveau.affichage or {}).get("texte", "") if nouveau else ""
+        verifier("R2b la ligne au nom de la personne ne recopie pas une longue tâche (≤ 200 car.)",
+                 len(texte_relance) <= 200 and len(nouveau.instruction) <= 200, f"{len(texte_relance)} car.")
         cn = (nouveau.sous_agent if nouveau else None) or {}
         verifier("R3 une carte neuve, même tâche et mêmes chemins, sur la version choisie",
-                 cn.get("id") and cn.get("id") != c1.get("id") and cn.get("tache") == "relire le plan"
+                 cn.get("id") and cn.get("id") != c1.get("id") and cn.get("tache") == TACHE_LONGUE
                  and cn.get("chemins") == ["EN-VRAC"] and cn.get("version_id") == opencode["id"], f"{cn}")
         attendre(lambda: (nouveau.sous_agent or {}).get("statut") == "termine")
         verifier("R4 validée par le clic : elle part sans autre décision et se termine",
@@ -223,6 +228,11 @@ def main():
         c4 = t4.sous_agent
         attendre(lambda: len(serveur.reveils) >= avant_reveils + 2)
         n = len(session.tours)
+        # Relecture de R3 (F1) : un refus sur la version ne publie jamais la
+        # marque — un autre écran ne la voit pas passer.
+        publies = []
+        vrai_publier = magasin._publier
+        magasin._publier = lambda sid, ev: (publies.append(ev), vrai_publier(sid, ev))
         for corps, nom in (({"version": claude["id"]}, "la même version"),
                            ({"version": "inconnue"}, "une version inconnue"),
                            ({}, "sans version")):
@@ -231,7 +241,10 @@ def main():
             serveur._post_sous_agent(chemin4, chemin4.strip("/").split("/"), corps)
             verifier(f"Q2 relance sur {nom} → refus, aucun tour",
                      serveur.reponses[-1][0] in (400, 409) and len(session.tours) == n, f"{serveur.reponses}")
+        magasin._publier = vrai_publier
         verifier("Q2b la carte refusée garde son bouton (non relancée)", not (t4.sous_agent or {}).get("relancee"))
+        verifier("Q2c aucun refus de version ne publie la marque « relancee »",
+                 not any((ev.get("sous_agent") or {}).get("relancee") for ev in publies), f"{publies}")
         serveur.reponses.clear()
         chemin2 = f"/sessions/{session.id}/sous-agent/{t2.sous_agent['id']}/relance"
         serveur._post_sous_agent(chemin2, chemin2.strip("/").split("/"), {"version": claude["id"]})

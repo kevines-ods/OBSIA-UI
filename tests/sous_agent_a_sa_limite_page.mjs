@@ -2,14 +2,14 @@
 // dans un vrai Chromium. Ne juge rien : une ligne JSON par mesure,
 // `test_sous_agent_a_sa_limite_page.py` compare.
 //
-// Usage : node tests/sous_agent_a_sa_limite_page.mjs <url avec jeton> <session à relancer> <session déjà relancée> [captures]
+// Usage : node tests/sous_agent_a_sa_limite_page.mjs <url avec jeton> <session à relancer> <session déjà relancée> <session refusée> [captures]
 
 import fs from "node:fs";
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, aRelancer, dejaRelancee, captures] = process.argv.slice(2);
-if (!url || !aRelancer || !dejaRelancee) {
-  console.error("usage : node tests/sous_agent_a_sa_limite_page.mjs <url> <session> <session> [captures]");
+const [url, aRelancer, dejaRelancee, refusee, captures] = process.argv.slice(2);
+if (!url || !aRelancer || !dejaRelancee || !refusee) {
+  console.error("usage : node tests/sous_agent_a_sa_limite_page.mjs <url> <session> <session> <session> [captures]");
   process.exit(2);
 }
 
@@ -23,6 +23,9 @@ const mesurer = `(() => {
     horsDuPli: blocs.every((b) => !b.closest("details")),
     options: choix ? [...choix.options].map((o) => o.textContent.trim()) : [],
     relancee: [...document.querySelectorAll("#tache [data-sous-agent-relancee]")].length,
+    droit: ((document.querySelector("#tache [data-relancer-droit]") || {}).textContent || "").trim(),
+    bac: ((document.querySelector("#tache [data-relancer-bac]") || {}).textContent || "").trim(),
+    grises: blocs.filter((b) => b.disabled).length,
     tours: (dernierEtat && dernierEtat.tours || []).length,
   };
 })()`;
@@ -47,6 +50,14 @@ async function main() {
   await evaluer(`choisirSession(${JSON.stringify(aRelancer)})`);
   await attendre(1500);
   emettre({ scenario: "avant", ...(await evaluer(mesurer)) });
+  // Relecture de R3 (MOYEN) : changer de version redit ce qu'elle peut faire.
+  const choisir = (v) => `(() => { const c = document.querySelector("#tache [data-relancer-version]");
+    c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event("change", { bubbles: true })); })()`;
+  await evaluer(choisir("v-prudent"));
+  await attendre(500);
+  emettre({ scenario: "autre", ...(await evaluer(mesurer)) });
+  await evaluer(choisir(await evaluer(`[...document.querySelector("#tache [data-relancer-version]").options][0].value`)));
+  await attendre(500);
   if (captures) {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(`${captures}/2026-12-17-sous-agent-a-sa-limite-1280.png`, Buffer.from(data, "base64"));
@@ -63,6 +74,12 @@ async function main() {
     return { relances: relances.length, texte: (d.affichage || {}).texte || "",
              carte: d.sous_agent ? { tache: d.sous_agent.tache, version_id: d.sous_agent.version_id } : null };
   })()`)) });
+  // Relecture de R3 (F5) : un refus qui ne publie rien rend la main.
+  await evaluer(`choisirSession(${JSON.stringify(refusee)})`);
+  await attendre(1500);
+  await evaluer(`document.querySelector("#tache [data-relancer-sous-agent]").click()`);
+  await attendre(2500);
+  emettre({ scenario: "refus", ...(await evaluer(mesurer)) });
   emettre({ scenario: "console", erreurs });
 }
 

@@ -83,16 +83,21 @@ def main() -> None:
              "mcp": [], "niveau": "confiance", "bac": False, "reseau": "direct", "lancable": True, "raison": ""},
             {"id": "v-hs", "nom": "contra (hors service)", "agent": "contradicteur", "outil": "acp:vibe",
              "mcp": [], "niveau": "prudent", "bac": True, "reseau": "relais", "lancable": False, "raison": "bwrap absent"},
+            {"id": "v-prudent", "nom": "contra (prudent)", "agent": "contradicteur", "outil": "acp:claude",
+             "mcp": [], "niveau": "prudent", "bac": True, "reseau": "relais", "lancable": True, "raison": ""},
         ]
+        # Relecture de R3 (F5) : une version que la carte dit lançable mais que
+        # le registre ne connaît pas — le serveur refuse sans rien publier.
+        fantome = [versions[0], {**versions[1], "id": "v-fantome", "nom": "contra (fantôme)"}]
         magasin = MagasinDeSessions(donnees)
 
-        def conversation(relancee: bool) -> str:
+        def conversation(relancee: bool, choix: list | None = None) -> str:
             s = magasin.creer(agent="assistant", fournisseur="acp", modele="claude")
             t = magasin.demarrer_tour(s, "Délègue la relecture.")
             t.reponse = "Je propose un sous-agent."
-            carte = {"id": f"carte{int(relancee)}", "statut": "limite", "appelant": "assistant",
+            carte = {"id": f"carte{int(relancee)}{'f' if choix else ''}", "statut": "limite", "appelant": "assistant",
                      "tache": "relire le plan", "chemins": ["EN-VRAC"], "version_id": claude["id"],
-                     "versions": versions, "compte_rendu": LIMITE,
+                     "versions": choix or versions, "compte_rendu": LIMITE,
                      "limite": limites.lire_limite(LIMITE, "claude", 1797450000.0, "Europe/Paris")}
             if relancee:
                 carte["relancee"] = True
@@ -102,8 +107,9 @@ def main() -> None:
 
         deja = conversation(True)
         a_relancer = conversation(False)
+        refusee = conversation(False, fantome)
         sortie = subprocess.run([node, os.path.join(ICI, "sous_agent_a_sa_limite_page.mjs"), f"{base}/?token=j",
-                                 a_relancer, deja] + sys.argv[1:2],
+                                 a_relancer, deja, refusee] + sys.argv[1:2],
                                 capture_output=True, text=True, timeout=240)
     finally:
         srv.shutdown()
@@ -125,7 +131,12 @@ def main() -> None:
              any("limite atteinte, reprise à 22:50" in r for r in a.get("resumes") or []), f"{a}")
     verifier("C2 un bouton de relance, hors du pli", a.get("boutons") == 1 and a.get("horsDuPli") is True, f"{a}")
     verifier("C2b le choix ne propose que les autres versions lançables",
-             a.get("options") == ["contra (opencode)"], f"{a.get('options')}")
+             a.get("options") == ["contra (opencode)", "contra (prudent)"], f"{a.get('options')}")
+    verifier("C2c la version choisie dit son droit et son bac avant le clic",
+             a.get("droit", "").startswith("Confiance") and a.get("bac", "").startswith("Hors bac"), f"{a}")
+    o = vu.get("autre") or {}
+    verifier("C2d changer de version redit son droit et son bac",
+             o.get("droit", "").startswith("Prudent") and o.get("bac", "").startswith("Dans le bac"), f"{o}")
     p = vu.get("apres") or {}
     verifier("C3 deux clics : une seule relance, au nom de la personne",
              p.get("relances") == 1 and "relire le plan" in (p.get("texte") or "")
@@ -135,6 +146,9 @@ def main() -> None:
              and (p.get("carte") or {}).get("version_id") == opencode["id"], f"{p.get('carte')}")
     verifier("C3c l'ancienne carte n'a plus de bouton et se dit relancée",
              p.get("boutons") == 0 and p.get("relancee") == 1, f"{p}")
+    r = vu.get("refus") or {}
+    verifier("C6 après un refus qui ne publie rien, le bouton se reclique",
+             r.get("boutons") == 1 and r.get("grises") == 0, f"{r}")
     d = vu.get("deja") or {}
     verifier("C4 une carte déjà relancée ne propose plus rien",
              d.get("boutons") == 0 and d.get("relancee") == 1, f"{d}")
