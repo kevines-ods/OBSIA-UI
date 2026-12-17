@@ -656,7 +656,7 @@ function rendreTour(tour, index, agentSession) {
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
     && !(tour.delegations_non_conduites || []).length) {
-    return vous + erreurEnHtml(tour.erreur, `e${index}`) + boutonReprise(tour, index) + boutonsRelais(tour, index);
+    return vous + erreurEnHtml(tour.erreur, `e${index}`) + limiteEnHtml(tour) + boutonReprise(tour, index) + boutonsRelais(tour, index);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -717,7 +717,7 @@ function rendreTour(tour, index, agentSession) {
   }
 
   if (tour.erreur) {
-    html += erreurEnHtml(tour.erreur, `e${index}`);
+    html += erreurEnHtml(tour.erreur, `e${index}`) + limiteEnHtml(tour);
   }
 
   if (tour.permission) {
@@ -945,6 +945,18 @@ function avisEnHtml(avis, cle) {
   }
   const debut = avis.length > AVIS_COURT ? avis.slice(0, AVIS_COURT) + "…" : avis;
   return pliInfos(cle, debut, `<div class="avis-tour" role="note">${echapper(avis)}</div>`, avis);
+}
+
+// R2 (quotas et relais, US-97) : la limite lue par le serveur, hors du pli de
+// l'erreur. Une heure qu'il n'a pas su lire n'est pas devinée ici : la phrase
+// brute s'affiche à sa place.
+function limiteEnHtml(tour) {
+  const l = tour.limite;
+  if (!l || typeof l !== "object") return "";
+  const dit = l.heure
+    ? `Limite atteinte, reprise possible à ${echapper(l.heure)}.`
+    : `Limite atteinte, heure de reprise non lue : « ${echapper(l.texte || "")} ».`;
+  return `<div class="avis-tour limite-tour" role="status">${dit}</div>`;
 }
 
 // Une erreur du tour, même règle : longue, elle se replie sous son libellé.

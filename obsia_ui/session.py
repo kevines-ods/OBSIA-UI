@@ -21,6 +21,8 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 
+from . import limites
+
 #: Combien de temps un tour accepte d'attendre une décision humaine avant de
 #: la dire expirée — la valeur par défaut ; le serveur passe
 #: `config.delai_permission` (`OBSIA_UI_DELAI_PERMISSION`, 2026-11-20). Le
@@ -62,6 +64,9 @@ class Tour:
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    # R2 (quotas et relais, US-97) : la limite du fournisseur lue dans
+    # `erreur` (`limites.lire_limite`) — l'heure de reprise que la page dit.
+    limite: dict | None = None
     # 2026-11-19 : coupé par un redémarrage de l'interface — la page offre
     # « Reprendre » (un tour neuf, décidé par la personne, jamais rejoué seul).
     interrompu: bool = False
@@ -980,6 +985,9 @@ class MagasinDeSessions:
             tour.arrete = arrete
             tour.termine = True
             tour.erreur = erreur
+            tour.limite = limites.lire_limite(
+                erreur, session.modele if session.fournisseur == "acp" else session.fournisseur,
+                time.time())
             # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
             en_vol = self._tours_en_vol.get(session.id)
             if en_vol is not None:
