@@ -290,7 +290,7 @@ PREFIXE_SECRET = "OBSIA_MCP_SECRET_"
 
 
 def masquer_pour_claude(serveurs: list[dict]) -> tuple[list[dict], dict[str, str]]:
-    """Les entrées `mcpServers` (forme ACP) sans valeur `env` ni `headers`.
+    """Les entrées `mcpServers` (forme ACP) sans valeur `env`, `headers` ni `url`.
 
     Le pont `claude-agent-acp` recopie les `mcpServers` reçus dans
     `--mcp-config` sur la ligne de commande de claude : jetons et clés y
@@ -300,11 +300,22 @@ def masquer_pour_claude(serveurs: list[dict]) -> tuple[list[dict], dict[str, str
     `.mcp.json`) ; la vraie valeur part dans l'environnement du pont, que
     `ps` ne montre pas. Une valeur vide, ou qui contient déjà `${`, reste
     telle quelle : la remplacer la priverait de son propre développement.
+    L'URL d'un MCP HTTP aussi (2026-12-17, développement mesuré de même) :
+    celle de l'outil de l'interface porte la clé de la conversation
+    (`/mcp-interface/<clé>`), une autre peut porter un jeton en paramètre.
     Rend les entrées masquées et les variables à ajouter à l'environnement ;
     les entrées reçues ne sont pas modifiées.
     """
     secrets: dict[str, str] = {}
     masques = []
+
+    def masquer(valeur: str) -> str:
+        if not valeur or "${" in valeur:
+            return valeur
+        variable = f"{PREFIXE_SECRET}{len(secrets) + 1}"
+        secrets[variable] = valeur
+        return "${" + variable + "}"
+
     for serveur in serveurs:
         copie = dict(serveur)
         for champ in ("env", "headers"):
@@ -313,12 +324,13 @@ def masquer_pour_claude(serveurs: list[dict]) -> tuple[list[dict], dict[str, str
             paires = []
             for paire in copie[champ] or []:
                 valeur = str(paire.get("value", ""))
-                if valeur and "${" not in valeur:
-                    variable = f"{PREFIXE_SECRET}{len(secrets) + 1}"
-                    secrets[variable] = valeur
-                    paire = {**paire, "value": "${" + variable + "}"}
+                masquee = masquer(valeur)
+                if masquee != valeur:
+                    paire = {**paire, "value": masquee}
                 paires.append(paire)
             copie[champ] = paires
+        if isinstance(copie.get("url"), str):
+            copie["url"] = masquer(copie["url"])
         masques.append(copie)
     return masques, secrets
 
