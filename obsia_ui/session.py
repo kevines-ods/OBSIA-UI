@@ -980,14 +980,22 @@ class MagasinDeSessions:
             attente["evenement"].set()
 
     def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None,
-                      arrete: bool = False) -> None:
+                      arrete: bool = False, outil: str | None = None) -> None:
+        """`outil` (R2) : la clé du fournisseur qui a tenu **ce** tour
+        (`limites.cle_fournisseur`) — un tour délégué n'a pas celui de la
+        session, qui ne sert que faute de mieux."""
+        # Hors du verrou, et rien de ce qu'elle lève ne retient le tour « en
+        # vol » : la limite est un plus, la fin du tour ne l'attend pas.
+        try:
+            limite = limites.lire_limite(
+                erreur, outil or limites.cle_fournisseur(session.fournisseur, session.modele), time.time())
+        except Exception:  # noqa: BLE001 — volontairement large, cf. ci-dessus
+            limite = None
         with self._verrou:
             tour.arrete = arrete
             tour.termine = True
             tour.erreur = erreur
-            tour.limite = limites.lire_limite(
-                erreur, session.modele if session.fournisseur == "acp" else session.fournisseur,
-                time.time())
+            tour.limite = limite
             # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
             en_vol = self._tours_en_vol.get(session.id)
             if en_vol is not None:

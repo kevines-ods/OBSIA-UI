@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
-from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
@@ -1270,6 +1270,9 @@ class SessionsMixin:
         # conversation moitié bornée, moitié non. Prise d'effet au tour
         # suivant, jamais au milieu.
         bornes.activer(self.deps.config.dossier_donnees)
+        # R2 : la limite d'un tour se lit chez le fournisseur qui l'a tenu —
+        # celui du délégataire pour un tour délégué, pas celui de la session.
+        outil = limites.cle_fournisseur(fournisseur, modele)
 
         def demander_permission(demande: dict) -> bool | None:
             # Passé au fournisseur ACP : c'est par ici, et par ici
@@ -1348,7 +1351,7 @@ class SessionsMixin:
             if fournisseur == "acp" and not choisi:
                 # Même refus qu'à la création, pour un tour né d'une
                 # délégation : sans nom, il n'y a pas d'agent à lancer.
-                self.deps.magasin.terminer_tour(session, tour, erreur=(
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                     "Un agent en ligne de commande se lance par son nom : "
                     "la délégation n'en donnait aucun."))
                 return
@@ -1364,7 +1367,7 @@ class SessionsMixin:
                         # devenir une session bloquée sur un modèle qui
                         # n'existe pas (relecture de la PR #59).
                         if annonces and self.deps.config.modele_par_defaut not in annonces:
-                            self.deps.magasin.terminer_tour(session, tour, erreur=(
+                            self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                                 f"OBSIA_UI_MODELE_PAR_DEFAUT vaut « {self.deps.config.modele_par_defaut} », "
                                 "que le serveur de modèles n'annonce pas. Modèles annoncés : "
                                 + ", ".join(annonces) + "."))
@@ -1373,7 +1376,7 @@ class SessionsMixin:
                     elif annonces:
                         choisi = annonces[0]
                     else:
-                        self.deps.magasin.terminer_tour(session, tour, erreur=(
+                        self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                             "Le serveur de modèles n'annonce aucun modèle : "
                             "ouvrez une session en en précisant un, ou réglez "
                             "OBSIA_UI_MODELE_PAR_DEFAUT."))
@@ -1497,10 +1500,10 @@ class SessionsMixin:
                 # `DELAI_REPONSE` n'attend plus personne, il est mort.
                 rendre_arretable(fournisseur_obj)
             except mcp.McpIllisible as exc:
-                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 return
             except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
-                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 return
             try:
                 if memoire.est_direct(fournisseur):
@@ -1714,7 +1717,7 @@ class SessionsMixin:
                         # Phase 30 : le fil n'a pas pu partir — le message
                         # suivant le reprendra (relecture PR #106, constat 1).
                         self.deps.reserve.rearmer(session.id)
-                    self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                    self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 if refus_envoyes:
                     with self.deps.verrou_refus_office:
                         cle = (session.id, tour.agent or session.agent)

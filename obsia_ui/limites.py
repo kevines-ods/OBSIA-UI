@@ -27,14 +27,21 @@ _REPRISE = re.compile(r"\s*·\s*resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([
 _SUITE = 120
 
 
+def cle_fournisseur(fournisseur: str, modele: str) -> str:
+    """La clé sous laquelle on lit la limite : l'outil pour un pont ACP (le
+    « modèle » d'une session ACP est l'agent en ligne de commande), le
+    fournisseur sinon."""
+    return modele if fournisseur == "acp" else fournisseur
+
+
 def lire_limite(erreur: str | None, fournisseur: str, moment: float,
                 fuseau_serveur: str | None = None) -> dict | None:
     """La limite que porte `erreur`, ou `None` si ce n'en est pas une.
 
     `moment` est l'instant de l'erreur : l'heure lue est la prochaine à venir
     après lui, le lendemain si elle est déjà passée (« resets 1am » lu à
-    21 h). `fuseau_serveur` nomme le fuseau du serveur ; sans lui, on compare
-    les décalages. Un fuseau autre se nomme dans `heure`.
+    21 h). `fuseau_serveur` nomme le fuseau du serveur (celui de la machine
+    sans lui) ; un décalage autre que le sien se nomme dans `heure`.
     """
     motif = _PHRASE.get(fournisseur)
     if not motif or not erreur:
@@ -56,7 +63,7 @@ def lire_limite(erreur: str | None, fournisseur: str, moment: float,
     h = h % 12 + (12 if demi.lower() == "pm" else 0)
     try:
         fuseau = ZoneInfo(nom_fuseau)
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError, OSError):
         return limite
     depart = datetime.fromtimestamp(moment, fuseau)
     instant = depart.replace(hour=h, minute=m, second=0, microsecond=0)
@@ -65,9 +72,10 @@ def lire_limite(erreur: str | None, fournisseur: str, moment: float,
     heure = instant.strftime("%H:%M")
     if instant.date() != depart.date():
         heure += instant.strftime(" le %d/%m")
-    meme_fuseau = (nom_fuseau == fuseau_serveur if fuseau_serveur
-                   else instant.utcoffset() == instant.astimezone().utcoffset())
-    if not meme_fuseau:
+    # Par le décalage, jamais par le nom : Europe/Berlin et Europe/Paris
+    # disent la même heure (relecture du contradicteur).
+    serveur = instant.astimezone(ZoneInfo(fuseau_serveur)) if fuseau_serveur else instant.astimezone()
+    if instant.utcoffset() != serveur.utcoffset():
         heure += f" ({nom_fuseau})"
     limite.update(reprise=instant.isoformat(), heure=heure)
     return limite

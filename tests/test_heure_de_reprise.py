@@ -77,6 +77,10 @@ def main():
                             moment("2026-12-16T18:00:00"), "Europe/Paris")
     verifier("L3 fuseau étranger : l'heure dans ce fuseau, nommé",
              l and l["reprise"] == "2026-12-17T07:00:00+09:00" and l["heure"] == "07:00 (Asia/Tokyo)", f"{l}")
+    l = limites.lire_limite("You've hit your session limit · resets 10:50pm (Europe/Berlin)", "claude",
+                            moment("2026-12-16T18:00:00"), "Europe/Paris")
+    verifier("L3d autre nom, même décalage que le serveur : rien à nommer",
+             l and l["heure"] == "22:50", f"{l}")
     l = limites.lire_limite("You've hit your session limit · resets 7am (Mars/Olympus)", "claude",
                             moment("2026-12-16T18:00:00"), "Europe/Paris")
     verifier("L3b fuseau inconnu → limite reconnue, aucune heure",
@@ -136,6 +140,29 @@ def main():
         tour4 = magasin.demarrer_tour(autre, "Ailleurs.")
         magasin.terminer_tour(autre, tour4, erreur=REEL_1)
         verifier("M5 même message sous opencode → aucune limite", tour4.limite is None, f"{tour4.limite}")
+        # Relecture du contradicteur : le tour délégué tourne sur son propre
+        # fournisseur, pas sur celui de la session.
+        tour5 = magasin.demarrer_tour(s, "Délégué.", agent="assistant")
+        magasin.terminer_tour(s, tour5, erreur=REEL_1, outil="opencode")
+        verifier("M7 tour délégué à opencode dans une session claude → aucune limite",
+                 tour5.limite is None, f"{tour5.limite}")
+        tour6 = magasin.demarrer_tour(autre, "Délégué à claude.", agent="assistant")
+        magasin.terminer_tour(autre, tour6, erreur=REEL_1, outil="claude")
+        verifier("M8 tour délégué à claude dans une session opencode → limite lue",
+                 isinstance(tour6.limite, dict) and tour6.limite.get("fournisseur") == "claude", f"{tour6.limite}")
+        verifier("M9 la clé d'un fournisseur : le pont ACP par son outil, le reste tel quel",
+                 limites.cle_fournisseur("acp", "claude") == "claude"
+                 and limites.cle_fournisseur("openai_compat", "modele-a") == "openai_compat")
+        # Une lecture qui casse ne retient jamais le tour « en vol ».
+        vraie = limites.lire_limite
+        limites.lire_limite = lambda *a, **k: (_ for _ in ()).throw(OSError("lecture cassée"))
+        try:
+            tour7 = magasin.demarrer_tour(s, "Casse.")
+            magasin.terminer_tour(s, tour7, erreur=REEL_1)
+        finally:
+            limites.lire_limite = vraie
+        verifier("M10 une lecture de limite qui lève : tour terminé, plus en vol, limite absente",
+                 tour7.termine and tour7.limite is None and not magasin.tour_en_cours(s.id), f"{tour7.limite}")
         ancien = Session.depuis_dict({**s.vers_dict(), "tours": [
             {k: v for k, v in asdict(t).items() if k != "limite"} for t in s.tours]})
         verifier("M6 un document d'avant R2 (sans `limite`) se relit", ancien.tours[0].limite is None)
