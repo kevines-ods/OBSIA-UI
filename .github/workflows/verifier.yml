@@ -382,6 +382,9 @@ jobs:
           # L'heure de reprise de claude lue dans l'erreur du tour, et dite à l'écran (R2).
           lancer python3 tests/test_heure_de_reprise.py
           lancer python3 tests/test_heure_de_reprise_page.py
+          # Un sous-agent à sa limite le dit, réveille avec l'heure, et se relance d'un clic (R3).
+          lancer python3 tests/test_sous_agent_a_sa_limite.py
+          lancer python3 tests/test_sous_agent_a_sa_limite_page.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py

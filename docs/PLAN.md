@@ -1791,6 +1791,7 @@ ensemble ce que l'agent a reçu. Le chantier se clôt après elle.
 - 2026-12-16 · R1 · tests rouges (`test_relais_au_carnet`, `test_relais_page`) puis serveur et écran ; mutations prises, sauf la garde US-87 (équivalente : le relais prime déjà) · revue demandée
 - 2026-12-17 · R1 · relecture du contradicteur : impasse après un relais qui échoue (un relais se remplace désormais, transcription reprise du même point), tour visé vérifié au serveur (dernier, en erreur), reprise gardée dans l'historique d'un modèle direct, texte du relais hors de l'état envoyé à la page, garde US-87 morte retirée · tests rouges puis verts, 4 mutations prises
 - 2026-12-17 · R2 · `obsia_ui/limites.py` (claude seul, phrase et suite bornées), `limite` posée par `terminer_tour`, ligne d'écran hors du pli · tests rouges (module absent ; page sans ligne) puis verts ; 4 mutations prises (lendemain, magasin, chemin « erreur seule », échappement) · deux messages réels sur trois retrouvés dans les données, même format
+- 2026-12-17 · R3 · statut `limite` (`limite_de_la_carte`, lu par l'outil de la version), réveil « limite, reprise à … », route `…/sous-agent/<carte>/relance` : tour d'affichage au nom de la personne, carte neuve reconstruite depuis l'ancienne et validée par le clic (relance possible après un redémarrage), marque `relancee` posée sous verrou et gardée si le pupitre republie · tests rouges puis verts ; 6 mutations prises
 
 ### Hors périmètre
 
