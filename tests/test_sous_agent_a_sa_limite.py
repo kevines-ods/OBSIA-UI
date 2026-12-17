@@ -205,6 +205,11 @@ def main():
                  len(serveur.reveils) == avant_reveils + 1 and "État : termine" in serveur.reveils[-1],
                  f"{serveur.reveils[avant_reveils:]}")
         verifier("R7 le tour d'affichage est terminé, sans erreur", nouveau.termine and not nouveau.erreur)
+        # Le pupitre republie une carte finie (réveil non remis) sans la marque.
+        sans_marque = {k: v for k, v in t1.sous_agent.items() if k != "relancee"}
+        magasin.poser_sous_agent(session, t1, {**sans_marque, "reveil": "compte rendu non remis"})
+        verifier("R8 une carte republiée par le pupitre reste relancée",
+                 t1.sous_agent.get("relancee") is True and t1.sous_agent.get("reveil"), f"{t1.sous_agent}")
 
         # Q — ce qui se refuse.
         serveur.reponses.clear()

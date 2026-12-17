@@ -983,8 +983,31 @@ const choixSousAgent = {};
 const cartesSousAgent = {};
 const ISSUES_SOUS_AGENT = {
   termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
-  erreur: "en échec", interrompu: "interrompu",
+  erreur: "en échec", interrompu: "interrompu", limite: "limite atteinte",
 };
+
+// R3 (quotas et relais, US-98) : un sous-agent à sa limite le dit avec l'heure
+// lue par le serveur, et se relance d'un clic sur une autre version — même
+// ticket. Le choix et le bouton restent hors du pli : décider ne demande pas
+// de déplier. Une carte déjà relancée ne propose plus rien.
+function issueSousAgent(c) {
+  if (c.statut !== "limite") return ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  const heure = c.limite && c.limite.heure;
+  return heure ? `limite atteinte, reprise à ${heure}` : "limite atteinte, heure de reprise non lue";
+}
+
+function relanceSousAgent(c) {
+  if (c.statut !== "limite") return "";
+  if (c.relancee) {
+    return `<div class="aide" data-sous-agent-relancee="${attribut(c.id)}">Relancé sur une autre version.</div>`;
+  }
+  const autres = (c.versions || []).filter((v) => v.lancable && v.id !== c.version_id);
+  if (!autres.length) return `<div class="aide">Aucune autre version lançable pour reprendre ce ticket.</div>`;
+  return `<div class="avis-tour relayer-tour" role="group" aria-label="Relancer le sous-agent">
+    <select data-relancer-version="${attribut(c.id)}" aria-label="Version qui reprend">${autres.map((v) =>
+      `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("")}</select>
+    <button type="button" data-relancer-sous-agent="${attribut(c.id)}">Relancer avec cette version</button></div>`;
+}
 
 function versionChoisie(c) {
   const id = choixSousAgent[c.id] ?? c.version_id;
@@ -1180,7 +1203,7 @@ function rendreSousAgent(c) {
       ${suiviEnPli(c)}
       <div>${arreter}</div></div>`;
   }
-  const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  const issue = issueSousAgent(c);
   // T2b : quand le compte rendu n'a pas pu revenir à l'agent, la carte le dit —
   // sinon la personne croit l'agent au courant alors qu'il n'a rien reçu.
   const nonRemis = c.reveil
@@ -1196,7 +1219,7 @@ function rendreSousAgent(c) {
     ${traceFin}
     ${nonRemis}
     ${rendreEcritures(c)}
-    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
+    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>${relanceSousAgent(c)}`;
 }
 
 // Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
