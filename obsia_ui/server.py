@@ -14,7 +14,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from . import (efforts as module_efforts, disposition as module_disposition,
-               arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
+               arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
                deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
 from .config import Config
@@ -67,6 +67,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
+    # Tranche 2 « mémoire du service » : un relevé par minute dans le dossier
+    # de données ; au-delà du seuil, les sessions inactives se ferment, puis
+    # les neuves sont refusées, et le téléphone est prévenu.
+    try:
+        seuil_mo = int(os.environ.get("OBSIA_UI_GARDE_MEMOIRE_MO", "") or garde_memoire.SEUIL_DEFAUT_MO)
+    except ValueError:
+        seuil_mo = garde_memoire.SEUIL_DEFAUT_MO
+    try:
+        pas_releve = float(os.environ.get("OBSIA_UI_RELEVE_PAS", "") or garde_memoire.PAS_DEFAUT)
+    except ValueError:
+        pas_releve = garde_memoire.PAS_DEFAUT
+    garde = garde_memoire.Garde(
+        reserve, config.dossier_donnees, seuil_mo=seuil_mo, pas=pas_releve,
+        prevenir=lambda texte: ntfy.prevenir(config, texte, "interface", "garde mémoire", titre="mémoire haute"))
+    reserve.garde = garde
+    garde.demarrer()
     # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
     # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
     # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
@@ -134,6 +150,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     pupitre.port = serveur.server_address[1]
 
     def server_close():
+        garde.arreter()
         pupitre.tout_arreter()
         reserve.tout_fermer()
         relais.arreter()

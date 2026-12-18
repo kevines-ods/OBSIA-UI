@@ -1083,6 +1083,11 @@ ${lignes_env}
 # Une mort inattendue se relance ; un arrêt demandé (systemctl stop) ne boucle pas.
 Restart=on-failure
 RestartSec=2
+# Dernier filet mémoire (2026-12-18, 12,7 Go le 2026-12-15) : la garde de
+# l'interface ferme et refuse dès 5 Go ; au-delà, systemd freine à 6 Go et
+# coupe à 10 Go — le service se relance alors (Restart=on-failure).
+MemoryHigh=6G
+MemoryMax=10G
 # Le journal du serveur reste data/serveur.log — ses bannières sont horodatées.
 StandardOutput=append:${REPERTOIRE}/${JOURNAL}
 StandardError=append:${REPERTOIRE}/${JOURNAL}

@@ -384,6 +384,8 @@ jobs:
           lancer python3 tests/test_heure_de_reprise_page.py
           # Un sous-agent à sa limite le dit, réveille avec l'heure, et se relance d'un clic (R3).
           lancer python3 tests/test_sous_agent_a_sa_limite.py
+          # La garde mémoire du service : relevé par minute, fermeture des inactives, refus des neuves.
+          lancer python3 tests/test_garde_memoire.py
           lancer python3 tests/test_sous_agent_a_sa_limite_page.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
