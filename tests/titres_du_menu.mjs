@@ -41,8 +41,28 @@ const MESURE = `(() => {
   temoin.style.color = "var(--line-strong)";
   const couleurTraitAttendue = getComputedStyle(temoin).color;
   temoin.remove();
+  // M1b (US-109) : le titre du module, l'horodatage d'une session, le retour
+  // à la ligne d'un nom long, et le début du texte de l'horodatage aligné sur
+  // celui du nom qu'il suit (mesuré à l'écran : le panneau doit être visible).
+  const titreModule = panneau.querySelector(".tete-gauche .titre");
+  const casse = titreModule ? getComputedStyle(titreModule).textTransform : null;
+  const heureSession = panneau.querySelector("#liste-sessions li .sous");
+  const long = [...panneau.querySelectorAll("#liste-sessions .nom-conv")].find((b) => b.textContent.includes("très long"));
+  const court = [...panneau.querySelectorAll("#liste-sessions .nom-conv")].find((b) => !b.textContent.includes("très long"));
+  const debutTexte = (el) => {
+    if (!el) return null;
+    const c = getComputedStyle(el);
+    return el.getBoundingClientRect().left + parseFloat(c.paddingLeft) + parseFloat(c.borderLeftWidth);
+  };
+  const alignement = (li) => li ? { nom: debutTexte(li.querySelector(".nom-conv")), heure: debutTexte(li.querySelector(".sous")) } : null;
+  const visible = panneau.getBoundingClientRect().width > 0;
   return { titres: titres.map(style), nom: style(nom), heure: style(heure), couleurTexte, couleurTraitAttendue,
-           nomDeplie: style(nomDeplie), heureDepliee: style(heureDepliee) };
+           nomDeplie: style(nomDeplie), heureDepliee: style(heureDepliee),
+           titreModule: style(titreModule), casse, heureSession: style(heureSession), visible,
+           long: long ? { espace: getComputedStyle(long).whiteSpace, deborde: long.scrollWidth > long.clientWidth + 1,
+                   plusHaut: !!court && long.getBoundingClientRect().height > court.getBoundingClientRect().height + 4 } : null,
+           alignSession: alignement(heureSession && heureSession.closest("li")),
+           alignChantier: alignement(panneau.querySelector("#liste-chantiers-gauche .bloc-nom")) };
 })()`;
 
 let navigateur;
@@ -66,6 +86,11 @@ async function main() {
     const libre = await appel("POST", "/sessions", {
       agent: "assistant", fournisseur: "openai_compat", modele: "test-model", nom: "session-simple",
     });
+    // M1b : un nom trop long pour la largeur passe à la ligne.
+    const longue = await appel("POST", "/sessions", {
+      agent: "assistant", fournisseur: "openai_compat", modele: "test-model",
+    });
+    await appel("POST", "/sessions/" + longue.id + "/nom", { nom: "une session au nom très long qui ne tient pas sur une ligne" });
     const chantier = await appel("POST", "/sessions", {
       chantier: "PROJETS/alpha/carnets/2026-10-25-alpha.md", fournisseur: "openai_compat", modele: "test-model", nom: "conversation-alpha",
     });
@@ -74,7 +99,7 @@ async function main() {
     const seconde = await appel("POST", "/sessions", {
       chantier: "PROJETS/alpha/carnets/2026-10-25-alpha.md", fournisseur: "openai_compat", modele: "test-model", nom: "conversation-alpha-2",
     });
-    return { libre: libre.id, chantier: chantier.id, seconde: seconde.id };
+    return { libre: libre.id, longue: longue.id, chantier: chantier.id, seconde: seconde.id };
   })()`);
   emettre({ scenario: "sessions-creees", ...cree });
   await evaluer(`chargerSessions()`);
@@ -82,6 +107,9 @@ async function main() {
   emettre({ scenario: "bureau", ...(await evaluer(MESURE)) });
 
   await s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await attendre(600);
+  // Au téléphone, le panneau est un écran plein ouvert par l'onglet.
+  await evaluer(`document.getElementById("onglet-conversations").click()`);
   await attendre(600);
   emettre({ scenario: "telephone", ...(await evaluer(MESURE)) });
 }

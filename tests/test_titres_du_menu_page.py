@@ -11,6 +11,11 @@ au bureau (1280 px) et au téléphone (390 px).
   5. Relecture #345 : le trait du titre a la couleur de --line-strong ; sous un
      chantier à plusieurs conversations, l'horodatage déplié reste plus petit
      que le nom, en JetBrains Mono et en second plan.
+  6. M1b (US-109) : le titre du module « Conversations » est un titre (Space
+     Grotesk 700, couleur du texte, pas en capitales) plus grand que ceux des
+     sections ; une session porte son horodatage, plus petit que son nom ; un
+     nom long passe à la ligne au lieu d'être coupé ; le texte d'un horodatage
+     commence au même endroit que celui du nom qu'il suit.
 
 Usage : python3 tests/test_titres_du_menu_page.py
 """
@@ -144,6 +149,24 @@ def controler(largeur, m):
              and hd["couleur"] == heure["couleur"],
              f"nom={nd.get('taille')}, heure={hd.get('taille')}, famille={hd.get('famille')}, "
              f"couleur={hd.get('couleur')}, attendue={heure['couleur']}")
+    tm, hs, lg = m.get("titreModule") or {}, m.get("heureSession") or {}, m.get("long") or {}
+    verifier(f"6a. {largeur} : titre du module en Space Grotesk 700, couleur du texte, sans capitales (US-109)",
+             tm and "Space Grotesk" in tm["famille"] and int(tm["graisse"]) >= 700
+             and tm["couleur"] == m.get("couleurTexte") and m.get("casse") == "none"
+             and all(tm["taille"] > t["taille"] for t in titres),
+             f"titre={tm.get('famille', '')[:20]}, {tm.get('graisse')}, {tm.get('taille')} px, "
+             f"{tm.get('couleur')}, casse={m.get('casse')}")
+    verifier(f"6b. {largeur} : une session porte son horodatage, mono, plus petit que son nom (US-109)",
+             hs and hs["taille"] < nom["taille"] and "JetBrains Mono" in hs["famille"] and hs["couleur"] == heure["couleur"],
+             f"heure={hs.get('taille')}, famille={hs.get('famille')}, couleur={hs.get('couleur')}")
+    verifier(f"6c. {largeur} : un nom long passe à la ligne, sans être coupé (US-109)",
+             lg and lg["espace"] != "nowrap" and not lg["deborde"] and lg["plusHaut"], f"long={lg}")
+    verifier(f"6d. {largeur} : le panneau est visible pour mesurer l'alignement", m.get("visible"))
+    for cle, quoi in (("alignSession", "session"), ("alignChantier", "chantier")):
+        al = m.get(cle) or {}
+        verifier(f"6e. {largeur} : horodatage d'une {quoi} aligné sur son nom (US-109)",
+                 al.get("nom") is not None and al.get("heure") is not None and abs(al["nom"] - al["heure"]) <= 1,
+                 f"début du nom={al.get('nom')}, de l'horodatage={al.get('heure')}")
     noms = [t["texte"] for t in titres]
     verifier(f"3. {largeur} : « Sessions » avant « Chantiers en cours » (US-108)",
              "Sessions" in noms and "Chantiers en cours" in noms

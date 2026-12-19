@@ -299,7 +299,9 @@
     border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: var(--space-2);
   }
   #panneau-gauche .tete-gauche { display: flex; align-items: center; gap: var(--space-2); }
-  #panneau-gauche .titre { flex: 1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  /* US-109 (menu Conversations, M1b) : le titre du module coiffe ses sections
+     (aperçu validé) ; avant, une étiquette mono en capitales, en second plan. */
+  #panneau-gauche .titre { flex: 1; font: 700 1.25rem/1.25 "Space Grotesk", sans-serif; color: var(--text); }
   /* US-69 (phase 24, tranche E4) : quand le module est rétracté, le contenu
      est caché et le panneau se réduit à sa barre d'en-tête. Le titre est
      caché aussi (sinon il déborde de la colonne réduite à 48 px), et le
@@ -318,11 +320,15 @@
   /* Toute donnée sous un nom du panneau (horodatage, agent) : relecture #345,
      celle d'une conversation dépliée sous son chantier n'avait ni taille ni
      couleur propres (16 px, couleur du texte : plus grande que son nom). */
-  #panneau-gauche .sous { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
+  /* US-109 : son texte commence où commence celui du nom, que son bouton
+     décale de son retrait (10 px, règle commune des boutons). */
+  #panneau-gauche .sous { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); padding-inline: 10px; }
   #panneau-gauche ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   #panneau-gauche li { display: flex; align-items: center; gap: 4px; }
+  /* US-109 : un nom long passe à la ligne, comme sur l'aperçu, au lieu d'être
+     coupé par « … ». */
   #panneau-gauche li .nom-conv { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; font-weight: 500;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    white-space: normal; overflow-wrap: anywhere; }
   #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
   #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
   /* US-73 (phase 25, tranche F1) : une ligne de « Chantiers en cours » porte
