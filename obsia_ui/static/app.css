@@ -947,7 +947,8 @@
   /* Un nom de chantier long passe à la ligne au lieu d'élargir le panneau :
      sinon les gestes et l'icône des carnets sortent de l'écran (retour de Kev
      du 2026-11-14, nom « Test ROCm … (RX 9060 XT) »). */
-  #panneau-gauche li .bloc-nom .nom-conv { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* US-109 : l'horodatage colle au nom, sans le retrait bas du bouton. */
+  #panneau-gauche li .bloc-nom .nom-conv { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-bottom: 2px; }
   #panneau-gauche { overflow-x: hidden; }
 
 /* 2026-11-19 : le bandeau « nouvelle version », en haut, au-dessus de tout. */
@@ -1032,10 +1033,10 @@
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv { min-height: 44px; }
-    /* US-109 : dans un bloc nom + horodatage, c'est le bloc entier qui reçoit
-       le toucher (US-73) et dépasse 44 px ; le nom seul n'a pas à les tenir,
-       sinon un vide le sépare de son horodatage. */
-    #panneau-gauche li .bloc-nom .nom-conv { min-height: 0; }
+    /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
+       doigt), mais son texte se pose en bas, contre son horodatage : le vide
+       passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */
+    #panneau-gauche li .bloc-nom .nom-conv { display: flex; align-items: flex-end; }
   }
 
 /* Le signal « travail en cours » (DESIGN §5, 2026-12-08) : trois points qui

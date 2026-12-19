@@ -16,7 +16,7 @@ au bureau (1280 px) et au téléphone (390 px).
      sections ; une session porte son horodatage, plus petit que son nom ; un
      nom long passe à la ligne au lieu d'être coupé ; le texte d'un horodatage
      commence au même endroit que celui du nom qu'il suit, sans vide entre
-     eux au téléphone (le bloc entier fait la cible tactile de 44 px).
+     eux au téléphone, où le nom garde pourtant ses 44 px de cible.
 
 Usage : python3 tests/test_titres_du_menu_page.py
 """
@@ -161,16 +161,17 @@ def controler(largeur, m):
              hs and hs["taille"] < nom["taille"] and "JetBrains Mono" in hs["famille"] and hs["couleur"] == heure["couleur"],
              f"heure={hs.get('taille')}, famille={hs.get('famille')}, couleur={hs.get('couleur')}")
     verifier(f"6c. {largeur} : un nom long passe à la ligne, sans être coupé (US-109)",
-             lg and lg["espace"] != "nowrap" and not lg["deborde"] and lg["plusHaut"], f"long={lg}")
+             lg and lg["espace"] != "nowrap" and not lg["deborde"] and lg["lignes"] >= 2, f"long={lg}")
     verifier(f"6d. {largeur} : le panneau est visible pour mesurer l'alignement", m.get("visible"))
     for cle, quoi in (("alignSession", "session"), ("alignChantier", "chantier")):
         al = m.get(cle) or {}
         verifier(f"6e. {largeur} : horodatage d'une {quoi} aligné sur son nom (US-109)",
                  al.get("nom") is not None and al.get("heure") is not None and abs(al["nom"] - al["heure"]) <= 1,
                  f"début du nom={al.get('nom')}, de l'horodatage={al.get('heure')}")
-    blocs = [h for h in (m.get("blocs") or []) if h]
-    verifier(f"6f. {largeur} : un bloc nom + horodatage d'une ligne est une cible d'au moins 44 px, sans vide (US-109)",
-             blocs and min(blocs) >= 44 and min(blocs) <= 56, f"hauteurs={[round(h) for h in blocs]}")
+    blocs = m.get("blocs") or []
+    verifier(f"6f. {largeur} : pas de vide entre un nom et son horodatage (US-109)",
+             blocs and all(b["vide"] <= 4 for b in blocs),
+             f"vides={[round(b['vide']) for b in blocs]}, hauteurs des noms={[round(b['hauteurNom']) for b in blocs]}")
     noms = [t["texte"] for t in titres]
     verifier(f"3. {largeur} : « Sessions » avant « Chantiers en cours » (US-108)",
              "Sessions" in noms and "Chantiers en cours" in noms
