@@ -50,13 +50,19 @@ def ecrire(chemin, texte):
         f.write(texte)
 
 
-def faux_systeme(service_mo, dispo_mo=20000):
+def faux_systeme(service_mo, dispo_mo=20000, cache_mo=None, unite="obsia-ui.service"):
     """Un faux `/` : le cgroup du service, `meminfo`, et quatre processus —
-    une session claude (100, enfant 101), le serveur (1) et un intrus (200)."""
+    une session claude (100, enfant 101), le serveur (1) et un intrus (200).
+    `cache_mo` : le cache de pages compté dans `memory.current` (`memory.stat`
+    n'est écrit que s'il est donné)."""
     racine = tempfile.mkdtemp(prefix="obsia-garde-")
-    ecrire(os.path.join(racine, "proc", "self", "cgroup"), "0::/app.slice/obsia-ui.service\n")
-    cg = os.path.join(racine, "sys", "fs", "cgroup", "app.slice", "obsia-ui.service")
+    ecrire(os.path.join(racine, "proc", "self", "cgroup"), f"0::/app.slice/{unite}\n")
+    cg = os.path.join(racine, "sys", "fs", "cgroup", "app.slice", unite)
     ecrire(os.path.join(cg, "memory.current"), f"{service_mo * MO}\n")
+    if cache_mo is not None:
+        ecrire(os.path.join(cg, "memory.stat"),
+               f"anon {(service_mo - cache_mo) * MO}\nfile {cache_mo * MO}\nkernel 0\n"
+               f"active_file 0\ninactive_file {cache_mo * MO}\n")
     ecrire(os.path.join(cg, "cgroup.procs"), "1\n100\n101\n200\n")
     ecrire(os.path.join(racine, "proc", "meminfo"),
            f"MemTotal:       32000000 kB\nMemAvailable:   {dispo_mo * 1024} kB\n")
@@ -186,7 +192,10 @@ reserve2.rendre("inactive-01", j3)
 reserve2.oublier("inactive-01")
 garde2.passer()
 verifier("G6 toujours au-delà, plus rien à fermer : la garde refuse", garde2.saturee())
-verifier("G7 pas de seconde alerte pendant le même franchissement", len(alertes2) == 1, str(alertes2))
+verifier("G7 le passage au refus prévient, lui aussi (relecture #344, 5)",
+         len(alertes2) == 2 and "refusées" in alertes2[1], str(alertes2))
+garde2.passer()
+verifier("G7b toujours saturé : pas de troisième alerte", len(alertes2) == 2, str(alertes2))
 try:
     reserve2.prendre("neuve-03", "sig", lambda: FauxFournisseur(pid=400), False)
     refus = None
@@ -198,6 +207,11 @@ reserve2.rendre("occupee-02", j2)
 continue_, avis_c, j4 = reserve2.prendre("occupee-02", "sig", lambda: FauxFournisseur(pid=500), True)
 verifier("G9 une session déjà ouverte continue malgré la saturation", continue_ is occupee and avis_c is None)
 reserve2.rendre("occupee-02", j4)
+courant2 = os.path.join(racine2, "sys", "fs", "cgroup", "app.slice", "obsia-ui.service", "memory.current")
+os.remove(courant2)
+garde2.passer()
+verifier("G9b une lecture ratée garde l'état : le refus tient, aucune alerte (relecture #344, 6)",
+         garde2.saturee() and len(alertes2) == 2, f"saturee={garde2.saturee()} {alertes2}")
 changer_service(racine2, 4600)
 garde2.passer()
 verifier("G10 sous le seuil mais au-dessus de 90 % : le refus tient (pas de battement)", garde2.saturee())
@@ -206,7 +220,7 @@ garde2.passer()
 verifier("G11 sous 90 % du seuil : le refus tombe", not garde2.saturee())
 changer_service(racine2, 6000)
 garde2.passer()
-verifier("G12 un nouveau franchissement prévient de nouveau", len(alertes2) == 2, str(alertes2))
+verifier("G12 un nouveau franchissement prévient de nouveau", len(alertes2) == 3, str(alertes2))
 garde_aveugle = garde_memoire.Garde(reserve_acp.Reserve(inactivite=3600), donnees, seuil_mo=5000, pas=3600,
                                     jours=7, prevenir=alertes2.append, racine=vide)
 ligne = garde_aveugle.passer()
@@ -227,6 +241,56 @@ with contextlib.redirect_stderr(io.StringIO()):
     except Exception:
         passe = False
 verifier("G14 une alerte qui échoue ne casse pas le passage", passe)
+
+# ------------------------------------------------- la relecture de #344
+# 1. Le cache de pages compte dans `memory.current`, et fermer une session ne
+# le libère pas : la garde mesure la mémoire de travail (current − inactive_file).
+reserve_c = reserve_acp.Reserve(inactivite=3600)
+inactive_c, _, jc = reserve_c.prendre("cache-01", "sig", lambda: FauxFournisseur(pid=100), True)
+reserve_c.rendre("cache-01", jc)
+alertes_c = []
+garde_c = garde_memoire.Garde(reserve_c, donnees, seuil_mo=5000, pas=3600, jours=7, prevenir=alertes_c.append,
+                              racine=faux_systeme(service_mo=6000, cache_mo=2000))
+ligne = garde_c.passer()
+verifier("C1 6 Go dont 2 de cache : 4 Go de travail, rien de fermé, personne de prévenu",
+         ligne.get("service_mo") == 4000 and not inactive_c.ferme and alertes_c == [], f"{ligne} {alertes_c}")
+verifier("C2 le relevé dit l'anonyme et le cache (d'où venaient les 12,7 Go ?)",
+         ligne.get("anon_mo") == 4000 and ligne.get("file_mo") == 2000, str(ligne))
+verifier("C3 sans memory.stat : memory.current tel quel",
+         garde_memoire.memoire_du_service(faux_systeme(service_mo=1200)) == 1200 * MO)
+
+# 2. Un interrupteur, et la garde n'agit que sur le cgroup du service.
+for nom, racine_i, seuil in (("I1 seuil 0 : la garde est coupée, le relevé continue",
+                              faux_systeme(service_mo=6000), 0),
+                             ("I2 un autre cgroup (lancé à la main) : la garde n'agit pas",
+                              faux_systeme(service_mo=6000, unite="session-3.scope"), 5000)):
+    reserve_i = reserve_acp.Reserve(inactivite=3600)
+    inactive_i, _, ji = reserve_i.prendre("inter-01", "sig", lambda: FauxFournisseur(pid=100), True)
+    reserve_i.rendre("inter-01", ji)
+    alertes_i = []
+    garde_i = garde_memoire.Garde(reserve_i, donnees, seuil_mo=seuil, pas=3600, jours=7,
+                                  prevenir=alertes_i.append, racine=racine_i)
+    ligne = garde_i.passer()
+    garde_i.passer()
+    verifier(nom, not inactive_i.ferme and not garde_i.saturee() and alertes_i == []
+             and ligne.get("service_mo") == 6000 and ligne.get("garde") is False, f"{ligne} {alertes_i}")
+verifier("I3 sur le cgroup du service, la ligne dit que la garde agit", garde_c.passer().get("garde") is True)
+
+# 3. Un pas nul, négatif ou non fini ne fait pas tourner le fil à vide.
+pas_lus = [garde_memoire.Garde(reserve_c, donnees, pas=p).pas for p in (0, -1, float("nan"), float("inf"), 0.2)]
+verifier("P1 pas 0, -1, nan, inf → 60 s ; 0,2 reste", pas_lus == [60.0, 60.0, 60.0, 60.0, 0.2], str(pas_lus))
+
+# 4. La purge tourne même quand l'écriture échoue (disque plein).
+donnees_p = tempfile.mkdtemp(prefix="obsia-garde-purge-")
+vieux_p = os.path.join(donnees_p, "memoire", "releve-2026-12-01.jsonl")
+ecrire(vieux_p, "{}\n")
+os.makedirs(os.path.join(donnees_p, "memoire", "releve-2026-12-18.jsonl"))  # l'écriture du jour échoue
+garde_p = garde_memoire.Garde(reserve_acp.Reserve(inactivite=3600), donnees_p, seuil_mo=5000, pas=3600,
+                              jours=7, racine=faux_systeme(service_mo=1000),
+                              horloge=lambda: datetime.datetime(2026, 12, 18, 12, 0, 0))
+with contextlib.redirect_stderr(io.StringIO()):
+    garde_p.passer()
+verifier("P2 écriture du jour en échec : le vieux relevé est purgé quand même", not os.path.exists(vieux_p))
 
 # ------------------------------------------------------------- le branchement
 racine_srv = tempfile.mkdtemp(prefix="obsia-garde-srv-")

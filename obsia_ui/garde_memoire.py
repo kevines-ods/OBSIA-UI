@@ -4,15 +4,17 @@ Le 2026-12-15 au soir, `obsia-ui.service` a pris 12,7 Go : rien ne le bornait,
 et rien ne disait d'où ils venaient. Deux choses vivent ici :
 
 - le **relevé** : à chaque passage (une minute par défaut), une ligne JSON dans
-  `<données>/memoire/releve-<jour>.jsonl` — la mémoire du cgroup du service,
-  la mémoire disponible de la machine, chaque session gardée (mémoire de son
+  `<données>/memoire/releve-<jour>.jsonl` — la mémoire de travail du cgroup
+  du service (`memory.current` moins le cache inactif), son anonyme et son
+  cache, la mémoire disponible de la machine, chaque session gardée (mémoire de son
   arbre de processus) et les plus gros processus du service hors session.
   Les fichiers de plus de `jours` jours sont purgés ;
 - la **garde** : au-delà du seuil, les sessions inactives se ferment (une
   fermeture subie : le fil sera repris au tour suivant) ; s'il ne reste rien
   à fermer, la réserve refuse toute session neuve (`MemoireSaturee`) jusqu'à
   ce que le service redescende sous 90 % du seuil. Le téléphone est prévenu
-  une fois par franchissement.
+  au franchissement, puis au passage au refus. Seuil 0 ou processus hors du
+  cgroup d'`obsia-ui.service` : la garde n'agit pas, le relevé continue.
 
 Tout se lit dans `/proc` et dans le cgroup v2 du service : sans eux (Windows,
 cgroup v1), le relevé écrit `null` et la garde ne refuse jamais. Derrière elle,
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import sys
 import threading
@@ -32,7 +35,10 @@ from .providers.base import FournisseurInjoignable
 
 #: Seuil de la garde, en Mo (`OBSIA_UI_GARDE_MEMOIRE_MO`) : sous le `MemoryHigh`
 #: de l'unité (6 Go), pour que l'interface agisse avant que systemd ne freine.
+#: 0 coupe la garde ; le relevé continue.
 SEUIL_DEFAUT_MO = 5 * 1024
+#: L'unité dont la garde mesure le cgroup (`NOM_UNITE` de `lancer-obsia-ui.sh`).
+UNITE = "obsia-ui.service"
 #: Un passage par minute (`OBSIA_UI_RELEVE_PAS`, en secondes).
 PAS_DEFAUT = 60.0
 #: Les relevés gardés, en jours.
@@ -66,14 +72,45 @@ def _dossier_cgroup(racine: str) -> str | None:
     return None
 
 
-def memoire_du_service(racine: str = "/") -> int | None:
-    """La mémoire du cgroup du service, en octets ; None si illisible."""
+def _stat_du_cgroup(dossier: str) -> dict[str, int]:
+    stat = {}
+    for ligne in (_lire(os.path.join(dossier, "memory.stat")) or "").splitlines():
+        mots = ligne.split()
+        if len(mots) == 2 and mots[1].isdigit():
+            stat[mots[0]] = int(mots[1])
+    return stat
+
+
+def memoire_du_cgroup(racine: str = "/") -> dict | None:
+    """`{"travail", "anon", "file"}` du cgroup du service, en octets ; None si
+    illisible. Le cache de pages compte dans `memory.current`, et fermer une
+    session ne le rend pas (relecture #344) : la garde juge sur la mémoire de
+    travail, `memory.current` moins `inactive_file`. Sans `memory.stat`,
+    `memory.current` tel quel, `anon` et `file` à None."""
     dossier = _dossier_cgroup(racine)
     texte = _lire(os.path.join(dossier, "memory.current")) if dossier else None
     try:
-        return int(texte.strip()) if texte else None
+        courant = int(texte.strip()) if texte else None
     except ValueError:
+        courant = None
+    if courant is None:
         return None
+    stat = _stat_du_cgroup(dossier)
+    return {"travail": max(courant - stat.get("inactive_file", 0), 0),
+            "anon": stat.get("anon"), "file": stat.get("file")}
+
+
+def memoire_du_service(racine: str = "/") -> int | None:
+    """La mémoire de travail du cgroup du service, en octets ; None si illisible."""
+    lue = memoire_du_cgroup(racine)
+    return lue["travail"] if lue else None
+
+
+def _cgroup_du_service(racine: str, unite: str) -> bool:
+    """Vrai si le processus vit dans le cgroup de l'unité : lancé à la main ou
+    sous un autre superviseur, il mesurerait autre chose que le service."""
+    dossier = _dossier_cgroup(racine)
+    return bool(dossier) and os.path.basename(dossier.rstrip("/")) == unite
 
 
 def memoire_disponible(racine: str = "/") -> int | None:
@@ -147,11 +184,15 @@ class Garde:
     def __init__(self, reserve, dossier_donnees: str, *, seuil_mo: int = SEUIL_DEFAUT_MO,
                  pas: float = PAS_DEFAUT, jours: int = JOURS_DEFAUT,
                  prevenir: Callable[[str], None] | None = None, racine: str = "/",
-                 horloge: Callable[[], datetime.datetime] = datetime.datetime.now):
+                 horloge: Callable[[], datetime.datetime] = datetime.datetime.now,
+                 unite: str = UNITE):
         self.reserve = reserve
         self.dossier = os.path.join(dossier_donnees, "memoire")
         self.seuil_mo = seuil_mo
-        self.pas = pas
+        # Un pas nul, négatif ou non fini ferait tourner le fil à vide
+        # (`Event.wait` ne bloque pas) et remplirait le disque (relecture #344).
+        self.pas = pas if math.isfinite(pas) and pas > 0 else PAS_DEFAUT
+        self.unite = unite
         self.jours = jours
         self.prevenir = prevenir
         self.racine = racine
@@ -177,16 +218,20 @@ class Garde:
     def passer(self) -> dict:
         """Un passage : relever, garder, écrire la ligne. Rend la ligne."""
         maintenant = self.horloge()
-        octets = memoire_du_service(self.racine)
-        service_mo = octets // MO if octets is not None else None
+        lue = memoire_du_cgroup(self.racine)
+        service_mo = lue["travail"] // MO if lue else None
         dispo = memoire_disponible(self.racine)
+        # Seuil 0 : garde coupée ; hors du cgroup de l'unité, elle mesurerait
+        # autre chose que le service. Le relevé, lui, continue.
+        active = self.seuil_mo > 0 and _cgroup_du_service(self.racine, self.unite)
         fermees: list[str] = []
         alerte = ""
-        if service_mo is not None and service_mo > self.seuil_mo:
+        if active and service_mo is not None and service_mo > self.seuil_mo:
             fermees = self.reserve.fermer_inactives(
                 f"la mémoire de l'interface dépassait {_go(self.seuil_mo)}")
             with self._verrou:
                 # Une fermeture vient d'avoir lieu : on mesure au passage suivant.
+                devient_saturee = not fermees and not self._saturee
                 if not fermees:
                     self._saturee = True
                 if not self._au_dessus:
@@ -194,7 +239,12 @@ class Garde:
                     alerte = (f"Mémoire de l'interface : {_go(service_mo)} (seuil {_go(self.seuil_mo)}). "
                               f"{len(fermees)} session(s) inactive(s) fermée(s)"
                               + ("." if fermees else " ; les sessions neuves sont refusées."))
-        elif service_mo is None or service_mo < self.seuil_mo * RATIO_RETOUR:
+                elif devient_saturee:
+                    # Le passage au refus est l'état grave : il se dit aussi.
+                    alerte = (f"Mémoire de l'interface : {_go(service_mo)} (seuil {_go(self.seuil_mo)}), "
+                              "plus de session inactive à fermer : les sessions neuves sont refusées.")
+        elif not active or (service_mo is not None and service_mo < self.seuil_mo * RATIO_RETOUR):
+            # Une lecture ratée (None) garde l'état : elle ne lève pas le refus.
             with self._verrou:
                 self._saturee = False
                 self._au_dessus = False
@@ -223,8 +273,11 @@ class Garde:
         ligne = {
             "t": maintenant.isoformat(timespec="seconds"),
             "service_mo": service_mo,
+            "anon_mo": lue["anon"] // MO if lue and lue["anon"] is not None else None,
+            "file_mo": lue["file"] // MO if lue and lue["file"] is not None else None,
             "dispo_mo": dispo // MO if dispo is not None else None,
             "seuil_mo": self.seuil_mo,
+            "garde": active,
             "saturee": saturee,
             "sessions": sessions,
             "autres": autres[:AUTRES_MAX],
@@ -245,12 +298,21 @@ class Garde:
             with open(os.path.join(self.dossier, f"releve-{maintenant:%Y-%m-%d}.jsonl"), "a",
                       encoding="utf-8") as f:
                 f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
-            limite = (maintenant - datetime.timedelta(days=self.jours)).strftime("%Y-%m-%d")
-            for nom in os.listdir(self.dossier):
-                if nom.startswith("releve-") and nom.endswith(".jsonl") and nom[7:17] < limite:
-                    os.remove(os.path.join(self.dossier, nom))
         except OSError as exc:
             print(f"garde mémoire : relevé non écrit ({exc.strerror}).", file=sys.stderr)
+        # La purge à part, fichier par fichier : disque plein, c'est là qu'elle
+        # sert (relecture #344).
+        limite = (maintenant - datetime.timedelta(days=self.jours)).strftime("%Y-%m-%d")
+        try:
+            noms = os.listdir(self.dossier)
+        except OSError:
+            return
+        for nom in noms:
+            if nom.startswith("releve-") and nom.endswith(".jsonl") and nom[7:17] < limite:
+                try:
+                    os.remove(os.path.join(self.dossier, nom))
+                except OSError as exc:
+                    print(f"garde mémoire : relevé {nom} non purgé ({exc.strerror}).", file=sys.stderr)
 
     def demarrer(self) -> None:
         threading.Thread(target=self._veiller, name="garde-memoire", daemon=True).start()
