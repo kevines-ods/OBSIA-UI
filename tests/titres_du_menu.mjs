@@ -20,21 +20,29 @@ const MESURE = `(() => {
     if (!el) return null;
     const c = getComputedStyle(el);
     return { taille: parseFloat(c.fontSize), famille: c.fontFamily, graisse: c.fontWeight,
-             couleur: c.color, trait: parseFloat(c.borderBottomWidth) || 0, texte: el.textContent.trim() };
+             couleur: c.color, trait: parseFloat(c.borderBottomWidth) || 0, couleurTrait: c.borderBottomColor,
+             texte: el.textContent.trim() };
   };
   const panneau = document.getElementById("panneau-gauche");
   const titres = [...panneau.querySelectorAll(".sous-titre")];
   const nom = panneau.querySelector("#liste-sessions li .nom-conv:not([aria-current])")
     || panneau.querySelector("#liste-sessions li .nom-conv");
   const heure = panneau.querySelector("#liste-chantiers-gauche .bloc-nom .sous");
+  // Relecture #345 : l'horodatage d'une conversation dépliée sous son chantier
+  // (plusieurs conversations) n'avait aucune taille propre.
+  const nomDeplie = panneau.querySelector(".sous-conversations .nom-conv");
+  const heureDepliee = panneau.querySelector(".sous-conversations .sous");
   // La couleur de --text, lue sur un témoin : un titre doit l'avoir, pas celle
   // du second plan.
   const temoin = document.createElement("span");
   temoin.style.color = "var(--text)";
   panneau.appendChild(temoin);
   const couleurTexte = getComputedStyle(temoin).color;
+  temoin.style.color = "var(--line-strong)";
+  const couleurTraitAttendue = getComputedStyle(temoin).color;
   temoin.remove();
-  return { titres: titres.map(style), nom: style(nom), heure: style(heure), couleurTexte };
+  return { titres: titres.map(style), nom: style(nom), heure: style(heure), couleurTexte, couleurTraitAttendue,
+           nomDeplie: style(nomDeplie), heureDepliee: style(heureDepliee) };
 })()`;
 
 let navigateur;
@@ -61,7 +69,12 @@ async function main() {
     const chantier = await appel("POST", "/sessions", {
       chantier: "PROJETS/alpha/carnets/2026-10-25-alpha.md", fournisseur: "openai_compat", modele: "test-model", nom: "conversation-alpha",
     });
-    return { libre: libre.id, chantier: chantier.id };
+    // Une seconde conversation sur le même carnet : le chantier déplie ses
+    // conversations (US-85), avec leur horodatage.
+    const seconde = await appel("POST", "/sessions", {
+      chantier: "PROJETS/alpha/carnets/2026-10-25-alpha.md", fournisseur: "openai_compat", modele: "test-model", nom: "conversation-alpha-2",
+    });
+    return { libre: libre.id, chantier: chantier.id, seconde: seconde.id };
   })()`);
   emettre({ scenario: "sessions-creees", ...cree });
   await evaluer(`chargerSessions()`);

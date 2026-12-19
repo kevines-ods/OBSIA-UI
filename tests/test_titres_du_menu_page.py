@@ -8,6 +8,9 @@ au bureau (1280 px) et au téléphone (390 px).
      plan), souligné d'un trait.
   3. « Sessions » vient avant « Chantiers en cours » (US-108).
   4. L'horodatage est une donnée : JetBrains Mono, en second plan (DESIGN §2).
+  5. Relecture #345 : le trait du titre a la couleur de --line-strong ; sous un
+     chantier à plusieurs conversations, l'horodatage déplié reste plus petit
+     que le nom, en JetBrains Mono et en second plan.
 
 Usage : python3 tests/test_titres_du_menu_page.py
 """
@@ -132,6 +135,15 @@ def controler(largeur, m):
              f"texte={m.get('couleurTexte')}")
     verifier(f"4. {largeur} : horodatage en JetBrains Mono (donnée, DESIGN §2)",
              "JetBrains Mono" in heure["famille"], f"famille={heure['famille']}")
+    verifier(f"5a. {largeur} : trait du titre couleur --line-strong (relecture #345)",
+             all(t["couleurTrait"] == m.get("couleurTraitAttendue") for t in titres),
+             f"traits={[t['couleurTrait'] for t in titres]}, attendu={m.get('couleurTraitAttendue')}")
+    nd, hd = m.get("nomDeplie") or {}, m.get("heureDepliee") or {}
+    verifier(f"5b. {largeur} : horodatage déplié < nom déplié, mono, second plan (relecture #345)",
+             nd and hd and hd["taille"] < nd["taille"] and "JetBrains Mono" in hd["famille"]
+             and hd["couleur"] == heure["couleur"],
+             f"nom={nd.get('taille')}, heure={hd.get('taille')}, famille={hd.get('famille')}, "
+             f"couleur={hd.get('couleur')}, attendue={heure['couleur']}")
     noms = [t["texte"] for t in titres]
     verifier(f"3. {largeur} : « Sessions » avant « Chantiers en cours » (US-108)",
              "Sessions" in noms and "Chantiers en cours" in noms
