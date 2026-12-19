@@ -1889,6 +1889,12 @@ rapproche.
   horodatage Inter) puis vert ; 3 mutations prises (taille, couleur, police de
   l'horodatage) ; 6 suites voisines vertes, garde-plancher propre · `e6772b3`,
   `8e92502` · ligne de `verifier.yml` à poser par Kev
+- 2026-12-19 · M1 · relecture du contradicteur : ses deux BLOQUANTS et son MOYEN
+  démentis par la mesure (nom 14,08 px < titre 15,2 px ; horodatage du chantier
+  déjà en mono), mais un défaut réel voisin trouvé en les vérifiant :
+  l'horodatage d'une conversation dépliée (16 px, couleur du texte) dépassait
+  son nom ; trait du titre contrôlé (FAIBLE retenu) · 5b rouge puis vert,
+  mutation prise · `5ca923c`
 
 ### Hors périmètre
 
