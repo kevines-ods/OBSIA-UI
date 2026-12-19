@@ -96,6 +96,17 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
         self.assertTrue(os.access(binaire, os.X_OK))
         self.assertNotIn("OBSIA_UI_SOPS=sops\n", texte)
 
+    def test_l_unite_borne_la_memoire_du_service(self):
+        """Le 2026-12-15, le service a pris 12,7 Go sans borne. Dernier filet,
+        derrière la garde de l'interface (5 Go) : freiner à 6 Go, couper à 10.
+        """
+        resultat, unite = self.installer_unite()
+
+        self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+        lignes = unite.read_text(encoding="utf-8").splitlines()
+        self.assertIn("MemoryHigh=6G", lignes)
+        self.assertIn("MemoryMax=10G", lignes)
+
     def _refus_du_chemin(self, caractere: str) -> None:
         """Un chemin que systemd ne peut pas recopier tel quel : refus d'unité."""
         perilleux = self.dossier / f"sops{caractere}i" / "sops"

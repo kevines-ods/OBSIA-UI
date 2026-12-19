@@ -28,6 +28,8 @@ import threading
 import time
 from typing import Callable
 
+from .garde_memoire import MemoireSaturee
+
 #: Délai d'inactivité par défaut, en secondes (`OBSIA_UI_INACTIVITE_ACP`).
 INACTIVITE_DEFAUT = 30 * 60
 
@@ -54,12 +56,22 @@ class Reserve:
         self._subies: set[str] = set()
         self._verrou = threading.Lock()
         self._fin = threading.Event()
+        #: La garde mémoire (`garde_memoire.Garde`), posée par le serveur.
+        self.garde = None
         threading.Thread(target=self._veiller, daemon=True).start()
 
     def prendre(self, id_session: str, signature: str, fabriquer: Callable, a_deja_parle: bool):
         """`(fournisseur, avis)` du tour qui commence ; `avis` est `None`
         quand la session continue."""
         with self._verrou:
+            # Tranche 2 « mémoire du service » : service saturé, aucune session
+            # neuve — refusée avant de toucher à l'état, une session qui
+            # continue passe.
+            existante = self._entrees.get(id_session)
+            neuve = (existante is None or existante["signature"] != signature
+                     or not existante["fournisseur"].vivant)
+            if neuve and self.garde is not None and self.garde.saturee():
+                raise MemoireSaturee(self.garde.message_de_refus())
             entree = self._entrees.pop(id_session, None)
             raison = None
             if entree is not None and entree["signature"] != signature:
@@ -123,6 +135,30 @@ class Reserve:
             self._reprises.discard(id_session)
         if entree is not None:
             entree["fournisseur"].fermer()
+
+    def sessions(self) -> list[dict]:
+        """Les sessions gardées, pour le relevé mémoire : identifiant, pid du
+        pont, occupée ou non, secondes d'inactivité."""
+        maintenant = time.monotonic()
+        with self._verrou:
+            return [{"id": sid, "pid": getattr(e["fournisseur"], "pid", 0) or 0,
+                     "occupee": bool(e.get("occupee")),
+                     "inactif_s": 0 if e.get("occupee") else int(maintenant - e.get("dernier", maintenant))}
+                    for sid, e in self._entrees.items()]
+
+    def fermer_inactives(self, raison: str) -> list[str]:
+        """Ferme toutes les sessions qui ne portent pas de tour — une
+        fermeture subie, comme l'inactivité : le tour suivant le dit et reprend
+        le fil. Rend leurs identifiants."""
+        with self._verrou:
+            ids = [sid for sid, e in self._entrees.items() if not e.get("occupee")]
+            entrees = [self._entrees.pop(sid) for sid in ids]
+            for sid in ids:
+                self._raisons[sid] = raison
+                self._subies.add(sid)
+        for entree in entrees:
+            entree["fournisseur"].fermer()
+        return ids
 
     def tout_fermer(self) -> None:
         self._fin.set()

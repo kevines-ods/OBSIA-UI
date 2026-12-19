@@ -24,8 +24,10 @@ LANCEES=0
 #: suites : une douzaine de minutes au départ, 1243 s mesurées sur `main`
 #: (b1d8738, 2026-11-27) — 20 min ne suffisaient plus. 30 min le laissent
 #: respirer, et une suite qui pend ne consomme plus les six heures du job
-#: (relecture #132) : le job garde son propre plafond, 60 min.
-DELAI_SUITE="${DELAI_SUITE:-1800}"
+#: (relecture #132) : le job garde son propre plafond, 90 min. 45 min depuis
+#: le 2026-12-19 : 1605 s sur `main` (2993aac), 1661 s sur la #344, puis un
+#: dépassement des 30 min sur la même #344.
+DELAI_SUITE="${DELAI_SUITE:-2700}"
 
 # L'étiquette d'une suite est le dernier mot de sa commande, sans son chemin :
 # `lancer python3 tests/test_voix.py` -> `test_voix.py`. Rien à recopier, donc
