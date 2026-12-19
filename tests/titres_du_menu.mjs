@@ -64,8 +64,9 @@ const MESURE = `(() => {
   // Le vide entre le bas du texte du nom et le haut de son horodatage.
   const blocs = [...panneau.querySelectorAll(".bloc-nom")].map((b) => {
     const n = b.querySelector(".nom-conv"), h = b.querySelector(".sous");
-    const c = getComputedStyle(n);
-    const basTexte = n.getBoundingClientRect().bottom - parseFloat(c.paddingBottom) - parseFloat(c.borderBottomWidth);
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    const basTexte = Math.max(...[...r.getClientRects()].map((x) => x.bottom));
     return { vide: h.getBoundingClientRect().top - basTexte, hauteurNom: n.getBoundingClientRect().height };
   });
   return { titres: titres.map(style), nom: style(nom), heure: style(heure), couleurTexte, couleurTraitAttendue,
