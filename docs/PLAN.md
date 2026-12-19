@@ -1799,3 +1799,93 @@ ensemble ce que l'agent a reçu. Le chantier se clôt après elle.
   contexte plein des modèles locaux (après capture réelle) ; jauge préventive
   des quotas ; sous-agents sans carte en Dangereux (chantier suivant) ;
   réinitialisation du contexte (US-27), qui ne change pas.
+
+## Chantier « le menu Conversations » (planifié le 2026-12-19)
+
+Origine : retours d'usage du 2026-12-19 (symboles d'état, titres trop petits,
+projets sans carnet ouvert absents du menu), joints au principe « une
+conversation par chantier » du 2026-12-18. Cadrage : US-100 à US-108 et « Le
+menu Conversations » dans les décisions produit. Porte 3 franchie et
+découpage validé par Kev le 2026-12-19 ; contrôle de cap du `visionnaire` :
+rapproche.
+
+### Décisions structurantes
+
+- **L'unité est le carnet** : une conversation porte au plus un carnet, un
+  carnet en cours au plus une conversation. Le dossier du projet n'est que le
+  regroupement du menu.
+- **L'état d'une conversation** : une valeur parmi `attend`, `echec`,
+  `travaille`, `nouvelle`, `repos`, dans cet ordre de priorité, calculée par le
+  serveur et rendue avec la liste des conversations. La page ne la déduit
+  jamais elle-même.
+- **Le « lu »** : l'instant de la dernière ouverture de la conversation,
+  retenu au serveur et commun à tous les appareils ; `nouvelle` = une réponse
+  terminée après cet instant.
+- **Le rattachement** : posé par le serveur à la fin d'un tour, pour une
+  conversation sans carnet, sur un carnet en cours apparu pendant ce tour et
+  que le coffre attribue à l'agent de la conversation ; jamais deviné hors de
+  ces conditions.
+- **Les sections**, dans l'ordre : « Sessions », « Chantiers en cours »,
+  « Projets en attente » (repliée), « Conversations closes » (repliée).
+
+### Tranches
+
+- A — l'aperçu. *Livre* : une maquette statique des titres, des quatre
+  symboles et du menu restructuré, vue par Kev au bureau et au téléphone.
+  *Critères* : Kev a vu l'aperçu affiché, pas sa description ; ses retours
+  sont tranchés. *Produit* : la hiérarchie typographique et la forme des
+  symboles. *Bloquée par* : rien. Aucun code du produit.
+- M1 — les titres. *Livre* : la hiérarchie de l'aperçu dans le module
+  (US-100) et l'ordre des sections (US-108). *Critères* : test de page —
+  taille calculée des titres > noms > horodatages, au bureau et au
+  téléphone ; ordre des sections. *Consomme* : A. *Focus de revue* : panneau
+  rétracté ; thème clair et sombre ; section vide. *Bloquée par* : A.
+- M2 — les états. *Livre* : le symbole de chaque conversation et celui,
+  agrégé, de la ligne d'un chantier (US-101 à US-103). *Critères* : faux
+  fournisseur — carte en attente → `attend` ; tour en erreur ou limite →
+  `echec` ; tour ou sous-agent en cours → `travaille` ; réponse non ouverte →
+  `nouvelle`, ouverte sur un autre client → disparue ; priorité respectée
+  quand plusieurs valent ; ligne de chantier = le plus urgent. *Consomme* : A.
+  *Produit* : l'état dans la liste des conversations et le « lu ».
+  *Focus de revue* : conversation jamais ouverte (vide) ; ouverture pendant
+  qu'un tour finit (ordre) ; deux appareils ouvrant ensemble (même geste deux
+  fois) ; redémarrage du service (le « lu » survit). *Bloquée par* : A.
+- M3 — une conversation par carnet. *Livre* : les carnets ouverts sous leur
+  projet, chacun avec sa conversation ; la redirection (US-104). *Critères* :
+  nouvelle conversation demandée sur un carnet qui en a une → la page ouvre
+  l'existante, rien n'est créé ; deux carnets d'un même projet → deux lignes
+  sous lui. *Consomme* : A ; la liste des chantiers par carnet. *Produit* :
+  l'unicité au serveur, sur laquelle M4 à M6 s'appuient. *Focus de revue* :
+  deux demandes simultanées sur le même carnet (même geste deux fois) ;
+  carnet clos entre l'affichage et le clic (mauvaise entrée). *Bloquée par* : A.
+- M4 — le rattachement automatique. *Livre* : US-105. *Critères* : faux
+  agent qui crée un carnet en cours pendant son tour → conversation
+  rattachée, ligne au fil, passage sous le chantier ; conversation déjà
+  rattachée → inchangée ; carnet créé par un autre agent ou hors du tour →
+  aucun rattachement. *Consomme* : M3. *Produit* : le rattachement après
+  coup. *Focus de revue* : deux carnets créés dans le même tour ; carnet créé
+  puis supprimé dans le tour ; deux conversations sans carnet du même agent
+  en parallèle (ordre) ; carnet illisible (mauvaise entrée). *Bloquée par* : M3.
+- M5 — les projets en attente. *Livre* : US-106. *Critères* : projet sans
+  carnet ouvert listé, replié par défaut ; clic → sous-menu agents → versions ;
+  conversation rattachée au projet, puis au carnet qu'elle crée (M4).
+  *Consomme* : M3, M4. *Focus de revue* : aucun projet en attente (vide) ;
+  projet renommé entre deux affichages ; dossier sans résumé. *Bloquée par* :
+  M3, M4.
+- M6 — les conversations closes. *Livre* : US-107. *Critères* : carnet
+  passé à `clos` → sa conversation quitte « Chantiers en cours » pour
+  « Conversations closes », relisible, supprimable, et l'on peut y écrire.
+  *Consomme* : M3. *Focus de revue* : carnet rouvert (retour dans les
+  chantiers) ; carnet déplacé vers les mémoires ; section vide. *Bloquée
+  par* : M3.
+
+### Journal
+
+- 2026-12-19 · plan · US-100 à US-108, décisions et tranches écrites · revue
+  du découpage faite avec Kev
+
+### Hors périmètre
+
+- Le menu de réglages propre à chaque conversation (chantier des sous-agents
+  sans carte en Dangereux) ; la liste des carnets clos dans le menu ; une
+  notification hors de l'interface pour l'état `attend`.
