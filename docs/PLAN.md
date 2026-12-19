@@ -1883,6 +1883,12 @@ rapproche.
 
 - 2026-12-19 · plan · US-100 à US-108, décisions et tranches écrites · revue
   du découpage faite avec Kev
+- 2026-12-19 · A · aperçu vu et validé par Kev ; légende et phrase d'en-tête de
+  l'aperçu hors produit · `0989248`, `558b5c8` (DESIGN)
+- 2026-12-19 · M1 · `test_titres_du_menu_page` rouge (titre .72rem Inter muted,
+  horodatage Inter) puis vert ; 3 mutations prises (taille, couleur, police de
+  l'horodatage) ; 6 suites voisines vertes, garde-plancher propre · `e6772b3`,
+  `8e92502` · ligne de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 
