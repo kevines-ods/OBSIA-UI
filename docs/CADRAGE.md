@@ -217,6 +217,18 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-98** — En tant qu'utilisateur, je veux qu'un **sous-agent** à sa limite le dise sur sa carte, avec l'heure de reprise, et se **relance d'un clic avec une autre version** sur le même ticket.
 - **US-99** — En tant qu'utilisateur, je veux que l'agent qui a lancé ce sous-agent soit réveillé avec **« limite, reprise à <heure> »**, pas avec « erreur », pour me le dire au lieu de conclure à une panne.
 
+**Le menu Conversations (2026-12-19)** — vécu : relancer un projet sans carnet ouvert (`modeles-locaux`) oblige à ouvrir une session simple, faire créer le carnet, puis rouvrir la conversation sous le chantier ; l'état d'une conversation (attente, tour en cours, réponse non lue) ne se voit qu'en l'ouvrant ; les titres de section sont plus petits que les noms qu'ils coiffent. Amende US-68, US-73, US-85 et US-86.
+
+- **US-100** — En tant qu'utilisateur, je veux que les titres de section du module **Conversations** dominent les noms des conversations, eux-mêmes au-dessus des horodatages.
+- **US-101** — En tant qu'utilisateur, je veux voir, à gauche du nom de chaque conversation, **un seul symbole**, le plus urgent : **elle m'attend** (autorisation, carte de sous-agent ou de plan, bilan de boucle), **elle a échoué** (erreur, limite), **elle travaille** (tour ou sous-agent en cours), **nouvelle réponse** non lue ; rien au repos.
+- **US-102** — En tant qu'utilisateur, je veux qu'une conversation ouverte sur **un** appareil soit lue sur **tous** : le symbole « nouvelle réponse » disparaît partout.
+- **US-103** — En tant qu'utilisateur, je veux que la ligne d'un chantier montre le symbole le plus urgent **de toutes ses conversations**, même repliée.
+- **US-104** — En tant qu'utilisateur, je veux **une conversation par carnet** : sous chaque projet de « Chantiers en cours », ses carnets ouverts, chacun avec sa conversation ; demander une nouvelle conversation sur un carnet qui en a déjà une **m'amène à l'existante**, sans refus.
+- **US-105** — En tant qu'utilisateur, je veux qu'une conversation **sans carnet** soit rattachée d'elle-même au **premier carnet qu'elle crée**, et qu'une ligne du fil le dise (« Conversation rattachée au chantier … — carnet … ») ; une conversation déjà rattachée **ne change jamais** de carnet.
+- **US-106** — En tant qu'utilisateur, je veux une section repliée **« Projets en attente »** — les projets sans carnet ouvert, par leur nom seul ; un clic ouvre le sous-menu agents → versions du « + », et la conversation naît rattachée au projet.
+- **US-107** — En tant qu'utilisateur, je veux une section repliée **« Conversations closes »** — les conversations dont le carnet est clos, à relire, supprimer ou poursuivre — au lieu qu'elles retombent dans « Sessions ».
+- **US-108** — En tant qu'utilisateur, je veux l'ordre **« Sessions »**, **« Chantiers en cours »**, **« Projets en attente »**, **« Conversations closes »** : les conversations courtes d'abord, pour ne pas en rouvrir une sur un sujet déjà traité ni les laisser s'accumuler.
+
 ## Critères de succès
 
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
@@ -448,6 +460,18 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-95 à US-99) ; cont
 - **Le budget de la transcription ne bouge pas** (12 000 caractères) : l'état durable vit au carnet, et une reprise plus lourde ferait déborder un modèle local.
 - **« Repartir à neuf, même version » n'est pas la réinitialisation** (US-27) : le fil reste, la session de l'agent est neuve et reçoit la reprise.
 - **Hors périmètre** : une jauge qui prévient avant la limite d'un fournisseur ; les sous-agents appelés sans carte en Dangereux (chantier suivant).
+
+### Le menu Conversations (2026-12-19)
+
+Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; contrôle de cap du `visionnaire` du même jour : états, une conversation par carnet et menu **rapprochent** (« chaque carnet en cours pour lui-même, le dossier n'étant que son contexte »).
+
+- **Une conversation par carnet, pas par dossier** : un dossier de projet porte plusieurs carnets en cours, d'agents différents ; une conversation par dossier mêlerait leurs sujets et interdirait deux agents en parallèle sur un même projet. Révise le principe « une conversation par chantier » du 2026-12-18.
+- **Rediriger, jamais refuser** (2026-12-18) : une demande de seconde conversation sur un carnet ouvre la première.
+- **Le rattachement ne vaut qu'une fois** : seule une conversation sans carnet suit un carnet qu'elle crée ; une conversation rattachée qui en crée un autre reste où elle est, le nouveau carnet paraît « aucune session ».
+- **Un symbole, le plus urgent** : plusieurs côte à côte sont illisibles dans un panneau étroit ou au téléphone.
+- **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone ce qu'on a lu au PC.
+- **« Projets en attente » ne liste pas de carnets** : les carnets clos se comptent par dizaines ; le module coffre explore déjà le coffre.
+- **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux.
 
 ## Notes
 

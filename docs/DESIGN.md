@@ -1230,6 +1230,31 @@ nommant.
 - Ce qui s'est passé se lit **dans le fil**, comme tout avis : « Reprise : n échanges sur m
   transmis… » ou « Session neuve : … ».
 
+### Le menu Conversations (2026-12-19, US-100 à US-108)
+
+Aperçu : `docs/design/apercu-menu-conversations.html`, captures dans `docs/design/captures/menu-conversations-*.png` ; vu et validé par Kev le 2026-12-19.
+
+| Élément | Police | Taille | Couleur |
+| --- | --- | --- | --- |
+| Titre de section | Space Grotesk 600 | .95rem / 1.3, trait `--line-strong` dessous | `--text` |
+| Nom de projet | Inter 600 | .875rem / 1.35 | `--text` |
+| Nom de conversation | Inter 500 | .875rem / 1.35 | `--text` (`--accent` si courante) |
+| Horodatage, agent, compte | JetBrains Mono 400 | .72rem / 1.45 | `--text-muted` |
+
+Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la taille et la couleur de l'horodatage. Le chevron (▾ / ▸) et le compte de la section se placent sur la ligne du titre.
+
+**Un symbole d'état, une forme** — 14 px, à gauche du nom, place réservée même au repos pour que les noms restent alignés ; la couleur n'en porte jamais seule le sens :
+
+| État | Forme | Couleur |
+| --- | --- | --- |
+| `attend` | pastille pleine, « ! » évidé | `--warn` |
+| `echec` | triangle au trait, « ! » | `--error` |
+| `travaille` | arc qui tourne sur un cercle pâle ; immobile sous `prefers-reduced-motion` | `--accent` |
+| `nouvelle` | petit point plein | `--accent` |
+| `repos` | rien | — |
+
+Le sens se dit par `aria-label` et `title` du symbole ; aucune légende permanente dans le menu.
+
 ## 15. Ce qui est conventionnel
 
 - **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :
