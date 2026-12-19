@@ -56,9 +56,11 @@ const MESURE = `(() => {
   };
   const alignement = (li) => li ? { nom: debutTexte(li.querySelector(".nom-conv")), heure: debutTexte(li.querySelector(".sous")) } : null;
   const visible = panneau.getBoundingClientRect().width > 0;
+  // La cible tactile est le bloc (nom + horodatage), pas le seul bouton du nom.
+  const blocs = [...panneau.querySelectorAll(".bloc-nom")].map((b) => b.getBoundingClientRect().height);
   return { titres: titres.map(style), nom: style(nom), heure: style(heure), couleurTexte, couleurTraitAttendue,
            nomDeplie: style(nomDeplie), heureDepliee: style(heureDepliee),
-           titreModule: style(titreModule), casse, heureSession: style(heureSession), visible,
+           titreModule: style(titreModule), casse, blocs, heureSession: style(heureSession), visible,
            long: long ? { espace: getComputedStyle(long).whiteSpace, deborde: long.scrollWidth > long.clientWidth + 1,
                    plusHaut: !!court && long.getBoundingClientRect().height > court.getBoundingClientRect().height + 4 } : null,
            alignSession: alignement(heureSession && heureSession.closest("li")),

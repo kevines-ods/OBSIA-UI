@@ -15,7 +15,8 @@ au bureau (1280 px) et au téléphone (390 px).
      Grotesk 700, couleur du texte, pas en capitales) plus grand que ceux des
      sections ; une session porte son horodatage, plus petit que son nom ; un
      nom long passe à la ligne au lieu d'être coupé ; le texte d'un horodatage
-     commence au même endroit que celui du nom qu'il suit.
+     commence au même endroit que celui du nom qu'il suit, sans vide entre
+     eux au téléphone (le bloc entier fait la cible tactile de 44 px).
 
 Usage : python3 tests/test_titres_du_menu_page.py
 """
@@ -167,6 +168,9 @@ def controler(largeur, m):
         verifier(f"6e. {largeur} : horodatage d'une {quoi} aligné sur son nom (US-109)",
                  al.get("nom") is not None and al.get("heure") is not None and abs(al["nom"] - al["heure"]) <= 1,
                  f"début du nom={al.get('nom')}, de l'horodatage={al.get('heure')}")
+    blocs = [h for h in (m.get("blocs") or []) if h]
+    verifier(f"6f. {largeur} : un bloc nom + horodatage d'une ligne est une cible d'au moins 44 px, sans vide (US-109)",
+             blocs and min(blocs) >= 44 and min(blocs) <= 56, f"hauteurs={[round(h) for h in blocs]}")
     noms = [t["texte"] for t in titres]
     verifier(f"3. {largeur} : « Sessions » avant « Chantiers en cours » (US-108)",
              "Sessions" in noms and "Chantiers en cours" in noms

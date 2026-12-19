@@ -1032,6 +1032,10 @@
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv { min-height: 44px; }
+    /* US-109 : dans un bloc nom + horodatage, c'est le bloc entier qui reçoit
+       le toucher (US-73) et dépasse 44 px ; le nom seul n'a pas à les tenir,
+       sinon un vide le sépare de son horodatage. */
+    #panneau-gauche li .bloc-nom .nom-conv { min-height: 0; }
   }
 
 /* Le signal « travail en cours » (DESIGN §5, 2026-12-08) : trois points qui
