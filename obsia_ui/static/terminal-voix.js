@@ -102,14 +102,22 @@ async function copierLienDAppairage(url) {
 // (8 px) pour qu'on puisse remonter d'une ligne pendant qu'une réponse arrive.
 // On observe toute la zone, refus compris : un refus qui apparaît au-dessus du
 // fil le pousse vers le bas, et il doit y être ramené.
+let filColle = true;
+// Une conversation qu'on ouvre part de son dernier message (retour de Kev du
+// 2026-12-19) : sans cela, la position et le drapeau « collé » laissés dans la
+// précédente passaient à celle-ci — souvent tout en haut.
+function recollerLeFil() {
+  const zone = document.getElementById("zone-fil");
+  filColle = true;
+  zone.scrollTop = zone.scrollHeight;
+}
 (() => {
   const zone = document.getElementById("zone-fil");
-  let colle = true;
   zone.addEventListener("scroll", () => {
-    colle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 8;
+    filColle = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 8;
   });
   new MutationObserver(() => {
-    if (colle) zone.scrollTop = zone.scrollHeight;
+    if (filColle) zone.scrollTop = zone.scrollHeight;
   }).observe(zone, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style"] });
 })();
 
