@@ -228,6 +228,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-106** — En tant qu'utilisateur, je veux une section repliée **« Projets en attente »** — les projets sans carnet ouvert, par leur nom seul ; un clic ouvre le sous-menu agents → versions du « + », et la conversation naît rattachée au projet.
 - **US-107** — En tant qu'utilisateur, je veux une section repliée **« Conversations closes »** — les conversations dont le carnet est clos, à relire, supprimer ou poursuivre — au lieu qu'elles retombent dans « Sessions ».
 - **US-108** — En tant qu'utilisateur, je veux l'ordre **« Sessions »**, **« Chantiers en cours »**, **« Projets en attente »**, **« Conversations closes »** : les conversations courtes d'abord, pour ne pas en rouvrir une sur un sujet déjà traité ni les laisser s'accumuler.
+- **US-109** — En tant qu'utilisateur, je veux que le menu ressemble à l'aperçu validé : le titre « Conversations » coiffe ses sections, chaque session porte son horodatage, un nom long passe à la ligne au lieu d'être coupé, et l'horodatage commence sous le début du nom.
 
 ## Critères de succès
 

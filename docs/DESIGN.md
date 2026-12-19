@@ -1230,18 +1230,19 @@ nommant.
 - Ce qui s'est passé se lit **dans le fil**, comme tout avis : « Reprise : n échanges sur m
   transmis… » ou « Session neuve : … ».
 
-### Le menu Conversations (2026-12-19, US-100 à US-108)
+### Le menu Conversations (2026-12-19, US-100 à US-109)
 
 Aperçu : `docs/design/apercu-menu-conversations.html`, captures dans `docs/design/captures/menu-conversations-*.png` ; vu et validé par Kev le 2026-12-19.
 
 | Élément | Police | Taille | Couleur |
 | --- | --- | --- | --- |
+| Titre du module « Conversations » | Space Grotesk 700 | 1.25rem / 1.25, sans capitales | `--text` |
 | Titre de section | Space Grotesk 600 | .95rem / 1.3, trait `--line-strong` dessous | `--text` |
 | Nom de projet | Inter 600 | .875rem / 1.35 | `--text` |
 | Nom de conversation | Inter 500 | .875rem / 1.35 | `--text` (`--accent` si courante) |
 | Horodatage, agent, compte | JetBrains Mono 400 | .72rem / 1.45 | `--text-muted` |
 
-Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la taille et la couleur de l'horodatage. Le chevron (▾ / ▸) et le compte de la section se placent sur la ligne du titre.
+Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la taille et la couleur de l'horodatage. Le chevron (▾ / ▸) et le compte de la section se placent sur la ligne du titre. Un nom long passe à la ligne, jamais coupé par « … » ; l'horodatage, sous chaque nom (session comprise), commence où commence le texte du nom.
 
 **Un symbole d'état, une forme** — 14 px, à gauche du nom, place réservée même au repos pour que les noms restent alignés ; la couleur n'en porte jamais seule le sens :
 

@@ -405,6 +405,15 @@ function dossierDeCarnet(carnet) {
 // sinon, et une session ouverte ne doit pas disparaître du panneau.
 // Les sessions sous chantier en cours sont regroupées dans
 // « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
+// La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
+// main, pour ne pas dépendre des réglages régionaux du navigateur. Commun aux
+// sessions (US-109) et aux chantiers.
+function formaterDate(instant) {
+  const d = new Date(instant * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function rendreConversations() {
   afficherVersionCourante();
   afficherChoixVersionCourante();
@@ -418,7 +427,10 @@ function rendreConversations() {
   liste.innerHTML = sansChantier.length
     ? sansChantier.map((s) => `
       <li>
-        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+        <div class="bloc-nom">
+          <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+          <span class="sous">${formaterDate(s.cree || 0)}</span>
+        </div>
         <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
         <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
       </li>`).join("")
@@ -468,13 +480,6 @@ function rendreChantiersEnCours() {
     if (sa && sb) return (sb.cree || 0) - (sa.cree || 0);
     return (b.modifie_le || 0) - (a.modifie_le || 0);
   });
-  // La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
-  // main, pour ne pas dépendre des réglages régionaux du navigateur.
-  const formaterDate = (instant) => {
-    const d = new Date(instant * 1000);
-    const p = (n) => String(n).padStart(2, "0");
-    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  };
   liste.innerHTML = lignes.length
     ? lignes.map((c) => {
       const s = dernieres.get(c.dossier);
@@ -618,13 +623,15 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
     return supprimerSession(geste.dataset.supprimerSession);
   }
   // US-73 : tout le bloc-nom est cliquable (titre, date, zone à droite) —
-  // le clic est transmis au bouton principal du chantier.
+  // le clic est transmis au bouton principal, d'un chantier ou, depuis US-109,
+  // d'une session.
   const bloc = e.target.closest ? e.target.closest(".bloc-nom") : null;
   if (bloc) {
-    const b = bloc.querySelector("button[data-chantier]");
+    const b = bloc.querySelector("button.nom-conv");
     if (b) {
-      if (b.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(b.dataset.ouvrirSession); }
-      tiroirConversations(false); return ouvrirChantier(b.dataset.chantier);
+      tiroirConversations(false);
+      if (b.dataset.ouvrirSession) return choisirSession(b.dataset.ouvrirSession);
+      return ouvrirChantier(b.dataset.chantier);
     }
     return undefined;
   }

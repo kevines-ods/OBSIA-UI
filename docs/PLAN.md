@@ -1840,6 +1840,13 @@ rapproche.
   taille calculée des titres > noms > horodatages, au bureau et au
   téléphone ; ordre des sections. *Consomme* : A. *Focus de revue* : panneau
   rétracté ; thème clair et sombre ; section vide. *Bloquée par* : A.
+- M1b — l'aperçu, suite (ajoutée après la mise en service de M1, retour de
+  Kev). *Livre* : US-109. *Critères* : test de page, bureau et téléphone —
+  titre du module en Space Grotesk 700, couleur du texte, sans capitales, plus
+  grand que les titres de section ; horodatage de chaque session, mono, plus
+  petit que le nom ; nom long à la ligne, sans débordement ; début de
+  l'horodatage aligné sur le nom (±1 px). *Bloquée par* : M1. La largeur du
+  panneau n'en est pas : elle vient de la disposition choisie.
 - M2 — les états. *Livre* : le symbole de chaque conversation et celui,
   agrégé, de la ligne d'un chantier (US-101 à US-103). *Critères* : faux
   fournisseur — carte en attente → `attend` ; tour en erreur ou limite →
