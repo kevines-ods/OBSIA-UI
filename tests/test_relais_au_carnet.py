@@ -273,6 +273,9 @@ def main():
 
         # -- un modèle direct : la même version repart à neuf -----------------------
         _, vd = appel("POST", "/versions", {"nom": "assistant (direct)", "agent": "assistant", "outil": "openai_compat", "modele": "modele-a"})
+        # M3 (US-104) : une conversation par carnet — celle du premier scénario
+        # est supprimée, sans quoi la nouvelle demande y ramènerait.
+        appel("POST", f"/sessions/{s['id']}/suppression", {})
         _, s3 = appel("POST", "/sessions", {"version": vd["id"], "chantier": CARNET})
         tour(s3["id"], "Direct, premier.")
         PANNE_DIRECTE.set()

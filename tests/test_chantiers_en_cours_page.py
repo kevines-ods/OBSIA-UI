@@ -18,8 +18,8 @@ mesuré dans un vrai Chromium.
      le chantier n'est plus en cours (carnet clos) — mais pas les sessions
      de chantier en cours (US-68 + correction FAIBLE résiduel).
   9. Régression BLOQUANT relecture PR #93 : un chantier avec deux carnets
-     `en cours` (gamma) — la session est sur l'ancien carnet, `GET /chantiers`
-     ne rend que le nouveau — la ligne porte quand même la date de la
+     `en cours` (gamma) — la session est sur l'ancien carnet ; depuis M3
+     (une ligne par carnet), la ligne de l'ancien carnet porte la date de la
      session, pas « aucune session ».
  10. Le clic sur la ligne gamma (bloc-nom, pas le bouton) rouvre la session
      sur l'ancien carnet (s4) — et le clic sur le bloc-nom fonctionne (toute
@@ -286,13 +286,16 @@ def main():
         #    s4 (gamma) est créée côté Python avant le serveur — son `cree`
         #    est antérieur à s1/s2/s3. alpha (s3, la plus récente) est premier,
         #    gamma (s4) deuxième, bêta (sans session) troisième.
+        # M3 : une ligne par carnet — gamma en a deux, celui qui porte s4
+        # d'abord.
         ordre = vu.get("ordre-chantiers", {}).get("ordre") or []
         verifier(
             "4. le chantier avec la session la plus récente vient en premier (US-73)",
-            len(ordre) == 3
+            len(ordre) == 4
             and "alpha" in (ordre[0] or "")
-            and "gamma" in (ordre[1] or "")
-            and ("beta" in (ordre[2] or "") or "êta" in (ordre[2] or "")),
+            and "gamma-ancien" in (ordre[1] or "")
+            and "gamma-nouveau" in (ordre[2] or "")
+            and ("beta" in (ordre[3] or "") or "êta" in (ordre[3] or "")),
             f"ordre={ordre}",
         )
 
@@ -353,7 +356,7 @@ def main():
             and "aucune session" not in (g.get("sousTitre") or "").lower()
             and g.get("ouvrirSession") == s4
             and g.get("avecRenommer") is True
-            and "gamma-nouveau" in (g.get("carnet") or ""),
+            and "gamma-ancien" in (g.get("carnet") or ""),
             f"gamma={g}, s4={s4}",
         )
 

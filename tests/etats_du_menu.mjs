@@ -23,8 +23,9 @@ const signal = (mot) => new Promise((r) => lignes.on("line", (l) => { if (l.trim
 const RELEVE = `(() => {
   const panneau = document.getElementById("panneau-gauche");
   const releve = {};
-  for (const nom of panneau.querySelectorAll(".nom-conv")) {
-    const li = nom.closest("li");
+  for (const nom of panneau.querySelectorAll(".nom-conv, .nom-projet")) {
+    // M3 : la ligne d'un projet est un titre, son symbole dans \`.ligne-projet\`.
+    const li = nom.closest(".ligne-projet") || nom.closest("li");
     const sym = li && li.querySelector(":scope > .etat");
     const texte = nom.textContent.trim();
     if (!sym) { releve[texte] = null; continue; }

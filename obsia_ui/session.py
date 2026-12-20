@@ -371,6 +371,18 @@ class FilOccupe(Exception):
         super().__init__(message)
 
 
+class CarnetDejaPris(Exception):
+    """Une conversation existe déjà sur ce carnet (US-104, M3).
+
+    Une conversation par carnet : la création n'a pas lieu, et la route rend
+    `session` — l'existante — au lieu de refuser (« rediriger, jamais
+    refuser », cadrage du 2026-12-18)."""
+
+    def __init__(self, session: "Session"):
+        self.session = session
+        super().__init__(f"le carnet {session.chantier} a déjà sa conversation")
+
+
 #: Au-delà, un nom ne tient plus dans le choix des conversations d'un téléphone.
 NOM_MAX = 120
 
@@ -403,6 +415,11 @@ class MagasinDeSessions:
         #: processus sait, jamais persisté : une identité inconnue est refusée.
         self._sous_agents_reseau: dict[str, dict] = {}
         self._verrou = threading.Lock()
+        #: US-104 (M3) : la lecture « ce carnet a-t-il déjà sa conversation ? »
+        #: et l'inscription de la neuve se font sous ce verrou — sans lui, deux
+        #: demandes simultanées liraient toutes deux « aucune » et créeraient
+        #: deux conversations. Distinct de `_verrou`, que `lister` reprend.
+        self._verrou_creation = threading.Lock()
 
     def inscrire_sous_agent_reseau(self, qui: str, niveau: str, nom: str) -> None:
         """T4 : déclare le niveau et le nom d'un sous-agent qui part."""
@@ -449,11 +466,25 @@ class MagasinDeSessions:
         n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
         chantier servi et la composition rangée — jamais l'endroit où l'agent
         travaille, qui reste la racine du coffre.
+
+        Un `chantier` qui a déjà sa conversation lève `CarnetDejaPris`, qui la
+        porte : une conversation par carnet (US-104, M3).
         """
+        with self._verrou_creation:
+            return self._creer(agent, fournisseur, modele, chantier, equipe, version,
+                               modele_outil, version_id, projet, niveau)
+
+    def _creer(self, agent, fournisseur, modele, chantier, equipe, version,
+               modele_outil, version_id, projet, niveau) -> Session:
         # Les conversations du disque d'abord : juste après un redémarrage, la
         # mémoire est vide, et le nom par défaut doit être distinct de **tous**
-        # les noms pris, pas seulement de ceux déjà relus (constat n°4).
-        self.lister()
+        # les noms pris, pas seulement de ceux déjà relus (constat n°4). La même
+        # lecture dit si le carnet a déjà sa conversation (M3).
+        toutes = self.lister()
+        if chantier:
+            prises = [s for s in toutes if s.chantier == chantier]
+            if prises:
+                raise CarnetDejaPris(max(prises, key=lambda s: s.cree))
         maintenant = time.time()
         session = Session(
             id=uuid.uuid4().hex,

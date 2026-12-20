@@ -467,7 +467,7 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-95 à US-99) ; cont
 Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; contrôle de cap du `visionnaire` du même jour : états, une conversation par carnet et menu **rapprochent** (« chaque carnet en cours pour lui-même, le dossier n'étant que son contexte »).
 
 - **Une conversation par carnet, pas par dossier** : un dossier de projet porte plusieurs carnets en cours, d'agents différents ; une conversation par dossier mêlerait leurs sujets et interdirait deux agents en parallèle sur un même projet. Révise le principe « une conversation par chantier » du 2026-12-18.
-- **Rediriger, jamais refuser** (2026-12-18) : une demande de seconde conversation sur un carnet ouvre la première.
+- **Rediriger, jamais refuser** (2026-12-18) : une demande de seconde conversation sur un carnet ouvre la première. Cela vaut pour tout chemin — agent nommé, équipe rappelée — et pour deux demandes simultanées (M3). Conséquence : reprendre un carnet avec un autre agent demande d'abord de supprimer sa conversation.
 - **Le rattachement ne vaut qu'une fois** : seule une conversation sans carnet suit un carnet qu'elle crée ; une conversation rattachée qui en crée un autre reste où elle est, le nouveau carnet paraît « aucune session ».
 - **Un symbole, le plus urgent** : plusieurs côte à côte sont illisibles dans un panneau étroit ou au téléphone.
 - **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone ce qu'on a lu au PC. Il retient le dernier tour montré, pas un instant (M2, 2026-12-20).

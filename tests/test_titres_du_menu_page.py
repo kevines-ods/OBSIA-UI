@@ -9,8 +9,8 @@ au bureau (1280 px) et au téléphone (390 px).
   3. « Sessions » vient avant « Chantiers en cours » (US-108).
   4. L'horodatage est une donnée : JetBrains Mono, en second plan (DESIGN §2).
   5. Relecture #345 : le trait du titre a la couleur de --line-strong ; sous un
-     chantier à plusieurs conversations, l'horodatage déplié reste plus petit
-     que le nom, en JetBrains Mono et en second plan.
+     projet, l'horodatage d'un carnet (M3) reste plus petit
+     que son titre, en JetBrains Mono et en second plan.
   6. M1b (US-109) : le titre du module « Conversations » est un titre (Space
      Grotesk 700, couleur du texte, pas en capitales) plus grand que ceux des
      sections ; une session porte son horodatage, plus petit que son nom ; un
@@ -145,7 +145,7 @@ def controler(largeur, m):
              all(t["couleurTrait"] == m.get("couleurTraitAttendue") for t in titres),
              f"traits={[t['couleurTrait'] for t in titres]}, attendu={m.get('couleurTraitAttendue')}")
     nd, hd = m.get("nomDeplie") or {}, m.get("heureDepliee") or {}
-    verifier(f"5b. {largeur} : horodatage déplié < nom déplié, mono, second plan (relecture #345)",
+    verifier(f"5b. {largeur} : horodatage d'un carnet < son titre, mono, second plan (relecture #345)",
              nd and hd and hd["taille"] < nd["taille"] and "JetBrains Mono" in hd["famille"]
              and hd["couleur"] == heure["couleur"],
              f"nom={nd.get('taille')}, heure={hd.get('taille')}, famille={hd.get('famille')}, "

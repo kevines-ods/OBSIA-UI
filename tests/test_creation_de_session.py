@@ -72,6 +72,17 @@ def poster(base, corps):
         return exc.code, json.loads(exc.read().decode())
 
 
+def liberer(base, rendu):
+    """M3 (US-104) : une conversation par carnet — la création suivante sur le
+    même carnet serait redirigée ; celle-ci est donc supprimée."""
+    if rendu.get("chantier") and rendu.get("id"):
+        req = urllib.request.Request(
+            f"{base}/sessions/{rendu['id']}/suppression", data=b"{}", method="POST",
+            headers={"Authorization": "Bearer j", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+
+
 def poster_tour(base, id_session, corps):
     req = urllib.request.Request(
         f"{base}/sessions/{id_session}/tours", data=json.dumps(corps).encode(), method="POST",
@@ -224,6 +235,8 @@ def main():
                 statut, rendu = poster(base, corps)
                 vue = projection(rendu) if statut == 201 else rendu
                 verifier(f"création inchangée : {nom}", statut == 201 and vue == attendu, f"{statut} {vue!r}")
+                if statut == 201:
+                    liberer(base, rendu)
 
             registre.fixer_defaut(v_ok["id"])
             statut, rendu = poster(base, {})

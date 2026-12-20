@@ -175,7 +175,10 @@ def lire_equipe(chemin_coffre: str, chemin_fichier: str) -> Equipe | None:
     chemin_fichier = os.path.abspath(chemin_fichier)
     return Equipe(
         nom=nom,
-        chantier=str(entete.get("chantier", "")).strip(),
+        # `chantier: ""` se lit `""` (le frontmatter garde les guillemets) :
+        # sans les retirer, toutes les équipes « sans chantier » partageraient
+        # un faux carnet, et une conversation par carnet (M3) les confondrait.
+        chantier=str(entete.get("chantier", "")).strip().strip('"').strip("'").strip(),
         agents=agents,
         fichier=os.path.relpath(chemin_fichier, os.path.abspath(chemin_coffre)),
     )

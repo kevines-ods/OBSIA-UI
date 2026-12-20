@@ -122,6 +122,24 @@ def main():
     from obsia_ui.gestionnaire.sessions import SessionsMixin
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
+
+    def doublon(id_session):
+        """M3 (US-104) : l'interface ne crée plus deux conversations sur un
+        carnet ; un doublon d'avant M3 peut pourtant rester sur le disque, et la
+        garde « carnet occupé » des boucles doit toujours le tenir. Il se
+        fabrique donc à la main : une conversation vierge, même équipe, même
+        carnet."""
+        import uuid
+        from obsia_ui.session import Session
+        magasin = srv.dependances.magasin
+        source = magasin.obtenir(id_session)
+        copie = Session(id=uuid.uuid4().hex, agent=source.agent, fournisseur=source.fournisseur,
+                        modele=source.modele, chantier=source.chantier, projet=source.projet,
+                        equipe=source.equipe, nom="doublon d'avant M3")
+        with magasin._verrou:
+            magasin._sessions[copie.id] = copie
+        magasin._sauvegarder(copie)
+        return {"id": copie.id}
     vus = []
     origine = SessionsMixin._executer_tour
 
@@ -140,7 +158,14 @@ def main():
     try:
         from obsia_ui import boucle as module_boucle
 
+        def liberer():
+            # M3 (US-104) : toutes les équipes de la suite visent le même carnet ;
+            # un scénario qui veut une conversation neuve supprime les autres.
+            for s_ in [s_ for s_ in srv.dependances.magasin.lister() if s_.chantier == CARNET]:
+                requete("POST", f"{base}/sessions/{s_.id}/suppression", {})
+
         def parcours_jusqu_a_revue(equipe):
+            liberer()
             _, s_ = requete("POST", f"{base}/sessions", {"equipe": equipe})
             requete("POST", f"{base}/sessions/{s_['id']}/boucle", {"demande": "cadrer"})
             verifier(f"{equipe} en revue", attendre(lambda: phase(base, s_["id"])[1].get("phase") == "revue"))
@@ -170,7 +195,7 @@ def main():
         verifier("1. GET n'installe pas la boucle", module_boucle.REGISTRE.obtenir(sid) is None)
         st, r = requete("POST", f"{base}/sessions/{sid}/boucle", {"demande": "autre"})
         verifier("1. nouvelle boucle refusée tant qu'une est suspendue", st == 409 and r.get("code") == "boucle_suspendue", f"HTTP {st} {r}")
-        _, autre_session = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
+        autre_session = doublon(sid)
         st, r = requete("POST", f"{base}/sessions/{autre_session['id']}/boucle", {"demande": "x"})
         verifier("1. une autre conversation ne peut ouvrir une boucle sur le même carnet",
                  st == 409 and r.get("code") == "carnet_occupe", f"HTTP {st} {r}")
@@ -216,8 +241,9 @@ def main():
         # 6. deux conversations ouvrent une boucle sur le même carnet avant toute approbation :
         # la seconde approbation est refusée
         REPONSES[:] = ["1. plan A", "1. plan B", registre_json(satisfaite=True, membre="", consigne="")]
+        liberer()
         _, sa = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
-        _, sb = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
+        sb = doublon(sa["id"])
         requete("POST", f"{base}/sessions/{sa['id']}/boucle", {"demande": "A"})
         attendre(lambda: phase(base, sa["id"])[1].get("phase") == "revue")
         st, r = requete("POST", f"{base}/sessions/{sb['id']}/boucle", {"demande": "B"})

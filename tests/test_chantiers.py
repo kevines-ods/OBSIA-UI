@@ -311,6 +311,13 @@ def main() -> int:
         f"clés de la session : {sorted(session)}",
     )
 
+    # M3 (US-104) : une conversation par carnet — chaque épreuve qui veut une
+    # conversation neuve sur delta supprime d'abord la précédente.
+    def liberer(rendu):
+        if rendu.get("id"):
+            requete("POST", f"{base}/sessions/{rendu['id']}/suppression", jeton, {})
+    liberer(session)
+
     # --- où l'agent travaille vraiment -----------------------------------
     # Le seul endroit qui décide : ce que le serveur donne au fournisseur ACP.
     # On l'observe sans lancer d'agent — c'est la décision qui compte, pas le
@@ -397,11 +404,13 @@ def main() -> int:
              f"reçu {code} : {choisie}")
     verifier("… et garde la version de cet agent",
              choisie.get("version_id") == version_bati.get("id"), f"{choisie.get('version_id')!r}")
+    liberer(choisie)
     code, temoin = requete("POST", f"{base}/sessions", jeton,
                            {"chantier": carnet_delta, "agent": "batisseur",
                             "fournisseur": "openai_compat", "modele": "llama3"})
     verifier("témoin : un fournisseur imposé part sans version",
              code == 201 and not temoin.get("version_id"), f"reçu {code} : {temoin}")
+    liberer(temoin)
     code, refus = requete("POST", f"{base}/sessions", jeton,
                           {"chantier": carnet_delta, "agent": "agent-qui-n-existe-pas"})
     verifier("ouvrir un carnet avec un agent inconnu est refusé (4xx)",
@@ -430,6 +439,7 @@ def main() -> int:
         agent_existe and code == 201 and session_nommee.get("agent") == "batisseur",
         f"reçu {code}, agent={session_nommee.get('agent')!r}",
     )
+    liberer(session_nommee)
 
     # --- la même chose sans chantier : le comportement d'avant tient -----
     code, session_libre = requete(

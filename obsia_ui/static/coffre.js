@@ -62,7 +62,9 @@ async function ouvrirChantierSansVerrou(carnet) {
   document.getElementById("chantiers").style.display = "none";
   await chargerSessions();
   choisirSession(session.id);
-  await envoyerAmorce(session.id, frais.amorce);
+  // M3 (US-104) : un carnet qui a déjà sa conversation y ramène — rien ne s'y
+  // envoie, l'amorce n'est que le premier message d'une conversation neuve.
+  if (!session.existante) await envoyerAmorce(session.id, frais.amorce);
 }
 
 // Le premier tour d'une conversation de chantier. S'il ne part pas, la
@@ -146,7 +148,7 @@ function lancerDepuisCarnet(carnet, agent) {
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);
-      await envoyerAmorce(session.id, frais.amorce);
+      if (!session.existante) await envoyerAmorce(session.id, frais.amorce);
     } finally {
       if (bouton) bouton.disabled = false;
     }

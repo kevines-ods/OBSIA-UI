@@ -78,10 +78,10 @@ async function main() {
         const b = li.querySelector("button[data-chantier]");
         return b ? b.dataset.chantier : null;
       }),
-      // Le nom du chantier en titre : lu dans le premier élément de la ligne.
+      // Le nom du chantier en titre — depuis M3, la ligne du projet.
       titres: items.map((li) => {
-        const b = li.querySelector("button[data-chantier]");
-        return b ? b.textContent.trim() : null;
+        const n = li.querySelector(".nom-projet");
+        return n ? n.textContent.trim() : null;
       }),
     };
   })()`);

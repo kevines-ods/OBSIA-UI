@@ -280,7 +280,17 @@ def main() -> int:
         f"fournisseur={session.get('fournisseur')!r} modèle={session.get('modele')!r}",
     )
 
+    # M3 (US-104) : une conversation par carnet — un rappel sur le carnet de
+    # l'équipe amène à la conversation qui y est déjà ; chaque rappel qui doit
+    # en ranger une neuve libère d'abord le carnet.
+    def liberer():
+        _, toutes = requete("GET", f"{base}/sessions", jeton)
+        for s in toutes.get("sessions", []):
+            if s.get("chantier") == CARN:
+                requete("POST", f"{base}/sessions/{s['id']}/suppression", jeton, {})
+
     # rappeler deux fois : la même composition, celle du fichier
+    liberer()
     code, session2 = requete("POST", f"{base}/sessions", jeton, {"equipe": "Revue de code"})
     verifier(
         "critère 4 : rappeler deux fois range exactement la même composition",
@@ -289,6 +299,7 @@ def main() -> int:
     )
 
     # l'équipe fait foi : ce qui est enregistré est ce qui est rangé
+    liberer()
     code, session3 = requete(
         "POST", f"{base}/sessions", jeton,
         {"equipe": "Revue de code", "agent": "assistant", "modele": "autre",
@@ -405,6 +416,7 @@ def main() -> int:
 
     # Le doublon parti, le même rappel repasse : c'est bien l'ambiguïté qui
     # bloquait, et non le nom lui-même.
+    liberer()
     code, _ = requete("POST", f"{base}/sessions", jeton, {"equipe": "Revue de code"})
     verifier(
         "le doublon retiré, le même nom se rappelle de nouveau (201)",

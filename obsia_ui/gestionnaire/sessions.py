@@ -21,7 +21,7 @@ from .. import pieces_jointes as module_pieces_jointes
 from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, etats, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
-from ..session import FilOccupe, MagasinDeSessions, Session
+from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
 from . import commun
 from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne, zones_de_lecture
 
@@ -296,6 +296,12 @@ class SessionsMixin:
             session = self._creer_session(corps)
         except RefusHttp as refus:
             self._json(refus.statut, refus.corps)
+            return
+        except CarnetDejaPris as pris:
+            # US-104 (M3) : une conversation par carnet — la demande amène à
+            # l'existante (200), rien n'est créé ; `existante` dit à la page de
+            # ne pas y envoyer l'amorce d'un premier tour.
+            self._json(200, {**self._session_json(pris.session), "existante": True})
             return
         self._json(201, self._session_json(session))
 

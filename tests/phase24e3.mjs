@@ -24,7 +24,8 @@ async function main() {
   // Créer trois sessions via l'API :
   //   - s1 : sans chantier (session simple)
   //   - s2 : depuis le chantier alpha (première session du chantier)
-  //   - s3 : depuis le chantier alpha aussi (deuxième, plus récente)
+  //   - s3 : depuis le chantier alpha aussi — depuis M3 (US-104), la même
+  //     conversation que s2 : une par carnet, la demande y ramène
   const cree = await evaluer(`(async () => {
     const appel = async (methode, chemin, corps) => {
       const rep = await fetch(chemin, {
@@ -82,9 +83,10 @@ async function main() {
     return {
       nombre: items.length,
       textes: items.map((li) => li.textContent.trim()),
+      // Le nom du chantier : depuis M3, le titre du projet.
       titres: items.map((li) => {
-        const b = li.querySelector("button[data-chantier]");
-        return b ? b.textContent.trim() : null;
+        const n = li.querySelector(".nom-projet");
+        return n ? n.textContent.trim() : null;
       }),
       idsSession: items.map((li) => {
         const b = li.querySelector("button[data-ouvrir-session]");
@@ -102,7 +104,7 @@ async function main() {
   //    session du chantier dans le fil.
   const avant = await evaluer(`idSessionCourante`);
   await evaluer(`(() => {
-    const b = document.querySelector("#liste-chantiers-gauche > li > .bloc-nom button[data-ouvrir-session]");
+    const b = document.querySelector("#liste-chantiers-gauche .carnets-du-projet .bloc-nom button[data-ouvrir-session]");
     if (b) b.click();
   })()`);
   await attendre(800);
