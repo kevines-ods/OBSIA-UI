@@ -40,6 +40,7 @@ const RELEVE = `(() => {
       cache: sym.getAttribute("aria-hidden"), largeur: Math.round(r.width), forme: svg ? svg.dataset.etat || "?" : "",
       couleur: getComputedStyle(sym).color, animation: svg ? getComputedStyle(svg).animationName : "",
       centre: r.top + r.height / 2, ligneHaut: ligne ? ligne.top : null, ligneBas: ligne ? ligne.bottom : null,
+      lignes: new Set([...plage.getClientRects()].map((x) => Math.round(x.top))).size,
       avant: !!(sym.compareDocumentPosition(nom) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
   }
