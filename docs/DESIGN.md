@@ -1256,6 +1256,8 @@ Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la tai
 
 Le sens se dit par `aria-label` et `title` du symbole — « t'attend », « a échoué », « travaille », « nouvelle réponse » ; aucune légende permanente dans le menu. La ligne d'un chantier porte le plus urgent de ses conversations ; une conversation dépliée sous lui suit la même ligne que les autres : symbole, nom, horodatage dessous (M2).
 
+**Une ligne par carnet** (M3, US-104) — sous « Chantiers en cours », chaque projet est un **titre** : symbole le plus urgent de ses carnets, nom (Inter 600), « N carnet(s) ouvert(s) » dessous ; il ne s'ouvre pas. Sous lui, en retrait derrière un filet `--border`, une ligne par carnet ouvert : le symbole de sa conversation, le titre du carnet (cliquable : sa conversation, ou une neuve), « agent · date » ou « agent · aucune session » dessous, puis l'icône de fichier « Lire le carnet » et, s'il a sa conversation, renommer et supprimer. Le carnet est l'unité ; le projet n'est que son contexte.
+
 ## 15. Ce qui est conventionnel
 
 - **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :

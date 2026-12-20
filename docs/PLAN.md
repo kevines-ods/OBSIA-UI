@@ -1910,6 +1910,17 @@ rapproche.
   l'ouverture, relecture des états, mouvement réduit, lu qui recule, priorité,
   échec lu) ; « lu » = dernier tour montré plutôt qu'un instant · `2213262`,
   `2fe62ed` · lignes de `verifier.yml` à poser par Kev
+- 2026-12-20 · M3 · `test_une_conversation_par_carnet` (10 cas : redirection
+  200 `existante`, équipe, huit demandes simultanées, carnet clos, redémarrage,
+  suppression) et `test_carnets_du_menu_page` (Chromium, bureau et téléphone)
+  rouges puis verts ; mutations prises (unicité, verrou de création — la
+  course élargie dans le test pour qu'il morde —, amorce sur l'existante,
+  « Sessions » par carnet) ; défaut réel trouvé : la redirection envoyait
+  l'amorce dans la conversation existante. Choix validés par Kev : icône
+  « lire le carnet » par ligne, projet non cliquable, équipe redirigée aussi.
+  Suites de l'ancien menu adaptées (US-85, US-86/87, injection T3, titres 5b,
+  états M2) · `07bb45e`, `36163ed`, `a85acff` · lignes de `verifier.yml` à
+  poser par Kev
 
 ### Hors périmètre
 
