@@ -661,17 +661,23 @@ function bacDeVersionPage(v) {
     : ` <span class="aide">hors bac (écrit dans les zones permises, réseau direct)</span>`;
 }
 
+// 2026-12-20 (Kev) : la liste montre d'abord les agents, un clic déplie leurs
+// versions de sous-agent — le sous-menu du panneau Agents ; les groupes
+// dépliés le restent quand la liste se recharge.
 function chargerSousAgents() {
   return Promise.all([tenter(async () => {
     const { versions } = await appel("GET", "/versions");
     const sous = (Array.isArray(versions) ? versions : [])
       .filter((v) => (v.catalogue || "agent") === "sous-agent");
-    document.getElementById("liste-sous-agents").innerHTML = sous.length
-      ? sous.map((v) => `
-        <li>
-          <button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${bacDeVersionPage(v)}${mcpNonTransmis(v)}</button>
-        </li>`).join("")
+    const liste = document.getElementById("liste-sous-agents");
+    const deplies = [...liste.querySelectorAll("[data-groupe-agent][aria-expanded='true']")]
+      .map((g) => g.dataset.groupeAgent);
+    liste.innerHTML = sous.length
+      ? menuAgentsVersions(groupesParAgent(sous), (v) => `<button type="button" class="nom-version" data-ouvrir-version="${attribut(v.id)}">${echapper(v.nom)}${v.lancable === false ? ` <span class="statut-orpheline" title="${attribut(v.lancable_raison || "")}">non lançable</span>` : ""}${v.lancable === true ? ` <span class="niveau-version" title="Proposée par proposer_sous_agent">lançable</span>` : ""}${bacDeVersionPage(v)}${mcpNonTransmis(v)}</button>`)
       : `<li><div class="ou">Aucune version de sous-agent — créez-en une avec le bouton du haut.</div></li>`;
+    for (const g of liste.querySelectorAll("[data-groupe-agent]")) {
+      if (deplies.includes(g.dataset.groupeAgent)) deplierGroupeAgent(g);
+    }
   }), chargerReleveRelais()]);
 }
 
@@ -773,9 +779,6 @@ function fermerFormulaireVersion() {
   versionEnEdition = null;
   const formulaire = document.getElementById("formulaire-version");
   formulaire.hidden = true;
-  // Le sous-menu de l'agent de base ne vaut que pour créer un sous-agent.
-  document.getElementById("menu-agent-base").hidden = true;
-  document.getElementById("version-agent").hidden = false;
   // Le marqueur de fin d'édition ne survit pas à la fermeture (relecture #91,
   // FAIBLE 2) : rouvrir le formulaire montre une création, pas l'édition d'une
   // version encore marquée.
@@ -1151,62 +1154,18 @@ async function ouvrirFormulaireDepuisSousAgents(id) {
   document.getElementById("formulaire-version-titre").textContent = "Créer un sous-agent";
   document.getElementById("bouton-creer-version").textContent = "Créer le sous-agent";
   document.getElementById("version-catalogue").value = "sous-agent";
-  rendreMenuAgentBase();
   chargerMcpDuFormulaire();
   return undefined;
 }
 
-// Le sous-menu de l'agent de base d'un sous-agent (même motif que « Nouvelle
-// session ») : tous les agents du coffre ; un clic sur l'agent le choisit et
-// déplie ses versions, un clic sur une version en reprend l'outil et le modèle.
-function rendreMenuAgentBase() {
-  const menu = document.getElementById("menu-agent-base");
-  const agents = [...document.getElementById("version-agent").options].map((o) => o.value);
-  const modeles = dernieresVersions.filter((v) => !v.orpheline && !v.outil_disparu);
-  menu.innerHTML = `<ul class="serveurs-mcp">${menuAgentsVersions(groupesParAgent(modeles, agents), (v) =>
-    `<button type="button" class="nom-version" data-modele-version="${attribut(v.id)}">${echapper(v.nom)}</button>`)}</ul>`;
-  menu.hidden = false;
-  document.getElementById("version-agent").hidden = true;
-}
-
-function marquerAgentBase(agent) {
-  for (const b of document.querySelectorAll("#menu-agent-base [data-groupe-agent]")) {
-    b.setAttribute("aria-pressed", String(b.dataset.groupeAgent === agent));
-  }
-}
-
-document.getElementById("menu-agent-base").addEventListener("click", (e) => {
-  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
-  const choixAgent = document.getElementById("version-agent");
-  if (groupe) {
-    deplierGroupeAgent(groupe);
-    choixAgent.value = groupe.dataset.groupeAgent;
-    choixAgent.dispatchEvent(new Event("change"));
-    marquerAgentBase(choixAgent.value);
-    return undefined;
-  }
-  const bouton = e.target.closest ? e.target.closest("[data-modele-version]") : null;
-  const v = bouton && dernieresVersions.find((x) => x.id === bouton.dataset.modeleVersion);
-  if (!v) return undefined;
-  return tenter(async () => {
-    choixAgent.value = v.agent;
-    choixAgent.dispatchEvent(new Event("change"));
-    marquerAgentBase(v.agent);
-    document.getElementById("version-outil").value = v.outil;
-    await chargerModelesDeLOutil();
-    chargerMcpDuFormulaire();
-    montrerCaseOutils();
-    const choix = document.getElementById("version-modele-choix");
-    if (!choix.hidden && [...choix.options].some((o) => o.value === v.modele)) choix.value = v.modele;
-    else if (choix.hidden) document.getElementById("version-modele-libre").value = v.modele;
-    for (const b of document.querySelectorAll("#menu-agent-base [data-modele-version]")) {
-      b.setAttribute("aria-pressed", String(b === bouton));
-    }
-  });
-});
 document.getElementById("sous-agents").addEventListener("click", (e) => {
   if (e.target.closest && e.target.closest("#bouton-creer-sous-agent")) {
     return ouvrirFormulaireDepuisSousAgents(null);
+  }
+  const groupe = e.target.closest ? e.target.closest("[data-groupe-agent]") : null;
+  if (groupe) {
+    deplierGroupeAgent(groupe);
+    return undefined;
   }
   const ouvrir = e.target.closest ? e.target.closest("[data-ouvrir-version]") : null;
   if (!ouvrir) return undefined;

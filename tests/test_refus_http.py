@@ -253,9 +253,6 @@ GESTES_ATTENDUS = [
     "liste-niveau:click",
     "liste-placement:change",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
-    # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
-    # sous-agent — un geste local, sauf la lecture des modèles de l'outil.
-    "menu-agent-base:click",
     "menu-apparence:click",
     "menu-apparence:keydown",
     "menu-configuration:click",

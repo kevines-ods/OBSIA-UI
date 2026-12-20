@@ -138,8 +138,13 @@ def main():
              sa.get("panneauVisible") is True
              and any("sous" in n for n in (sa.get("noms") or []))
              and not any("conv" == n.strip() for n in (sa.get("noms") or [])), f"{sa}")
+    verifier("la page Sous-agents groupe ses versions par agent (sous-menu replié)",
+             sa.get("groupes") == ["assistant"] and sa.get("sousMenuCache") is True, f"{sa}")
+    sd = vu.get("sous-agents-deplie", {})
+    verifier("un clic sur l'agent déplie ses versions de sous-agent",
+             sd.get("sousMenuVisible") is True and sd.get("deplie") == "true", f"{sd}")
     verifier("une version non lançable porte le badge avec la raison",
-             sa.get("badgeNonLancable") is True, f"{sa}")
+             sd.get("badgeNonLancable") is True, f"{sd}")
 
     ed = vu.get("edition-depuis-sous-agents", {})
     verifier("le premier clic sur un nom depuis Sous-agents ouvre l'édition (formulaire pré-rempli)",
@@ -158,15 +163,10 @@ def main():
              and cs.get("formulaireDansSousAgents") is True
              and "sous-agent" in (cs.get("titre") or "").lower(), f"{cs}")
 
-    mb = vu.get("menu-agent-base", {}).get("menu", {})
-    verifier("sous-agent : l'agent de base se choisit par le sous-menu des agents du coffre",
-             mb.get("visible") is True and "assistant" in (mb.get("groupes") or []), f"{mb}")
-    verifier("sous-agent : un clic sur l'agent le choisit et déplie ses versions",
-             mb.get("deplie") is True and mb.get("agent") == "assistant", f"{mb}")
-    verifier("sous-agent : une version existante sert de modèle (outil repris)",
-             mb.get("outilAttendu") is not None and mb.get("outil") == mb.get("outilAttendu"), f"{mb}")
-    verifier("sous-agent : le formulaire fermé, le sous-menu se replie",
-             mb.get("refermee") is True, f"{mb}")
+    ab = vu.get("agent-base-simple", {})
+    verifier("sous-agent : l'agent de base se choisit dans la simple liste, sans sous-menu",
+             ab.get("listeVisible") is True and ab.get("menuAbsent") is True
+             and "assistant" in (ab.get("agents") or []), f"{ab}")
 
     print()
     if ECHECS:
