@@ -396,6 +396,8 @@ jobs:
           # Menu Conversations (M3) : une conversation par carnet, lignes par carnet.
           lancer python3 tests/test_une_conversation_par_carnet.py
           lancer python3 tests/test_carnets_du_menu_page.py
+          # Menu Conversations (US-110) : projets repliés, dépliés retenus au serveur.
+          lancer python3 tests/test_projets_deplies.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
