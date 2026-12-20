@@ -10,7 +10,7 @@ pas rester figé quand sa cause est partie.
 **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone
 ce qu'on a lu au PC (US-102). Il retient, par conversation, le dernier tour
 fini qu'un écran a montré ; un tour fini après lui est une nouvelle réponse.
-Les projets dépliés du menu (US-109) se rangent de même.
+Les projets dépliés du menu (US-110) se rangent de même.
 """
 
 from __future__ import annotations
@@ -148,7 +148,7 @@ class Lus(_Registre):
 
 
 class Deplies(_Registre):
-    """Les projets dépliés de « Chantiers en cours » (US-109), par dossier
+    """Les projets dépliés de « Chantiers en cours » (US-110), par dossier
     relatif au coffre. Partagé entre appareils comme le « lu » ; replié est
     le défaut, donc seul un projet déplié est rangé."""
 

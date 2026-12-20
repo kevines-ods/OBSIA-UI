@@ -63,7 +63,7 @@ class ChantiersMixin:
         })
 
     def _post_deplie(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """US-109 : déplier ou replier un projet de « Chantiers en cours »,
+        """US-110 : déplier ou replier un projet de « Chantiers en cours »,
         pour tous les appareils. Le projet se désigne par un de ses carnets :
         l'identifiant qui circule reste le carnet, jamais un dossier."""
         carnet, deplie = (corps or {}).get("carnet"), (corps or {}).get("deplie")
@@ -105,7 +105,7 @@ class ChantiersMixin:
             "nom": chantier.nom,
             "agent": chantier.agent,
             "dossier": dossier,
-            # US-109 : replié par défaut, déplié pour tous les appareils
+            # US-110 : replié par défaut, déplié pour tous les appareils
             "deplie": dossier in (deplies or set()),
             "modifie_le": chantier.modifie_le,
             # ses carnets en cours, relus à chaque appel (US-86)

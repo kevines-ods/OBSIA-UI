@@ -14,7 +14,7 @@ Routes :
                                   "large"|"personnalise", "mcp"?, "sous_agent"?}
                                   — 400 et rien d'écrit sur un réglage refusé
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
-  POST /chantiers/deplie          déplie ou replie un projet du menu (US-109) :
+  POST /chantiers/deplie          déplie ou replie un projet du menu (US-110) :
                                   {"carnet", "deplie": bool} — pour tous les
                                   appareils ; replié par défaut
   GET  /coffre/recherche?q=…&limite=20&chemin=…

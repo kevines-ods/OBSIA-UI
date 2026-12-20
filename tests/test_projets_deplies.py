@@ -1,4 +1,4 @@
-"""Chantier « le menu Conversations », repli par projet (US-109) — les projets
+"""Chantier « le menu Conversations », repli par projet (US-110) — les projets
 de « Chantiers en cours » se replient ; ceux qu'on a dépliés sont retenus au
 serveur, partagés entre appareils comme le « lu ».
 
