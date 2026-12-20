@@ -516,6 +516,45 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);
 
+// M2 (US-101) : l'état des autres conversations change sans qu'aucun flux de
+// cette page ne le dise — une attente posée ailleurs doit se voir vite. Les
+// seules conversations sont relues, plus souvent que les chantiers, qui lisent
+// le coffre. Une relecture complète partie entre-temps l'emporte.
+const INTERVALLE_ETATS_MS = 15000;
+async function relireEtatsEnFond() {
+  if (document.hidden || relectureEnCours) return;
+  const depart = relireSeq;
+  let sessions;
+  try { ({ sessions } = await appel("GET", "/sessions")); } catch { return; }
+  if (depart !== relireSeq || !Array.isArray(sessions)) return;
+  const signature = JSON.stringify([sessions, derniereListeChantiers]);
+  if (signature === derniereSignatureListes) return;
+  derniereSignatureListes = signature;
+  derniereListeSessions = sessions;
+  rendreConversations();
+  rendreChantiersEnCours();
+}
+setInterval(relireEtatsEnFond, INTERVALLE_ETATS_MS);
+
+// M2 (US-102) : la conversation montrée à l'écran est lue — sur tous les
+// appareils, puisque le « lu » vit au serveur. Seul compte le dernier tour
+// fini, et seulement quand la page est visible : un téléphone en veille ne lit
+// rien. Le même tour ne s'envoie qu'une fois.
+const derniersLusEnvoyes = new Map();
+function marquerLu(etat) {
+  const tours = (etat && etat.tours) || [];
+  const dernier = tours[tours.length - 1];
+  if (document.hidden || !dernier || !dernier.termine || dernier.statut === "en_cours") return;
+  if (derniersLusEnvoyes.get(etat.id) === dernier.id) return;
+  derniersLusEnvoyes.set(etat.id, dernier.id);
+  appel("POST", `/sessions/${etat.id}/lu`, { tour: dernier.id })
+    .then(() => {
+      const s = derniereListeSessions.find((x) => x.id === etat.id);
+      if (s && (s.etat === "nouvelle" || s.etat === "echec")) relireEtatsEnFond();
+    })
+    .catch(() => derniersLusEnvoyes.delete(etat.id));
+}
+
 function chargerSessions() {
   return tenter(async () => {
     const sessions = await relireListes();

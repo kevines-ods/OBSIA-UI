@@ -414,6 +414,29 @@ function formaterDate(instant) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// M2 (US-101) : un symbole, le plus urgent, à gauche du nom — sa forme dit
+// l'état autant que sa couleur (DESIGN, « Un symbole d'état, une forme »). Au
+// repos, la place reste réservée : les noms restent alignés.
+const ORDRE_DES_ETATS = ["attend", "echec", "travaille", "nouvelle", "repos"];
+const SYMBOLES = {
+  attend: ["t'attend", '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4v5M8 11.2v.6" stroke="var(--surface)" stroke-width="2" stroke-linecap="round"/>'],
+  echec: ["a échoué", '<path d="M8 1.5L15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'],
+  travaille: ["travaille", '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+  nouvelle: ["nouvelle réponse", '<circle cx="8" cy="8" r="4" fill="currentColor"/>'],
+};
+function symboleEtat(etat) {
+  const s = SYMBOLES[etat];
+  if (!s) return '<span class="etat" aria-hidden="true"></span>';
+  return `<span class="etat ${etat}" role="img" aria-label="${s[0]}" title="${s[0]}"><svg data-etat="${etat}" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">${s[1]}</svg></span>`;
+}
+// US-103 : la ligne d'un chantier montre le plus urgent de ses conversations.
+function plusUrgent(sessions) {
+  return sessions.reduce((meilleur, s) => {
+    const e = ORDRE_DES_ETATS.includes(s.etat) ? s.etat : "repos";
+    return ORDRE_DES_ETATS.indexOf(e) < ORDRE_DES_ETATS.indexOf(meilleur) ? e : meilleur;
+  }, "repos");
+}
+
 function rendreConversations() {
   afficherVersionCourante();
   afficherChoixVersionCourante();
@@ -427,6 +450,7 @@ function rendreConversations() {
   liste.innerHTML = sansChantier.length
     ? sansChantier.map((s) => `
       <li>
+        ${symboleEtat(s.etat)}
         <div class="bloc-nom">
           <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
           <span class="sous">${formaterDate(s.cree || 0)}</span>
@@ -495,7 +519,7 @@ function rendreChantiersEnCours() {
         .sort((a, b) => (b.cree || 0) - (a.cree || 0));
       const depliees = siennes.length > 1 ? `
         <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
-          <li><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
+          <li>${symboleEtat(x.etat)}<button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
           <span class="sous">${formaterDate(x.cree || 0)}</span>
           <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
           <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
@@ -512,6 +536,7 @@ function rendreChantiersEnCours() {
         </ul>` : "";
       return `
       <li>
+        ${symboleEtat(plusUrgent(siennes))}
         <div class="bloc-nom">
           <button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${courant ? ' aria-current="true"' : ""} title="${attribut(c.dossier)}">${echapper(c.nom)}</button>
           <span class="sous">${s ? formaterDate(s.cree || 0) : "aucune session"}</span>
