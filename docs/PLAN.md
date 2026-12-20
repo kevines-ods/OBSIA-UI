@@ -1921,6 +1921,14 @@ rapproche.
   Suites de l'ancien menu adaptées (US-85, US-86/87, injection T3, titres 5b,
   états M2) · `07bb45e`, `36163ed`, `a85acff` · lignes de `verifier.yml` à
   poser par Kev
+- 2026-12-20 · repli par projet (US-110, demandé par Kev après M3 en service :
+  les carnets rendraient le menu illisible) · `test_projets_deplies` (registre
+  au serveur, par projet, purgé des projets finis, redémarrage, registre
+  illisible) et `test_carnets_du_menu_page` (11, 12 : chevron, replié par
+  défaut, retenu entre bureau et téléphone) rouges puis verts ; 7 mutations
+  prises ; retrait des carnets recalé derrière le chevron (vu par
+  `test_pas_de_menu_des_conversations`) · `771a04e`, `d94d96b`, `b4bd6ac` ·
+  ligne de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 

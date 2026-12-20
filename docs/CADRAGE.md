@@ -229,6 +229,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-107** — En tant qu'utilisateur, je veux une section repliée **« Conversations closes »** — les conversations dont le carnet est clos, à relire, supprimer ou poursuivre — au lieu qu'elles retombent dans « Sessions ».
 - **US-108** — En tant qu'utilisateur, je veux l'ordre **« Sessions »**, **« Chantiers en cours »**, **« Projets en attente »**, **« Conversations closes »** : les conversations courtes d'abord, pour ne pas en rouvrir une sur un sujet déjà traité ni les laisser s'accumuler.
 - **US-109** — En tant qu'utilisateur, je veux que le menu ressemble à l'aperçu validé : le titre « Conversations » coiffe ses sections, chaque session porte son horodatage, un nom long passe à la ligne au lieu d'être coupé, et l'horodatage commence sous le début du nom.
+- **US-110** — En tant qu'utilisateur, je veux **replier les carnets de chaque projet** de « Chantiers en cours » d'un clic sur sa ligne, repliés par défaut, et retrouver sur tous mes appareils ce que j'ai déplié : le nombre de carnets rendrait sinon le menu illisible.
 
 ## Critères de succès
 
@@ -472,6 +473,7 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; co
 - **Un symbole, le plus urgent** : plusieurs côte à côte sont illisibles dans un panneau étroit ou au téléphone.
 - **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone ce qu'on a lu au PC. Il retient le dernier tour montré, pas un instant (M2, 2026-12-20).
 - **Un échec lu ne s'affiche plus** (M2, 2026-12-20) : le fil dit l'erreur et propose la suite ; le menu n'a plus à la crier une fois vue. Une attente, elle, reste tant que personne n'a tranché.
+- **Un projet se replie, replié par défaut** (2026-12-20, après M3 en service) : une ligne par carnet devient illisible avec le nombre de carnets. La ligne du projet cesse d'être un simple titre : elle replie ses carnets, montre replié le symbole le plus urgent, et ce qui est déplié vit au serveur, comme le « lu » (US-110).
 - **« Projets en attente » ne liste pas de carnets** : les carnets clos se comptent par dizaines ; le module coffre explore déjà le coffre.
 - **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux.
 
