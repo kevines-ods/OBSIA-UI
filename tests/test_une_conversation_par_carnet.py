@@ -30,6 +30,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
@@ -155,7 +156,17 @@ def main():
         verifier("6. deux conversations sans carnet restent deux",
                  r1[0] == 201 and r2[0] == 201 and r1[1].get("id") != r2[1].get("id"), f"{r1[0]} {r2[0]}")
 
-        # 7
+        # 7 — la lecture des conversations est ralentie, pour que les huit
+        # demandes se croisent à coup sûr entre « aucune sur ce carnet » et
+        # l'inscription de la neuve : sans verrou, plusieurs passeraient.
+        magasin = srv.dependances.magasin
+        lister = magasin.lister
+
+        def lister_lent():
+            toutes = lister()
+            time.sleep(0.05)
+            return toutes
+        magasin.lister = lister_lent
         resultats = []
         depart = threading.Barrier(8)
 
@@ -167,6 +178,7 @@ def main():
             f.start()
         for f in fils:
             f.join()
+        magasin.lister = lister
         ids = {r[1].get("id") for r in resultats}
         crees = [r for r in resultats if r[0] == 201]
         verifier("7. huit demandes simultanées → une seule conversation",
