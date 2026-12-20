@@ -29,14 +29,14 @@ _PHASES_QUI_TRAVAILLENT = ("plan", "en_cours")
 
 
 def _attend(tour) -> bool:
-    """Une carte de ce tour attend une décision de la personne."""
+    """Une carte de ce tour attend une décision de la personne. Les cartes
+    réseau n'en sont pas : leur statut rangé survit au délai et au redémarrage,
+    seul le magasin sait si elles se tranchent encore (`carte_reseau`)."""
     if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
         return True
     if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "proposee":
         return True
-    if isinstance(tour.courrier, dict) and tour.courrier.get("statut") == "en_attente":
-        return True
-    return any(isinstance(c, dict) and c.get("statut") == "en_attente" for c in tour.cartes_reseau or [])
+    return isinstance(tour.courrier, dict) and tour.courrier.get("statut") == "en_attente"
 
 
 def _sous_agent_travaille(tour) -> bool:
@@ -52,13 +52,15 @@ def dernier_tour_fini(session, ids_en_vol: set[str]):
 
 
 def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "", bilan: bool = False,
-                         phase_boucle: str | None = None) -> str:
+                         phase_boucle: str | None = None, carte_reseau: bool = False) -> str:
     """L'état le plus urgent de la conversation, parmi `ETATS`.
 
     `lu` est l'identifiant du dernier tour qu'un écran a montré. Un échec lu
     ne s'affiche plus : le fil le dit, le menu n'a plus à le crier.
+    `carte_reseau` dit qu'une carte réseau se tranche encore
+    (`Magasin.carte_reseau_attend`).
     """
-    if bilan or phase_boucle in _PHASES_QUI_ATTENDENT or any(_attend(t) for t in session.tours):
+    if bilan or carte_reseau or phase_boucle in _PHASES_QUI_ATTENDENT or any(_attend(t) for t in session.tours):
         return "attend"
     fini = dernier_tour_fini(session, ids_en_vol)
     non_lu = fini is not None and fini.id != lu
@@ -78,13 +80,15 @@ class Lus:
 
     def _lire(self) -> dict:
         """Un fichier illisible est mis de côté, jamais écrasé en silence : au
-        pire, des conversations redeviennent « nouvelles »."""
+        pire, des conversations redeviennent « nouvelles ». Une erreur de
+        lecture (droits, disque) ne dit rien du contenu : elle remonte, et le
+        fichier reste en place (relecture #349, n° 2)."""
         try:
             with open(self.chemin, encoding="utf-8") as f:
                 donnees = json.load(f)
         except FileNotFoundError:
             return {}
-        except (OSError, ValueError):
+        except ValueError:
             donnees = None
         if isinstance(donnees, dict):
             return donnees
@@ -99,11 +103,19 @@ class Lus:
         temporaire = f"{self.chemin}.tmp"
         with open(temporaire, "w", encoding="utf-8") as f:
             json.dump(donnees, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(temporaire, self.chemin)
 
     def tous(self) -> dict:
+        """Les « lu » rangés ; rien si le fichier ne se lit pas — le menu
+        montre alors des « nouvelle » de trop, il ne tombe pas."""
         with self.verrou:
-            return {k: v for k, v in self._lire().items() if isinstance(v, str)}
+            try:
+                donnees = self._lire()
+            except OSError:
+                return {}
+            return {k: v for k, v in donnees.items() if isinstance(v, str)}
 
     def marquer(self, session, id_tour: str) -> str:
         """Marque lu `id_tour` et rend le tour lu retenu. Un tour plus ancien

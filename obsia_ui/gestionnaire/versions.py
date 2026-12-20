@@ -547,7 +547,10 @@ class VersionsMixin:
         self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
         module_boucle.bilans(self.deps.config.dossier_donnees).purger(id_session)  # M1b-4
         module_boucle.REGISTRE.oublier(id_session)
-        etats.lus(self.deps.config.dossier_donnees).oublier(id_session)  # M2
+        try:  # M2 : un « lu » orphelin ne gêne personne, une suppression faite ne répond pas 500
+            etats.lus(self.deps.config.dossier_donnees).oublier(id_session)
+        except OSError:
+            pass
         self._json(200, {"supprimee": id_session})
 
     def _reinitialiser(self, id_session: str, corps: dict | None = None) -> None:

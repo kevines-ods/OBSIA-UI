@@ -153,7 +153,8 @@ class SessionsMixin:
                 # M2 (US-101) : le symbole du menu, le plus urgent.
                 "etat": etats.etat_de_conversation(
                     s, self.deps.magasin.tours_en_vol_ids(s.id), lu=lus.get(s.id, ""), bilan=bilan,
-                    phase_boucle=boucle.phase if boucle else None),
+                    phase_boucle=boucle.phase if boucle else None,
+                    carte_reseau=self.deps.magasin.carte_reseau_attend(s)),
             })
         self._json(200, {"sessions": sessions})
         return
@@ -165,10 +166,24 @@ class SessionsMixin:
             self._json(404, {"erreur": "session introuvable"})
             return
         id_tour = corps.get("tour")
-        if not any(t.id == id_tour for t in session.tours):
+        tour = next((t for t in session.tours if t.id == id_tour), None)
+        if tour is None:
             self._json(400, {"erreur": "tour inconnu dans cette conversation", "code": "tour_inconnu"})
             return
-        self._json(200, {"lu": etats.lus(self.deps.config.dossier_donnees).marquer(session, id_tour)})
+        # Relecture #349, n° 4 : un tour en vol n'est pas lu — son échec à venir
+        # ne s'afficherait sur aucun appareil.
+        if not tour.termine or tour.id in self.deps.magasin.tours_en_vol_ids(session.id):
+            self._json(400, {"erreur": "ce tour n'est pas fini", "code": "tour_en_cours"})
+            return
+        try:
+            lu = etats.lus(self.deps.config.dossier_donnees).marquer(session, id_tour)
+        except ValueError:  # le fil a été remis à zéro entre-temps
+            self._json(400, {"erreur": "tour inconnu dans cette conversation", "code": "tour_inconnu"})
+            return
+        except OSError:
+            self._json(503, {"erreur": "le registre du « lu » ne se lit pas"})
+            return
+        self._json(200, {"lu": lu})
 
     def _get_session(self, chemin: str, morceaux: list[str]) -> None:
         session = self.deps.magasin.obtenir(morceaux[1])

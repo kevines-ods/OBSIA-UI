@@ -120,7 +120,10 @@ def etat_pur():
         ("sous-agent proposé → attend", session(fini(id="a", sous_agent={"statut": "proposee"})), set(), {"lu": "a"}, "attend"),
         ("sous-agent en cours → travaille", session(fini(id="a", sous_agent={"statut": "en_cours"})), set(), {"lu": "a"}, "travaille"),
         ("sous-agent en erreur → rien", session(fini(id="a", sous_agent={"statut": "erreur"})), set(), {"lu": "a"}, "repos"),
-        ("carte réseau en attente → attend", session(fini(id="a", cartes_reseau=[{"statut": "autorisee"}, {"statut": "en_attente"}])), set(), {"lu": "a"}, "attend"),
+        ("carte réseau tranchable → attend", session(fini(id="a")), set(), {"lu": "a", "carte_reseau": True}, "attend"),
+        # Relecture #349, n° 1 : le statut rangé ne suffit pas — une carte
+        # « en_attente » que plus rien ne peut trancher ne fige pas le menu.
+        ("carte réseau en_attente mais plus tranchable → rien", session(fini(id="a", cartes_reseau=[{"statut": "en_attente"}])), set(), {"lu": "a"}, "repos"),
         ("message à envoyer → attend", session(fini(id="a", courrier={"statut": "en_attente"})), set(), {"lu": "a"}, "attend"),
         ("message envoyé → rien", session(fini(id="a", courrier={"statut": "envoye"})), set(), {"lu": "a"}, "repos"),
         ("permission tranchée → rien", session(fini(id="a", permission={"statut": "acceptee"})), set(), {"lu": "a"}, "repos"),
@@ -132,10 +135,55 @@ def etat_pur():
              tuple(etats.ETATS) == ("attend", "echec", "travaille", "nouvelle", "repos"), f"{etats.ETATS}")
 
 
+def registre_abime():
+    """12. Le registre au disque (relecture #349, n° 2) : seul un fichier
+    illisible se met de côté ; une erreur de lecture ne perd aucun « lu »."""
+    from obsia_ui import etats
+    from obsia_ui.session import Session, Tour
+
+    dossier = tempfile.mkdtemp(prefix="lus-")
+    try:
+        registre = etats.Lus(dossier)
+        chemin = registre.chemin
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("{pas du json")
+        verifier("12. JSON abîmé → aucun lu", registre.tous() == {})
+        mis_de_cote = [n for n in os.listdir(dossier) if n.startswith("lus.json.illisible-")]
+        verifier("12. JSON abîmé → mis de côté, pas écrasé", len(mis_de_cote) == 1 and not os.path.exists(chemin),
+                 f"{os.listdir(dossier)}")
+
+        sain = {"s": "a"}
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump(sain, f)
+        if os.geteuid() == 0:
+            print("  (12. lecture refusée : sautée sous root)")
+            return
+        os.chmod(chemin, 0)
+        try:
+            verifier("12. lecture refusée → aucun lu, sans erreur", registre.tous() == {})
+            session = Session(id="s", agent="assistant", fournisseur="openai_compat", modele="m",
+                              tours=[Tour(instruction="x", id="a", termine=True), Tour(instruction="y", id="b", termine=True)])
+            try:
+                registre.marquer(session, "b")
+                leve = False
+            except OSError:
+                leve = True
+            verifier("12. lecture refusée → marquer échoue au lieu d'écraser", leve)
+        finally:
+            os.chmod(chemin, 0o600)
+        with open(chemin, encoding="utf-8") as f:
+            verifier("12. lecture refusée → le fichier sain reste en place, intact", json.load(f) == sain)
+        verifier("12. lecture refusée → rien mis de côté",
+                 len([n for n in os.listdir(dossier) if n.startswith("lus.json.illisible-")]) == 1, f"{os.listdir(dossier)}")
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
 def main():
     import fake_openai
 
     etat_pur()
+    registre_abime()
 
     racine = tempfile.mkdtemp(prefix="obsia-m2-etats-")
     coffre = os.path.join(racine, "coffre")
@@ -192,6 +240,10 @@ def main():
         b = nouvelle_session("boucle")
         appel("POST", f"/sessions/{b}/tours", {"instruction": "Réfléchis."})
         verifier("2. tour en cours → travaille", attendre(lambda: etat(b) == "travaille"), etat(b))
+        # Relecture #349, n° 4 : un tour en vol n'est pas lu — sinon son échec
+        # à venir ne s'afficherait sur aucun appareil.
+        st, r = appel("POST", f"/sessions/{b}/lu", {"tour": tours(b)[-1]["id"]})
+        verifier("2. marquer lu un tour en cours → 400", st == 400 and r.get("code") == "tour_en_cours", f"HTTP {st} {r}")
         appel("POST", f"/sessions/{b}/arret", {})
         attendre(lambda: tours(b) and tours(b)[-1].get("termine"))
         verifier("2. tour arrêté, jamais ouvert → nouvelle", etat(b) == "nouvelle", etat(b))
@@ -244,12 +296,15 @@ def main():
         magasin.terminer_tour(session, tour, erreur="refusé")
         appel("POST", f"/sessions/{a}/lu", {"tour": tour.id})
         for nom, champs in (("carte de sous-agent proposée", {"sous_agent": {"statut": "proposee"}}),
-                            ("carte réseau", {"cartes_reseau": [{"id": "c", "statut": "en_attente"}]}),
+                            ("carte réseau", {"cartes_reseau": [{"id": "c", "statut": "en_attente", "pose": time.time()}]}),
                             ("message à envoyer", {"courrier": {"statut": "en_attente"}})):
             poser(a, **champs)
             verifier(f"7. {nom} → attend", etat(a) == "attend", etat(a))
             poser(a, sous_agent=None, cartes_reseau=[], courrier=None)
         verifier("7. cartes retirées → repos", etat(a) == "repos", etat(a))
+        poser(a, cartes_reseau=[{"id": "c", "statut": "en_attente", "pose": time.time() - 31 * 60}])
+        verifier("7. carte réseau dont le délai est passé → repos (relecture #349, n° 1)", etat(a) == "repos", etat(a))
+        poser(a, cartes_reseau=[])
         boucle = module_boucle.REGISTRE.ouvrir(a, "demande")
         boucle.phase = module_boucle.REVUE
         verifier("7. plan de boucle en revue → attend", etat(a) == "attend", etat(a))
@@ -274,6 +329,15 @@ def main():
         appel = client(srv)
         verifier("9. après redémarrage, le lu survit", etat(s) == "repos", etat(s))
         verifier("9. après redémarrage, le non-lu reste nouvelle", etat(b) == "nouvelle", etat(b))
+
+        # -- 11. suppression (relecture #349, n° 3) ------------------------------
+        def lus_sur_disque():
+            with open(os.path.join(donnees, "lus.json"), encoding="utf-8") as f:
+                return json.load(f)
+        verifier("11. le lu d'une conversation est rangé", s in lus_sur_disque(), f"{lus_sur_disque()}")
+        st, _ = appel("POST", f"/sessions/{s}/suppression", {})
+        verifier("11. supprimer la conversation : 200", st == 200, f"HTTP {st}")
+        verifier("11. son lu est oublié", s not in lus_sur_disque(), f"{lus_sur_disque()}")
     finally:
         srv.shutdown()
         srv.server_close()
