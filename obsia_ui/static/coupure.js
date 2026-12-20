@@ -178,6 +178,7 @@ async function relireLEtat() {
   // ancien écrase le plus récent, et le filet se réarme sur un tour fini.
   if (seq !== rafraichirSeq) return;
   dernierEtat = etat;
+  marquerLu(etat);
   const choixNiveau = document.getElementById("choix-niveau");
   if (document.activeElement !== choixNiveau) choixNiveau.value = etat.niveau || "prudent";
   if (typeof majLigneNiveau === "function") majLigneNiveau();

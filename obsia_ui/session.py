@@ -1243,6 +1243,16 @@ class MagasinDeSessions:
                          and session.tours[index_pose + 1].id in en_vol)
                      or len(session.tours) <= index_pose + 2))
 
+    def carte_reseau_attend(self, session: Session, maintenant: float | None = None) -> bool:
+        """Une carte réseau de la conversation attend encore la personne (M2) :
+        en attente **et** tranchable. Le statut rangé ne suffit pas — une carte
+        dont le délai est passé reste « en_attente » jusqu'au tour suivant."""
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            return any(carte.get("statut") == "en_attente"
+                       and self._carte_tranchable(session, i, carte, maintenant)
+                       for i, tour in enumerate(session.tours) for carte in tour.cartes_reseau)
+
     def _expirer_cartes_reseau(self, session: Session, maintenant: float) -> bool:
         """Marque « expirée » chaque carte dont l'accord ne peut plus servir —
         en attente comme autorisée — pour que l'écran ne propose plus ses

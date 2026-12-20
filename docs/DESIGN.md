@@ -1254,7 +1254,7 @@ Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la tai
 | `nouvelle` | petit point plein | `--accent` |
 | `repos` | rien | — |
 
-Le sens se dit par `aria-label` et `title` du symbole ; aucune légende permanente dans le menu.
+Le sens se dit par `aria-label` et `title` du symbole — « t'attend », « a échoué », « travaille », « nouvelle réponse » ; aucune légende permanente dans le menu. La ligne d'un chantier porte le plus urgent de ses conversations ; une conversation dépliée sous lui suit la même ligne que les autres : symbole, nom, horodatage dessous (M2).
 
 ## 15. Ce qui est conventionnel
 

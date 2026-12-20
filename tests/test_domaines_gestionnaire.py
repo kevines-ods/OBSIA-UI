@@ -72,6 +72,7 @@ DOMAINES = {
         # marque `traité:` et rangement §7.4 dans MEMOIRES/courrier/
         "_post_courrier_traite",
         "_post_carte_reseau",
+        "_post_lu",
     },
     "versions": {
         "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
@@ -193,8 +194,9 @@ try:
     # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
     # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13) ;
     # → 154 : le cookie de flux (2026-12-16) ; → 157 : le relais (R1, 2026-12-16) ;
-    # → 158 : la relance d'un sous-agent à sa limite (R3, 2026-12-17).
-    verifier("les 158 méthodes du gestionnaire sont toutes réparties", len(tout) == 158, len(tout))
+    # → 158 : la relance d'un sous-agent à sa limite (R3, 2026-12-17) ;
+    # → 159 : le « lu » d'une conversation (M2 du menu, 2026-12-20).
+    verifier("les 159 méthodes du gestionnaire sont toutes réparties", len(tout) == 159, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

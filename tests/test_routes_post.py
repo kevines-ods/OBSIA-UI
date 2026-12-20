@@ -191,6 +191,7 @@ METHODES_SESSIONS = {
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
     "carte-reseau": "_post_carte_reseau",
+    "lu": "_post_lu",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.
