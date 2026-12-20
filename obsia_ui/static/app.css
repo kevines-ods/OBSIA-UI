@@ -799,11 +799,6 @@
   .equipe-rappel li.manquant { border-left-color: var(--warn); }
   .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
   .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
-  /* Spécificité au niveau de `#panneau-gauche ul/li`, qui sinon remet marge et
-     retrait à zéro (relecture PR #103, FAIBLE 1). */
-  #panneau-gauche ul.sous-conversations { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--border); flex-basis: 100%; }
-  #panneau-gauche .sous-conversations li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .sous-conversations .nom-conv { font-size: .85rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
   @media (max-width: 600px) { .projet-courant { max-width: 11rem; } }

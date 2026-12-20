@@ -7,8 +7,9 @@ bureau (1280 px) et au téléphone (390 px, mouvement réduit).
      accessible (`role="img"`, `aria-label` et `title`) ; 14 px.
   2. Au repos, la place reste réservée (14 px), sans symbole ni nom
      accessible : les noms restent alignés.
-  3. La ligne d'un chantier montre le plus urgent de ses conversations, même
-     quand la plus récente est moins urgente (US-103).
+  3. La ligne d'un projet montre le plus urgent de ses carnets, même quand le
+     plus récent est moins urgent (US-103) ; chaque carnet, celui de sa
+     conversation (M3).
   4. Ouvrir une conversation « nouvelle » la marque lue : son symbole part du
      menu, et le serveur la dit au repos pour les autres appareils (US-102) ;
      rechargée au téléphone, elle reste au repos.
@@ -42,7 +43,10 @@ sys.path.insert(0, ICI)
 
 ECHECS = []
 
-CARNET_ALPHA = "PROJETS/alpha/carnets/2026-10-25-alpha.md"
+#: M3 : une conversation par carnet — deux carnets du projet alpha, chacun
+#: avec la sienne ; leur ligne porte le titre du carnet.
+CARNET_ALPHA_1 = "PROJETS/alpha/carnets/2026-10-25-alpha-1.md"
+CARNET_ALPHA_2 = "PROJETS/alpha/carnets/2026-10-25-alpha-2.md"
 
 #: L'état voulu de chaque conversation sans chantier, et ce que son symbole dit.
 ATTENDUS = {
@@ -65,9 +69,10 @@ def fabriquer_coffre():
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
-    os.makedirs(os.path.join(coffre, os.path.dirname(CARNET_ALPHA)))
-    with open(os.path.join(coffre, CARNET_ALPHA), "w", encoding="utf-8") as f:
-        f.write("---\nprojet: alpha\nagent: assistant\nstatut: en cours\n---\n\n# Carnet — alpha\n")
+    os.makedirs(os.path.join(coffre, os.path.dirname(CARNET_ALPHA_1)))
+    for chemin, titre in ((CARNET_ALPHA_1, "alpha-1"), (CARNET_ALPHA_2, "alpha-2")):
+        with open(os.path.join(coffre, chemin), "w", encoding="utf-8") as f:
+            f.write(f"---\ntitre: {titre}\nprojet: alpha\nagent: assistant\nstatut: en cours\n---\n\n# Carnet — {titre}\n")
     return coffre
 
 
@@ -110,9 +115,9 @@ def preparer(port, magasin):
     appel("POST", f"/sessions/{ids['travaille']}/lu", {"tour": lu})
     tour(ids["nouvelle"])
     # US-103 : la plus urgente est la plus ancienne des deux.
-    ids["alpha-1"] = creer("alpha-1", CARNET_ALPHA)
+    ids["alpha-1"] = creer("alpha-1", CARNET_ALPHA_1)
     tour(ids["alpha-1"], permission={"id": "q", "statut": "en_attente", "titre": "écrire"})
-    ids["alpha-2"] = creer("alpha-2", CARNET_ALPHA)
+    ids["alpha-2"] = creer("alpha-2", CARNET_ALPHA_2)
     tour(ids["alpha-2"])
     return ids
 
@@ -197,7 +202,7 @@ def controler(largeur, m, mouvement_reduit):
     alpha = releve.get("alpha") or {}
     verifier(f"3. {largeur} : la ligne du chantier montre le plus urgent de ses conversations (US-103)",
              alpha.get("etat") == "attend" and alpha.get("forme") == "attend", f"{alpha}")
-    verifier(f"3. {largeur} : chaque conversation dépliée garde son propre symbole",
+    verifier(f"3. {largeur} : chaque conversation garde le symbole de sa conversation",
              (releve.get("alpha-1") or {}).get("etat") == "attend" and (releve.get("alpha-2") or {}).get("etat") == "nouvelle",
              f"alpha-1={releve.get('alpha-1')}, alpha-2={releve.get('alpha-2')}")
     courts = {n: (releve.get(n) or {}).get("lignes") for n in ("alpha-1", "alpha-2")}

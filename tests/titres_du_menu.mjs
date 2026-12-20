@@ -28,10 +28,10 @@ const MESURE = `(() => {
   const nom = panneau.querySelector("#liste-sessions li .nom-conv:not([aria-current])")
     || panneau.querySelector("#liste-sessions li .nom-conv");
   const heure = panneau.querySelector("#liste-chantiers-gauche .bloc-nom .sous");
-  // Relecture #345 : l'horodatage d'une conversation dépliée sous son chantier
-  // (plusieurs conversations) n'avait aucune taille propre.
-  const nomDeplie = panneau.querySelector(".sous-conversations .nom-conv");
-  const heureDepliee = panneau.querySelector(".sous-conversations .sous");
+  // Relecture #345 : l'horodatage d'une ligne sous son projet n'avait aucune
+  // taille propre — depuis M3, la ligne d'un carnet.
+  const nomDeplie = panneau.querySelector(".carnets-du-projet .nom-conv");
+  const heureDepliee = panneau.querySelector(".carnets-du-projet .sous");
   // La couleur de --text, lue sur un témoin : un titre doit l'avoir, pas celle
   // du second plan.
   const temoin = document.createElement("span");

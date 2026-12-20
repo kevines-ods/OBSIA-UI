@@ -2,11 +2,10 @@
 """Les carnets depuis les chantiers — tranche T2, la page (US-86, US-87),
 mesurée dans un vrai Chromium, à 1920 px et à 390 px.
 
-  P1  une icône de fichier sur chaque projet qui a des carnets en cours, avec
-      leur nombre ; repliée au départ ;
-  P2  la déplier liste **les carnets en cours de ce projet seulement**, le plus
-      récent d'abord, par leur titre ;
-  P3  un clic ouvre le carnet : titre, étape en cours mise en avant, corps ;
+  P1  chaque projet dit le nombre de ses carnets ouverts (M3 : plus de dépli) ;
+  P2  sous lui, **les carnets en cours de ce projet seulement**, le plus récent
+      d'abord, par leur titre, chacun avec son icône « lire le carnet » ;
+  P3  l'icône ouvre le carnet : titre, étape en cours mise en avant, corps ;
       sur grand écran à côté du fil, sur téléphone par-dessus (toute la largeur) ;
   P4  un carnet sans étape le dit (« étape en cours absente ») ;
   P5  « Lancer une discussion » est là, actif (son effet : tranche T3) ;
@@ -123,12 +122,12 @@ def main() -> None:
 
     for l in ("1920", "390"):
         b = {x["dossier"]: x for x in (vu.get(f"boutons-{l}") or {}).get("boutons", [])}
-        verifier(f"P1 [{l}] icône et nombre de carnets en cours, repliée",
-                 b.get("PROJETS/alpha", {}).get("compte") == "2" and b.get("PROJETS/beta", {}).get("compte") == "1"
-                 and b.get("PROJETS/alpha", {}).get("deplie") == "false", f"{b}")
+        verifier(f"P1 [{l}] chaque projet dit le nombre de ses carnets ouverts",
+                 b.get("PROJETS/alpha", {}).get("compte") == "2 carnets ouverts"
+                 and b.get("PROJETS/beta", {}).get("compte") == "1 carnet ouvert", f"{b}")
         li = vu.get(f"liste-{l}") or {}
         verifier(f"P2 [{l}] les carnets en cours de ce projet seulement, récent d'abord",
-                 li.get("deplie") == "true" and li.get("titres") == ["Cadrage du menu", "Carnet sans étape"], f"{li}")
+                 li.get("titres") == ["Cadrage du menu", "Carnet sans étape"], f"{li}")
         d = vu.get(f"debord-{l}") or {}
         verifier(f"P8 [{l}] aucun défilement de côté, toutes les icônes dans l'écran",
                  d.get("deborde") is False and d.get("iconesHors") == 0, f"{d}")

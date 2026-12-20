@@ -45,23 +45,22 @@ async function main() {
     emettre({ scenario: `debord-${suffixe}`, ...(await evaluer(`(() => {
       const p = document.getElementById("panneau-gauche");
       const r = p.getBoundingClientRect();
-      const hors = [...document.querySelectorAll("button[data-carnets]")].filter((b) => {
+      const hors = [...document.querySelectorAll("button[data-lire-carnet]")].filter((b) => {
         const x = b.getBoundingClientRect(); return x.right > Math.min(r.right, innerWidth) + 1 || x.left < r.left - 1;
       }).length;
       return { deborde: p.scrollWidth > p.clientWidth + 1, iconesHors: hors, largeurPanneau: Math.round(r.width), viewport: innerWidth };
     })()`)) });
     emettre({ scenario: `boutons-${suffixe}`, ...(await evaluer(`(() => {
-      const b = [...document.querySelectorAll("button[data-carnets]")];
-      return { boutons: b.map((x) => ({ dossier: x.dataset.carnets, compte: x.querySelector(".compte").textContent, deplie: x.getAttribute("aria-expanded") })) };
+      // M3 : plus de dépli — chaque projet dit le nombre de ses carnets ouverts.
+      const p = [...document.querySelectorAll("#liste-chantiers-gauche li.projet")];
+      return { boutons: p.map((x) => ({ dossier: x.querySelector(".nom-projet").title, compte: x.querySelector(".ligne-projet .sous").textContent.trim() })) };
     })()`)) });
 
-    await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
-    await attendre(200);
     emettre({ scenario: `liste-${suffixe}`, ...(await evaluer(`(() => {
-      const ul = document.querySelector("ul.sous-carnets");
+      const li = [...document.querySelectorAll("#liste-chantiers-gauche li.projet")].find((x) => x.querySelector(".nom-projet").title === "PROJETS/alpha");
+      const ul = li && li.querySelector("ul.carnets-du-projet");
       return {
-        deplie: document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded"),
-        titres: ul ? [...ul.querySelectorAll("button[data-lire-carnet]")].map((x) => x.textContent) : [],
+        titres: ul ? [...ul.querySelectorAll(":scope > li")].map((x) => x.querySelector(".nom-conv").textContent) : [],
         carnets: ul ? [...ul.querySelectorAll("button[data-lire-carnet]")].map((x) => x.dataset.lireCarnet) : [],
       };
     })()`)) });
@@ -78,7 +77,6 @@ async function main() {
       ["ligne", "PROJETS/alpha/carnets/2026-11-02-alpha-cadrage.md"],
       ["absente", "PROJETS/alpha/carnets/2026-11-01-alpha-libre.md"],
     ]) {
-      await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
       if (mobile) {
         await evaluer(`document.getElementById("panneau-gauche").classList.contains("ouvert-mobile") || document.getElementById("bouton-conversations").click()`);
         await attendre(200);
