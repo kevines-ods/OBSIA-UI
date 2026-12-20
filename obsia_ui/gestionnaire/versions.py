@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from .. import chantiers, memoire
+from .. import chantiers, etats, memoire
 from .. import boucle as module_boucle, favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
 from ..session import FilOccupe, TourNonRelayable
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
@@ -547,6 +547,7 @@ class VersionsMixin:
         self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
         module_boucle.bilans(self.deps.config.dossier_donnees).purger(id_session)  # M1b-4
         module_boucle.REGISTRE.oublier(id_session)
+        etats.lus(self.deps.config.dossier_donnees).oublier(id_session)  # M2
         self._json(200, {"supprimee": id_session})
 
     def _reinitialiser(self, id_session: str, corps: dict | None = None) -> None:

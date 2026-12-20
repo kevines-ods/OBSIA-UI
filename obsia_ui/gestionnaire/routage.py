@@ -88,6 +88,10 @@ Routes :
                                    "autoriser"|"refuser"} — un accord « une
                                    fois », gardé en mémoire de session, jamais
                                    dans la liste blanche
+  POST /sessions/<id>/lu           un écran a montré ce tour (M2, US-102) :
+                                   {"tour"} — lu sur tous les appareils ;
+                                   un tour plus ancien que le lu ne le
+                                   fait pas reculer
   POST /sessions/<id>/courrier-traite
                                    le geste « Traiter » d'un message reçu
                                    (tranche 3b) : {"tour", "nom"} — pose
@@ -205,4 +209,5 @@ SESSIONS_POST = {
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
     "carte-reseau": "_post_carte_reseau",
+    "lu": "_post_lu",
 }

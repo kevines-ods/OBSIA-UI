@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
-from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, etats, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import FilOccupe, MagasinDeSessions, Session
@@ -139,20 +139,36 @@ class SessionsMixin:
         self._json(201, reponse)
 
     def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
-        self._json(
-            200,
-            {
-                "sessions": [
-                    {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
-                     "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
-                     "chantier": s.chantier,
-                     # M1b-4 : un bilan de boucle attend la personne.
-                     "bilan_en_attente": module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(s.id) is not None}
-                    for s in self.deps.magasin.lister()
-                ]
-            },
-        )
+        donnees = self.deps.config.dossier_donnees
+        lus = etats.lus(donnees).tous()
+        sessions = []
+        for s in self.deps.magasin.lister():
+            # M1b-4 : un bilan de boucle attend la personne.
+            bilan = module_boucle.bilans(donnees).obtenir(s.id) is not None
+            boucle = module_boucle.REGISTRE.obtenir(s.id)
+            sessions.append({
+                "id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
+                "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
+                "chantier": s.chantier, "bilan_en_attente": bilan,
+                # M2 (US-101) : le symbole du menu, le plus urgent.
+                "etat": etats.etat_de_conversation(
+                    s, self.deps.magasin.tours_en_vol_ids(s.id), lu=lus.get(s.id, ""), bilan=bilan,
+                    phase_boucle=boucle.phase if boucle else None),
+            })
+        self._json(200, {"sessions": sessions})
         return
+
+    def _post_lu(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M2 (US-102) : un écran a montré ce tour — il est lu sur tous."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        id_tour = corps.get("tour")
+        if not any(t.id == id_tour for t in session.tours):
+            self._json(400, {"erreur": "tour inconnu dans cette conversation", "code": "tour_inconnu"})
+            return
+        self._json(200, {"lu": etats.lus(self.deps.config.dossier_donnees).marquer(session, id_tour)})
 
     def _get_session(self, chemin: str, morceaux: list[str]) -> None:
         session = self.deps.magasin.obtenir(morceaux[1])
