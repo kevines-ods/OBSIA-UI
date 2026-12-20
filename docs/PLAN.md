@@ -1818,9 +1818,11 @@ rapproche.
   `travaille`, `nouvelle`, `repos`, dans cet ordre de priorité, calculée par le
   serveur et rendue avec la liste des conversations. La page ne la déduit
   jamais elle-même.
-- **Le « lu »** : l'instant de la dernière ouverture de la conversation,
-  retenu au serveur et commun à tous les appareils ; `nouvelle` = une réponse
-  terminée après cet instant.
+- **Le « lu »** : le dernier tour fini qu'un écran visible a montré, retenu
+  au serveur et commun à tous les appareils ; `nouvelle` = le dernier tour fini
+  n'est pas celui-là. Un tour plutôt qu'un instant (M2) : ni l'horloge d'un
+  appareil ni l'ordre d'arrivée de deux ouvertures ne le trompent, et un écran
+  en retard ne le fait pas reculer. Un échec lu ne s'affiche plus.
 - **Le rattachement** : posé par le serveur à la fin d'un tour, pour une
   conversation sans carnet, sur un carnet en cours apparu pendant ce tour et
   que le coffre attribue à l'agent de la conversation ; jamais deviné hors de
@@ -1902,6 +1904,12 @@ rapproche.
   l'horodatage d'une conversation dépliée (16 px, couleur du texte) dépassait
   son nom ; trait du titre contrôlé (FAIBLE retenu) · 5b rouge puis vert,
   mutation prise · `5ca923c`
+- 2026-12-20 · M2 · `test_etats_des_conversations` (47 contrôles, faux
+  fournisseur, redémarrage) et `test_etats_du_menu_page` (Chromium, bureau et
+  téléphone) rouges puis verts ; 7 mutations prises (agrégat du chantier, lu à
+  l'ouverture, relecture des états, mouvement réduit, lu qui recule, priorité,
+  échec lu) ; « lu » = dernier tour montré plutôt qu'un instant · `2213262`,
+  `2fe62ed` · lignes de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 

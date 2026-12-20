@@ -470,7 +470,8 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; co
 - **Rediriger, jamais refuser** (2026-12-18) : une demande de seconde conversation sur un carnet ouvre la première.
 - **Le rattachement ne vaut qu'une fois** : seule une conversation sans carnet suit un carnet qu'elle crée ; une conversation rattachée qui en crée un autre reste où elle est, le nouveau carnet paraît « aucune session ».
 - **Un symbole, le plus urgent** : plusieurs côte à côte sont illisibles dans un panneau étroit ou au téléphone.
-- **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone ce qu'on a lu au PC.
+- **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone ce qu'on a lu au PC. Il retient le dernier tour montré, pas un instant (M2, 2026-12-20).
+- **Un échec lu ne s'affiche plus** (M2, 2026-12-20) : le fil dit l'erreur et propose la suite ; le menu n'a plus à la crier une fois vue. Une attente, elle, reste tant que personne n'a tranché.
 - **« Projets en attente » ne liste pas de carnets** : les carnets clos se comptent par dizaines ; le module coffre explore déjà le coffre.
 - **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux.
 
