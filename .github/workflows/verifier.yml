@@ -390,6 +390,9 @@ jobs:
           lancer python3 tests/test_sous_agent_a_sa_limite_page.py
           # Menu Conversations (M1) : titre de section > nom > horodatage, bureau et téléphone.
           lancer python3 tests/test_titres_du_menu_page.py
+          # Menu Conversations (M2) : états des conversations au serveur, symboles du menu.
+          lancer python3 tests/test_etats_des_conversations.py
+          lancer python3 tests/test_etats_du_menu_page.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
