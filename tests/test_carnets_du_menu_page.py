@@ -3,7 +3,7 @@ cours » range une ligne par carnet sous son projet, relevé dans un vrai
 Chromium, au bureau (1280 px) et au téléphone (390 px).
 
   1. Chaque projet est une ligne de titre — son nom, « N carnet(s) ouvert(s) »,
-     le symbole le plus urgent de ses carnets — et n'est pas cliquable.
+     le symbole le plus urgent de ses carnets, replié ou non.
   2. Sous lui, une ligne par carnet ouvert : son titre, « agent · date » de sa
      conversation, ou « agent · aucune session ».
   3. Chaque carnet porte une icône « lire le carnet » (cible de 44 px au
@@ -18,6 +18,11 @@ Chromium, au bureau (1280 px) et au téléphone (390 px).
      coffre) → l'existante, sans amorce envoyée (redirection, US-104).
   9. Clic sur un carnet sans conversation → elle naît, l'amorce part.
  10. L'icône ouvre la lecture du carnet.
+ 11. US-110 : la ligne d'un projet est un bouton à chevron (▸ replié, ▾
+     déplié, `aria-expanded`, cible de 44 px au téléphone) ; tout projet est
+     replié par défaut, ses carnets cachés.
+ 12. Un clic le déplie et le serveur le retient : rechargé au téléphone, Alpha
+     reste déplié, Beta replié ; un clic au téléphone le replie pour tous.
 
 Usage : python3 tests/test_carnets_du_menu_page.py
 """
@@ -167,8 +172,17 @@ def controler(largeur, m, ids, neuve=None):
     verifier(f"1. {largeur} : « 2 carnets ouverts », « 1 carnet ouvert »",
              alpha.get("sous") == "2 carnets ouverts" and beta.get("sous") == "1 carnet ouvert",
              f"{alpha.get('sous')!r}, {beta.get('sous')!r}")
-    verifier(f"1. {largeur} : la ligne du projet n'est pas cliquable",
-             alpha.get("cliquable") is False and beta.get("cliquable") is False, f"{alpha.get('cliquable')}, {beta.get('cliquable')}")
+    verifier(f"11. {largeur} : Alpha déplié (▾, aria-expanded), ses carnets visibles",
+             alpha.get("deplie") == "true" and alpha.get("chevron") == "▾" and alpha.get("carnetsVisibles") is True,
+             f"{alpha.get('deplie')}, {alpha.get('chevron')!r}, {alpha.get('carnetsVisibles')}")
+    verifier(f"11. {largeur} : Beta replié (▸), ses carnets cachés",
+             beta.get("deplie") == "false" and beta.get("chevron") == "▸" and beta.get("carnetsVisibles") is False,
+             f"{beta.get('deplie')}, {beta.get('chevron')!r}, {beta.get('carnetsVisibles')}")
+    verifier(f"11. {largeur} : le bouton du projet désigne sa liste (aria-controls)",
+             alpha.get("controle") is True and beta.get("controle") is True, f"{alpha.get('controle')}, {beta.get('controle')}")
+    if largeur == "téléphone":
+        verifier(f"11. {largeur} : la ligne du projet est une cible de 44 px",
+                 (alpha.get("haut") or 0) >= 44 and (beta.get("haut") or 0) >= 44, f"{alpha.get('haut')}, {beta.get('haut')}")
     verifier(f"1. {largeur} : le projet porte le plus urgent de ses carnets",
              beta.get("etat") == "attend" and alpha.get("etat") == "repos", f"Beta={beta.get('etat')}, Alpha={alpha.get('etat')}")
     carnets = {k.get("carnet"): k for k in alpha.get("carnets") or []}
@@ -209,10 +223,21 @@ def main():
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return 1
         vu, code, sortie, erreurs, ids = derouler(node, coffre)
-        if code != 0 or "telephone" not in vu:
+        if code != 0 or "telephone-replie" not in vu:
             print(sortie[-3000:])
             print(erreurs[-3000:])
-        verifier("la page s'est déroulée jusqu'au bout", code == 0 and "telephone" in vu, f"code={code}")
+        verifier("la page s'est déroulée jusqu'au bout", code == 0 and "telephone-replie" in vu, f"code={code}")
+        replie = {p["nom"]: p for p in vu.get("bureau-replie", {}).get("projets") or []}
+        verifier("11. par défaut, tout projet est replié, ses carnets cachés",
+                 set(replie) == {"Alpha", "Beta"} and all(p.get("deplie") == "false" and p.get("carnetsVisibles") is False
+                                                          for p in replie.values()), f"{replie}")
+        verifier("11. … et le serveur le dit", vu.get("bureau-replie", {}).get("serveur") == {"Alpha": False, "Beta": False},
+                 f"{vu.get('bureau-replie', {}).get('serveur')}")
+        verifier("1. replié, Beta porte le plus urgent de ses carnets", (replie.get("Beta") or {}).get("etat") == "attend",
+                 f"{replie.get('Beta')}")
+        verifier("12. clic sur Alpha → déplié, retenu au serveur",
+                 vu.get("clic-projet", {}).get("trouve") and vu.get("bureau", {}).get("serveur") == {"Alpha": True, "Beta": False},
+                 f"{vu.get('bureau', {}).get('serveur')}")
         controler("bureau", vu.get("bureau", {}), ids)
         sid = ids.get("alpha-un")
         o = vu.get("clic-pris-apres", {})
@@ -238,6 +263,12 @@ def main():
         verifier("9. … l'amorce part", (ap.get("tours") or {}).get(neuve) == 1, f"tours={(ap.get('tours') or {}).get(neuve)}")
         verifier("10. l'icône ouvre la lecture du carnet", vu.get("lecture", {}).get("affiche") == ALPHA_UN, f"{vu.get('lecture')}")
         controler("téléphone", vu.get("telephone", {}), ids, neuve)
+        t = {p["nom"]: p for p in vu.get("telephone-replie", {}).get("projets") or []}
+        verifier("12. replié au téléphone : ses carnets se cachent",
+                 (t.get("Alpha") or {}).get("deplie") == "false" and (t.get("Alpha") or {}).get("carnetsVisibles") is False, f"{t.get('Alpha')}")
+        verifier("12. … et le serveur le retient pour tous",
+                 vu.get("telephone-replie", {}).get("serveur") == {"Alpha": False, "Beta": False},
+                 f"{vu.get('telephone-replie', {}).get('serveur')}")
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
 
