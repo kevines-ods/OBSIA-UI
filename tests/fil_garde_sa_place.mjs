@@ -37,6 +37,45 @@ async function main() {
   await evaluer(`appliquerDisposition(${dispositions[1]})`);
   await attendre(300);
   emettre({ scenario: "remonte-apres", ...(await mesure()) });
+
+  // 2026-12-19 (retour de Kev) : passer d'une conversation à l'autre par le
+  // menu. Chacune s'ouvre sur son dernier message, même si l'on avait remonté
+  // le fil de la précédente pour relire : avant, la position (et le drapeau
+  // « collé en bas ») passait d'une conversation à l'autre.
+  const ids = await evaluer(`(async () => {
+    const ids = [];
+    for (const nom of ["A", "B"]) {
+      const r = await appel("POST", "/sessions", { agent: "assistant", fournisseur: "openai_compat", modele: "test-model" });
+      ids.push(r.id);
+      for (let i = 0; i < 8; i++) {
+        for (let k = 0; k < 100; k++) {
+          try { await appel("POST", "/sessions/" + r.id + "/tours", { instruction: nom + " " + i + " " + "texte long ".repeat(40) }); break; }
+          catch (e) { await new Promise((ok) => setTimeout(ok, 150)); }
+        }
+      }
+    }
+    await chargerSessions();
+    return ids;
+  })()`);
+  for (const largeur of ["bureau", "telephone"]) {
+    const telephone = largeur === "telephone";
+    if (telephone) await s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const ouvrir = async (id) => {
+      if (telephone) { await evaluer(`document.getElementById("onglet-conversations").click()`); await attendre(300); }
+      await evaluer(`document.querySelector('#panneau-gauche button.nom-conv[data-ouvrir-session="${id}"]').click()`);
+      await attendre(1500);
+    };
+    await ouvrir(ids[0]);
+    emettre({ scenario: `${largeur}-a-ouverte`, ...(await mesure()) });
+    await evaluer(`document.getElementById("zone-fil").scrollTop = 300`);
+    await attendre(300);
+    await ouvrir(ids[1]);
+    emettre({ scenario: `${largeur}-b-apres-a-remontee`, ...(await mesure()) });
+    await evaluer(`document.getElementById("zone-fil").scrollTop = 300`);
+    await attendre(300);
+    await ouvrir(ids[0]);
+    emettre({ scenario: `${largeur}-retour-sur-a`, ...(await mesure()) });
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); })

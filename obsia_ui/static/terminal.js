@@ -371,6 +371,9 @@ function choisirSession(id) {
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
+  // Défini par terminal-voix.js, chargé après ce fichier : au démarrage, le
+  // fil est de toute façon collé en bas.
+  if (typeof recollerLeFil === "function") recollerLeFil();
   document.getElementById("chantiers").style.display = "none";
   document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
