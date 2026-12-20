@@ -519,8 +519,10 @@ setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);
 // M2 (US-101) : l'état des autres conversations change sans qu'aucun flux de
 // cette page ne le dise — une attente posée ailleurs doit se voir vite. Les
 // seules conversations sont relues, plus souvent que les chantiers, qui lisent
-// le coffre. Une relecture complète partie entre-temps l'emporte.
-const INTERVALLE_ETATS_MS = 15000;
+// le coffre. Une relecture complète partie entre-temps l'emporte. 12 s, pas
+// 15 : « en 15 s au plus » (US-101), et une période distincte du filet de 15 s
+// d'un tour en cours, que le harnais de page reconnaît à sa période.
+const INTERVALLE_ETATS_MS = 12000;
 async function relireEtatsEnFond() {
   if (document.hidden || relectureEnCours) return;
   const depart = relireSeq;
