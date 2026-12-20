@@ -519,8 +519,8 @@ function rendreChantiersEnCours() {
         .sort((a, b) => (b.cree || 0) - (a.cree || 0));
       const depliees = siennes.length > 1 ? `
         <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
-          <li>${symboleEtat(x.etat)}<button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
-          <span class="sous">${formaterDate(x.cree || 0)}</span>
+          <li>${symboleEtat(x.etat)}<div class="bloc-nom"><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
+          <span class="sous">${formaterDate(x.cree || 0)}</span></div>
           <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
           <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
         </ul>` : "";

@@ -41,6 +41,8 @@ const RELEVE = `(() => {
       couleur: getComputedStyle(sym).color, animation: svg ? getComputedStyle(svg).animationName : "",
       centre: r.top + r.height / 2, ligneHaut: ligne ? ligne.top : null, ligneBas: ligne ? ligne.bottom : null,
       lignes: new Set([...plage.getClientRects()].map((x) => Math.round(x.top))).size,
+      // Les gestes de la ligne restent à hauteur du nom, pas rejetés dessous.
+      gestesSousLeNom: [...li.querySelectorAll(":scope > .geste")].some((g) => g.getBoundingClientRect().top >= nom.getBoundingClientRect().bottom),
       avant: !!(sym.compareDocumentPosition(nom) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
   }

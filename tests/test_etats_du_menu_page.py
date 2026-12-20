@@ -17,7 +17,8 @@ bureau (1280 px) et au téléphone (390 px, mouvement réduit).
   6. Le symbole « travaille » tourne ; sous `prefers-reduced-motion`, il est
      immobile.
   7. Le symbole se tient sur la première ligne du nom.
-  8. Sous un chantier, la place du symbole ne casse pas un nom court.
+  8. Sous un chantier, la place du symbole ne casse pas un nom court, et ne
+     rejette pas les gestes sous le nom.
 
 Usage : python3 tests/test_etats_du_menu_page.py
 """
@@ -202,6 +203,9 @@ def controler(largeur, m, mouvement_reduit):
     courts = {n: (releve.get(n) or {}).get("lignes") for n in ("alpha-1", "alpha-2")}
     verifier(f"8. {largeur} : sous un chantier, le symbole ne casse pas un nom court",
              all(v == 1 for v in courts.values()), f"lignes={courts}")
+    rejets = {n: (releve.get(n) or {}).get("gestesSousLeNom") for n in ("alpha-1", "alpha-2")}
+    verifier(f"8. {largeur} : sous un chantier, les gestes restent à hauteur du nom",
+             all(v is False for v in rejets.values()), f"rejetés={rejets}")
     anim = (releve.get("travaille") or {}).get("animation")
     if mouvement_reduit:
         verifier(f"6. {largeur} : sous mouvement réduit, « travaille » est immobile", anim == "none", f"animation={anim}")
