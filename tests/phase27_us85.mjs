@@ -22,6 +22,12 @@ const ETAT = `(() => {
       .map((b) => ({ id: b.dataset.ouvrirSession, nom: b.textContent, courant: b.getAttribute("aria-current") === "true" })),
   };
 })()`;
+const DEPLIER = `(() => {
+  const b = document.querySelector("#liste-chantiers-gauche button[data-deplier-projet]");
+  if (!b || b.getAttribute("aria-expanded") === "true") return false;
+  b.click();
+  return true;
+})()`;
 const n = await ouvrirNavigateur();
 try {
   for (const [largeur, mobile] of [[1280, false], [390, true]]) {
@@ -29,6 +35,9 @@ try {
     await n.s("Page.navigate", { url });
     await attendre(2000);
     if (mobile) { await n.evaluer(`document.getElementById("bouton-conversations").click()`); await attendre(400); }
+    // US-110 : le projet est replié par défaut — on le déplie (une fois : le
+    // serveur le retient) pour mesurer ses carnets.
+    if (await n.evaluer(DEPLIER)) await attendre(600);
     emettre({ scenario: `${largeur}:ouverture`, ...(await n.evaluer(ETAT)) });
   }
   await n.s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
