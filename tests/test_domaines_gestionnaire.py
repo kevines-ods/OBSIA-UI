@@ -109,6 +109,7 @@ DOMAINES = {
     "chantiers": {
         "_get_chantiers", "_get_carnet", "_chantier_json", "_get_equipes", "_equipe_json",
         "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
+        "_post_deplie",
     },
     # T4-2 : la file des demandes déposées sans écran.
     "demandes": {"_demande_json", "_get_demandes", "_get_demande", "_post_demandes"},
@@ -196,7 +197,8 @@ try:
     # → 154 : le cookie de flux (2026-12-16) ; → 157 : le relais (R1, 2026-12-16) ;
     # → 158 : la relance d'un sous-agent à sa limite (R3, 2026-12-17) ;
     # → 159 : le « lu » d'une conversation (M2 du menu, 2026-12-20).
-    verifier("les 159 méthodes du gestionnaire sont toutes réparties", len(tout) == 159, len(tout))
+    # → 160 : le repli d'un projet du menu (US-110, 2026-12-20).
+    verifier("les 160 méthodes du gestionnaire sont toutes réparties", len(tout) == 160, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
