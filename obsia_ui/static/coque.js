@@ -441,11 +441,10 @@ function rendreConversations() {
   afficherVersionCourante();
   afficherChoixVersionCourante();
   const liste = document.getElementById("liste-sessions");
-  const dossiersEnCours = new Set(derniereListeChantiers.map((c) => c.dossier));
-  const sansChantier = derniereListeSessions.filter((s) => {
-    if (!s.chantier) return true;
-    return !dossiersEnCours.has(dossierDeCarnet(s.chantier));
-  });
+  // M3 (US-104) : une conversation vit sous son carnet s'il est ouvert ; sans
+  // carnet, ou carnet clos, elle reste dans « Sessions ».
+  const carnetsOuverts = carnetsEnCours();
+  const sansChantier = derniereListeSessions.filter((s) => !s.chantier || !carnetsOuverts.has(s.chantier));
   const avecChantier = derniereListeSessions.some((s) => s.chantier);
   liste.innerHTML = sansChantier.length
     ? sansChantier.map((s) => `
@@ -464,86 +463,70 @@ function rendreConversations() {
     : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
 }
 
-// US-73 (phase 25, tranche F1, amende US-68) : « Chantiers en cours » liste
-// les **chantiers du coffre** — le nom du chantier en premier, la date et
-// l'heure de la dernière session en dessous — même quand le chantier n'a
-// aucune session ouverte. Un clic rouvre la dernière session du chantier si
-// elle existe, ouvre une session neuve sur ce chantier sinon. Les gestes
-// renommer/supprimer ne s'appliquent qu'aux sessions : présents sur une ligne
-// avec session (ils visent la dernière), absents sans session.
-// Tri : le chantier avec la session la plus récente en premier ; les chantiers
-// sans session à la fin, triés par `modifie_le` du carnet (le plus récent
-// d'abord — c'est aussi l'ordre de `GET /chantiers`).
-// Le chantier est le **dossier** : une session porte le carnet de sa naissance,
-// mais `GET /chantiers` rend une entrée par dossier (le carnet le plus récent
-// le représente). La dernière session se cherche donc par **dossier** — un
-// chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
-// US-86 : les chantiers dont la liste des carnets est dépliée (par dossier).
-const carnetsDeplies = new Set();
+// Les carnets ouverts de tous les projets de « Chantiers en cours ».
+function carnetsEnCours() {
+  const ouverts = new Set();
+  for (const c of derniereListeChantiers) for (const k of c.carnets || []) ouverts.add(k.carnet);
+  return ouverts;
+}
 
+const ICONE_RENOMMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const ICONE_SUPPRIMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const ICONE_CARNET = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+// M3 (US-104) : « Chantiers en cours » range **une ligne par carnet ouvert**
+// sous le nom de son projet — une conversation par carnet, le dossier n'étant
+// que son contexte (cadrage, « Le menu Conversations »). La ligne du projet
+// n'est qu'un titre : son nom, le nombre de carnets ouverts, le symbole le plus
+// urgent de ses conversations (US-103) ; elle ne s'ouvre pas. Chaque carnet :
+// le symbole de sa conversation, son titre, « agent · date » de la
+// conversation ou « agent · aucune session ». Un clic sur le titre rouvre sa
+// conversation, ou en ouvre une neuve sur ce carnet ; l'icône du carnet ouvre
+// sa lecture (US-87) ; renommer et supprimer visent sa conversation, s'il en a
+// une.
+// Tri : le projet dont une conversation est la plus récente en premier ; les
+// projets sans conversation ensuite, par `modifie_le` (l'ordre de
+// `GET /chantiers`). Sous un projet, même règle pour ses carnets.
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
-  // Dernière session par chantier (dossier) : pour chaque session avec un
-  // chantier, celle dont `cree` est le plus grand.
-  const dernieres = new Map();
+  // La conversation de chaque carnet — la plus récente, s'il en restait deux
+  // d'avant M3.
+  const parCarnet = new Map();
   for (const s of derniereListeSessions) {
     if (!s.chantier) continue;
-    const dossier = dossierDeCarnet(s.chantier);
-    if (!dossier) continue;
-    const courant = dernieres.get(dossier);
-    if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(dossier, s);
+    const courant = parCarnet.get(s.chantier);
+    if (!courant || (s.cree || 0) > (courant.cree || 0)) parCarnet.set(s.chantier, s);
   }
-  const lignes = [...derniereListeChantiers].sort((a, b) => {
-    const sa = dernieres.get(a.dossier), sb = dernieres.get(b.dossier);
-    // Un chantier avec session passe devant un chantier sans session ; entre
-    // deux chantiers avec session, la session la plus récente gagne ; entre
-    // deux sans session, `modifie_le` départage (le carnet touché en dernier
-    // en premier — `GET /chantiers` les rend déjà dans cet ordre).
+  const ordre = (a, b) => {
+    const sa = parCarnet.get(a.carnet), sb = parCarnet.get(b.carnet);
     if (sa && !sb) return -1;
     if (!sa && sb) return 1;
     if (sa && sb) return (sb.cree || 0) - (sa.cree || 0);
     return (b.modifie_le || 0) - (a.modifie_le || 0);
-  });
-  liste.innerHTML = lignes.length
-    ? lignes.map((c) => {
-      const s = dernieres.get(c.dossier);
-      // Le bouton porte toujours `data-chantier` (le carnet, l'identité que le
-      // serveur attend pour ouvrir) ; avec une session, il porte aussi
-      // `data-ouvrir-session` — l'écouteur du panneau teste `ouvrirSession`
-      // en premier, le clic rouvre alors la dernière session au lieu d'en
-      // créer une neuve.
-      const courant = s && s.id === idSessionCourante;
-      // US-85 : un projet qui a plusieurs conversations les montre dépliées
-      // sous lui, la plus récente en tête ; chacune s'ouvre d'un clic.
-      const siennes = derniereListeSessions.filter((x) => x.chantier && dossierDeCarnet(x.chantier) === c.dossier)
-        .sort((a, b) => (b.cree || 0) - (a.cree || 0));
-      const depliees = siennes.length > 1 ? `
-        <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
-          <li>${symboleEtat(x.etat)}<div class="bloc-nom"><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
-          <span class="sous">${formaterDate(x.cree || 0)}</span></div>
-          <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-          <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
-        </ul>` : "";
-      const carnets = c.carnets || [];
-      const deplie = carnetsDeplies.has(c.dossier);
-      const boutonCarnets = carnets.length ? `
-        <button type="button" class="geste bouton-carnets" data-carnets="${attribut(c.dossier)}" aria-expanded="${deplie ? "true" : "false"}"
-          aria-label="Carnets en cours de « ${attribut(c.nom)} » (${carnets.length})" title="Carnets en cours (${carnets.length})"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="compte">${carnets.length}</span></button>` : "";
-      const listeCarnets = deplie ? `
-        <ul class="sous-carnets" aria-label="Carnets en cours de ${attribut(c.nom)}">${carnets.map((k) => `
-          <li><button type="button" class="nom-carnet" data-lire-carnet="${attribut(k.carnet)}"${k.carnet === carnetAffiche ? ' aria-current="true"' : ""}>${echapper(k.titre || k.carnet.split("/").pop())}</button>
-          <span class="sous">${echapper(k.agent)} · ${formaterDate(k.modifie_le || 0)}</span></li>`).join("")}
-        </ul>` : "";
+  };
+  const projets = derniereListeChantiers.map((c) => {
+    const carnets = [...(c.carnets && c.carnets.length ? c.carnets : [{ carnet: c.carnet, titre: c.nom, agent: c.agent, modifie_le: c.modifie_le }])].sort(ordre);
+    return { c, carnets, tete: carnets[0] };
+  }).sort((a, b) => ordre(a.tete, b.tete));
+  liste.innerHTML = projets.length
+    ? projets.map(({ c, carnets }) => {
+      const siennes = carnets.map((k) => parCarnet.get(k.carnet)).filter(Boolean);
+      const lignes = carnets.map((k) => {
+        const s = parCarnet.get(k.carnet);
+        const titre = k.titre || k.carnet.split("/").pop();
+        return `
+          <li>${symboleEtat(s ? s.etat : "repos")}<div class="bloc-nom"><button type="button" class="nom-conv" data-chantier="${attribut(k.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${s && s.id === idSessionCourante ? ' aria-current="true"' : ""} title="${attribut(k.carnet)}">${echapper(titre)}</button>
+          <span class="sous">${echapper(k.agent || "")} · ${s ? formaterDate(s.cree || 0) : "aucune session"}</span></div>
+          <button type="button" class="geste" data-lire-carnet="${attribut(k.carnet)}"${k.carnet === carnetAffiche ? ' aria-current="true"' : ""} aria-label="Lire le carnet « ${attribut(titre)} »" title="Lire le carnet">${ICONE_CARNET}</button>${s ? `
+          <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer">${ICONE_RENOMMER}</button>
+          <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer">${ICONE_SUPPRIMER}</button>` : ""}</li>`;
+      }).join("");
       return `
-      <li>
-        ${symboleEtat(plusUrgent(siennes))}
-        <div class="bloc-nom">
-          <button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${courant ? ' aria-current="true"' : ""} title="${attribut(c.dossier)}">${echapper(c.nom)}</button>
-          <span class="sous">${s ? formaterDate(s.cree || 0) : "aucune session"}</span>
-        </div>
-        ${s ? `
-        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${boutonCarnets}${listeCarnets}${depliees}
+      <li class="projet">
+        <div class="ligne-projet">${symboleEtat(plusUrgent(siennes))}<div class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
+          <span class="sous">${carnets.length} carnet${carnets.length > 1 ? "s" : ""} ouvert${carnets.length > 1 ? "s" : ""}</span></div></div>
+        <ul class="carnets-du-projet" aria-label="Carnets ouverts de ${attribut(c.nom)}">${lignes}
+        </ul>
       </li>`;
     }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
@@ -626,20 +609,7 @@ document.getElementById("bouton-retracter-conversations").onclick = () => bascul
 document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-73 : les gestes renommer/supprimer sont des boutons — traités en
   // premier, ils ne doivent pas déclencher l'ouverture du chantier.
-  // US-86/87 : déplier les carnets d'un chantier, puis en lire un.
-  const deplier = e.target.closest ? e.target.closest("button[data-carnets]") : null;
-  if (deplier) {
-    // Le rendu remplace le bouton cliqué : détaché du DOM, il ferait croire au
-    // « clic à côté » du document que le clic est sorti du panneau, qui se
-    // refermerait sur téléphone. Le geste s'arrête donc ici.
-    e.stopPropagation();
-    const dossier = deplier.dataset.carnets;
-    if (carnetsDeplies.has(dossier)) carnetsDeplies.delete(dossier); else carnetsDeplies.add(dossier);
-    rendreChantiersEnCours();
-    const meme = document.querySelector(`button[data-carnets="${CSS.escape(dossier)}"]`);
-    if (meme) meme.focus();
-    return undefined;
-  }
+  // US-87, M3 : l'icône d'un carnet ouvre sa lecture.
   const lire = e.target.closest ? e.target.closest("button[data-lire-carnet]") : null;
   if (lire) return lireCarnet(lire.dataset.lireCarnet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;

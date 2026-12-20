@@ -341,7 +341,7 @@
   #panneau-gauche li > .etat.travaille, #panneau-gauche li > .etat.nouvelle { color: var(--accent); }
   #panneau-gauche li > .etat.travaille svg { animation: tourne-etat 1.2s linear infinite; }
   @keyframes tourne-etat { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { #panneau-gauche li > .etat.travaille svg { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #panneau-gauche li > .etat.travaille svg, #panneau-gauche .ligne-projet > .etat.travaille svg { animation: none; } }
   #panneau-gauche li .bloc-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
   #panneau-gauche li .bloc-nom .sous { font-size: .72rem; color: var(--text-muted); }
   /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
@@ -931,16 +931,19 @@
   .alerte-contexte { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-left-width: 3px; border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .alerte-contexte .compte { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
 
-  /* US-86/87 : les carnets d'un chantier, et le carnet lu. */
-  /* La ligne d'un chantier passe à la ligne : ses listes dépliées (carnets,
-     conversations) prennent toute la largeur sous le nom, pas à côté. */
-  #liste-chantiers-gauche > li { flex-wrap: wrap; }
-  #panneau-gauche .bouton-carnets { display: inline-flex; align-items: center; gap: 3px; flex: none; }
-  #panneau-gauche .sous-carnets .sous { font-size: .72rem; color: var(--text-muted); }
-  #panneau-gauche .bouton-carnets .compte { font-size: .72rem; }
-  #panneau-gauche ul.sous-carnets { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--accent, var(--border)); flex-basis: 100%; }
-  #panneau-gauche .sous-carnets li { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0; }
-  #panneau-gauche .sous-carnets .nom-carnet { font-size: .85rem; text-align: left; white-space: normal; }
+  /* M3 (US-104) : un projet de « Chantiers en cours » est un titre, ses
+     carnets ouverts une ligne chacun sous lui ; le carnet lu (US-87). */
+  #liste-chantiers-gauche > li.projet { display: block; }
+  #panneau-gauche .ligne-projet { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0 2px; }
+  #panneau-gauche .ligne-projet > .etat { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; }
+  #panneau-gauche .ligne-projet > .etat svg { width: 14px; height: 14px; }
+  #panneau-gauche .ligne-projet > .etat.attend { color: var(--warn); }
+  #panneau-gauche .ligne-projet > .etat.echec { color: var(--error); }
+  #panneau-gauche .ligne-projet > .etat.travaille, #panneau-gauche .ligne-projet > .etat.nouvelle { color: var(--accent); }
+  #panneau-gauche .ligne-projet > .etat.travaille svg { animation: tourne-etat 1.2s linear infinite; }
+  #panneau-gauche .bloc-projet { display: flex; flex-direction: column; min-width: 0; padding-left: 10px; }
+  #panneau-gauche .nom-projet { font-family: Inter, sans-serif; font-weight: 600; font-size: .875rem; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+  #panneau-gauche ul.carnets-du-projet { list-style: none; margin: 0 0 6px 7px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
   #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
