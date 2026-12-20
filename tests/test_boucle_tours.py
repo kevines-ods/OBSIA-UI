@@ -134,6 +134,12 @@ def main():
     fil.start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
+        def liberer():
+            # M3 (US-104) : toutes les équipes de la suite visent le même carnet ;
+            # un scénario qui veut une conversation neuve supprime les autres.
+            for s_ in [s_ for s_ in srv.dependances.magasin.lister() if s_.chantier == CARNET]:
+                requete("POST", f"{base}/sessions/{s_.id}/suppression", {})
+
         # 1-3. le parcours complet
         _, s = requete("POST", f"{base}/sessions", {"equipe": "scripte"})
         sid = s["id"]
@@ -174,6 +180,7 @@ def main():
 
         # 4. seconde demande puis arrêt
         n = len(vus)
+        liberer()
         _, s2 = requete("POST", f"{base}/sessions", {"equipe": "bavard"})
         sid2 = s2["id"]
         requete("POST", f"{base}/sessions/{sid2}/boucle", {"demande": "cadrer"})
@@ -191,6 +198,7 @@ def main():
         verifier("4. aucun tour de membre", all(a == "assistant" for a, _, _ in vus[n:]), f"{vus[n:]}")
 
         def parcours_jusqu_a_revue(equipe):
+            liberer()
             _, s_ = requete("POST", f"{base}/sessions", {"equipe": equipe})
             requete("POST", f"{base}/sessions/{s_['id']}/boucle", {"demande": "cadrer"})
             verifier(f"{equipe} en revue", attendre(lambda: phase(base, s_["id"])[1].get("phase") == "revue"))
