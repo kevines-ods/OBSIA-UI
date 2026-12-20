@@ -117,6 +117,9 @@ try:
     verifier("une conversation de chantier part sur la version de départ de son agent",
              code in (200, 201) and s.get("version_id") == vb["id"], f"{code} {s.get('version_id')} {s.get('erreur', '')}")
 
+    # M3 (US-104) : une conversation par carnet — la suivante sur ce carnet
+    # serait redirigée vers celle-ci ; elle est supprimée.
+    appel("POST", f"/sessions/{s.get('id')}/suppression", {})
     code, r = appel("POST", "/versions/defaut-agent", {"agent": "batisseur", "version": ""})
     verifier("retirer (version vide)", code == 200 and r.get("defauts_agents") == {}, f"{code} {r}")
     code, s = appel("POST", "/sessions", {"chantier": carnet})
