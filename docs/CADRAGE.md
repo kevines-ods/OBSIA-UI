@@ -230,6 +230,18 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-108** — En tant qu'utilisateur, je veux l'ordre **« Sessions »**, **« Chantiers en cours »**, **« Projets en attente »**, **« Conversations closes »** : les conversations courtes d'abord, pour ne pas en rouvrir une sur un sujet déjà traité ni les laisser s'accumuler.
 - **US-109** — En tant qu'utilisateur, je veux que le menu ressemble à l'aperçu validé : le titre « Conversations » coiffe ses sections, chaque session porte son horodatage, un nom long passe à la ligne au lieu d'être coupé, et l'horodatage commence sous le début du nom.
 - **US-110** — En tant qu'utilisateur, je veux **replier les carnets de chaque projet** de « Chantiers en cours » d'un clic sur sa ligne, repliés par défaut, et retrouver sur tous mes appareils ce que j'ai déplié : le nombre de carnets rendrait sinon le menu illisible.
+- **US-111** — En tant qu'utilisateur, je veux ouvrir **la configuration d'un projet** depuis son nom en haut de la conversation ou depuis « Projets en attente », pour régler le projet avant même d'y ouvrir un carnet.
+- **US-112** — En tant qu'utilisateur, je veux y régler **l'équipe du projet** — chaque agent et sa version —, afin que chaque carnet du projet s'ouvre sur la bonne version sans réglage par conversation.
+- **US-113** — En tant qu'utilisateur, je veux qu'un sous-agent **rende ses constats dans son compte rendu** et que l'agent du carnet les consigne — court au carnet, long dans les documents du projet —, afin que rien n'atterrisse plus dans `EN-VRAC/`.
+- **US-114** — En tant qu'utilisateur, je veux régler par projet **un seuil d'usage du contexte** au-delà duquel l'agent repart dans une session neuve, au premier commit de carnet qui suit, avec le seul carnet pour reprise.
+- **US-115** — En tant qu'utilisateur, je veux que le fil reste à l'écran et qu'**une ligne marque la coupure** avec le commit du carnet, afin de savoir ce que l'agent a encore en tête.
+- **US-116** — En tant qu'utilisateur, je veux qu'**un orchestrateur** voie mes carnets à leurs points clés et me montre, au niveau observateur, ce qu'il enverrait et pourquoi, sans rien envoyer.
+- **US-117** — En tant qu'utilisateur, je veux régler par projet **la priorité, le nombre de carnets actifs au plus et le niveau de l'orchestrateur** (observateur, prudent, autonome).
+- **US-118** — En tant qu'utilisateur, je veux qu'**au niveau prudent** l'orchestrateur rédige ses messages et que je les valide ou refuse en lot.
+- **US-119** — En tant qu'utilisateur, je veux qu'un message de l'orchestrateur soit **signé « orchestrateur »**, porte sa cause (point clé, niveau) et reste retrouvable après coup, refus compris, afin de distinguer une relance automatique d'une consigne de ma part.
+- **US-120** — En tant qu'utilisateur, je veux que l'orchestrateur sache **qu'une PR est ouverte, que sa CI est finie et qu'elle est fusionnée ou fermée**, par la surveillance que l'agent du carnet a demandée.
+- **US-121** — En tant qu'utilisateur, je veux qu'**au niveau autonome** l'orchestrateur relance une étape déjà validée et fasse avancer un carnet après une CI verte, sans m'attendre.
+- **US-122** — En tant qu'utilisateur, je veux qu'au niveau autonome **les sous-agents par défaut du projet partent sans carte** sur leur déclencheur, dans un **budget** réglé par une jauge — de 4 lancements par jour au minimum à « illimité » —, et qu'une limite de fournisseur suspende ces départs.
 
 ## Critères de succès
 
@@ -237,7 +249,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 2. **Aucune désignation de dossier.** Sur une semaine d'usage, le nombre de fois où l'utilisateur a dû désigner son dossier de travail est **zéro** : l'interface l'a trouvé seule à chaque ouverture.
 3. **Ouverture directement sur le bon chantier.** À chaque lancement, l'interface rouvre le chantier en cours — ou propose ses chantiers en cours — sans qu'il ait à le chercher. *En mode simple, elle ne le **choisit** pas et ne le nomme pas : au premier fil, elle part du coffre, sur `assistant` ; ensuite, elle rouvre le fil où l'on était, chantier compris (US-35, US-36).*
 4. **Équipe rappelée en un geste.** L'utilisateur rappelle une équipe enregistrée en **un** geste ; en comparant à ce qu'il avait enregistré, les agents, leurs modèles, leurs rôles, leur ordre et le chantier visé sont **identiques**.
-5. **Les équipes survivent à l'interface.** En supprimant l'interface, puis en la réinstallant, les équipes enregistrées se retrouvent intactes — elles étaient dans le coffre, pas dans l'interface.
+5. **Amendé le 2026-12-21 (orchestrateur, vision Q5 révisée) : une équipe est un réglage d'OBSIA-UI, tenu hors coffre ; la perdre coûte un passage au menu, jamais un savoir — ce qu'une équipe a décidé ou produit vit au carnet (critère 8).** Texte d'origine : **Les équipes survivent à l'interface.** En supprimant l'interface, puis en la réinstallant, les équipes enregistrées se retrouvent intactes — elles étaient dans le coffre, pas dans l'interface.
 6. **La saisie et la copie se comportent normalement.** Dans la zone de message, appuyer sur Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen ; **coller** un texte de plusieurs lignes en conserve les retours à la ligne. Le texte affiché dans le fil se sélectionne et se copie comme n'importe quel autre texte. Observable en tapant, en collant, puis en copiant.
 7. **Rien de lourd n'est nécessaire.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
@@ -319,7 +331,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle.
 - Activer ou désactiver un serveur est un réglage **local à l'interface** : il ne modifie aucune fiche du coffre et ne se propage à personne d'autre.
 - L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre.
-- Une fiche MCP se **déclare par le fil** : on le demande à un agent, qui écrit le fichier dans le dépôt OBSIA selon les règles de celui-ci — rédaction de la fiche, revue, livraison. L'interface porte la conversation et rien de plus : **aucun formulaire de création**. *C'est la même règle pour une équipe ou un skill* (voir « Équipes »).
+- Une fiche MCP se **déclare par le fil** : on le demande à un agent, qui écrit le fichier dans le dépôt OBSIA selon les règles de celui-ci — rédaction de la fiche, revue, livraison. L'interface porte la conversation et rien de plus : **aucun formulaire de création**. *C'est la même règle pour un skill ; une équipe, elle, est devenue un réglage du projet le 2026-12-21* (voir « Équipes »).
 
 **Les fichiers du coffre**
 
@@ -338,7 +350,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - Rappeler une équipe l'installe **telle qu'elle a été enregistrée** ; une modification doit être réenregistrée explicitement pour être retenue.
 - Les équipes s'affichent avec leur nom et le chantier auquel elles sont liées.
 - Si un agent d'une équipe n'existe plus dans le coffre, l'interface le **signale avant de lancer l'équipe**, en le nommant, et propose de le remplacer ou de continuer sans lui — jamais lancer une équipe incomplète en silence.
-- Une équipe **se crée par le fil** : on la demande à un agent, il écrit la donnée dans le coffre (rangée sous le projet OBSIA-UI), selon les règles d'écriture du coffre. L'interface **n'offre aucun formulaire de création** et n'écrit jamais cette donnée elle-même. *Même règle pour un serveur MCP ou un skill.*
+- **Abrogé le 2026-12-21 (orchestrateur, vision Q5 révisée)** : l'équipe d'un projet se règle au menu de sa configuration, hors coffre (US-112). Texte d'origine : Une équipe **se crée par le fil** : on la demande à un agent, il écrit la donnée dans le coffre (rangée sous le projet OBSIA-UI), selon les règles d'écriture du coffre. L'interface **n'offre aucun formulaire de création** et n'écrit jamais cette donnée elle-même. *Même règle pour un serveur MCP ou un skill.*
 - Ce qu'un agent vient d'écrire **se montre** : l'interface relit le coffre, une équipe créée par le fil apparaît sans qu'on ait à relancer l'interface.
 
 **Session et échanges**
@@ -432,7 +444,7 @@ Décidé avec l'utilisateur au terme d'un retour de test sur l'interface modulai
 Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `visionnaire` : **rapproche**.
 
 - **Le canal est un outil MCP fourni par l'interface** (« proposer un sous-agent ») : un appel structuré, qui rend un **accusé** — le compte rendu s'affiche sur la carte, pas dans la réponse de l'outil (T2, 2026-11-03), et revient à l'agent dans un **tour suivant** (T2b, 2026-11-04). Le contrat veut tout MCP déclaré par le coffre : **une fiche entre d'abord dans OBSIA** (`IA/MCP/`), par une PR relue par l'utilisateur, le `visionnaire` et le `contradicteur` ; les agents qui y ont droit la déclarent, une version la coche (phase 21).
-- **Valider avant de partir** : la carte est une demande de permission, comme `request_permission` ; rien ne part sans clic.
+- **Valider avant de partir** : la carte est une demande de permission, comme `request_permission` ; rien ne part sans clic. *Exception du 2026-12-21 (orchestrateur, US-122) : un sous-agent par défaut du projet, lancé par le **code** de l'orchestrateur sur son déclencheur, au niveau autonome et dans le budget, part sans carte ; ce qu'un agent propose garde sa carte.*
 - **Lecture seule par défaut, contexte minimal** : le gain de jetons vient de là ; l'absence du contrat est sans risque tant qu'il n'écrit pas. Le droit d'écrire se donne **par version**, et charge le contrat.
 - **Un seul à la fois** ; l'orchestration reste dans l'interface, aucun format d'équipe ni ordonnanceur n'entre dans OBSIA.
 - **Arrêter** coupe le processus du sous-agent **et répond** à l'appel en attente (« arrêté par l'utilisateur ») ; un délai fait de même ; un redémarrage de l'interface marque le bloc « interrompu ». L'état d'un sous-agent vit dans la mémoire du serveur : il ne survit pas à un redémarrage, et c'est dit.
@@ -445,7 +457,7 @@ Décidé avec l'utilisateur au terme d'une interrogation, contrôle de cap du `v
 Décidé avec l'utilisateur au terme d'une interrogation (US-91 à US-94), contrôle de cap du `visionnaire` : **rapproche**.
 
 - **Seul l'agent est prévenu** : aucune notification au téléphone.
-- **C'est l'agent qui demande**, jamais une surveillance automatique de toute PR : un réveil ne tombe que dans une conversation qui attend.
+- **C'est l'agent qui demande**, jamais une surveillance automatique de toute PR : un réveil ne tombe que dans une conversation qui attend. *Élargi le 2026-12-21 (orchestrateur, US-120) : la surveillance demandée suit aussi la PR jusqu'à sa fusion ou sa fermeture et prévient l'orchestrateur ; elle reste demandée par l'agent, et une PR ouverte à la main échappe à l'orchestrateur.*
 - **La surveillance tient au commit demandé**, pas à la tête de la PR : un nouveau push est une nouvelle demande ; une CI annulée par GitHub se dit « annulé ». Le verdict ne porte jamais sur un commit que l'agent n'a pas nommé.
 - **Un refus de lancement n'est pas un échec du code** : « n'a pas tourné » (facturation, permissions, quota) se distingue de « rouge ». Le verdict ne joint aucun extrait de journal, seulement son lien.
 - **Le réveil est celui des sous-agents** : même attente d'une conversation libre, et il **compte** dans la même limite de réveils consécutifs sans message de l'utilisateur — pas de boucle pousser-attendre-corriger sans humain.
@@ -475,7 +487,25 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; co
 - **Un échec lu ne s'affiche plus** (M2, 2026-12-20) : le fil dit l'erreur et propose la suite ; le menu n'a plus à la crier une fois vue. Une attente, elle, reste tant que personne n'a tranché.
 - **Un projet se replie, replié par défaut** (2026-12-20, après M3 en service) : une ligne par carnet devient illisible avec le nombre de carnets. La ligne du projet cesse d'être un simple titre : elle replie ses carnets, montre replié le symbole le plus urgent, et ce qui est déplié vit au serveur, comme le « lu » (US-110).
 - **« Projets en attente » ne liste pas de carnets** : les carnets clos se comptent par dizaines ; le module coffre explore déjà le coffre.
-- **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux.
+- **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux. *Le 2026-12-21, les réglages vont au projet (« L'orchestrateur de chantiers ») ; l'exclusion tient pour la conversation.*
+
+### L'orchestrateur de chantiers (2026-12-21)
+
+Décidé avec l'utilisateur au terme d'une interrogation (US-111 à US-122, questions Q1 à Q9 du carnet du chantier) ; contrôle de cap du `visionnaire` du même jour : **rapproche**. Deux tensions qu'il n'avait pas vues — la porte Q5 rangeait la composition d'une équipe dans le coffre, et un signal d'abandon de Q2 nommait les équipes — sont levées par une révision de la vision du même jour : une équipe et une configuration sont des réglages, pas du savoir.
+
+- **Une compétence d'OBSIA-UI seule** : code, prompt et priorités vivent dans l'interface ; aucun agent ni skill nouveau dans OBSIA. Le contrat reçoit **une ligne générique par PR** (§3, §7.2) : le programme qui lance l'agent peut porter une demande au nom de l'utilisateur, au niveau qu'il lui a accordé, et le dit.
+- **Un orchestrateur pour tout le coffre**, une file d'attente unique ; la boucle d'équipe reste **dans un carnet** (`orchestration-equipe`), l'orchestrateur travaille **entre carnets**.
+- **Un cycle sans mémoire** : point clé → entrée fixe (configurations, file d'attente calculée par le code, événement, dernière entrée du carnet, journal des refus et corrections) → un appel sans outil, sous schéma imposé → messages proposés ou envoyés → fin. Un cycle à la fois ; un message en attente est rangé, le cycle ne l'attend pas.
+- **Les points clés** : commit de carnet portant « Étape en cours : », PR ouverte, CI finie, PR fusionnée ou fermée, conversation en attente ou en erreur, carnet clos.
+- **Les niveaux** : observateur (il voit, n'envoie rien), prudent (il rédige, l'utilisateur valide en lot), autonome (il relance une étape validée, lance les sous-agents par défaut, avance après une CI verte ; carte pour ouvrir un carnet, changer une priorité, écrire hors carnet et worktree). **Jamais** : fusionner une PR, `sudo`, supprimer, toucher un secret.
+- **Un seul niveau de réglages, le projet** : équipe et versions, sous-agents par défaut (qui, version, déclencheur), priorité, carnets actifs au plus, niveau, budget, seuil de réinitialisation. Rangés au dossier de données de l'interface, comme les versions, jamais dans le coffre. Une conversation hors projet n'a pas d'orchestrateur.
+- **Un message de l'orchestrateur est signé** « orchestrateur », au fil et à l'injection, porte sa cause et se journalise hors coffre, refus compris. L'agent sait ce que vaut ce rôle : une relance dans l'étape validée, jamais une demande nouvelle. Il ne passe pas par le courrier.
+- **Un sous-agent n'écrit plus ses constats** : il les rend au compte rendu ; l'agent du carnet, réveillé, les consigne (court au carnet, long dans `documents/relectures/` du projet, preview du contrat). `EN-VRAC/` ne reçoit plus rien d'un sous-agent.
+- **Le budget compte les lancements sans carte**, par jour et par projet — jauge de 4 à « illimité » ; au-delà, le sous-agent attend avec sa carte. Une limite de fournisseur lue suspend aussi ces départs jusqu'à l'heure de reprise. Un plafond de jetons est écarté : faux pour un agent ACP.
+- **La réinitialisation programmée n'est ni US-27 ni la reprise R1** : au premier commit de carnet portant « Étape en cours : » qui suit le passage du seuil, une fois le tour fini, l'agent repart en session neuve avec le seul bloc carnet de R1, sans transcription ; le fil reste, une ligne marque la coupure. Un agent qui ne commite pas n'est jamais réinitialisé ; le seuil est estimé pour un agent ACP.
+- **Le modèle de l'orchestrateur se mesure** : un banc de 10 cas, seuil 9/10 ; un modèle local est plausible dans cette forme.
+- **Vision Q9** : un départ sans carte n'est jamais plus large pour un modèle distant que pour un modèle local, et il se voit à l'écran.
+- **Hors périmètre** : fusionner une PR ; sonder GitHub sans demande d'un agent ; réglages par conversation ; un plafond de jetons ou d'euros.
 
 ## Notes
 

@@ -1935,3 +1935,169 @@ rapproche.
 - Le menu de réglages propre à chaque conversation (chantier des sous-agents
   sans carte en Dangereux) ; la liste des carnets clos dans le menu ; une
   notification hors de l'interface pour l'état `attend`.
+
+## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
+
+Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
+voit à leurs points clés, gère les priorités et envoie des messages dans les
+conversations, et une configuration propre à chaque projet. Remplace le
+gestionnaire libre du chantier « magentic », gelé. Cadrage : US-111 à US-122
+et « L'orchestrateur de chantiers » dans les décisions produit. Porte 3
+franchie et découpage validé par l'utilisateur le 2026-12-21 ; contrôle de cap
+du `visionnaire` : **rapproche**, après révision de la vision (Q5, signal de
+Q2).
+
+### Décisions structurantes
+
+- **La configuration d'un projet** : un objet par projet, clé = nom du dossier
+  du projet dans le coffre ; champs `equipe` (agent → version), `sous_agents`
+  (liste de {version, déclencheur parmi `fin de tranche`, `plan`}),
+  `priorite` (entier), `carnets_actifs_max` (entier), `niveau` parmi
+  `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou `illimite`),
+  `seuil_reinitialisation` (pourcentage ou absent). Rangé au dossier de
+  données de l'interface, comme les versions ; jamais dans le coffre. Un
+  champ absent prend sa valeur par défaut, dite au menu : niveau
+  `observateur`, budget 4, pas de seuil, pas de sous-agent.
+- **Le point clé** : un événement `{type, projet, carnet (chemin relatif au
+  coffre), conversation, horodatage, détail}` ; `type` parmi `etape`
+  (commit de carnet portant « Étape en cours : »), `pr_ouverte`, `ci_finie`,
+  `pr_fusionnee`, `pr_fermee`, `attente`, `erreur`, `carnet_clos`.
+- **Le cycle** : entrée fixe (configurations, file d'attente calculée par le
+  code, événement, dernière entrée du carnet, journal des refus et
+  corrections) → un appel sans outil, sous schéma imposé → une liste de
+  messages `{conversation, texte, cause}` → fin. Aucune conversation
+  persistante ; un cycle à la fois.
+- **Le journal de l'orchestrateur** : une ligne par message — proposé,
+  envoyé, refusé, corrigé — avec sa cause et son niveau ; au dossier de
+  données de l'interface, jamais dans le coffre.
+- **Le rôle `orchestrateur`** : un auteur de tour de plus, à côté de la
+  personne, du courrier et du réveil, rendu avec son style au fil et injecté
+  à l'agent avec sa signature et sa cause.
+- **Le compteur de budget** : lancements sans carte par projet et par jour
+  local, remis à zéro à minuit ; survit au redémarrage.
+
+### Tranches
+
+- O1 — la configuration d'un projet, minimale. *Livre* : le menu s'ouvre
+  depuis le nom du projet en haut de la conversation et depuis « Projets en
+  attente » ; il règle l'équipe (agent → version) ; un carnet du projet
+  s'ouvre sur la version de son agent ; la lecture des équipes dans le coffre
+  est retirée. *Critères* : régler la version d'un agent, ouvrir un carnet de
+  cet agent → la session porte cette version ; un agent hors équipe → la
+  version par défaut, et c'est dit ; configuration conservée au redémarrage ;
+  rien n'est écrit dans le coffre ; un projet sans carnet se règle depuis
+  « Projets en attente ». *Consomme* : les versions, le menu Conversations.
+  *Produit* : l'objet configuration ci-dessus, lisible par les tranches
+  suivantes. *Focus de revue* : version supprimée après réglage (mauvaise
+  entrée) ; projet renommé ou disparu du coffre (vide) ; deux appareils qui
+  enregistrent en même temps (ordre) ; fichier de configuration illisible
+  (le service démarre, le menu le dit). *Bloquée par* : rien.
+- O2 — les constats passent par le compte rendu. *Livre* : un sous-agent ne
+  reçoit plus de dossier d'écriture dans `EN-VRAC/` ; son ticket lui demande
+  de tout rendre au compte rendu ; le réveil du délégant lui demande de
+  consigner les constats (court au carnet, long dans `documents/relectures/`
+  du projet, avec le preview du contrat). *Critères* : un sous-agent qui
+  tente d'écrire dans `EN-VRAC/` est refusé ; le texte du réveil porte la
+  consigne et le chemin du carnet ; une conversation sans carnet → la
+  consigne dit d'écrire au journal de `_MAINTENANCE/`. *Consomme* : le réveil
+  T2b, le bac à sable. *Produit* : un sous-agent sans écriture dans le
+  coffre. *Focus de revue* : compte rendu vide ou tronqué (vide, extrême) ;
+  version de sous-agent qui avait le droit d'écrire (mauvaise entrée).
+  *Bloquée par* : rien.
+- O3 — la réinitialisation programmée. *Livre* : le seuil se règle au menu ;
+  passé le seuil, au premier commit de carnet portant « Étape en cours : »,
+  une fois le tour fini, l'agent repart dans une session neuve qui ne reçoit
+  que le bloc carnet ; le fil reste ; une ligne « contexte réinitialisé après
+  le commit <sha> » marque la coupure. *Critères* : faux fournisseur, usage
+  au-dessus du seuil, commit de carnet → session neuve sans transcription,
+  bloc carnet avec l'étape au mot près, ligne de coupure ; sous le seuil →
+  rien ; au-dessus sans commit → rien, la jauge alerte ; jamais au milieu
+  d'un tour. *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
+  *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
+  par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
+  rapprochés (même geste deux fois) ; carnet sans « Étape en cours » (vide) ;
+  agent ACP dont le compte est estimé. *Bloquée par* : O1.
+- O4 — l'orchestrateur observateur. *Livre* : les points clés des carnets
+  (`etape`, `attente`, `erreur`, `carnet_clos`) déclenchent un cycle ; la file
+  d'attente tient compte de la priorité et des carnets actifs au plus ; les
+  messages proposés s'affichent dans un panneau de l'orchestrateur, avec leur
+  cause, et se journalisent ; **rien n'est envoyé**. Le niveau, la priorité et
+  les carnets actifs au plus se règlent au menu. *Critères* : un commit de
+  carnet → un cycle, un message affiché, une ligne de journal ; deux points
+  clés simultanés → deux cycles successifs, jamais parallèles ; une réponse
+  hors schéma → cycle en échec, dit, aucun message ; aucune conversation ne
+  reçoit de tour. *Consomme* : O1, le repérage d'O3, l'appel sous schéma
+  imposé. *Produit* : le point clé, le cycle et le journal ci-dessus.
+  *Focus de revue* : aucun carnet en cours (vide) ; cinquante points clés en
+  rafale (extrême) ; modèle injoignable (mauvaise entrée) ; même commit vu
+  deux fois (même geste deux fois). *Bloquée par* : O1.
+- O5 — le banc « orchestrateur ». *Livre* : dix cas écrits (entrée fixe →
+  messages attendus), rejouables sur toute version ; un modèle retenu s'il en
+  réussit 9. *Critères* : le banc tourne sur au moins un modèle local et un
+  modèle distant, résultats consignés au carnet ; le modèle retenu est réglé
+  comme celui de l'orchestrateur. *Consomme* : le cycle d'O4. *Produit* : le
+  choix du modèle. *Focus de revue* : cas ambigu (deux réponses justes) ;
+  entrée très longue (extrême). *Bloquée par* : O4.
+- O6 — le niveau prudent. *Livre* : les messages proposés attendent une
+  validation en lot ; validés, ils partent en tours `orchestrateur`, signés,
+  avec leur cause ; refusés ou corrigés, ils vont au journal, qui nourrit les
+  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle.
+  *Critères* : valider un lot de trois → trois tours signés dans trois
+  conversations ; en refuser un → rien ne part pour lui, ligne de journal ;
+  l'agent reçoit la signature et la cause ; un message validé vers une
+  conversation occupée attend la fin du tour. *Consomme* : O4. *Produit* :
+  le rôle `orchestrateur`. *Focus de revue* : conversation supprimée entre la
+  proposition et la validation (ordre) ; double validation (même geste deux
+  fois) ; lot vide. *Bloquée par* : O4.
+- O7 — les points clés des PR. *Livre* : la surveillance de C1 suit la PR
+  jusqu'à sa fusion ou sa fermeture et émet `pr_ouverte`, `ci_finie`,
+  `pr_fusionnee`, `pr_fermee` vers l'orchestrateur ; une PR dans OBSIA ajoute
+  à `livraison-git` le rappel de demander la surveillance. *Critères* : faux
+  GitHub local : ouverture, CI verte, fusion → trois points clés sur le bon
+  carnet ; fermeture sans fusion → `pr_fermee` ; l'orchestrateur ne lit
+  jamais GitHub hors d'une surveillance demandée. *Consomme* : C1, O4.
+  *Produit* : les quatre types de point clé PR. *Focus de revue* : PR fusionnée
+  avant la fin de la CI (ordre) ; nouveau push pendant le suivi ; GitHub en
+  5xx. *Bloquée par* : C1 (chantier « l'agent réveillé par la CI »), O4.
+- O8 — la PR du contrat. *Livre* : dans OBSIA, une ligne générique au §7.2 (le
+  programme qui lance l'agent peut porter une demande au nom de l'utilisateur,
+  au niveau qu'il lui a accordé, et le dit) et l'exception au §3 pour une
+  fonctionnalité propre à l'interface, sans nommer l'orchestrateur.
+  *Critères* : vérificateurs d'OBSIA verts ; relue par l'utilisateur, le
+  `visionnaire` et le `contradicteur` ; fusionnée. *Consomme* : rien.
+  *Produit* : l'appui du contrat pour le niveau autonome. *Focus de revue* :
+  une formulation qui ouvrirait la porte à un agent sans fiche (§1).
+  *Bloquée par* : rien.
+- O9 — autonome, les relances. *Livre* : au niveau autonome, les messages
+  dans le périmètre de l'étape validée partent sans validation ; après
+  `ci_finie` verte, l'orchestrateur relance le carnet ; ce qui ouvre un
+  carnet, change une priorité ou écrit hors carnet et worktree garde sa
+  carte. *Critères* : CI verte → un tour signé sans clic, journalisé ; une
+  demande d'ouverture de carnet → carte ; jamais de fusion, `sudo`,
+  suppression ni secret dans un message (contrôle du code, pas du modèle) ;
+  la limite des réveils consécutifs s'applique. *Consomme* : O6, O7, O8.
+  *Produit* : le niveau autonome sans sous-agents. *Focus de revue* : boucle
+  relance → commit → relance (même geste deux fois) ; CI rouge (mauvaise
+  entrée) ; deux carnets du même projet qui finissent ensemble (ordre).
+  *Bloquée par* : O6, O7, O8.
+- O10 — autonome, les sous-agents. *Livre* : sur son déclencheur, un
+  sous-agent par défaut du projet part sans carte, ticket tiré de la
+  configuration et du carnet ; le budget se règle par une jauge de 4 à
+  « illimité » ; au-delà, ou pendant une limite de fournisseur, le sous-agent
+  attend avec sa carte ; le départ se voit au fil. *Critères* : fin de
+  tranche → contradicteur lancé sans carte, bloc visible ; cinquième
+  lancement du jour avec budget 4 → carte ; limite claude lue → carte jusqu'à
+  l'heure de reprise ; compteur conservé au redémarrage, remis à zéro le
+  lendemain ; un modèle distant n'obtient jamais plus sans carte qu'un modèle
+  local (vision Q9). *Consomme* : O2, O9, l'objet limite. *Produit* : le
+  compteur de budget. *Focus de revue* : deux déclencheurs simultanés au
+  dernier lancement du budget (ordre) ; passage de minuit pendant un
+  lancement ; budget réglé à « illimité » puis remis à 4 en cours de journée.
+  *Bloquée par* : O2, O9.
+
+### Hors périmètre
+
+- Fusionner une PR ; sonder GitHub sans demande d'un agent ; des réglages par
+  conversation ; un plafond de jetons ou d'euros ; un agent ou un skill
+  « orchestrateur » dans OBSIA ; la boucle d'équipe dans un carnet
+  (`orchestration-equipe`), qui ne change pas.
