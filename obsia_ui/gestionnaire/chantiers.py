@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from urllib.parse import parse_qs, urlparse
-from .. import chantiers, equipes, vault, disposition as module_disposition, versions as module_versions
+from .. import chantiers, equipes, etats, vault, disposition as module_disposition, versions as module_versions
 from .commun import _agent_equipe_json, version_de_ligne
 
 class ChantiersMixin:
@@ -23,10 +23,11 @@ class ChantiersMixin:
         # chaque chantier se tirent de la même liste (relecture PR #196).
         tous = chantiers.carnets_en_cours(self.deps.config.chemin_coffre)
         trouves = chantiers.lister_chantiers(self.deps.config.chemin_coffre, tous)
+        deplies = etats.deplies(self.deps.config.dossier_donnees).tous()
         self._json(
             200,
             {
-                "chantiers": [self._chantier_json(c, tous) for c in trouves],
+                "chantiers": [self._chantier_json(c, tous, deplies) for c in trouves],
                 # celui sur lequel l'interface ouvre (US-1) — le carnet
                 # touché en dernier, ou rien s'il n'y a aucun chantier
                 "courant": trouves[0].carnet if trouves else None,
@@ -61,7 +62,34 @@ class ChantiersMixin:
                                        chantiers.resume_du_chantier(self.deps.config.chemin_coffre, trouve)),
         })
 
-    def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None) -> dict:
+    def _post_deplie(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """US-110 : déplier ou replier un projet de « Chantiers en cours »,
+        pour tous les appareils. Le projet se désigne par un de ses carnets :
+        l'identifiant qui circule reste le carnet, jamais un dossier."""
+        carnet, deplie = (corps or {}).get("carnet"), (corps or {}).get("deplie")
+        if not isinstance(carnet, str) or not carnet:
+            self._json(400, {"erreur": "il manque le carnet du projet"})
+            return
+        if not isinstance(deplie, bool):
+            self._json(400, {"erreur": "« deplie » vaut true ou false"})
+            return
+        coffre = self.deps.config.chemin_coffre
+        tous = chantiers.carnets_en_cours(coffre)
+        trouve = next((c for c in tous if c.carnet == carnet), None)  # comme `resoudre`, une lecture
+        if trouve is None:
+            self._json(404, {"erreur": "ce carnet n'est pas un carnet en cours du coffre"})
+            return
+        en_cours = {os.path.relpath(c.dossier, coffre) for c in chantiers.lister_chantiers(coffre, tous)}
+        try:
+            retenu = etats.deplies(self.deps.config.dossier_donnees).poser(
+                os.path.relpath(trouve.dossier, coffre), deplie, en_cours)
+        except OSError:
+            self._json(503, {"erreur": "le registre des projets dépliés ne s'écrit pas"})
+            return
+        self._json(200, {"deplie": retenu})
+
+    def _chantier_json(self, chantier: chantiers.Chantier, tous: list | None = None,
+                       deplies: set[str] | None = None) -> dict:
         """Un chantier tel que l'interface le présente.
 
         `dossier` est **relatif à la racine du coffre** : c'est le dossier du
@@ -71,11 +99,14 @@ class ChantiersMixin:
         absolu du serveur ne sort, et l'identifiant qui circule est le
         `carnet` — jamais un dossier.
         """
+        dossier = os.path.relpath(chantier.dossier, self.deps.config.chemin_coffre)
         return {
             "carnet": chantier.carnet,
             "nom": chantier.nom,
             "agent": chantier.agent,
-            "dossier": os.path.relpath(chantier.dossier, self.deps.config.chemin_coffre),
+            "dossier": dossier,
+            # US-110 : replié par défaut, déplié pour tous les appareils
+            "deplie": dossier in (deplies or set()),
             "modifie_le": chantier.modifie_le,
             # ses carnets en cours, relus à chaque appel (US-86)
             "carnets": [

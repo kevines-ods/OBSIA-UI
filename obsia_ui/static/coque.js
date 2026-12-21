@@ -476,9 +476,11 @@ const ICONE_CARNET = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" heig
 
 // M3 (US-104) : « Chantiers en cours » range **une ligne par carnet ouvert**
 // sous le nom de son projet — une conversation par carnet, le dossier n'étant
-// que son contexte (cadrage, « Le menu Conversations »). La ligne du projet
-// n'est qu'un titre : son nom, le nombre de carnets ouverts, le symbole le plus
-// urgent de ses conversations (US-103) ; elle ne s'ouvre pas. Chaque carnet :
+// que son contexte (cadrage, « Le menu Conversations »). La ligne du projet :
+// son nom, le nombre de carnets ouverts, le symbole le plus urgent de ses
+// conversations (US-103) ; elle n'ouvre aucune conversation, elle replie ou
+// déplie ses carnets (US-110) — replié par défaut, l'état venant du serveur
+// pour tous les appareils. Chaque carnet :
 // le symbole de sa conversation, son titre, « agent · date » de la
 // conversation ou « agent · aucune session ». Un clic sur le titre rouvre sa
 // conversation, ou en ouvre une neuve sur ce carnet ; l'icône du carnet ouvre
@@ -509,7 +511,7 @@ function rendreChantiersEnCours() {
     return { c, carnets, tete: carnets[0] };
   }).sort((a, b) => ordre(a.tete, b.tete));
   liste.innerHTML = projets.length
-    ? projets.map(({ c, carnets }) => {
+    ? projets.map(({ c, carnets }, rang) => {
       const siennes = carnets.map((k) => parCarnet.get(k.carnet)).filter(Boolean);
       const lignes = carnets.map((k) => {
         const s = parCarnet.get(k.carnet);
@@ -521,15 +523,33 @@ function rendreChantiersEnCours() {
           <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer">${ICONE_RENOMMER}</button>
           <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer">${ICONE_SUPPRIMER}</button>` : ""}</li>`;
       }).join("");
+      const id = `carnets-du-projet-${rang}`;
       return `
       <li class="projet">
-        <div class="ligne-projet">${symboleEtat(plusUrgent(siennes))}<div class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
-          <span class="sous">${carnets.length} carnet${carnets.length > 1 ? "s" : ""} ouvert${carnets.length > 1 ? "s" : ""}</span></div></div>
-        <ul class="carnets-du-projet" aria-label="Carnets ouverts de ${attribut(c.nom)}">${lignes}
+        <button type="button" class="ligne-projet" data-deplier-projet="${attribut(c.carnet)}" aria-expanded="${c.deplie ? "true" : "false"}" aria-controls="${id}"><span class="chevron" aria-hidden="true">${c.deplie ? "▾" : "▸"}</span>${symboleEtat(plusUrgent(siennes))}<span class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
+          <span class="sous">${carnets.length} carnet${carnets.length > 1 ? "s" : ""} ouvert${carnets.length > 1 ? "s" : ""}</span></span></button>
+        <ul class="carnets-du-projet" id="${id}" aria-label="Carnets ouverts de ${attribut(c.nom)}"${c.deplie ? "" : " hidden"}>${lignes}
         </ul>
       </li>`;
     }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
+}
+
+// US-110 : replier ou déplier un projet. L'écran suit tout de suite ; le
+// serveur le retient pour les autres appareils, et un refus remet l'écran
+// comme il était. Le projet se désigne par son carnet, comme partout.
+function basculerProjet(carnet) {
+  const c = derniereListeChantiers.find((x) => x.carnet === carnet);
+  if (!c) return undefined;
+  const voulu = !c.deplie;
+  const remettre = (etat) => {
+    c.deplie = etat;
+    rendreChantiersEnCours();
+    const b = [...document.querySelectorAll("#liste-chantiers-gauche button[data-deplier-projet]")].find((x) => x.dataset.deplierProjet === carnet);
+    if (b && document.activeElement === document.body) b.focus();
+  };
+  remettre(voulu);
+  return appel("POST", "/chantiers/deplie", { carnet, deplie: voulu }).catch(() => remettre(!voulu));
 }
 
 function chargerChantiersGauche() {
@@ -612,6 +632,8 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-87, M3 : l'icône d'un carnet ouvre sa lecture.
   const lire = e.target.closest ? e.target.closest("button[data-lire-carnet]") : null;
   if (lire) return lireCarnet(lire.dataset.lireCarnet);
+  const projet = e.target.closest ? e.target.closest("button[data-deplier-projet]") : null;
+  if (projet) return basculerProjet(projet.dataset.deplierProjet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
   if (geste) {
     if (geste.dataset.renommerSession) return renommerSession(geste.dataset.renommerSession);

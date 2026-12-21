@@ -165,6 +165,7 @@ METHODES_POST = {
     ("voix", "ecoute"): "_post_ecoute",
     ("voix", "reglages"): "_post_reglages_voix",
     ("voix", "test"): "_post_test_voix",
+    ("chantiers", "deplie"): "_post_deplie",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
     ("mise-a-jour", "redemarrage"): "_post_redemarrage",

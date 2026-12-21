@@ -10,6 +10,7 @@ pas rester figé quand sa cause est partie.
 **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone
 ce qu'on a lu au PC (US-102). Il retient, par conversation, le dernier tour
 fini qu'un écran a montré ; un tour fini après lui est une nouvelle réponse.
+Les projets dépliés du menu (US-110) se rangent de même.
 """
 
 from __future__ import annotations
@@ -71,11 +72,13 @@ def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "", bilan: 
     return "nouvelle" if non_lu else "repos"
 
 
-class Lus:
-    """Le dernier tour lu de chaque conversation, dans `lus.json` (hors coffre)."""
+class _Registre:
+    """Un dictionnaire rangé en JSON au dossier de données (hors coffre)."""
+
+    FICHIER = ""
 
     def __init__(self, dossier_donnees: str):
-        self.chemin = os.path.join(dossier_donnees, "lus.json")
+        self.chemin = os.path.join(dossier_donnees, self.FICHIER)
         self.verrou = threading.Lock()
 
     def _lire(self) -> dict:
@@ -106,6 +109,12 @@ class Lus:
             f.flush()
             os.fsync(f.fileno())
         os.replace(temporaire, self.chemin)
+
+
+class Lus(_Registre):
+    """Le dernier tour lu de chaque conversation, dans `lus.json`."""
+
+    FICHIER = "lus.json"
 
     def tous(self) -> dict:
         """Les « lu » rangés ; rien si le fichier ne se lit pas — le menu
@@ -138,6 +147,37 @@ class Lus:
                 self._ecrire(donnees)
 
 
+class Deplies(_Registre):
+    """Les projets dépliés de « Chantiers en cours » (US-110), par dossier
+    relatif au coffre. Partagé entre appareils comme le « lu » ; replié est
+    le défaut, donc seul un projet déplié est rangé."""
+
+    FICHIER = "projets_deplies.json"
+
+    def tous(self) -> set[str]:
+        """Les dossiers dépliés ; aucun si le fichier ne se lit pas — tout
+        se montre replié, le menu ne tombe pas."""
+        with self.verrou:
+            try:
+                donnees = self._lire()
+            except OSError:
+                return set()
+            return {k for k, v in donnees.items() if v is True}
+
+    def poser(self, dossier: str, deplie: bool, en_cours: set[str]) -> bool:
+        """Déplie ou replie `dossier` et rend l'état retenu. Les projets qui
+        ne sont plus `en_cours` sortent du registre au passage : il ne grossit
+        pas des projets finis."""
+        with self.verrou:
+            donnees = {k: True for k, v in self._lire().items() if v is True and k in en_cours}
+            if deplie:
+                donnees[dossier] = True
+            else:
+                donnees.pop(dossier, None)
+            self._ecrire(donnees)
+            return deplie
+
+
 _LUS: dict[str, Lus] = {}
 _VERROU_LUS = threading.Lock()
 
@@ -149,3 +189,15 @@ def lus(dossier_donnees: str) -> Lus:
         if cle not in _LUS:
             _LUS[cle] = Lus(cle)
         return _LUS[cle]
+
+
+_DEPLIES: dict[str, Deplies] = {}
+
+
+def deplies(dossier_donnees: str) -> Deplies:
+    """Le registre des projets dépliés de ce dossier de données."""
+    cle = os.path.abspath(dossier_donnees)
+    with _VERROU_LUS:
+        if cle not in _DEPLIES:
+            _DEPLIES[cle] = Deplies(cle)
+        return _DEPLIES[cle]

@@ -14,6 +14,9 @@ Routes :
                                   "large"|"personnalise", "mcp"?, "sous_agent"?}
                                   — 400 et rien d'écrit sur un réglage refusé
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
+  POST /chantiers/deplie          déplie ou replie un projet du menu (US-110) :
+                                  {"carnet", "deplie": bool} — pour tous les
+                                  appareils ; replié par défaut
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
@@ -182,6 +185,7 @@ ROUTES_POST = {
     tuple(["voix", "ecoute"]): "_post_ecoute",
     tuple(["voix", "reglages"]): "_post_reglages_voix",
     tuple(["voix", "test"]): "_post_test_voix",
+    tuple(["chantiers", "deplie"]): "_post_deplie",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",

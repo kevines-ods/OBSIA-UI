@@ -929,7 +929,9 @@
   /* M3 (US-104) : un projet de « Chantiers en cours » est un titre, ses
      carnets ouverts une ligne chacun sous lui ; le carnet lu (US-87). */
   #liste-chantiers-gauche > li.projet { display: block; }
-  #panneau-gauche .ligne-projet { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0 2px; }
+  /* US-110 : la ligne du projet replie ses carnets — un bouton, sans fond. */
+  #panneau-gauche .ligne-projet { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0 2px; width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #panneau-gauche .ligne-projet > .chevron { flex: none; width: 12px; margin-top: 1px; font-size: .8rem; color: var(--text-muted); }
   #panneau-gauche .ligne-projet > .etat { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; }
   #panneau-gauche .ligne-projet > .etat svg { width: 14px; height: 14px; }
   #panneau-gauche .ligne-projet > .etat.attend { color: var(--warn); }
@@ -938,7 +940,8 @@
   #panneau-gauche .ligne-projet > .etat.travaille svg { animation: tourne-etat 1.2s linear infinite; }
   #panneau-gauche .bloc-projet { display: flex; flex-direction: column; min-width: 0; padding-left: 10px; }
   #panneau-gauche .nom-projet { font-family: Inter, sans-serif; font-weight: 600; font-size: .875rem; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
-  #panneau-gauche ul.carnets-du-projet { list-style: none; margin: 0 0 6px 7px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
+  /* US-110 : le filet passe sous le symbole du projet, après le chevron (12 px + 4). */
+  #panneau-gauche ul.carnets-du-projet { list-style: none; margin: 0 0 6px 23px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
   #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
@@ -1039,7 +1042,7 @@
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
-    #panneau-gauche li .nom-conv { min-height: 44px; }
+    #panneau-gauche li .nom-conv, #panneau-gauche .ligne-projet { min-height: 44px; }
     /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
        doigt), mais son texte se pose en bas, contre son horodatage : le vide
        passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */

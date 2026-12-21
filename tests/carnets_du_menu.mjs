@@ -1,6 +1,6 @@
 // M3 du chantier « le menu Conversations » (US-104) : « Chantiers en cours »
 // range une ligne par carnet sous son projet, relevé dans un vrai Chromium au
-// bureau puis au téléphone. Ce script ne juge rien : il imprime une ligne JSON
+// bureau puis au téléphone ; depuis US-110, chaque projet se replie. Ce script ne juge rien : il imprime une ligne JSON
 // par étape ; `test_carnets_du_menu_page.py` compare.
 //
 // Usage : node tests/carnets_du_menu.mjs <url avec jeton> <carnet pris> <carnet libre>
@@ -20,9 +20,16 @@ const RELEVE = `(() => {
     const tete = li.querySelector(":scope > .ligne-projet") || li;
     const nom = li.querySelector(".nom-projet");
     const sym = tete.querySelector(".etat");
+    const bouton = nom.closest("button");
+    const ul = li.querySelector(":scope > ul.carnets-du-projet");
     return {
       nom: nom.textContent.trim(),
-      cliquable: !!nom.closest("button") || nom.tagName === "BUTTON" || tete.querySelectorAll(":scope > button, :scope > .bloc-nom button").length > 0,
+      cliquable: !!bouton || tete.querySelectorAll(":scope > button, :scope > .bloc-nom button").length > 0,
+      deplie: bouton ? bouton.getAttribute("aria-expanded") : null,
+      controle: bouton && ul ? bouton.getAttribute("aria-controls") === ul.id : false,
+      chevron: bouton ? (bouton.querySelector(".chevron") || {}).textContent?.trim() || "" : "",
+      haut: bouton ? bouton.getBoundingClientRect().height : 0,
+      carnetsVisibles: !!ul && !ul.hidden && ul.getBoundingClientRect().height > 0,
       sous: (tete.querySelector(".sous") || {}).textContent?.trim() || "",
       etat: sym ? ([...sym.classList].find((c) => c !== "etat") || "repos") : null,
       carnets: [...li.querySelectorAll(":scope > ul.carnets-du-projet > li")].map((k) => {
@@ -58,6 +65,20 @@ const compte = `(async () => {
            parCarnet: Object.fromEntries(liste.filter((s) => s.chantier).map((s) => [s.chantier, s.id])) };
 })()`;
 
+const deplies = `(async () => {
+  const h = { headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token") } };
+  const liste = (await (await fetch("/chantiers", h)).json()).chantiers;
+  return Object.fromEntries(liste.map((c) => [c.nom, c.deplie]));
+})()`;
+
+const clicProjet = (nom) => `(() => {
+  const n = [...document.querySelectorAll("#liste-chantiers-gauche .nom-projet")].find((x) => x.textContent.trim() === ${JSON.stringify(nom)});
+  const b = n && n.closest("button");
+  if (!b) return false;
+  b.click();
+  return true;
+})()`;
+
 const clicCarnet = (carnet) => `(() => {
   const b = [...document.querySelectorAll("#liste-chantiers-gauche button.nom-conv")].find((x) => x.dataset.chantier === ${JSON.stringify(carnet)});
   if (!b) return false;
@@ -73,7 +94,12 @@ async function main() {
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await s("Page.navigate", { url });
   await attendre(2000);
-  emettre({ scenario: "bureau", ...(await evaluer(RELEVE)) });
+  emettre({ scenario: "bureau-replie", ...(await evaluer(RELEVE)), serveur: await evaluer(deplies) });
+
+  // Déplier Alpha : ses carnets se montrent, le serveur le retient.
+  emettre({ scenario: "clic-projet", trouve: await evaluer(clicProjet("Alpha")) });
+  await attendre(800);
+  emettre({ scenario: "bureau", ...(await evaluer(RELEVE)), serveur: await evaluer(deplies) });
 
   // Un carnet qui a sa conversation : le clic l'ouvre, rien n'est créé ni envoyé.
   const avant = await evaluer(compte);
@@ -104,6 +130,11 @@ async function main() {
   await evaluer(`document.getElementById("onglet-conversations").click()`);
   await attendre(600);
   emettre({ scenario: "telephone", ...(await evaluer(RELEVE)) });
+
+  // Replier Alpha au téléphone : le serveur le retient pour tous.
+  await evaluer(clicProjet("Alpha"));
+  await attendre(800);
+  emettre({ scenario: "telephone-replie", ...(await evaluer(RELEVE)), serveur: await evaluer(deplies) });
 }
 
 main()
