@@ -34,6 +34,21 @@ export function adresseAnnoncee(lignes) {
 
 export function emettre(objet) { console.log(JSON.stringify(objet)); }
 
+// US-110 : un projet du menu est replié par défaut. Une mesure de ses carnets
+// le déplie d'abord, d'un clic comme à la main ; le clic redessine la liste,
+// d'où la recherche reprise à chaque tour.
+export async function toutDeplier(evaluer) {
+  for (let i = 0; i < 20; i++) {
+    const reste = await evaluer(`(() => {
+      const b = document.querySelector('#liste-chantiers-gauche button[data-deplier-projet][aria-expanded="false"]');
+      if (b) b.click();
+      return !!b;
+    })()`);
+    if (!reste) return;
+    await attendre(150);
+  }
+}
+
 // Ouvre un navigateur et un onglet ; rend `s` (une commande DevTools sur
 // l'onglet), `evaluer` (une expression dans la page) et `fermer`.
 //

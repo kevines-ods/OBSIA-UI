@@ -6,7 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, emettre, ouvrirNavigateur, toutDeplier } from "./chromium.mjs";
 
 const [url, captures] = process.argv.slice(2);
 if (!url) {
@@ -37,6 +37,7 @@ async function main() {
     await s("Emulation.setDeviceMetricsOverride", { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile });
     await s("Page.navigate", { url });
     await attendre(1800);
+    await toutDeplier(evaluer);
     if (mobile) {
       await evaluer(`document.getElementById("bouton-conversations").click()`);
       await attendre(300);
