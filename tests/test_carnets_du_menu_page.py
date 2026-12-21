@@ -22,7 +22,8 @@ Chromium, au bureau (1280 px) et au téléphone (390 px).
      déplié, `aria-expanded`, cible de 44 px au téléphone) ; tout projet est
      replié par défaut, ses carnets cachés.
  12. Un clic le déplie et le serveur le retient : rechargé au téléphone, Alpha
-     reste déplié, Beta replié ; un clic au téléphone le replie pour tous.
+     reste déplié, Beta replié ; un clic au téléphone le replie pour tous,
+     et le tiroir reste ouvert : le geste ne renvoie pas au fil.
 
 Usage : python3 tests/test_carnets_du_menu_page.py
 """
@@ -264,6 +265,8 @@ def main():
         verifier("10. l'icône ouvre la lecture du carnet", vu.get("lecture", {}).get("affiche") == ALPHA_UN, f"{vu.get('lecture')}")
         controler("téléphone", vu.get("telephone", {}), ids, neuve)
         t = {p["nom"]: p for p in vu.get("telephone-replie", {}).get("projets") or []}
+        verifier("12. … et le tiroir reste ouvert : le clic ne renvoie pas au fil",
+                 vu.get("telephone-replie", {}).get("tiroir") is True, f"{vu.get('telephone-replie', {}).get('tiroir')}")
         verifier("12. replié au téléphone : ses carnets se cachent",
                  (t.get("Alpha") or {}).get("deplie") == "false" and (t.get("Alpha") or {}).get("carnetsVisibles") is False, f"{t.get('Alpha')}")
         verifier("12. … et le serveur le retient pour tous",

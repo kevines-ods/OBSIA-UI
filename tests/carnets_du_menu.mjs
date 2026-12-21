@@ -79,6 +79,9 @@ const clicProjet = (nom) => `(() => {
   return true;
 })()`;
 
+// Le tiroir des conversations, au téléphone : ouvert, ou rendu au fil.
+const TIROIR = `document.getElementById("panneau-gauche").classList.contains("ouvert-mobile")`;
+
 const clicCarnet = (carnet) => `(() => {
   const b = [...document.querySelectorAll("#liste-chantiers-gauche button.nom-conv")].find((x) => x.dataset.chantier === ${JSON.stringify(carnet)});
   if (!b) return false;
@@ -134,7 +137,7 @@ async function main() {
   // Replier Alpha au téléphone : le serveur le retient pour tous.
   await evaluer(clicProjet("Alpha"));
   await attendre(800);
-  emettre({ scenario: "telephone-replie", ...(await evaluer(RELEVE)), serveur: await evaluer(deplies) });
+  emettre({ scenario: "telephone-replie", ...(await evaluer(RELEVE)), serveur: await evaluer(deplies), tiroir: await evaluer(TIROIR) });
 }
 
 main()
