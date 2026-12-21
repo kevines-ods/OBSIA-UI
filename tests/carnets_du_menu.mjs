@@ -29,7 +29,8 @@ const RELEVE = `(() => {
       controle: bouton && ul ? bouton.getAttribute("aria-controls") === ul.id : false,
       chevron: bouton ? (bouton.querySelector(".chevron") || {}).textContent?.trim() || "" : "",
       haut: bouton ? bouton.getBoundingClientRect().height : 0,
-      carnetsVisibles: !!ul && !ul.hidden && ul.getBoundingClientRect().height > 0,
+      // Ce qui s'affiche, pas l'attribut : une règle CSS peut écraser l'attribut hidden.
+      carnetsVisibles: !!ul && getComputedStyle(ul).display !== "none" && ul.getBoundingClientRect().height > 0,
       sous: (tete.querySelector(".sous") || {}).textContent?.trim() || "",
       etat: sym ? ([...sym.classList].find((c) => c !== "etat") || "repos") : null,
       carnets: [...li.querySelectorAll(":scope > ul.carnets-du-projet > li")].map((k) => {
