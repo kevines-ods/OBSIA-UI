@@ -1941,7 +1941,7 @@ rapproche.
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
 voit à leurs points clés, gère les priorités et envoie des messages dans les
 conversations, et une configuration propre à chaque projet. Remplace le
-gestionnaire libre du chantier « magentic », gelé. Cadrage : US-111 à US-122
+gestionnaire libre du chantier « magentic », gelé. Cadrage : US-111 à US-124
 et « L'orchestrateur de chantiers » dans les décisions produit. Porte 3
 franchie et découpage validé par l'utilisateur le 2026-12-21 ; contrôle de cap
 du `visionnaire` : **rapproche**, après révision de la vision (Q5, signal de
@@ -1953,11 +1953,17 @@ Q2).
   du projet dans le coffre ; champs `equipe` (agent → version), `sous_agents`
   (liste de {version, déclencheur parmi `fin de tranche`, `plan`}),
   `priorite` (entier), `carnets_actifs_max` (entier), `niveau` parmi
-  `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou `illimite`),
-  `seuil_reinitialisation` (pourcentage ou absent). Rangé au dossier de
-  données de l'interface, comme les versions ; jamais dans le coffre. Un
-  champ absent prend sa valeur par défaut, dite au menu : niveau
-  `observateur`, budget 4, pas de seuil, pas de sous-agent.
+  `non_suivi`, `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou
+  `illimite`), `seuil_reinitialisation` (pourcentage ou absent). Rangé au
+  dossier de données de l'interface, comme les versions ; jamais dans le
+  coffre. Un champ absent prend sa valeur par défaut, dite au menu : niveau
+  `non_suivi` (affiché « non suivi »), budget 4, pas de seuil, pas de
+  sous-agent.
+- **L'interrupteur de l'orchestration** : un booléen global du dossier de
+  données de l'interface, réglé au menu Configuration, vrai par défaut. Faux :
+  aucun cycle, aucun message, aucun départ sans carte, aucune réinitialisation
+  programmée ; l'équipe, les versions et le journal restent servis ; les
+  configurations ne sont pas touchées.
 - **Le point clé** : un événement `{type, projet, carnet (chemin relatif au
   coffre), conversation, horodatage, détail}` ; `type` parmi `etape`
   (commit de carnet portant « Étape en cours : »), `pr_ouverte`, `ci_finie`,
@@ -2020,17 +2026,23 @@ Q2).
 - O4 — l'orchestrateur observateur. *Livre* : les points clés des carnets
   (`etape`, `attente`, `erreur`, `carnet_clos`) déclenchent un cycle ; la file
   d'attente tient compte de la priorité et des carnets actifs au plus ; les
-  messages proposés s'affichent dans un panneau de l'orchestrateur, avec leur
-  cause, et se journalisent ; **rien n'est envoyé**. Le niveau, la priorité et
-  les carnets actifs au plus se règlent au menu. *Critères* : un commit de
-  carnet → un cycle, un message affiché, une ligne de journal ; deux points
+  messages proposés s'affichent dans le module « Orchestrateur » (projets
+  suivis et niveau, file d'attente, messages, journal), avec leur cause, et se
+  journalisent ; **rien n'est envoyé**. Le niveau (`non_suivi` par défaut), la
+  priorité et les carnets actifs au plus se règlent au menu du projet ;
+  l'interrupteur global, au menu Configuration. *Critères* : un commit de
+  carnet d'un projet suivi → un cycle, un message affiché, une ligne de
+  journal ; le même commit sur un projet `non_suivi` → rien ; deux points
   clés simultanés → deux cycles successifs, jamais parallèles ; une réponse
   hors schéma → cycle en échec, dit, aucun message ; aucune conversation ne
-  reçoit de tour. *Consomme* : O1, le repérage d'O3, l'appel sous schéma
-  imposé. *Produit* : le point clé, le cycle et le journal ci-dessus.
-  *Focus de revue* : aucun carnet en cours (vide) ; cinquante points clés en
-  rafale (extrême) ; modèle injoignable (mauvaise entrée) ; même commit vu
-  deux fois (même geste deux fois). *Bloquée par* : O1.
+  reçoit de tour ; interrupteur éteint → aucun cycle, aucune réinitialisation
+  programmée (O3), configurations intactes, et le rallumer reprend.
+  *Consomme* : O1, le repérage d'O3, l'appel sous schéma imposé. *Produit* :
+  le point clé, le cycle, le journal et l'interrupteur ci-dessus. *Focus de
+  revue* : aucun carnet en cours (vide) ; cinquante points clés en rafale
+  (extrême) ; modèle injoignable (mauvaise entrée) ; même commit vu deux fois
+  (même geste deux fois) ; interrupteur éteint pendant un cycle (ordre : il
+  finit sans rien envoyer). *Bloquée par* : O1.
 - O5 — le banc « orchestrateur ». *Livre* : dix cas écrits (entrée fixe →
   messages attendus), rejouables sur toute version ; un modèle retenu s'il en
   réussit 9. *Critères* : le banc tourne sur au moins un modèle local et un
