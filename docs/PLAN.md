@@ -1951,7 +1951,8 @@ Q2).
 
 - **La configuration d'un projet** : un objet par projet, clé = nom du dossier
   du projet dans le coffre ; champs `equipe` (agent → version), `sous_agents`
-  (liste de {version, déclencheur parmi `fin de tranche`, `plan`}),
+  (liste de {version, déclencheur = un type de point clé ci-dessous ; par
+  défaut `pr_ouverte`, une tranche comme un plan arrivant par une PR}),
   `priorite` (entier), `carnets_actifs_max` (entier), `niveau` parmi
   `non_suivi`, `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou
   `illimite`), `seuil_reinitialisation` (pourcentage ou absent). Rangé au
@@ -2022,7 +2023,9 @@ Q2).
   *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
   par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
   rapprochés (même geste deux fois) ; carnet sans « Étape en cours » (vide) ;
-  agent ACP dont le compte est estimé. *Bloquée par* : O1.
+  agent ACP dont le compte est estimé ; seuil très bas, déjà dépassé à la
+  reprise (extrême : une réinitialisation à chaque commit, le menu doit le
+  dire). *Bloquée par* : O1.
 - O4 — l'orchestrateur observateur. *Livre* : les points clés des carnets
   (`etape`, `attente`, `erreur`, `carnet_clos`) déclenchent un cycle ; la file
   d'attente tient compte de la priorité et des carnets actifs au plus ; les
@@ -2042,7 +2045,9 @@ Q2).
   revue* : aucun carnet en cours (vide) ; cinquante points clés en rafale
   (extrême) ; modèle injoignable (mauvaise entrée) ; même commit vu deux fois
   (même geste deux fois) ; interrupteur éteint pendant un cycle (ordre : il
-  finit sans rien envoyer). *Bloquée par* : O1.
+  finit sans rien envoyer) ; niveau changé pendant un cycle (ordre : le
+  cycle en cours garde le niveau lu à son entrée, le suivant prend le
+  nouveau). *Bloquée par* : O1.
 - O5 — le banc « orchestrateur ». *Livre* : dix cas écrits (entrée fixe →
   messages attendus), rejouables sur toute version ; un modèle retenu s'il en
   réussit 9. *Critères* : le banc tourne sur au moins un modèle local et un
@@ -2096,8 +2101,9 @@ Q2).
   sous-agent par défaut du projet part sans carte, ticket tiré de la
   configuration et du carnet ; le budget se règle par une jauge de 4 à
   « illimité » ; au-delà, ou pendant une limite de fournisseur, le sous-agent
-  attend avec sa carte ; le départ se voit au fil. *Critères* : fin de
-  tranche → contradicteur lancé sans carte, bloc visible ; cinquième
+  attend avec sa carte ; le départ se voit au fil. *Critères* : `pr_ouverte`
+  → contradicteur lancé sans carte, bloc visible ; un sous-agent réglé sur
+  un autre type → rien sur `pr_ouverte` ; cinquième
   lancement du jour avec budget 4 → carte ; limite claude lue → carte jusqu'à
   l'heure de reprise ; compteur conservé au redémarrage, remis à zéro le
   lendemain ; un modèle distant n'obtient jamais plus sans carte qu'un modèle
