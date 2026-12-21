@@ -611,9 +611,15 @@ document.addEventListener("keydown", (e) => {
     boutonVisible("bouton-conversations", "onglet-conversations").focus();
   }
 });
+// « À côté » se juge sur le chemin du clic à son départ : un geste du tiroir
+// qui redessine sa liste (le repli d'un projet, US-110) laisse une cible
+// détachée, sans ancêtre — elle n'est pas pour autant à côté.
 document.addEventListener("click", (e) => {
   const gauche = document.getElementById("panneau-gauche");
-  if (gauche.classList.contains("ouvert-mobile") && e.target && e.target.closest && !e.target.closest("#panneau-gauche")) tiroirConversations(false);
+  if (!gauche.classList.contains("ouvert-mobile")) return;
+  const chemin = typeof e.composedPath === "function" ? e.composedPath() : [];
+  const dedans = chemin.length ? chemin.includes(gauche) : !!(e.target && e.target.closest && e.target.closest("#panneau-gauche"));
+  if (!dedans) tiroirConversations(false);
 });
 
 document.getElementById("bouton-plus-session").onclick = () => {
