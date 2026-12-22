@@ -132,6 +132,11 @@ class Tour:
     # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
     # `None` pour un tour qui ne propose pas de message.
     courrier: dict | None = None
+    # M4 (US-105) : ce que la fin de ce tour a décidé du rattachement de la
+    # conversation — `{carnet, projet, titre}` quand elle a été rattachée au
+    # carnet que le tour a créé, `{refus, carnets}` quand on n'a pas su lequel.
+    # `None` ailleurs. L'écran en fait une ligne sous le tour.
+    rattachement: dict | None = None
     # T3 de la carte réseau (`docs/CADRAGE-identite-session-relais.md`, D5) :
     # les cartes réseau posées pendant ce tour — une liste, pas un emplacement :
     # elles coexistent entre elles et avec une carte d'écriture. Chacune :
@@ -1392,6 +1397,27 @@ class MagasinDeSessions:
         self._sauvegarder(session)
         self._publier(session.id, {"type": "carte_reseau", "tour": id_tour, "carte": rendu})
         return code, rendu
+
+    def rattacher(self, session: Session, tour: Tour, decision: dict) -> bool:
+        """M4 : pose ce que la fin du tour a décidé. Un rattachement ne prend
+        que si la conversation est encore sans carnet et que le carnet n'a pas
+        de conversation — vérifié sous le verrou de création, celui de
+        l'unicité (M3). Rend vrai si la conversation a été rattachée."""
+        carnet = decision.get("carnet")
+        with self._verrou_creation:
+            if carnet:
+                if session.chantier or any(s.chantier == carnet for s in self.lister()):
+                    return False
+                with self._verrou:
+                    session.chantier = carnet
+                    session.projet = str(decision.get("projet") or "").strip()
+                    tour.rattachement = dict(decision)
+            else:
+                with self._verrou:
+                    tour.rattachement = dict(decision)
+            self._sauvegarder(session)
+        self._publier(session.id, {"type": "rattachement", "rattachement": dict(decision)})
+        return bool(carnet)
 
     def poser_courrier(self, session: Session, tour: Tour, carte: dict) -> None:
         """Pose la carte d'un message (T2 du courrier) et l'annonce aux écrans.
