@@ -440,6 +440,9 @@ function ouvrirFluxMaintenant(id) {
     // sous-agent vient de passer par le relais : le relevé se relit de lui-même
     // (S5), sans que la page se recharge à la main.
     if (type === "tour_termine") { relireListesEnFond(); rechargerReleveRelais(); }
+    // M4 : la conversation vient d'être rattachée à un carnet — elle passe sous
+    // son chantier dans le menu sans attendre la relecture de fond.
+    if (type === "rattachement") relireListesEnFond();
   };
   // Le flux s'est coupé : le navigateur rouvre seul et rejoue `open`, sans rejouer
   // les événements manqués. C'est donc ici qu'on relit l'état complet — la première
