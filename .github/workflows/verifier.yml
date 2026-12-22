@@ -156,6 +156,9 @@ jobs:
           # 2026-11-16 : les tableaux Markdown des réponses se rendent en
           # vrai tableau — échappés, alignés, défilants sur téléphone.
           lancer python3 tests/test_tableaux_markdown.py
+          # Une navigation de tests/chromium.mjs attend la page chargée : les
+          # attentes fixes des scénarios ne suffisaient plus en parallèle.
+          lancer python3 tests/test_chromium_attend_la_page.py
           # T4-3 : le téléphone prévenu par ntfy — un POST JSON par urllib, le
           # jeton d'écriture lu dans un fichier 0600 hors coffre et hors dépôt,
           # jamais recopié. Adresse ou jeton absents, droits trop larges,
