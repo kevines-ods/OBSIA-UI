@@ -33,6 +33,9 @@ le seul maillon non mesurable ici — le lancement d'un vrai agent :
  17. un compte rendu hostile ne sort pas de son bloc : bornes à nonce, champs
      scalaires sur une ligne (point B) ;
  18. « Arrêter » ne compte que le travail, pas l'attente d'un clic (point C).
+ 19. un clic sur une carte (valider, refuser, arrêter) la dit tranchée **avant**
+     d'agir : un sous-agent qui finit avant que le clic rende la main ne bute
+     plus sur le plafond (course vue en CI parallèle, 2026-12-22).
 
 Usage : python3 tests/test_reveil_sous_agent.py
 """
@@ -49,6 +52,7 @@ RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
 
 from obsia_ui import sous_agents  # noqa: E402
+from obsia_ui.gestionnaire.agents import AgentsMixin  # noqa: E402
 from obsia_ui.gestionnaire.sessions import SessionsMixin  # noqa: E402
 from obsia_ui.session import MagasinDeSessions, Reveils  # noqa: E402
 
@@ -283,6 +287,48 @@ def main():
     verifier(f"{sous_agents.MAX_REVEILS + 1} délégations validées d'affilée remontent toutes",
              attendre(lambda: len(faux8.lances) == sous_agents.MAX_REVEILS + 1),
              f"{len(faux8.lances)}")
+
+    # -- 19. le clic tranche la carte avant d'agir ------------------------------
+    # Le plafond est atteint ; la personne clique sur une carte, et le sous-agent
+    # finit **pendant** le clic, avant que la route rende la main (un sous-agent
+    # rapide, ou une machine chargée). Le pupitre d'emprunt rend cette course
+    # certaine : il réveille sur la carte avant de rendre la main.
+    class FauxAvecRoute(AgentsMixin, FauxServeur):
+        pass
+
+    class PupitreQuiFinitPendantLeClic:
+        def __init__(self, faux, statut):
+            self.faux, self.statut = faux, statut
+
+        def _finir(self, id_session, id_carte):
+            reveiller(self.faux, id_session, carte(statut=self.statut, id=id_carte))
+            time.sleep(0.3)  # le réveil a le temps de juger la carte
+
+        def decider(self, id_session, id_carte, decision, version=None):
+            self._finir(id_session, id_carte)
+
+        def arreter(self, id_session, id_carte):
+            self._finir(id_session, id_carte)
+
+    for geste, statut, corps, suffixe in (
+        ("valider", "termine", {"decision": "valider"}, []),
+        ("refuser", "refuse", {"decision": "refuser"}, []),
+        ("arrêter", "arrete", {}, ["arret"]),
+    ):
+        session19 = magasin.creer("assistant", "acp", "opencode")
+        faux19 = FauxAvecRoute(magasin)
+        for i in range(sous_agents.MAX_REVEILS):
+            reveiller(faux19, session19.id, carte(tache=f"dix-neuf-{geste}-{i}"))
+        attendre(lambda: len(faux19.lances) >= sous_agents.MAX_REVEILS)
+        faux19.deps.pupitre = PupitreQuiFinitPendantLeClic(faux19, statut)
+        id_carte = f"cliquee-{geste}"
+        chemin = "/".join(["", "sessions", session19.id, "sous-agent", id_carte, *suffixe])
+        faux19._post_sous_agent(chemin, chemin.strip("/").split("/"), corps)
+        verifier(f"plafond atteint, clic « {geste} » et sous-agent fini pendant le clic :"
+                 " le compte rendu revient",
+                 attendre(lambda: len(faux19.lances) > sous_agents.MAX_REVEILS)
+                 and faux19.reponses[-1:] == [(200, {"ok": True})],
+                 f"{len(faux19.lances)} réveil(s), réponses {faux19.reponses[-1:]}")
 
     # -- 11. un compte rendu qui lève n'emporte pas la conversation ------------
     # Relecture #131, point 1 : sans try/except/finally, un fil mourrait sur

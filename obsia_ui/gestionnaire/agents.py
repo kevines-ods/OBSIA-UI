@@ -821,6 +821,17 @@ class AgentsMixin:
                 # R3 : la relance répond elle-même — elle a ses propres refus.
                 self._relancer_sous_agent(morceaux[1], morceaux[3], corps)
                 return
+            # T2b (relecture #131, point 2) : un clic sur une carte est un acte
+            # de la personne — la carte est tranchée, son compte rendu est la
+            # suite d'un clic et ne comptera pas dans le plafond des réveils.
+            # Tranchée **avant** d'agir : un sous-agent qui finit avant que le
+            # clic rende la main trouvait sa carte non tranchée, le plafond
+            # l'arrêtait, et son compte rendu ne revenait jamais (course vue en
+            # CI parallèle, 2026-12-22, d'abord sur la relance).
+            geste_sur_carte = (len(morceaux) == 5 and morceaux[4] == "arret") or (
+                len(morceaux) == 4 and corps.get("decision") in ("valider", "refuser"))
+            if geste_sur_carte:
+                self._personne_a_agi(morceaux[1], morceaux[3])
             if len(morceaux) == 5 and morceaux[4] == "arret":
                 self.deps.pupitre.arreter(morceaux[1], morceaux[3])
             elif len(morceaux) == 6 and morceaux[4] == "ecritures":
@@ -846,8 +857,4 @@ class AgentsMixin:
         except ValueError as exc:
             self._json(409, {"erreur": str(exc)})
             return
-        # T2b (relecture #131, point 2) : un clic sur une carte est un acte de la
-        # personne — la carte est tranchée, son compte rendu est la suite d'un
-        # clic et ne comptera pas dans le plafond des réveils.
-        self._personne_a_agi(morceaux[1], morceaux[3])
         self._json(200, {"ok": True})
