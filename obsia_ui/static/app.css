@@ -745,13 +745,6 @@
   .reprise-version[hidden] { display: none; }
   .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
 
-  /* M1b : le panneau de la boucle d'équipe, au-dessus de la saisie. */
-  .boucle { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); margin-bottom: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
-  .boucle[hidden], .boucle [hidden] { display: none; }
-  .boucle p { margin: 0; flex-basis: 100%; font-size: .85rem; }
-  .boucle-plan { flex-basis: 100%; margin: 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
-  .boucle textarea { flex-basis: 100%; }
-
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
      la zone de message — et il reste en `--text-muted` tant qu'il annonce un
@@ -768,45 +761,9 @@
   .chantiers .nom .ici { color: var(--accent); font-weight: 500; }
   .chantiers .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
-  /* une ligne par équipe, puis une entrée de deux lignes par agent : le nom, et
-     sous lui le fournisseur, le modèle et le rôle (DESIGN.md §7 et §12) */
-  .equipes { margin: 0; padding: 0; list-style: none; }
-  .equipes > li { padding: var(--space-3); border-top: 1px solid var(--border); }
-  .equipes > li:first-child { border-top: 0; }
-  .equipes .tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-  .equipes .nom { font-family: "Space Grotesk"; font-weight: 600; }
-  .equipes .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
-  .equipes .composition { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-  .equipes .composition li { padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
-  .equipes .composition .agent { font-weight: 600; }
-  .equipes .composition .sur { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-
-  /* l'équipe rappelée, telle qu'elle est rangée dans la session : les mêmes
-     agents, sur les mêmes modèles, dans le même ordre (US-7, critère 4) */
-  .equipe-rappel { margin: 0; padding: 0; list-style: none; }
-  /* Deux lignes par agent : le nom, et à sa droite l'état (DESIGN §7) ; le
-     modèle et le rôle en dessous, en gris plus petit. L'ordre du document suit
-     celui de la lecture — qui, où il en est, sur quoi — et la grille ne fait que
-     replier le modèle sous les deux autres : rien n'est lu dans le désordre. */
-  .equipe-rappel li { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-3); align-items: baseline; padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
-  .equipe-rappel .agent { grid-column: 1; font-weight: 600; }
-  .equipe-rappel .etat-agent { grid-column: 2; text-align: right; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-  .equipe-rappel .sur { grid-column: 1 / -1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-  /* Les trois couleurs sémantiques ne disent que « ça marche », « ça attend une
-     décision », « ça a échoué » (DESIGN §3) : vert pour un tour fini, ambre pour
-     un agent qu'on ne joint plus — la décision est à prendre, on remet le fichier
-     ou on corrige l'équipe —, rouge pour un échec. Au repos et au travail, aucune
-     : les colorier serait décorer. */
-  .equipe-rappel .travaille .etat-agent { color: var(--text); }
-  .equipe-rappel .fini .etat-agent { color: var(--ok); }
-  .equipe-rappel .echoue .etat-agent { color: var(--error); }
-  .equipe-rappel li.manquant { border-left-color: var(--warn); }
-  .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
-  .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
   @media (max-width: 600px) { .projet-courant { max-width: 11rem; } }
-  .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }
   #appairage img { max-width: 220px; background: white; padding: var(--space-2); border-radius: 6px; }

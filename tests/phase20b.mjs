@@ -32,7 +32,7 @@ const DISPOSITION = `(() => {
 })()`;
 
 const ENTREES = [
-  ["bouton-contexte", "contexte"], ["bouton-mcp", "mcp"], ["bouton-equipes", "equipes"],
+  ["bouton-contexte", "contexte"], ["bouton-mcp", "mcp"],
   ["bouton-agents", "agents"], ["bouton-appairer", "appairage"], ["bouton-fournisseurs", "fournisseurs"],
 ];
 

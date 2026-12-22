@@ -96,7 +96,7 @@ def main():
              "sans-chargeur" in (r.get("refus") or "") and "chargeur" in (r.get("refus") or ""), str(r.get("refus")))
     verifier("1. … et aucune entrée ne naît du refus", r.get("entreeCreee") is False, str(r.get("entreeCreee")))
     modules = {m.get("id"): m for m in r.get("modules") or []}
-    attendus = ("conversations", "fil", "contexte", "mcp", "equipes", "agents", "appairage", "fournisseurs",
+    attendus = ("conversations", "fil", "contexte", "mcp", "agents", "appairage", "fournisseurs",
                 "fichiers", "chantiers", "terminal")
     verifier("1. chaque module existant déclare son chargeur",
              all(modules.get(i, {}).get("charger") == "function" for i in attendus), str(r.get("modules")))

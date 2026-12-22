@@ -139,10 +139,12 @@ FRAGMENTS = {
     "/sessions/inconnue/niveau": b"session introuvable",
     "/sessions/inconnue/nom": b"session introuvable",
     "/sessions/inconnue/suppression": b"session introuvable",
-    "/sessions/inconnue/boucle": b"session introuvable",
-    "/sessions/inconnue/revue": b"session introuvable",
-    "/sessions/inconnue/bilan": b"session introuvable",
-    "/sessions/inconnue/reprise": b"session introuvable",
+    # O0 (2026-12-22) : les routes de la boucle d'équipe sont retirées — c'est
+    # le repli qui répond, et il le dit.
+    "/sessions/inconnue/boucle": b"route inconnue",
+    "/sessions/inconnue/revue": b"route inconnue",
+    "/sessions/inconnue/bilan": b"route inconnue",
+    "/sessions/inconnue/reprise": b"route inconnue",
     "/sessions/inconnue/courrier": b"session introuvable",
 }
 
@@ -185,10 +187,6 @@ METHODES_SESSIONS = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
-    "boucle": "_post_boucle",
-    "revue": "_post_revue",
-    "bilan": "_post_bilan",
-    "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
     "carte-reseau": "_post_carte_reseau",

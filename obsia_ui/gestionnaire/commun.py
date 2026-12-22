@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, chantiers, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import agents_cli, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -93,7 +93,7 @@ SCRIPTS_DE_LA_PAGE = (
     "disposition-chantier.js",  # disposition par chantier
     "voix.js",                  # lire, dicter, choisir la voix
     "coffre.js",                # le coffre comme point de départ
-    "equipes.js",               # équipes enregistrées
+    "equipes.js",               # rendu du fil, cartes, mise à jour et tests
     "jauge.js",                 # jauge et seuil
     "coupure.js",               # rattraper une coupure du flux
     "terminal.js",              # l'écran du terminal
@@ -168,12 +168,6 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
             else:
                 valides.append(serveurs[nom])
     return valides, disparus, a_regler
-
-def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
-    """Le nom du projet (champ `projet:`) du chantier en cours que `carnet`
-    désigne, ou la chaîne vide (US-77)."""
-    chantier = chantiers.resoudre(chemin_coffre, carnet) if carnet else None
-    return chantier.nom if chantier else ""
 
 def zones_de_lecture(config: Config) -> tuple:
     """Où un chemin absolu d'une lecture sans carte peut tomber (N1 du
@@ -304,48 +298,6 @@ def _construire_fournisseur(
             delai_reponse=config.delai_reponse,
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
-
-def version_de_ligne(registre: module_versions.Registre, nom: str) -> dict | None:
-    """La version qu'une ligne d'équipe `version:<nom>` désigne, ou None.
-
-    Comparée sans casse, comme le registre juge un nom déjà pris
-    (`versions.Registre._deja_pris`) : deux noms qui ne diffèrent que par la
-    casse n'y coexistent pas, la ligne ne peut donc en désigner qu'une.
-    """
-    cle = nom.casefold()
-    return next((v for v in registre.lister() if v["nom"].casefold() == cle), None)
-
-
-def _agent_equipe_json(a: equipes.AgentEquipe, version: dict | None = None) -> dict:
-    """Un agent d'équipe tel qu'il se lit sur le fil.
-
-    La même projection sert à deux endroits — la liste des équipes
-    (`GET /equipes`) et la composition qu'une session rappelée range dans son
-    état (`POST /sessions`). Deux copies de cette forme, c'est une qui se
-    corrige un jour et l'autre qui reste fausse, sans que rien ne le dise.
-
-    `version` est celle que la ligne nomme, déjà résolue : l'agent, le
-    fournisseur et le modèle sont alors les siens. Une ligne `version:` non
-    résolue garde son nom, sans agent.
-    """
-    if version is not None:
-        fournisseur, modele, _ = module_versions.vers_session(version)
-        return {
-            "agent": version["agent"],
-            "fournisseur": fournisseur,
-            "modele": modele,
-            "role": a.role,
-            "version": version["nom"],
-            "version_id": version["id"],
-        }
-    return {
-        "agent": a.agent,
-        "fournisseur": a.fournisseur,
-        "modele": a.modele,
-        "role": a.role,
-        "version": a.version,
-        "version_id": "",
-    }
 
 class Dependances:
     """Ce que le gestionnaire emprunte au serveur qui l'emploie.

@@ -1,9 +1,6 @@
-// --- les équipes enregistrées (Phase 8, US-6 à US-8) -----------------------
-// Une équipe vit dans le coffre, un fichier par équipe. L'interface ne fait que
-// la lire et la rappeler : elle ne la crée pas — une équipe se demande **par le
-// fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
-// le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
-// équipe écrite à l'instant apparaît sans rien recharger.
+// --- le rendu du fil, les cartes, le coffre, la mise à jour et les tests --------
+// Ce fichier portait les équipes enregistrées (phase 8) ; elles sont retirées
+// avec la boucle d'équipe (O0, 2026-12-22). Son nom est resté.
 // Les serveurs MCP que le coffre déclare (US-22, phase 13), **contrôlés** ici
 // (phase 21, US-57) : ce que le coffre déclare, si la configuration existe, si
 // le serveur répond. On ne les active plus ici — on les coche sur une version
@@ -233,66 +230,6 @@ function surCoffre(ev) {
   if (quoi === "lire") return ouvrirFichier(el.dataset.chemin);
   if (quoi === "copier") return copierChemin(el.dataset.chemin);
   if (quoi === "fermer") return fermerFichier();
-}
-
-function chargerEquipes() {
-  return tenter(async () => {
-    const { equipes } = await appel("GET", "/equipes");
-    const bloc = document.getElementById("equipes");
-    if (!equipes.length) {
-      bloc.innerHTML = `
-        <div class="panel-head">Équipes enregistrées</div>
-        <div class="etat-vide">
-          Le coffre ne porte aucune équipe.<br>
-          Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
-          il l'écrit dans le coffre — elle apparaîtra ici.
-        </div>`;
-      return;
-    }
-    bloc.innerHTML = `
-      <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
-      <ul class="equipes">${equipes.map((e) => `
-        <li>
-          <div class="tete">
-            <div>
-              <div class="nom">${echapper(e.nom)}</div>
-              <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
-            </div>
-            <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
-          </div>
-          <ol class="composition">${e.agents.map((a) => `
-            <li>
-              <div class="agent">${echapper(a.agent)}</div>
-              <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-            </li>`).join("")}</ol>
-        </li>`).join("")}
-      </ul>`;
-  });
-}
-
-// Rappeler une équipe d'un geste. L'interface ne transmet que le nom choisi dans
-// la liste ci-dessus : la composition — agents, fournisseurs, modèles, ordre,
-// chantier — vient du coffre, pas de la requête. C'est ce qui fait qu'une équipe
-// se rappelle **telle qu'elle a été enregistrée**.
-//
-// Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
-// équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
-// répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
-// cliquerait sans rien comprendre, en croyant l'équipe rappelée.
-//
-// Le refus est annoncé par `tenter`, comme tous les autres, à un seul endroit de
-// l'écran. Et **le panneau reste ouvert**, sans qu'aucune ligne de code n'ait à le
-// prévoir : il se ferme après l'appel, donc un refus laisse la liste en place. Le
-// rappel d'équipe a été le premier geste réparé (PR #31) ; il n'est plus un cas
-// particulier, c'est ce qui fait la différence.
-function rappelerEquipe(nom) {
-  return tenter(async () => {
-    const session = await appel("POST", "/sessions", { equipe: nom });
-    document.getElementById("nouvelle-session").style.display = "none";
-    document.getElementById("equipes").style.display = "none";
-    await chargerSessions();
-    choisirSession(session.id);
-  });
 }
 
 // US-84 (phase 27) : l'heure d'un message, en monospace dans son en-tête.
@@ -626,9 +563,9 @@ function rendreTour(tour, index, agentSession) {
   const etiquetteReveil = courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
     : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
-  // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
-  // la personne, ou la relance du gestionnaire par la boucle —, jamais la
-  // consigne complète envoyée au modèle.
+  // Un tour qui porte un `affichage` montre la demande de la personne, jamais
+  // la consigne complète envoyée au modèle. `qui: "boucle"` ne vient plus que
+  // des tours de l'ancienne boucle d'équipe (retirée en O0), relus du disque.
   const affichage = tour.affichage && typeof tour.affichage === "object" ? tour.affichage : null;
   const vous = affichage
     ? (affichage.qui === "boucle"
@@ -915,12 +852,12 @@ function boutonReprise(tour, index) {
 
 // Quotas et relais, R1 (US-95) : le dernier tour en erreur se relaie d'un clic —
 // vers une autre version du même agent, ou vers la même dans une session
-// neuve. Jamais sans ce clic. Le tour d'un autre agent, un réveil, un tour de
-// boucle, une équipe ou un tour coupé par un redémarrage (« Reprendre ») n'en
-// portent pas.
+// neuve. Jamais sans ce clic. Le tour d'un autre agent, un réveil, un tour
+// affiché autrement que son instruction ou un tour coupé par un redémarrage
+// (« Reprendre ») n'en portent pas.
 function boutonsRelais(tour, index) {
   const s = dernierEtat;
-  if (!s || !tour.erreur || !tour.termine || tour.interrompu || tour.reveil || tour.affichage || s.equipe) return "";
+  if (!s || !tour.erreur || !tour.termine || tour.interrompu || tour.reveil || tour.affichage) return "";
   if (!s.tours || index !== s.tours.length - 1) return "";
   if (tour.agent && tour.agent !== s.agent) return "";
   const autres = (versionsConnues || []).filter((v) => v.agent === s.agent && v.id !== s.version_id
@@ -1244,78 +1181,6 @@ function rendreSousAgent(c) {
     ${rendreEcritures(c)}
     <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>${relanceSousAgent(c)}`;
 }
-
-// Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
-// inventée — et la première qui parle est celle qui a le dernier mot :
-//
-//   * la **présence** vient du serveur (`presence_agents`), qui relit le coffre à
-//     chaque appel : un agent retiré depuis le rappel est **manquant**, et tant
-//     qu'il l'est, rien ne lui sera confié — c'est la règle, pas une info ;
-//   * l'**activité** vient des tours de la session, qui portent chacun leur
-//     agent : un tour non terminé attribué à cet agent, c'est **lui** qui
-//     travaille. Un tour délégué porte le nom de son délégué, donc c'est bien le
-//     délégué qui s'allume, pas celui qui a délégué ;
-//   * le **modèle** vient du fichier de l'équipe, et c'est celui-là que le tour
-//     utilise : « travaille, sur son modèle » n'est pas une formule, c'est ce que
-//     fait le serveur depuis la phase 3 (US-10).
-//
-// Un agent sans aucun tour est « au repos ». C'est ce qu'il est : l'habiller d'un
-// « en attente » ou d'un « prêt » serait inventer une intention que personne n'a
-// eue. Et l'ordre de lecture compte : un agent manquant n'est **pas** « au repos »
-// — l'un ne demande rien, l'autre demande qu'on le remette dans le coffre.
-function etatDeLAgent(nom, etat) {
-  if ((etat.presence_agents || {})[nom] === "manquant") {
-    return { cle: "manquant", dit: "manque au coffre" };
-  }
-  const siens = (etat.tours || []).filter((t) => t.agent === nom);
-  if (siens.some((t) => !t.termine)) {
-    return { cle: "travaille", dit: "travaille, sur son modèle" };
-  }
-  if (siens.some((t) => t.erreur)) return { cle: "echoue", dit: "a échoué" };
-  if (siens.length) return { cle: "fini", dit: "a fini" };
-  return { cle: "repos", dit: "au repos" };
-}
-
-// La composition d'une équipe rappelée (Phase 8), **avec l'état de chacun**
-// (Phase 9) : ce qui a été rangé, dans l'ordre du fichier du coffre, et où en est
-// chacun. C'est la preuve visible du rappel — les mêmes agents, sur les mêmes
-// modèles, dans le même ordre, sur le même chantier — plus ce que l'écran doit
-// dire et que le fichier ne peut pas savoir : qui travaille, et qui manque.
-function rendreComposition(etat) {
-  const equipe = etat.equipe;
-  if (!equipe) return "";
-  const agents = equipe.agents || [];
-  const rangs = agents.map((a, i) => {
-    const sien = etatDeLAgent(a.agent, etat);
-    const nombre = (etat.tours || []).filter((t) => t.agent === a.agent).length;
-    return `
-    <li class="agent-equipe ${sien.cle}" data-agent="${attribut(a.agent)}">
-      <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
-      <div class="etat-agent">${echapper(sien.dit)}${nombre ? ` — ${nombre} tour${nombre > 1 ? "s" : ""}` : ""}</div>
-      <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-    </li>`;
-  }).join("");
-  // Un agent de l'équipe qui n'est plus dans le coffre est **nommé**, avec ce
-  // qu'il reste à faire. Le dire seulement au moment où l'on essaie de s'en
-  // servir serait trop tard : on aurait laissé croire l'équipe entière.
-  const manquants = agents
-    .filter((a) => (etat.presence_agents || {})[a.agent] === "manquant")
-    .map((a) => a.agent);
-  const alerte = manquants.length
-    ? `<div class="equipe-incomplete">Un agent de cette équipe n'est plus dans le coffre : `
-      + `<strong>${manquants.map(echapper).join(", ")}</strong>. Rien ne lui sera confié tant qu'il est absent — `
-      + `remettez-le dans le coffre, ou corrigez le fichier de l'équipe, puis rappelez-la. `
-      + `L'interface ne fait pas démarrer cette équipe tronquée en silence.</div>`
-    : "";
-  return `
-    <div class="panel">
-      <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
-      <ol class="equipe-rappel">${rangs}</ol>
-      ${alerte}
-      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
-    </div>`;
-}
-
 
 // La section « Mise à jour » (cadrage du menu, U1) : ce que le serveur lit du
 // clone qui le sert, en lecture seule. Le commit en service est le HEAD du

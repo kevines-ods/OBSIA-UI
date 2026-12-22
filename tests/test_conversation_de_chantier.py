@@ -61,10 +61,6 @@ for chemin, texte in ((carnet, CARNET), (carnet_ancien, CARNET_ANCIEN), (carnet_
     os.makedirs(os.path.join(coffre, os.path.dirname(chemin)), exist_ok=True)
     with open(os.path.join(coffre, chemin), "w", encoding="utf-8") as f:
         f.write(texte)
-dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
-os.makedirs(dossier_equipes)
-with open(os.path.join(dossier_equipes, "equipe-alpha.md"), "w", encoding="utf-8") as f:
-    f.write(f"---\nnom: Équipe alpha\nchantier: {carnet_equipe}\nagents:\n  - assistant | openai_compat | test-model | faire\n---\n\nUne équipe.\n")
 # Une conversation d'avant la phase 27 : un chantier, pas de `projet` rangé.
 ancienne = MagasinDeSessions(donnees).creer("assistant", "openai_compat", "", chantier=carnet_ancien)
 
@@ -95,8 +91,10 @@ try:
     s1 = creer({"chantier": carnet})
     verifier("POST /sessions depuis un chantier : nom et projet = champ projet: du carnet",
              s1.get("nom") == "Voix et dictée" and s1.get("projet") == "Voix et dictée", str({k: s1.get(k) for k in ("nom", "projet")}))
-    s2 = creer({"equipe": "Équipe alpha"})
-    verifier("POST /sessions depuis une équipe à chantier : même projet, numéroté",
+    # O0 : l'équipe qui servait d'autre porte d'entrée est partie ; un second
+    # carnet du même projet tient le même rôle.
+    s2 = creer({"chantier": carnet_equipe})
+    verifier("POST /sessions depuis un autre carnet du même projet : même projet, numéroté",
              s2.get("projet") == "Voix et dictée" and s2.get("nom") == "Voix et dictée (2)", str({k: s2.get(k) for k in ("nom", "projet")}))
 
     # --- 3. la page : l'étiquette, à 1280 et 390 px --------------------------

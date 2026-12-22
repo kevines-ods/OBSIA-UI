@@ -84,10 +84,6 @@ fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 os.makedirs(fiches)
 os.makedirs(donnees)
-dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
-os.makedirs(dossier_equipes)
-with open(os.path.join(dossier_equipes, "equipe-essai.md"), "w", encoding="utf-8") as f:
-    f.write("---\nnom: Équipe essai\nagents:\n  - assistant | openai_compat | modele-a | faire\n---\n\nUne équipe.\n")
 with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write(AGENT)
 with open(os.path.join(fiches, "gmail.md"), "w", encoding="utf-8") as f:
@@ -218,10 +214,6 @@ try:
     verifier("un nom de modèle qui n'est pas du texte est refusé", code == 400, f"{code} {r}")
     code, r = appel("POST", "/sessions/inexistante/modele", {"outil": "openai_compat", "modele": "x"})
     verifier("une conversation inconnue répond 404", code == 404, f"{code}")
-    _, se = appel("POST", "/sessions", {"equipe": "Équipe essai"})
-    code, r = appel("POST", f"/sessions/{se['id']}/modele", {"outil": "openai_compat", "modele": "modele-b"})
-    verifier("une équipe rappelée refuse le changement de modèle",
-             code == 400 and "équipe" in r.get("erreur", "").lower(), f"{code} {r}")
     PORTE.clear()
     deja = len(RECUS)
     appel("POST", f"/sessions/{s['id']}/tours", {"instruction": "lent"})

@@ -3,8 +3,8 @@ US-103) et le « lu », rangé au serveur.
 
 **Un symbole, le plus urgent** (cadrage, « Le menu Conversations ») : une
 conversation ne montre qu'un état, dans l'ordre de `ETATS`. L'état se calcule
-à chaque lecture, d'après ce que la session porte déjà — cartes, tours en vol,
-boucle, bilan — : rien de neuf n'est rangé dans la session, et un état ne peut
+à chaque lecture, d'après ce que la session porte déjà — cartes, tours en vol
+— : rien de neuf n'est rangé dans la session, et un état ne peut
 pas rester figé quand sa cause est partie.
 
 **« Lu » vit au serveur** : propre au navigateur, il signalerait au téléphone
@@ -22,11 +22,6 @@ import time
 
 #: Du plus urgent au repos : c'est l'ordre dans lequel un état l'emporte.
 ETATS = ("attend", "echec", "travaille", "nouvelle", "repos")
-
-#: Les phases de boucle (`boucle.py`) où le plan attend la personne, et celles
-#: où la boucle travaille entre deux tours.
-_PHASES_QUI_ATTENDENT = ("revue", "suspendue")
-_PHASES_QUI_TRAVAILLENT = ("plan", "en_cours")
 
 
 def _attend(tour) -> bool:
@@ -52,8 +47,8 @@ def dernier_tour_fini(session, ids_en_vol: set[str]):
     return None if tour.id in ids_en_vol or not tour.termine else tour
 
 
-def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "", bilan: bool = False,
-                         phase_boucle: str | None = None, carte_reseau: bool = False) -> str:
+def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "",
+                         carte_reseau: bool = False) -> str:
     """L'état le plus urgent de la conversation, parmi `ETATS`.
 
     `lu` est l'identifiant du dernier tour qu'un écran a montré. Un échec lu
@@ -61,13 +56,13 @@ def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "", bilan: 
     `carte_reseau` dit qu'une carte réseau se tranche encore
     (`Magasin.carte_reseau_attend`).
     """
-    if bilan or carte_reseau or phase_boucle in _PHASES_QUI_ATTENDENT or any(_attend(t) for t in session.tours):
+    if carte_reseau or any(_attend(t) for t in session.tours):
         return "attend"
     fini = dernier_tour_fini(session, ids_en_vol)
     non_lu = fini is not None and fini.id != lu
     if non_lu and (fini.erreur or fini.limite) and not fini.arrete:
         return "echec"
-    if ids_en_vol or phase_boucle in _PHASES_QUI_TRAVAILLENT or any(_sous_agent_travaille(t) for t in session.tours):
+    if ids_en_vol or any(_sous_agent_travaille(t) for t in session.tours):
         return "travaille"
     return "nouvelle" if non_lu else "repos"
 

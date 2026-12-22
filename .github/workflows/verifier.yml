@@ -72,7 +72,6 @@ jobs:
           lancer python3 tests/test_agents_cli_acp.py
           lancer python3 tests/test_chantiers.py
           lancer python3 tests/test_agent_du_resume.py
-          lancer python3 tests/test_equipes.py
           lancer python3 tests/test_creation_de_session.py
           lancer python3 tests/test_demandes.py
           # Celle-ci interroge le serveur **sans passer par l'écran** : elle
@@ -85,7 +84,6 @@ jobs:
           # comme un vert. Ce sont les seules qui regardent ce que l'écran fait
           # *après* un refus du serveur, et *à côté de quel agent* il le fait.
           lancer python3 tests/test_refus_http.py
-          lancer python3 tests/test_equipe_au_travail.py
           # La phase 10 : le champ de message doit être un contrôle **multi-lignes**
           # (un `<input>` ne peut pas porter de retour à la ligne, donc les deux
           # premiers critères de la phase étaient hors d'atteinte), rien ne doit
@@ -308,25 +306,13 @@ jobs:
           # Tranche 1 équipe par tickets : statut de chaque tour transmis aux suivants.
           lancer python3 tests/test_statut_tours_equipe.py
           # Tranche 2 équipe par tickets : historique borné (propres tours entiers + comptes rendus bornés).
-          lancer python3 tests/test_equipe_historique_borne.py
           lancer python3 tests/test_equipe_version_tour.py
-          lancer python3 tests/test_equipe_ligne_version.py
           lancer python3 tests/test_permission_du_membre.py
-          lancer python3 tests/test_equipe_version_membres.py
           lancer python3 tests/test_compte_rendu_attendu.py
-          lancer python3 tests/test_registre_de_progression.py
-          lancer python3 tests/test_boucle_moteur.py
-          lancer python3 tests/test_boucle_plan.py
-          lancer python3 tests/test_boucle_tours.py
           lancer python3 tests/test_registre_impose.py
-          lancer python3 tests/test_boucle_bilan.py
-          lancer python3 tests/test_ligne_de_tour.py
-          lancer python3 tests/test_boucle_blocage.py
-          lancer python3 tests/test_boucle_reprise.py
           lancer python3 tests/test_ticket_skills_mcp_budget.py
           lancer python3 tests/test_competences_sans_doublon.py
           # Tranche 3 équipe par tickets : délégation incluse et nommée même hors équipe.
-          lancer python3 tests/test_equipe_delegation_membre.py
           # Étape 2 plan optimisation : ordre du message système (cache de préfixe).
           lancer python3 tests/test_cache_prefixe.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement

@@ -70,10 +70,6 @@ AGENT = "---\nname: {nom}\ndescription: un agent\nread_only: true\n---\n\nBonjou
 coffre = tempfile.mkdtemp(prefix="obsia-us78-coffre-")
 donnees = tempfile.mkdtemp(prefix="obsia-us78-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
-os.makedirs(dossier_equipes)
-with open(os.path.join(dossier_equipes, "equipe-essai.md"), "w", encoding="utf-8") as f:
-    f.write("---\nnom: Équipe essai\nagents:\n  - assistant | openai_compat | modele-a | faire\n---\n\nUne équipe.\n")
 for nom in ("assistant", "batisseur"):
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w", encoding="utf-8") as f:
         f.write(AGENT.format(nom=nom))
@@ -161,10 +157,6 @@ try:
              code == 409 and "la version ne change pas" in r.get("erreur", ""), f"{code} {r}")
     tour(s["id"], "après le tour lent")
 
-    # Une équipe garde sa composition.
-    _, se = appel("POST", "/sessions", {"equipe": "Équipe essai"})
-    code, r = appel("POST", f"/sessions/{se['id']}/version", {"version": vb["id"]})
-    verifier("une conversation d'équipe refuse le changement de version", code == 400 and "équipe" in r.get("erreur", "").lower(), f"{code} {r}")
 
     # La règle « même outil » tient à ce que vers_session range l'agent d'un
     # pont dans `modele` (relecture PR #99, remarque 1).
@@ -186,7 +178,7 @@ try:
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], se["id"], s["id"], va["id"], nue["id"], vautre["id"]],
+        sortie = subprocess.run([node, os.path.join(ICI, "phase27_us78.mjs"), f"{base}/?token=j", page_s["id"], vb["id"], s["id"], va["id"], nue["id"], vautre["id"]],
                                 capture_output=True, text=True, timeout=240)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:])
@@ -198,7 +190,6 @@ try:
                  and any(o[0] == va["id"] and o[2] for o in av.get("versions", [])), str(av))
         verifier("choisir une version la fait suivre : version cochée, et le nom du modèle n'est plus affiché",
                  ap.get("modeleAffiche") is False and any(o[0] == vb["id"] and o[2] for o in ap.get("versions", [])), str(ap))
-        verifier("sur une conversation d'équipe, le choix de version est caché", m.get("equipe", {}).get("vu") is False, str(m.get("equipe")))
         verifier("US-81 : une conversation sans version dit comment en créer une",
                  "créez-en une au panneau Agents" in m.get("sans-version", {}).get("texte", ""), m.get("sans-version", {}).get("texte", "")[:200])
         rd = m.get("reprise-demandee", {}).get("panneau") or {}

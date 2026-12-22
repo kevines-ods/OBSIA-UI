@@ -56,7 +56,7 @@ CONNUES = {
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     # Tranche 2b du carnet bornes : le réglage des bornes de sortie.
     ("bornes",),
-    ("chantiers",), ("chantiers", "carnet"), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+    ("chantiers",), ("chantiers", "carnet"), ("fournisseurs",), ("sessions",), ("voix",),
     ("voix", "reglages"),
     ("coffre", "recherche"),
     ("demandes",),

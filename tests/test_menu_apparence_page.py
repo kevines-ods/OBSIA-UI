@@ -199,7 +199,7 @@ def main():
              av.get("preset") == "trois-fil-centre" and ap.get("preset") == "trois-fil-centre",
              f"{av.get('preset')} → {ap.get('preset')}")
     verifier("5. … et les modules placés aussi",
-             av.get("colonnes") == ap.get("colonnes") and "equipes" in str(ap.get("colonnes")),
+             av.get("colonnes") == ap.get("colonnes") and "fournisseurs" in str(ap.get("colonnes")),
              f"{av.get('colonnes')} → {ap.get('colonnes')}")
 
     # 6. « Une colonne, le fil seul » rend l'écran épuré.
@@ -277,7 +277,7 @@ def main():
     verifier("13. … au singulier pour un seul panneau (« Réaffichez-le », relecture 2026-12-10)",
              "réaffichez-le " in (mt.get("message") or "").lower(), str(mt))
     verifier("13. … et le module est bien au tiroir",
-             mt.get("equipesAuTiroir") is True, str(mt))
+             mt.get("fournisseursAuTiroir") is True, str(mt))
     # Le message tient après le POST (relecture #84, 2e passe, M4-bis : avant,
     # « tenter » le levait à l'aboutissement, le test mesurait un clignotement).
     verifier("13. … et le message tient après le POST (pas levé par « tenter »)",

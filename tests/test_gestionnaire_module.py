@@ -48,14 +48,16 @@ DEPENDANCES = {
     "tests",  # la section « Tests » : l'unité des suites, vue de l'interface
 }
 
-#: Les 84 méthodes du gestionnaire sur `main`, avant l'étape 4.
+#: Les 84 méthodes du gestionnaire sur `main`, avant l'étape 4 — moins les trois
+#: que le retrait du rappel d'équipe a emportées (O0, 2026-12-22) :
+#: `_equipe_json`, `_get_equipes`, `_presence_des_agents`.
 METHODES = {
     "_appel_sous_agent", "_arreter_tour", "_autorise", "_changer_version", "_chantier_json",
     "_cible_existe", "_corps_brut", "_corps_json", "_decider_permission",
-    "_demander_permission", "_demarrer_tour", "_dicter", "_envoyer_evenement", "_equipe_json",
+    "_demander_permission", "_demarrer_tour", "_dicter", "_envoyer_evenement",
     "_erreur_imprevue", "_executer_tour", "_flux_du_terminal", "_flux_sse", "_fournisseurs",
     "_fournisseurs_geste", "_get_agents", "_get_agents_cli", "_get_appairage", "_get_chantiers",
-    "_get_coffre", "_get_disposition", "_get_equipes", "_get_flux_session", "_get_fournisseurs",
+    "_get_coffre", "_get_disposition", "_get_flux_session", "_get_fournisseurs",
     "_get_mcp", "_get_modeles_des_outils", "_get_session", "_get_sessions",
     "_get_sortie_terminal", "_get_terminal", "_get_versions", "_get_voix", "_json", "_lire",
     "_mcp_interface", "_modeles_d_un_outil", "_octets", "_outil_valide", "_ouvrir_terminal",
@@ -63,7 +65,7 @@ METHODES = {
     "_post_disposition_defaut", "_post_ecoute", "_post_fournisseurs", "_post_mcp_interface",
     "_post_niveau", "_post_nom", "_post_permission", "_post_pilotage_terminal",
     "_post_reinitialisation", "_post_sessions", "_post_sous_agent", "_post_suppression",
-    "_post_terminal", "_post_tours", "_post_version", "_post_versions", "_presence_des_agents",
+    "_post_terminal", "_post_tours", "_post_version", "_post_versions",
     "_regler_effort", "_regler_mcp", "_regler_niveau", "_reinitialiser", "_renommer",
     "_servir_sans_jeton", "_session_json", "_supprimer", "_traiter_delegation", "_traiter_get",
     "_traiter_post", "_usage_du_contexte", "_version_json", "_version_pour_agent", "_versions",
@@ -117,7 +119,7 @@ try:
                 if inspect.isfunction(valeur):
                     definies.setdefault(nom, valeur)
         perdues = sorted(METHODES - set(definies))
-        verifier("les 84 méthodes d'avant sont toutes là", not perdues, perdues)
+        verifier("les 81 méthodes d'avant (84 moins les trois d'O0) sont toutes là", not perdues, perdues)
         fermees = {}
         for nom, valeur in definies.items():
             nonlocaux = set(inspect.getclosurevars(valeur).nonlocals) - {"__class__"}

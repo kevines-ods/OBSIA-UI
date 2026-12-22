@@ -132,7 +132,7 @@ def main():
         for appareil in ("telephone", "bureau"):
             attendus = [f"{appareil}:ouverture", f"{appareil}:fil-long"] + [
                 f"{appareil}:panneau-{etat}:{b}"
-                for b in ("bouton-chantiers", "bouton-equipes", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer")
+                for b in ("bouton-chantiers", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer")
                 for etat in ("ouvert", "ferme")
             ]
             manquants = [a for a in attendus if a not in par_scenario]

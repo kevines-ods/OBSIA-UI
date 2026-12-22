@@ -83,10 +83,6 @@ fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 os.makedirs(fiches)
 os.makedirs(donnees)
-dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
-os.makedirs(dossier_equipes)
-with open(os.path.join(dossier_equipes, "equipe-essai.md"), "w", encoding="utf-8") as f:
-    f.write("---\nnom: Équipe essai\nagents:\n  - assistant | openai_compat | modele-a | faire\n---\n\nUne équipe.\n")
 with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write(AGENT)
 with open(os.path.join(fiches, "gmail.md"), "w", encoding="utf-8") as f:
@@ -157,14 +153,13 @@ try:
     tour(s["id"], "premier")
     _, sv = appel("POST", "/sessions", {"version": va["id"]})
     _, sg = appel("POST", "/sessions", {"version": vg["id"]})
-    _, se = appel("POST", "/sessions", {"equipe": "Équipe essai"})
     _, sm = appel("POST", "/sessions", {"version": va["id"]})
     tour(sm["id"], "premier")
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
         sortie = subprocess.run([node, os.path.join(ICI, "modele_plus.mjs"), f"{base}/?token=j",
-                                 s["id"], sg["id"], se["id"], sv["id"], sm["id"], vg["id"]],
+                                 s["id"], sg["id"], sv["id"], sm["id"], vg["id"]],
                                 capture_output=True, text=True, timeout=300)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and bool(m), sortie.stderr.strip()[-300:])
@@ -212,7 +207,6 @@ try:
                  bool(direct) and direct.get("grise") is False, str(direct))
         verifier("4. le toucher sur le pont grisé ne change rien",
                  etat_g.get("fournisseur") == "openai_compat" and gm.get("question") is None, str((etat_g.get("fournisseur"), gm.get("question"))))
-        verifier("5. une équipe n'a pas de ligne « Modèle »", g("equipe").get("cache") is True, str(g("equipe")))
         verifier("5. sans favori, la ligne le dit et propose d'en choisir, lien de 44 px au moins",
                  g("sans-favori").get("sansFavori") is True and g("sans-favori").get("hautLien", 0) >= 44, str(g("sans-favori")))
         verifier("5. le lien ouvre le panneau Fournisseurs", g("vers-fournisseurs").get("fournisseursVu") is True, str(g("vers-fournisseurs")))
