@@ -29,6 +29,16 @@ LANCEES=0
 #: dépassement des 30 min sur la même #344.
 DELAI_SUITE="${DELAI_SUITE:-2700}"
 
+#: Combien de suites à la fois. 1 (défaut) : l'une après l'autre, comme avant
+#: le 2026-12-22. Au-delà, `lancer` les met en fond — la CI en tourne 4, les
+#: cœurs du runner d'un dépôt public — et `bilan` les attend toutes.
+PARALLELE="${PARALLELE:-1}"
+
+# Le dossier des journaux et des échecs du mode parallèle, créé à la première
+# suite mise en fond : une suite en fond ne peut pas toucher à `ECHECS`, qui
+# vit dans le shell parent.
+_DOSSIER_PARALLELE=""
+
 # L'étiquette d'une suite est le dernier mot de sa commande, sans son chemin :
 # `lancer python3 tests/test_voix.py` -> `test_voix.py`. Rien à recopier, donc
 # rien à désynchroniser.
@@ -68,12 +78,12 @@ _xdg_jetable() {
   printf '%s\n' "$xdg"
 }
 
-# lancer <commande...> : exécute la suite, retient son échec, continue.
-lancer() {
-  local etiquette xdg garde
-  etiquette="$(_libelle "$@")"
-  LANCEES=$((LANCEES + 1))
-  echo "::group::$etiquette"
+# _executer <étiquette> <commande...> : la suite sous son XDG jetable et son
+# délai ; dit OK ou pourquoi elle a échoué, et rend 1 si elle a échoué.
+_executer() {
+  local etiquette="$1"
+  shift
+  local xdg garde code
   garde="${XDG_RUNTIME_DIR-}"
   xdg="$(_xdg_jetable)"
   if [ -n "$xdg" ]; then
@@ -82,16 +92,13 @@ lancer() {
   else
     unset XDG_RUNTIME_DIR
   fi
-  if timeout "$DELAI_SUITE" "$@"; then
+  timeout "$DELAI_SUITE" "$@" && code=0 || code=$?
+  if [ "$code" -eq 0 ]; then
     echo "OK   $etiquette"
+  elif [ "$code" -eq 124 ]; then
+    echo "::error::$etiquette a dépassé le délai de ${DELAI_SUITE}s"
   else
-    local code=$?
-    ECHECS+=("$etiquette")
-    if [ "$code" -eq 124 ]; then
-      echo "::error::$etiquette a dépassé le délai de ${DELAI_SUITE}s"
-    else
-      echo "::error::$etiquette a échoué (code $code)"
-    fi
+    echo "::error::$etiquette a échoué (code $code)"
   fi
   if [ -n "$xdg" ]; then
     rm -rf "$xdg"
@@ -101,6 +108,54 @@ lancer() {
   else
     unset XDG_RUNTIME_DIR
   fi
+  [ "$code" -eq 0 ]
+}
+
+# _en_fond <étiquette> <commande...> : la suite part en fond dès qu'une place
+# se libère. Sa sortie va dans son journal, imprimée d'un bloc sous verrou
+# quand elle finit : deux suites ne mêlent jamais leurs lignes.
+_en_fond() {
+  local etiquette="$1"
+  shift
+  if [ -z "$_DOSSIER_PARALLELE" ]; then
+    _DOSSIER_PARALLELE="$(mktemp -d)"
+  fi
+  while [ "$(jobs -rp | wc -l)" -ge "$PARALLELE" ]; do
+    wait -n || true
+  done
+  local rang="$LANCEES"
+  (
+    journal="$_DOSSIER_PARALLELE/$rang.log"
+    if _executer "$etiquette" "$@" >"$journal" 2>&1; then
+      echouee=""
+    else
+      echouee=1
+    fi
+    {
+      flock 9
+      echo "::group::$etiquette"
+      cat "$journal"
+      echo "::endgroup::"
+      if [ -n "$echouee" ]; then
+        printf '%s %s\n' "$rang" "$etiquette" >>"$_DOSSIER_PARALLELE/echecs"
+      fi
+    } 9>"$_DOSSIER_PARALLELE/verrou"
+  ) &
+}
+
+# lancer <commande...> : exécute la suite, retient son échec, continue.
+lancer() {
+  local etiquette
+  etiquette="$(_libelle "$@")"
+  LANCEES=$((LANCEES + 1))
+  if [ "$PARALLELE" -gt 1 ]; then
+    _en_fond "$etiquette" "$@"
+    return 0
+  fi
+  echo "::group::$etiquette"
+  if ! _executer "$etiquette" "$@"; then
+    ECHECS+=("$etiquette")
+  fi
   echo "::endgroup::"
 }
 
@@ -108,6 +163,17 @@ lancer() {
 # Dernière commande du bloc — c'est elle, et elle seule, qui décide du sort du
 # job.
 bilan() {
+  # En parallèle, juger avant que la plus lente ait fini rendrait un vert
+  # faux : on les attend toutes, puis on relit leurs échecs dans l'ordre où
+  # elles ont été lancées.
+  if [ -n "$_DOSSIER_PARALLELE" ]; then
+    wait || true
+    if [ -f "$_DOSSIER_PARALLELE/echecs" ]; then
+      mapfile -t ECHECS < <(sort -n "$_DOSSIER_PARALLELE/echecs" | cut -d' ' -f2-)
+    fi
+    rm -rf "$_DOSSIER_PARALLELE"
+    _DOSSIER_PARALLELE=""
+  fi
   if [ "${#ECHECS[@]}" -eq 0 ]; then
     echo "Toutes les suites ont réussi ($LANCEES lancée(s))."
     return 0
