@@ -229,7 +229,25 @@ async function lancer(binaire) {
 
     const { targetId } = await envoyer("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await envoyer("Target.attachToTarget", { targetId, flatten: true });
-    const s = (m, p) => envoyer(m, p, sessionId);
+    // Une navigation rend la main quand la page est **chargée**, pas quand
+    // elle est engagée : les scénarios attendaient ensuite une durée fixe, que
+    // la CI en parallèle (4 suites sur 4 cœurs) a dépassée — scripts de la page
+    // pas encore exécutés (CI de la PR #355). `readyState` se relit jusqu'à
+    // « complete » ; pendant la bascule de document, une lecture peut échouer
+    // et se refait. Au bout de 30 s, on rend la main : le scénario jugera.
+    const s = async (m, p) => {
+      const r = await envoyer(m, p, sessionId);
+      if (m === "Page.navigate") {
+        const fin = Date.now() + 30000;
+        while (Date.now() < fin) {
+          const etat = await envoyer("Runtime.evaluate",
+            { expression: "document.readyState", returnByValue: true }, sessionId).catch(() => null);
+          if (etat && etat.result && etat.result.value === "complete") break;
+          await attendre(50);
+        }
+      }
+      return r;
+    };
     // Une exception levée dans la page **remonte** au lieu d'être avalée : sans
     // cela, un clic sur un bouton disparu échouait en silence et le scénario
     // suivant mesurait la page ordinaire sous une étiquette qui mentait
