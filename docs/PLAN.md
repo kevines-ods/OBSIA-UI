@@ -1993,6 +1993,15 @@ est posé par Kev (l'interface en interdit l'écriture à l'agent).
   de 4 lignes du même ordre que celui d'un passage à l'autre (README) ;
   `verifier.yml` posé par Kev (`push` sur `main`, `PARALLELE: 4`, job
   `couverture`), identique à l'essai ; les trois suites qui le lisent vertes
+- 2026-12-22 · pas 6 · PR #355, CI 1 : verifier 7 min 16 s vert, couverture
+  rouge (`agents.mjs`, 1,5 s fixes après la navigation, menu vide) et nommée
+  « 4 » (étiquette = dernier mot) ; CI 2 : couverture verte 7 min 52 s,
+  verifier rouge (`test_tableaux_markdown`, 2,5 s fixes, script de la page pas
+  encore exécuté). Correctifs : étiquette = dernier mot à chemin (test rouge
+  puis vert) ; `s("Page.navigate")` de `chromium.mjs` attend `readyState`
+  complete, éprouvé par `test_chromium_attend_la_page` (script servi en 3 s,
+  rouge puis vert) · `4f261ae`, `5cecbe8`, `ed5b42b` · ligne de `verifier.yml`
+  à poser par Kev
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
