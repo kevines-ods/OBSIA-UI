@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import concurrent.futures
 import contextlib
 import glob
 import json
@@ -229,20 +230,34 @@ def mesurer_un_script(script: str) -> int:
     return code_sortie
 
 
-def executer_la_suite() -> tuple[list[str], dict[str, set[int]], dict[str, str], list[str]]:
-    """Fait tourner chaque script de tests dans son processus, sous le traceur."""
+def tracer(script: str) -> subprocess.CompletedProcess:
+    """Un script de tests, dans son processus, sous le traceur."""
+    return subprocess.run(
+        [sys.executable, os.path.abspath(__file__), "--traceur", script],
+        capture_output=True,
+        text=True,
+        cwd=RACINE,
+    )
+
+
+def executer_la_suite(
+    parallele: int = 1,
+) -> tuple[list[str], dict[str, set[int]], dict[str, str], list[str]]:
+    """Fait tourner chaque script de tests dans son processus, sous le traceur.
+
+    `parallele` scripts à la fois (tranche CI du 2026-12-22) : chacun reste dans
+    son processus, seul leur lancement se chevauche. Les résultats sont relus
+    dans l'ordre des scripts, pas dans celui où ils finissent : la sortie et la
+    liste des échecs ne dépendent pas de qui a gagné la course.
+    """
     scripts = sorted(glob.glob(os.path.join(RACINE, "tests", "test_*.py")))
     executees: dict[str, set[int]] = {}
     sorties: dict[str, str] = {}
     en_echec: list[str] = []
-    for script in scripts:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=parallele) as pool:
+        resultats = list(pool.map(tracer, scripts))
+    for script, resultat in zip(scripts, resultats):
         nom = os.path.basename(script)
-        resultat = subprocess.run(
-            [sys.executable, os.path.abspath(__file__), "--traceur", script],
-            capture_output=True,
-            text=True,
-            cwd=RACINE,
-        )
         sorties[nom] = resultat.stderr
         if resultat.returncode != 0:
             en_echec.append(nom)
@@ -269,12 +284,23 @@ def nombre(valeur: float) -> str:
     return f"{valeur:.1f}".replace(".", ",")
 
 
+def _au_moins_un(texte: str) -> int:
+    """Un nombre de scripts à la fois : 0 n'en lancerait aucun."""
+    valeur = int(texte)
+    if valeur < 1:
+        raise argparse.ArgumentTypeError("au moins 1")
+    return valeur
+
+
 def main() -> int:
     analyseur = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     analyseur.add_argument("--seuil", type=float, default=None,
                            help="couverture minimale acceptée, en %% (défaut : le "
                                 "tableau de CONSTRAINTS.md, sur la ligne qui nomme "
                                 "cette commande)")
+    analyseur.add_argument("--parallele", type=_au_moins_un, default=1, metavar="N",
+                           help="scripts mesurés à la fois (défaut : 1, l'un après "
+                                "l'autre)")
     analyseur.add_argument("--traceur", metavar="SCRIPT",
                            help="interne : exécuter un script de test sous le traceur")
     options = analyseur.parse_args()
@@ -303,7 +329,7 @@ def main() -> int:
             du_tableau = None
             tableau_illisible = str(erreur)
 
-    scripts, executees, sorties, en_echec = executer_la_suite()
+    scripts, executees, sorties, en_echec = executer_la_suite(options.parallele)
 
     print(f"Couverture — {os.path.relpath(CIBLE, RACINE)}/")
     print(f"(suite : {len(scripts)} scripts, lancés comme le README le demande)")

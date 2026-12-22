@@ -208,6 +208,27 @@ def main() -> int:
         apres_bilan[:3],
     )
 
+    # ---- la CI en parallèle (tranche du 2026-12-22) ---------------------
+    # Une PR lançait deux CI de 55 min (`push` et `pull_request`), et la
+    # couverture rejouait toutes les suites après elles, dans le même job.
+    verifier(
+        "push ne déclenche que sur main — une PR ne lance qu'une CI",
+        bool(re.search(r"^  push:\n    branches: \[main\]$", workflow, re.M)),
+    )
+    verifier(
+        "les suites tournent 4 à la fois (PARALLELE: 4 sur l'étape des suites)",
+        bool(re.search(r"^ +PARALLELE: \"?4\"?$", workflow, re.M)),
+    )
+    verifier(
+        "la couverture n'est plus dans le bloc des suites",
+        bool(bloc) and not [l for l in bloc if "mesurer_couverture" in l],
+    )
+    verifier(
+        "la couverture est un job à part, qui mesure 4 scripts à la fois",
+        bool(re.search(r"^  couverture:$", workflow, re.M))
+        and "python3 tests/mesurer_couverture.py --parallele 4" in workflow,
+    )
+
     # ---- le mécanisme, joué pour de vrai --------------------------------
     with tempfile.TemporaryDirectory() as tmp:
         a = fausse_suite(tmp, "premiere.sh", 0)
@@ -275,6 +296,20 @@ def main() -> int:
             essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
         )
 
+    # L'étiquette est le script, pas le dernier mot : `mesurer_couverture.py
+    # --parallele 4` s'est d'abord appelé « 4 » dans le bilan (CI de la #355).
+    with tempfile.TemporaryDirectory() as tmp:
+        option = fausse_suite(tmp, "avec_option.sh", 5)
+        for mode in ({}, {"PARALLELE": "4"}):
+            essai = lancer_mecanisme(tmp, [f"sh ./{option} --parallele 4"], None, mode)
+            verifier(
+                "une suite lancée avec des options garde le nom de son script"
+                + (" (en parallèle)" if mode else ""),
+                f"::group::{option}" in essai.stdout
+                and f"en échec : {option}" in essai.stdout,
+                essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+            )
+
     # Une suite qui pend ne doit pas manger les six heures du job : elle est
     # coupée, comptée en échec, et la suivante tourne.
     with tempfile.TemporaryDirectory() as tmp:
@@ -292,12 +327,187 @@ def main() -> int:
             f"passages : {passages}",
         )
 
+    # ---- le mécanisme en parallèle (PARALLELE > 1) -------------------------
+    parallele = {"PARALLELE": "4"}
+    with tempfile.TemporaryDirectory() as tmp:
+        a = fausse_suite(tmp, "premiere.sh", 0)
+        b = fausse_suite(tmp, "deuxieme.sh", 7)
+        c = fausse_suite(tmp, "troisieme.sh", 0)
+        resume = os.path.join(tmp, "resume.md")
+        essai = lancer_mecanisme(
+            tmp, [f"sh ./{a}", f"sh ./{b}", f"sh ./{c}"], resume, parallele
+        )
+        passages = lire_si_present(os.path.join(tmp, "passages.txt")).split()
+        bilan_ecrit = essai.stdout.split("en échec :")[-1]
+        verifier(
+            "en parallèle, une suite en échec n'empêche pas les autres de tourner",
+            sorted(passages) == sorted([a, b, c]),
+            f"passages : {passages}",
+        )
+        verifier(
+            "en parallèle, le bilan compte, nomme la seule fautive, et l'étape échoue",
+            essai.returncode != 0
+            and "3 suite(s) lancée(s), 1 en échec" in essai.stdout
+            and b in bilan_ecrit and a not in bilan_ecrit and c not in bilan_ecrit,
+            essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+        )
+        verifier(
+            "en parallèle, le code de sortie est dit et chaque suite a son groupe",
+            "code 7" in essai.stdout
+            and essai.stdout.count("::group::") == 3
+            and essai.stdout.count("::endgroup::") == 3
+            and f"::group::{b}" in essai.stdout,
+            f"{essai.stdout.count('::group::')} groupe(s)",
+        )
+        verifier(
+            "en parallèle, la fautive est écrite dans le résumé d'étape",
+            b in lire_si_present(resume) and a not in lire_si_present(resume),
+        )
+
+    # Au plus PARALLELE à la fois, et vraiment plusieurs à la fois : chaque
+    # fausse suite se compte présente pendant une seconde.
+    with tempfile.TemporaryDirectory() as tmp:
+        en_cours = os.path.join(tmp, "en_cours")
+        os.makedirs(en_cours)
+        compte = os.path.join(tmp, "compte.txt")
+        noms = []
+        for i in range(6):
+            nom = f"s{i}.sh"
+            with open(os.path.join(tmp, nom), "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/bin/sh\n"
+                    f'touch "{en_cours}/{nom}"\n'
+                    f'ls "{en_cours}" | wc -l >> "{compte}"\n'
+                    "sleep 1\n"
+                    f'ls "{en_cours}" | wc -l >> "{compte}"\n'
+                    f'rm "{en_cours}/{nom}"\n'
+                )
+            noms.append(f"sh ./{nom}")
+        essai = lancer_mecanisme(tmp, noms, None, {"PARALLELE": "2"})
+        releves = [int(n) for n in lire_si_present(compte).split()]
+        verifier(
+            "PARALLELE=2 : jamais plus de 2 suites à la fois, et 2 atteintes",
+            essai.returncode == 0 and releves and max(releves) == 2,
+            f"présences relevées : {releves}",
+        )
+        verifier(
+            "et les 6 lancées sont toutes comptées",
+            "6 lancée(s)" in essai.stdout,
+            essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+        )
+
+    # La sortie d'une suite n'est jamais mêlée à celle d'une autre : chaque
+    # groupe ne contient que les lignes de sa suite.
+    with tempfile.TemporaryDirectory() as tmp:
+        noms = []
+        for lettre in "xyz":
+            nom = f"bavarde_{lettre}.sh"
+            with open(os.path.join(tmp, nom), "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/bin/sh\n"
+                    "i=0\n"
+                    'while [ $i -lt 200 ]; do echo "ligne-' + lettre + ' $i"; i=$((i+1)); done\n'
+                )
+            noms.append(f"sh ./{nom}")
+        essai = lancer_mecanisme(tmp, noms, None, parallele)
+        melees = []
+        courant = None
+        vues = {l: 0 for l in "xyz"}
+        for ligne in essai.stdout.splitlines():
+            if ligne.startswith("::group::"):
+                courant = ligne[len("::group::bavarde_")][0]
+            elif ligne.startswith("::endgroup::"):
+                courant = None
+            elif ligne.startswith("ligne-"):
+                vues[ligne[6]] += 1
+                if ligne[6] != courant:
+                    melees.append(ligne)
+        verifier(
+            "en parallèle, chaque groupe ne porte que la sortie entière de sa suite",
+            not melees and all(n == 200 for n in vues.values()),
+            f"mêlées : {melees[:3]} ; lignes vues : {vues}",
+        )
+
+    # Une suite qui pend est coupée sans retenir les autres ; et `bilan`
+    # attend la plus lente avant de juger.
+    with tempfile.TemporaryDirectory() as tmp:
+        lente = fausse_suite(tmp, "lente.sh", 0, secondes=5)
+        apres = fausse_suite(tmp, "apres.sh", 0)
+        essai = lancer_mecanisme(
+            tmp, [f"sh ./{lente}", f"sh ./{apres}"], None,
+            {"DELAI_SUITE": "1", **parallele},
+        )
+        passages = lire_si_present(os.path.join(tmp, "passages.txt")).split()
+        verifier(
+            "en parallèle, une suite qui pend est coupée au délai et dite telle quelle",
+            essai.returncode != 0
+            and "lente.sh a dépassé le délai de 1s" in essai.stdout
+            and passages == [apres],
+            f"passages : {passages}",
+        )
+    with tempfile.TemporaryDirectory() as tmp:
+        vite = fausse_suite(tmp, "vite.sh", 0)
+        tardive = fausse_suite(tmp, "tardive.sh", 3, secondes=2)
+        essai = lancer_mecanisme(
+            tmp, [f"sh ./{tardive}", f"sh ./{vite}"], None, parallele
+        )
+        passages = lire_si_present(os.path.join(tmp, "passages.txt")).split()
+        verifier(
+            "bilan attend la plus lente : son échec compte, même finie en dernier",
+            essai.returncode != 0
+            and sorted(passages) == sorted([vite, tardive])
+            and "2 suite(s) lancée(s), 1 en échec" in essai.stdout
+            and tardive in essai.stdout.split("en échec :")[-1],
+            essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+        )
+
+    # Chaque suite garde son XDG jetable à elle, même lancée en même temps.
+    with tempfile.TemporaryDirectory() as tmp:
+        vus = os.path.join(tmp, "xdg.txt")
+        noms = []
+        for i in range(3):
+            nom = f"xdg{i}.sh"
+            with open(os.path.join(tmp, nom), "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\necho "$XDG_RUNTIME_DIR" >> "{vus}"\nsleep 1\n')
+            noms.append(f"sh ./{nom}")
+        prive = os.path.join(tmp, "xdg-reel")
+        os.makedirs(prive, mode=0o700)
+        essai = lancer_mecanisme(
+            tmp, noms, None, {"XDG_RUNTIME_DIR": prive, **parallele}
+        )
+        dossiers = lire_si_present(vus).split()
+        verifier(
+            "en parallèle, chaque suite a son propre XDG jetable, retiré après",
+            essai.returncode == 0
+            and len(dossiers) == 3 and len(set(dossiers)) == 3
+            and prive not in dossiers
+            and not any(os.path.exists(d) for d in dossiers),
+            f"XDG vus : {dossiers}",
+        )
+
     # ---- sockets mortes (2026-11-16) : le XDG d'une suite est jetable.
     # Le mécanisme donne à chaque suite un `$XDG_RUNTIME_DIR` temporaire, 0700,
     # jamais sous le coffre, supprimé après — même quand `timeout` tue la
     # suite sous SIGTERM (le cas qui laissait des sockets mortes dans le vrai
     # tmpfs). L'étape tourne ici avec le VRAI XDG : un XDG non isolé se verrait.
-    vrai_xdg = os.environ.get("XDG_RUNTIME_DIR") or ""
+    # Le « vrai » XDG est un dossier privé à cette suite, pas celui de
+    # l'utilisateur : partagé, ce dernier se remplissait des relais des suites
+    # voisines lancées en même temps, et le contrôle « obsia-bac ne gagne
+    # rien » tombait sans que le mécanisme y soit pour rien (tranche CI du
+    # 2026-12-22). L'épreuve reste la même : un XDG non isolé s'y verrait.
+    with tempfile.TemporaryDirectory() as xdg_prive:
+        os.chmod(xdg_prive, 0o700)
+        _sockets_mortes(xdg_prive)
+
+    print()
+    if ECHECS:
+        print(f"{len(ECHECS)} vérification(s) en échec : {ECHECS}")
+        return 1
+    print("Toutes les vérifications passent.")
+    return 0
+
+
+def _sockets_mortes(vrai_xdg: str) -> None:
     if vrai_xdg:
         obsia_bac = os.path.join(vrai_xdg, "obsia-bac")
         avant_vrai = set(os.listdir(obsia_bac)) if os.path.isdir(obsia_bac) else set()
@@ -369,17 +579,6 @@ def main() -> int:
             essai.returncode != 0 and "a dépassé le délai de 3s" in essai.stdout,
             f"code {essai.returncode}",
         )
-    else:
-        verifier(
-            "sockets mortes : pas de XDG réel ici, l'épreuve du tmpfs saute", True
-        )
-
-    print()
-    if ECHECS:
-        print(f"{len(ECHECS)} vérification(s) en échec : {ECHECS}")
-        return 1
-    print("Toutes les vérifications passent.")
-    return 0
 
 
 if __name__ == "__main__":

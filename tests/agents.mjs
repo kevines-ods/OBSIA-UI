@@ -4,7 +4,7 @@
 // Usage : node tests/agents.mjs <url avec jeton> [préfixe des captures]
 
 import fs from "node:fs";
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const [url, capture] = process.argv.slice(2);
 if (!url) {
@@ -17,10 +17,14 @@ async function main() {
   navigateur = await ouvrirNavigateur();
   const { s, evaluer } = navigateur;
   await s("Page.navigate", { url });
-  await attendre(1500);
-
-  await evaluer(`document.getElementById("bouton-configuration").click()`);
-  await attendre(200);
+  // Le menu ouvert, pas une durée : tant que la page n'est pas amorcée, le
+  // clic ne fait rien, et on le redonne.
+  await attendreQue(evaluer, `(() => {
+    const menu = document.getElementById("menu-configuration");
+    const bouton = document.getElementById("bouton-configuration");
+    if (menu && bouton && menu.hidden) bouton.click();
+    return [...document.querySelectorAll("#menu-configuration button")].some((b) => b.getBoundingClientRect().height > 0);
+  })()`);
   emettre({ scenario: "menu",
     entrees: await evaluer(`[...document.querySelectorAll("#menu-configuration button")].filter((b) => b.getBoundingClientRect().height > 0).map((b) => b.textContent.trim())`),
     barre: await evaluer(`[...document.querySelectorAll(".topbar-actions > button")].filter((b) => b.getBoundingClientRect().height > 0).map((b) => b.id)`) });

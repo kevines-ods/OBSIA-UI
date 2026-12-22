@@ -1,7 +1,10 @@
 name: Vérifier
 
 on:
+  # Sur `main` seulement : une branche de PR est déjà vérifiée par
+  # `pull_request`, et la vérifier aussi au `push` doublait chaque CI.
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -26,7 +29,12 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les suites, l'émulateur d'écran et la compilation
+        # 4 suites à la fois : les cœurs du runner d'un dépôt public. Chaque
+        # suite garde son processus, son XDG et son délai ; sa sortie se lit
+        # d'un bloc quand elle finit (tests/accumuler_les_echecs.sh).
+        env:
+          PARALLELE: 4
         run: |
           # Les échecs s'accumulent : chaque suite tourne, `bilan` les nomme
           # toutes à la fin. Le mécanisme est éprouvé par
@@ -148,6 +156,9 @@ jobs:
           # 2026-11-16 : les tableaux Markdown des réponses se rendent en
           # vrai tableau — échappés, alignés, défilants sur téléphone.
           lancer python3 tests/test_tableaux_markdown.py
+          # Une navigation de tests/chromium.mjs attend la page chargée : les
+          # attentes fixes des scénarios ne suffisaient plus en parallèle.
+          lancer python3 tests/test_chromium_attend_la_page.py
           # T4-3 : le téléphone prévenu par ntfy — un POST JSON par urllib, le
           # jeton d'écriture lu dans un fichier 0600 hors coffre et hors dépôt,
           # jamais recopié. Adresse ou jeton absents, droits trop larges,
@@ -650,14 +661,35 @@ jobs:
           # Tranche 3 : l'historique des relevés vit hors de CONSTRAINTS.md —
           # le renvoi et le déménagement se tiennent, un renvoi mort se voit.
           lancer python3 tests/test_historique_couverture.py
-          # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
-          # que par la discipline — l'étape s'appelait « la même que le README »
-          # et ne mesurait pas ce que le README mesure. Vérifié sous le 3.11
-          # de la CI le 2026-10-15 avant de l'écrire ici.
-          lancer python3 tests/mesurer_couverture.py
 
 
           # Rien après : c'est le bilan qui fait échouer l'étape.
+          bilan
+  # La couverture rejoue toutes les suites sous le traceur : un job à part, qui
+  # tourne en même temps que `verifier` au lieu de l'allonger d'environ 27 min,
+  # et mesure 4 scripts à la fois (tranche « la CI en parallèle », 2026-12-22).
+  couverture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      # Node 22 : les suites de page pilotent Chromium (voir le job `verifier`).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
+        run: pip install -r requirements.txt
+      - name: La mesure du plancher
+        run: |
+          # Le plancher lui-même : sans cette étape, « bloquant » n'était tenu
+          # que par la discipline — l'étape s'appelait « la même que le README »
+          # et ne mesurait pas ce que le README mesure. Par `lancer` : son XDG
+          # jetable et son délai, comme une suite.
+          source tests/accumuler_les_echecs.sh
+          lancer python3 tests/mesurer_couverture.py --parallele 4
           bilan
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
   # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne

@@ -13,6 +13,19 @@ import path from "node:path";
 
 export function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+// Attendre qu'une expression de la page soit vraie, plutôt qu'une durée fixe :
+// sous la mesure de couverture, 4 suites à la fois sur les 4 cœurs du runner,
+// 1,5 s ne suffisaient plus à la page pour s'amorcer (CI de la #355). Rend
+// `false` au bout de `limite` ms : c'est l'appelant qui juge.
+export async function attendreQue(evaluer, expression, limite = 30000) {
+  const fin = Date.now() + limite;
+  while (Date.now() < fin) {
+    if (await evaluer(expression)) return true;
+    await attendre(100);
+  }
+  return false;
+}
+
 //: Les lignes du navigateur qui disent quelque chose quand il refuse de
 //: démarrer. Le reste d'un vidage de registres ne sert à personne.
 const UTILE = /fatal|error|erreur|not found|no such|denied|cannot|can't|refus|sandbox|snap|missing|abort|glib|libc|libgbm|libnss|cannot open|permission/i;
@@ -216,7 +229,25 @@ async function lancer(binaire) {
 
     const { targetId } = await envoyer("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await envoyer("Target.attachToTarget", { targetId, flatten: true });
-    const s = (m, p) => envoyer(m, p, sessionId);
+    // Une navigation rend la main quand la page est **chargée**, pas quand
+    // elle est engagée : les scénarios attendaient ensuite une durée fixe, que
+    // la CI en parallèle (4 suites sur 4 cœurs) a dépassée — scripts de la page
+    // pas encore exécutés (CI de la PR #355). `readyState` se relit jusqu'à
+    // « complete » ; pendant la bascule de document, une lecture peut échouer
+    // et se refait. Au bout de 30 s, on rend la main : le scénario jugera.
+    const s = async (m, p) => {
+      const r = await envoyer(m, p, sessionId);
+      if (m === "Page.navigate") {
+        const fin = Date.now() + 30000;
+        while (Date.now() < fin) {
+          const etat = await envoyer("Runtime.evaluate",
+            { expression: "document.readyState", returnByValue: true }, sessionId).catch(() => null);
+          if (etat && etat.result && etat.result.value === "complete") break;
+          await attendre(50);
+        }
+      }
+      return r;
+    };
     // Une exception levée dans la page **remonte** au lieu d'être avalée : sans
     // cela, un clic sur un bouton disparu échouait en silence et le scénario
     // suivant mesurait la page ordinaire sous une étiquette qui mentait

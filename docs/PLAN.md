@@ -1936,6 +1936,78 @@ rapproche.
   sans carte en Dangereux) ; la liste des carnets clos dans le menu ; une
   notification hors de l'interface pour l'état `attend`.
 
+## Tranche « la CI en parallèle » (planifiée le 2026-12-22)
+
+Origine : CI de ≈ 55 min attendue à chaque PR du menu Conversations (#350 à
+#354) ; batterie locale 4 à la fois en ≈ 8 min (2026-12-20). Validée par Kev
+le 2026-12-20 (principe) et le 2026-12-22 (critères).
+
+*Livre* : une CI d'environ 15 min. Aujourd'hui ≈ 250 suites enchaînées
+(≈ 28 min), puis `mesurer_couverture.py` qui les rejoue enchaînées (≈ 27 min),
+et deux exécutions par PR (`push` et `pull_request`).
+
+*Critères* :
+
+- [x] Les suites tournent 4 à la fois dans le job `verifier` ; les échecs
+  s'accumulent, chacun nommé avec sa sortie entière ; une suite qui pend est
+  coupée à `DELAI_SUITE` — éprouvé par `test_ci_accumule_les_echecs`, en
+  parallèle, avec une fausse suite rouge et une fausse suite qui pend.
+- [x] La couverture est un job à part, simultané aux suites, et mesure ses
+  scripts 4 à la fois ; son chiffre est celui de la mesure enchaînée, comparé
+  une fois sur `main`.
+- [x] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
+- [x] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
+  trois fois de suite dans la batterie locale parallèle.
+- [x] La durée réelle de la CI est mesurée sur la PR et écrite ici. *Mesuré le
+  2026-12-22 sur la #355 (`e515080`) : 8 min 22 s de bout en bout — verifier
+  7 min 59 s, couverture 7 min 59 s — contre ≈ 55 min, et une seule CI par PR.*
+
+*Focus de revue* : deux suites qui partagent un fichier, un port ou un
+dossier (ordre) ; une suite qui pend pendant que les autres finissent ; sortie
+d'un échec mêlée à celle d'une autre suite.
+
+*Hors périmètre* : le chantier « l'agent réveillé par la CI » (C1 à C3) ; un
+cache ; le découpage en plusieurs machines. `.github/workflows/verifier.yml`
+est posé par Kev (l'interface en interdit l'écriture à l'agent).
+
+### Journal
+
+- 2026-12-22 · pas 1 · `lancer` en fond quand `PARALLELE` > 1 (plafond par
+  `wait -n`, sortie d'un bloc sous `flock`, échec noté avant la sortie, `bilan`
+  qui attend tout) ; `test_ci_accumule_les_echecs` rouge puis vert hors
+  workflow, 4 mutations prises ; XDG « réel » de la suite rendu privé (le
+  partagé se remplissait des suites voisines) · `506d903`, `2cbf431` · auto-revue
+- 2026-12-22 · pas 2 · `mesurer_couverture.py --parallele N` ; 4 contrôles
+  dans `test_plancher_couverture`, rouges puis verts, 3 mutations prises ·
+  `65b3572` · auto-revue
+- 2026-12-22 · pas 3 · `test_sous_agent_a_sa_limite` R6 (1 sur 24 sous
+  charge) : **défaut réel**, la relance marquait la carte tranchée après l'avoir
+  validée, et un sous-agent rapide butait sur le plafond des réveils ; course
+  rendue certaine dans le test (rouge 3/3), carte tranchée avant de partir
+  (vert 3/3) · `33bd327` · découverte : même ordre au clic « valider » d'une
+  carte (`_post_sous_agent`), hors tranche
+- 2026-12-22 · pas 4 · batterie complète par `lancer`, PARALLELE=4 : 250/251
+  en 456 s, seule `test_ci_accumule_les_echecs` sur ses 4 contrôles du
+  workflow ; couverture `--parallele 4` (clone avec le workflow posé) : 93,2 %
+  (11558/12403) en 493 s · README
+- 2026-12-22 · pas 5 · couverture enchaînée sur le même clone : 93,2 %
+  (11562/12403) en 1867 s, contre 11558 en parallèle — même pourcentage, écart
+  de 4 lignes du même ordre que celui d'un passage à l'autre (README) ;
+  `verifier.yml` posé par Kev (`push` sur `main`, `PARALLELE: 4`, job
+  `couverture`), identique à l'essai ; les trois suites qui le lisent vertes
+- 2026-12-22 · pas 6 · PR #355, CI 1 : verifier 7 min 16 s vert, couverture
+  rouge (`agents.mjs`, 1,5 s fixes après la navigation, menu vide) et nommée
+  « 4 » (étiquette = dernier mot) ; CI 2 : couverture verte 7 min 52 s,
+  verifier rouge (`test_tableaux_markdown`, 2,5 s fixes, script de la page pas
+  encore exécuté). Correctifs : étiquette = dernier mot à chemin (test rouge
+  puis vert) ; `s("Page.navigate")` de `chromium.mjs` attend `readyState`
+  complete, éprouvé par `test_chromium_attend_la_page` (script servi en 3 s,
+  rouge puis vert) · `4f261ae`, `5cecbe8`, `ed5b42b` · ligne de `verifier.yml`
+  à poser par Kev
+- 2026-12-22 · pas 7 · ligne posée par Kev ; CI 3 de la #355 verte : 8 min
+  22 s (verifier et couverture 7 min 59 s chacun) ; batteries locales 2 et 3 à
+  251/251 · `e515080` · critères cochés
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
