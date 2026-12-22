@@ -21,6 +21,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 
 FAUX_XDG = tempfile.mkdtemp(prefix="obsia-xdg-ident-")
 os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
@@ -120,7 +121,18 @@ verifier("pont ACP avec identité : liste fixe, l'arbitre n'est pas consulté",
          rep.startswith(b"HTTP/1.1 403") and len(appels) == n, rep[:60])
 
 # 5. journal
-lignes = [json.loads(l) for l in open(r.journal, encoding="utf-8")]
+def lire_le_journal():
+    with open(r.journal, encoding="utf-8") as f:
+        return [json.loads(l) for l in f if l.endswith("\n")]
+
+
+# La ligne d'une connexion accordée s'écrit à la **fermeture** du tunnel, par le
+# fil du relais : la lire aussitôt la manquait parfois (CI du 2026-12-22).
+lignes, fin = lire_le_journal(), time.monotonic() + 10
+while not any(l.get("session") == "sess1/principal" and not l.get("refus") for l in lignes) \
+        and time.monotonic() < fin:
+    time.sleep(0.05)
+    lignes = lire_le_journal()
 verifier("le journal porte la session de la connexion accordée",
          any(l.get("session") == "sess1/principal" and l.get("hote") == "127.0.0.1"
              and not l.get("refus") for l in lignes), lignes[-3:])
