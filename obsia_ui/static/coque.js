@@ -579,8 +579,8 @@ function rendreProjetsEnAttente() {
   if (!projets.includes(projetAttenteOuvert)) projetAttenteOuvert = "";
   titre.hidden = !projets.length;
   bouton.setAttribute("aria-expanded", projetsAttenteOuverts ? "true" : "false");
-  bouton.querySelector(".chevron").textContent = projetsAttenteOuverts ? "▾" : "▸";
-  bouton.querySelector(".compte").textContent = String(projets.length);
+  // Le bouton se réécrit entier : chevron, libellé, compte.
+  bouton.innerHTML = `<span class="chevron" aria-hidden="true">${projetsAttenteOuverts ? "▾" : "▸"}</span>Projets en attente <span class="compte">${projets.length}</span>`;
   liste.hidden = !projets.length || !projetsAttenteOuverts;
   const utilisables = (versionsConnues || []).filter((v) => !v.outil_disparu && !v.orpheline);
   liste.innerHTML = projets.map((nom, rang) => {
