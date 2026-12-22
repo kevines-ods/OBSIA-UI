@@ -81,6 +81,10 @@
       <ul id="liste-sessions"></ul>
       <div class="sous-titre">Chantiers en cours</div>
       <ul id="liste-chantiers-gauche"></ul>
+      <!-- US-106 (M5) : les projets sans carnet ouvert, repliés par défaut ;
+           absente quand il n'y en a aucun. Un projet ouvre agents → versions. -->
+      <div class="sous-titre" id="titre-projets-attente" hidden><button type="button" id="bouton-projets-attente" class="titre-section" aria-expanded="false" aria-controls="liste-projets-attente"><span class="chevron" aria-hidden="true">▸</span>Projets en attente <span class="compte"></span></button></div>
+      <ul id="liste-projets-attente" hidden></ul>
     </div>
   </aside>
 

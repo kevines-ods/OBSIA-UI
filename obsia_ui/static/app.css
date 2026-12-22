@@ -948,6 +948,14 @@
   #panneau-gauche ul.carnets-du-projet { list-style: none; margin: 0 0 6px 23px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
   /* US-110 : replié. `#panneau-gauche ul { display: grid }` écraserait l'attribut. */
   #panneau-gauche ul.carnets-du-projet[hidden] { display: none; }
+  /* US-106 (M5) : « Projets en attente ». Le titre de section est un bouton qui
+     garde la typographie du titre ; le compte, celle des données. */
+  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul.sous-menu-projet[hidden] { display: none; }
+  #panneau-gauche .titre-section { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #panneau-gauche .titre-section > .chevron { flex: none; width: 12px; font-size: .8rem; color: var(--text-muted); }
+  #panneau-gauche .titre-section > .compte { margin-left: auto; font: 400 .72rem/1.45 "JetBrains Mono", monospace; color: var(--text-muted); }
+  #panneau-gauche .nom-projet-attente { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 0 2px 16px; border: 0; background: transparent; color: var(--text); font: 600 .875rem/1.35 Inter, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+  #panneau-gauche ul.sous-menu-projet { margin: 0 0 6px 23px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
   #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
@@ -1049,6 +1057,7 @@
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv, #panneau-gauche .ligne-projet { min-height: 44px; }
+    #panneau-gauche .titre-section, #panneau-gauche .nom-projet-attente, #panneau-gauche ul.sous-menu-projet button { min-height: 44px; }
     /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
        doigt), mais son texte se pose en bas, contre son horodatage : le vide
        passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */

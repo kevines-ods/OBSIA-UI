@@ -17,6 +17,13 @@ Sur un vrai serveur et un faux fournisseur compatible OpenAI :
      rattachée (M4) ; le projet quitte alors les projets en attente.
   6. Une conversation née d'un projet qui crée un carnet d'**un autre** projet
      n'est pas rattachée.
+  7. La page, dans un vrai Chromium (`tests/projets_en_attente.mjs`), au bureau
+     puis au téléphone : la section « Projets en attente » après « Chantiers
+     en cours », repliée par défaut, son compte ; un clic la déplie ; un clic
+     sur un projet ouvre agents → versions ; une version → la conversation
+     naît sur ce projet, avec cette version, et s'ouvre ; un projet renommé
+     entre deux affichages → refus dit, rien de créé, liste relue ; aucune
+     section sans projet en attente ; cibles de 44 px au téléphone.
 
 Usage : python3 tests/test_projets_en_attente.py
 """
@@ -92,6 +99,67 @@ def client(srv):
     return appel
 
 
+
+def verifier_la_page(srv, version):
+    import subprocess
+    node = shutil.which("node", path="/usr/bin:/usr/local/bin:" + os.environ.get("PATH", ""))
+    if not verifier("7. node est disponible pour l'épreuve de la page", bool(node)):
+        return
+    ici = os.path.dirname(os.path.abspath(__file__))
+    sortie = subprocess.run(
+        [node, os.path.join(ici, "projets_en_attente.mjs"), f"http://127.0.0.1:{srv.server_address[1]}/?token=j", version],
+        capture_output=True, text=True, timeout=240)
+    vu = {}
+    for ligne in sortie.stdout.splitlines():
+        try:
+            o = json.loads(ligne)
+        except ValueError:
+            continue
+        vu[o.get("scenario")] = o
+    verifier("7. la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "creee-telephone" in vu,
+             sortie.stderr[-500:])
+    r = vu.get("bureau-replie", {})
+    verifier("7. bureau : « Projets en attente » vient après « Chantiers en cours »",
+             r.get("sections", [])[-2:] == ["Chantiers en cours", "Projets en attente 2"], r.get("sections"))
+    verifier("7. bureau : repliée par défaut (▸, aria-expanded, aria-controls), le compte dit 2",
+             r.get("deplie") == "false" and r.get("chevron") == "▸" and r.get("controle")
+             and r.get("compte") == "2" and not r.get("listeVisible"), r)
+    d = vu.get("bureau-deplie", {})
+    verifier("7. bureau : un clic la déplie — les projets par leur nom seul",
+             vu.get("clic-section", {}).get("trouve") and d.get("deplie") == "true" and d.get("chevron") == "▾"
+             and [p["nom"] for p in d.get("projets", [])] == ["beta", "Idées"], d)
+    m = vu.get("sous-menu", {})
+    verifier("7. bureau : un clic sur un projet ouvre le sous-menu agents → versions",
+             vu.get("clic-projet", {}).get("trouve") and m.get("agents") == ["assistant"]
+             and any(p["nom"] == "beta" and p["ouvert"] == "true" for p in m.get("projets", [])), m)
+    c = vu.get("creee", {})
+    neuves = [i for i in (c.get("apres") or {}).get("details", {}) if i not in (c.get("avant") or {}).get("details", {})]
+    detail = (c.get("apres") or {}).get("details", {}).get(neuves[0], {}) if len(neuves) == 1 else {}
+    verifier("7. bureau : une version → la conversation naît sur ce projet, avec cette version, sans carnet",
+             vu.get("clic-version", {}).get("trouve") and len(neuves) == 1 and detail.get("projet") == "beta"
+             and detail.get("version_id") == version and not detail.get("chantier"), f"{neuves} {detail}")
+    verifier("7. bureau : … elle s'ouvre, et aucun tour ne part",
+             len(neuves) == 1 and (c.get("apres") or {}).get("courante") == neuves[0] and detail.get("tours") == 0,
+             f"{(c.get('apres') or {}).get('courante')} {detail}")
+    p = vu.get("perime", {})
+    verifier("7. bureau : un projet renommé entre deux affichages → refus dit, rien de créé, liste relue",
+             vu.get("clic-perime", {}).get("trouve") and "Projet inconnu" in (p.get("refus") or "")
+             and (p.get("apres") or {}).get("total") == (p.get("avant") or {}).get("total")
+             and "gamma" not in [x["nom"] for x in p.get("projets", [])], p)
+    v = vu.get("vide", {})
+    verifier("7. bureau : aucun projet en attente → aucune section",
+             not v.get("titreVisible") and "Projets en attente" not in " ".join(v.get("sections", [])), v)
+    t = vu.get("telephone", {})
+    verifier("7. téléphone : titre, projets et versions sont des cibles de 44 px",
+             t.get("hautTitre", 0) >= 44 and t.get("projets") and all(x["haut"] >= 44 for x in t["projets"])
+             and t.get("versions") and all(x["haut"] >= 44 for x in t["versions"]), t)
+    ct = vu.get("creee-telephone", {})
+    neuves_t = [i for i in (ct.get("apres") or {}).get("details", {}) if i not in (ct.get("avant") or {}).get("details", {})]
+    verifier("7. téléphone : une version → la conversation naît sur ce projet et s'ouvre, le tiroir refermé",
+             len(neuves_t) == 1 and (ct.get("apres") or {}).get("details", {}).get(neuves_t[0], {}).get("projet") == "Idées"
+             and (ct.get("apres") or {}).get("courante") == neuves_t[0] and not ct.get("tiroir"), f"{neuves_t} {ct.get('tiroir')}")
+
+
 def main():
     import fake_openai
 
@@ -145,6 +213,10 @@ def main():
         return session(sid)["tours"][-1]
 
     try:
+        st, version = appel("POST", "/versions", {"nom": "assistant (essai)", "agent": "assistant",
+                                                  "outil": "openai_compat", "modele": "test-model"})
+        verifier_la_page(srv, version.get("id", ""))
+
         # -- 1. la liste ---------------------------------------------------------
         verifier("1. les projets sans carnet en cours, par leur nom, triés — sans fichier, caché, `_` ni registre",
                  en_attente() == ["beta", "Idées"], en_attente())
@@ -154,8 +226,6 @@ def main():
                                              "modele": "test-model", "projet": "beta"})
         verifier("3. POST /sessions avec un projet → 201, le projet porté, aucun carnet",
                  st == 201 and s3.get("projet") == "beta" and not s3.get("chantier"), f"HTTP {st} {s3}")
-        st, version = appel("POST", "/versions", {"nom": "assistant (essai)", "agent": "assistant",
-                                                  "outil": "openai_compat", "modele": "test-model"})
         st, s3v = appel("POST", "/sessions", {"version": version.get("id"), "agent": "assistant", "projet": "Idées"})
         verifier("3. et par une version, comme le sous-menu agents → versions",
                  st == 201 and s3v.get("projet") == "Idées" and s3v.get("version_id") == version.get("id")
