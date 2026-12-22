@@ -133,12 +133,13 @@ _en_fond() {
     fi
     {
       flock 9
-      echo "::group::$etiquette"
-      cat "$journal"
-      echo "::endgroup::"
+      # L'échec d'abord : une sortie illisible ne doit pas l'effacer.
       if [ -n "$echouee" ]; then
         printf '%s %s\n' "$rang" "$etiquette" >>"$_DOSSIER_PARALLELE/echecs"
       fi
+      echo "::group::$etiquette"
+      cat "$journal" || echo "::error::$etiquette : journal illisible"
+      echo "::endgroup::"
     } 9>"$_DOSSIER_PARALLELE/verrou"
   ) &
 }
