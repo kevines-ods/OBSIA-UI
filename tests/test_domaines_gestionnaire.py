@@ -68,6 +68,7 @@ DOMAINES = {
         # T3a du courrier : la boîte relue en fin de tour, et le tour neuf que
         # les non-lus ouvrent — éteint par défaut (cadrage T3, Q1)
         "_courrier_apres_tour", "_courrier_un_tour",
+        "_rattacher_apres_tour",
         # T3b du courrier : le geste de la personne qui traite un message reçu —
         # marque `traité:` et rangement §7.4 dans MEMOIRES/courrier/
         "_post_courrier_traite",
@@ -198,7 +199,8 @@ try:
     # → 158 : la relance d'un sous-agent à sa limite (R3, 2026-12-17) ;
     # → 159 : le « lu » d'une conversation (M2 du menu, 2026-12-20).
     # → 160 : le repli d'un projet du menu (US-110, 2026-12-20).
-    verifier("les 160 méthodes du gestionnaire sont toutes réparties", len(tout) == 160, len(tout))
+    # → 161 : le rattachement d'une conversation à son carnet (M4, 2026-12-22).
+    verifier("les 161 méthodes du gestionnaire sont toutes réparties", len(tout) == 161, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
