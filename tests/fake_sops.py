@@ -158,7 +158,14 @@ if sys.argv[1] == "set":
     sys.exit(0)
 
 if sys.argv[1] == "exec-env":
-    consigner({"appel": "exec-env", "arguments": sys.argv[1:]})
+    if sys.argv[2:] == ["--help"]:
+        print("   --same-process   run command in the current process")
+        sys.exit(0)
+    # L'option est consignée à part : les autres arguments gardent leur rang.
+    meme_processus = sys.argv[2:3] == ["--same-process"]
+    if meme_processus:
+        del sys.argv[2]
+    consigner({"appel": "exec-env", "arguments": sys.argv[1:], "meme_processus": meme_processus})
     try:
         valeurs = lire(sys.argv[2])
     except Exception:

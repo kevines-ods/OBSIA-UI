@@ -121,6 +121,14 @@ service ne doit plus son PATH au `DefaultEnvironment` d'un `user.conf` posé à
 la main : après re-install de l'unité, plus rien ne dépend d'un réglage
 extérieur au dépôt.
 
+**Le jeton et les agents du même compte.** Le service ferme son `/proc` aux
+autres processus de l'utilisateur (`obsia_ui/blindage.py`), et le lanceur appelle
+`sops exec-env --same-process` : aucun intermédiaire ne garde le jeton dans un
+environnement lisible. Un sops qui ne connaît pas l'option sert encore, et le
+journal le dit. Conséquence : `ss -p`, `strace` et `py-spy` demandent désormais
+`sudo` pour voir le service. Limite : un agent hors bac peut toujours lancer
+`sops` avec la clé age du compte ; seul un compte séparé ferme cette voie.
+
 Arrêt du déploiement automatique :
 
     systemctl --user disable --now obsia-ui-deploiement.timer

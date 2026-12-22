@@ -8,11 +8,13 @@ encore (multi-sessions, QR : tranche 1c).
 
 from datetime import datetime
 
-from . import config, server
+from . import blindage, config, server
 
 
 def main() -> None:
+    blindage.fermer_le_processus()
     cfg = config.charger()
+    blindage.oublier_le_jeton()
     serveur = server.construire_serveur(cfg)
     # Horodatée, la bannière date aussi les arrêts : rien n'écrit la mort d'un
     # serveur, mais la bannière suivante borne la fenêtre dans le journal.

@@ -57,6 +57,10 @@ jobs:
           # continu.
           python3 -m py_compile docs/design/capturer.py
           lancer python3 tests/test_session_et_agent.py
+          # Une écriture de session doublée par une plus récente ne l'écrase pas.
+          lancer python3 tests/test_ordre_des_ecritures.py
+          # Un processus du même utilisateur ne lit pas le jeton du service.
+          lancer python3 tests/test_blindage.py
           lancer python3 tests/test_ecriture_par_permission.py
           lancer python3 tests/test_sessions_multiples.py
           lancer python3 tests/test_fournisseur_openai.py

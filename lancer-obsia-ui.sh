@@ -952,9 +952,20 @@ if [ "$commande" = service ]; then
     # clair ne touche le disque. `printf %q` protège les chemins ; le sops
     # employé est celui que la vérification a trouvé, pas un autre que le PATH
     # du service aurait fait passer devant.
-    interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_SERVICE" "$VENV/bin/python -m obsia_ui")
+    #
+    # Aucun intermédiaire ne doit survivre entre le déchiffrement et le serveur :
+    # un shell, ou le sops du dedans, garderait le jeton dans un environnement
+    # que tout agent du même utilisateur peut lire (`/proc/<pid>/environ`). D'où
+    # les `exec`, et `--same-process` : sops se remplace au lieu d'attendre.
+    meme_processus=""
+    if "$SOPS_BIN" exec-env --help 2>/dev/null | grep -e --same-process >/dev/null; then
+        meme_processus="--same-process "
+    else
+        echo "ATTENTION : ce sops ne connaît pas --same-process — il reste entre systemd et le serveur, et un agent du même utilisateur peut y lire le jeton. Mettre sops à jour." >&2
+    fi
+    interne=$(printf 'exec %q exec-env %s%q %q' "$SOPS_BIN" "$meme_processus" "$FICHIER_SECRETS_SERVICE" "exec $VENV/bin/python -m obsia_ui")
     if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
-        interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_COMMUN" "$interne")
+        interne=$(printf 'exec %q exec-env %s%q %q' "$SOPS_BIN" "$meme_processus" "$FICHIER_SECRETS_COMMUN" "$interne")
     fi
     exec bash -c "$interne"
 fi
@@ -1136,12 +1147,18 @@ for _ in $(seq 1 160); do
         exit 1
     fi
     if curl -m 1 -s -o /dev/null "$adresse"; then
-        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire —
-        # et son cgroup dit qui le commande. MainPID ne suffit pas : le service
+        # Qui écoute ? Le cgroup de la socket le dit. Le pid ne se lit plus :
+        # le service ferme son `/proc` aux processus de l'utilisateur
+        # (`obsia_ui/blindage.py`) ; il ne sert que de repli, pour un `ss` ou
+        # un noyau qui ne connaît pas `--cgroup`. MainPID ne suffit pas : le service
         # passe par `sops exec-env`, MainPID est l'intermédiaire tandis que
         # c'est son petit-fils qui écoute (constat du 2026-11-16 : jamais
         # égaux, donc « Le serveur ne répond pas » même service en marche,
         # HTTP 200). Le cgroup, lui, est le même pour toute la descendance.
+        if ss -tlnH --cgroup "sport = :$PORT" 2>/dev/null | grep -F "/$NOM_UNITE.service" >/dev/null; then
+            repondu=1
+            break
+        fi
         notre_pid="$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
         if [ -n "$notre_pid" ] && grep -qF "$NOM_UNITE.service" "/proc/$notre_pid/cgroup" 2>/dev/null; then
             repondu=1
