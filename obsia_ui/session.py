@@ -420,6 +420,10 @@ class MagasinDeSessions:
         #: demandes simultanées liraient toutes deux « aucune » et créeraient
         #: deux conversations. Distinct de `_verrou`, que `lister` reprend.
         self._verrou_creation = threading.Lock()
+        #: L'ordre des écritures, par session : le dernier numéro pris, et celui
+        #: du document en place (voir `_sauvegarder`).
+        self._numeros: dict[str, int] = {}
+        self._ecrits: dict[str, int] = {}
 
     def inscrire_sous_agent_reseau(self, qui: str, niveau: str, nom: str) -> None:
         """T4 : déclare le niveau et le nom d'un sous-agent qui part."""
@@ -517,8 +521,9 @@ class MagasinDeSessions:
         with open(chemin, "r", encoding="utf-8") as f:
             session = Session.depuis_dict(json.load(f))
         with self._verrou:
-            self._sessions[session.id] = session
-        return session
+            # Deux lectures simultanées rendent le **même** objet : sinon les
+            # tours ajoutés au premier se perdraient à l'écriture du second.
+            return self._sessions.setdefault(session.id, session)
 
     def lister(self) -> list[Session]:
         """Toutes les conversations du dossier de données, de la plus ancienne à
@@ -808,6 +813,8 @@ class MagasinDeSessions:
             if en_vol:
                 raise FilOccupe(en_vol, geste="supprimer")
             self._sessions.pop(id_session, None)
+            self._numeros.pop(id_session, None)
+            self._ecrits.pop(id_session, None)
             try:
                 os.remove(self._chemin(id_session))
             except FileNotFoundError:
@@ -836,6 +843,16 @@ class MagasinDeSessions:
         #
         # Le temporaire naît dans le **dossier de destination** : `os.replace`
         # n'est atomique qu'à l'intérieur d'un même système de fichiers.
+        #
+        # Le numéro se prend **avant** de lire la session : un numéro plus grand
+        # a donc tout vu de ce qui précédait un plus petit. À la publication, une
+        # écriture doublée par une plus récente s'efface au lieu de l'écraser —
+        # sinon le disque gardait l'état d'avant, et le tour se perdait au
+        # redémarrage (reproduit le 2026-12-22).
+        with self._verrou:
+            if session.id not in self._sessions:
+                return
+            numero = self._numeros[session.id] = self._numeros.get(session.id, 0) + 1
         descripteur, temporaire = tempfile.mkstemp(
             dir=self.dossier_donnees, prefix=f"{session.id}.", suffix=".tmp"
         )
@@ -848,10 +865,11 @@ class MagasinDeSessions:
             # suit (relecture de la PR #55, constat n°1). `supprimer` retire la
             # session et son fichier sous ce même verrou.
             with self._verrou:
-                if session.id not in self._sessions:
+                if session.id not in self._sessions or numero < self._ecrits.get(session.id, 0):
                     os.remove(temporaire)
                     return
                 os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
+                self._ecrits[session.id] = numero
         except BaseException:
             # Un temporaire ne doit pas survivre à une écriture avortée : ce
             # serait un fichier de plus, invisible, dans le dossier des sessions.
