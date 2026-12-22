@@ -557,6 +557,13 @@ class UniteSystemd(OutilsDuLanceur):
         self.assertNotEqual(ecouteurs[0], pid_unite,
                             "l'intermédiaire du test ne joue pas son rôle : MainPID "
                             "est l'écouteur, rien n'éprouve la descendance")
+        # Le cgroup de la socket est celui de l'unité : c'est lui, et lui
+        # seul, qui autorise « c'est notre serveur qui répond ».
+        prise = subprocess.run(
+            ["ss", "-tlnH", "--cgroup", f"sport = :{self.port}"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertIn(f"/{self.nom_unite}.service", prise.stdout)
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
     def test_le_serveur_horodate_ses_bannieres(self):
