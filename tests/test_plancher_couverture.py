@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MESUREUR = os.path.join(RACINE, "tests", "mesurer_couverture.py")
@@ -577,6 +578,65 @@ def main() -> int:
         verifier("sans le marqueur ni --traceur, la même suite échoue — c'est bien lui qui tient la voie",
                  r.returncode == 1,
                  f"code {r.returncode} — {(r.stdout + r.stderr).strip()[-200:]}")
+
+    # --- la mesure en parallèle (tranche CI du 2026-12-22) : 4 scripts à la
+    # fois, le même chiffre et les mêmes refus qu'enchaînés.
+    lent = os.path.join(tempfile.mkdtemp(prefix="obsia-plancher-parallele-"))
+    os.makedirs(os.path.join(lent, "obsia_ui"))
+    os.makedirs(os.path.join(lent, "tests"))
+    with open(os.path.join(lent, "obsia_ui", "valeur.py"), "w", encoding="utf-8") as f:
+        f.write(PAQUET)
+    shutil.copy(MESUREUR, os.path.join(lent, "tests", "mesurer_couverture.py"))
+    ecrire_constraints(lent, 80)
+    for i in range(4):
+        # Le dernier seul appelle `jamais_appelee` : les lignes de chaque
+        # processus doivent s'additionner pour faire 100 %.
+        appel = "valeur.jamais_appelee()" if i == 3 else "valeur.lire()"
+        with open(os.path.join(lent, "tests", f"test_lent_{i}.py"), "w", encoding="utf-8") as f:
+            f.write(
+                "import os, sys, time\n"
+                "sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))\n"
+                "from obsia_ui import valeur\n"
+                f"{appel}\n"
+                "time.sleep(1.5)\n"
+            )
+    debut = time.monotonic()
+    enchaine = lancer(lent)
+    duree_enchainee = time.monotonic() - debut
+    debut = time.monotonic()
+    parallele = lancer(lent, "--parallele", "4")
+    duree_parallele = time.monotonic() - debut
+    total = [l for l in parallele.stdout.splitlines() if l.startswith("Total :")]
+    verifier(
+        "--parallele 4 : même total qu'enchaînée, lignes de tous les processus réunies",
+        parallele.returncode == 0
+        and "Total : 100,0 % des instructions (5/5)" in parallele.stdout
+        and total == [l for l in enchaine.stdout.splitlines() if l.startswith("Total :")],
+        f"parallèle : {total} ; enchaînée : code {enchaine.returncode}",
+    )
+    verifier(
+        "--parallele 4 : les 4 scripts tournent vraiment en même temps",
+        parallele.returncode == 0 and duree_parallele < duree_enchainee - 2.5,
+        f"{duree_parallele:.1f} s en parallèle contre {duree_enchainee:.1f} s enchaînée",
+    )
+    with open(os.path.join(lent, "tests", "test_qui_echoue.py"), "w", encoding="utf-8") as f:
+        f.write(TEST_QUI_ECHOUE)
+    rouge = lancer(lent, "--parallele", "4")
+    verifier(
+        "--parallele 4 : une suite rouge refuse le chiffre, est nommée, et sa sortie se lit",
+        rouge.returncode == 1
+        and "Suite en échec (test_qui_echoue.py)" in rouge.stdout
+        and "--- sortie de test_qui_echoue.py" in rouge.stdout
+        and "Total :" not in rouge.stdout,
+        rouge.stdout.strip().splitlines()[0] if rouge.stdout.strip() else "(rien)",
+    )
+    zero = lancer(lent, "--parallele", "0")
+    verifier(
+        "--parallele 0 est refusé — aucune suite ne tournerait",
+        zero.returncode == 2,
+        f"code {zero.returncode}",
+    )
+    shutil.rmtree(lent, ignore_errors=True)
 
     shutil.rmtree(depot, ignore_errors=True)
     shutil.rmtree(vide, ignore_errors=True)
