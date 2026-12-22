@@ -695,6 +695,55 @@ print(json.dumps(r))
              relais_4.jeton_sur(relais_4.chemin))
     relais_4.arreter()
 
+    # Le relais saturé qui raccroche **avant** d'avoir lu la demande : la course
+    # vue en CI (2026-12-22), rendue certaine. Vivant, donc jamais remplacé.
+    raccrocheur = os.path.join(FAUX_XDG, "raccrocheur.sock")
+    ecoute = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    ecoute.bind(raccrocheur)
+    ecoute.listen(4)
+    inode = os.stat(raccrocheur).st_ino
+
+    def raccrocher():
+        while True:
+            try:
+                client, _ = ecoute.accept()
+            except OSError:
+                return
+            client.sendall(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+            client.close()
+
+    class PriseLente(socket.socket):
+        def connect(self, adresse):
+            super().connect(adresse)
+            time.sleep(0.3)  # l'autre a le temps de raccrocher
+
+    threading.Thread(target=raccrocher, daemon=True).start()
+    voleur = relais.Relais(os.path.join(FAUX_XDG, "donnees-voleur"), chemin=raccrocheur)
+    vraie_prise, refus = socket.socket, ""
+    socket.socket = PriseLente
+    try:
+        voleur.demarrer()
+    except RuntimeError as exc:
+        refus = str(exc)
+    finally:
+        socket.socket = vraie_prise
+    verifier("un relais qui raccroche avant de lire se dit saturé", "satur" in refus, refus)
+    verifier("… et sa socket n'est ni supprimée ni reprise",
+             os.stat(raccrocheur).st_ino == inode)
+    voleur.arreter()
+    ecoute.close()
+
+    # Une connexion muette au-delà du délai se referme sans faire tomber son fil.
+    class PriseEnPanne:
+        def settimeout(self, _delai):
+            pass
+
+        def recv(self, _taille):
+            raise TimeoutError
+
+    verifier("une tête illisible rend trois valeurs, comme les autres",
+             relais.Relais._la_tete(PriseEnPanne()) == (b"", b"", False))
+
     # --------- 11. sockets mortes : le relais reprend SA place (2026-11-16)
     # Une suite tuée par `timeout` meurt sous SIGTERM : son atexit ne court
     # jamais et sa socket reste — morte (refus de connexion). Le relais qui
