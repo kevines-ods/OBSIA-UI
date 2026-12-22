@@ -1149,8 +1149,9 @@ for _ in $(seq 1 160); do
     if curl -m 1 -s -o /dev/null "$adresse"; then
         # Qui écoute ? Le cgroup de la socket le dit. Le pid ne se lit plus :
         # le service ferme son `/proc` aux processus de l'utilisateur
-        # (`obsia_ui/blindage.py`) ; il ne sert que de repli, pour un `ss` ou
-        # un noyau qui ne connaît pas `--cgroup`. MainPID ne suffit pas : le service
+        # (`obsia_ui/blindage.py`) ; il ne sert plus que si le noyau a refusé
+        # cette fermeture. Un `ss` sans `--cgroup` n'a donc pas de repli : le
+        # service marche, et l'échec dit plus bas de mettre iproute2 à jour. MainPID ne suffit pas : le service
         # passe par `sops exec-env`, MainPID est l'intermédiaire tandis que
         # c'est son petit-fils qui écoute (constat du 2026-11-16 : jamais
         # égaux, donc « Le serveur ne répond pas » même service en marche,
@@ -1168,6 +1169,9 @@ for _ in $(seq 1 160); do
     sleep 0.25
 done
 if [ -z "$repondu" ]; then
+    if ! ss -tlnH --cgroup >/dev/null 2>&1; then
+        echo "ss ne connaît pas --cgroup : le service n'a pas pu être reconnu, même s'il marche. Mettre iproute2 à jour." >&2
+    fi
     echo "Le serveur ne répond pas sur $adresse — état de l'unité :" >&2
     systemctl --user status "$NOM_UNITE.service" --no-pager -l 2>&1 | head -10 >&2
     echo "Fin du journal :" >&2

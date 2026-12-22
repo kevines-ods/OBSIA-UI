@@ -98,13 +98,14 @@ class LeServiceEnMarche(unittest.TestCase):
 @unittest.skipUnless(LINUX, "pty : Linux seulement")
 class LeTerminal(unittest.TestCase):
     def test_le_shell_ne_recoit_aucun_reglage_de_l_interface(self):
+        """… mais garde le chemin du coffre, dont ses scripts ont besoin."""
         from unittest import mock
 
         from obsia_ui import terminal
-        with mock.patch.dict(os.environ, {"OBSIA_UI_CLE_ESSAI": "valeur", "TEMOIN_ESSAI": "vu"}):
+        with mock.patch.dict(os.environ, {"OBSIA_UI_CLE_ESSAI": "valeur", "OBSIA_VAULT_PATH": "vu"}):
             shell = terminal.Terminal(shell="/bin/sh")
         self.addCleanup(shell.fermer)
-        shell.ecrire(b"echo \"[$TEMOIN_ESSAI|$OBSIA_UI_CLE_ESSAI]\"\n")
+        shell.ecrire(b"echo \"[$OBSIA_VAULT_PATH|$OBSIA_UI_CLE_ESSAI]\"\n")
         lu, fin = "", time.monotonic() + 10
         while "[vu|]" not in lu and "[vu|valeur]" not in lu and time.monotonic() < fin:
             lu = shell.lire(0).octets.decode("utf-8", "replace")
