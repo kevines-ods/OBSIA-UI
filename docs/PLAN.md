@@ -2080,7 +2080,10 @@ gestionnaire libre du chantier « magentic », gelé. Cadrage : US-111 à US-124
 et « L'orchestrateur de chantiers » dans les décisions produit. Porte 3
 franchie et découpage validé par l'utilisateur le 2026-12-21 ; contrôle de cap
 du `visionnaire` : **rapproche**, après révision de la vision (Q5, signal de
-Q2).
+Q2). Amendé le 2026-12-22 : tranche O0 ajoutée avant O1 — l'inventaire d'O1 a
+montré que `equipes.py` porte aussi le rappel d'équipe de la phase 8, qui
+alimente la boucle d'équipe gelée le 2026-12-20 ; l'utilisateur a choisi de
+la retirer plutôt que de l'intégrer.
 
 ### Décisions structurantes
 
@@ -2120,6 +2123,24 @@ Q2).
 
 ### Tranches
 
+- O0 — retirer la boucle d'équipe et le rappel d'équipe. *Livre* : plus de
+  boucle (`boucle.py`, routes `/boucle`, `/bilan`, `/revue`, `/reprise` et
+  leurs bilans rangés), plus de rappel d'équipe (`equipes.py`, le champ
+  `equipe` de `POST /sessions`, l'entrée « Équipes » de Configuration,
+  `equipes.js`), plus de ligne de tour au carnet propre à la boucle ; une
+  session porte un agent. La délégation et les sous-agents ne changent pas.
+  *Critères* : `POST /sessions` avec `equipe` → 400 qui dit que le rappel est
+  retiré ; une session enregistrée avec un champ `equipe` ou une boucle se
+  rouvre comme une session à un agent, sans erreur ; aucun module, entrée de
+  menu ou symbole ne mène à la boucle ; plus aucune lecture de
+  `documents/équipes/` dans le coffre ; suites de la délégation, des
+  sous-agents et du menu Conversations vertes ; garde-plancher à 0.
+  *Consomme* : rien. *Produit* : un code sans équipe ordonnée, sur lequel O1
+  pose l'équipe agent → version. *Focus de revue* : session persistée au
+  milieu d'une boucle (état à la réouverture) ; bilan en attente au symbole
+  de la conversation (US-101) ; tests qui couvraient aussi la délégation à
+  travers une équipe (ne pas perdre cette couverture) ; code mort laissé
+  derrière (imports, CSS, routes). *Bloquée par* : rien.
 - O1 — la configuration d'un projet, minimale. *Livre* : le menu s'ouvre
   depuis le nom du projet en haut de la conversation et depuis « Projets en
   attente » ; il règle l'équipe (agent → version) ; un carnet du projet
@@ -2133,7 +2154,7 @@ Q2).
   suivantes. *Focus de revue* : version supprimée après réglage (mauvaise
   entrée) ; projet renommé ou disparu du coffre (vide) ; deux appareils qui
   enregistrent en même temps (ordre) ; fichier de configuration illisible
-  (le service démarre, le menu le dit). *Bloquée par* : rien.
+  (le service démarre, le menu le dit). *Bloquée par* : O0.
 - O2 — les constats passent par le compte rendu. *Livre* : un sous-agent ne
   reçoit plus de dossier d'écriture dans `EN-VRAC/` ; son ticket lui demande
   de tout rendre au compte rendu ; le réveil du délégant lui demande de
@@ -2252,5 +2273,6 @@ Q2).
 
 - Fusionner une PR ; sonder GitHub sans demande d'un agent ; des réglages par
   conversation ; un plafond de jetons ou d'euros ; un agent ou un skill
-  « orchestrateur » dans OBSIA ; la boucle d'équipe dans un carnet
-  (`orchestration-equipe`), qui ne change pas.
+  « orchestrateur » dans OBSIA. Le retrait du skill `orchestration-equipe` et
+  de l'exception du contrat pour la ligne de tour d'une boucle (§7.4) se fait
+  dans OBSIA, par PR, avec O8.
