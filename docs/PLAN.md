@@ -1939,6 +1939,12 @@ rapproche.
   gardes d'une rattachée ensemble, échappement) · `349e28b`, `689351a` ·
   décision « ne se devine pas » prise seule, à valider par Kev ; ligne de
   `verifier.yml` à poser par Kev
+- 2026-12-22 · M5 · `test_projets_en_attente` (serveur : liste, vide, création
+  par agent et par version, 5 refus, rattachement limité au projet ; page
+  Chromium `projets_en_attente.mjs`, bureau et téléphone) rouge puis vert ;
+  `chantiers.projets`/`projets_en_attente`, `projet` à `POST /sessions`,
+  fenêtre de M4 au projet, section repliée dans le menu ; 6 mutations prises
+  · `a84b597`, `b989b05` · ligne de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 

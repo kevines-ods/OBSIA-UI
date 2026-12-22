@@ -490,6 +490,7 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; co
 - **Un échec lu ne s'affiche plus** (M2, 2026-12-20) : le fil dit l'erreur et propose la suite ; le menu n'a plus à la crier une fois vue. Une attente, elle, reste tant que personne n'a tranché.
 - **Un projet se replie, replié par défaut** (2026-12-20, après M3 en service) : une ligne par carnet devient illisible avec le nombre de carnets. La ligne du projet cesse d'être un simple titre : elle replie ses carnets, montre replié le symbole le plus urgent, et ce qui est déplié vit au serveur, comme le « lu » (US-110).
 - **« Projets en attente » ne liste pas de carnets** : les carnets clos se comptent par dizaines ; le module coffre explore déjà le coffre.
+- **Un projet est un dossier de `PROJETS/`** (M5, 2026-12-22) : de premier niveau, hors registres (`tâches-planifiées`, `skills-personnels`) ; une conversation née d'un projet n'est rattachée qu'à un carnet **de ce projet**.
 - **Hors périmètre** : un menu de réglages propre à chaque conversation (version par défaut, de remplacement, versions des sous-agents) — avec le chantier des sous-agents sans carte en Dangereux. *Le 2026-12-21, les réglages vont au projet (« L'orchestrateur de chantiers ») ; l'exclusion tient pour la conversation.*
 
 ### L'orchestrateur de chantiers (2026-12-21)
