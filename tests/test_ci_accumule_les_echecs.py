@@ -296,6 +296,20 @@ def main() -> int:
             essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
         )
 
+    # L'étiquette est le script, pas le dernier mot : `mesurer_couverture.py
+    # --parallele 4` s'est d'abord appelé « 4 » dans le bilan (CI de la #355).
+    with tempfile.TemporaryDirectory() as tmp:
+        option = fausse_suite(tmp, "avec_option.sh", 5)
+        for mode in ({}, {"PARALLELE": "4"}):
+            essai = lancer_mecanisme(tmp, [f"sh ./{option} --parallele 4"], None, mode)
+            verifier(
+                "une suite lancée avec des options garde le nom de son script"
+                + (" (en parallèle)" if mode else ""),
+                f"::group::{option}" in essai.stdout
+                and f"en échec : {option}" in essai.stdout,
+                essai.stdout.strip().splitlines()[-1] if essai.stdout.strip() else "(rien)",
+            )
+
     # Une suite qui pend ne doit pas manger les six heures du job : elle est
     # coupée, comptée en échec, et la suivante tourne.
     with tempfile.TemporaryDirectory() as tmp:

@@ -13,6 +13,19 @@ import path from "node:path";
 
 export function attendre(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+// Attendre qu'une expression de la page soit vraie, plutôt qu'une durée fixe :
+// sous la mesure de couverture, 4 suites à la fois sur les 4 cœurs du runner,
+// 1,5 s ne suffisaient plus à la page pour s'amorcer (CI de la #355). Rend
+// `false` au bout de `limite` ms : c'est l'appelant qui juge.
+export async function attendreQue(evaluer, expression, limite = 30000) {
+  const fin = Date.now() + limite;
+  while (Date.now() < fin) {
+    if (await evaluer(expression)) return true;
+    await attendre(100);
+  }
+  return false;
+}
+
 //: Les lignes du navigateur qui disent quelque chose quand il refuse de
 //: démarrer. Le reste d'un vidage de registres ne sert à personne.
 const UTILE = /fatal|error|erreur|not found|no such|denied|cannot|can't|refus|sandbox|snap|missing|abort|glib|libc|libgbm|libnss|cannot open|permission/i;

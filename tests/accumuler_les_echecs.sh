@@ -39,12 +39,19 @@ PARALLELE="${PARALLELE:-1}"
 # vit dans le shell parent.
 _DOSSIER_PARALLELE=""
 
-# L'étiquette d'une suite est le dernier mot de sa commande, sans son chemin :
+# L'étiquette d'une suite est son script, sans son chemin :
 # `lancer python3 tests/test_voix.py` -> `test_voix.py`. Rien à recopier, donc
-# rien à désynchroniser.
+# rien à désynchroniser. Le script est le dernier mot qui porte un chemin : les
+# options qui le suivent n'en portent pas (`… mesurer_couverture.py
+# --parallele 4` s'appelait « 4 », CI de la #355) ; à défaut, le dernier mot.
 _libelle() {
-  local dernier="${*: -1}"
-  printf '%s' "${dernier##*/}"
+  local mot choisi="${*: -1}"
+  for mot in "$@"; do
+    case "$mot" in
+      */*) choisi="$mot" ;;
+    esac
+  done
+  printf '%s' "${choisi##*/}"
 }
 
 # Sockets mortes (2026-11-16) : le XDG jetable d'une suite. Une suite qui
