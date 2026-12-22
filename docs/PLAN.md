@@ -2008,6 +2008,31 @@ est posé par Kev (l'interface en interdit l'écriture à l'agent).
   22 s (verifier et couverture 7 min 59 s chacun) ; batteries locales 2 et 3 à
   251/251 · `e515080` · critères cochés
 
+## Tranche « le clic tranche la carte avant d'agir » (planifiée le 2026-12-22)
+
+Origine : découverte de la tranche « la CI en parallèle » — la relance d'un
+sous-agent marquait sa carte tranchée après l'avoir validée ; le clic sur une
+carte (valider, refuser, arrêter) avait le même ordre. Validée par Kev le
+2026-12-22.
+
+*Livre* : un clic sur une carte de sous-agent la dit tranchée par la personne
+**avant** d'agir. *Critères* :
+
+- [x] Plafond des réveils atteint, clic « valider », « refuser » ou
+  « arrêter », sous-agent fini pendant le clic : le compte rendu revient —
+  `test_reveil_sous_agent`, cas 19, par la vraie route et un pupitre qui rend
+  la course certaine ; rouge sur l'ancien ordre, mutation « arrêter oublié »
+  prise.
+- [x] Les suites voisines des cartes restent vertes.
+
+*Hors périmètre* : l'écriture tranchée d'un sous-agent (T3b), qui n'est pas un
+geste sur la carte entière.
+
+### Journal
+
+- 2026-12-22 · pas 1 · cas 19 rouge (3 gestes) puis vert ; 11 suites voisines
+  vertes ; mutation prise · `3e6edbb` · auto-revue
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
