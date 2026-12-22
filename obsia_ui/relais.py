@@ -487,7 +487,8 @@ def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
 
 #: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
 #: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
-#: PR #211 : seule l'échec de connexion vaut restant mort).
+#: PR #211 : seule l'échec de connexion vaut restant mort). Vaut aussi pour
+#: qui accepte la connexion sans se nommer (relecture de #359).
 SATURE = "sature-et-vivant"
 
 
@@ -645,9 +646,10 @@ class Relais:
                 return  # nous : le relais de cette instance tourne déjà
             if le_sien == SATURE:
                 raise RuntimeError(
-                    f"le relais sur {self.chemin} est vivant mais saturé "
-                    f"(503) — identité non vérifiable, et rien ne se bind "
-                    f"par-dessus : réessaie, ou arrête l'autre.")
+                    f"la socket du relais ({self.chemin}) est tenue, mais "
+                    f"celui qui l'écoute n'a pas dit qui il est : un relais "
+                    f"saturé ou trop lent, ou un autre programme. Rien n'est "
+                    f"remplacé : réessaie, ou arrête celui qui la tient.")
             if le_sien:
                 raise RuntimeError(
                     f"une autre instance tient déjà la socket du relais "

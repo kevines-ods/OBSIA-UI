@@ -733,6 +733,45 @@ print(json.dumps(r))
     voleur.arreter()
     ecoute.close()
 
+    # Relecture de #359 : sans 503 reçu, le refus n'affirme pas une saturation —
+    # il dit aussi les autres causes, et ne reprend toujours pas la socket.
+    def refus_face_a(nom, geste):
+        chemin = os.path.join(FAUX_XDG, nom + ".sock")
+        prise = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        prise.bind(chemin)
+        prise.listen(4)
+        avant, gardes = os.stat(chemin).st_ino, []
+
+        def tenir():
+            client, _ = prise.accept()
+            geste(client, gardes)
+
+        threading.Thread(target=tenir, daemon=True).start()
+        arrivant = relais.Relais(os.path.join(FAUX_XDG, "donnees-" + nom), chemin=chemin)
+        message = ""
+        try:
+            arrivant.demarrer()
+        except RuntimeError as exc:
+            message = str(exc)
+        intacte = os.stat(chemin).st_ino == avant
+        arrivant.arreter()
+        for garde in gardes:
+            garde.close()
+        prise.close()
+        return message, intacte
+
+    def fermer_sans_repondre(client, _gardes):
+        client.recv(64)
+        client.close()
+
+    for nom, geste in (("ferme-aussitot", fermer_sans_repondre),
+                       ("trop-lent", lambda client, gardes: gardes.append(client))):
+        message, intacte = refus_face_a(nom, geste)
+        verifier(f"{nom} : le refus dit les causes possibles, sans citer de 503",
+                 "trop lent" in message and "autre programme" in message
+                 and "503" not in message, message)
+        verifier(f"{nom} : la socket reste à celui qui l'écoute", intacte)
+
     # Une connexion muette au-delà du délai se referme sans faire tomber son fil.
     class PriseEnPanne:
         def settimeout(self, _delai):
