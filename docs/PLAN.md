@@ -1970,6 +1970,25 @@ est posé par Kev (l'interface en interdit l'écriture à l'agent).
 
 ### Journal
 
+- 2026-12-22 · pas 1 · `lancer` en fond quand `PARALLELE` > 1 (plafond par
+  `wait -n`, sortie d'un bloc sous `flock`, échec noté avant la sortie, `bilan`
+  qui attend tout) ; `test_ci_accumule_les_echecs` rouge puis vert hors
+  workflow, 4 mutations prises ; XDG « réel » de la suite rendu privé (le
+  partagé se remplissait des suites voisines) · `506d903`, `2cbf431` · auto-revue
+- 2026-12-22 · pas 2 · `mesurer_couverture.py --parallele N` ; 4 contrôles
+  dans `test_plancher_couverture`, rouges puis verts, 3 mutations prises ·
+  `65b3572` · auto-revue
+- 2026-12-22 · pas 3 · `test_sous_agent_a_sa_limite` R6 (1 sur 24 sous
+  charge) : **défaut réel**, la relance marquait la carte tranchée après l'avoir
+  validée, et un sous-agent rapide butait sur le plafond des réveils ; course
+  rendue certaine dans le test (rouge 3/3), carte tranchée avant de partir
+  (vert 3/3) · `33bd327` · découverte : même ordre au clic « valider » d'une
+  carte (`_post_sous_agent`), hors tranche
+- 2026-12-22 · pas 4 · batterie complète par `lancer`, PARALLELE=4 : 250/251
+  en 456 s, seule `test_ci_accumule_les_echecs` sur ses 4 contrôles du
+  workflow ; couverture `--parallele 4` (clone avec le workflow posé) : 93,2 %
+  (11558/12403) en 493 s · README
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
