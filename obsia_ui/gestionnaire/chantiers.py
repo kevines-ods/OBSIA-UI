@@ -31,6 +31,8 @@ class ChantiersMixin:
                 # celui sur lequel l'interface ouvre (US-1) — le carnet
                 # touché en dernier, ou rien s'il n'y a aucun chantier
                 "courant": trouves[0].carnet if trouves else None,
+                # US-106 (M5) : les projets sans carnet ouvert, par leur nom
+                "projets_en_attente": chantiers.projets_en_attente(self.deps.config.chemin_coffre, tous),
             },
         )
         return

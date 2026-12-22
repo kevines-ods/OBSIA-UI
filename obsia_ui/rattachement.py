@@ -34,6 +34,9 @@ class Fenetre:
     session: str
     agent: str
     avant: frozenset
+    # M5 : la conversation est née d'un projet — seul un carnet de ce projet
+    # la rattache. Vide pour une conversation née de rien.
+    projet: str = ""
     debut: float = field(default_factory=time.monotonic)
     fin: float | None = None
 
@@ -45,8 +48,8 @@ class Fenetres:
         self._verrou = threading.Lock()
         self._toutes: list[Fenetre] = []
 
-    def ouvrir(self, chemin_coffre: str, session: str, agent: str) -> Fenetre:
-        fenetre = Fenetre(session, agent, carnets_en_cours(chemin_coffre))
+    def ouvrir(self, chemin_coffre: str, session: str, agent: str, projet: str = "") -> Fenetre:
+        fenetre = Fenetre(session, agent, carnets_en_cours(chemin_coffre), projet)
         with self._verrou:
             self._toutes.append(fenetre)
         return fenetre
@@ -77,7 +80,8 @@ def decider(chemin_coffre: str, fenetre: Fenetre, voisine: bool, pris: set) -> d
     """Ce que la fin du tour décide : `None` (rien à dire), un rattachement
     `{carnet, projet, titre}`, ou un refus `{refus, carnets}`."""
     nouveaux = [c for c in chantiers.carnets_en_cours(chemin_coffre)
-                if c.carnet not in fenetre.avant and c.agent == fenetre.agent and c.carnet not in pris]
+                if c.carnet not in fenetre.avant and c.agent == fenetre.agent and c.carnet not in pris
+                and (not fenetre.projet or chantiers.projet_du_carnet(c.carnet) == fenetre.projet)]
     if not nouveaux:
         return None
     noms = sorted(c.carnet for c in nouveaux)

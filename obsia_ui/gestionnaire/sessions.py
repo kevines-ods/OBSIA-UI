@@ -476,11 +476,12 @@ class SessionsMixin:
                     raise RefusHttp(400, {"erreur": (
                         f"Chantier inconnu : {identifiant!r}. L'interface "
                         "ne propose que les chantiers en cours du coffre.")})
+            projet = self._projet_demande(corps, bool(chantier_version))
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             session = self.deps.magasin.creer(
                 version["agent"], fournisseur, modele,
                 chantier=chantier_version.carnet if chantier_version else "",
-                projet=chantier_version.nom if chantier_version else "",
+                projet=chantier_version.nom if chantier_version else projet,
                 version=version["nom"], modele_outil=modele_outil,
                 version_id=version["id"], niveau=version.get("niveau", "prudent"),
             )
@@ -512,6 +513,7 @@ class SessionsMixin:
                         )
                     },
                 )
+        projet = self._projet_demande(corps, bool(chantier))
         agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
         # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
         # création d'une session sans version est openai_compat (llama-swap
@@ -565,9 +567,25 @@ class SessionsMixin:
                 fournisseur,
                 modele,
                 chantier=chantier.carnet if chantier else "",
-                projet=chantier.nom if chantier else "",
+                projet=chantier.nom if chantier else projet,
             )
         return session
+
+    def _projet_demande(self, corps: dict, avec_chantier: bool) -> str:
+        """US-106 (M5) : le projet où naît une conversation sans carnet — un
+        projet du coffre, par son nom. Un chantier porte déjà son projet : les
+        deux ensemble se refusent ; un nom qui n'est pas (ou plus) un projet
+        aussi, renommé entre deux affichages compris."""
+        projet = corps.get("projet")
+        if projet in (None, ""):
+            return ""
+        if avec_chantier:
+            raise RefusHttp(400, {"erreur": "Un projet ou un chantier, pas les deux : le chantier porte déjà son projet."})
+        if not isinstance(projet, str) or projet not in chantiers.projets(self.deps.config.chemin_coffre):
+            raise RefusHttp(400, {"erreur": (
+                f"Projet inconnu : {projet!r}. Il a peut-être été renommé ou déplacé : "
+                "la liste des projets en attente va se relire.")})
+        return projet
 
     def _demarrer_tour(self, id_session: str, instruction: str) -> None:
         try:
@@ -1789,7 +1807,7 @@ class SessionsMixin:
         if not session.chantier:
             try:
                 fenetre = module_rattachement.FENETRES.ouvrir(
-                    self.deps.config.chemin_coffre, session.id, session.agent)
+                    self.deps.config.chemin_coffre, session.id, session.agent, session.projet)
             except Exception:  # noqa: BLE001 — le rattachement ne tue jamais un tour
                 traceback.print_exc()
 
