@@ -7,7 +7,7 @@
 // Usage : node tests/etats_du_menu.mjs <url avec jeton>
 
 import { createInterface } from "node:readline";
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, emettre, ouvrirNavigateur, toutDeplier } from "./chromium.mjs";
 
 const url = process.argv[2];
 if (!url) {
@@ -75,6 +75,7 @@ async function main() {
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await s("Page.navigate", { url });
   await attendre(2000);
+  await toutDeplier(evaluer);
   emettre({ scenario: "bureau", ...(await evaluer(RELEVE)) });
 
   // US-102 : ouvrir la conversation « nouvelle » la marque lue — au menu, et

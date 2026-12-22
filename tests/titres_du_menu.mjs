@@ -5,7 +5,7 @@
 //
 // Usage : node tests/titres_du_menu.mjs <url avec jeton>
 
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, emettre, ouvrirNavigateur, toutDeplier } from "./chromium.mjs";
 
 const url = process.argv[2];
 if (!url) {
@@ -117,6 +117,7 @@ async function main() {
   emettre({ scenario: "sessions-creees", ...cree });
   await evaluer(`chargerSessions()`);
   await attendre(800);
+  await toutDeplier(evaluer);
   emettre({ scenario: "bureau", ...(await evaluer(MESURE)) });
 
   await s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
