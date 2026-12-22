@@ -20,6 +20,9 @@ agent qui ouvre son carnet :
   8. Un carnet illisible créé pendant le tour → rien.
   9. Après un redémarrage, le rattachement tient, et une demande de
      conversation sur ce carnet amène à la conversation rattachée (M3).
+ 10. La page (harnais `tests/harnais_page.mjs`, scénario « rattachement ») :
+     la ligne du rattachement, celle du refus, le titre échappé, et rien sur
+     un tour sans rattachement.
 
 Usage : python3 tests/test_rattachement_automatique.py
 """
@@ -95,7 +98,37 @@ def client(srv):
     return appel
 
 
+SCENARIO_DE_LA_PAGE = "rattachement"
+VERIFICATIONS_DE_LA_PAGE = [
+    "un tour qui a rattaché la conversation porte la ligne « Conversation rattachée au chantier … — carnet … »",
+    "le titre du carnet est échappé : aucune balise du coffre n'entre dans le fil",
+    "un refus de rattachement dit pourquoi et nomme les carnets",
+    "un tour sans rattachement n'a pas de ligne",
+]
+
+
+def verifier_la_page():
+    import shutil as _shutil
+    import subprocess
+    node = _shutil.which("node")
+    if not verifier("10. node est disponible pour le harnais de page", bool(node)):
+        return
+    ici = os.path.dirname(os.path.abspath(__file__))
+    page = os.path.join(RACINE, "obsia_ui", "static", "app.html")
+    sortie = subprocess.run([node, os.path.join(ici, "harnais_page.mjs"), page],
+                            capture_output=True, text=True, timeout=300, check=False)
+    if not verifier("10. le harnais de page tourne", sortie.returncode == 0, sortie.stderr.strip()[-600:]):
+        return
+    rapport = json.loads(sortie.stdout)
+    verifications = {v["nom"]: v for v in rapport.get("verifications", [])
+                     if v.get("scenario") == SCENARIO_DE_LA_PAGE}
+    for nom in VERIFICATIONS_DE_LA_PAGE:
+        v = verifications.get(nom)
+        verifier(f"10. {nom}", bool(v and v.get("ok")), (v or {}).get("detail", "absente du rapport"))
+
+
 def main():
+    verifier_la_page()
     import fake_openai
 
     racine = tempfile.mkdtemp(prefix="obsia-m4-rattachement-")

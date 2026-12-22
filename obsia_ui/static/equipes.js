@@ -809,6 +809,18 @@ function rendreTour(tour, index, agentSession) {
     html += carteDeCourrierRecu(tour.reveil.courrier, tour.reveil.traites, tour.id);
   }
 
+  // M4 (US-105) : la fin de ce tour a rattaché la conversation au carnet
+  // qu'elle a créé — ou dit pourquoi elle ne l'a pas fait (jamais deviné).
+  if (tour.rattachement && typeof tour.rattachement === "object") {
+    const r = tour.rattachement;
+    if (r.refus) {
+      const carnets = (r.carnets || []).map((c) => `<code>${echapper(String(c))}</code>`).join(", ");
+      html += `<div class="rattachement rattachement-refuse" role="note">${echapper(String(r.refus))}${carnets ? ` Carnets : ${carnets}.` : ""}</div>`;
+    } else if (r.carnet) {
+      html += `<div class="rattachement" role="note">Conversation rattachée au chantier <strong>${echapper(String(r.projet || ""))}</strong> — carnet ${echapper(String(r.titre || r.carnet))}</div>`;
+    }
+  }
+
   // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
   // son sous-agent lui-même : pas de carte (rien n'est suivi ici), pas de
   // bouton (rien n'a été demandé — il n'y a donc rien à valider après coup),

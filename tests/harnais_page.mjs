@@ -1109,6 +1109,51 @@ async function scenarioDelegationNonConduite() {
   return resultats;
 }
 
+// M4 (US-105) — la fin d'un tour a rattaché la conversation au carnet qu'elle a
+// créé, ou a dit pourquoi elle ne l'a pas fait. Une ligne sous le tour, en
+// texte : le titre d'un carnet vient du coffre, il s'échappe.
+async function scenarioRattachement() {
+  const resultats = [];
+  const RATTACHE = { carnet: "PROJETS/alpha/carnets/2026-12-22-alpha-premier.md", projet: "alpha",
+    titre: "Premier <img src=x onerror=alert(1)> chantier" };
+  const REFUS = { refus: "Plusieurs carnets créés pendant ce tour : on ne devine pas lequel est celui de la conversation.",
+    carnets: ["PROJETS/delta/carnets/2026-12-22-delta-un.md", "PROJETS/delta/carnets/2026-12-22-delta-deux.md"] };
+  const plan = (rattachement) => (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") corps.tours = [{ ...TOUR_DU_FIL, rattachement }];
+    return { statut: 200, corps };
+  };
+  const ligne = (fil) => {
+    const m = fil.match(/<div class="rattachement[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    return m ? m[1] : "";
+  };
+
+  const filRattache = (await ouvrirEtLaisserFaire(plan(RATTACHE))).htmlPanneau();
+  const phrase = ligne(filRattache);
+  resultats.push(verif(
+    "un tour qui a rattaché la conversation porte la ligne « Conversation rattachée au chantier … — carnet … »",
+    phrase.includes("Conversation rattachée au chantier") && phrase.includes("alpha") && phrase.includes("Premier"),
+    "ligne : « " + (phrase || "absente") + " »"));
+  resultats.push(verif(
+    "le titre du carnet est échappé : aucune balise du coffre n'entre dans le fil",
+    !filRattache.includes("<img src=x") && phrase.includes("&lt;img"),
+    "ligne : « " + phrase + " »"));
+
+  const filRefus = (await ouvrirEtLaisserFaire(plan(REFUS))).htmlPanneau();
+  const refus = ligne(filRefus);
+  resultats.push(verif(
+    "un refus de rattachement dit pourquoi et nomme les carnets",
+    refus.includes("on ne devine pas") && refus.includes("delta-un") && refus.includes("delta-deux"),
+    "ligne : « " + (refus || "absente") + " »"));
+
+  const filSans = (await ouvrirEtLaisserFaire(plan(null))).htmlPanneau();
+  resultats.push(verif(
+    "un tour sans rattachement n'a pas de ligne",
+    !/class="rattachement/.test(filSans),
+    "fil : « " + filSans.slice(0, 160) + " »"));
+  return resultats;
+}
+
 async function scenarioRepartirAZero() {
   const resultats = [];
   let vide = false;
@@ -3598,6 +3643,7 @@ async function main() {
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["course des deux dispositions", scenarioCourseDesDispositions],
     ["délégation non conduite", scenarioDelegationNonConduite],
+    ["rattachement", scenarioRattachement],
     ["file des sous-agents", scenarioFileSousAgents],
     ["bac selon le niveau", scenarioBacSelonNiveau],
     ["niveau sur la carte", scenarioEcritureParCarte],
