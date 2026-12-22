@@ -1936,6 +1936,40 @@ rapproche.
   sans carte en Dangereux) ; la liste des carnets clos dans le menu ; une
   notification hors de l'interface pour l'état `attend`.
 
+## Tranche « la CI en parallèle » (planifiée le 2026-12-22)
+
+Origine : CI de ≈ 55 min attendue à chaque PR du menu Conversations (#350 à
+#354) ; batterie locale 4 à la fois en ≈ 8 min (2026-12-20). Validée par Kev
+le 2026-12-20 (principe) et le 2026-12-22 (critères).
+
+*Livre* : une CI d'environ 15 min. Aujourd'hui ≈ 250 suites enchaînées
+(≈ 28 min), puis `mesurer_couverture.py` qui les rejoue enchaînées (≈ 27 min),
+et deux exécutions par PR (`push` et `pull_request`).
+
+*Critères* :
+
+- [ ] Les suites tournent 4 à la fois dans le job `verifier` ; les échecs
+  s'accumulent, chacun nommé avec sa sortie entière ; une suite qui pend est
+  coupée à `DELAI_SUITE` — éprouvé par `test_ci_accumule_les_echecs`, en
+  parallèle, avec une fausse suite rouge et une fausse suite qui pend.
+- [ ] La couverture est un job à part, simultané aux suites, et mesure ses
+  scripts 4 à la fois ; son chiffre est celui de la mesure enchaînée, comparé
+  une fois sur `main`.
+- [ ] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
+- [ ] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
+  trois fois de suite dans la batterie locale parallèle.
+- [ ] La durée réelle de la CI est mesurée sur la PR et écrite ici.
+
+*Focus de revue* : deux suites qui partagent un fichier, un port ou un
+dossier (ordre) ; une suite qui pend pendant que les autres finissent ; sortie
+d'un échec mêlée à celle d'une autre suite.
+
+*Hors périmètre* : le chantier « l'agent réveillé par la CI » (C1 à C3) ; un
+cache ; le découpage en plusieurs machines. `.github/workflows/verifier.yml`
+est posé par Kev (l'interface en interdit l'écriture à l'agent).
+
+### Journal
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
