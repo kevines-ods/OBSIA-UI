@@ -183,7 +183,25 @@ def main():
         chemin = f"/sessions/{session.id}/sous-agent/{c1['id']}/relance"
         morceaux = chemin.strip("/").split("/")
         serveur.reponses.clear()
+        # La course vue en CI parallèle (2026-12-22), rendue certaine : le
+        # sous-agent relancé finit **avant** que la validation rende la main.
+        # Le plafond de 3 réveils est atteint (S1, S3, S3b) ; si la carte n'est
+        # pas encore dite tranchée par la personne à cet instant, son réveil
+        # est refusé et le compte rendu ne revient jamais (R6 : []).
+        decider = serveur.deps.pupitre.decider
+
+        def decider_puis_finir(id_session, id_carte, *args, **kwargs):
+            retour = decider(id_session, id_carte, *args, **kwargs)
+            attendre(lambda: any(isinstance(t.sous_agent, dict)
+                                 and t.sous_agent.get("id") == id_carte
+                                 and t.sous_agent.get("statut") == "termine"
+                                 for t in session.tours))
+            time.sleep(0.3)  # le réveil a le temps de juger la carte
+            return retour
+
+        serveur.deps.pupitre.decider = decider_puis_finir
         serveur._post_sous_agent(chemin, morceaux, {"version": opencode["id"]})
+        serveur.deps.pupitre.decider = decider
         verifier("R1 la relance répond 200", serveur.reponses[-1:] and serveur.reponses[-1][0] == 200,
                  f"{serveur.reponses}")
         nouveau = session.tours[-1] if len(session.tours) > avant_tours else None

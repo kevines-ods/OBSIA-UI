@@ -801,6 +801,11 @@ class AgentsMixin:
             nouvelle = tour.sous_agent if isinstance(tour.sous_agent, dict) else {}
             if refus or not nouvelle.get("id"):
                 raise ValueError(reponse)
+            # Tranchée **avant** de partir : un sous-agent qui finit avant que
+            # la validation rende la main trouvait sa carte non tranchée, le
+            # plafond des réveils l'arrêtait, et son compte rendu ne revenait
+            # jamais (course vue en CI parallèle, 2026-12-22).
+            self._personne_a_agi(session.id, nouvelle["id"])
             self.deps.pupitre.decider(session.id, nouvelle["id"], "valider", version_id)
         except Exception as exc:  # noqa: BLE001 — le tour se clôt, la carte retrouve son bouton
             self.deps.magasin.terminer_tour(session, tour, erreur=f"relance impossible : {exc}")
@@ -808,7 +813,6 @@ class AgentsMixin:
             self._json(409, {"erreur": f"relance impossible : {exc}"})
             return
         self.deps.magasin.terminer_tour(session, tour)
-        self._personne_a_agi(session.id, nouvelle["id"])
         self._json(200, {"ok": True, "sous_agent": nouvelle["id"]})
 
     def _post_sous_agent(self, chemin: str, morceaux: list[str], corps: dict) -> None:
