@@ -1956,9 +1956,11 @@ et deux exécutions par PR (`push` et `pull_request`).
   scripts 4 à la fois ; son chiffre est celui de la mesure enchaînée, comparé
   une fois sur `main`.
 - [x] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
-- [ ] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
+- [x] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
   trois fois de suite dans la batterie locale parallèle.
-- [ ] La durée réelle de la CI est mesurée sur la PR et écrite ici.
+- [x] La durée réelle de la CI est mesurée sur la PR et écrite ici. *Mesuré le
+  2026-12-22 sur la #355 (`e515080`) : 8 min 22 s de bout en bout — verifier
+  7 min 59 s, couverture 7 min 59 s — contre ≈ 55 min, et une seule CI par PR.*
 
 *Focus de revue* : deux suites qui partagent un fichier, un port ou un
 dossier (ordre) ; une suite qui pend pendant que les autres finissent ; sortie
@@ -2002,6 +2004,9 @@ est posé par Kev (l'interface en interdit l'écriture à l'agent).
   complete, éprouvé par `test_chromium_attend_la_page` (script servi en 3 s,
   rouge puis vert) · `4f261ae`, `5cecbe8`, `ed5b42b` · ligne de `verifier.yml`
   à poser par Kev
+- 2026-12-22 · pas 7 · ligne posée par Kev ; CI 3 de la #355 verte : 8 min
+  22 s (verifier et couverture 7 min 59 s chacun) ; batteries locales 2 et 3 à
+  251/251 · `e515080` · critères cochés
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
