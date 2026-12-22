@@ -1948,14 +1948,14 @@ et deux exécutions par PR (`push` et `pull_request`).
 
 *Critères* :
 
-- [ ] Les suites tournent 4 à la fois dans le job `verifier` ; les échecs
+- [x] Les suites tournent 4 à la fois dans le job `verifier` ; les échecs
   s'accumulent, chacun nommé avec sa sortie entière ; une suite qui pend est
   coupée à `DELAI_SUITE` — éprouvé par `test_ci_accumule_les_echecs`, en
   parallèle, avec une fausse suite rouge et une fausse suite qui pend.
-- [ ] La couverture est un job à part, simultané aux suites, et mesure ses
+- [x] La couverture est un job à part, simultané aux suites, et mesure ses
   scripts 4 à la fois ; son chiffre est celui de la mesure enchaînée, comparé
   une fois sur `main`.
-- [ ] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
+- [x] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
 - [ ] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
   trois fois de suite dans la batterie locale parallèle.
 - [ ] La durée réelle de la CI est mesurée sur la PR et écrite ici.
@@ -1988,6 +1988,11 @@ est posé par Kev (l'interface en interdit l'écriture à l'agent).
   en 456 s, seule `test_ci_accumule_les_echecs` sur ses 4 contrôles du
   workflow ; couverture `--parallele 4` (clone avec le workflow posé) : 93,2 %
   (11558/12403) en 493 s · README
+- 2026-12-22 · pas 5 · couverture enchaînée sur le même clone : 93,2 %
+  (11562/12403) en 1867 s, contre 11558 en parallèle — même pourcentage, écart
+  de 4 lignes du même ordre que celui d'un passage à l'autre (README) ;
+  `verifier.yml` posé par Kev (`push` sur `main`, `PARALLELE: 4`, job
+  `couverture`), identique à l'essai ; les trois suites qui le lisent vertes
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
