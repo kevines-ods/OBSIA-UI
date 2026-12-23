@@ -178,6 +178,9 @@ GESTES_ATTENDUS = [
     "bouton-options:click",
     "bouton-options:keydown",
     "bouton-plus-session:click",
+    # M5 (US-106) : le titre « Projets en attente » replie ou déplie la section,
+    # local ; ses projets et versions passent par le panneau (panneau-gauche:click).
+    "bouton-projets-attente:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.

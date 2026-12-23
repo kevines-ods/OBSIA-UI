@@ -552,6 +552,81 @@ function basculerProjet(carnet) {
   return appel("POST", "/chantiers/deplie", { carnet, deplie: voulu }).catch(() => remettre(!voulu));
 }
 
+// US-106 (M5) : « Projets en attente » — les projets du coffre sans carnet
+// ouvert, par leur nom seul, la section repliée par défaut et absente quand il
+// n'y en a aucun. Un projet ouvre le sous-menu agents → versions du « + » ; une
+// version y ouvre une conversation née sur ce projet, rattachée ensuite au
+// carnet qu'elle créera (M4). Un projet renommé entre deux affichages : le
+// serveur refuse, la page le dit et relit ses listes.
+let derniersProjetsEnAttente = [];
+let projetsAttenteOuverts = false;
+let projetAttenteOuvert = "";
+async function chargerVersionsEtAgents() {
+  if (versionsConnues === null) {
+    const r = await appel("GET", "/versions");
+    versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent");
+  }
+  if (agentsConnus === null) {
+    try { const r = await appel("GET", "/agents"); agentsConnus = (Array.isArray(r && r.agents) ? r.agents : []).map((a) => a.nom); } catch (e) { agentsConnus = agentsConnus || []; }
+  }
+}
+function rendreProjetsEnAttente() {
+  const titre = document.getElementById("titre-projets-attente");
+  const bouton = document.getElementById("bouton-projets-attente");
+  const liste = document.getElementById("liste-projets-attente");
+  if (!titre || !bouton || !liste) return;
+  const projets = derniersProjetsEnAttente || [];
+  if (!projets.includes(projetAttenteOuvert)) projetAttenteOuvert = "";
+  titre.hidden = !projets.length;
+  bouton.setAttribute("aria-expanded", projetsAttenteOuverts ? "true" : "false");
+  // Le bouton se réécrit entier : chevron, libellé, compte.
+  bouton.innerHTML = `<span class="chevron" aria-hidden="true">${projetsAttenteOuverts ? "▾" : "▸"}</span>Projets en attente <span class="compte">${projets.length}</span>`;
+  liste.hidden = !projets.length || !projetsAttenteOuverts;
+  const utilisables = (versionsConnues || []).filter((v) => !v.outil_disparu && !v.orpheline);
+  liste.innerHTML = projets.map((nom, rang) => {
+    const ouvert = nom === projetAttenteOuvert;
+    const id = `versions-du-projet-${rang}`;
+    const sous = ouvert
+      ? `<ul class="sous-menu-projet" id="${id}" aria-label="Agents et versions pour ${attribut(nom)}">${menuAgentsVersions(groupesParAgent(utilisables, agentsConnus), (v) =>
+        `<button type="button" class="nom-version" data-projet-version="${attribut(v.id)}" data-agent-version="${attribut(v.agent)}" data-projet="${attribut(nom)}">${echapper(v.nom)}</button>`)}</ul>`
+      : "";
+    return `
+      <li><button type="button" class="nom-projet-attente" data-projet-attente="${attribut(nom)}" aria-expanded="${ouvert ? "true" : "false"}"${ouvert ? ` aria-controls="${id}"` : ""}>${echapper(nom)}</button>${sous}</li>`;
+  }).join("");
+}
+document.getElementById("bouton-projets-attente").onclick = () => {
+  projetsAttenteOuverts = !projetsAttenteOuverts;
+  rendreProjetsEnAttente();
+};
+function ouvrirProjetEnAttente(nom) {
+  projetAttenteOuvert = projetAttenteOuvert === nom ? "" : nom;
+  if (!projetAttenteOuvert) return Promise.resolve(rendreProjetsEnAttente());
+  return tenter(async () => {
+    await chargerVersionsEtAgents();
+    rendreProjetsEnAttente();
+  });
+}
+function creerSurProjet(bouton) {
+  const { projetVersion: version, agentVersion: agent, projet } = bouton.dataset;
+  return tenter(async () => {
+    let session;
+    try {
+      session = await appel("POST", "/sessions", { version, agent, projet });
+    } catch (e) {
+      // Le projet a pu être renommé ou déplacé : la liste se relit, le refus se dit.
+      projetAttenteOuvert = "";
+      await relireListes().catch(() => {});
+      throw e;
+    }
+    projetAttenteOuvert = "";
+    versionsConnues = null;
+    agentsConnus = null;
+    await chargerSessions();
+    tiroirConversations(false);
+    choisirSession(session.id);
+  });
+}
+
 function chargerChantiersGauche() {
   // US-73 : la liste des chantiers est relue par chargerSessions() (qui met à
   // jour `derniereListeChantiers`) — le rendu se fait à partir de ce cache.
@@ -638,6 +713,14 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-87, M3 : l'icône d'un carnet ouvre sa lecture.
   const lire = e.target.closest ? e.target.closest("button[data-lire-carnet]") : null;
   if (lire) return lireCarnet(lire.dataset.lireCarnet);
+  // US-106 (M5) : « Projets en attente » — un projet, un agent, une version.
+  const attente = e.target.closest ? e.target.closest("#liste-projets-attente button") : null;
+  if (attente) {
+    if (attente.dataset.projetAttente) return ouvrirProjetEnAttente(attente.dataset.projetAttente);
+    if (attente.dataset.groupeAgent) return deplierGroupeAgent(attente);
+    if (attente.dataset.projetVersion) return creerSurProjet(attente);
+    return undefined;
+  }
   const projet = e.target.closest ? e.target.closest("button[data-deplier-projet]") : null;
   if (projet) return basculerProjet(projet.dataset.deplierProjet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;

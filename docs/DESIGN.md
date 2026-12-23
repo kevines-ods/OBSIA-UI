@@ -1258,6 +1258,8 @@ Le sens se dit par `aria-label` et `title` du symbole — « t'attend », « a �
 
 **Une ligne par carnet** (M3, US-104) — sous « Chantiers en cours », chaque projet est un **titre** : symbole le plus urgent de ses carnets, nom (Inter 600), « N carnet(s) ouvert(s) » dessous. Depuis US-110, cette ligne est un bouton sans fond précédé d'un chevron `--text-muted` (▸ replié, ▾ déplié, comme les plis du fil) : elle replie ses carnets, repliés par défaut ; 44 px au téléphone. Sous lui, en retrait derrière un filet `--border` qui passe sous le symbole du projet, une ligne par carnet ouvert : le symbole de sa conversation, le titre du carnet (cliquable : sa conversation, ou une neuve), « agent · date » ou « agent · aucune session » dessous, puis l'icône de fichier « Lire le carnet » et, s'il a sa conversation, renommer et supprimer. Le carnet est l'unité ; le projet n'est que son contexte.
 
+**« Projets en attente »** (M5, US-106) — après « Chantiers en cours », absente sans projet en attente. Son titre de section est un bouton (chevron ▸/▾, compte en mono à droite), replié par défaut. Chaque projet, par son nom seul (Inter 600) ; un clic déplie sous lui, derrière le même filet que les carnets, le sous-menu agents → versions du « + ». Une version ouvre la conversation. 44 px au téléphone pour le titre, les projets et les versions.
+
 ## 15. Ce qui est conventionnel
 
 - **Trois zones** — une colonne de contexte, le contenu au centre, une colonne de détail :

@@ -133,6 +133,41 @@ def carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
     return trouves
 
 
+#: Les dossiers de `PROJETS/` qui sont des registres, pas des projets (contrat
+#: §7.3) : on n'y ouvre pas de conversation.
+REGISTRES = frozenset({"tâches-planifiées", "skills-personnels"})
+
+
+def projets(chemin_coffre: str) -> list[str]:
+    """Les projets du coffre : les dossiers de premier niveau de `PROJETS/`,
+    par leur nom — sans fichier, dossier caché ou en `_`, ni registre (M5)."""
+    racine = os.path.join(chemin_coffre, DOSSIER_PROJETS)
+    try:
+        noms = os.listdir(racine)
+    except OSError:
+        return []
+    return sorted(
+        (n for n in noms
+         if not n.startswith((".", "_")) and n not in REGISTRES
+         and os.path.isdir(os.path.join(racine, n))),
+        key=str.casefold,
+    )
+
+
+def projet_du_carnet(carnet: str) -> str:
+    """Le projet de premier niveau d'un carnet (chemin relatif au coffre)."""
+    morceaux = carnet.replace(os.sep, "/").split("/")
+    return morceaux[1] if len(morceaux) > 2 and morceaux[0] == DOSSIER_PROJETS else ""
+
+
+def projets_en_attente(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[str]:
+    """US-106 (M5) : les projets sans aucun carnet en cours, par leur nom."""
+    if tous is None:
+        tous = carnets_en_cours(chemin_coffre)
+    ouverts = {projet_du_carnet(c.carnet) for c in tous}
+    return [n for n in projets(chemin_coffre) if n not in ouverts]
+
+
 def lister_chantiers(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[Chantier]:
     """Les chantiers en cours du coffre, le plus récemment touché en premier.
 

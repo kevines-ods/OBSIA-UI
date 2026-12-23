@@ -470,12 +470,12 @@ async function relireListes({ deFond = false } = {}) {
   // du coffre — la liste des chantiers est relue en même temps que celle des
   // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
   // quitte la liste de lui-même, US-2).
-  const [{ sessions }, { chantiers }] = await Promise.all([
+  const [{ sessions }, { chantiers, projets_en_attente: enAttente }] = await Promise.all([
     appel("GET", "/sessions"),
     appel("GET", "/chantiers"),
   ]);
   if (seq !== relireSeq) return sessions;  // une relecture plus récente est partie
-  const signature = JSON.stringify([sessions, chantiers || []]);
+  const signature = JSON.stringify([sessions, chantiers || [], enAttente || []]);
   if (deFond && signature === derniereSignatureListes) return sessions;
   derniereSignatureListes = signature;
   // US-85 (phase 27) : plus de menu déroulant des conversations — on les
@@ -486,6 +486,9 @@ async function relireListes({ deFond = false } = {}) {
   // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
   // et des chantiers — la rafraîchir en même temps que la liste.
   rendreChantiersEnCours();
+  // US-106 (M5) : « Projets en attente » vient de la même lecture.
+  derniersProjetsEnAttente = Array.isArray(enAttente) ? enAttente : [];
+  rendreProjetsEnAttente();
   // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
   if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
   return sessions;
