@@ -580,7 +580,7 @@ jobs:
           # qui disent vrai, message de `lancer` sans l'unité, bannière du
           # journal horodatée. Deux territoires : les épreuves de l'unité se
           # sautent — en le disant — sans gestionnaire utilisateur systemd
-          # (un conteneur de CI, une image sans systemctl) ; les refus du
+          # (ici toujours ; le job `systemd` les exige) ; les refus du
           # lanceur (.env absent, fins de ligne Windows, usage), eux, tournent
           # partout : un refus qui se saute n'est plus un refus.
           lancer python3 tests/test_nouveau_jeton.py
@@ -693,6 +693,35 @@ jobs:
           source tests/accumuler_les_echecs.sh
           lancer python3 tests/mesurer_couverture.py --parallele 4
           bilan
+  # L'unité systemd pour de vrai : installée, tuée et relancée, arrêtée, relue.
+  # À part : `lancer` donne à chaque suite un XDG_RUNTIME_DIR jetable, qui coupe
+  # `systemctl --user` — dans `verifier`, ces épreuves se sautent toujours.
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Démarrer le gestionnaire utilisateur
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 60); do
+            etat="$(systemctl --user is-system-running 2>/dev/null || true)"
+            case "$etat" in running | degraded) echo "systemd utilisateur : $etat"; exit 0 ;; esac
+            sleep 0.5
+          done
+          echo "::error::le gestionnaire utilisateur n'a pas démarré (${etat:-muet})"
+          exit 1
+      - name: Les épreuves de l'unité
+        env:
+          # Un saut devient un échec.
+          OBSIA_EXIGER_SYSTEMD: "1"
+        run: python3 tests/test_nouveau_jeton.py
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
   # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne
   # s'exécute pas tel quel sous Windows (pas de shebang). `py -3` : le

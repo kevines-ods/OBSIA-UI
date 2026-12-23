@@ -100,7 +100,14 @@ def exiger_gestionnaire_utilisateur() -> None:
     l'exécutable manque, ce n'est pas un échec du test) ; un conteneur sans
     systemd ; une session sans D-Bus utilisateur. Un test qui ne peut pas
     tourner n'est pas un vert, c'est un mensonge.
+
+    `OBSIA_EXIGER_SYSTEMD=1` (le job `systemd` de la CI) : l'absence devient un
+    échec — là où l'unité doit être éprouvée, un saut serait un vert faux.
     """
+    if os.environ.get("OBSIA_EXIGER_SYSTEMD") == "1":
+        absence = AssertionError
+    else:
+        absence = unittest.SkipTest
     try:
         essai = subprocess.run(
             ["systemctl", "--user", "is-system-running"],
@@ -109,14 +116,14 @@ def exiger_gestionnaire_utilisateur() -> None:
             timeout=15,
         )
     except FileNotFoundError:
-        raise unittest.SkipTest(
+        raise absence(
             "systemctl est introuvable sur cette machine — "
             "l'unité ne peut pas être éprouvée"
         ) from None
     sortie = essai.stdout + essai.stderr
     if "running" not in sortie and "degraded" not in sortie:
         premiere_ligne = sortie.strip().splitlines()[0] if sortie.strip() else "silence"
-        raise unittest.SkipTest(
+        raise absence(
             f"aucun gestionnaire utilisateur systemd ici ({premiere_ligne}) — "
             "l'unité ne peut pas être éprouvée"
         )
