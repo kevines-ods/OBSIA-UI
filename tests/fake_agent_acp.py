@@ -79,9 +79,10 @@ SANS_EFFORT_POUR = os.environ.get("FAKE_ACP_SANS_EFFORT_POUR", "")
 #: Bac selon le niveau (2026-11-16) : les modes que ce faux pont annonce dans
 #: sa réponse `initialize` (`availableModes`) — la forme que vibe présente et
 #: que l'interface vérifie en posant `session/set_mode` (un pont qui accepte
-#: un mode inconnu en silence ne prouve rien). Sans la variable : pas de
-#: `modes` — un pont qui n'annonce rien, comme opencode.
-MODES = [m for m in os.environ.get("FAKE_ACP_MODES", "").split(",") if m]
+#: un mode inconnu en silence ne prouve rien). Sans la variable : le seul mode
+#: `default`, que le vrai pont claude annonce et que l'interface lui impose
+#: (2026-12-23). Vide : pas de `modes`, un pont qui n'annonce rien.
+MODES = [m for m in os.environ.get("FAKE_ACP_MODES", "default").split(",") if m]
 
 
 def options_de_config() -> list:
